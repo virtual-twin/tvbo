@@ -991,6 +991,12 @@
     
 
 
+    <!-- http://org.semanticweb.owlapi/error#Error76 -->
+
+    <rdfs:Datatype rdf:about="http://org.semanticweb.owlapi/error#Error76"/>
+    
+
+
     <!-- http://org.semanticweb.owlapi/error#Error8 -->
 
     <rdfs:Datatype rdf:about="http://org.semanticweb.owlapi/error#Error8"/>
@@ -1933,12 +1939,6 @@
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>components</skos:notation>
     </owl:ObjectProperty>
-    
-
-
-    <!-- https://w3id.org/tvbo/concept_iri -->
-
-    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/concept_iri"/>
     
 
 
@@ -3924,7 +3924,7 @@
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/measure_specs">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>measure_specs (slot)</rdfs:label>
-        <skos:definition>Optional per-measure metadata (Cognitive Atlas IRIs, units, description). When present, each entry&apos;s ``name`` must match an entry in ``measures``.</skos:definition>
+        <skos:definition>Optional per-measure metadata (``iri``, ``unit``, ``description``, instrument). When present, each entry&apos;s ``name`` must match an entry in ``measures``.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>measure_specs</skos:notation>
     </owl:ObjectProperty>
@@ -5948,12 +5948,6 @@
     
 
 
-    <!-- https://w3id.org/tvbo/task_iri -->
-
-    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/task_iri"/>
-    
-
-
     <!-- https://w3id.org/tvbo/task_name -->
 
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/task_name"/>
@@ -6610,12 +6604,6 @@
     <!-- https://w3id.org/tvbo/dbs/description -->
 
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/dbs/description"/>
-    
-
-
-    <!-- https://w3id.org/tvbo/dbs/diagnosis -->
-
-    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/dbs/diagnosis"/>
     
 
 
@@ -8183,12 +8171,6 @@
     <!-- https://w3id.org/tvbo/compile -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/compile"/>
-    
-
-
-    <!-- https://w3id.org/tvbo/concept_iri -->
-
-    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/concept_iri"/>
     
 
 
@@ -10975,7 +10957,13 @@
 
     <!-- https://w3id.org/tvbo/task_iri -->
 
-    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/task_iri"/>
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/task_iri">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>task_iri (slot)</rdfs:label>
+        <skos:definition>IRI of the assessment instrument / task that produced this measure (e.g. the Cognitive Atlas task ``https://www.cognitiveatlas.org/task/id/trm_4a3fd79d09cba`` for PMAT24).</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
+        <skos:notation>task_iri</skos:notation>
+    </owl:DatatypeProperty>
     
 
 
@@ -11792,12 +11780,6 @@
     
 
 
-    <!-- https://w3id.org/tvbo/dbs/diagnosis -->
-
-    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/dbs/diagnosis"/>
-    
-
-
     <!-- https://w3id.org/tvbo/dbs/domain -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/dbs/domain"/>
@@ -11995,6 +11977,19 @@
     <!-- https://w3id.org/tvbo/study/description -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/study/description"/>
+    
+
+
+    <!-- https://w3id.org/tvbo/study/diagnosis -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/study/diagnosis">
+        <rdfs:range rdf:resource="http://www.w3.org/2001/XMLSchema#anyURI"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>diagnosis (study)</rdfs:label>
+        <skos:definition>Diagnosed conditions as coded terms, such as the SNOMED CT code ``sct:49049000`` for Parkinson&apos;s disease. On a Subject, what that participant is diagnosed with; on a Cohort, the condition every member has. A graded disease state, such as a UPDRS score, is a Phenotype measure instead.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/study"/>
+        <skos:notation>diagnosis</skos:notation>
+    </owl:DatatypeProperty>
     
 
 
@@ -14944,6 +14939,18 @@
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/type"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/grounding"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#anyURI"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/grounding"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
@@ -28301,12 +28308,6 @@ Distinct from `kind: legend`, which is a standalone legend PANEL occupying a cel
         <rdfs:subClassOf rdf:resource="http://www.w3.org/2002/07/owl#Thing"/>
         <rdfs:subClassOf>
             <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/concept_iri"/>
-                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
-            </owl:Restriction>
-        </rdfs:subClassOf>
-        <rdfs:subClassOf>
-            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/description"/>
                 <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
             </owl:Restriction>
@@ -28321,18 +28322,6 @@ Distinct from `kind: legend`, which is a standalone legend PANEL occupying a cel
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/name"/>
                 <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
-            </owl:Restriction>
-        </rdfs:subClassOf>
-        <rdfs:subClassOf>
-            <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/task_iri"/>
-                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
-            </owl:Restriction>
-        </rdfs:subClassOf>
-        <rdfs:subClassOf>
-            <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/concept_iri"/>
-                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
@@ -28355,18 +28344,6 @@ Distinct from `kind: legend`, which is a standalone legend PANEL occupying a cel
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/task_iri"/>
-                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
-            </owl:Restriction>
-        </rdfs:subClassOf>
-        <rdfs:subClassOf>
-            <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/concept_iri"/>
-                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
-            </owl:Restriction>
-        </rdfs:subClassOf>
-        <rdfs:subClassOf>
-            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/description"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
@@ -28385,13 +28362,43 @@ Distinct from `kind: legend`, which is a standalone legend PANEL occupying a cel
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/iri"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#anyURI"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/task_iri"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#anyURI"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/iri"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/task_iri"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/iri"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/task_iri"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>MeasureSpec</rdfs:label>
-        <skos:definition>Metadata for one phenotype measure. Optional per-measure entry on ``Phenotype.measure_specs``.</skos:definition>
+        <skos:definition>Metadata for one phenotype measure, the column entry of a BIDS phenotype sidecar: ``iri`` is its ``TermURL``, ``unit`` its ``Units`` and ``description`` its ``Description``. The same three fields are the ``code``, the ``valueQuantity.code`` and the text of the code of a FHIR ``Observation``. Optional per-measure entry on ``Phenotype.measure_specs``.</skos:definition>
         <skos:exactMatch rdf:resource="https://w3id.org/tvbo/MeasureSpec"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
     </owl:Class>
@@ -31016,6 +31023,12 @@ Refused, naming what is wrong: a label the network does not carry, ``keep`` besi
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/grounding"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#anyURI"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/iri"/>
                 <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#anyURI"/>
             </owl:Restriction>
@@ -31063,6 +31076,12 @@ Refused, naming what is wrong: a label the network does not carry, ``keep`` besi
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/downsample_period"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/grounding"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -34120,8 +34139,8 @@ Refused, naming what is wrong: a label the network does not carry, ``keep`` besi
         </rdfs:subClassOf>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Phenotype</rdfs:label>
-        <skos:definition>Per-subject phenotype table (BIDS ``phenotype/`` directory convention). Carries cognitive scores, clinical scales, demographic variables, behavioral task outputs, physiological measures, or any other per-subject numeric measurement bundle for a cohort. Sidecar companion to per-subject Network sidecars in multi-subject studies that correlate simulated quantities with empirical scores (e.g. PMAT24_A, g-factor, CardSort, ProcSpeed for Schirner 2023). The yaml carries metadata + the measure list; the h5 carries ``measures/&lt;name&gt;`` 1-D float arrays of length ``len(subjects)``.
-Aligns with the BIDS phenotype standard (https://bids-specification.readthedocs.io/en/stable/modality-agnostic-files/phenotypic-and-assessment-data.html) and with NIDM&apos;s ``nidm:Phenotype`` concept. Per-measure metadata can optionally carry Cognitive Atlas (https://www.cognitiveatlas.org/) ``cogat:Task`` and ``cogat:Concept`` IRIs via ``measure_specs``.</skos:definition>
+        <skos:definition>Per-subject phenotype table (BIDS ``phenotype/`` directory convention). Carries cognitive scores, clinical scales, demographic variables, behavioral task outputs, physiological measures, or any other per-subject numeric measurement bundle for a cohort. Sidecar companion to per-subject Network sidecars in multi-subject studies that correlate simulated quantities with empirical scores (e.g. PMAT24_A, g-factor, CardSort, ProcSpeed for Schirner 2023). The yaml carries metadata + the measure list; the companion named by ``data_file`` carries one 1-D float array of length ``len(subjects)`` per measure.
+Aligns with the BIDS phenotype standard (https://bids-specification.readthedocs.io/en/stable/modality-agnostic-files/phenotypic-and-assessment-data.html) and with NIDM&apos;s ``nidm:Phenotype`` concept. Each ``measure_specs`` entry names what its column measures by ``iri``, a LOINC, SNOMED CT or Cognitive Atlas term, which is the ``TermURL`` of the BIDS column sidecar and the ``code`` of a FHIR ``Observation``.</skos:definition>
         <skos:exactMatch rdf:resource="https://w3id.org/tvbo/Phenotype"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
     </owl:Class>
@@ -39091,12 +39110,15 @@ Named for the entity rather than for the experiment because an analysis containe
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+<<<<<<< HEAD
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/surface_atlas"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+=======
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/template"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
@@ -39187,12 +39209,15 @@ Named for the entity rather than for the experiment because an analysis containe
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+<<<<<<< HEAD
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/surface_atlas"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+=======
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/template"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
@@ -39248,6 +39273,15 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/marker_size"/>
+<<<<<<< HEAD
+=======
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/missing_color"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -48204,12 +48238,6 @@ Named for the entity rather than for the experiment because an analysis containe
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/dbs/diagnosis"/>
-                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
-            </owl:Restriction>
-        </rdfs:subClassOf>
-        <rdfs:subClassOf>
-            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/dbs/handedness"/>
                 <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
             </owl:Restriction>
@@ -48228,12 +48256,6 @@ Named for the entity rather than for the experiment because an analysis containe
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/dbs/diagnosis"/>
-                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
-            </owl:Restriction>
-        </rdfs:subClassOf>
-        <rdfs:subClassOf>
-            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/dbs/handedness"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
@@ -48247,12 +48269,6 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/dbs/coordinate_space"/>
-                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
-            </owl:Restriction>
-        </rdfs:subClassOf>
-        <rdfs:subClassOf>
-            <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/dbs/diagnosis"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -51963,8 +51979,20 @@ Named for the entity rather than for the experiment because an analysis containe
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/study/diagnosis"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#anyURI"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/study/cohort_id"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/study/diagnosis"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
@@ -53242,7 +53270,19 @@ Named for the entity rather than for the experiment because an analysis containe
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/study/diagnosis"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#anyURI"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/study/age"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/study/diagnosis"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -58966,7 +59006,11 @@ is the dyadic map with symbolic dynamics given by binary shift.</terms:descripti
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CakanObermayer">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5292"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5175"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -59014,7 +59058,11 @@ Defaults are taken verbatim from ``neurolib/models/aln/loadDefaultParams.py``. N
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/CakanObermayer/state_variables/mu_si"/>
         <tvbo:model_type>neural_mass</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5292">
+=======
+    <rdf:Description rdf:nodeID="genid5175">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -59132,7 +59180,11 @@ bifurcation route to chaos. [^Chua2007]</terms:description>
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CoombesByrne">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5293"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5176"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -59161,7 +59213,11 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/CoombesByrne/state_variables/r"/>
         <tvbo:model_type>mean_field</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5293">
+=======
+    <rdf:Description rdf:nodeID="genid5176">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -59172,7 +59228,11 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CoombesByrne2D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5294"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5177"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -59192,7 +59252,11 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/CoombesByrne2D/state_variables/r"/>
         <tvbo:model_type>mean_field</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5294">
+=======
+    <rdf:Description rdf:nodeID="genid5177">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -59340,7 +59404,11 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/DumontGutkin">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5295"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5178"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -59377,7 +59445,11 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/DumontGutkin/state_variables/s_ii"/>
         <tvbo:model_type>mean_field</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5295">
+=======
+    <rdf:Description rdf:nodeID="genid5178">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -59388,8 +59460,13 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5296"/>
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5297"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5179"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5180"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -59436,11 +59513,19 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Epileptor/state_variables/z"/>
         <tvbo:model_type>neural_mass</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5296">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/HomoclinicBifurcation"/>
     </rdf:Description>
     <rdf:Description rdf:nodeID="genid5297">
+=======
+    <rdf:Description rdf:nodeID="genid5179">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/HomoclinicBifurcation"/>
+    </rdf:Description>
+    <rdf:Description rdf:nodeID="genid5180">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -59451,7 +59536,11 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor2D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5298"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5181"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -59490,7 +59579,11 @@ Note:
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Epileptor2D/state_variables/z"/>
         <tvbo:model_type>phenomenological</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5298">
+=======
+    <rdf:Description rdf:nodeID="genid5181">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -59529,7 +59622,11 @@ Note:
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor5D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5299"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5182"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -59589,7 +59686,11 @@ Note:
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Epileptor5D/state_variables/z"/>
         <tvbo:model_type>phenomenological</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5299">
+=======
+    <rdf:Description rdf:nodeID="genid5182">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -59702,7 +59803,11 @@ Note:
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/EpileptorRestingState">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5300"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5183"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -59766,7 +59871,11 @@ This model, its motivation and derivation can be found in the published article 
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/EpileptorRestingState/state_variables/z"/>
         <tvbo:model_type>phenomenological</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5300">
+=======
+    <rdf:Description rdf:nodeID="genid5183">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -59833,7 +59942,11 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/GastSchmidtKnosche_SD">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5301"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5184"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -59878,7 +59991,11 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/GastSchmidtKnosche_SD/state_variables/r"/>
         <tvbo:model_type>neural_mass</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5301">
+=======
+    <rdf:Description rdf:nodeID="genid5184">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -59889,7 +60006,11 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/GastSchmidtKnosche_SF">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5302"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5185"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -59917,7 +60038,11 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/GastSchmidtKnosche_SF/state_variables/r"/>
         <tvbo:model_type>neural_mass</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5302">
+=======
+    <rdf:Description rdf:nodeID="genid5185">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -59928,8 +60053,13 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Generic2dOscillator">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5303"/>
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5304"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5186"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5187"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Excitable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -59960,11 +60090,19 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Generic2dOscillator/state_variables/W"/>
         <tvbo:model_type>generic</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5303">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
     <rdf:Description rdf:nodeID="genid5304">
+=======
+    <rdf:Description rdf:nodeID="genid5186">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
+    </rdf:Description>
+    <rdf:Description rdf:nodeID="genid5187">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -60470,7 +60608,11 @@ rich strange attractors.</terms:description>
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Jansen1995">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5305"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5188"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -60507,7 +60649,11 @@ rich strange attractors.</terms:description>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Jansen1995/state_variables/y5"/>
         <tvbo:model_type>neural_mass</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5305">
+=======
+    <rdf:Description rdf:nodeID="genid5188">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -60518,7 +60664,11 @@ rich strange attractors.</terms:description>
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/JansenRit">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5306"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5189"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -60563,7 +60713,11 @@ rich strange attractors.</terms:description>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/JansenRit/state_variables/y5"/>
         <tvbo:model_type>neural_mass</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5306">
+=======
+    <rdf:Description rdf:nodeID="genid5189">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -60574,7 +60728,11 @@ rich strange attractors.</terms:description>
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/JansenRit1995">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5307"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5190"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -60605,7 +60763,11 @@ rich strange attractors.</terms:description>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/JansenRit1995/state_variables/y5"/>
         <tvbo:model_type>neural_mass</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5307">
+=======
+    <rdf:Description rdf:nodeID="genid5190">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -60616,7 +60778,11 @@ rich strange attractors.</terms:description>
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/KIonEx">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5308"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5191"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -60705,7 +60871,11 @@ The model is derived as the mathematical limit of an infinite number of all-to-a
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/KIonEx/state_variables/x"/>
         <tvbo:model_type>mean_field</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5308">
+=======
+    <rdf:Description rdf:nodeID="genid5191">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -60783,7 +60953,11 @@ vector field.</terms:description>
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/LarterBreakspear">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5309"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5192"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Chaotic"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -60860,7 +61034,11 @@ Note:
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/LarterBreakspear/state_variables/Z"/>
         <tvbo:model_type>neural_mass</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5309">
+=======
+    <rdf:Description rdf:nodeID="genid5192">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -61118,8 +61296,13 @@ bursts separated by quiescent phases.</terms:description>
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/MontbrioPazoRoxin">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5310"/>
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5311"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5193"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5194"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -61143,11 +61326,19 @@ bursts separated by quiescent phases.</terms:description>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/MontbrioPazoRoxin/state_variables/r"/>
         <tvbo:model_type>mean_field</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5310">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
     <rdf:Description rdf:nodeID="genid5311">
+=======
+    <rdf:Description rdf:nodeID="genid5193">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
+    </rdf:Description>
+    <rdf:Description rdf:nodeID="genid5194">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -61880,7 +62071,11 @@ dynamics decouple giving stable limit cycle of radius sqrt(mu) for mu &gt; 0.</t
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/SupHopf">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5312"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5195"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -61901,7 +62096,11 @@ This normal form has a supercritical bifurcation at &apos;a=0&apos; with &apos;a
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/SupHopf/state_variables/y"/>
         <tvbo:model_type>generic</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5312">
+=======
+    <rdf:Description rdf:nodeID="genid5195">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SupercriticalHopf"/>
     </rdf:Description>
@@ -62122,8 +62321,13 @@ forcing it displays entrainment, quasi-periodicity or chaos depending on paramet
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/WilsonCowan">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5313"/>
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5314"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5196"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5197"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -62190,13 +62394,21 @@ Note:
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/WilsonCowan/state_variables/I"/>
         <tvbo:model_type>neural_mass</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5313">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
     <rdf:Description rdf:nodeID="genid5314">
+=======
+    <rdf:Description rdf:nodeID="genid5196">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
+    </rdf:Description>
+    <rdf:Description rdf:nodeID="genid5197">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
     
 
@@ -62225,7 +62437,11 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/ZerlautAdaptationFirstOrder">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5315"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5198"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -62345,7 +62561,11 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/ZerlautAdaptationFirstOrder/state_variables/ou_drift"/>
         <tvbo:model_type>mean_field</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5315">
+=======
+    <rdf:Description rdf:nodeID="genid5198">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -62447,7 +62667,11 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/ZetterbergJansen">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
+<<<<<<< HEAD
         <tvbo:exhibitsBifurcation rdf:nodeID="genid5316"/>
+=======
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5199"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/LimitCycle"/>
@@ -62495,7 +62719,11 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/ZetterbergJansen/state_variables/y5"/>
         <tvbo:model_type>neural_mass</tvbo:model_type>
     </owl:NamedIndividual>
+<<<<<<< HEAD
     <rdf:Description rdf:nodeID="genid5316">
+=======
+    <rdf:Description rdf:nodeID="genid5199">
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -89989,6 +90217,7 @@ to a task-appropriate range (e.g. omega in Hz).
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/HZ"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+        <qudt:ucumCode>Hz/nA</qudt:ucumCode>
         <rdfs:comment>Hertz per nanoampere (neural gain)</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Hz_per_nA</rdfs:label>
@@ -90025,6 +90254,7 @@ to a task-appropriate range (e.g. omega in Hz).
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MegaOHM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+        <qudt:ucumCode>MOhm</qudt:ucumCode>
         <rdfs:comment>Megaohm (MΩ)</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Mohm</rdfs:label>
@@ -90066,6 +90296,7 @@ to a task-appropriate range (e.g. omega in Hz).
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+        <qudt:ucumCode>S/cm2</qudt:ucumCode>
         <rdfs:comment>Siemens per square centimetre (conductance density)</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>S_per_cm2</rdfs:label>
@@ -90098,16 +90329,17 @@ to a task-appropriate range (e.g. omega in Hz).
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T3D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
-            </rdf:Description>
-        </qudt:hasFactorUnit>
-        <qudt:hasFactorUnit>
-            <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+        <qudt:hasFactorUnit>
+            <rdf:Description>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
+            </rdf:Description>
+        </qudt:hasFactorUnit>
+        <qudt:ucumCode>S/m2</qudt:ucumCode>
         <rdfs:comment>Siemens per square metre (conductance density, SI)</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>S_per_m2</rdfs:label>
@@ -90468,6 +90700,7 @@ to a task-appropriate range (e.g. omega in Hz).
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/KiloGM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+        <qudt:ucumCode>kg/s</qudt:ucumCode>
         <rdfs:comment>Kilogram per second</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>kg_per_s</rdfs:label>
@@ -90509,6 +90742,7 @@ to a task-appropriate range (e.g. omega in Hz).
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/KiloOHM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+        <qudt:ucumCode>kOhm.cm</qudt:ucumCode>
         <rdfs:comment>Kilo-ohm centimetre (axial resistivity)</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>kohm_cm</rdfs:label>
@@ -90551,6 +90785,7 @@ to a task-appropriate range (e.g. omega in Hz).
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+        <qudt:ucumCode>mS/cm2</qudt:ucumCode>
         <rdfs:comment>Millisiemens per square centimetre (conductance density)</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>mS_per_cm2</rdfs:label>
@@ -90596,6 +90831,7 @@ to a task-appropriate range (e.g. omega in Hz).
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+        <qudt:ucumCode>mV/ms</qudt:ucumCode>
         <rdfs:comment>Millivolt per millisecond</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>mV_per_ms</rdfs:label>
@@ -90621,6 +90857,7 @@ to a task-appropriate range (e.g. omega in Hz).
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+        <qudt:ucumCode>mV/s</qudt:ucumCode>
         <rdfs:comment>Millivolt per second</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>mV_per_s</rdfs:label>
@@ -90718,6 +90955,7 @@ to a task-appropriate range (e.g. omega in Hz).
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+        <qudt:ucumCode>mm/ms</qudt:ucumCode>
         <rdfs:comment>Millimetre per millisecond (= m/s)</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>mm_per_ms</rdfs:label>
@@ -90760,6 +90998,7 @@ to a task-appropriate range (e.g. omega in Hz).
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+        <qudt:ucumCode>mol/cm3</qudt:ucumCode>
         <rdfs:comment>Mole per cubic centimetre (mol/cm³)</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>mol_per_cm3</rdfs:label>
@@ -90793,14 +91032,25 @@ to a task-appropriate range (e.g. omega in Hz).
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A1E-1L-1I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
+            </rdf:Description>
+        </qudt:hasFactorUnit>
+        <qudt:hasFactorUnit>
+            <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
+<<<<<<< HEAD
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
+=======
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
@@ -90809,12 +91059,16 @@ to a task-appropriate range (e.g. omega in Hz).
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/A"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+<<<<<<< HEAD
         <qudt:hasFactorUnit>
             <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+=======
+        <qudt:ucumCode>mol/m/A/s</qudt:ucumCode>
+>>>>>>> 2273b986 (Harden the FHIR import and export after review, compose UCUM codes for units built from factor units, expand A-box groundings by the schema's prefixes, and write a Phenotype read from file with its companion values)
         <rdfs:comment>Mole per metre per ampere per second (concentration-current coupling)</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>mol_per_m_per_A_per_s</rdfs:label>
@@ -90915,6 +91169,7 @@ to a task-appropriate range (e.g. omega in Hz).
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+        <qudt:ucumCode>nS/mV</qudt:ucumCode>
         <rdfs:comment>Nanosiemens per millivolt</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>nS_per_mV</rdfs:label>
@@ -91036,6 +91291,7 @@ to a task-appropriate range (e.g. omega in Hz).
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+        <qudt:ucumCode>/mV</qudt:ucumCode>
         <rdfs:comment>Reciprocal millivolt (mV⁻¹)</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>per_mV</rdfs:label>
@@ -91055,6 +91311,7 @@ to a task-appropriate range (e.g. omega in Hz).
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+        <qudt:ucumCode>/mm2</qudt:ucumCode>
         <rdfs:comment>Per square millimetre (mm⁻²). The unit of a Laplace-Beltrami eigenvalue and of Gaussian curvature.</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>per_mm2</rdfs:label>
@@ -91091,6 +91348,7 @@ to a task-appropriate range (e.g. omega in Hz).
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/NanoC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+        <qudt:ucumCode>/nC</qudt:ucumCode>
         <rdfs:comment>Reciprocal nanocoulomb (nC⁻¹)</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>per_nC</rdfs:label>
@@ -91110,6 +91368,7 @@ to a task-appropriate range (e.g. omega in Hz).
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/PicoC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+        <qudt:ucumCode>/pC</qudt:ucumCode>
         <rdfs:comment>Reciprocal picocoulomb (pC⁻¹)</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>per_pC</rdfs:label>
@@ -91225,16 +91484,17 @@ to a task-appropriate range (e.g. omega in Hz).
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E0L0I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
-            </rdf:Description>
-        </qudt:hasFactorUnit>
-        <qudt:hasFactorUnit>
-            <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/RAD"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+        <qudt:hasFactorUnit>
+            <rdf:Description>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+            </rdf:Description>
+        </qudt:hasFactorUnit>
+        <qudt:ucumCode>rad/ms</qudt:ucumCode>
         <rdfs:comment>Radian per millisecond</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>rad_per_ms</rdfs:label>
@@ -91323,6 +91583,7 @@ to a task-appropriate range (e.g. omega in Hz).
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MicroA"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+        <qudt:ucumCode>uA/cm2</qudt:ucumCode>
         <rdfs:comment>Microampere per square centimetre (current density)</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>uA_per_cm2</rdfs:label>
@@ -91348,6 +91609,7 @@ to a task-appropriate range (e.g. omega in Hz).
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
+        <qudt:ucumCode>uF/cm2</qudt:ucumCode>
         <rdfs:comment>Microfarad per square centimetre (specific capacitance)</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>uF_per_cm2</rdfs:label>
@@ -92154,13 +92416,6 @@ to a task-appropriate range (e.g. omega in Hz).
         <skos:definition>Code-generation hint (opt-in, backend-independent): request that the generated dynamics be compiled to machine code rather than interpreted, where the target backend supports it. Purely a performance hint with no effect on results; a backend that is inherently compiled (or cannot compile) honours it as a no-op. Off by default. Independent of, and composable with, ``cse``.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>compile</skos:notation>
-    </rdf:Description>
-    <rdf:Description rdf:about="https://w3id.org/tvbo/concept_iri">
-        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>concept_iri (slot)</rdfs:label>
-        <skos:definition>Cognitive Atlas IRI of the cognitive construct measured (e.g. ``cogat:trm_521ef89ce5e84`` for fluid intelligence).</skos:definition>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
-        <skos:notation>concept_iri</skos:notation>
     </rdf:Description>
     <rdf:Description rdf:about="https://w3id.org/tvbo/condition">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
@@ -93079,7 +93334,7 @@ to a task-appropriate range (e.g. omega in Hz).
     <rdf:Description rdf:about="https://w3id.org/tvbo/measures">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>measures (slot)</rdfs:label>
-        <skos:definition>Names of the measures present in the h5 companion (one ``measures/&lt;name&gt;`` dataset per name). Example: ``[g_factor, PMAT24_A_CR, PMAT24_A_RTCR, CardSort_Unadj, ProcSpeed_Unadj]``.</skos:definition>
+        <skos:definition>Names of the measures present in the companion (one ``measures/&lt;name&gt;`` dataset of the h5, or one column of the ``.tsv``, per name). Example: ``[g_factor, PMAT24_A_CR, PMAT24_A_RTCR, CardSort_Unadj, ProcSpeed_Unadj]``.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>measures</skos:notation>
     </rdf:Description>
@@ -93967,7 +94222,7 @@ to a task-appropriate range (e.g. omega in Hz).
     <rdf:Description rdf:about="https://w3id.org/tvbo/subjects">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>subjects (slot)</rdfs:label>
-        <skos:definition>Ordered list of subject IDs (e.g. HCP-YA 6-digit IDs). Each ``measures/&lt;name&gt;`` array in the h5 companion is indexed by this order.</skos:definition>
+        <skos:definition>Ordered list of subject IDs (e.g. HCP-YA 6-digit IDs), without the ``sub-`` prefix. Each measure array in the companion is indexed by this order.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>subjects</skos:notation>
     </rdf:Description>
@@ -94062,13 +94317,6 @@ to a task-appropriate range (e.g. omega in Hz).
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>target_variable (slot)</rdfs:label>
         <skos:notation>target_variable</skos:notation>
-    </rdf:Description>
-    <rdf:Description rdf:about="https://w3id.org/tvbo/task_iri">
-        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>task_iri (slot)</rdfs:label>
-        <skos:definition>Cognitive Atlas (``cogat:``) IRI of the assessment instrument / task that produced this measure (e.g. ``cogat:trm_4a3fd79d09cba`` for PMAT24).</skos:definition>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
-        <skos:notation>task_iri</skos:notation>
     </rdf:Description>
     <rdf:Description rdf:about="https://w3id.org/tvbo/task_name">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
@@ -94386,12 +94634,6 @@ to a task-appropriate range (e.g. omega in Hz).
         <rdfs:label>description (dbs)</rdfs:label>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/dbs"/>
         <skos:notation>description</skos:notation>
-    </rdf:Description>
-    <rdf:Description rdf:about="https://w3id.org/tvbo/dbs/diagnosis">
-        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>diagnosis (dbs)</rdfs:label>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo/dbs"/>
-        <skos:notation>diagnosis</skos:notation>
     </rdf:Description>
     <rdf:Description rdf:about="https://w3id.org/tvbo/dbs/domain">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
