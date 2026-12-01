@@ -233,7 +233,7 @@ def expand_curie(iri: str) -> str:
     namespaces = schema_namespaces()
     if prefix not in namespaces:
         raise ValueError(f"{iri!r}: the schema declares no prefix {prefix!r}, so it has no URL")
-    return str(namespaces[prefix][local])
+    return namespaces[prefix] + local
 
 
 def compact_curie(iri: str) -> str:
@@ -252,17 +252,15 @@ def compact_curie(iri: str) -> str:
 @cache
 def _schema_bases() -> list[tuple[str, str]]:
     """``(prefix, expansion)`` of every declared schema prefix, longest expansion first."""
-    return sorted(((p, str(ns)) for p, ns in schema_namespaces().items()), key=lambda pair: -len(pair[1]))
+    return sorted(schema_namespaces().items(), key=lambda pair: -len(pair[1]))
 
 
 @cache
 def schema_namespaces() -> dict:
-    """The prefixes the schema modules declare, each mapped to its generated ``CurieNamespace``."""
-    from linkml_runtime.utils.curienamespace import CurieNamespace
+    """The prefixes the schema declares, each mapped to the IRI it expands to."""
+    from tvbo.datamodel import pydantic
 
-    from tvbo.datamodel import schema
-
-    return {ns.prefix: ns for ns in vars(schema).values() if isinstance(ns, CurieNamespace)}
+    return {prefix: entry["prefix_reference"] for prefix, entry in pydantic.linkml_meta.root["prefixes"].items()}
 
 
 def _has_slot(cls_name: str, slot: str) -> bool:

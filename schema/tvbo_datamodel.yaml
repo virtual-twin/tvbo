@@ -30,6 +30,11 @@ prefixes:
     MESH: http://purl.bioontology.org/ontology/MESH/
     loinc: http://loinc.org/rdf/
     sct: http://snomed.info/id/
+    atom: http://uri.interlex.org/tgbugs/uris/readable/
+    tvbo_sw: https://w3id.org/tvbo/sw/
+    tvbo_study: https://w3id.org/tvbo/study/
+    tvbo_dbs: https://w3id.org/tvbo/dbs/
+    tvbo_units: https://w3id.org/tvbo/units/
 imports:
     - linkml:types
     - common

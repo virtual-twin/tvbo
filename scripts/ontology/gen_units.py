@@ -171,16 +171,11 @@ def compose(name: str, factors: dict[str, int], atoms: dict[str, dict]) -> dict:
 
 
 def compose_ucum(factors: dict[str, int], atoms: dict[str, dict]) -> str | None:
-    """The UCUM code of a compound, its atoms' codes multiplied by ``.`` and each divisor after a ``/`` (``uA/cm2``, ``/mV``, ``mol/m/A/s``); None when an atom has no UCUM code or one that is not a single unit symbol (``m2``, ``m.s-1``), which an exponent or a ``/`` set beside it would misread."""
+    """The UCUM code of a compound in the spelling QUDT gives its own compounds, the atoms' codes joined by ``.`` and each exponent other than 1 written after its code (``uA.cm-2``, ``mV-1``, ``mol.m-1.A-1.s-1``); None when an atom has no UCUM code or one that is not a single unit symbol (``m2``, ``m.s-1``), which an exponent set beside it would misread."""
     codes = {atom: atoms[atom]["ucum_code"] for atom in factors}
     if not all(code and code.isalpha() for code in codes.values()):
         return None
-
-    def term(atom: str, power: int) -> str:
-        return codes[atom] + (str(abs(power)) if abs(power) != 1 else "")
-
-    numerator = ".".join(term(atom, power) for atom, power in factors.items() if power > 0)
-    return numerator + "".join("/" + term(atom, power) for atom, power in factors.items() if power < 0)
+    return ".".join(codes[atom] + (str(power) if power != 1 else "") for atom, power in factors.items())
 
 
 def load_enum() -> dict[str, dict]:

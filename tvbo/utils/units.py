@@ -773,7 +773,7 @@ def unit_to_ucum(unit):
     >>> unit_to_ucum("year")
     'a'
     >>> unit_to_ucum("uA_per_cm2")
-    'uA/cm2'
+    'uA.cm-2'
     """
     facts = unit_facts(unit)
     return facts["ucum_code"] if facts else None
@@ -781,15 +781,29 @@ def unit_to_ucum(unit):
 
 @cache
 def unit_from_ucum(code):
-    """The curated unit a UCUM *code* names: the one curated unit whose vendored QUDT record states that code, else what :func:`normalize_unit` reads it as, else ``None``.
+    """The curated unit a UCUM *code* names: the one curated unit whose vendored QUDT record states that code, in either UCUM spelling of a division (``uA.cm-2`` or ``uA/cm2``), else what :func:`normalize_unit` reads it as, else ``None``.
 
     >>> unit_from_ucum("a")
     'year'
+    >>> unit_from_ucum("/mV")
+    'per_mV'
     >>> unit_from_ucum("mV/ms")
     'mV_per_ms'
     """
-    owners = _by_ucum().get(code, ())
+    owners = _by_ucum().get(code) or _by_ucum().get(_ucum_exponent_form(code), ())
     return owners[0] if len(owners) == 1 else normalize_unit(code)
+
+
+def _ucum_exponent_form(code):
+    """A UCUM *code* with each divisor after a ``/`` written as a negative exponent (``uA/cm2`` is ``uA.cm-2``), the spelling the vendored records use; a code with a divisor that is not one unit symbol is returned as given."""
+    head, *divisors = str(code).split("/")
+    terms = [head] if head else []
+    for divisor in divisors:
+        symbol = divisor.rstrip("0123456789")
+        if not symbol.isalpha():
+            return code
+        terms.append(f"{symbol}-{divisor[len(symbol) :] or 1}")
+    return ".".join(terms)
 
 
 @lru_cache(maxsize=1)

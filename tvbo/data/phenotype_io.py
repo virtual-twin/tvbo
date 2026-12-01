@@ -1,6 +1,6 @@
 """Read and write a ``Phenotype``'s companion file, in the format the extension of its ``data_file`` names.
 
-An ``.h5`` holds ``measures/<name>`` as a 1-D array of ``len(subjects)``. A ``.tsv`` is a BIDS phenotype table, ``participant_id`` as ``sub-<subject_id>`` then one column per measure with ``n/a`` for a missing value, written together with its ``.json`` column sidecar, whose entries are the record's ``measure_specs``; it is read as every participants table is (:func:`tvbo.data.cohort._read_table`).
+An ``.h5`` holds ``measures/<name>`` as a 1-D array of ``len(subjects)``. A ``.tsv`` is a BIDS phenotype table, ``participant_id`` as ``sub-<subject_id>`` then one column per measure with ``n/a`` for a missing value, written together with its ``.json`` column sidecar, whose entries are the record's ``measure_specs``; it is read as every participants table is (:func:`tvbo.data.participants_table.read_table`).
 """
 
 from __future__ import annotations
@@ -62,15 +62,15 @@ def _write_bids(path: Path, phenotype, values: Mapping) -> None:
 
 def _read_bids(path: Path, phenotype) -> dict:
     """The measure columns as float arrays; the ``participant_id`` column must list the record's subjects in order, so no row is paired with the wrong subject. The refusal counts rows and names no participant."""
-    from tvbo.data.cohort import _read_table, _table_column
+    from tvbo.data.participants_table import read_table, table_column
 
-    header, rows = _read_table(path)
+    header, rows = read_table(path)
     subjects = _participants(phenotype)
     if [participant for _, participant, _ in rows] != subjects:
         raise ValueError(
             f"{path.name}: its {len(rows)} participant_id rows are not the record's {len(subjects)} subjects in their order"
         )
-    return {m: np.array(_table_column(path, header, rows, m)) for m in phenotype.measures if m in header}
+    return {m: np.array(table_column(path, header, rows, m)) for m in phenotype.measures if m in header}
 
 
 def _participants(phenotype) -> list[str]:

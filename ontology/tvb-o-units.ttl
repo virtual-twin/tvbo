@@ -50,7 +50,7 @@ tvbounit:Hz_per_nA a qudt:Unit ;
     qudt:hasFactorUnit [ qudt:hasUnit unit:NanoA ; qudt:exponent -1 ] ;
     qudt:conversionMultiplier 1000000000 ;
     qudt:hasDimensionVector qkdv:A0E-1L0I0M0H0T-1D0 ;
-    qudt:ucumCode "Hz/nA" .
+    qudt:ucumCode "Hz.nA-1" .
 
 tvbounit:MW a qudt:Unit ;
     rdfs:label "MW" ;
@@ -88,7 +88,7 @@ tvbounit:S_per_cm2 a qudt:Unit ;
     qudt:hasFactorUnit [ qudt:hasUnit unit:S ; qudt:exponent 1 ] ;
     qudt:conversionMultiplier 10000 ;
     qudt:hasDimensionVector qkdv:A0E2L-4I0M-1H0T3D0 ;
-    qudt:ucumCode "S/cm2" .
+    qudt:ucumCode "S.cm-2" .
 
 tvbounit:S_per_m a qudt:Unit ;
     rdfs:label "S_per_m" ;
@@ -108,7 +108,7 @@ tvbounit:S_per_m2 a qudt:Unit ;
     qudt:hasFactorUnit [ qudt:hasUnit unit:S ; qudt:exponent 1 ] ;
     qudt:conversionMultiplier 1 ;
     qudt:hasDimensionVector qkdv:A0E2L-4I0M-1H0T3D0 ;
-    qudt:ucumCode "S/m2" .
+    qudt:ucumCode "S.m-2" .
 
 tvbounit:V a qudt:Unit ;
     rdfs:label "V" ;
@@ -380,7 +380,7 @@ tvbounit:kg_per_s a qudt:Unit ;
     qudt:hasFactorUnit [ qudt:hasUnit unit:SEC ; qudt:exponent -1 ] ;
     qudt:conversionMultiplier 1 ;
     qudt:hasDimensionVector qkdv:A0E0L0I0M1H0T-1D0 ;
-    qudt:ucumCode "kg/s" .
+    qudt:ucumCode "kg.s-1" .
 
 tvbounit:km a qudt:Unit ;
     rdfs:label "km" ;
@@ -419,7 +419,7 @@ tvbounit:mS_per_cm2 a qudt:Unit ;
     qudt:hasFactorUnit [ qudt:hasUnit unit:MilliS ; qudt:exponent 1 ] ;
     qudt:conversionMultiplier 10 ;
     qudt:hasDimensionVector qkdv:A0E2L-4I0M-1H0T3D0 ;
-    qudt:ucumCode "mS/cm2" .
+    qudt:ucumCode "mS.cm-2" .
 
 tvbounit:mV a qudt:Unit ;
     rdfs:label "mV" ;
@@ -442,7 +442,7 @@ tvbounit:mV_per_ms a qudt:Unit ;
     qudt:hasFactorUnit [ qudt:hasUnit unit:MilliV ; qudt:exponent 1 ] ;
     qudt:conversionMultiplier 1 ;
     qudt:hasDimensionVector qkdv:A0E-1L2I0M1H0T-4D0 ;
-    qudt:ucumCode "mV/ms" .
+    qudt:ucumCode "mV.ms-1" .
 
 tvbounit:mV_per_s a qudt:Unit ;
     rdfs:label "mV_per_s" ;
@@ -451,7 +451,7 @@ tvbounit:mV_per_s a qudt:Unit ;
     qudt:hasFactorUnit [ qudt:hasUnit unit:SEC ; qudt:exponent -1 ] ;
     qudt:conversionMultiplier 0.001 ;
     qudt:hasDimensionVector qkdv:A0E-1L2I0M1H0T-4D0 ;
-    qudt:ucumCode "mV/s" .
+    qudt:ucumCode "mV.s-1" .
 
 tvbounit:m_per_s a qudt:Unit ;
     rdfs:label "m_per_s" ;
@@ -508,7 +508,7 @@ tvbounit:mm_per_ms a qudt:Unit ;
     qudt:hasFactorUnit [ qudt:hasUnit unit:MilliSEC ; qudt:exponent -1 ] ;
     qudt:conversionMultiplier 1 ;
     qudt:hasDimensionVector qkdv:A0E0L1I0M0H0T-1D0 ;
-    qudt:ucumCode "mm/ms" .
+    qudt:ucumCode "mm.ms-1" .
 
 tvbounit:mmol_per_m3 a qudt:Unit ;
     rdfs:label "mmol_per_m3" ;
@@ -528,7 +528,7 @@ tvbounit:mol_per_cm3 a qudt:Unit ;
     qudt:hasFactorUnit [ qudt:hasUnit unit:MOL ; qudt:exponent 1 ] ;
     qudt:conversionMultiplier 1000000 ;
     qudt:hasDimensionVector qkdv:A1E0L-3I0M0H0T0D0 ;
-    qudt:ucumCode "mol/cm3" .
+    qudt:ucumCode "mol.cm-3" .
 
 tvbounit:mol_per_m3 a qudt:Unit ;
     rdfs:label "mol_per_m3" ;
@@ -551,7 +551,7 @@ tvbounit:mol_per_m_per_A_per_s a qudt:Unit ;
     qudt:hasFactorUnit [ qudt:hasUnit unit:SEC ; qudt:exponent -1 ] ;
     qudt:conversionMultiplier 1 ;
     qudt:hasDimensionVector qkdv:A1E-1L-1I0M0H0T-1D0 ;
-    qudt:ucumCode "mol/m/A/s" .
+    qudt:ucumCode "mol.m-1.A-1.s-1" .
 
 tvbounit:ms a qudt:Unit ;
     rdfs:label "ms" ;
@@ -611,7 +611,7 @@ tvbounit:nS_per_mV a qudt:Unit ;
     qudt:hasFactorUnit [ qudt:hasUnit unit:NanoS ; qudt:exponent 1 ] ;
     qudt:conversionMultiplier 1e-06 ;
     qudt:hasDimensionVector qkdv:A0E3L-4I0M-2H0T6D0 ;
-    qudt:ucumCode "nS/mV" .
+    qudt:ucumCode "nS.mV-1" .
 
 tvbounit:ns a qudt:Unit ;
     rdfs:label "ns" ;
@@ -685,7 +685,7 @@ tvbounit:per_mV a qudt:Unit ;
     qudt:hasFactorUnit [ qudt:hasUnit unit:MilliV ; qudt:exponent -1 ] ;
     qudt:conversionMultiplier 1000 ;
     qudt:hasDimensionVector qkdv:A0E1L-2I0M-1H0T3D0 ;
-    qudt:ucumCode "/mV" .
+    qudt:ucumCode "mV-1" .
 
 tvbounit:per_mm2 a qudt:Unit ;
     rdfs:label "per_mm2" ;
@@ -693,7 +693,7 @@ tvbounit:per_mm2 a qudt:Unit ;
     qudt:hasFactorUnit [ qudt:hasUnit unit:MilliM ; qudt:exponent -2 ] ;
     qudt:conversionMultiplier 1000000 ;
     qudt:hasDimensionVector qkdv:A0E0L-2I0M0H0T0D0 ;
-    qudt:ucumCode "/mm2" .
+    qudt:ucumCode "mm-2" .
 
 tvbounit:per_ms a qudt:Unit ;
     rdfs:label "per_ms" ;
@@ -712,7 +712,7 @@ tvbounit:per_nC a qudt:Unit ;
     qudt:hasFactorUnit [ qudt:hasUnit unit:NanoC ; qudt:exponent -1 ] ;
     qudt:conversionMultiplier 1000000000 ;
     qudt:hasDimensionVector qkdv:A0E-1L0I0M0H0T-1D0 ;
-    qudt:ucumCode "/nC" .
+    qudt:ucumCode "nC-1" .
 
 tvbounit:per_pC a qudt:Unit ;
     rdfs:label "per_pC" ;
@@ -720,7 +720,7 @@ tvbounit:per_pC a qudt:Unit ;
     qudt:hasFactorUnit [ qudt:hasUnit unit:PicoC ; qudt:exponent -1 ] ;
     qudt:conversionMultiplier 1e+12 ;
     qudt:hasDimensionVector qkdv:A0E-1L0I0M0H0T-1D0 ;
-    qudt:ucumCode "/pC" .
+    qudt:ucumCode "pC-1" .
 
 tvbounit:per_s a qudt:Unit ;
     rdfs:label "per_s" ;
@@ -804,7 +804,7 @@ tvbounit:rad_per_ms a qudt:Unit ;
     qudt:hasFactorUnit [ qudt:hasUnit unit:RAD ; qudt:exponent 1 ] ;
     qudt:conversionMultiplier 1000 ;
     qudt:hasDimensionVector qkdv:A0E0L0I0M0H0T-1D0 ;
-    qudt:ucumCode "rad/ms" .
+    qudt:ucumCode "rad.ms-1" .
 
 tvbounit:rad_per_s a qudt:Unit ;
     rdfs:label "rad_per_s" ;
@@ -858,7 +858,7 @@ tvbounit:uA_per_cm2 a qudt:Unit ;
     qudt:hasFactorUnit [ qudt:hasUnit unit:MicroA ; qudt:exponent 1 ] ;
     qudt:conversionMultiplier 0.01 ;
     qudt:hasDimensionVector qkdv:A0E1L-2I0M0H0T0D0 ;
-    qudt:ucumCode "uA/cm2" .
+    qudt:ucumCode "uA.cm-2" .
 
 tvbounit:uF_per_cm2 a qudt:Unit ;
     rdfs:label "uF_per_cm2" ;
@@ -867,7 +867,7 @@ tvbounit:uF_per_cm2 a qudt:Unit ;
     qudt:hasFactorUnit [ qudt:hasUnit unit:MicroFARAD ; qudt:exponent 1 ] ;
     qudt:conversionMultiplier 0.01 ;
     qudt:hasDimensionVector qkdv:A0E2L-4I0M-1H0T4D0 ;
-    qudt:ucumCode "uF/cm2" .
+    qudt:ucumCode "uF.cm-2" .
 
 tvbounit:uS a qudt:Unit ;
     rdfs:label "uS" ;

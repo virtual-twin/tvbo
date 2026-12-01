@@ -2,7 +2,7 @@
 
 Reads YAML records under `tvbo/database/` and emits Turtle with one `owl:NamedIndividual` per database entry, typed by the corresponding LinkML class IRI from the T-box (`ontology/tvb-o-struct.owl`). It supersedes the legacy `tvbo/data/ontology/tvb-o.owl` A-box, in which ~1300 entities were wrongly typed as `owl:Class`.
 
-Output: `ontology/tvb-o-data.ttl` (structural KG) plus `ontology/tvb-o-biology.ttl` (the `tvbo:surrogate_of` grounding links to GO/ChEBI/UBERON/CL/MeSH, split out so biology can be maintained separately).
+Output: `ontology/tvb-o-data.ttl` (structural KG) plus `ontology/tvb-o-biology.ttl` (the `tvbo:surrogate_of` grounding links to terms of other vocabularies, such as GO, UBERON, LOINC or SNOMED CT, split out so they can be maintained separately). Every namespace is the one the schema declares for its prefix.
 
 Each model under `models/` emits:
   - the Dynamics individual itself
@@ -30,13 +30,10 @@ from tvbo.datamodel.dialect import expand_curie, schema_namespaces
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DB = ROOT / "tvbo" / "database"
 
-TVBO = Namespace("https://w3id.org/tvbo/")
-TVBO_SW = Namespace("https://w3id.org/tvbo/sw/")
-DCTERMS = Namespace("http://purl.org/dc/terms/")
-OBOINOWL = Namespace("http://www.geneontology.org/formats/oboInOwl#")
-SCHEMA = Namespace("http://schema.org/")
-ATOM = Namespace("http://uri.interlex.org/tgbugs/uris/readable/")
-"""InterLex namespace under which the struct OWL exposes the SANDS classes and slots imported from openMINDS via `schema/SANDS.yaml` (its `default_prefix`). Atlas and coordinate-space individuals are typed against those T-box classes and described by those slots; no `tvbo:*` term is minted for them."""
+TVBO, TVBO_SW, DCTERMS, OBOINOWL, SCHEMA, ATOM = (
+    Namespace(schema_namespaces()[prefix]) for prefix in ("tvbo", "tvbo_sw", "dcterms", "oboInOwl", "schema", "atom")
+)
+"""`ATOM` is the InterLex namespace under which the struct OWL exposes the SANDS classes and slots imported from openMINDS via `schema/SANDS.yaml` (its `default_prefix`). Atlas and coordinate-space individuals are typed against those T-box classes and described by those slots; no `tvbo:*` term is minted for them."""
 
 
 def safe_local(name: str) -> str:
@@ -386,8 +383,7 @@ def main() -> int:
         "--bio-output",
         default=str(ROOT / "ontology" / "tvb-o-biology.ttl"),
         help=(
-            "Biological grounding links (tvbo:surrogate_of -> GO/ChEBI/UBERON/CL/MeSH) "
-            "are split out of the structural A-box into this companion file."
+            "Grounding links (tvbo:surrogate_of to GO, UBERON, LOINC, SNOMED CT and the like) are split out of the structural A-box into this companion file."
         ),
     )
     args = ap.parse_args()

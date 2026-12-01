@@ -69,7 +69,7 @@ def test_a_ucum_code_reads_back_to_the_unit_that_states_it():
 
 
 def test_a_compound_ucum_code_is_composed_from_its_atoms():
-    """Factors multiply by ``.`` and each divisor follows a ``/``; one atom without a code, or with a compound one, leaves the compound without one."""
+    """Factors join by ``.`` and a divisor carries a negative exponent, as QUDT spells its own compounds, and the ``/`` spelling reads back to the same unit; one atom without a code, or with a compound one, leaves the compound without one."""
     import sys
 
     sys.path.insert(0, str(REPO / "scripts" / "ontology"))
@@ -78,10 +78,16 @@ def test_a_compound_ucum_code_is_composed_from_its_atoms():
     atoms = {"MicroA": "uA", "CentiM": "cm", "KiloOHM": "kOhm", "MilliV": "mV", "MOL": "mol", "SEC": "s", "UNITLESS": None}
     atoms |= {"M2": "m2", "M-PER-SEC": "m.s-1"}
     atoms = {iri: {"ucum_code": code} for iri, code in atoms.items()}
-    assert compose_ucum({"MicroA": 1, "CentiM": -2}, atoms) == "uA/cm2" == unit_to_ucum("uA_per_cm2")
+    assert compose_ucum({"MicroA": 1, "CentiM": -2}, atoms) == "uA.cm-2" == unit_to_ucum("uA_per_cm2")
     assert compose_ucum({"KiloOHM": 1, "CentiM": 1}, atoms) == "kOhm.cm"
-    assert compose_ucum({"MilliV": -1}, atoms) == "/mV"
-    assert compose_ucum({"MOL": 1, "CentiM": -1, "SEC": -1}, atoms) == "mol/cm/s"
+    assert compose_ucum({"MilliV": -1}, atoms) == "mV-1"
+    assert compose_ucum({"MOL": 1, "CentiM": -1, "SEC": -1}, atoms) == "mol.cm-1.s-1"
+    assert [unit_from_ucum(code) for code in ("uA/cm2", "/mV", "/ms", "mol/m/A/s")] == [
+        "uA_per_cm2",
+        "per_mV",
+        "per_ms",
+        "mol_per_m_per_A_per_s",
+    ]
     assert compose_ucum({"UNITLESS": 1}, atoms) is None
     assert compose_ucum({"M2": 2}, atoms) is None and compose_ucum({"MOL": 1, "M-PER-SEC": -1}, atoms) is None
 
