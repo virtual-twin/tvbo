@@ -224,8 +224,9 @@ assert abs(my_metric(refined) - my_metric(base)) < a_tolerance_you_can_defend
 
 `exp.integration` is an `Integrator`; `method`, `step_size`, `rel_tol`, `abs_tol` and `duration` are plain assignable fields on it. Which knob bites depends on the method — tolerances do nothing for a fixed-step `Heun`, `step_size` does nothing for an adaptive one.
 
-Three habits that make this cheap:
+Four habits for choosing and checking the step:
 
+- **Use the step the source gives.** When a paper, its code or a curated experiment states a step size, start from that step and never enlarge it to shorten a run. A fixed-step explicit scheme at too large a step returns NaN or, worse, finite numbers that mean nothing, and neither raises. Go below the stated step, by the refinement below, where a sweep or a finer discretisation visits stiffer dynamics than the source ran; when no step is stated, choose one by that refinement.
 - **Refine until the reported number stops moving**, using the knob your method actually reads. TVBO defaults `rel_tol` / `abs_tol` to **1e-10** — far tighter than most external tools (MATLAB `ode45` ships 1e-3 / 1e-6), so a disagreement with another package is often a comparison of tolerances rather than of models. Check theirs before concluding anything about yours.
 - **Watch adaptive solvers around brief inputs.** An adaptive solver sizes its step from local error, and through a quiescent stretch before a stimulus that error is ≈ 0 — so it can take one enormous step straight over a short pulse and never notice. Cap the step, or use a fixed step no larger than the input's width. In the case above, most modes had a natural period shorter than the solver's own default maximum step.
 - **Prefer an oracle to another integrator.** Where the system admits a closed form — a linear model under a step, pulse or sinusoidal drive usually does — compare against *that*; it settles in one line what a solver-versus-solver comparison cannot, because two integrators can be wrong in the same direction. Otherwise cross-check two backends (`run("jax")` vs `run("numpy")` / `run("julia")`), which is part of what the `format=` split is for.
