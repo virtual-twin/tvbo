@@ -1462,8 +1462,7 @@ def _${algo_name}_tuning_core_impl(
         # emit() equals ${direct_call}(buffer) up to float rounding, at O(N^2)/step rather than O(window*N^2)/step.
         ${obs} = _${obs}_reducer.emit(_${obs}_acc)
 % elif src_obs_for_this:
-        # ${obs} depends on ${src_obs_for_this} - compute directly from accumulated buffer
-        # Call: ${direct_call}(buffer${direct_call_kwargs})
+        # ${obs} is ${direct_call}(buffer${direct_call_kwargs}) over the accumulated buffer of ${src_obs_for_this}
         ${obs} = ${direct_call}(_${src_obs_for_this}_buffer${direct_call_kwargs})
 % elif obs_def and obs_source and state_idx is not None:
         ${obs_mean_lines(obs, obs_def, state_idx, tail_rings.get(obs))}
