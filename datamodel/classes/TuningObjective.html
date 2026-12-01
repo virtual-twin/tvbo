@@ -72,7 +72,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="../../site_libs/quarto-search/quarto-search.js"></script>
 <meta name="quarto:offset" content="../../">
 <link href="../../datamodel/classes/UpdateRule.html" rel="next">
-<link href="../../datamodel/classes/Tractogram.html" rel="prev">
+<link href="../../datamodel/classes/TrialRealisation.html" rel="prev">
 <link href="../../_static/tvbo_python_square.svg" rel="icon" type="image/svg+xml">
 <script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-305ec0c320a3d60cc5bda611d56c9e28.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-1cdd96727b61e0050038d279587a02c2.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -219,10 +219,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
         <li class="sidebar-item">
  <span class="menu-text">SIMULATION EXPERIMENTS WITH TVB-O</span>
   </li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../0-SimulationStudyLifecycle/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">The lifecycle</span></a>
+  </div>
+</li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../1-explore/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">① EXPLORE</span></a>
+ <span class="menu-text">EXPLORE</span></a>
           <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
@@ -262,7 +268,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../2-specify/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">② SPECIFY</span></a>
+ <span class="menu-text">SPECIFY</span></a>
           <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
@@ -547,7 +553,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../3-generate/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">③ GENERATE</span></a>
+ <span class="menu-text">GENERATE</span></a>
           <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-12" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
@@ -605,7 +611,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a href="../../4-run/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">④ RUN</span></a>
+ <span class="menu-text">RUN</span></a>
           <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-14" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
@@ -625,10 +631,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
       </ul>
   </li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../5-report/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">REPORT</span></a>
+  </div>
+</li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a href="../../5-share/index.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">⑤ SHARE</span></a>
+            <a href="../../6-share/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">SHARE</span></a>
           <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-15" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
@@ -636,7 +648,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <ul id="quarto-sidebar-section-15" class="collapse list-unstyled sidebar-section depth1 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../5-share/Sharing.html" class="sidebar-item-text sidebar-link">
+  <a href="../../6-share/Sharing.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Share and publish your work</span></a>
   </div>
 </li>
@@ -1178,6 +1190,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/schemas/document.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">document</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/schemas/figure.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">figure</span></a>
   </div>
@@ -1299,6 +1317,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/Assignment.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Assignment</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/AtlasStrip.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Atlas Strip</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1537,6 +1561,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/DisplayScale.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Display Scale</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/Distribution.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Distribution</span></a>
   </div>
@@ -1551,6 +1581,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/Document.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Document</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/DocumentBlock.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Document Block</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/DocumentSection.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Document Section</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2059,6 +2101,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Springs.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Springs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/StateSelection.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">State Selection</span></a>
   </div>
@@ -2097,6 +2145,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/StudyDirectory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study Directory</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/StudyDocument.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Study Document</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2163,6 +2217,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/Tractogram.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Tractogram</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/TrialRealisation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Trial Realisation</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2442,6 +2502,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/arrangement.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">arrangement</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/array_chunk.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">array_chunk</span></a>
   </div>
@@ -2460,6 +2526,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/asset_url.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">asset_url</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/assets.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">assets</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/associated_with.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">associated_with</span></a>
   </div>
@@ -2474,6 +2552,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/atlas.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">atlas</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/atlas_strip.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">atlas_strip</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2550,6 +2634,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/backdrop.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">backdrop</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/backend.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">backend</span></a>
   </div>
@@ -2564,6 +2654,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/background.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">background</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/band.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">band</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2642,6 +2738,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/block_size.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">block_size</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/blocks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">blocks</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2744,6 +2846,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/center.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">center</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/channel.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">channel</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2858,6 +2966,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/col_labels.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">col_labels</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/collapsed.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">collapsed</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3060,6 +3174,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/coordinate_system.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">coordinate_system</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/coordinates.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">coordinates</span></a>
   </div>
@@ -3104,6 +3224,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/coupling.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">coupling</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/coupling_color.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">coupling_color</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3294,6 +3420,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/depth.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">depth</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/derivative_initial_value.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">derivative_initial_value</span></a>
   </div>
@@ -3438,6 +3570,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/display.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">display</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/distance.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">distance</span></a>
   </div>
@@ -3464,6 +3602,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/diverging.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">diverging</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/document.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">document</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3696,6 +3840,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/entries.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">entries</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/env.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">env</span></a>
   </div>
@@ -3728,6 +3878,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/equation_type.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">equation_type</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/equilibrium.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">equilibrium</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3834,6 +3990,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/factor.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">factor</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/family_wise.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">family_wise</span></a>
   </div>
@@ -3848,6 +4010,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/field_dynamics.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">field_dynamics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/figure.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">figure</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3906,8 +4074,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/form.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">form</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/format.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">format</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/formats.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">formats</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4188,6 +4368,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/hide_yaxis.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">hide_yaxis</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/hide_yticklabels.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">hide_yticklabels</span></a>
   </div>
@@ -4238,6 +4424,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/hyperparameters.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">hyperparameters</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/icons.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">icons</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4464,6 +4656,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/label_format.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">label_format</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/label_pad.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">label_pad</span></a>
   </div>
@@ -4472,6 +4670,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/label_scale.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">label_scale</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/label_size.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">label_size</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4776,6 +4980,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/mass.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">mass</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/math_font.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">math_font</span></a>
   </div>
@@ -4998,6 +5208,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/mono_font.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">mono_font</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/mtime.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">mtime</span></a>
   </div>
@@ -5114,18 +5330,6 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/nextflow.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">nextflow</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../datamodel/slots/node_edge_color.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">node_edge_color</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../datamodel/slots/node_edge_width.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">node_edge_width</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -5348,6 +5552,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/operating_system.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">operating_system</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/operation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">operation</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -5790,6 +6000,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/radial.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">radial</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/ramp.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">ramp</span></a>
   </div>
@@ -5804,6 +6020,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/random_state.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">random_state</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/realisation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">realisation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/realised_trial.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">realised_trial</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6096,6 +6324,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/sections.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sections</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/seed.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">seed</span></a>
   </div>
@@ -6116,6 +6350,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/sel.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">sel</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/select.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">select</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6164,6 +6404,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/sex.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">sex</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/shading.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">shading</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6342,6 +6588,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/spring.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">spring</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/stage.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">stage</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/stages.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">stages</span></a>
   </div>
@@ -6426,6 +6684,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/stretch.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">stretch</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/structural_measures.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">structural_measures</span></a>
   </div>
@@ -6434,6 +6698,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/studies.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">studies</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/study.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">study</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6492,8 +6762,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/surface_alpha.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">surface_alpha</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/surface_atlas.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">surface_atlas</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/surface_color.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">surface_color</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6894,6 +7176,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/trajectory_observations.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">trajectory_observations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/transform.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">transform</span></a>
   </div>
@@ -6914,6 +7202,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/transparent.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">transparent</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/trial.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">trial</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7128,6 +7422,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/walls.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">walls</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/warmup.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">warmup</span></a>
   </div>
@@ -7190,6 +7490,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/width_ratios.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">width_ratios</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/window.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">window</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7403,6 +7709,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/AnnotationCoordinateSystem.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Annotation Coordinate System</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/enums/AnnotationPlacement.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Annotation Placement</span></a>
   </div>
@@ -7451,8 +7763,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/BlockKind.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Block Kind</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/enums/BoundaryConditionType.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Boundary Condition Type</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/CartesianAxis.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Cartesian Axis</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7511,6 +7835,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/DocumentFormat.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Document Format</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/enums/DomainEnforcement.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Domain Enforcement</span></a>
   </div>
@@ -7561,6 +7891,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/enums/Hemisphere.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Hemisphere</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/IconSet.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Icon Set</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7619,6 +7955,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/MatrixForm.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Matrix Form</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/enums/MissingValuePolicy.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Missing Value Policy</span></a>
   </div>
@@ -7633,6 +7975,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/enums/ModelType.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Model Type</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/NetworkRealisation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Network Realisation</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7787,6 +8135,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/SpringArrangement.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Spring Arrangement</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/enums/StandardGraphType.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Standard Graph Type</span></a>
   </div>
@@ -7807,6 +8161,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/enums/SubjectBatchMode.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Subject Batch Mode</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/SurfaceShading.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Surface Shading</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7889,8 +8249,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/UsageOperation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Usage Operation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/enums/VolumeView.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Volume View</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/WheelBand.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Wheel Band</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7967,6 +8339,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../api/adapters/bsplot.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Bsplot</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/adapters/bsplot_distributions.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Bsplot Distributions</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -8101,8 +8479,32 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/analysis/connectome.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Connectome</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/analysis/distributions.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Distributions</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/analysis/lattice.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Lattice</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/analysis/linear_response.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Linear Response</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/analysis/mesh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Mesh</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -8370,6 +8772,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../api/classes/software.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Software</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/classes/solver_wrappers.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Solver Wrappers</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -8816,6 +9224,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <ul id="quarto-sidebar-section-47" class="collapse list-unstyled sidebar-section depth2 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/ontology/clinical.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Clinical</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/ontology/config.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Config</span></a>
   </div>
@@ -8836,6 +9250,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../api/ontology/graph.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Graph</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/ontology/grounding.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Grounding</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -8950,6 +9370,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/plot/backends.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Backends</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/plot/capture.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Capture</span></a>
   </div>
@@ -8974,8 +9400,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/plot/field.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Field</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/plot/layout_mosaic.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Layout Mosaic</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/plot/lifecycle.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Lifecycle</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -9168,6 +9606,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../api/utils/auto.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Auto</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/utils/document.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Document</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -10176,8 +10620,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </script>
 <nav class="page-navigation">
   <div class="nav-page nav-page-previous">
-      <a href="../../datamodel/classes/Tractogram.html" class="pagination-link" aria-label="Tractogram">
-        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Tractogram</span>
+      <a href="../../datamodel/classes/TrialRealisation.html" class="pagination-link" aria-label="Trial Realisation">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Trial Realisation</span>
       </a>          
   </div>
   <div class="nav-page nav-page-next">
