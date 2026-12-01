@@ -1,15 +1,16 @@
 # -*- coding: utf-8 -*-
 <%doc>TVB-Optim Algorithm Template. Context: experiment (SimulationExperiment); `stream_plan` is the experiment's streaming_post_eval_plan when the including template already holds it, and `own_settle` says the experiment declares a settle, which the evaluation after tuning then runs under the tuned values.</%doc>
-<%page args="stream_plan=None, own_settle=False"/>\
+<%page args="stream_plan=None, own_settle=False, carrying_monitors=()"/>\
 <%
 from tvbo.codegen import render_expression
 from tvbo.templates.tvboptim.utils import (
     safe_name, as_list, get_attr, is_network_observation, is_external_observation,
     get_include_info, get_all_observations_from_algo, get_all_hyperparams,
     streaming_post_eval_plan, selection_settings, monitor_class_name, coupling_param_keys, set_literal,
-    observation_has_memory, streaming_recipe, coupling_input_wiring,
-    stage_clock_settings, first_full_window, periods_ending_before, stage_definitions,
+    streaming_recipe, coupling_input_wiring,
+    stage_clock_settings, periods_ending_before, stage_definitions,
 )
+from tvbo.templates.tvboptim.callbacks import first_full_window
 
 # Shared with the experiment template, so the two sides cannot drift: non-empty `names` means post_model_fn returns streamed values rather than a trajectory.
 _pp = stream_plan if stream_plan is not None else streaming_post_eval_plan(experiment)
@@ -184,7 +185,6 @@ _, _recorded_aux, var_names = get_recorded_variable_names(model, experiment) if 
 from tvbo.utils import network_couplings
 coupling_param_to_key = coupling_param_keys(network_couplings(experiment.network), coupling_input_wiring(model, context['all_couplings'])[1])
 
-import inspect
 import re as _re_sym
 from tvbo.templates.base.utils import referenced
 model_param_names = list(model.parameters.keys()) if model and getattr(model, 'parameters', None) else []
@@ -276,8 +276,7 @@ def update_gate(src_algo, period, clock=False):
 %>
 % if has_algorithms:
 % if any(str(getattr(_a, 'window_fill', None)) == 'in_stage' for _a in algorithms_list):
-
-${inspect.getsource(first_full_window).rstrip()}
+from tvbo.templates.tvboptim.callbacks import first_full_window
 
 % endif
 
@@ -628,8 +627,8 @@ def run_${algo_name}(
     # So we don't need dependent_monitors anymore
     _all_monitors = [o for o, _c in pipeline_observations] + [
         s for s, _c in source_monitors if s not in [o[0] for o in pipeline_observations]]
-    # Monitors that read history from before the window they are handed, decided from the spec, so a monitor passed in for one is held to it too.
-    _memory_monitors = [o for o in _all_monitors if observations_dict.get(o) is not None and observation_has_memory(observations_dict[o], experiment)]
+    # Monitors whose generated class carries history between windows (`carrying_monitors`, filled where the observation template emits `carry_warmup`), so a monitor passed in for one is held to it too.
+    _memory_monitors = [o for o in _all_monitors if o in carrying_monitors]
 %>
     if monitors is None:
         monitors = {}
