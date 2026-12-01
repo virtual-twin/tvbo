@@ -1,6 +1,6 @@
-"""A docs page that writes an inline ``{python}`` expression turns the Jupyter cache off.
+"""Nothing turns Quarto's Jupyter cache on, because the docs write inline ``{python}`` expressions.
 
-``docs/_quarto.yml`` caches every page's execution (``execute: cache: true``), and Quarto refuses an inline expression under that cache ("Inline expressions cannot be used with Jupyter Cache"), so such a page renders for the docs test, which executes pages without Quarto, and then stops the release's docs publish. The page sets ``execute: cache: false`` in its front matter, and no workflow renders with ``--cache`` or ``--cache-refresh``, which force the cache on for every page over that setting.
+Quarto refuses an inline expression under the Jupyter cache ("Inline expressions cannot be used with Jupyter Cache"). ``tests/test_docs.py`` runs each page through Jupyter, not Quarto, so it passes while the release's docs publish fails. Unchanged pages are skipped by ``freeze: auto`` instead, so no Quarto configuration and no page that writes an inline expression sets ``execute: cache``, top-level or under a format, and no render command passes ``--cache`` or ``--cache-refresh``. A page without one may still cache its own execution.
 """
 
 import re
@@ -10,37 +10,50 @@ import yaml
 
 ROOT = Path(__file__).parent.parent
 DOCS = ROOT / "docs"
+FORCED_CACHE = re.compile(r"quarto render\b.*--cache\b")
+FRONT_MATTER = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.S)
+FENCED = re.compile(r"^```.*?^```", re.S | re.M)
 INLINE = re.compile(r"(?<!`)`\{python\} ")
-FORCED_CACHE = re.compile(r"quarto render\b.*--cache(-refresh)?\b")
-GENERATED = {"_site", "_freeze", "_build", ".quarto"}
 
 
-def _front_matter(text: str) -> dict:
-    """The page's YAML front matter, empty when it has none."""
-    if not text.startswith("---\n"):
-        return {}
-    return yaml.safe_load(text[4 : text.index("\n---", 4)]) or {}
-
-
-def test_a_page_with_inline_python_turns_the_jupyter_cache_off():
-    cached = (yaml.safe_load((DOCS / "_quarto.yml").read_text()).get("execute") or {}).get("cache", False)
-    pages = (path for path in DOCS.rglob("*.qmd") if GENERATED.isdisjoint(path.relative_to(DOCS).parts))
-    offenders = [
-        str(path.relative_to(DOCS))
-        for path in pages
-        if INLINE.search(text := path.read_text(encoding="utf-8"))
-        and (_front_matter(text).get("execute") or {}).get("cache", cached)
+def _sources(pattern: str) -> list[Path]:
+    """Files under ``docs/`` matching *pattern*, outside the build and cache directories Quarto marks with a leading ``_`` or ``.``."""
+    return [
+        path
+        for path in DOCS.rglob(pattern)
+        if not any(part.startswith(("_", ".")) for part in path.relative_to(DOCS).parts[:-1])
     ]
-    assert not offenders, (
-        f"{offenders} write inline {{python}} expressions under the project's Jupyter cache; set `execute: cache: false` in their front matter."
-    )
 
 
-def test_no_workflow_forces_the_cache_over_a_page_that_turns_it_off():
+def _turns_cache_on(metadata: dict) -> bool:
+    """Whether Quarto *metadata* sets ``execute: cache``, at the top level or under any format."""
+    blocks = [
+        metadata.get("execute"),
+        *((options or {}).get("execute") for options in (metadata.get("format") or {}).values() if isinstance(options, dict)),
+    ]
+    return any((block or {}).get("cache") for block in blocks)
+
+
+def test_no_quarto_configuration_or_inline_expression_page_turns_the_jupyter_cache_on():
+    configs = {path: path.read_text(encoding="utf-8") for path in [*DOCS.glob("_quarto*.yml"), *_sources("_metadata.yml")]}
+    pages = {
+        path: match.group(1)
+        for path in _sources("*.qmd")
+        if (match := FRONT_MATTER.match(text := path.read_text(encoding="utf-8"))) and INLINE.search(FENCED.sub("", text))
+    }
+    cached = [
+        str(path.relative_to(ROOT))
+        for path, text in {**configs, **pages}.items()
+        if _turns_cache_on(yaml.safe_load(text) or {})
+    ]
+    assert not cached, f"{cached} turn the Jupyter cache on, which refuses the docs' inline {{python}} expressions."
+
+
+def test_no_render_command_forces_the_jupyter_cache_on():
+    sources = [*(ROOT / ".github" / "workflows").glob("*.y*ml"), ROOT / "Makefile"]
     forcing = [
-        f"{path.name}:{number}"
-        for path in sorted((ROOT / ".github" / "workflows").glob("*.yml"))
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
-        if FORCED_CACHE.search(line)
+        str(path.relative_to(ROOT))
+        for path in sources
+        if FORCED_CACHE.search(path.read_text(encoding="utf-8").replace("\\\n", " "))
     ]
-    assert not forcing, f"{forcing} render with a cache flag, which overrides a page's `execute: cache: false`."
+    assert not forcing, f"{forcing} render with a cache flag, which turns the Jupyter cache on for every page."

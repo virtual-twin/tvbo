@@ -117,10 +117,9 @@ fig-align: center
 # Kernel name only; its argv is a bare `python`, so PATH decides which interpreter runs the cells.
 jupyter: python3
 
-# `freeze: auto` re-executes only on source change; commit _freeze/ to share the cache.
+# `freeze: auto` re-executes only on source change; no Jupyter cache, which refuses inline `{python}` expressions.
 execute:
     enabled: true
-    cache: true
     freeze: auto
 
 markdown:
