@@ -60,6 +60,12 @@ slots:
             Unit of every time-valued number in this scope — the step size, any period, and the physical meaning of one model time-step. Declared at whichever scope owns the clock (network, integrator, observation); `tvbo.utils.units.time_unit_of` resolves a scope to its effective unit by walking outwards, and states the `ms` fallback once, at the end of that walk. Deliberately carries no default: a defaulted slot cannot be inherited through, so `ifabsent: ms` made an unset unit indistinguishable from one someone wrote, and masked an explicitly declared `s` one scope out. `time_scale` is accepted as a synonym.
     environment:
         range: SoftwareEnvironment
+    explorations:
+        multivalued: true
+        range: Exploration
+        inlined: true
+        description: >-
+            The sweeps this element runs: each exploration's `space` axes, combined by its `mode`, are the cells. An experiment sweeps its model, network, seed and initial conditions; an analysis sweeps its own arguments (`arguments.<name>`). An analysis evaluates every cell in one process and writes one container keyed by value; `tvbo run --analysis <name> --pin arguments.<name>=<value>` runs one cell on its own.
     requirements:
         multivalued: true
         range: SoftwareRequirement
@@ -2076,6 +2082,7 @@ classes:
             Like a ``SimulationExperiment``, an Analysis declares its own ``execution``: which backend renders it, at what precision, on which accelerator. That states a requirement, not a mechanism — the same analysis is renderable by more than one backend, and one that cannot render it says so rather than silently substituting another.
         slots:
             - parameters
+            - explorations
         attributes:
             execution:
                 range: ExecutionConfig
@@ -3064,7 +3071,7 @@ classes:
                 annotations:
                     collection_key: true
                 description: >-
-                    Dotted reference to the quantity being swept; also the key of the enclosing `Exploration.space` collection. Format "<scope>.<name>", where <scope> is a Dynamics class name (e.g. "ReducedWongWang.a"), a coupling key (e.g. "FastLinearCoupling.G"), or one of the reserved scopes: "network." for a connectome leaf (e.g. "network.conduction_speed", "network.edges.weight", "network.edges.delay"), "execution.random_seed" for a per-cell noise-seed ensemble, or "initial_conditions.<state_var>" to sweep the initial value of one state variable (a deterministic initial-condition ensemble). Resolved against the enclosing experiment at runtime.
+                    Dotted reference to the quantity being swept; also the key of the enclosing `Exploration.space` collection. Format "<scope>.<name>", where <scope> is a Dynamics class name (e.g. "ReducedWongWang.a"), a coupling key (e.g. "FastLinearCoupling.G"), or one of the reserved scopes: "network." for a connectome leaf (e.g. "network.conduction_speed", "network.edges.weight", "network.edges.delay"), "execution.random_seed" for a per-cell noise-seed ensemble, or "initial_conditions.<state_var>" to sweep the initial value of one state variable (a deterministic initial-condition ensemble). On an analysis the one scope is "arguments.<name>", the literal value of one of its declared arguments. Resolved against the enclosing experiment or analysis at runtime.
             domain:
                 range: Range
                 inlined: true
@@ -4220,6 +4227,7 @@ classes:
             - model
             - references
             - part
+            - explorations
         attributes:
             id:
                 identifier: true
@@ -4283,11 +4291,6 @@ classes:
                 inlined: true
                 aliases: [optimization]
                 description: "Parameter optimization configurations"
-            explorations:
-                multivalued: true
-                range: Exploration
-                inlined: true
-                description: "Parameter exploration/grid search specifications"
             inferences:
                 multivalued: true
                 range: Inference

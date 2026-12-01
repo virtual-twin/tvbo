@@ -210,6 +210,16 @@ def provenance_root(spec: str, out_dir: Path | None, *, base: Path | None = None
         return Path(base).resolve() if base is not None else own
 
 
+def study_id(owner: Any, spec: str) -> str:
+    """The name *owner*, the study (or lone experiment) at *spec*, records its containers under: its ``citekey``, else its ``key``, else the spec's stem; the ``<study>`` of ``tvbo:ana/<study>/<name>``."""
+    return str(getattr(owner, "citekey", None) or getattr(owner, "key", None) or Path(spec).stem)
+
+
+def analysis_iri(study: str, name: str) -> str:
+    """The IRI the container of analysis *name* of *study* (:func:`study_id`) is recorded under."""
+    return f"tvbo:ana/{study}/{name}"
+
+
 def provenance_ctx(spec: str, owner: Any, out_dir: Path | None = None, *, base: Path | None = None) -> dict:
     """What a run needs in hand to record itself beside each container it writes; *owner* is the study (or lone experiment) the records name.
 
@@ -219,7 +229,7 @@ def provenance_ctx(spec: str, owner: Any, out_dir: Path | None = None, *, base: 
 
     return {
         "study_root": provenance_root(spec, out_dir, base=base),
-        "study": str(getattr(owner, "citekey", None) or getattr(owner, "key", None) or Path(spec).stem),
+        "study": study_id(owner, spec),
         "started_at": provenance.now(),
         "requires": tuple(getattr(owner, "requires", None) or ()),
     }
@@ -438,6 +448,27 @@ def apply_axis_pins(experiment, pins: Iterable[tuple[str, Any]]) -> None:
         else:
             _set_axis_parameter(experiment, parameter, value)
             _drop_exploration_axis(experiment, parameter)
+        logger.info(f"--pin {parameter} = {value!r}")
+
+
+def pin_analysis_cell(analysis, pins: Iterable[tuple[str, Any]]) -> None:
+    """Hold each axis *pins* names at its value for THIS run, so *analysis* computes one cell of its sweep: the swept argument's literal ``value`` is set and the axis dropped (:func:`_drop_exploration_axis`), as :func:`apply_axis_pins` does for an experiment's cell.
+
+    Raises:
+        StudyRunError: A pin names no axis the analysis sweeps (:func:`tvbo.data.analysis_io.swept_axes`).
+    """
+    from tvbo.data.analysis_io import analysis_name, swept_axes
+    from tvbo.utils import keyed_items
+
+    swept = {axis.parameter for axis in swept_axes(analysis)}
+    arguments = dict(keyed_items(analysis.arguments))
+    for parameter, value in pins:
+        if parameter not in swept:
+            raise StudyRunError(
+                f"--pin {parameter}: analysis {analysis_name(analysis)!r} sweeps {', '.join(sorted(swept)) or 'no axis'}, and a pin holds one of its axes."
+            )
+        arguments[parameter.partition(".")[2]].value = value
+        _drop_exploration_axis(analysis, parameter)
         logger.info(f"--pin {parameter} = {value!r}")
 
 
@@ -800,11 +831,19 @@ def warn_stale_analyses(analyses, spec: str, out_dir: Path | None, *, experiment
 
 
 def _run_study_analyses(
-    study, analyses, spec: str, root: Path, *, stage: str, out_dir: Path | None = None, base: Path | None = None
+    study,
+    analyses,
+    spec: str,
+    root: Path,
+    *,
+    stage: str,
+    out_dir: Path | None = None,
+    base: Path | None = None,
+    write_root: Path | None = None,
 ) -> bool:
-    """Execute one stage of *study*'s declarative ``analyses:`` into the results directory *root*; True when the stage held.
+    """Execute one stage of *study*'s declarative ``analyses:``, reading the results directory *root* and writing into *write_root* (default *root*); True when the stage held.
 
-    Each writes ``<root>/ana-<name>_result.h5`` — the container a figure layer or a later analysis binds with ``used: {analysis: <name>}``. Each container's provenance record names *study* as the one it belongs to, rooted by `provenance_root` from *out_dir* (``-o`` as the caller gave it) exactly as the experiments' records are. *base* is the study root the run writes into, which the progress lines name each container relative to.
+    Each writes ``<write_root>/ana-<name>_result.h5`` — the container a figure layer or a later analysis binds with ``used: {analysis: <name>}``. Each container's provenance record names *study* as the one it belongs to, rooted by `provenance_root` from *out_dir* (``-o`` as the caller gave it) exactly as the experiments' records are. *base* is the study root the run writes into, which the progress lines name each container relative to.
 
     A failure is only ever SWALLOWED when there are completed experiments to protect. The ``before`` stage raises — nothing has run yet, and an experiment may source the missing analysis. A ``named`` stage (``--analysis``) raises too: it ran no experiments, the analysis is the whole of what was asked for, and a warning there would exit zero on a job that produced nothing. Only the ``after`` stage reports and returns False, because the experiments already succeeded and must not be lost to a reduction; the figures that would read the missing container are then skipped rather than drawn from absent data.
     """
@@ -825,7 +864,7 @@ def _run_study_analyses(
         _emit_provenance(
             ctx,
             path,
-            f"tvbo:ana/{ctx['study']}/{name}",
+            analysis_iri(ctx["study"], name),
             _container_vars(path),
             _analysis_inputs(by_name.get(name), root, ctx),
         )
@@ -834,6 +873,7 @@ def _run_study_analyses(
         run_analyses(
             analyses,
             root,
+            write_root=write_root,
             on_start=lambda n: logger.info(f"running analysis: {n}"),
             on_done=_done,
             datasets=getattr(study, "datasets", None),
@@ -866,16 +906,26 @@ def _transient_reads(study, before, records, source_dir) -> list:
     return [a for a in before if analysis_name(a) in needed]
 
 
-def run_named_analyses(study, spec: str, wanted: str, out_dir: Path | None = None) -> None:
+def run_named_analyses(
+    study,
+    spec: str,
+    wanted: str,
+    out_dir: Path | None = None,
+    *,
+    reads: Path | None = None,
+    pins: Iterable[tuple[str, Any]] = (),
+) -> None:
     """Run only the named ``analyses:`` (comma-separated *wanted*), plus whatever they read, in dependency order.
 
     The counterpart to ``--experiment`` on the derivation side. It exists because an analysis container is content-addressed on its INPUTS: editing the callable that produces it changes nothing a cache can see, so the only way to refresh one is to ask for it by name.
     Its own upstream analyses are pulled in — a container that has never been produced cannot be read — while the experiments are left alone, which is the point.
 
+    *reads* (``--results-root``) is where the containers it reads are, when that is not where it writes: a workflow rule reads what the rules before it wrote. There a persisted upstream is never produced on the side, since it would land where nothing reads it; a transient one is recomputed in this process as always. *pins* (``--pin``) hold axes of the one analysis named (:func:`pin_analysis_cell`), so a rule runs one cell of its sweep.
+
     Raises:
-        StudyRunError: *wanted* names nothing, or names an analysis the study does not declare.
+        StudyRunError: *wanted* names nothing, names an analysis the study does not declare, is pinned while naming more than one, reads a persisted upstream *reads* does not hold, or, with *reads* apart from where it writes, names an analysis together with one it reads.
     """
-    from tvbo.data.analysis_io import analysis_closure, analysis_name, container_path
+    from tvbo.data.analysis_io import analysis_closure, analysis_name, container_path, is_persisted
 
     _import_figure_code_modules(study)
     before, after = _study_analysis_stages(study, spec_base(spec))
@@ -891,13 +941,41 @@ def run_named_analyses(study, spec: str, wanted: str, out_dir: Path | None = Non
             f"No analysis named {', '.join(missing)} in {spec}. Declared: {', '.join(sorted(by_name)) or '(none)'}"
         )
 
-    root = results_root(spec, out_dir)
-    needed = analysis_closure(analyses, names, exists=lambda n: container_path(n, root).exists(), source_dir=spec_base(spec))
+    pins = list(pins)
+    if pins:
+        if len(names) != 1:
+            raise StudyRunError(
+                f"--pin holds an axis of one analysis, and --analysis names {len(names)}; run each cell by its own name."
+            )
+        if out_dir is None:
+            raise StudyRunError(
+                f"--pin runs one cell of {names[0]!r}, whose container takes the name the whole sweep's does; give the cell its own -o, so the sweep's container is not replaced by one cell."
+            )
+        pin_analysis_cell(by_name[names[0]], pins)
+
+    write = results_root(spec, out_dir)
+    read = Path(reads).resolve() if reads is not None else write
+    if read != write:
+        chained = sorted(
+            n
+            for n in names
+            if (analysis_closure(analyses, [n], exists=lambda _: False, source_dir=spec_base(spec)) - {n}) & set(names)
+        )
+        if chained:
+            raise StudyRunError(
+                f"--analysis {', '.join(chained)} reads another analysis this run names, which it writes under -o {write} while reading from --results-root {read}, so it would read an older container or none. Run the upstream first, in a command of its own, or point both at one directory."
+            )
+    needed = analysis_closure(analyses, names, exists=lambda n: container_path(n, read).exists(), source_dir=spec_base(spec))
+    absent = sorted(n for n in needed if n not in names and is_persisted(by_name[n]))
+    if reads is not None and absent:
+        raise StudyRunError(
+            f"--analysis {','.join(names)} reads {', '.join(absent)}, whose container is not under --results-root {read}. Produce it there first (`tvbo run {spec} --analysis {','.join(absent)} -o {read}`)."
+        )
     ordered = [a for a in analyses if analysis_name(a) in needed]
     if len(ordered) > len(names):
         logger.info(f"also producing {len(ordered) - len(names)} upstream analysis container(s) that do not exist yet")
-    _run_study_analyses(study, ordered, spec, root, stage="named", out_dir=out_dir)
-    warn_stale_analyses(analyses, spec, root, recomputed=needed)
+    _run_study_analyses(study, ordered, spec, read, stage="named", out_dir=out_dir, write_root=write)
+    warn_stale_analyses(analyses, spec, write, recomputed=needed)
     logger.info(
         f"figures were NOT re-rendered; run `tvbo figure render {spec}` to redraw them from the refreshed container(s)."
     )

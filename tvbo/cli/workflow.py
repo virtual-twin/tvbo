@@ -646,14 +646,84 @@ def _bundle_dataset(
     return root
 
 
+STUDY_SPEC = "spec/study.yaml"
+"""Where a study kit freezes the analyses it runs, the spec each analysis rule hands to ``tvbo run --analysis``."""
+
+
+def _kit_analyses(study, exp_plans: list[dict], key_of: dict, source_dir, rule_prefix: str, owner: str) -> dict[str, dict]:
+    """The rule of each persisted analysis this kit can run, keyed by name in dependency order: one whose ``used:`` edges (:func:`~tvbo.data.analysis_io.dependencies`), through every transient analysis it recomputes in its own process (:func:`~tvbo.data.analysis_io.analysis_closure`), read only analyses the kit runs and experiments it runs whole or per subject.
+
+    An analysis that reads anything else (:func:`~tvbo.data.analysis_io.reads_outside_study`, an experiment the kit leaves out, or one it fans over a sweep, whose cells no reader gathers yet) stays out, and an experiment of the kit that reads it is staged its container as before. *key_of* maps each spelling an experiment answers to (:func:`tvbo.run.study.experiment_ids`) to its kit key. Each rule is ``{rule_name, iri, output, experiments, analyses}``: its rule name under *rule_prefix*, as the experiments' are, the IRI its container is recorded under (:func:`tvbo.run.study.analysis_iri` of *owner*, :func:`tvbo.run.study.study_id`), its container's file name, the kit keys of the experiments it waits for and the file names of the analysis containers it reads.
+    """
+    from tvbo.data.analysis_io import (
+        analysis_closure,
+        analysis_name,
+        container_path,
+        dependencies,
+        is_persisted,
+        reads_outside_study,
+        schedule,
+        study_analyses,
+    )
+
+    analyses = study_analyses(study)
+    by_name = {analysis_name(a): a for a in analyses}
+    deps_of = {name: dependencies(a, source_dir) for name, a in by_name.items()}
+    readable = {ep["key"] for ep in exp_plans if all(a["parameter"] == _wf.SUBJECT_AXIS for a in ep["axes"])}
+    rules: dict[str, dict] = {}
+    for analysis in (a for stage in schedule(analyses, source_dir) for a in stage):
+        name = analysis_name(analysis)
+        if not is_persisted(analysis):
+            continue
+        closure = analysis_closure(analyses, [name], exists=lambda n: is_persisted(by_name[n]), source_dir=source_dir)
+        if any(reads_outside_study(by_name[n]) for n in closure):
+            continue
+        keys = {key_of.get(e) for n in closure for e in deps_of[n]["experiments"]}
+        upstream = {a for n in closure for a in deps_of[n]["analyses"]} - closure
+        if not keys <= readable or not upstream <= rules.keys():
+            continue
+        rules[name] = {
+            "rule_name": f"{rule_prefix}ana_{_rule_key(name)}",
+            "iri": _study_run.analysis_iri(owner, name),
+            "output": container_path(name).name,
+            "experiments": sorted(keys),
+            "analyses": sorted(rules[a]["output"] for a in upstream),
+        }
+    return rules
+
+
+def _freeze_study_analyses(study, study_key, out_dir: Path) -> bool:
+    """Freeze the study's analyses as the author declared them into the kit's :data:`STUDY_SPEC`, under the study's identity (*study_key*, :func:`_load_spec`, and its ``citekey``), and copy the modules they call into its ``code/``; True when any module was copied.
+
+    The frozen study holds the analyses alone, every one of them, so a rule finds each transient analysis it recomputes: an analysis rule reads every experiment container from the results directory, so it needs no experiment, and the code its analyses call travels in ``code/``, which each rule puts on ``PYTHONPATH``, so it declares no ``code_source``. The identity is kept so the provenance a rule records names the study the authoring run names.
+    """
+    import yaml
+
+    from tvbo.utils import yaml_loader
+
+    declared = yaml_loader.load_as_dict(str(study._source_file)).get("analyses")
+    citekey = getattr(study, "citekey", None)
+    record = {
+        "tvbo_class": "tvbo:SimulationStudy",
+        "key": str(study_key),
+        **({"citekey": str(citekey)} if citekey else {}),
+        "title": str(study.title or study_key),
+        "analyses": declared,
+    }
+    text = yaml.safe_dump(record, sort_keys=False)
+    (out_dir / STUDY_SPEC).parent.mkdir(parents=True, exist_ok=True)
+    (out_dir / STUDY_SPEC).write_text(text, encoding="utf-8")
+    return _bundle_callable_modules(text, out_dir)
+
+
 def _stage_reference_containers(
-    experiment, results_dir: Path, depends_on=(), in_kit=(), written: set[Path] | None = None
+    experiment, results_dir: Path, depends_on=(), in_kit=(), written: set[Path] | None = None, made=()
 ) -> list[str]:
     """Copy the results *experiment* reads that the kit does not produce into the kit's *results_dir*; return what was staged.
 
-    *written* is the emission's record of the files it has placed (:func:`_copy_into_bundle`), shared by every experiment frozen into one kit; a call given none is an emission of its own.
+    *written* is the emission's record of the files it has placed (:func:`_copy_into_bundle`), shared by every experiment frozen into one kit; a call given none is an emission of its own. *made* names the analyses the kit runs as rules (:func:`_kit_analyses`), which are not staged.
 
-    A kit runs its own experiments, not the study's analyses nor the experiments it leaves out, so a container read from either has no rule to make it on the target host: the analysis containers its references read (:meth:`SimulationExperiment.referenced_analyses`: a cohort aggregate a network transform takes, a parameter sourced from an analysis), and the result of every experiment in *depends_on* that is not in *in_kit* (the group fit a per-subject fit warm-starts from). They travel instead, from the authoring study's results: an analysis container with its sidecar, found as a run finds it (:func:`~tvbo.data.dataref.locate_analysis_container`) and staged under the name an analysis writes, so the kit's run reads it whichever layout the study holds it in; a group run whole, a per-subject cohort as the shards of the subjects this experiment fans over, each result with its companions. A missing one is fatal, as an unresolvable bundle is.
+    A kit runs its own experiments and the analyses *made* names, not the other analyses nor the experiments it leaves out, so a container read from either has no rule to make it on the target host: the analysis containers its references read (:meth:`SimulationExperiment.referenced_analyses`: a cohort aggregate a network transform takes, a parameter sourced from an analysis), and the result of every experiment in *depends_on* that is not in *in_kit* (the group fit a per-subject fit warm-starts from). They travel instead, from the authoring study's results: an analysis container with its sidecar, found as a run finds it (:func:`~tvbo.data.dataref.locate_analysis_container`) and staged under the name an analysis writes, so the kit's run reads it whichever layout the study holds it in; a group run whole, a per-subject cohort as the shards of the subjects this experiment fans over, each result with its companions. A missing one is fatal, as an unresolvable bundle is.
     """
     from tvbo.data.dataref import (
         AmbiguousContainerError,
@@ -666,7 +736,7 @@ def _stage_reference_containers(
 
     exp_id = getattr(experiment, "id", None)
     net = getattr(experiment, "network", None)
-    names = getattr(experiment, "referenced_analyses", list)()
+    names = [n for n in getattr(experiment, "referenced_analyses", list)() if n not in made]
     kit_ids = {str(k) for k in in_kit} | {str(exp_id)}
     sources = [str(s) for s in depends_on if str(s) not in kit_ids]
     if not names and not sources:
@@ -1079,7 +1149,7 @@ def _emit_snakemake_study(
     bundle_select: dict | None = None,
     code_source: str = "spec",
 ):
-    """Emit one Snakefile that fans every experiment (and, per experiment, every subject / sweep cell) into its own job. In kit mode each experiment is frozen BOTH as a self-contained ``spec/<key>/experiment.yaml`` (re-rendered at run time) AND as a pre-rendered ``scripts/<key>.<ext>`` (run as-is, no codegen). Each rule picks between them at run time from ``$TVBO_CODE_SOURCE`` (default *code_source*, ``'spec'`` for back-compat), so ONE kit runs either way; ``--stdout`` writes nothing and its rules run ``tvbo run <source-spec> --experiment <id>``.
+    """Emit one Snakefile that fans every experiment (and, per experiment, every subject / sweep cell) into its own job, and, in kit mode, runs each analysis it can (:func:`_kit_analyses`) as a rule of its own from the frozen :data:`STUDY_SPEC`, after the rules whose containers it reads and before the experiments and figures that read it. In kit mode each experiment is frozen BOTH as a self-contained ``spec/<key>/experiment.yaml`` (re-rendered at run time) AND as a pre-rendered ``scripts/<key>.<ext>`` (run as-is, no codegen). Each rule picks between them at run time from ``$TVBO_CODE_SOURCE`` (default *code_source*, ``'spec'`` for back-compat), so ONE kit runs either way; ``--stdout`` writes nothing and its rules run ``tvbo run <source-spec> --experiment <id>``.
 
     Fan-out note: an experiment that fans a ``parameters`` axis over the workflow (one ``--pin`` per cell, e.g. a per-cell host observation) is emitted spec-mode ONLY, with NO frozen script. A frozen script bakes the model/coupling/network parameters at a single point and hardcodes the whole grid, so the per-cell ``--pin`` can never reach them — pins collapse the exploration on the experiment OBJECT, which only a spec-mode re-render reads. Skipping the (invalid) frozen script also means a run forcing ``--code-source frozen`` still falls back to spec for these rules. Subject / seed / IC fans keep their frozen script: their per-cell value reaches the frozen run at call time (``--subject``, seed / initial-condition kwargs).
     """
@@ -1098,13 +1168,8 @@ def _emit_snakemake_study(
     def _san(s):
         return "".join(c if (c.isalnum() or c in ".-") else "_" for c in str(s))
 
-    # Every experiment identifier (id / key / name) -> its sanitized workflow key, so a from_experiment dependency (recorded by id in plan.depends_on) resolves to the source experiment's rule and output dir even when that experiment carries an explicit ``key`` that differs from its id.
-    _key_of = {}
-    for _e in experiments:
-        _k = _san(_wf.experiment_key(_e))
-        for _ref in (getattr(_e, "id", None), getattr(_e, "key", None), getattr(_e, "name", None)):
-            if _ref is not None:
-                _key_of[str(_ref)] = _k
+    # Every spelling an experiment answers to (experiment_ids) -> its sanitized workflow key, so a from_experiment dependency or an analysis's `used:` edge resolves to that experiment's rule and output dir however the recipe names it.
+    _key_of = {ref: _san(_wf.experiment_key(_e)) for _e in experiments for ref in _study_run.experiment_ids(_e)}
 
     exp_plans, block, plans, bundled_code = [], {}, [], False
     written: set[Path] = set()
@@ -1135,7 +1200,6 @@ def _emit_snakemake_study(
             )
             spec_relpath, select = f"spec/{key}/experiment.yaml", None
             inputs = sorted(str(f.relative_to(out_dir)) for f in edir.rglob("*") if f.is_file())
-            _stage_reference_containers(exp, out_dir / plan.out_dir, plan.depends_on, in_kit=_key_of, written=written)
             # Freeze the pre-rendered backend script ALONGSIDE the spec, so the SAME kit runs either way: `--code-source frozen` runs `scripts/<key>.<ext>` with no codegen on the node. A render failure is non-fatal — the spec path still works; the rule falls back to it when the script is absent.
             if not _fanned_parameter:
                 scripts_relpath = _freeze_backend_script(exp, out_dir, plan.backend.name, key)
@@ -1183,6 +1247,31 @@ def _emit_snakemake_study(
             }
         )
 
+    # An analysis rule writes into OUT_DIR, so it runs only in a written kit whose every experiment reads from there and whose study has a file to freeze its analyses from.
+    one_root = all(ep["reference_root"] == exp_plans[0]["out_dir"] for ep in exp_plans)
+    kit_analyses = (
+        {}
+        if stdout or not one_root or not getattr(study, "_source_file", None)
+        else _kit_analyses(
+            study,
+            exp_plans,
+            _key_of,
+            _study_run.spec_base(spec),
+            rule_prefix=f"{study_rule}_",
+            owner=_study_run.study_id(study, spec),
+        )
+    )
+    for ep, exp in zip(exp_plans, experiments, strict=True):
+        ep["analyses"] = [kit_analyses[n]["output"] for n in getattr(exp, "referenced_analyses", list)() if n in kit_analyses]
+    if not stdout:
+        for exp, plan in zip(experiments, plans, strict=True):
+            _stage_reference_containers(
+                exp, out_dir / plan.out_dir, plan.depends_on, in_kit=_key_of, written=written, made=kit_analyses
+            )
+    if kit_analyses:
+        bundled_code = _freeze_study_analyses(study, study_key, out_dir) or bundled_code
+        _common.info(f"froze {STUDY_SPEC}: {len(kit_analyses)} analysis rule(s), {', '.join(kit_analyses)}")
+
     # Figures are resolved BEFORE the Snakefile renders: their outputs join the default target (so `tvbo workflow submit` renders them right after the grid) and their custom-panel code_modules bundle into code/ (so plot.py imports resolve on a node).
     figs = _study_figures(study)
     fig_base = _figure_base_dir(study, out_dir)
@@ -1203,7 +1292,13 @@ def _emit_snakemake_study(
         src = getattr(study, "_source_file", None)
         fig_records = figure_workflow.figure_records(src) if src and not stdout else None
         fig_ctxs = figure_workflow.figure_contexts(
-            figs, base_dir=fig_base, workflow=fig_workflow, exp_plans=exp_plans, bundled_code=bundled_code, records=fig_records
+            figs,
+            base_dir=fig_base,
+            workflow=fig_workflow,
+            exp_plans=exp_plans,
+            bundled_code=bundled_code,
+            records=fig_records,
+            kit_analyses=kit_analyses,
         )
         figure_outputs = [c["output"] for c in fig_ctxs if c["kit_satisfiable"]]
         stranded = [c["name"] for c in fig_ctxs if not c["kit_satisfiable"]]
@@ -1215,7 +1310,15 @@ def _emit_snakemake_study(
             )
 
     text = _render_template(
-        "snakemake/study.smk.mako", exp_plans=exp_plans, block=block, bundled_code=bundled_code, figure_outputs=figure_outputs
+        "snakemake/study.smk.mako",
+        exp_plans=exp_plans,
+        kit_analyses=kit_analyses,
+        study_spec=STUDY_SPEC,
+        block=block,
+        # An analysis reduces saved containers on the host, so it holds no accelerator an experiment declares.
+        analysis_block={k: v for k, v in block.items() if k != "gres"},
+        bundled_code=bundled_code,
+        figure_outputs=figure_outputs,
     )
     if stdout:
         typer.echo(text)
@@ -1268,6 +1371,7 @@ def _emit_snakemake_study(
             bundled_code=bundled_code,
             records=fig_records,
             contexts=fig_ctxs,
+            kit_analyses=kit_analyses,
         )
         with (out_dir / "Snakefile").open("a", encoding="utf-8") as fh:
             fh.write(f'\n\ninclude: "{figure_workflow.FIGURE_RULES.as_posix()}"\n')
