@@ -583,7 +583,7 @@ class _JuliaReader:
         if node.type == "integer_literal":
             return sp.Integer(text)
         if node.type == "float_literal":
-            return sp.Float(text)
+            return sp.Float(float(text))  # the Float64 the literal denotes, which its decimal digits only round to
         if node.type == "boolean_literal":
             return sp.true if text == "true" else sp.false
         if node.type == "identifier":

@@ -361,37 +361,39 @@ def sweep_slice(n_cells: int, shard=None, limit=None) -> slice:
     return slice(start, None, step)
 
 
-def point_indices(cell_values, points):
-    """Index of each cell's ARRAY-VALUED axis point among *points*, matched by value.
+def cell_coordinates(grid_state, mode: str, cells: slice, label_by_id: dict) -> dict:
+    """Each swept axis's value in every cell of *cells*, keyed by the label the recipe declared the axis as.
 
-    An exploration axis whose points are whole arrays (a swept connectome, a per-node control vector) cannot carry those arrays as a coordinate: an xarray coordinate is a 1-D index of scalars, so codegen declares ``arange(n)`` and the axis's grid dimension is the point index.
-    The per-cell dataframe column, though, carries the whole array — so the two are in different currencies and the container cannot pair them. Only the generated script holds the materialised points, which is why the conversion belongs here.
+    Read off the sweep's own enumeration, so coordinates follow the order a ``Space`` visits its cells in, which is pytree-leaf order and differs from the declared axis order whenever the swept axes live on different state sub-objects.
 
-    Matched by nearest flattened L1 distance rather than by equality, because a point that has round-tripped through a device or a file need not compare equal to the one the axis declared.
-    The distance is accumulated one point at a time: a 379-node connectome carries 143k elements per point, and differencing every cell against every point at once is hundreds of megabytes of temporary for an argmin.
+    An axis whose points are whole arrays (a swept connectome, a per-node control vector) cannot carry those arrays as a coordinate: an xarray coordinate is a 1-D index of scalars, so codegen declares ``arange(n)`` and the axis's grid dimension is the point index. The same state with every array-valued axis swapped for the indices of its points is a ``Space`` that visits its cells in the same order, so a cell's index is the position of the point it was built from, whether or not another declared point holds the same array. No cell array is materialised or compared, so a shard pays for the whole sweep's coordinates in scalars only.
 
     Args:
-        cell_values: One entry per grid cell, each an array of the axis's point shape.
-        points: The axis's declared points, leading axis = point.
+        grid_state: The state the sweep's ``Space`` was built from, its swept leaves bound to axes.
+        mode: The ``Space`` mode, ``"product"`` or ``"zip"``.
+        cells: The cells this run takes of the whole sweep (:func:`sweep_slice`).
+        label_by_id: The declared label of each axis in *grid_state*, keyed by the axis object's ``id``.
 
     Returns:
-        ``np.ndarray`` of int, one index per cell.
-
-    Raises:
-        ValueError: a cell's point has a different width from the declared ones, so it names a different quantity and the nearest match would be meaningless.
+        Per label, one ``np.ndarray`` entry per taken cell: the swept value, or the point index for an array-valued axis.
     """
+    import jax
+    import jax.numpy as jnp
     import numpy as _np
+    from tvboptim.types import AbstractAxis, DataAxis, Space
 
-    _pts = _np.stack([_np.asarray(p, dtype=float).ravel() for p in points])
-    _cells = _np.stack([_np.asarray(v, dtype=float).ravel() for v in cell_values])
-    if _cells.shape[1] != _pts.shape[1]:
-        raise ValueError(
-            f"a swept cell carries {_cells.shape[1]}-element points while the axis declares "
-            f"{_pts.shape[1]}-element ones, so they name different quantities."
-        )
-    out = _np.empty(_cells.shape[0], dtype=int)
-    dist = _np.empty((_cells.shape[0], _pts.shape[0]), dtype=float)
-    for j in range(_pts.shape[0]):
-        dist[:, j] = _np.abs(_cells - _pts[j]).sum(axis=1)
-    out[:] = dist.argmin(axis=1)
-    return out
+    def _is_axis(leaf):
+        return isinstance(leaf, AbstractAxis)
+
+    def _indexed(leaf):
+        if isinstance(leaf, DataAxis) and leaf.values.ndim > 1:
+            return DataAxis(jnp.arange(leaf.values.shape[0]), group=leaf.group)
+        return leaf
+
+    axes = [leaf for leaf in jax.tree.leaves(grid_state, is_leaf=_is_axis) if _is_axis(leaf)]
+    frame = Space(jax.tree.map(_indexed, grid_state, is_leaf=_is_axis), mode=mode).to_dataframe()
+    # Both sequences come from one flatten of one tree, so rank pairs each axis with its column and any mismatch raises.
+    return {
+        label_by_id[id(axis)]: _np.asarray(frame[column].to_numpy())[cells]
+        for axis, column in zip(axes, frame.columns, strict=True)
+    }
