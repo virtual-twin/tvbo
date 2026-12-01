@@ -1,6 +1,6 @@
 """An array-valued sweep axis whose declared points repeat keeps every cell, run on tvboptim.
 
-A control-mask sweep declares one per-node vector per (strategy, count), and strategies that select the same nodes declare the same vector more than once: every strategy's zero-count mask is the uncontrolled run. A repeated point is the same simulation, so its cells are dealt out over the repeats, once per combination of the other swept axes, instead of all landing on the first repeat and colliding there.
+A control-mask sweep declares one per-node vector per (strategy, count), and strategies that select the same nodes declare the same vector more than once: every strategy's zero-count mask is the uncontrolled run. A cell's coordinate on such an axis is the index of the point it was built from, read off the sweep's own enumeration, so the cells of a repeated point stay apart instead of all landing on its first copy and colliding there.
 """
 
 import sys
@@ -9,55 +9,65 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from tvbo.templates.tvboptim.callbacks import point_indices
-
 ZERO, ONE, TWO = np.zeros(3), np.array([1.0, 0.0, 0.0]), np.array([1.0, 1.0, 0.0])
 POINTS = np.stack([ZERO, ONE, ZERO, TWO, ZERO])
+DRIVES = [0.0, 0.2]
 
 
-def test_cells_of_a_repeated_point_are_dealt_over_its_repeats():
-    """Five cells in declared order take the five declared indices, the three zero masks included."""
-    assert list(point_indices(list(POINTS), POINTS)) == [0, 1, 2, 3, 4]
+def _sweep(mode="product", **axes):
+    """A sweep state over *axes* (an array-valued one in a group of its own, as codegen binds it), its ``Space`` and the label each axis was declared as."""
+    pytest.importorskip("jax")
+    from tvboptim.types import DataAxis, Space
+
+    state = {name: DataAxis(values, group=name if np.ndim(values) > 1 else None) for name, values in axes.items()}
+    return state, Space(dict(state), mode=mode), {id(axis): name for name, axis in state.items()}
 
 
-def test_scrambled_cells_still_land_one_per_declared_point():
-    """Cells arriving in any order name each declared point once, and each lands on a point equal to its own."""
-    cells = [TWO, ZERO, ONE, ZERO, ZERO]
-    idx = point_indices(cells, POINTS)
-    assert sorted(idx) == [0, 1, 2, 3, 4]
-    for cell, i in zip(cells, idx, strict=True):
-        np.testing.assert_array_equal(POINTS[i], cell)
+def _coordinates(state, mode, labels, cells=slice(None)):
+    from tvbo.templates.tvboptim.callbacks import cell_coordinates
+
+    return cell_coordinates(state, mode, cells, labels)
 
 
-def test_repeats_are_dealt_once_per_combination_of_the_other_axes():
-    """Two zero masks against two values of another axis, in an arrival order that a plain round-robin over all cells would collide on."""
-    points = np.stack([ZERO, ZERO])
-    cells = [ZERO, ZERO, ZERO, ZERO]
-    other = np.array([0.5, 0.5, 0.9, 0.9])
-    idx = point_indices(cells, points, others=[other])
-    assert sorted(zip(idx.tolist(), other.tolist(), strict=True)) == [(0, 0.5), (0, 0.9), (1, 0.5), (1, 0.9)]
+@pytest.mark.backend_tvboptim
+def test_every_cell_is_indexed_by_the_point_it_was_built_from():
+    """Five masks, three of them equal, times two drives: the ten cells take the ten (mask index, drive) pairs, and each index names the mask its cell holds."""
+    state, space, labels = _sweep(k=POINTS, c=DRIVES)
+    coords = _coordinates(state, "product", labels)
+    assert sorted(zip(coords["k"].tolist(), np.round(coords["c"], 6).tolist(), strict=True)) == [
+        (k, c) for k in range(5) for c in DRIVES
+    ]
+    for cell, k, c in zip(space, coords["k"], coords["c"], strict=True):
+        np.testing.assert_array_equal(np.asarray(cell["k"]), POINTS[k])
+        assert float(cell["c"]) == pytest.approx(c)
 
 
-def test_two_axes_with_repeated_points_split_each_others_cells():
-    """Two crossed mask axes, each declaring the zero mask twice: the second axis reads the first one's indices, so the four cells take the four index pairs."""
-    points = np.stack([ZERO, ZERO])
-    cells = np.empty(4, dtype=object)
-    cells[:] = [ZERO] * 4
-    first = point_indices(cells, points, others=[cells])
-    second = point_indices(cells, points, others=[first])
-    assert sorted(zip(first.tolist(), second.tolist(), strict=True)) == [(0, 0), (0, 1), (1, 0), (1, 1)]
+@pytest.mark.backend_tvboptim
+def test_two_axes_with_repeated_points_keep_their_cells_apart():
+    """Two crossed mask axes, each declaring the zero mask twice: the four cells take the four index pairs."""
+    state, _, labels = _sweep(a=np.stack([ZERO, ZERO]), b=np.stack([ZERO, ZERO]))
+    coords = _coordinates(state, "product", labels)
+    assert sorted(zip(coords["a"].tolist(), coords["b"].tolist(), strict=True)) == [(0, 0), (0, 1), (1, 0), (1, 1)]
 
 
-def test_a_cell_between_two_distinct_points_is_not_dealt():
-    """Only copies of one declared point share cells: two cells equally far from two different points both keep the first."""
-    midway = np.array([0.5, 0.0, 0.0])
-    assert list(point_indices([midway, midway], np.stack([ZERO, ONE]))) == [0, 0]
+@pytest.mark.backend_tvboptim
+def test_paired_axes_index_their_points_in_declared_order():
+    state, _, labels = _sweep("zip", k=POINTS, c=[0.0, 0.1, 0.2, 0.3, 0.4])
+    coords = _coordinates(state, "zip", labels)
+    assert coords["k"].tolist() == [0, 1, 2, 3, 4]
+    np.testing.assert_allclose(coords["c"], [0.0, 0.1, 0.2, 0.3, 0.4])
 
 
-def test_distinct_points_still_match_by_nearest_value():
-    """A point that round-tripped through float32 is matched to the declared point it names."""
-    cells = [p.astype(np.float32) + 1e-7 for p in (TWO, ONE)]
-    assert list(point_indices(cells, np.stack([ZERO, ONE, TWO]))) == [2, 1]
+@pytest.mark.backend_tvboptim
+def test_a_shard_reads_its_own_cells_of_the_same_index():
+    """A shard's coordinates are its slice of the whole sweep's, so three shards name every cell once."""
+    state, _, labels = _sweep(k=POINTS, c=DRIVES)
+    whole = _coordinates(state, "product", labels)
+    for shard in range(3):
+        cells = slice(shard, None, 3)
+        part = _coordinates(state, "product", labels, cells)
+        for name in ("k", "c"):
+            np.testing.assert_array_equal(part[name], whole[name][cells])
 
 
 xr = pytest.importorskip("xarray")
@@ -135,7 +145,7 @@ def test_a_mask_sweep_with_repeated_masks_runs_every_cell(tmp_path, monkeypatch)
 
 @pytest.mark.backend_tvboptim
 def test_the_shards_of_a_mask_sweep_name_every_cell_once(tmp_path, monkeypatch):
-    """Three shards of the ten cells: each shard deals the zero masks as the whole sweep does, so together they name the ten (mask, drive) cells once each."""
+    """Three shards of the ten cells: each shard reads its own cells of the one index, so together they name the ten (mask, drive) cells once each."""
     named = []
     for i in range(3):
         containers = _run(tmp_path, monkeypatch, shard=(i, 3))
