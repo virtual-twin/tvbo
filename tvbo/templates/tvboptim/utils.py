@@ -893,6 +893,45 @@ def refuse_interpolated_delay_function(network, every_coupling: bool = False) ->
     )
 
 
+def _writers_of_graph_leaves(experiment, leaves: tuple) -> list[str]:
+    """The exploration axes and free parameters of *experiment* that write one of the graph *leaves* (``speed``, ``lengths``), each named for a message."""
+    asked = []
+    for name, exploration in keyed_items(get_attr(experiment, "explorations", None), "explorations"):
+        for key, axis in keyed_items(get_attr(exploration, "space", None), "space"):
+            ref = get_attr(axis, "parameter", None) or key
+            if network_axis_leaf(str(ref)) in leaves:
+                asked.append(f"the exploration axis {ref} of {name}")
+    for name, optimization in keyed_items(get_attr(experiment, "optimizations", None), "optimizations"):
+        for stage in [optimization, *as_list(get_attr(optimization, "stages", None))]:
+            for free in as_list(get_attr(stage, "free_parameters", None)):
+                ref = free if isinstance(free, str) else get_attr(free, "parameter", None) or get_attr(free, "name", None)
+                if network_axis_leaf(str(ref)) in leaves:
+                    asked.append(f"the free parameter {ref} of {name}")
+    return asked
+
+
+def length_clock_factor(experiment) -> float:
+    """The factor the emitted code scales tract lengths by, so that length over conduction speed is a delay on the integration's clock (`SimulationExperiment.derived_delay_clock_factor`).
+
+    The graph's ``lengths`` leaf then holds the scaled lengths and its ``speed`` leaf the speed as declared, so a swept or fitted conduction speed stays in its own unit. Where the factor is not 1, a write to the ``lengths`` leaf that does not pass through `create_network` would enter unscaled and is refused: an exploration axis or free parameter on the tract lengths, and a network realised per trial.
+    """
+    from tvbo.classes.network import realised_per_trial
+
+    factor = experiment.derived_delay_clock_factor()
+    if factor == 1.0:
+        return factor
+    network = get_attr(experiment, "network", None)
+    asked = _writers_of_graph_leaves(experiment, ("lengths",))
+    if realised_per_trial(network):
+        asked.append("`realisation: trial`")
+    if asked:
+        raise NotImplementedError(
+            f"{', '.join(asked)}: the units of {network} state tract length over conduction speed in a time unit that is {factor:g} units of the integration's clock, and tvboptim scales the tract lengths it is built with onto that clock, which these write past. "
+            "State the conduction speed in distance per unit of the integration's clock, or integrate in the unit length over speed gives."
+        )
+    return factor
+
+
 def refuse_unrenderable_declared_delays(experiment) -> None:
     """Raise where *experiment* runs a network that declares its delays (`Network.declares_delays`) and the declaration cannot be read, or leaves no room for something else the experiment asks.
 
@@ -912,21 +951,10 @@ def refuse_unrenderable_declared_delays(experiment) -> None:
             f"{network} declares its delays itself, by {declared}, and `realisation: trial`: the declared delays are read once before the graph is built, so every trial would integrate those of the first realisation. "
             "Drop `realisation: trial`, or drop the declaration to derive each trial's delays as length over conduction_speed."
         )
-    if network._binding() or not (network.reads_references("delay") or network.reads_references("length")):
+    if not network.delays_await_binding():
         experiment.network_delays()
 
-    asked = []
-    for name, exploration in keyed_items(get_attr(experiment, "explorations", None), "explorations"):
-        for key, axis in keyed_items(get_attr(exploration, "space", None), "space"):
-            ref = get_attr(axis, "parameter", None) or key
-            if network_axis_leaf(str(ref)) in ("speed", "lengths"):
-                asked.append(f"the exploration axis {ref} of {name}")
-    for name, optimization in keyed_items(get_attr(experiment, "optimizations", None), "optimizations"):
-        for stage in [optimization, *as_list(get_attr(optimization, "stages", None))]:
-            for free in as_list(get_attr(stage, "free_parameters", None)):
-                ref = free if isinstance(free, str) else get_attr(free, "parameter", None) or get_attr(free, "name", None)
-                if network_axis_leaf(str(ref)) in ("speed", "lengths"):
-                    asked.append(f"the free parameter {ref} of {name}")
+    asked = _writers_of_graph_leaves(experiment, ("speed", "lengths"))
     if asked:
         raise NotImplementedError(
             f"{', '.join(asked)}: {network} declares its delays itself, by {declared}, so they do not follow the conduction_speed or the tract lengths while a run is under way. "
@@ -2929,7 +2957,7 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
     # An observer that declares its own `step_size` advances on it: each integration step's input is repeated once per observer step inside it, or the last of every stride inputs is taken, as tvboptim's BalloonWindkesselBold resamples onto its `dt_bw`; it emits every `period` of its own steps.
     observer_step, substeps, stride, observer_period = None, 1, 1, None
     if get_attr(obs, "step_size") is not None and experiment is not None:
-        from tvbo.adapters.observation_sampling import tvb_iround
+        from tvbo.adapters.observation_sampling import whole_ratio
 
         if not period_steps:
             raise ValueError(
@@ -2937,10 +2965,16 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
                 "an observer advances on its own step only as a monitor, which emits every period."
             )
         observer_step = float(to_numeric(get_attr(obs, "step_size")))
-        substeps = tvb_iround(_dt / observer_step)
-        stride = tvb_iround(observer_step / _dt) if substeps < 1 else 1
-        substeps = max(substeps, 1)
-        observer_period = tvb_iround(_period / observer_step)
+        _name = get_attr(obs, "name", None)
+        if _dt >= observer_step:
+            substeps = whole_ratio(
+                _dt, observer_step, f"Observation {_name!r}: the integration step over the observer `step_size`"
+            )
+        else:
+            stride = whole_ratio(
+                observer_step, _dt, f"Observation {_name!r}: the observer `step_size` over the integration step"
+            )
+        observer_period = whole_ratio(_period, observer_step, f"Observation {_name!r}: `period` over the observer `step_size`")
 
     # A readout built only from states and constants is the same value whether it is evaluated every step or once per emitted sample, so a monitor evaluates it per sample. One that reads the observed signal or a per-step derived variable cannot be deferred.
     _step_ctx = ({source} if source else set()) | {d["name"] for d in derived if d["name"] != output_name}
@@ -3024,21 +3058,6 @@ def reduction_has_memory(red: dict[str, Any] | None) -> bool:
     if red is None:
         return False
     return red.get("kind") == "convolution" or (red.get("kind") == "monitor" and red.get("statistic", "mean") != "median")
-
-
-def observation_has_memory(obs: Any, experiment: Any = None) -> bool:
-    """Whether the monitor for *obs* reads history from before the window it is handed: a kernel's past, which its convolution reads, or an observer's states, which it advances.
-
-    A caller that hands the monitor successive windows, as a tuning loop does, has to carry that history between them (``open_warmup``, ``carry_warmup``); without it every window opens on an empty history. Decided from the spec, so it holds for any monitor a caller passes in place of the generated one: a streaming reduction with memory, an external class that declares a ``warmup``, or a pipeline with a kernel-generating step.
-    """
-    red = resolve_reduction(obs, experiment)
-    if red is not None:
-        return reduction_has_memory(red)
-    class_ref = get_attr(obs, "class_reference")
-    if class_ref is not None and get_attr(class_ref, "warmup") is not None:
-        return True
-    functions = functions_by_name(experiment)
-    return any(get_attr(functions.get(pipeline_step_name(step)), "time_range") for step in as_list(get_attr(obs, "pipeline")))
 
 
 def resolve_reductions(experiment: Any) -> dict[str, dict[str, Any] | None]:
@@ -4764,16 +4783,6 @@ def stage_clock_settings(algo: Any, period: float, has_window: bool, rule_source
         )
     excluded = 0 if start is None else periods_ending_before(start, period)
     return {"excluded": excluded, "drops_handed_in": start is not None}
-
-
-def first_full_window(clock: int, valid: int, window: int, excluded: int) -> int:
-    """The period of a stage, counted from zero, whose sample completes the first full window.
-
-    The stage starts with the clock at ``clock`` periods and ``valid`` countable samples in a window of ``window``; a sample counts when its period is not among the first ``excluded`` of the trajectory.
-    """
-    if clock < excluded:
-        return (excluded - clock) + window - 1
-    return max(window - valid - 1, 0)
 
 
 def _include_is_nested(inc: Any) -> bool:

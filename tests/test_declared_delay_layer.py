@@ -216,6 +216,17 @@ def test_a_delay_layer_in_a_unit_that_is_no_time_is_refused():
         exp.render("tvboptim")
 
 
+@pytest.mark.parametrize("form", FORMS)
+def test_a_script_run_on_its_own_stops_before_it_loads_a_network_without_the_declared_delays(form, tmp_path):
+    """Run as ``python script.py`` the script could only load weights and tract lengths, so it stops up front instead of failing inside `run_experiment`."""
+    weights, steps = _connectome()
+    declaration, _ = _declared(form, steps)
+    code = _experiment(weights, steps * SPEED * DT, **declaration).render("tvboptim")
+    script = tmp_path / "script.py"
+    with pytest.raises(SystemExit, match="declares its delays itself"):
+        exec(compile(code, str(script), "exec"), {"__name__": "__main__", "__file__": str(script)})
+
+
 @pytest.mark.parametrize("form", ("no declaration", *FORMS))
 def test_a_frozen_copy_integrates_the_delays_of_its_source(form, tmp_path):
     weights, steps = _connectome()
@@ -598,15 +609,318 @@ ABSENT = {
 
 
 @pytest.mark.parametrize("target", ABSENT)
-def test_a_transform_on_a_layer_the_network_lacks_is_refused_at_read(target):
+def test_a_transform_on_a_layer_the_network_lacks_is_refused_before_a_run_or_a_render(target):
     weights, _ = _connectome()
     exp = _experiment(weights, transforms=[ABSENT[target]])
     for coupling in exp.network.coupling.values():
         coupling.delayed = False
     with pytest.raises(ValueError, match="has no layer of that name"):
-        exp.network.matrix("weight")
+        exp.configure()
+    with pytest.raises(ValueError, match="has no layer of that name"):
+        exp.render("tvboptim")
     with pytest.raises(ValueError, match="has no layer of that name"):
         exp.run(format="tvboptim")
+
+
+def test_reading_a_matrix_does_not_look_for_transforms_without_a_layer(monkeypatch):
+    """The check scans every declared transform and edge, so it runs where an experiment is configured or rendered and not on each read."""
+    from tvbo import Network
+
+    weights, steps = _connectome()
+    exp = _experiment(weights, steps * SPEED * DT, transforms=[{"name": "length", "equation": {"rhs": "length * weight"}}])
+    monkeypatch.setattr(Network, "refuse_transforms_without_a_layer", lambda self: pytest.fail("checked on a read"))
+    exp.network.matrix("length")
+    exp.network.calculate_delays()
+
+
+def test_a_length_computed_from_the_delay_derived_from_it_is_refused_by_name():
+    weights, steps = _connectome()
+    reads_delay = [{"name": "length", "equation": {"rhs": "length + delay"}}]
+    derived = _experiment(weights, steps * SPEED * DT, transforms=reads_delay)
+    for read in (lambda: derived.network.matrix("length"), derived.network.calculate_delays, lambda: _run(derived)):
+        with pytest.raises(
+            ValueError, match="computed from itself.*length → delay → length|computed from itself.*delay → length → delay"
+        ):
+            read()
+    stored = _experiment(weights, steps * SPEED * DT, delay=steps * DT, transforms=reads_delay)
+    np.testing.assert_allclose(np.asarray(stored.network.matrix("length")), steps * SPEED * DT + steps * DT, rtol=1e-12)
+
+
+def test_two_layers_computed_from_each_other_are_refused_by_name():
+    weights, steps = _connectome()
+    each_other = [
+        {"name": "weight", "equation": {"rhs": "weight * length"}},
+        {"name": "length", "equation": {"rhs": "length * weight"}},
+    ]
+    exp = _experiment(weights, steps * SPEED * DT, transforms=each_other)
+    with pytest.raises(ValueError, match="computed from itself.*weight → length → weight"):
+        exp.network.matrix("weight")
+
+
+IDENTITY = [{"name": "delay", "equation": {"rhs": "delay"}}]
+"""A transform on ``delay`` that changes no value, which makes a network one that declares its delays."""
+
+
+METRES = {
+    "distance_unit": "m",
+    "parameters": {"conduction_speed": {"name": "conduction_speed", "value": SPEED, "unit": "m_per_s"}},
+}
+"""Network slots that state tract lengths in m and the conduction speed in m/s, whose quotient is in seconds."""
+
+
+@pytest.mark.parametrize("home", [{}, {"time_unit": "s"}])
+@pytest.mark.parametrize("units", ["mm over mm/ms", "m over m/s"])
+def test_declaring_a_delay_that_changes_no_value_changes_no_delay(units, home):
+    """On a clock of seconds the delays of a network are the same numbers whether it declares them or not, whatever unit length over speed gives."""
+    weights, steps = _connectome()
+    lengths, slots = (
+        (steps * SPEED * DT, home) if units == "mm over mm/ms" else (steps * SPEED * DT / 1000.0, {**METRES, **home})
+    )
+    plain = _seconds(weights, lengths, **slots)
+    declaring = _seconds(weights, lengths, transforms=IDENTITY, **slots)
+    np.testing.assert_allclose(np.asarray(plain.network_delays()), steps * DT / 1000.0, rtol=1e-12)
+    np.testing.assert_array_equal(np.asarray(plain.network_delays()), np.asarray(declaring.network_delays()))
+    assert plain.max_delay == declaring.max_delay
+    np.testing.assert_allclose(_run(plain), _run(declaring), rtol=0, atol=1e-9)
+
+
+def test_tract_length_over_speed_is_integrated_on_the_integrations_clock():
+    """The same network on a clock of ms and on one of s: delays a thousandfold apart in number, the same steps, and the run of the delays in steps."""
+    weights, steps = _connectome()
+    lengths = steps * SPEED * DT
+    in_ms, in_s = _experiment(weights, lengths), _seconds(weights, lengths)
+    np.testing.assert_allclose(np.asarray(in_ms.network_delays()), steps * DT, rtol=1e-12)
+    np.testing.assert_allclose(np.asarray(in_s.network_delays()), np.asarray(in_ms.network_delays()) / 1000.0, rtol=1e-12)
+    assert in_s.max_delay == pytest.approx(in_ms.max_delay / 1000.0)
+    assert in_s.horizon == in_ms.horizon
+    run = _run(in_s)
+    assert np.abs(run - _euler(weights, np.zeros_like(steps))).max() > 1e-3, "the run is the undelayed network's"
+    np.testing.assert_allclose(run, _run(in_ms), rtol=0, atol=1e-9)
+
+
+def test_a_graph_built_from_tract_lengths_holds_delays_on_the_clock_it_is_given():
+    from tvbo.adapters.tvboptim import _build_graph
+
+    weights, steps = _connectome()
+    network = _experiment(weights, steps * SPEED * DT).network
+    in_ms, in_s = (_build_graph(network, dt=dt, time_unit=unit) for dt, unit in ((DT, "ms"), (DT / 1000.0, "s")))
+    np.testing.assert_allclose(np.asarray(in_s.delays), np.asarray(in_ms.delays) / 1000.0, rtol=1e-6)
+    assert float(in_s.speed) == float(in_ms.speed) == SPEED
+
+
+def _in_unit(unit, value=SPEED):
+    """Network slots whose conduction speed is *value* in *unit*."""
+    return {"conduction_speed": {"name": "conduction_speed", "value": value, "unit": unit}}
+
+
+def test_units_of_length_and_speed_that_give_no_time_are_refused_by_name():
+    weights, steps = _connectome()
+    with pytest.raises(ValueError, match="in mm over mV, which is not a time and cannot be brought into ms"):
+        _experiment(weights, steps * SPEED * DT, parameters=_in_unit("mV")).network_delays()
+    with pytest.raises(ValueError, match="cannot be brought into ms"):
+        _experiment(weights, steps * SPEED * DT, parameters=_in_unit("mV")).run(format="tvboptim")
+    with pytest.raises(ValueError, match="cannot be brought into ms"):
+        _ = _experiment(weights, steps * SPEED * DT, parameters=_in_unit("mV")).max_delay
+    with pytest.raises(ValueError, match="to be read in parsec, and parsec is not a unit tvbo knows"):
+        _experiment(weights, steps * SPEED * DT).network.derived_delay_clock_factor("parsec")
+
+
+def test_tract_lengths_convert_onto_every_clock_a_stored_delay_converts_onto():
+    """One unit table serves every source, so a clock of minutes converts tract length over speed as it converts a stored layer."""
+    weights, steps = _connectome()
+    by_length = _experiment(weights, steps * SPEED * DT).network
+    stored = _experiment(weights, delay=steps * DT, edges=[{"label": "delay", "unit": "ms"}]).network
+    assert by_length.derived_delay_clock_factor("min") == pytest.approx(1 / 60000)
+    for network in (by_length, stored):
+        np.testing.assert_allclose(
+            np.nan_to_num(np.asarray(network.integrated_delays(None, "min"))), steps * DT / 60000, rtol=1e-12
+        )
+
+
+NO_TRACT = {
+    "no tract lengths": None,
+    "tract lengths of zero": np.zeros((N, N)),
+    "no number where there is no tract": np.where(np.eye(N) > 0, 0.0, np.nan),
+}
+
+
+@pytest.mark.parametrize("lengths", NO_TRACT)
+def test_units_that_give_no_time_stop_no_network_without_a_tract(lengths):
+    """A network that holds no tract length above zero integrates no delay from one, so units of length and speed that give no time are not an error: it is read, rendered before it is configured, and run."""
+    weights, _ = _connectome()
+
+    def fresh():
+        return _experiment(weights, NO_TRACT[lengths], parameters=_in_unit("mV"))
+
+    assert fresh().max_delay == 0.0 and fresh().network.derived_delay_clock_factor("s") == 1.0
+    assert "distances = distances *" not in fresh().render("tvboptim")
+    assert "lengths_matrix * " not in fresh().render("jax")
+    fresh().network.create_graph(time_unit="parsec")
+    assert _run(fresh()).shape == (N_STEPS, N)
+
+
+def test_a_tvb_script_scales_the_lengths_it_loads_whatever_the_network_holds():
+    """The script run on its own reads its tract lengths from a file, so it scales them by the factor the units give also where the network it was rendered from holds none; only units that give no factor leave them as they are."""
+    weights, _ = _connectome()
+    zeros = np.zeros((N, N))
+    assert "tract_lengths=lengths * 0.001," in _seconds(weights, zeros).render_code(format="tvb")
+    assert "tract_lengths=lengths," in _experiment(weights, zeros, parameters=_in_unit("mV")).render_code(format="tvb")
+
+
+def test_per_edge_delays_are_integrated_whatever_the_units_of_length_and_speed():
+    """Delays stated on the edges are read, run and written to the PyRates circuit without the units of a tract length nobody divides; a distance stated beside a delay is not used."""
+    import yaml
+
+    weights, steps = _connectome()
+    by_edge = _experiment(weights, edge_delay=steps * DT, parameters=_in_unit("mV"))
+    assert by_edge.max_delay == steps.max() * DT
+    np.testing.assert_allclose(_run(by_edge), _euler(weights, steps), rtol=0, atol=1e-9)
+    by_edge.network.create_graph(time_unit="ms")
+    for edge in by_edge.network.edges:
+        edge.parameters["distance"] = type(edge.parameters["delay"])(name="distance", value=7.0)
+    circuit = yaml.safe_load(by_edge.to_yaml(format="pyrates"))["tvbo_circuit"]
+    assert {values["delay"] for *_, values in circuit["edges"]} == set(np.unique(steps[weights != 0] * DT))
+
+
+def test_configure_reads_delays_it_cannot_convert_only_for_a_coupling_that_is_delayed():
+    """With every coupling undelayed, `configure` leaves tract lengths in units that give no time alone and tvboptim runs; the longest delay of such a network still has no value, so `max_delay` raises."""
+    weights, steps = _connectome()
+    undelayed = copy.deepcopy(SPEC)
+    undelayed["network"]["coupling"]["lin"]["delayed"] = False
+    exp = _experiment(weights, steps * SPEED * DT, spec=undelayed, parameters=_in_unit("mV"))
+    exp.configure()
+    assert _run(exp).shape == (N_STEPS, N)
+    with pytest.raises(ValueError, match="cannot be brought into ms"):
+        _ = exp.max_delay
+
+
+def _half_steps(weights, **declaration):
+    """An experiment on a clock of seconds whose every connection is delayed by one and a half steps of its integration."""
+    spec = copy.deepcopy(SPEC)
+    spec["integration"].update({"time_unit": "s", "step_size": 1e-4, "duration": 40e-4})
+    spec["dynamics"]["parameters"]["tau"]["value"] = TAU / 1000.0
+    lengths = np.where(weights != 0, 0.45, 0.0)
+    return _experiment(weights, lengths, spec=spec, parameters=_in_unit("mm_per_ms", 3.0), **declaration)
+
+
+def test_every_numpy_reader_holds_one_number_for_a_delay_between_two_steps():
+    """Each reader scales the lengths and then divides by the speed, so the plain read, the read of a network that declares the same delays, the longest delay and TVB's connectivity hold one float for a delay that falls between two steps. tvboptim's length graph divides in JAX and agrees to rounding."""
+    pytest.importorskip("tvb")
+    from tvbo.adapters.tvboptim import _build_graph
+
+    weights, _ = _connectome()
+    exp, step = _half_steps(weights), 1e-4
+    delays = np.asarray(exp.network_delays())
+    assert delays.max() == 0.45 * 0.001 / 3.0
+    np.testing.assert_array_equal(np.asarray(_half_steps(weights, transforms=IDENTITY).network_delays()), delays)
+    assert exp.max_delay == delays.max()
+    np.testing.assert_array_equal(np.asarray(exp.network.execute("tvb", time_unit="s").delays), delays)
+    graph = _build_graph(exp.network, dt=step, time_unit="s")
+    np.testing.assert_allclose(np.asarray(graph.delays), delays, rtol=1e-6)
+
+
+def test_a_tvb_connectivity_exported_on_its_own_is_on_tvbs_clock():
+    """Without a clock the connectivity is in ms whatever time unit the network states for itself, so its lengths stay in the network's distance unit; a run passes its own clock."""
+    pytest.importorskip("tvb")
+    weights, steps = _connectome()
+    lengths = steps * SPEED * DT
+    in_s = _experiment(weights, lengths, time_unit="s").network
+    np.testing.assert_array_equal(in_s.execute("tvb").tract_lengths, lengths)
+    np.testing.assert_allclose(in_s.execute("tvb").delays, steps * DT, rtol=1e-12)
+    np.testing.assert_allclose(in_s.execute("tvb", time_unit="s").delays, steps * DT / 1000.0, rtol=1e-12)
+
+
+def test_tvb_integrates_tract_length_over_speed_on_the_integrations_clock():
+    """TVB derives its delays from the connectivity alone, so the connectivity a run is handed holds tract lengths scaled onto the run's clock, whatever time unit the network states for itself."""
+    pytest.importorskip("tvb")
+    weights, steps = _connectome()
+    lengths = steps * SPEED * DT
+    in_ms, in_s = _experiment(weights, lengths), _seconds(weights, lengths)
+    on_s = in_s.network.execute("tvb", time_unit="s")
+    on_s.set_idelays(DT / 1000.0)
+    np.testing.assert_array_equal(on_s.idelays, steps)
+    assert float(on_s.speed[0]) == SPEED
+
+    def run(exp):
+        return np.asarray(exp.run(format="tvb").integration.data).reshape(-1, N)
+
+    assert np.abs(run(in_s) - _euler(weights, np.zeros_like(steps))).max() > 1e-3, "the run is the undelayed network's"
+    np.testing.assert_allclose(run(in_s), run(in_ms), rtol=0, atol=1e-9)
+    script = in_s.render_code(format="tvb")
+    assert "tract_lengths=lengths * 0.001," in script and f"speed=np.array([{SPEED}])," in script
+    assert "tract_lengths=lengths," in in_ms.render_code(format="tvb")
+
+
+def test_the_jax_run_integrates_tract_length_over_speed_on_the_integrations_clock():
+    weights, steps = _connectome()
+    lengths = steps * SPEED * DT
+
+    def run(exp):
+        return np.asarray(exp.run(format="jax").integration.data).reshape(-1, N)
+
+    in_s = run(_seconds(weights, lengths))
+    assert np.abs(in_s - _euler(weights, np.zeros_like(steps))).max() > 1e-3, "the run is the undelayed network's"
+    np.testing.assert_allclose(in_s, run(_experiment(weights, lengths)), rtol=0, atol=1e-9)
+
+
+def test_a_delay_stated_on_an_edge_reaches_the_pyrates_circuit_and_the_graph_on_the_clock():
+    """A per-edge delay is in the network's time unit and a per-edge distance in its distance unit; the circuit and the graph, which read the edges one by one, hold both as `integrated_delays` converts them."""
+    import yaml
+
+    weights, steps = _connectome()
+    exp = _seconds(weights, edge_delay=steps * DT, time_unit="ms")
+    expected = np.asarray(exp.network_delays())
+    np.testing.assert_allclose(np.nan_to_num(expected)[weights != 0], (steps * DT / 1000.0)[weights != 0], rtol=1e-12)
+    graph = exp.network.create_graph(dt=float(exp.integration.step_size), time_unit="s")
+    for source, target, data in graph.edges(data=True):
+        assert data["delay"] == pytest.approx(steps[target, source] * DT / 1000.0)
+    assert exp.network.edge_delay_clock_factor("s") == pytest.approx(1e-3)
+
+    def written(experiment):
+        """The delay of every edge of the PyRates circuit, keyed by its (source, target) node labels."""
+        circuit = yaml.safe_load(experiment.to_yaml(format="pyrates"))["tvbo_circuit"]
+        return {
+            (source.split("/")[0], target.split("/")[0]): values["delay"] for source, target, _, values in circuit["edges"]
+        }
+
+    placed = written(exp)
+    assert len(placed) == np.count_nonzero(weights)
+    for (source, target), delay in placed.items():
+        assert delay == pytest.approx(steps[int(target[1:]), int(source[1:])] * DT / 1000.0)
+    by_distance = _seconds(weights, edge_delay=np.zeros_like(weights), time_unit="ms")
+    for edge in by_distance.network.edges:
+        edge.parameters["distance"] = type(edge.parameters["delay"])(
+            name="distance", value=float(steps[edge.target, edge.source] * SPEED * DT)
+        )
+    for (source, target), delay in written(by_distance).items():
+        assert delay == pytest.approx(steps[int(target[1:]), int(source[1:])] * DT / 1000.0)
+
+
+def test_the_pyrates_export_takes_a_network_that_cannot_be_asked_for_a_clock_factor():
+    """A network object without the factor methods is exported with its edges as they are stated."""
+    from types import SimpleNamespace
+
+    from tvbo.codegen.pyrates import to_pyrates_yaml_string
+
+    weights, steps = _connectome()
+    exp = _experiment(weights, edge_delay=steps * DT)
+    network = exp.network
+    plain = SimpleNamespace(nodes=network.nodes, edges=network.edges, conduction_speed=network.conduction_speed, label="plain")
+    assert "delay: 4.0" in to_pyrates_yaml_string(dynamics=exp.dynamics, network=plain)
+
+
+def test_a_write_to_the_tract_lengths_past_the_scaling_onto_the_clock_is_refused():
+    """The lengths tvboptim is built with are scaled; an axis that writes the leaf afterwards would enter unscaled."""
+    weights, steps = _connectome()
+    axis = {"sweep": {"space": {"network.edges.length": {"domain": {"lo": 1.0, "hi": 2.0, "n": 2}}}}}
+    with pytest.raises(
+        NotImplementedError,
+        match="the exploration axis network.edges.length of sweep.*a time unit that is 0.001 units of the integration's clock",
+    ):
+        _seconds(weights, steps * SPEED * DT, explorations=axis).render_code("tvboptim")
+    with pytest.raises(NotImplementedError, match="0.001 units of the integration's clock"):
+        _seconds(weights, explorations=axis).render("tvboptim")
+    _experiment(weights, steps * SPEED * DT, explorations=axis).render_code("tvboptim")
 
 
 def test_a_transform_on_a_layer_the_network_holds_is_read():

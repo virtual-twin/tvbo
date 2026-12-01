@@ -95,14 +95,14 @@ if is_network:
                 tgt_id = edge.target
                 # Get weight, delay, distance from edge.parameters
                 weight = get_edge_param(edge, 'weight', 1.0)
-                delay = get_edge_param(edge, 'delay', 0.0)
+                delay = get_edge_param(edge, 'delay', 0.0) * delay_factor
                 distance = get_edge_param(edge, 'distance', 0.0)
 
                 # If delay not set but distance is, compute delay from distance and conduction speed
                 if delay == 0.0 and distance > 0.0:
                     cs = getattr(network, 'conduction_speed', None)
                     if cs and hasattr(cs, 'value') and cs.value:
-                        delay = distance / cs.value
+                        delay = distance * distance_factor / cs.value
 
                 # Find node labels
                 src_label = None

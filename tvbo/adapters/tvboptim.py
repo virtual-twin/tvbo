@@ -156,7 +156,7 @@ def _build_graph(
     """Build a tvboptim graph from a tvbo Network, by what the network measures.
 
     - delays the network declares (`Network.declares_delays`) → a delay graph over `Network.integrated_delays`, dense or sparse as the weights are;
-    - tract lengths present → ``DenseLengthGraph`` (delays = lengths / conduction_speed, so conduction speed is a live sweepable/differentiable leaf);
+    - tract lengths present → ``DenseLengthGraph`` (delays = lengths / conduction_speed, so conduction speed is a live sweepable/differentiable leaf), the lengths scaled onto *time_unit* where the units of length and speed give another time (`Network.lengths_on_clock`);
     - only explicit per-edge delays → ``DenseDelayGraph``;
     - no delays (or *delays* False) → ``DenseGraph``.
 
@@ -184,7 +184,7 @@ def _build_graph(
     declared = network.declares_delays()
     lengths = None if declared else dense_matrix(network, "length")
     if lengths is not None and np.any(lengths > 0):
-        lengths = jnp.asarray(lengths, dtype=float)
+        lengths = jnp.asarray(network.lengths_on_clock(lengths, time_unit), dtype=float)
         cs = getattr(network, "conduction_speed", None)
         speed = float(getattr(cs, "value", cs)) if cs is not None else 3.0
         # Elementwise then max, as DenseLengthGraph measures it; the other order is a ULP short.

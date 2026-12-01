@@ -14,6 +14,7 @@ It is intentionally free of heavy dependencies (no jax/tvb/juliacall, no ``tvbo.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -23,6 +24,7 @@ __all__ = [
     "resolve_observation_sampling",
     "sampling_kind",
     "tvb_iround",
+    "whole_ratio",
 ]
 
 
@@ -33,6 +35,18 @@ def tvb_iround(value: float) -> int:
     """
     rounded = round(value) - 0.5
     return int(rounded) + (rounded > 0)
+
+
+def whole_ratio(longer: float, shorter: float, what: str) -> int:
+    """How many times *shorter* fits in *longer*, refused unless that is a whole number of at least one.
+
+    The check tvboptim's monitors make on every stride (`sampling_stride`), with its tolerance: a step that does not divide the other would be advanced on a rounded clock while its equations read the declared one. *what* names the two quantities in the error.
+    """
+    ratio = longer / shorter
+    count = round(ratio)
+    if count < 1 or not math.isclose(ratio, count, rel_tol=1e-9, abs_tol=1e-9):
+        raise ValueError(f"{what}: {longer!r} is not a whole multiple of {shorter!r}.")
+    return count
 
 
 _tvb_iround = tvb_iround

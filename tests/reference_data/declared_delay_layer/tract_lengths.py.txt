@@ -682,14 +682,21 @@ def _warmed(monitor, settle):
 
 
 def _kept_variable_names(result, voi, pattern="{name}"):
-    """The names of the variables *voi* selects from *result*, each written through *pattern*, which a monitor whose output keeps tvboptim's ``[time, variable, node]`` layout reports as its ``variable_names``; None when *result* names none."""
+    """The names of the variables *voi* selects from *result*, each written through *pattern*, which a monitor whose output keeps tvboptim's ``[time, variable, node]`` layout reports as its ``variable_names``; None when *result* names none.
+
+    *voi* is a slice, an index, or a sequence or array of indices; one that selects nothing *result* holds raises.
+    """
     names = getattr(result, "variable_names", None)
     if names is None:
         return None
-    try:
-        return tuple(pattern.format(name=name) for name in tuple(names)[voi])
-    except (TypeError, IndexError):
-        return None
+    names = tuple(names)
+    if isinstance(voi, slice):
+        return tuple(pattern.format(name=name) for name in names[voi])
+    indices = voi.tolist() if hasattr(voi, "tolist") else voi
+    return tuple(
+        pattern.format(name=names[index])
+        for index in (indices if isinstance(indices, (list, tuple)) else [indices])
+    )
 
 
 @jax.jit

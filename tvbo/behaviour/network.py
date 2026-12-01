@@ -55,6 +55,30 @@ NETWORK_DIR = database_dir("Network")
 
 _RANDOM_SEED: ContextVar[int | None] = ContextVar("tvbo_network_random_seed", default=None)
 _TRIAL: ContextVar[int | None] = ContextVar("tvbo_network_trial", default=None)
+_READING: ContextVar[tuple] = ContextVar("tvbo_network_reading", default=())
+
+
+class NoDelays(ValueError):
+    """A network holds neither a delay nor a tract length to read delays from; a reader that integrates such a network without delays catches this and no other error."""
+
+
+@contextmanager
+def _reading(network, layer: str):
+    """Mark the transformed *layer* of *network* as being read for the block, and raise where it already is.
+
+    A transform may read any other layer, and a derived ``delay`` reads the tract lengths, so two layers can each be computed from the other (a transform on ``length`` that reads a ``delay`` derived from the lengths). Such a read never ends; the error names the chain of layers instead.
+    """
+    chain, key = _READING.get(), (id(network), layer)
+    if key in chain:
+        cycle = " → ".join([name for _, name in chain[chain.index(key) :]] + [layer])
+        raise ValueError(
+            f"`{layer}` of {network} is computed from itself ({cycle}): a transform reads a layer that is derived from the one it rewrites. Store the layer the transform reads as a matrix of its own, or write the transform over the layers it is derived from."
+        )
+    token = _READING.set((*chain, key))
+    try:
+        yield
+    finally:
+        _READING.reset(token)
 
 
 @contextmanager
@@ -3804,6 +3828,8 @@ class NetworkBehaviour(YamlDocument, Pytree):
             - ``coupling`` — tvboptim coupling instance(s).
             - ``noise`` — tvboptim noise instance (optional).
 
+            For tvb, ``time_unit`` is the clock of the run the connectivity is built for (`tvbo.adapters.tvb.to_tvb`), ms unless given.
+
         Returns:
         -------
         Any
@@ -3812,7 +3838,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
         if format == "tvb":
             from tvbo.adapters.tvb import to_tvb
 
-            return to_tvb(self)
+            return to_tvb(self, **kwargs)
         elif format == "networkx":
             return self._build_networkx_graph(
                 target=target,
@@ -4145,22 +4171,60 @@ class NetworkBehaviour(YamlDocument, Pytree):
     def integrated_delays(self, dt: float | None = None, time_unit: str | None = None) -> np.ndarray | JaxArray:
         """The delay of every connection as a run integrates it, the one read every site that builds or sizes a delayed run makes.
 
-        *dt* is the integration step and *time_unit* the clock it is in, ``None`` standing for the network's own time unit. A network that declares its delays (`declares_delays`) is read in that clock, as `calculate_delays` reads it with *dt* and *time_unit*, so a ``delay`` layer in its own unit, the source a function rewrites and the step it names meet in one unit. One that declares no time unit takes the clock for its own, as every scope without a unit takes the one outside it (`time_unit_of`). A network that declares no delay is returned as stated, tract length over conduction speed or the per-edge values, because that is the number each backend's own code integrates.
+        *dt* is the integration step and *time_unit* the clock it is in, ``None`` standing for the network's own time unit. Every network is read in that clock, as `calculate_delays` reads it with *dt* and *time_unit*, whether its delays are a ``delay`` layer, per-edge values or tract length over conduction speed, so the source, a function that rewrites it and the step that function names meet in one unit, and declaring a delay that changes no value changes no delay. A network that declares no time unit takes the clock for its own, as every scope without a unit takes the one outside it (`time_unit_of`). A backend that divides tract length by conduction speed in its own code scales the lengths by `derived_delay_clock_factor` first, so it divides the same numbers; where it divides in JAX or in single precision, a delay that falls exactly between two steps can round to the other step.
         """
-        if not self.declares_delays():
-            return self.calculate_delays()
+        unit, home = self._clock_and_home(time_unit)
+        return self._delays_or_raise(dt=dt, unit=unit, home=home)
+
+    def _clock_and_home(self, time_unit: str | None = None) -> tuple[str, str]:
+        """``(clock, home)``: the unit a read is asked in and the network's own time unit. A network that declares no time unit takes *time_unit* for its own, and a read that names no clock is in the network's."""
         from tvbo.utils.units import time_unit_of
 
         home = time_unit_of(self, {"time_unit": time_unit})
-        return self._delays_or_raise(dt=dt, unit=time_unit or home, home=home)
+        return time_unit or home, home
+
+    def derived_delay_clock_factor(self, time_unit: str | None = None) -> float:
+        """The factor a reader that divides tract length by conduction speed scales the lengths by, so that the quotient is a delay in *time_unit*, the network's own time unit when ``None``: 0.001 for mm over mm/ms on a clock of seconds.
+
+        The units of length and speed decide it. Units that give no time, or that are not known, raise a ``ValueError`` naming them, unless the network holds no tract (its lengths are absent or none is above zero): it then integrates no such delay and the factor is 1. Lengths read through a reference no run has bound are taken to hold a tract.
+        """
+        unit, home = self._clock_and_home(time_unit)
+        if self.delays_await_binding():
+            return self._length_over_speed_factor(unit, home)
+        return self._length_factor(self.lengths_matrix, unit, home)
+
+    def _length_factor(self, lengths, unit: str, home: str) -> float:
+        """`_length_over_speed_factor`, or 1 where the units give no factor and *lengths* hold no tract."""
+        try:
+            return self._length_over_speed_factor(unit, home)
+        except ValueError:
+            if lengths is None or (isinstance(lengths, np.ndarray) and not np.any(lengths > 0)):
+                return 1.0
+            raise
+
+    def _lengths_in(self, lengths, unit: str, home: str):
+        """*lengths* times `_length_factor`, the array itself at a factor of 1."""
+        factor = self._length_factor(lengths, unit, home)
+        return lengths if factor == 1.0 else lengths * factor
+
+    def edge_delay_clock_factor(self, time_unit: str | None = None) -> float:
+        """The factor that brings a delay stated on an explicit edge, which is in the network's time unit, into *time_unit*; for a writer that reads the edges one by one where `integrated_delays` returns the whole matrix."""
+        return self._delay_unit_factor("edges", *self._clock_and_home(time_unit))
+
+    def lengths_on_clock(self, lengths, time_unit: str | None = None):
+        """*lengths*, an array of tract lengths of this network, scaled by the factor `derived_delay_clock_factor` gives for them, so that dividing them by the conduction speed gives delays in *time_unit*; the array itself where the factor is 1.
+
+        `integrated_delays` and the adapters that hand a backend its lengths scale them here before the division, and generated code multiplies by the same factor first, so all of them compute a delay in one order of operations.
+        """
+        return self._lengths_in(lengths, *self._clock_and_home(time_unit))
 
     def _delays_or_raise(self, **read) -> np.ndarray | JaxArray:
-        """`_delays` for a caller that needs an answer: the delays as an array, a ``delay`` layer stored sparse made dense, or a ``ValueError`` for a network with neither a delay nor a tract length."""
+        """`_delays` for a caller that needs an answer: the delays as an array, a ``delay`` layer stored sparse made dense, or `NoDelays` for a network that holds neither a delay nor a tract length."""
         from scipy import sparse
 
         delays, _ = self._delays(**read)
         if delays is None:
-            raise ValueError("Lengths matrix is not available")
+            raise NoDelays("Lengths matrix is not available")
         return delays.toarray() if sparse.issparse(delays) else delays
 
     def delay_source(self) -> str | None:
@@ -4235,12 +4299,12 @@ class NetworkBehaviour(YamlDocument, Pytree):
         elif source == "edges":
             delays = self._delays_from_edges()
         if delays is None:
-            delays, source = self._delays_from_lengths(conduction_speed), "lengths"
-        if delays is None:
-            return None, None
-        factor = self._delay_unit_factor(source, unit, home)
-        if factor != 1.0:
-            delays = delays * factor
+            delays, source = self._delays_from_lengths(conduction_speed, unit, home), "lengths"
+            if delays is None:
+                return None, None
+        else:
+            factor = self._delay_unit_factor(source, unit, home)
+            delays = delays if factor == 1.0 else delays * factor
         if apply_transforms:
             for transform in self.transforms_for("delay"):
                 delays = self._apply_transform(
@@ -4254,20 +4318,24 @@ class NetworkBehaviour(YamlDocument, Pytree):
                 )
         return delays, source
 
-    def _delays_from_lengths(self, conduction_speed: float | None = None):
-        """Tract length over *conduction_speed* (the network's own, else 3.0, when ``None``), or ``None`` for a network without tract lengths."""
+    def _delays_from_lengths(self, conduction_speed: float | None = None, unit: str | None = None, home: str | None = None):
+        """Tract length over *conduction_speed* (the network's own, else 3.0, when ``None``), in *unit* (`_lengths_in`, *home* being the network's time unit), or in the distance unit over the speed's unit when *unit* is ``None``; ``None`` for a network without tract lengths."""
+        from tvbo.utils.units import time_unit_of
+
         lengths = self.lengths_matrix
         if lengths is None:
             return None
+        if unit is not None:
+            lengths = self._lengths_in(lengths, unit, home or time_unit_of(self))
         if conduction_speed is None:
             cs_param = getattr(self, "conduction_speed", None)
             conduction_speed = cs_param.value if cs_param and hasattr(cs_param, "value") else 3.0  # type: ignore[attr-defined]
         return lengths / conduction_speed  # type: ignore[operator]
 
     def _delay_unit_factor(self, source: str, unit: str | None, home: str | None = None) -> float:
-        """The factor that brings the delays read from *source* into *unit*, or, with ``None``, into the unit `calculate_delays` returns them in unasked.
+        """The factor that brings the delays a ``delay`` layer or the explicit edges state (*source* ``"layer"`` or ``"edges"``) into *unit*, the network's time unit when ``None``.
 
-        A stored layer is stated in the ``unit:`` of its entry under ``edges:``, else in the network's time unit, as per-edge delays are. Tract length over conduction speed is stated in the distance unit over the speed's unit and is converted only where a unit is asked for. *home* is the network's time unit as the caller resolved it, `time_unit_of` this network alone when ``None``.
+        A stored layer is stated in the ``unit:`` of its entry under ``edges:``, else in the network's time unit, as per-edge delays are. *home* is the network's time unit as the caller resolved it, `time_unit_of` this network alone when ``None``.
 
         Raises:
             ValueError: The layer's unit is not a time.
@@ -4275,8 +4343,6 @@ class NetworkBehaviour(YamlDocument, Pytree):
         from tvbo.utils.units import time_unit_factor, time_unit_of
 
         home = home or time_unit_of(self)
-        if source == "lengths":
-            return 1.0 if unit is None else self._unit_conversion_factor(unit, home)
         edge = self._delay_layer_edge() if source == "layer" else None
         layer_unit = getattr(edge, "unit", None) if edge is not None else None
         try:
@@ -4298,31 +4364,35 @@ class NetworkBehaviour(YamlDocument, Pytree):
             return None
         return delays
 
-    def _unit_conversion_factor(self, output_unit: str, time_unit: str | None = None) -> float:
-        """Compute multiplicative factor to convert native delay units to *output_unit*; a conduction speed that states no unit is distance per *time_unit*, the network's own when ``None``."""
-        import sympy.physics.units as u
-        from sympy import nsimplify
-        from sympy.parsing.sympy_parser import parse_expr
+    def _length_over_speed_factor(self, unit: str, home: str) -> float:
+        """The factor that brings this network's distance unit over its conduction speed's unit into *unit*, read from the unit table every other conversion uses (`tvbo.utils.units.unit_expression`); a conduction speed that states no unit is distance per *home*.
 
-        from tvbo.utils.units import time_unit_of, unit_to_symbol
+        Raises:
+            ValueError: One of the units is not known, or distance over speed is not a time; the message names all three.
+        """
+        from tvbo.utils.units import unit_expression
 
-        unit_ns = dict(vars(u))
-
-        distance_unit_str = unit_to_symbol(getattr(self, "distance_unit", None) or "mm")
-        cs_param = self.conduction_speed
-        speed_unit_str = (
-            unit_to_symbol(cs_param.unit)
-            if cs_param and cs_param.unit
-            else f"{distance_unit_str}/{unit_to_symbol(time_unit or time_unit_of(self))}"
-        )
-        target_time_str = unit_to_symbol(output_unit)
-
-        # Native delay unit: distance / speed  (e.g. mm / (mm/ms) = ms)
-        native_delay = parse_expr(distance_unit_str, local_dict=unit_ns) / parse_expr(speed_unit_str, local_dict=unit_ns)
-        target_unit = parse_expr(target_time_str, local_dict=unit_ns)
-
-        converted = u.convert_to(native_delay, target_unit)
-        return float(nsimplify(converted / target_unit))
+        distance = str(getattr(self, "distance_unit", None) or "mm")
+        speed = self.conduction_speed
+        speed_unit = str(speed.unit) if speed is not None and speed.unit else None
+        over = speed_unit or f"{distance} per {home}"
+        expressions = [unit_expression(name) for name in (distance, speed_unit or home, unit)]
+        unknown = [
+            name
+            for name, expression in zip((distance, speed_unit or home, unit), expressions, strict=True)
+            if expression is None
+        ]
+        if unknown:
+            raise ValueError(
+                f"the delays of {self} are tract length over conduction speed, in {distance} over {over}, to be read in {unit}, and {', '.join(unknown)} is not a unit tvbo knows."
+            )
+        length, per, target = expressions
+        factor = length / per / target if speed_unit else per / target
+        if not factor.is_number:
+            raise ValueError(
+                f"the delays of {self} are tract length over conduction speed, in {distance} over {over}, which is not a time and cannot be brought into {unit}. State a distance unit and a conduction speed unit whose quotient is a time."
+            )
+        return float(factor)
 
     def create_graph(
         self, weight_threshold: float = 0, dt: float | None = None, time_unit: str | None = None
@@ -4389,13 +4459,15 @@ class NetworkBehaviour(YamlDocument, Pytree):
             declared_delays = (
                 np.nan_to_num(np.asarray(self.integrated_delays(dt, time_unit))) if self.declares_delays() else None
             )
+            states_delay = declared_delays is None and any(edge_param(edge, "delay") for edge in kept)
+            on_clock = self.edge_delay_clock_factor(time_unit) if states_delay else 1.0
             index = self.node_index_map()
             for edge in kept:
                 source = edge.source
                 target = edge.target
                 weight = edge_param(edge, "weight") or 0.0
                 if declared_delays is None:
-                    delay = edge_param(edge, "delay") or 0.0
+                    delay = (edge_param(edge, "delay") or 0.0) * on_clock
                 else:
                     delay = float(declared_delays[index.get(target, target), index.get(source, source)])
 
@@ -5235,6 +5307,14 @@ class NetworkBehaviour(YamlDocument, Pytree):
         """Whether the values of the layer *name* depend on a ``used:`` reference: the layer is read through one (:meth:`sources_layer`), or a transform on it takes an argument through one (:meth:`sourced_transform_arguments`). Either way they cannot be computed until :meth:`bind_references` names the run."""
         return self.sources_layer(name) or bool(self.sourced_transform_arguments(name))
 
+    def delays_read_references(self) -> bool:
+        """Whether the tract lengths or the delays of this network read a ``used:`` reference."""
+        return self.reads_references("length") or self.reads_references("delay")
+
+    def delays_await_binding(self) -> bool:
+        """Whether the tract lengths or the delays of this network read a ``used:`` reference that no run has bound (`bind_references`), so they have no values yet."""
+        return self.delays_read_references() and not self._binding()
+
     def declared_references(self) -> list:
         """Every ``used:`` reference of this network: its layers' in edge order, then its transform arguments'."""
         refs = [edge.used for edge in self.edges or [] if getattr(edge, "used", None) is not None]
@@ -5584,7 +5664,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
 
         ``delay`` is a layer like the others with one more source behind the explicit edges: a network that stores none and declares none per edge answers with tract length over conduction speed (`calculate_delays` states the order and the units).
 
-        A declared transform whose target names no layer of this network is refused here, on any read, rather than accepted and never applied (`refuse_transforms_without_a_layer`).
+        Two layers that are each computed from the other are refused, naming the chain (`_reading`). A declared transform whose target names no layer of this network is not looked for here: `SimulationExperiment.configure` refuses it once (`refuse_transforms_without_a_layer`).
 
         Parameters
         ----------
@@ -5602,10 +5682,17 @@ class NetworkBehaviour(YamlDocument, Pytree):
         -------
         np.ndarray or scipy.sparse matrix or None
         """
+        delay = _is_delay_name(name)
+        if apply_transforms or delay:
+            with _reading(self, "delay" if delay else self._layer_names(name)[0]):
+                return self._matrix(name, format, apply_transforms, dt)
+        return self._matrix(name, format, apply_transforms, dt)
+
+    def _matrix(self, name: str, format: str | None, apply_transforms: bool, dt: float | None):
+        """`matrix` behind its guard against a layer computed from itself."""
         from scipy import sparse
         from scipy.sparse import coo_matrix, csr_matrix, lil_matrix
 
-        self.refuse_transforms_without_a_layer()
         delay = _is_delay_name(name)
         weights = "weight" in self._layer_names(name)
         mat, unheld = (self._delays(dt=dt, apply_transforms=apply_transforms)[0], None) if delay else self._stored(name)

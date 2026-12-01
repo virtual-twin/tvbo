@@ -171,6 +171,9 @@ use_sparse = _representation == "sparse"
 # Where the delays are handed in and none stand in, the emitted code refuses to build its graph without them.
 from tvbo.templates.tvboptim.utils import network_declares_delays as _network_declares_delays
 delays_handed = use_delay_graph and _network_declares_delays(network)
+# Tract length over conduction speed is brought onto the integration's clock where the emitted code divides the two itself.
+from tvbo.templates.tvboptim.utils import length_clock_factor as _length_clock_factor
+delay_clock_factor = _length_clock_factor(experiment) if use_length_graph else 1.0
 
 # Collect all coupling parameters (for optimization)
 all_coupling_params = {}  # (coupling_key, param_name) -> param_obj
@@ -495,7 +498,8 @@ for _fp in _fitted_speeds:
             "the longest tract over the slowest speed the fit can reach, and without a positive lower bound there is none to size it from."
         )
 _speed_floor = min([_cs_value, *(_fp['lower_bound'] for _fp in _fitted_speeds)])
-fitted_max_delay_arg = f"max_delay=float(jnp.max(distances)) / {_speed_floor!r} * (1.0 + 1e-4), " if _fitted_speeds else ""
+_on_clock = "" if delay_clock_factor == 1.0 else f" * {delay_clock_factor!r}"
+fitted_max_delay_arg = f"max_delay=float(jnp.max(distances)){_on_clock} / {_speed_floor!r} * (1.0 + 1e-4), " if _fitted_speeds else ""
 
 # For single-stage or default case, extract settings from first stage
 optimizer_name = optimization_stages[0]['algorithm'] if optimization_stages else 'adam'
@@ -1553,6 +1557,12 @@ _HANDED_NETWORK = "this script's weight transform reads the network; run it thro
 """Why the script stops without the tvbo Network its weight transform callable takes: it cannot rebuild that network itself."""
 
 % endif
+% if delays_handed:
+
+_HANDED_DELAYS = "this script's network declares its delays itself, and the network the script loads on its own holds weights and tract lengths only; run it through `tvbo run`, which hands the delays over, or call run_experiment(weights, delays=...)"
+"""Why the script stops without the delays its network declares: nothing stands in for them."""
+
+% endif
 
 def create_network(
     weights: jnp.ndarray,
@@ -1606,6 +1616,9 @@ def create_network(
     # Recomputed each forward pass so speed stays a live graph leaf, with max_delay_bound sizing the static history buffer.
     if distances is None:
         distances = jnp.zeros_like(weights)
+    % if delay_clock_factor != 1.0:
+    distances = distances * ${repr(delay_clock_factor)}  # length over speed on the integration's clock
+    % endif
     _speed = ${conduction_speed}
     # Measured as DenseLengthGraph does, elementwise then max: the other order differs by a float32 ULP and trips its strict bound check.
     _max_delay_bound = max_delay if max_delay is not None else (float(jnp.max(distances / _speed)) * (1.0 + 1e-4) if _speed > 0 else 0.0)
@@ -2257,7 +2270,8 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
 % endif
     )
 
-<%include file="tvbo-tvboptim-observation.py.mako" args="reductions=_reductions"/>
+<% _carrying_monitors = set() %>\
+<%include file="tvbo-tvboptim-observation.py.mako" args="reductions=_reductions, carrying_monitors=_carrying_monitors"/>
 
 % if network_observation_names and _edge_bound_obs:
 # A connectome-matrix network observation aliases the constant the observation module just embedded, under its own name — emitted after the include, where that constant comes into existence.
@@ -2834,7 +2848,7 @@ ${render_analysis_observations(analysis_observations_dict, coupling_keys, t1_def
 % endif
 
 
-<%include file="tvbo-tvboptim-algorithm.py.mako" args="stream_plan=_base_plan, own_settle=has_transient"/>
+<%include file="tvbo-tvboptim-algorithm.py.mako" args="stream_plan=_base_plan, own_settle=has_transient, carrying_monitors=_carrying_monitors"/>
 
 
 % if has_optimization:
@@ -4635,8 +4649,8 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
                     return _out
 
                 def _cold_monitors(_monitors):
-                    """*_monitors* with every carried memory dropped, so the loop reopens each on its cold start as it opens a monitor of its own."""
-                    return None if _monitors is None else {_k: eqx.tree_at(lambda _m: _m._warmup, _mon, None) if getattr(_mon, '_warmup', None) is not None else _mon for _k, _mon in _monitors.items()}
+                    """*_monitors* with every history dropped (`cold`, which a monitor with memory defines), so the loop reopens each on its cold start as it opens a monitor of its own."""
+                    return None if _monitors is None else {_k: _mon.cold() if hasattr(_mon, 'cold') else _mon for _k, _mon in _monitors.items()}
 % endif
 % if use_cohort:
                 # One vectorised ${algo_name} fit over the whole target batch instead of a workflow job per subject, the host unstacking it after run().
@@ -5171,6 +5185,9 @@ observational_measures = list(network.observational_measures) if network.observa
 if __name__ == "__main__":
 % if weight_transform_needs_network:
     raise SystemExit(_HANDED_NETWORK)
+% endif
+% if delays_handed:
+    raise SystemExit(_HANDED_DELAYS)
 % endif
     import pickle
     from pathlib import Path

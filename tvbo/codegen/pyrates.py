@@ -338,6 +338,7 @@ def to_pyrates_yaml_string(
     fortran: bool = False,
     seed: int | None = 0,
     edges: bool = True,
+    time_unit: str | None = None,
 ) -> str:
     """Export to complete PyRates experiment YAML (model + network, ready to run).
 
@@ -357,6 +358,8 @@ def to_pyrates_yaml_string(
         The run's seed, on which each operator opens at the draw tvb and jax open on (`operator_template`); None for a continuation, which starts from each variable's initial value.
     edges : bool, optional
         Whether the circuit is run with the edges written here. Each carries the delay its own edge states, else its distance over the conduction speed, so a network that declares its delays (`Network.declares_delays`) is refused; a caller that replaces the edges passes False.
+    time_unit : str, optional
+        The clock the circuit is integrated on, the network's own time unit when None. A delay an edge states and a distance over the conduction speed are written on it (`Network.edge_delay_clock_factor`, `Network.derived_delay_clock_factor`).
 
     Returns:
     -------
@@ -365,16 +368,25 @@ def to_pyrates_yaml_string(
     """
     from tvbo import templates
     from tvbo.adapters.base import refuse_declared_delays
+    from tvbo.utils import edge_param
 
     if edges:
         refuse_declared_delays(network, "pyrates-yaml", delayed=True)
+    listed = list(getattr(network, "edges", None) or []) if edges else []
+    stated = [edge_param(edge, "delay") or 0.0 for edge in listed]
+    distances = [edge_param(edge, "distance") or 0.0 for edge, delay in zip(listed, stated, strict=True) if not delay]
+    on_clock = {"delay_factor": 1.0, "distance_factor": 1.0}
+    if any(stated) and hasattr(network, "edge_delay_clock_factor"):
+        on_clock["delay_factor"] = network.edge_delay_clock_factor(time_unit)
+    if any(distances) and hasattr(network, "lengths_on_clock"):
+        on_clock["distance_factor"] = network.lengths_on_clock(1.0, time_unit)
     template = templates.lookup.get_template("tvbo-pyrates-experiment.yaml.mako")
 
     if isinstance(dynamics, dict):
         # dynamics is a library for heterogeneous networks
-        yaml_str = str(template.render(model=None, network=network, dynamics=dynamics, fortran=fortran, seed=seed))
+        yaml_str = str(template.render(model=None, network=network, dynamics=dynamics, fortran=fortran, seed=seed, **on_clock))
     else:
-        yaml_str = str(template.render(model=dynamics, network=network, dynamics={}, fortran=fortran, seed=seed))
+        yaml_str = str(template.render(model=dynamics, network=network, dynamics={}, fortran=fortran, seed=seed, **on_clock))
 
     if filepath:
         with open(filepath, "w", encoding="utf-8") as f:

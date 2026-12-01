@@ -385,7 +385,7 @@ def test_two_clocked_algorithms_each_count_from_their_own_first_stage():
     data = _toy(((8, 4, False),), handed=2)
     for algorithm in data["algorithms"].values():
         _declare(algorithm, window_fill="in_stage")
-    assert SimulationExperiment.from_dict(data).render_code("tvboptim").count("def first_full_window(") == 1
+    assert SimulationExperiment.from_dict(data).render_code("tvboptim").count("import first_full_window") == 1
     algo, counts = _toy_run(data)
     np.testing.assert_array_equal(np.asarray(algo.history.filled), _recorded(8, 1, 4))
     assert counts == {"g": 8, "h": 7}
@@ -400,6 +400,18 @@ def test_a_later_stage_with_a_larger_window_waits_inside_the_stage_for_the_sampl
     algo, counts = _toy_run(data)
     np.testing.assert_array_equal(np.asarray(algo.history.filled), _recorded(10, waits, 7))
     assert counts == {"g": 18, "h": (8 - 3) + (10 - waits)}
+
+
+@pytest.mark.parametrize("window_of", ["count", "fc"], ids=["contiguous", "masked ring"])
+def test_a_stage_hands_on_only_the_rows_its_own_window_held(window_of):
+    """Fifteen periods on a window of 10, then twenty-five on a window of 30. The second stage is handed the ten samples the first one's window held, whether or not the ring is sized for the larger window, so it waits twenty periods for the rest."""
+    pytest.importorskip("tvboptim")
+    data = _toy(((15, 10, False), (25, 30, False)), window_of=window_of)
+    _declare(data["algorithms"]["tune"], window_fill="in_stage")
+    algo, counts = _toy_run(data)
+    assert counts == {"g": 40, "h": (15 - 9) + (25 - 19)}
+    if window_of == "count":
+        np.testing.assert_array_equal(np.asarray(algo.history.filled), _recorded(25, 19, 30))
 
 
 def test_the_scan_of_a_clocked_schedule_compiles_once_across_stages(monkeypatch):
