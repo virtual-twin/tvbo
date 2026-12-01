@@ -30,6 +30,8 @@ prefixes:
     MESH: http://purl.bioontology.org/ontology/MESH/
     loinc: http://loinc.org/rdf/
     sct: http://snomed.info/id/
+    icd10gm: http://fhir.de/CodeSystem/bfarm/icd-10-gm/
+    icd11: http://id.who.int/icd/release/11/mms/
     atom: http://uri.interlex.org/tgbugs/uris/readable/
     tvbo_sw: https://w3id.org/tvbo/sw/
     tvbo_study: https://w3id.org/tvbo/study/

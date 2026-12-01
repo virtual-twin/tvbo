@@ -70,7 +70,7 @@ slots:
     multivalued: true
     range: uriorcurie
     description: >-
-      Diagnosed conditions as coded terms, such as the SNOMED CT code ``sct:49049000`` for Parkinson's disease. On a Subject, what that participant is diagnosed with; on a Cohort, the condition every member has. A graded disease state, such as a UPDRS score, is a Phenotype measure instead.
+      Diagnosed conditions as coded terms, such as the SNOMED CT code ``sct:49049000``, the ICD-11 code ``icd11:8A00.0`` or the ICD-10-GM code ``icd10gm:2025/G20.1`` for Parkinson's disease; an ICD-10-GM code names the year of the version it is taken from before the code. On a Subject, what that participant is diagnosed with; on a Cohort, the condition every member has. A graded disease state, such as a UPDRS score, is a Phenotype measure instead.
 
 classes:
 
