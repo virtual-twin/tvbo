@@ -77,6 +77,29 @@ def test_tvboptim_uses_native_monitors_for_tvb_class_references():
     assert bold._monitor.V_0 == 0.02
 
 
+def test_tvb_class_reference_monitors_trace_and_differentiate():
+    """The monitors a TVB class reference resolves to are JAX code, so they sit inside a loss, a jitted scan or a vmapped sweep."""
+    pytest.importorskip("tvboptim")
+    import jax
+    import jax.numpy as jnp
+    from tvboptim.experimental.network_dynamics.result import NativeSolution
+
+    from tvbo.templates.tvboptim.observations import TVBBold, TVBTemporalAverage
+
+    times = jnp.arange(1, 3001) * 1.0
+    trajectories = (
+        jnp.sin(times / 50.0)[None, :, None, None] * jnp.arange(1.0, 3.0)[:, None, None, None] * jnp.ones((2, 3000, 1, 2))
+    )
+    for monitor in (TVBTemporalAverage(voi=0, period=3.9), TVBBold(voi=0, period=1000.0, hrf_length=2000.0)):
+
+        def total(ys, monitor=monitor):
+            return monitor(NativeSolution(ts=times, ys=ys, dt=1.0, variable_names=("x",))).ys.sum()
+
+        gradients = jax.jit(jax.vmap(jax.grad(total)))(trajectories)
+        assert gradients.shape == trajectories.shape
+        assert bool(jnp.all(jnp.isfinite(gradients))) and float(jnp.abs(gradients).sum()) > 0
+
+
 def test_tvboptim_observations_match_native_tvb():
     """The tvboptim and TVB backends return the same observations under the same experiment.
 
