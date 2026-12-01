@@ -241,6 +241,36 @@ def test_a_window_that_carries_no_warmup_opens_on_zeros():
     assert float(np.max(np.abs(cold - warm))) > 1e-6, "the carried warm-up left no trace on the report"
 
 
+@pytest.mark.parametrize("history_join", ["per_segment", "continuous"])
+def test_cold_drops_every_history_the_monitor_holds(history_join):
+    """A reset stage reopens a monitor through `cold`, which reports what a monitor built fresh reports, whether its history was carried from a window or handed to its constructor."""
+    tr_steps = int(round(TR_MS / DT))
+    piece, past = _window(0, tr_steps, seed=0), _window(0, 4 * tr_steps, seed=7)
+    fresh = _bold_monitor(KERNEL_MS, 12 * TR_MS, history_join=history_join)
+    held = [fresh.open_warmup(N_NODES).carry_warmup(past)]
+    if history_join == "per_segment":
+        held.append(type(fresh)(voi=0, dt=DT, history=past.data))
+
+    expected = np.asarray(fresh(piece).data)
+    for monitor in held:
+        assert float(np.max(np.abs(np.asarray(monitor(piece).data) - expected))) > 1e-6
+        np.testing.assert_array_equal(np.asarray(monitor.cold()(piece).data), expected)
+
+
+def test_the_reported_variable_names_follow_the_selection_or_raise():
+    """A monitor names the variables its `voi` keeps, for every form a `voi` takes, and a `voi` that selects nothing the result holds raises instead of leaving the output unnamed."""
+    kept = type(_bold_monitor(KERNEL_MS, 12 * TR_MS)).__call__.__globals__["_kept_variable_names"]
+    result = types.SimpleNamespace(variable_names=["S", "x", "y"])
+
+    for voi in (slice(1, 3), [1, 2], (1, 2), jnp.array([1, 2]), np.array([1, 2])):
+        assert kept(result, voi, "BOLD({name})") == ("BOLD(x)", "BOLD(y)")
+    for voi in (1, jnp.array(1)):
+        assert kept(result, voi) == ("x",)
+    assert kept(types.SimpleNamespace(), 1) is None
+    with pytest.raises(IndexError):
+        kept(result, [5])
+
+
 def test_the_settle_reaches_only_the_reports_first_support_samples():
     """A disturbance in the settle moves the opening samples and NOTHING after them.
 

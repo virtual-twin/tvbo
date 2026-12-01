@@ -2250,7 +2250,8 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
 % endif
     )
 
-<%include file="tvbo-tvboptim-observation.py.mako" args="reductions=_reductions"/>
+<% _carrying_monitors = set() %>\
+<%include file="tvbo-tvboptim-observation.py.mako" args="reductions=_reductions, carrying_monitors=_carrying_monitors"/>
 
 % if network_observation_names and _edge_bound_obs:
 # A connectome-matrix network observation aliases the constant the observation module just embedded, under its own name — emitted after the include, where that constant comes into existence.
@@ -2827,7 +2828,7 @@ ${render_analysis_observations(analysis_observations_dict, coupling_keys, t1_def
 % endif
 
 
-<%include file="tvbo-tvboptim-algorithm.py.mako" args="stream_plan=_base_plan, own_settle=has_transient"/>
+<%include file="tvbo-tvboptim-algorithm.py.mako" args="stream_plan=_base_plan, own_settle=has_transient, carrying_monitors=_carrying_monitors"/>
 
 
 % if has_optimization:
@@ -4631,8 +4632,8 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
                     return _out
 
                 def _cold_monitors(_monitors):
-                    """*_monitors* with every carried memory dropped, so the loop reopens each on its cold start as it opens a monitor of its own."""
-                    return None if _monitors is None else {_k: eqx.tree_at(lambda _m: _m._warmup, _mon, None) if getattr(_mon, '_warmup', None) is not None else _mon for _k, _mon in _monitors.items()}
+                    """*_monitors* with every history dropped (`cold`, which a monitor with memory defines), so the loop reopens each on its cold start as it opens a monitor of its own."""
+                    return None if _monitors is None else {_k: _mon.cold() if hasattr(_mon, 'cold') else _mon for _k, _mon in _monitors.items()}
 % endif
 % if use_cohort:
                 # One vectorised ${algo_name} fit over the whole target batch instead of a workflow job per subject, the host unstacking it after run().

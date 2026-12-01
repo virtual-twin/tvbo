@@ -2852,7 +2852,7 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
     # An observer that declares its own `step_size` advances on it: each integration step's input is repeated once per observer step inside it, or the last of every stride inputs is taken, as tvboptim's BalloonWindkesselBold resamples onto its `dt_bw`; it emits every `period` of its own steps.
     observer_step, substeps, stride, observer_period = None, 1, 1, None
     if get_attr(obs, "step_size") is not None and experiment is not None:
-        from tvbo.adapters.observation_sampling import tvb_iround
+        from tvbo.adapters.observation_sampling import whole_ratio
 
         if not period_steps:
             raise ValueError(
@@ -2860,10 +2860,16 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
                 "an observer advances on its own step only as a monitor, which emits every period."
             )
         observer_step = float(to_numeric(get_attr(obs, "step_size")))
-        substeps = tvb_iround(_dt / observer_step)
-        stride = tvb_iround(observer_step / _dt) if substeps < 1 else 1
-        substeps = max(substeps, 1)
-        observer_period = tvb_iround(_period / observer_step)
+        _name = get_attr(obs, "name", None)
+        if _dt >= observer_step:
+            substeps = whole_ratio(
+                _dt, observer_step, f"Observation {_name!r}: the integration step over the observer `step_size`"
+            )
+        else:
+            stride = whole_ratio(
+                observer_step, _dt, f"Observation {_name!r}: the observer `step_size` over the integration step"
+            )
+        observer_period = whole_ratio(_period, observer_step, f"Observation {_name!r}: `period` over the observer `step_size`")
 
     # A readout built only from states and constants is the same value whether it is evaluated every step or once per emitted sample, so a monitor evaluates it per sample. One that reads the observed signal or a per-step derived variable cannot be deferred.
     _step_ctx = ({source} if source else set()) | {d["name"] for d in derived if d["name"] != output_name}
@@ -2947,21 +2953,6 @@ def reduction_has_memory(red: dict[str, Any] | None) -> bool:
     if red is None:
         return False
     return red.get("kind") == "convolution" or (red.get("kind") == "monitor" and red.get("statistic", "mean") != "median")
-
-
-def observation_has_memory(obs: Any, experiment: Any = None) -> bool:
-    """Whether the monitor for *obs* reads history from before the window it is handed: a kernel's past, which its convolution reads, or an observer's states, which it advances.
-
-    A caller that hands the monitor successive windows, as a tuning loop does, has to carry that history between them (``open_warmup``, ``carry_warmup``); without it every window opens on an empty history. Decided from the spec, so it holds for any monitor a caller passes in place of the generated one: a streaming reduction with memory, an external class that declares a ``warmup``, or a pipeline with a kernel-generating step.
-    """
-    red = resolve_reduction(obs, experiment)
-    if red is not None:
-        return reduction_has_memory(red)
-    class_ref = get_attr(obs, "class_reference")
-    if class_ref is not None and get_attr(class_ref, "warmup") is not None:
-        return True
-    functions = functions_by_name(experiment)
-    return any(get_attr(functions.get(pipeline_step_name(step)), "time_range") for step in as_list(get_attr(obs, "pipeline")))
 
 
 def resolve_reductions(experiment: Any) -> dict[str, dict[str, Any] | None]:
