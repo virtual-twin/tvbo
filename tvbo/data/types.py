@@ -286,7 +286,7 @@ def _axis_positions(cell_vals, grid_vals, axis, name):
 
     A numeric axis matches by nearest value, because a swept float that has round-tripped through a file need not compare equal to the one the grid declares — but only within a round-trip-sized tolerance (relative ``1e-6``, an order above float32 precision). A value farther from every declared point than storage error can explain means the column is paired with the wrong axis or the grid changed under the cells, and snapping it silently would relabel the surface, so it raises instead. Anything else matches exactly: a string axis (``integration.method`` over "heun"/"euler") cannot be subtracted at all, and placing it by position would be the scrambling this whole path exists to prevent.
 
-    ARRAY-VALUED points are REFUSED rather than matched. An axis whose points are whole matrices declares one point INDEX per point as its coordinate, because an xarray coordinate is an index of scalars, so cells carrying the matrices themselves are in a different currency. Only the generated code holds the materialised points, which is where the conversion belongs (:func:`tvbo.templates.tvboptim.callbacks.point_indices`); matching them here would key the surface on a coordinate the cells do not share.
+    ARRAY-VALUED points are REFUSED rather than matched. An axis whose points are whole matrices declares one point INDEX per point as its coordinate, because an xarray coordinate is an index of scalars, so cells carrying the matrices themselves are in a different currency. The producer reads each cell's point index off the sweep's own enumeration (:func:`tvbo.templates.tvboptim.callbacks.cell_coordinates`); matching the matrices here would key the surface on a coordinate the cells do not share.
     """
     cell = np.asarray(cell_vals)
     grid = np.asarray(grid_vals)
@@ -294,8 +294,8 @@ def _axis_positions(cell_vals, grid_vals, axis, name):
         raise ValueError(
             f"cell_coords for observation {name!r} carry ARRAY-valued points on axis {axis!r}, "
             f"but a grid coordinate holds scalars, so these are in different currencies. The "
-            f"producer converts each cell to its point index (callbacks.point_indices) while the "
-            f"materialised points are still in scope; they never reach the container."
+            f"producer hands each cell's point index over instead (callbacks.cell_coordinates); the points "
+            f"themselves never reach the container."
         )
     if np.issubdtype(cell.dtype, np.number) and np.issubdtype(grid.dtype, np.number):
         pos = _nearest_index(cell, grid)

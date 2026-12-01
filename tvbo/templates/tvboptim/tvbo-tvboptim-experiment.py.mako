@@ -1303,7 +1303,7 @@ from tvbo.templates.tvboptim.callbacks import resolve_exploration_n_vmap   # sav
 % if has_explorations:
 from tvboptim.types import Space, GridAxis, DataAxis, AbstractAxis
 from tvboptim.execution import ParallelExecution, SequentialExecution
-from tvbo.templates.tvboptim.callbacks import point_indices, progress_ticker, resolve_exploration_n_pmap, resolve_exploration_n_vmap, stack_grid_cells, sweep_slice   # array-axis cell → point index; grid-batch progress; n_parallel → vmap width and replica count; grid cells → one stacked pytree; a run's shard or sample → a slice of the sweep
+from tvbo.templates.tvboptim.callbacks import cell_coordinates, progress_ticker, resolve_exploration_n_pmap, resolve_exploration_n_vmap, stack_grid_cells, sweep_slice   # each cell's axis values, an array-valued axis by point index; grid-batch progress; n_parallel → vmap width and replica count; grid cells → one stacked pytree; a run's shard or sample → a slice of the sweep
 % endif
 % if _dataset_on_device:
 from tvbo.templates.tvboptim.callbacks import resolve_cohort_batch_size   # dataset.batch_size → subjects per on-device batch
@@ -3956,21 +3956,10 @@ ${map_trials(_pmode, _pbatch, _trial_indices + ['_trial_ics'])}\
 % endfor
     ]
 
-    # Each cell's actual parameter values, so coordinates follow the grid's OWN cell order rather than a positional reshape that assumes the declared axis order: a Space emits cells in pytree-leaf order, which differs whenever the swept axes live on different state sub-objects.
+    # Each cell's actual parameter values, read off the grid's own cell order.
     _cell_coords = None
 % if has_axes:
-    _df = grid.to_dataframe()
-    # Both sequences come from one flatten of one tree, so rank pairs each column with the axis that bound it and any mismatch raises.
-    _bound = [_l for _l in jax.tree.leaves(grid_state, is_leaf=lambda _x: isinstance(_x, AbstractAxis)) if isinstance(_l, AbstractAxis)]
-    _cell_coords = {}
-    for _leaf, _col in zip(_bound, _df.columns, strict=True):
-        _label = _axis_label_by_id[id(_leaf)]
-        _vals = np.asarray(_df[_col].to_numpy())
-        # An array-valued axis coordinates on the point INDEX, so the cells are converted here, where the materialised points are still in scope.
-        _pts = _array_axis_points.get(_label)
-        if _pts is not None and getattr(_pts, "ndim", 1) > 1:
-            _vals = point_indices(_vals, _pts)
-        _cell_coords[_label] = _vals
+    _cell_coords = cell_coordinates(grid_state, "${expl['mode']}", _cells, _axis_label_by_id)
 % endif
 
 % if returns_bunch:
