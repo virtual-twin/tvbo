@@ -10,6 +10,7 @@ The first tests run the curated FIC + FIC_EIB experiment, whose rules are of bot
 import copy
 import functools
 import re
+import sys
 from types import SimpleNamespace
 
 import numpy as np
@@ -377,6 +378,16 @@ def test_a_dependency_hands_its_samples_to_the_first_window_unless_window_start_
     algo, counts = _toy_run(data)
     np.testing.assert_array_equal(np.asarray(algo.history.filled), _recorded(length, first_full, 4))
     assert counts == {"g": length, "h": length - first_full}
+
+
+def test_a_clocked_algorithm_renders_without_the_tvboptim_extra(monkeypatch):
+    """Rendering is part of the core install: the first-full-window arithmetic the generated module imports is read from a module that does not import tvboptim."""
+    for name in [m for m in sys.modules if m == "tvboptim" or m.startswith("tvboptim.")] + ["tvboptim", "pymoo"]:
+        monkeypatch.setitem(sys.modules, name, None)
+    monkeypatch.delitem(sys.modules, "tvbo.templates.tvboptim.callbacks", raising=False)
+    data = _toy(((8, 4, False),), handed=2)
+    _declare(data["algorithms"]["tune"], window_fill="in_stage")
+    assert "import first_full_window" in SimulationExperiment.from_dict(data).render_code("tvboptim")
 
 
 def test_two_clocked_algorithms_each_count_from_their_own_first_stage():

@@ -339,16 +339,6 @@ def progress_ticker(total: int, *, every: int | None = None, label: str = "batch
     return wrap
 
 
-def first_full_window(clock: int, valid: int, window: int, excluded: int) -> int:
-    """The period of a stage, counted from zero, whose sample completes the first full window.
-
-    The stage starts with the clock at ``clock`` periods and ``valid`` countable samples in a window of ``window``; a sample counts when its period is not among the first ``excluded`` of the trajectory.
-    """
-    if clock < excluded:
-        return (excluded - clock) + window - 1
-    return max(window - valid - 1, 0)
-
-
 def sweep_slice(n_cells: int, shard=None, limit=None) -> slice:
     """The cells of an *n_cells* sweep one run takes, as one slice of the whole sweep.
 
