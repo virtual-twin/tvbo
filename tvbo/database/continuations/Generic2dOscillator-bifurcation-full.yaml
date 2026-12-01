@@ -99,13 +99,6 @@ branches:
       max_norm_bound:
         value: 1.0e+4        # cbMaxNorm callback: discard if ||x|| > this
 
-# The toolkit this continuation was written for.
-software:
-  name: BifurcationKit
-  version_spec: ">=0.4"
-  url: https://github.com/bifurcationkit/BifurcationKit.jl
-  license: MIT
-
 execution:
   precision: float64
   random_seed: 42

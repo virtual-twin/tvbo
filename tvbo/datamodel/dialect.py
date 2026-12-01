@@ -434,6 +434,7 @@ Applied after the members are keyed, so a fold sees each collection under the na
 
 
 _ACTED_ON = "name the parameter where it is acted on: a fit's `free_parameters`, an update rule's `target_parameter`, a continuation's `free_parameters` or `held_parameters`, or an exploration's `space`"
+_IN_ENVIRONMENT = "list each package in the `environment` of the study, analysis, experiment or continuation that runs the code: `environment: {requirements: [{name: <package>, version_spec: <spec>}]}`"
 
 RETIRED_SLOTS: dict[str, dict[str, str]] = {
     "Coupling": {
@@ -444,15 +445,17 @@ RETIRED_SLOTS: dict[str, dict[str, str]] = {
         "distribution": "write the distribution as a down edge's coupling",
     },
     **dict.fromkeys(("Parameter", "DerivedParameter"), {"free": _ACTED_ON}),
+    "SimulationStudy": {"requires": _IN_ENVIRONMENT},
+    **dict.fromkeys(("SimulationExperiment", "Callable", "Continuation"), {"software": _IN_ENVIRONMENT}),
 }
-"""Slots a class no longer has, each with where its meaning is written now. None has a counterpart on its own class to fold into, so a record that still carries one is refused at load rather than renamed or dropped."""
+"""Slots a class no longer has, each with where its meaning is written now. None maps one to one onto a slot of its own class, so a record that still carries one is refused at load rather than renamed or dropped."""
 
 
 def refuse_retired(cls_name: str, data: dict) -> None:
     """Raise when *data* carries a slot *cls_name* no longer has, naming the slot and where its meaning is written now."""
     for slot, instead in RETIRED_SLOTS.get(cls_name, {}).items():
         if slot in data:
-            raise ValueError(f"{cls_name}.{slot} was retired in tvbo 0.9.0: {instead}.")
+            raise ValueError(f"{cls_name}.{slot} was retired: {instead}.")
 
 
 def canonicalize_units(cls_name: str, data: dict) -> dict:

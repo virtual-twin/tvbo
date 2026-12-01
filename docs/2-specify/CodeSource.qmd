@@ -76,20 +76,24 @@ callable: {name: my_step, module: mystudy_obs, traceable: true}
 
 ## Requirements the code brings with it
 
-If the callable needs a package tvbo does not install, say so, with the version it was reproduced against, because matching a published method often means matching the tool that method used.
+If the callable needs a package tvbo does not install, say so, with the version it was reproduced against, because matching a published method often means matching the tool that method used. Declare it in the `environment` of whatever runs the callable: the analysis, the experiment or the study as a whole. The workflow kit's `requirements.txt` and every provenance record take the union of all three.
 
 ```yaml
-requires:
-  fooof:
-    version: "1.1.1"
-    doi: "10.1038/s41593-020-00744-x"
-    description: >-
-      The spectral parameterisation the paper's own code uses. A different peak-finder would estimate something else.
+analyses:
+  - name: aperiodic
+    callable: {module: mystudy_spectra, name: fit_aperiodic}
+    environment:
+      name: spectral-fit
+      requirements:
+        - name: fooof
+          version_spec: "==1.1.1"
+          description: >-
+            The spectral parameterisation the paper's own code uses. A different peak-finder would estimate something else.
 ```
 
 ## Related
 
 - [Analyses](Analyses.qmd): the most common place a callable is named.
-- [Linked experiments in a SimulationStudy](SimulationStudies.qmd): where `code_source` and `requires` are declared.
+- [Linked experiments in a SimulationStudy](SimulationStudies.qmd): where `code_source` and the study's own `environment` are declared.
 - [The study directory](../Interoperability/BIDS/index.qmd): why `code/` sits beside the recipe.
 - [`CodeSource`](../datamodel/classes/CodeSource.qmd) · [`Callable`](../datamodel/classes/Callable.qmd) · [`Argument`](../datamodel/classes/Argument.qmd): the schema.
