@@ -8,9 +8,8 @@ from tvbo.templates.tvboptim.utils import (
     get_include_info, get_all_observations_from_algo, get_all_hyperparams,
     streaming_post_eval_plan, selection_settings, monitor_class_name, coupling_param_keys, set_literal,
     streaming_recipe, coupling_input_wiring,
-    stage_clock_settings, periods_ending_before, stage_definitions,
+    stage_clock_settings, periods_ending_before, stage_definitions, first_full_window,
 )
-from tvbo.templates.tvboptim.callbacks import first_full_window
 
 # Shared with the experiment template, so the two sides cannot drift: non-empty `names` means post_model_fn returns streamed values rather than a trajectory.
 _pp = stream_plan if stream_plan is not None else streaming_post_eval_plan(experiment)
@@ -276,7 +275,7 @@ def update_gate(src_algo, period, clock=False):
 %>
 % if has_algorithms:
 % if any(str(getattr(_a, 'window_fill', None)) == 'in_stage' for _a in algorithms_list):
-from tvbo.templates.tvboptim.callbacks import first_full_window
+from tvbo.templates.tvboptim.utils import first_full_window
 
 % endif
 
