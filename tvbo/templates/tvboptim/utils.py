@@ -4689,16 +4689,6 @@ def stage_clock_settings(algo: Any, period: float, has_window: bool, rule_source
     return {"excluded": excluded, "drops_handed_in": start is not None}
 
 
-def first_full_window(clock: int, valid: int, window: int, excluded: int) -> int:
-    """The period of a stage, counted from zero, whose sample completes the first full window.
-
-    The stage starts with the clock at ``clock`` periods and ``valid`` countable samples in a window of ``window``; a sample counts when its period is not among the first ``excluded`` of the trajectory.
-    """
-    if clock < excluded:
-        return (excluded - clock) + window - 1
-    return max(window - valid - 1, 0)
-
-
 def _include_is_nested(inc: Any) -> bool:
     """True if an AlgorithmInclude uses nested (inner-loop) composition.
 
