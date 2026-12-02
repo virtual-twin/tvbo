@@ -41,7 +41,9 @@ def test_a_result_without_any_observation_is_refused():
     experiment = SimulationExperiment.from_string(OBSERVED)
     with pytest.raises(NotImplementedError, match="pyrates backend emits no observation, so m would be dropped"):
         require_observations(experiment, ExperimentResult(integration=SimulationResult(observations={})), "pyrates")
-    unobserved_grid = ExperimentResult(integration=SimulationResult(observations={}), explorations={"grid": ExplorationResult(name="grid")})
+    unobserved_grid = ExperimentResult(
+        integration=SimulationResult(observations={}), explorations={"grid": ExplorationResult(name="grid")}
+    )
     with pytest.raises(NotImplementedError, match="pyrates backend emits no observation, so m would be dropped"):
         require_observations(experiment, unobserved_grid, "pyrates")
 
@@ -50,7 +52,14 @@ def test_a_result_carrying_observations_or_no_trajectory_passes():
     experiment = SimulationExperiment.from_string(OBSERVED)
     require_observations(experiment, ExperimentResult(integration=SimulationResult(observations={"m": 1.0})), "tvb")
     require_observations(experiment, ExperimentResult(), "bifurcationkit")
-    require_observations(experiment, ExperimentResult(integration=SimulationResult(observations={}), explorations={"grid": ExplorationResult(name="grid", observations={"m": np.zeros(3)})}), "tvboptim")
+    require_observations(
+        experiment,
+        ExperimentResult(
+            integration=SimulationResult(observations={}),
+            explorations={"grid": ExplorationResult(name="grid", observations={"m": np.zeros(3)})},
+        ),
+        "tvboptim",
+    )
 
 
 @pytest.mark.backend_pyrates

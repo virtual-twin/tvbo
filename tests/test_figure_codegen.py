@@ -18,8 +18,8 @@ import pytest
 
 import tvbo.datamodel.pydantic as P
 from tvbo.adapters import bsplot
-from tvbo.data.dataref import resolve_dim
 from tvbo.adapters import figure_workflow as fw
+from tvbo.data.dataref import resolve_dim
 
 # --------------------------------------------------------------------------- fixtures / gating
 
@@ -1754,7 +1754,12 @@ def _frame_positions_fn(code: str):
     source = source[: source.index("\ndef ")]
     da = xr.DataArray(np.zeros((21, 2)), dims=("time", "node"), coords={"time": np.arange(21) * 0.5})
 
-    namespace = {"np": np, "_open": lambda container: None, "_output_array": lambda ds, container, output: da, "_resolve_dim": resolve_dim}
+    namespace = {
+        "np": np,
+        "_open": lambda container: None,
+        "_output_array": lambda ds, container, output: da,
+        "_resolve_dim": resolve_dim,
+    }
     exec(source, namespace)
     return namespace["_frame_positions"]
 

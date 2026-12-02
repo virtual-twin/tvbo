@@ -2040,7 +2040,8 @@ def _mean_accumulator(value):
     import sympy as sp
 
     total = sp.Symbol("_s_sum")
-    return [{"name": "_s_sum", "init": 0.0, "update": total + value, "evict": None, "is_accumulator": True}], total / sp.Symbol("count")
+    state = {"name": "_s_sum", "init": 0.0, "update": total + value, "evict": None, "is_accumulator": True}
+    return [state], total / sp.Symbol("count")
 
 
 def _resolve_stat_stream(obs: Any) -> dict[str, Any]:
@@ -2961,7 +2962,7 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
                 "Declare `aggregation: mean` for the time mean of its output, `period` for a monitor of it, or a recurrence state of its own."
             )
         states, output = _mean_accumulator(output)
-        output_text = None   # the readout is the mean, no longer the output as written
+        output_text = None  # the readout is the mean, no longer the output as written
     _dt = _integration_dt(experiment)
     period_steps = None
     if _period and experiment is not None:

@@ -218,13 +218,25 @@ def matrix_correlation(x, y, method: str = "pearson") -> dict:
         if value.ndim < 2 or value.shape[-1] != value.shape[-2]:
             raise ValueError(f"{name} must hold a square matrix on its last two dimensions, got shape {value.shape}.")
     if matrices[0].shape[-1] != matrices[1].shape[-1]:
-        raise ValueError(f"x and y must be matrices of one size, got {matrices[0].shape[-1]} and {matrices[1].shape[-1]} nodes.")
+        raise ValueError(
+            f"x and y must be matrices of one size, got {matrices[0].shape[-1]} and {matrices[1].shape[-1]} nodes."
+        )
     for dx, dy in zip(matrices[0].dims[-2:], matrices[1].dims[-2:], strict=True):
-        if dx in matrices[0].coords and dy in matrices[1].coords and not np.array_equal(matrices[0].coords[dx].values, matrices[1].coords[dy].values):
-            raise ValueError(f"x and y label their matrices with different nodes or in a different order on {dx!r} and {dy!r}; pair them by label first.")
+        if (
+            dx in matrices[0].coords
+            and dy in matrices[1].coords
+            and not np.array_equal(matrices[0].coords[dx].values, matrices[1].coords[dy].values)
+        ):
+            raise ValueError(
+                f"x and y label their matrices with different nodes or in a different order on {dx!r} and {dy!r}; pair them by label first."
+            )
     rows, cols = np.triu_indices(matrices[0].shape[-1], k=1)
     pairs = [
-        xr.DataArray(value.values[..., rows, cols], dims=(*value.dims[:-2], "pair"), coords={d: value.coords[d] for d in value.dims[:-2] if d in value.coords})
+        xr.DataArray(
+            value.values[..., rows, cols],
+            dims=(*value.dims[:-2], "pair"),
+            coords={d: value.coords[d] for d in value.dims[:-2] if d in value.coords},
+        )
         for value in matrices
     ]
     return correlation(*pairs, "pair", method)
