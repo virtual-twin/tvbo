@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 <%doc>TVB-Optim Algorithm Template. Context: experiment (SimulationExperiment); `stream_plan` is the experiment's streaming_post_eval_plan when the including template already holds it, and `own_settle` says the experiment declares a settle, which the evaluation after tuning then runs under the tuned values.</%doc>
-<%page args="stream_plan=None, own_settle=False, carrying_monitors=()"/>\
+<%page args="stream_plan=None, own_settle=False, memory_monitors=()"/>\
 <%
 from tvbo.codegen import render_expression
 from tvbo.templates.tvboptim.utils import (
@@ -463,7 +463,7 @@ from tvbo.templates.tvboptim.utils import first_full_window
                 if _o not in windowed_obs and any(_s in source_observations_needed or _s in windowed_obs for _s in _srcs):
                     windowed_obs.add(_o)
                     _grew = True
-        # A stage that cannot complete its first window is refused here wherever the samples it starts with are known: at a reset, and at the first stage when handed-in samples are dropped.
+        # A stage that cannot complete its first window is refused here wherever the samples it starts with are known: at a reset, and at the first stage when handed-in samples are dropped. `_v` is the `window_valid` the stage before returns, so this check and the one the stage makes when it runs count the same samples.
         _sched = [(_sd['n_iterations'], _w, _sd['reset_state']) for _sd, _w in zip(_stage_defs, _stage_windows)] or [(n_iterations, window_size_val, False)]
         _c, _v = 0, (0 if clk_drops else None)
         for _k, (_n, _w, _reset) in enumerate(_sched):
@@ -534,6 +534,7 @@ def run_${algo_name}(
 % endif
 % if clock_on:
     stage_clock: int = None,  # periods this trajectory has run before this call; None starts the clock here
+    window_valid: int = None,  # how many of a handed buffer's newest rows hold samples; None counts every row
 % endif
     monitors: dict = None,
     verbose: bool = True,
@@ -626,8 +627,8 @@ def run_${algo_name}(
     # So we don't need dependent_monitors anymore
     _all_monitors = [o for o, _c in pipeline_observations] + [
         s for s, _c in source_monitors if s not in [o[0] for o in pipeline_observations]]
-    # Monitors whose generated class carries history between windows (`carrying_monitors`, filled where the observation template emits `carry_warmup`), so a monitor passed in for one is held to it too.
-    _memory_monitors = [o for o in _all_monitors if o in carrying_monitors]
+    # Monitors that read history from before the window they are handed (`memory_monitors`, filled where the observation template emits each class), so a monitor passed in for one is held to carrying it too.
+    _memory_monitors = [o for o in _all_monitors if o in memory_monitors]
 %>
     if monitors is None:
         monitors = {}
@@ -645,11 +646,11 @@ def run_${algo_name}(
 % if _all_monitors:
     # Every window here is one iteration long and brings no settle, so a monitor with memory opens on its cold start once and carries its history from then on, and one that cannot carry it is refused rather than left to open every window empty. Seeded before the scan, because the carry it lives in cannot change shape inside one.
 % for _mon_obs in _memory_monitors:
-    if not hasattr(_${_mon_obs}_monitor, 'carry_warmup'):
+    if not all(hasattr(_${_mon_obs}_monitor, _method) for _method in ('open_warmup', 'carry_warmup', 'cold')):
         raise TypeError(
             "observation '${_mon_obs}' reads history from before the window it is handed, and its monitor "
-            f"{type(_${_mon_obs}_monitor).__name__} cannot carry it (no open_warmup / carry_warmup), so every window "
-            "of this loop would open on an empty history. Pass a monitor that carries its warm-up, or leave it to the generated one."
+            f"{type(_${_mon_obs}_monitor).__name__} cannot carry it (it needs open_warmup, carry_warmup and cold), so every window "
+            "of this loop would open on an empty history, or a reset stage on a warm one. Pass a monitor that carries its warm-up, or declare `warmup` on the observation's class_reference so that the generated one does."
         )
     if _${_mon_obs}_monitor._warmup is None:
         _${_mon_obs}_monitor = _${_mon_obs}_monitor.open_warmup(n_nodes)
@@ -675,6 +676,8 @@ def run_${algo_name}(
 % endif
         _passed_buffer = ${src_obs}_buffer
         _${src_obs}_held = min(int(_passed_buffer.shape[0]), int(window_size))
+        if window_valid is not None:
+            _${src_obs}_held = min(_${src_obs}_held, int(window_valid))
     if _${src_obs}_held:
         ${handed_rows_copy(src_obs, '_%s_held' % src_obs)}
     _valid0 = min(_valid0, _${src_obs}_held)
@@ -1027,6 +1030,7 @@ def run_${algo_name}(
 % endif
 % if clock_on:
             stage_clock=_clock0 + int(n_iterations),
+            window_valid=int(window_size),
 % endif
         )
 
@@ -1099,8 +1103,9 @@ def run_${algo_name}(
 % endfor
 % endif
 % if clock_on:
-        # Where a stage that continues this trajectory picks the clock up; the buffer it is handed is a full window, which every clocked stage ends on.
+        # Where a stage that continues this trajectory picks the clock up, and how many rows of the buffer it is handed hold samples: a full window, which every clocked stage ends on.
         stage_clock=_clock0 + int(n_iterations),
+        window_valid=int(window_size),
 % endif
     )
 
@@ -1877,7 +1882,7 @@ def run_cohort_${algo_name}(
 % endfor
 % endif
 % if clock_on:
-        _clock = None
+        _clock, _valid = None, None
 % endif
         for _si, _sd in enumerate(_stage_defs):
 % if _c_resets:
@@ -1889,7 +1894,7 @@ def run_cohort_${algo_name}(
 % endfor
 % endif
 % if clock_on:
-                _clock = None
+                _clock, _valid = None, None
 % endif
 % endif
             _r = run_${algo_name}(
@@ -1910,7 +1915,7 @@ def run_cohort_${algo_name}(
                 resync_every=resync_every,
 % endif
 % if clock_on:
-                stage_clock=_clock,
+                stage_clock=_clock, window_valid=_valid,
 % endif
                 monitors=_mon, raw=True, run_post_tuning=False, verbose=False,
                 save_every=save_every,
@@ -1928,7 +1933,7 @@ def run_cohort_${algo_name}(
 % endfor
 % endif
 % if clock_on:
-            _clock = _r.get('stage_clock', None)
+            _clock, _valid = _r.get('stage_clock', None), _r.get('window_valid', None)
 % endif
             _mon = _r.get('monitors', _mon)
         return _st

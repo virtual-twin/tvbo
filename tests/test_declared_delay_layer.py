@@ -6,6 +6,7 @@ Each run is compared with the same network whose tract lengths were set so that 
 """
 
 import copy
+import re
 from pathlib import Path
 
 import numpy as np
@@ -737,6 +738,12 @@ def test_tract_lengths_convert_onto_every_clock_a_stored_delay_converts_onto():
         )
 
 
+def _jax_length_factor(code):
+    """The factor the JAX kernel scales tract lengths by, as rendered, or None where it scales them by none."""
+    found = re.search(r"lengths_matrix\s*\*\s*([0-9.e+-]+)\s*/\s*state\.network\.conduction_speed", code)
+    return None if found is None else float(found.group(1))
+
+
 NO_TRACT = {
     "no tract lengths": None,
     "tract lengths of zero": np.zeros((N, N)),
@@ -754,9 +761,28 @@ def test_units_that_give_no_time_stop_no_network_without_a_tract(lengths):
 
     assert fresh().max_delay == 0.0 and fresh().network.derived_delay_clock_factor("s") == 1.0
     assert "distances = distances *" not in fresh().render("tvboptim")
-    assert "lengths_matrix * " not in fresh().render("jax")
+    assert _jax_length_factor(fresh().render("jax")) is None
     fresh().network.create_graph(time_unit="parsec")
     assert _run(fresh()).shape == (N_STEPS, N)
+    if NO_TRACT[lengths] is not None:
+        pytest.importorskip("tvb")
+        fresh().network.execute("tvb")
+
+
+def test_the_jax_kernel_scales_the_lengths_by_the_factor_the_units_give():
+    """The kernel reads its tract lengths at run time, so it scales them by the factor of the units whatever lengths the network held when it was rendered."""
+    weights, steps = _connectome()
+    for lengths in (steps * SPEED * DT, np.zeros((N, N)), None):
+        assert _jax_length_factor(_seconds(weights, lengths).render("jax")) == 0.001
+    assert _jax_length_factor(_experiment(weights, steps * SPEED * DT).render("jax")) is None
+
+
+def test_a_lengths_axis_over_units_that_give_no_time_is_refused_also_without_a_tract():
+    """An axis writes the lengths the run integrates, so the units of a network that holds none yet are asked all the same."""
+    weights, _ = _connectome()
+    axis = {"sweep": {"space": {"network.edges.length": {"domain": {"lo": 1.0, "hi": 2.0, "n": 2}}}}}
+    with pytest.raises(ValueError, match="in mm over mV, which is not a time"):
+        _experiment(weights, parameters=_in_unit("mV"), explorations=axis).render("tvboptim")
 
 
 def test_a_tvb_script_scales_the_lengths_it_loads_whatever_the_network_holds():
@@ -805,7 +831,6 @@ def _half_steps(weights, **declaration):
 
 def test_every_numpy_reader_holds_one_number_for_a_delay_between_two_steps():
     """Each reader scales the lengths and then divides by the speed, so the plain read, the read of a network that declares the same delays, the longest delay and TVB's connectivity hold one float for a delay that falls between two steps. tvboptim's length graph divides in JAX and agrees to rounding."""
-    pytest.importorskip("tvb")
     from tvbo.adapters.tvboptim import _build_graph
 
     weights, _ = _connectome()
@@ -814,9 +839,10 @@ def test_every_numpy_reader_holds_one_number_for_a_delay_between_two_steps():
     assert delays.max() == 0.45 * 0.001 / 3.0
     np.testing.assert_array_equal(np.asarray(_half_steps(weights, transforms=IDENTITY).network_delays()), delays)
     assert exp.max_delay == delays.max()
-    np.testing.assert_array_equal(np.asarray(exp.network.execute("tvb", time_unit="s").delays), delays)
     graph = _build_graph(exp.network, dt=step, time_unit="s")
     np.testing.assert_allclose(np.asarray(graph.delays), delays, rtol=1e-6)
+    pytest.importorskip("tvb")
+    np.testing.assert_array_equal(np.asarray(exp.network.execute("tvb", time_unit="s").delays), delays)
 
 
 def test_a_tvb_connectivity_exported_on_its_own_is_on_tvbs_clock():
@@ -828,6 +854,7 @@ def test_a_tvb_connectivity_exported_on_its_own_is_on_tvbs_clock():
     np.testing.assert_array_equal(in_s.execute("tvb").tract_lengths, lengths)
     np.testing.assert_allclose(in_s.execute("tvb").delays, steps * DT, rtol=1e-12)
     np.testing.assert_allclose(in_s.execute("tvb", time_unit="s").delays, steps * DT / 1000.0, rtol=1e-12)
+    np.testing.assert_array_equal(in_s.execute("tvb", time_unit=None).tract_lengths, lengths)
 
 
 def test_tvb_integrates_tract_length_over_speed_on_the_integrations_clock():
@@ -849,6 +876,13 @@ def test_tvb_integrates_tract_length_over_speed_on_the_integrations_clock():
     script = in_s.render_code(format="tvb")
     assert "tract_lengths=lengths * 0.001," in script and f"speed=np.array([{SPEED}])," in script
     assert "tract_lengths=lengths," in in_ms.render_code(format="tvb")
+
+
+def test_an_experiment_whose_label_holds_a_quote_renders_for_jax():
+    weights, steps = _connectome()
+    exp = _experiment(weights, steps * SPEED * DT)
+    exp.label = "relaxation on the subject's own connectome"
+    assert 'name="relaxation on the subject\'s own connectome"' in exp.render("jax")
 
 
 def test_the_jax_run_integrates_tract_length_over_speed_on_the_integrations_clock():

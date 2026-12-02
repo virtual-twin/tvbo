@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 <%doc>TVB-Optim Observation Template. Context: experiment (SimulationExperiment); `reductions` is the experiment's resolve_reductions when the including template already holds it.</%doc>
-<%page args="reductions=None, carrying_monitors=None"/>\
+<%page args="reductions=None, memory_monitors=None"/>\
 <%
 from tvbo.codegen import render_expression
 from tvbo.adapters.observation_sampling import last_sampling_kind, tvb_iround as _tvb_iround
@@ -1039,16 +1039,24 @@ def _warmed(monitor, settle):
 def _kept_variable_names(result, voi, pattern="{name}"):
     """The names of the variables *voi* selects from *result*, each written through *pattern*, which a monitor whose output keeps tvboptim's ``[time, variable, node]`` layout reports as its ``variable_names``; None when *result* names none.
 
-    *voi* is a slice, an index, or a sequence or array of indices; one that selects nothing *result* holds raises.
+    *voi* is a slice, an index, a sequence or array of indices, or a boolean mask with one entry per variable; one that selects nothing *result* holds, or a mask of another length, raises.
     """
     names = getattr(result, "variable_names", None)
     if names is None:
         return None
     names = tuple(names)
-    if isinstance(voi, slice):
-        return tuple(pattern.format(name=name) for name in names[voi])
-    indices = voi.tolist() if hasattr(voi, "tolist") else voi
-    return tuple(pattern.format(name=names[index]) for index in (indices if isinstance(indices, (list, tuple)) else [indices]))
+    picked = range(len(names))[voi] if isinstance(voi, slice) else voi.tolist() if hasattr(voi, "tolist") else voi
+    picked = [kept.tolist() if hasattr(kept, "tolist") else kept for kept in (picked if isinstance(picked, (list, tuple, range)) else [picked])]
+    if picked and all(isinstance(kept, bool) for kept in picked):
+        if len(picked) != len(names):
+            raise ValueError(f"a mask of {len(picked)} entries cannot select from the {len(names)} variables {names}.")
+        picked = [index for index, kept in enumerate(picked) if kept]
+    return tuple(pattern.format(name=names[index]) for index in picked)
+
+
+def _without(monitor, *fields):
+    """A copy of *monitor* whose *fields* hold None: the one place a monitor's memory is dropped, which every generated `cold` calls with the fields its class carries."""
+    return eqx.tree_at(lambda _m: tuple(getattr(_m, _f) for _f in fields), monitor, (None,) * len(fields), is_leaf=lambda _x: _x is None)
 
 
 @jax.jit
@@ -1125,7 +1133,7 @@ from ${module} import ${class_name} as _Ext${class_name}
 
 <% _all_obs_dims = _observation_dims(experiment, reductions) %>\
 <% _kernel_reach = [] %>\
-<% carrying_monitors = set() if carrying_monitors is None else carrying_monitors %>\
+<% memory_monitors = set() if memory_monitors is None else memory_monitors %>\
 % for obs in obs_list:
 <%
     obs_name = obs['name']
@@ -1195,8 +1203,9 @@ ${obs_name} = jnp.asarray(_bids_network.observations['${network_obs_key}'])
     _ext_grid = max(1, int(round(float(_ext_period) / dt))) if isinstance(_ext_period, (int, float)) else 1
     # An external class is a black box, so which of the two settle conventions applies is DECLARED. `warmup` present means kernel-bearing: the cut is taken at the input, the support stays in front of t=0 for the class to eat, and nothing is taken off the output. Absent means memoryless -- one output per period with no history behind it -- and the settle's own output samples are dropped, which needs the settle to span whole periods.
     _ext_warmup = int(class_ref.get('warmup_steps') or 0)
-    if _ext_warmup:
-        carrying_monitors.add(obs_name)
+    # With a warm-up declared the wrapper carries it; a class known to read history (`reads_history`) under a reference that declares none is left for a loop to refuse.
+    if _ext_warmup or class_ref.get('reads_history'):
+        memory_monitors.add(obs_name)
     if n_transient and not _ext_warmup:
         _assert_transient_on_sample_grid(experiment, obs_name, _ext_grid, 'monitor')
 
@@ -1279,7 +1288,7 @@ class ${class_name}(eqx.Module):
 
     def cold(self):
         """A copy holding no history, which a loop reopens on its cold start."""
-        return eqx.tree_at(lambda _m: _m._warmup, self, None, is_leaf=lambda _x: _x is None)
+        return _without(self, "_warmup")
 
     def open_warmup(self, n_nodes):
         """This monitor holding the zero warm-up a window with no history before it opens on, so a loop that carries it holds one shape from the first window on."""
@@ -1311,7 +1320,7 @@ class ${class_name}(eqx.Module):
     _obs_period = repr(float(to_numeric(obs['period']))) if _red.get('kind') == 'monitor' else 'dt'
     _carries = reduction_has_memory(_red)
     if _carries:
-        carrying_monitors.add(obs_name)
+        memory_monitors.add(obs_name)
     _carry_period = int(_red['ds_steps']) * int(_red['tr_stride']) if _red.get('kind') == 'convolution' else int(_red.get('period_steps') or 1)
     _input_stride = int(_red.get('stride') or 1) if _red.get('kind') == 'monitor' else 1
     _memory_of = '_acc[0]' if _red.get('kind') == 'convolution' else 'tuple(_acc[:-2])'
@@ -1358,7 +1367,7 @@ class ${class_name}(AbstractMonitor):
 
     def cold(self):
         """A copy holding no history, which a loop reopens on its cold start."""
-        return eqx.tree_at(lambda _m: _m._warmup, self, None, is_leaf=lambda _x: _x is None)
+        return _without(self, "_warmup")
 
     def open_warmup(self, n_nodes):
         """This monitor holding the memory a window with no history before it opens on, the reducer's own cold start: a zero ring for a kernel, the declared initial states for an observer. A loop seeds its carry with it, so the carry has one shape from the first window on."""
@@ -1449,7 +1458,7 @@ class ${class_name}(AbstractMonitor):
     _carries_warmup = bool(_feeds_from_result and _warmup_steps)
     if _carries_warmup:
         _kernel_reach.append(_warmup_steps)
-        carrying_monitors.add(obs_name)
+        memory_monitors.add(obs_name)
 
     # Determine final output key - must match the actual variable name generated
     if pipeline:
@@ -1562,7 +1571,7 @@ class ${class_name}(AbstractMonitor):
 
     def cold(self):
         """A copy holding no history, neither carried nor handed, which a loop reopens on its cold start."""
-        return eqx.tree_at(lambda _m: (_m._warmup, _m._history), self, (None, None), is_leaf=lambda _x: _x is None)
+        return _without(self, "_warmup", "_history")
 
     def open_warmup(self, n_nodes):
         """A copy whose kernel opens on zeros and carries its history forward, for a caller whose windows bring no settle of their own."""
@@ -1591,7 +1600,7 @@ class ${class_name}(AbstractMonitor):
 
     def cold(self):
         """A copy holding no history, which a loop reopens on its cold start."""
-        return eqx.tree_at(lambda _m: _m._warmup, self, None, is_leaf=lambda _x: _x is None)
+        return _without(self, "_warmup")
 
     def open_warmup(self, n_nodes):
         """A copy whose kernel opens on zeros and carries its warm-up forward, for a caller whose windows bring no settle of their own."""

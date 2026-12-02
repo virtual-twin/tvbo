@@ -58,6 +58,11 @@ _TRIAL: ContextVar[int | None] = ContextVar("tvbo_network_trial", default=None)
 _READING: ContextVar[tuple] = ContextVar("tvbo_network_reading", default=())
 
 
+def _holds_tract(lengths) -> bool:
+    """Whether *lengths* hold a tract: some length above zero. An array that is not NumPy's cannot be looked at here and counts as holding one."""
+    return lengths is not None and not (isinstance(lengths, np.ndarray) and not np.any(lengths > 0))
+
+
 class NoDelays(ValueError):
     """A network holds neither a delay nor a tract length to read delays from; a reader that integrates such a network without delays catches this and no other error."""
 
@@ -4183,28 +4188,34 @@ class NetworkBehaviour(YamlDocument, Pytree):
         home = time_unit_of(self, {"time_unit": time_unit})
         return time_unit or home, home
 
-    def derived_delay_clock_factor(self, time_unit: str | None = None) -> float:
-        """The factor a reader that divides tract length by conduction speed scales the lengths by, so that the quotient is a delay in *time_unit*, the network's own time unit when ``None``: 0.001 for mm over mm/ms on a clock of seconds.
+    def length_over_speed_factor(self, time_unit: str | None = None) -> float:
+        """The factor that brings this network's distance unit over its conduction speed's unit into *time_unit*, the network's own time unit when ``None``: 0.001 for mm over mm/ms on a clock of seconds.
 
-        The units of length and speed decide it. Units that give no time, or that are not known, raise a ``ValueError`` naming them, unless the network holds no tract (its lengths are absent or none is above zero): it then integrates no such delay and the factor is 1. Lengths read through a reference no run has bound are taken to hold a tract.
+        Decided from the units alone, for a caller whose tract lengths are not this network's to look at: lengths written later, or distances stated on single edges. Units that give no time, or that are not known, raise a ``ValueError`` naming them.
         """
-        unit, home = self._clock_and_home(time_unit)
-        if self.delays_await_binding():
-            return self._length_over_speed_factor(unit, home)
-        return self._length_factor(self.lengths_matrix, unit, home)
+        return self._length_over_speed_factor(*self._clock_and_home(time_unit))
 
-    def _length_factor(self, lengths, unit: str, home: str) -> float:
-        """`_length_over_speed_factor`, or 1 where the units give no factor and *lengths* hold no tract."""
+    def derived_delay_clock_factor(self, time_unit: str | None = None) -> float:
+        """The factor a reader that divides tract length by conduction speed scales the lengths by, so that the quotient is a delay in *time_unit*: `length_over_speed_factor`, or 1 where the units give no factor and the network holds no tract.
+
+        A network whose lengths are absent, or of which none is above zero, integrates no delay from them, so units that give no time are no error there. The lengths are read only where the units fail, and lengths read through a reference no run has bound are taken to hold a tract.
+        """
+        return self._length_factor(
+            *self._clock_and_home(time_unit), lambda: self.delays_await_binding() or _holds_tract(self.lengths_matrix)
+        )
+
+    def _length_factor(self, unit: str, home: str, holds_tract) -> float:
+        """`_length_over_speed_factor`, or 1 where the units give no factor and *holds_tract*, called only then, answers no."""
         try:
             return self._length_over_speed_factor(unit, home)
         except ValueError:
-            if lengths is None or (isinstance(lengths, np.ndarray) and not np.any(lengths > 0)):
-                return 1.0
-            raise
+            if holds_tract():
+                raise
+            return 1.0
 
     def _lengths_in(self, lengths, unit: str, home: str):
         """*lengths* times `_length_factor`, the array itself at a factor of 1."""
-        factor = self._length_factor(lengths, unit, home)
+        factor = self._length_factor(unit, home, lambda: _holds_tract(lengths))
         return lengths if factor == 1.0 else lengths * factor
 
     def edge_delay_clock_factor(self, time_unit: str | None = None) -> float:

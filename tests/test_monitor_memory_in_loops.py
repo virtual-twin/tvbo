@@ -16,12 +16,14 @@ pytestmark = pytest.mark.backend_tvboptim
 _FIC_EIB = "tvbo/database/experiments/EI_Tuning_FIC_EIB_Optimization.yaml"
 
 
-def _render(kernel_duration=None):
-    """The FIC recipe rendered for tvboptim, its HRF kernel spanning *kernel_duration* ms when given."""
+def _render(kernel_duration=None, bold=None):
+    """The FIC recipe rendered for tvboptim, its HRF kernel spanning *kernel_duration* ms when given, and its `bold` observation replaced by *bold* when given."""
     with open(_FIC_EIB) as handle:
         data = yaml.safe_load(handle)
     if kernel_duration is not None:
         data["functions"]["hrf_kernel"]["arguments"]["duration"]["value"] = kernel_duration
+    if bold is not None:
+        data["observations"]["bold"] = {"source": data["observations"]["bold"]["source"], **bold}
     with loading_from(_FIC_EIB) as source:
         experiment = SimulationExperiment.from_dict(data)
         experiment._source_file = source
@@ -29,15 +31,24 @@ def _render(kernel_duration=None):
 
 
 def _guards(code):
-    return [line.strip() for line in code.splitlines() if re.search(r"hasattr\(_bold_monitor, [\"']carry_warmup[\"']\)", line)]
+    """The refusals of a `bold` monitor unable to carry its history, each naming the three methods carrying takes."""
+    return re.findall(
+        r"if not all\(\s*hasattr\(_bold_monitor, _method\)\s*for _method in \(\"open_warmup\", \"carry_warmup\", \"cold\"\)",
+        code,
+    )
 
 
 def test_a_tuning_loop_carries_its_bold_every_window_and_refuses_a_monitor_that_cannot():
     code = _render()
     assert "_bold_monitor = _bold_monitor.carry_warmup(result)" in code
     assert "_bold_monitor = _bold_monitor.open_warmup(n_nodes)" in code
-    guards = _guards(code)
-    assert guards and all(line.startswith("if not hasattr(") for line in guards), guards
+    assert _guards(code)
+
+
+def test_a_tvb_bold_without_a_declared_warmup_is_refused_in_a_loop_rather_than_opened_on_zeros():
+    """The curated TVB BOLD convolves with a 20 s kernel and its reference declares no warm-up, so the wrapper cannot carry one: the loop refuses it rather than open every window on an empty history."""
+    code = _render(bold={"iri": "tvbo:observation_models/BOLD_TVB", "period": 1000.0})
+    assert "_ExtTVBBold(" in code and _guards(code)
 
 
 def test_a_monitor_built_without_memory_is_not_held_to_carrying_it():
