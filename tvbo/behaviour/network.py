@@ -110,6 +110,17 @@ def realised_per_trial(network) -> bool:
     return "trial" in str(getattr(network, "realisation", None) or "")
 
 
+def _same_node_data(a, b) -> bool:
+    """Whether two values of a node record (:meth:`NetworkBehaviour._node_record`) agree: numbers to a relative 1e-9, so a record frozen on one machine equals its rebuild on another whose math library rounds the last bit differently, and everything else exactly."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same_node_data(a[k], b[k]) for k in a)
+    if isinstance(a, (tuple, list)) and isinstance(b, (tuple, list)):
+        return len(a) == len(b) and all(map(_same_node_data, a, b))
+    if isinstance(a, (float, np.floating)) and isinstance(b, (float, np.floating)):
+        return bool(np.isclose(a, b, rtol=1e-9, atol=0.0, equal_nan=True))
+    return bool(np.all(a == b))
+
+
 def trial_seed(seed: int, trial: int) -> int:
     """The seed a seeded part of a network realised per trial is called with for trial *trial*: numpy's `SeedSequence` of the declared *seed* and the trial index, a 32-bit integer that depends on that pair alone, never on the other trials or the order they run in."""
     return int(np.random.SeedSequence([int(seed), int(trial)]).generate_state(1)[0])
@@ -1233,9 +1244,10 @@ class NetworkBehaviour(YamlDocument, Pytree):
                     self.invalidate_resolution()
                     self._resolve(source_dir=source_dir)
                     record = self._node_record()
-                    if record != nodes:
+                    if len(record) != len(nodes) or not all(map(_same_node_data, record, nodes)):
                         changed = next(
-                            (new[0] for new, old in zip(record, nodes, strict=False) if new != old), "the node count"
+                            (new[0] for new, old in zip(record, nodes, strict=False) if not _same_node_data(new, old)),
+                            "the node count",
                         )
                         raise ValueError(
                             f"network.realisation: trial: the realisation of trial {trial} changes the node data of {changed!r}, which every trial shares with trial 0; a realisation per trial varies the weights and tract lengths only. Make the node labels, positions and parameters independent of the seed."

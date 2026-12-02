@@ -348,6 +348,19 @@ def _coord(da, name, axis):
     return np.arange(da.shape[axis])
 
 
+def _by_position(ax, axis, values):
+    """A heatmap axis's coordinate as ``pcolormesh`` can place it: numbers that are not in ascending or descending order, such as units in the order of a clustering, are identities and not positions, so the cells are placed by index and ticked with those numbers; any other coordinate is returned as it is."""
+    values = np.asarray(values)
+    if values.dtype.kind not in "iuf" or len(values) < 2:
+        return values
+    step = np.diff(values.astype(float))
+    if np.all(step > 0) or np.all(step < 0):
+        return values
+    index = np.arange(len(values))
+    getattr(ax, f"set_{axis}ticks")(index, [f"{v:g}" for v in values])
+    return index
+
+
 def _bounds(da, x, output):
     """The two edges of a ``band`` or ``errorbar`` layer, as ``(lower, upper)`` over *x*.
 
@@ -743,12 +756,13 @@ ${ind}    fig.set_layout_engine("tight")
 </%def>\
 <%def name="load_layer(L)">\
     _ds = _open(${repr(L['container'])})
-    _da = _output_array(_ds, ${repr(L['container'])}, ${repr(L['output'])})
+<% from tvbo.data.dataref import network_trial; _trial, _sel = network_trial(L['output'], L['sel']) %>\
+    _da = _output_array(_ds, ${repr(L['container'])}, ${repr(L['output'])}${', %r' % _trial if _trial is not None else ''})
 % if L['transform']:
     _da = _registered(_TF, ${repr(L['transform'])}, "transform")(_da)
 % endif
-% if L['sel'] is not None:
-    _da = _select(_da, ${repr(L['sel'])})
+% if _sel:
+    _da = _select(_da, ${repr(_sel)})
 % endif
 % if L['ref_transform']:
     _da = _registered(_TF, ${repr(L['ref_transform'])}, "transform")(_da)
@@ -825,8 +839,9 @@ ${load_layer(L)}\
     _C = _triangle(_C, ${repr(L['triangle'])}, ${p['triangle_gap']})
     _x = _y = np.arange(_C.shape[0])                # the gap widens the frame
 % endif
-    _im = ax.pcolormesh(_x, _y, _C, shading="auto", **_mesh_style(${repr(L['style'])}, _C))
-    if len(_x) == len(_y) and np.array_equal(np.asarray(_x), np.asarray(_y)):
+    _square = len(_x) == len(_y) and np.array_equal(np.asarray(_x), np.asarray(_y))
+    _im = ax.pcolormesh(_by_position(ax, "x", _x), _by_position(ax, "y", _y), _C, shading="auto", **_mesh_style(${repr(L['style'])}, _C))
+    if _square:
         ax.set_box_aspect(1)   # a matrix over one index set (SC, FC, delays) is drawn square; a declared aspect is applied after and wins
 % elif L['mark'] == 'scatter':
     _x, _y = _scatter_points(_ds, _da, ${repr(L['x'])}, ${repr(L['y'])})

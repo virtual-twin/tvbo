@@ -2737,15 +2737,31 @@ class ExperimentResult:
         # A shard's provenance sidecar is written once by the gather pass, not per task.
         is_shard = any(_is_partial_shard(e) for e in (self.explorations or {}).values())
 
+        # A sweep's or ensemble's copy of an observation is sampled on the base run's clock, so it takes the base copy's `time` stamps wherever the two have as many samples.
+        for _vn, _da in list(data_vars.items()):
+            _base = next((data_vars[_k] for _k in (f"integration__{_vn}", f"observation__{_vn}") if _k in data_vars), None)
+            if (
+                _base is not None
+                and "time" in _da.dims
+                and "time" not in _da.coords
+                and "time" in _base.coords
+                and _base.sizes["time"] == _da.sizes["time"]
+            ):
+                data_vars[_vn] = _da.assign_coords(time=_base.coords["time"].values)
+
         # Several explorations in one experiment each write a `<expl>__results` variable; their sweep dims can share a name (`point`, `K[0]`, …) at different sizes, which `xr.Dataset` rejects. Rename the colliding dim per-variable so they coexist. Fires only on a real conflict, so single-exploration/single-sweep experiments are untouched.
         if len(data_vars) > 1:
             from collections import defaultdict
 
             _dim_sizes: dict = defaultdict(set)
+            _dim_stamps: dict = defaultdict(set)
             for _da in data_vars.values():
                 for _d, _s in zip(_da.dims, _da.shape, strict=True):
                     _dim_sizes[_d].add(int(_s))
-            _conflicting = {_d for _d, _sizes in _dim_sizes.items() if len(_sizes) > 1}
+                    if _d in _da.coords:
+                        _dim_stamps[_d].add(np.asarray(_da.coords[_d].values).tobytes())
+            # Two axes of one name collide when their lengths differ or their coordinates do: `xr.Dataset` would outer-join the second kind and pad both variables with NaN.
+            _conflicting = {_d for _d in _dim_sizes if len(_dim_sizes[_d]) > 1 or len(_dim_stamps[_d]) > 1}
             if _conflicting:
                 data_vars = {
                     _vn: (

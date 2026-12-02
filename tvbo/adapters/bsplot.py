@@ -2624,12 +2624,13 @@ def load_layer(layer: dict):
     fn = registered(TRANSFORMS, name, "transform") if name else None  # spec error before any IO
     ref_fn = registered(TRANSFORMS, ref_name, "transform") if ref_name else None
     ds = _open_ds(layer["container"])
-    from tvbo.data.dataref import output_array, select_labeled
+    from tvbo.data.dataref import network_trial, output_array, select_labeled
 
-    da = output_array(ds, layer["container"], layer["output"])
+    trial, sel = network_trial(layer["output"], layer.get("sel"))
+    da = output_array(ds, layer["container"], layer["output"], trial)
     if fn:
         da = fn(da)
-    da = select_labeled(da, layer.get("sel"))
+    da = select_labeled(da, sel)
     if ref_fn:
         da = ref_fn(da)
     return _load_frame(to_display(da, layer.get("display")), layer)

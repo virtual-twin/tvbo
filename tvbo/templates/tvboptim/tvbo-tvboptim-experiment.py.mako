@@ -2065,6 +2065,8 @@ def _realign_state_auxiliaries(sol, params):
                     and set(_raw_obs) == set(_base_stream_names)
                     and set(derived_observation_names) <= set(_base_plan['deliverables']))
     _base_bs = _base_plan['period_in_steps'] or streaming_block_size([])
+    # `_stream_axes` exists whenever one observation streams, and stamps whichever of them reach the result as bare arrays, whether or not the whole base run streamed.
+    _stream_stamps = any(_r is not None for _r in _reductions.values())
     # Axis names for EVERY observation, from the reduction each one declares — independent of which reducers stream, so a materialised observer is labelled too.
     _obs_dims = observation_dims(experiment, _reductions) or {}
     # A tuned target an algorithm-wired exploration records per cell is per node or per edge as its parameter declares, which names its axes the way an observation's are named.
@@ -3088,7 +3090,7 @@ def run_optimization(
         and not _seed_axis_present
         and not expl.get('algorithms')
     )
-    _use_stream = bundles_observations and _all_recorded_streaming and _cells_can_stream
+    _use_stream = obs_type != 'function_call' and not obs_name and _all_recorded_streaming and _cells_can_stream   # a recorded list that streams whole needs no materialised observation beside it
     _stream_names = _rec_stream
     _stream_bs = streaming_block_size([_reductions.get(r) for r in _rec_stream], declared=expl.get('block_size'))
     # A sweep bundling every declared observation, or scoring a function of them, streams the base run's set whenever the base run does, so each cell's values are the ones the base run reports.
@@ -4316,10 +4318,10 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
         return _res[:, _record_idx]
     # Rejoined for reporting only: `.data` stays the measured window, `.transient` the settle, `.full` both — the same three views, now cut at the seam between two scans rather than inside one.
     _main_sel, _n_settle = _join_settle(_select_channels(result_transient), _select_channels(result))
-    main_result = SimulationResult(result=_main_sel, observations=observations, state_names=${_output_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS, ${'observation_times=_stream_axes(observations), ' if _base_stream else ''}n_transient=_n_settle) if (_main_sel is not None or observations is not None) else None
+    main_result = SimulationResult(result=_main_sel, observations=observations, state_names=${_output_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS, ${'observation_times=_stream_axes(observations), ' if _stream_stamps else ''}n_transient=_n_settle) if (_main_sel is not None or observations is not None) else None
     % else:
     _main_sel, _n_settle = _join_settle(result_transient, result)
-    main_result = SimulationResult(result=_main_sel, observations=observations, state_names=${result_var_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS, ${'observation_times=_stream_axes(observations), ' if _base_stream else ''}n_transient=_n_settle) if (_main_sel is not None or observations is not None) else None
+    main_result = SimulationResult(result=_main_sel, observations=observations, state_names=${result_var_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS, ${'observation_times=_stream_axes(observations), ' if _stream_stamps else ''}n_transient=_n_settle) if (_main_sel is not None or observations is not None) else None
     % endif
 
     results = Bunch(

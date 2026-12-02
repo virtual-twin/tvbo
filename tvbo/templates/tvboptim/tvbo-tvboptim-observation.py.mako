@@ -794,42 +794,59 @@ ${render_observer_states(_mem, _vc, _ind)}\
     return (_init, _update, _finalize)
 % elif _period_steps:
     # Monitor form (Observation.period): emit the observer's output every _period steps into a preallocated series; states advance every step and `skip` drops the leading transient samples at finalize.
-<% _out_per_step = red.get('output_per_step', True) %>\
+<%
+    _out_per_step = red.get('output_per_step', True)
+    _spre = "".join("%s, " % _n for _n in _snames)   # "acc, " per state, empty for an observer of its output alone
+%>\
     _period = ${red.get('observer_period') or _period_steps}   # observer steps per emitted sample
     _every = ${_period_steps}   # integration steps per emitted sample
     if memory is not None and skip:
         raise ValueError("a monitor reducer was given carried states together with a skip; the states already hold the history before this window, so the settle would be folded in twice. Pass one.")
+    def _step(carry, s_row):
+        ${_spre}${"_emit, " if _out_per_step else ""}= carry
+        ${_src} = s_row[s_var]
+${render_observer_dvs(_step_dvs, _vc, ' ' * 8)}\
+${render_observer_states(red['states'], _vc, ' ' * 8)}\
+% if _out_per_step:
+        # readout evaluated from the advanced state each step, carried in one slot (per-step values never stacked)
+% if _snames:
+        ${", ".join(_snames)} = ${", ".join("_new_%s" % _n for _n in _snames)}
+% endif
+        return (${_spre}${_vc(red['output'], red.get('output_text'))},), None
+% else:
+        return (${", ".join("_new_%s" % _n for _n in _snames)},), None
+% endif
+    def _chunk(carry, rows):
+% if _out_per_step and not _snames:
+        carry = _step(carry, rows[-1])[0]   # without states a sample depends on its own step alone
+% else:
+        carry = jax.lax.scan(_step, carry, rows)[0]
+% endif
+% if _out_per_step:
+        return carry, carry[-1]
+% else:
+        # readout is a function of the states alone: evaluated once per emitted sample, not per step
+        ${", ".join(_snames)}, = carry
+        return carry, ${_vc(red['output'], red.get('output_text'))}
+% endif
     def _init(template, n_steps):
-        n = template.shape[-1]
-        _memory = (${", ".join("jnp.full((n,), %r)" % s['init'] for s in red['states'])}, ${"jnp.zeros((n,))" if _out_per_step else ""}) if memory is None else tuple(memory)
-        return (*_memory, jnp.zeros((n_steps // _every, n)), jnp.array(0))
+        if memory is None:
+            n = template.shape[-1]
+            _st = (${"".join("jnp.full((n,), %r), " % s['init'] for s in red['states'])})
+% if _out_per_step:
+            # one step traced from a scalar placeholder gives the slot the shape of the output itself
+            _st = (*_st, jnp.zeros(jax.eval_shape(_step, (*_st, jnp.zeros(())), template)[0][-1].shape))
+% endif
+        else:
+            _st = tuple(memory)
+        _sample = jax.eval_shape(_chunk, _st, template[None])[1]   # one emitted sample, whatever shape the output has
+        return (*_st, jnp.zeros((n_steps // _every, *_sample.shape)), jnp.array(0))
     def _update(acc, block):
         *_st, _out, _count = acc
 % if red.get('substeps', 1) > 1:
         block = jnp.repeat(block, ${red['substeps']}, axis=0)   # each integration step's input, once per observer step inside it
 % elif red.get('stride', 1) > 1:
         block = block[${red['stride']} - 1::${red['stride']}]   # one input per observer step, the last of the integration steps it spans, as tvboptim's BalloonWindkesselBold takes it
-% endif
-        def _step(carry, s_row):
-            ${", ".join(_snames)}${", _emit" if _out_per_step else ","} = carry
-            ${_src} = s_row[s_var]
-${render_observer_dvs(_step_dvs, _vc, _ind)}\
-${render_observer_states(red['states'], _vc, _ind)}\
-% if _out_per_step:
-            # readout evaluated from the advanced state each step, carried in one [n] slot (per-step values never stacked)
-            ${", ".join(_snames)} = ${", ".join("_new_%s" % _n for _n in _snames)}
-            return (${", ".join(_snames)}, ${_vc(red['output'], red.get('output_text'))}), None
-% else:
-            return (${", ".join("_new_%s" % _n for _n in _snames)},), None
-% endif
-        def _chunk(carry, rows):
-            carry = jax.lax.scan(_step, carry, rows)[0]
-% if _out_per_step:
-            return carry, carry[-1]
-% else:
-            # readout is a function of the states alone: evaluated once per emitted sample, not per step
-            ${", ".join(_snames)}, = carry
-            return carry, ${_vc(red['output'], red.get('output_text'))}
 % endif
         _n_full, _rem = divmod(block.shape[0], _period)
         if _rem and _n_full:
@@ -839,7 +856,7 @@ ${render_observer_states(red['states'], _vc, _ind)}\
                 f"{_period}-step emission periods; size blocks from period_in_steps.")
         _chunks = block[:_n_full * _period].reshape(_n_full, _period, *block.shape[1:])
         _st, _samples = jax.lax.scan(_chunk, tuple(_st), _chunks)
-        _out = jax.lax.dynamic_update_slice(_out, _samples, (_count, 0))
+        _out = jax.lax.dynamic_update_slice(_out, _samples, (_count, *(0,) * (_out.ndim - 1)))
         if _rem:
             # A short tail block emits nothing; its steps still advance the observer.
             _st = jax.lax.scan(_step, _st, block[_n_full * _period:])[0]
@@ -848,23 +865,30 @@ ${render_observer_states(red['states'], _vc, _ind)}\
         return acc[-2][skip // _every:]   # the sample buffer, past the transient
     return (_init, _update, _finalize)
 % else:
-    def _init(template, n_steps):
-        n = template.shape[-1]
-        return (${", ".join("jnp.full((n,), %r)" % s['init'] for s in red['states'])}, jnp.array(0), jnp.array(0)${", jnp.maximum(jnp.array(n_steps) - %d, 0)" % tail if tail else ""})
-    def _update(acc, block):
-        def _step(carry, s_row):
-            ${", ".join(_snames)}, _count, _gstep${_from} = carry
-            ${_src} = s_row[s_var]
-            _accumulate = ${"(_gstep %s skip) & (_gstep >= _from)" % _gate if tail else "_gstep %s skip" % _gate}
-${render_observer_dvs(_step_dvs, _vc, _ind)}\
-${render_observer_states(red['states'], _vc, _ind)}\
+<% _counters = "jnp.array(0), jnp.array(0)" + (", jnp.maximum(jnp.array(n_steps) - %d, 0)" % tail if tail else "") %>\
+    def _step(carry, s_row):
+        ${", ".join(_snames)}, _count, _gstep${_from} = carry
+        ${_src} = s_row[s_var]
+        _accumulate = ${"(_gstep %s skip) & (_gstep >= _from)" % _gate if tail else "_gstep %s skip" % _gate}
+${render_observer_dvs(_step_dvs, _vc, ' ' * 8)}\
+${render_observer_states(red['states'], _vc, ' ' * 8)}\
 % for s in red['states']:
 % if s['is_accumulator']:
-            _new_${s['name']} = jnp.where(_accumulate, _new_${s['name']}, ${s['name']})
+        _new_${s['name']} = jnp.where(_accumulate, _new_${s['name']}, ${s['name']})
 % endif
 % endfor
-            _count = _count + jnp.where(_accumulate, 1, 0)
-            return (${", ".join("_new_%s" % _n for _n in _snames)}, _count, _gstep + 1${_from}), None
+        _count = _count + jnp.where(_accumulate, 1, 0)
+        return (${", ".join("_new_%s" % _n for _n in _snames)}, _count, _gstep + 1${_from}), None
+    def _init(template, n_steps):
+% if red.get('output_only'):
+        # the running sum takes the shape of the output it sums, read from one step traced from a scalar
+        _traced = jax.eval_shape(_step, (jnp.zeros(()), ${_counters}), template)[0][0]
+        return (jnp.zeros(_traced.shape), ${_counters})
+% else:
+        n = template.shape[-1]
+        return (${", ".join("jnp.full((n,), %r)" % s['init'] for s in red['states'])}, ${_counters})
+% endif
+    def _update(acc, block):
         return jax.lax.scan(_step, acc, block)[0]
     def _finalize(acc):
         ${", ".join(_snames)}, count, _gstep${_from} = acc
@@ -998,16 +1022,14 @@ from tvbo.data.types import ObservationResult
 
 
 def _load_constant(path, key):
-    """Load a lazily-stored observer constant (a sourced/produced operator too large to
-    inline) as a jax array. Read once when the reducer is built, so it is captured as a
-    concrete constant in the traced update — never re-read per step. Reuses tvbo's
-    array store, so an h5 or zarr companion is read the same way the network is.
+    """Load a lazily-stored observer constant (a sourced/produced operator too large to inline) as a jax array, or as text when it holds text such as group labels, which no expression computes on.
 
-    A packed kit stages these constants into its own ``constants/`` dir, so when the author's
-    absolute path is absent (a frozen kit run on another machine) the file is resolved by
-    basename under ``$TVBO_CONSTANTS_DIR`` or the run dir's ``constants/``."""
+    Read once when the reducer is built, so it is captured as a concrete constant in the traced update and never re-read per step. Reuses tvbo's array store, so an h5 or zarr companion is read the same way the network is. A packed kit stages these constants into its own ``constants/`` dir, so when the author's absolute path is absent (a frozen kit run on another machine) the file is resolved by basename under ``$TVBO_CONSTANTS_DIR`` or the run dir's ``constants/``."""
+    import numpy as np
+
     from tvbo.data.matrix_io import LazyArrayStore, resolve_staged_path
-    return jnp.asarray(LazyArrayStore(resolve_staged_path(path), {}).read_dataset(key))
+    values = np.asarray(LazyArrayStore(resolve_staged_path(path), {}).read_dataset(key))
+    return values if values.dtype.kind in "OSU" else jnp.asarray(values)
 
 
 ${render_clock_helpers()}\

@@ -46,6 +46,7 @@ def test_a_result_carrying_observations_or_no_trajectory_passes():
     experiment = SimulationExperiment.from_string(OBSERVED)
     require_observations(experiment, ExperimentResult(integration=SimulationResult(observations={"m": 1.0})), "tvb")
     require_observations(experiment, ExperimentResult(), "bifurcationkit")
+    require_observations(experiment, ExperimentResult(integration=SimulationResult(observations={}), explorations={"grid": object()}), "tvboptim")
 
 
 @pytest.mark.backend_pyrates

@@ -644,17 +644,16 @@ from tvboptim.experimental.network_dynamics.result import NativeSolution
 
 
 def _load_constant(path, key):
-    """Load a lazily-stored observer constant (a sourced/produced operator too large to
-    inline) as a jax array. Read once when the reducer is built, so it is captured as a
-    concrete constant in the traced update — never re-read per step. Reuses tvbo's
-    array store, so an h5 or zarr companion is read the same way the network is.
+    """Load a lazily-stored observer constant (a sourced/produced operator too large to inline) as a jax array, or as text when it holds text such as group labels, which no expression computes on.
 
-    A packed kit stages these constants into its own ``constants/`` dir, so when the author's
-    absolute path is absent (a frozen kit run on another machine) the file is resolved by
-    basename under ``$TVBO_CONSTANTS_DIR`` or the run dir's ``constants/``."""
+    Read once when the reducer is built, so it is captured as a concrete constant in the traced update and never re-read per step. Reuses tvbo's array store, so an h5 or zarr companion is read the same way the network is. A packed kit stages these constants into its own ``constants/`` dir, so when the author's absolute path is absent (a frozen kit run on another machine) the file is resolved by basename under ``$TVBO_CONSTANTS_DIR`` or the run dir's ``constants/``.
+    """
+    import numpy as np
+
     from tvbo.data.matrix_io import LazyArrayStore, resolve_staged_path
 
-    return jnp.asarray(LazyArrayStore(resolve_staged_path(path), {}).read_dataset(key))
+    values = np.asarray(LazyArrayStore(resolve_staged_path(path), {}).read_dataset(key))
+    return values if values.dtype.kind in "OSU" else jnp.asarray(values)
 
 
 def _measured_grid(skip, period):
