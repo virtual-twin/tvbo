@@ -5,6 +5,7 @@ Provides `TimeSeries`, a JAX-pytree-aware, xarray-backed time-series container w
 
 import copy
 import dataclasses
+import json
 import logging
 import re
 from copy import deepcopy
@@ -286,7 +287,7 @@ def _axis_positions(cell_vals, grid_vals, axis, name):
 
     A numeric axis matches by nearest value, because a swept float that has round-tripped through a file need not compare equal to the one the grid declares — but only within a round-trip-sized tolerance (relative ``1e-6``, an order above float32 precision). A value farther from every declared point than storage error can explain means the column is paired with the wrong axis or the grid changed under the cells, and snapping it silently would relabel the surface, so it raises instead. Anything else matches exactly: a string axis (``integration.method`` over "heun"/"euler") cannot be subtracted at all, and placing it by position would be the scrambling this whole path exists to prevent.
 
-    ARRAY-VALUED points are REFUSED rather than matched. An axis whose points are whole matrices declares one point INDEX per point as its coordinate, because an xarray coordinate is an index of scalars, so cells carrying the matrices themselves are in a different currency. Only the generated code holds the materialised points, which is where the conversion belongs (:func:`tvbo.templates.tvboptim.callbacks.point_indices`); matching them here would key the surface on a coordinate the cells do not share.
+    ARRAY-VALUED points are REFUSED rather than matched. An axis whose points are whole matrices declares one point INDEX per point as its coordinate, because an xarray coordinate is an index of scalars, so cells carrying the matrices themselves are in a different currency. The producer reads each cell's point index off the sweep's own enumeration (:func:`tvbo.templates.tvboptim.callbacks.cell_coordinates`); matching the matrices here would key the surface on a coordinate the cells do not share.
     """
     cell = np.asarray(cell_vals)
     grid = np.asarray(grid_vals)
@@ -294,8 +295,8 @@ def _axis_positions(cell_vals, grid_vals, axis, name):
         raise ValueError(
             f"cell_coords for observation {name!r} carry ARRAY-valued points on axis {axis!r}, "
             f"but a grid coordinate holds scalars, so these are in different currencies. The "
-            f"producer converts each cell to its point index (callbacks.point_indices) while the "
-            f"materialised points are still in scope; they never reach the container."
+            f"producer hands each cell's point index over instead (callbacks.cell_coordinates); the points "
+            f"themselves never reach the container."
         )
     if np.issubdtype(cell.dtype, np.number) and np.issubdtype(grid.dtype, np.number):
         pos = _nearest_index(cell, grid)
@@ -931,6 +932,16 @@ class SimulationResult:
         return f"SimulationResult{shape_str}{obs_str}"
 
 
+def _first_finite_record(records) -> int:
+    """Index of the first record, along the leading axis, whose entries are all finite; zero where fewer than two records are, or where the records are not numbers."""
+    try:
+        finite = np.isfinite(np.asarray(records, dtype=float))
+    except (TypeError, ValueError):
+        return 0
+    finite = finite.reshape(finite.shape[0], -1).all(axis=1)
+    return int(np.argmax(finite)) if int(finite.sum()) >= 2 else 0
+
+
 class AlgorithmResult:
     """Result of an iterative algorithm (FIC, EIB, etc.).
 
@@ -999,14 +1010,17 @@ class AlgorithmResult:
         self.convergence = self._compute_convergence()
 
     def _compute_convergence(self):
-        """Compute convergence metrics from history."""
+        """Convergence metrics from history: for every recorded quantity its last record as `<quantity>_final` and, with more than one record, `<quantity>_delta`.
+
+        The delta is the last record minus the first finite one. A record that is not a number says the quantity was not defined yet, as a windowed quantity is before its first full window under `window_fill: in_stage`, so the delta spans the stretch over which the quantity is defined. With fewer than two finite records it is not a number, and so is a final record taken before the quantity was defined.
+        """
         conv = Bunch()
         if self.history:
             for key, vals in self.history.items():
                 if hasattr(vals, "__len__") and len(vals) > 0:
                     conv[f"{key}_final"] = vals[-1] if hasattr(vals, "__getitem__") else vals
                     if len(vals) > 1:
-                        conv[f"{key}_delta"] = vals[-1] - vals[0]
+                        conv[f"{key}_delta"] = vals[-1] - vals[_first_finite_record(vals)]
         return conv
 
     def __getattr__(self, name):
@@ -2018,6 +2032,24 @@ class ObservationResult(Bunch):
     def time(self):
         """Time array (alias for ts)."""
         return getattr(self, "ts", None)
+
+    def _pytree_leaves(self) -> dict:
+        return {k: v for k, v in self.items() if k != "variable_names"}
+
+    def _pytree_static(self) -> str:
+        """The names of the variables a ``[time, variable, node]`` output keeps, static as a tvboptim solution's are, so a result carrying them passes through ``jax.jit``."""
+        if "variable_names" not in self:
+            return ""
+        names = self["variable_names"]
+        return json.dumps(None if names is None else list(names))
+
+    @classmethod
+    def _pytree_build(cls, static, leaves):
+        result = cls(leaves)
+        if static:
+            names = json.loads(static)
+            result["variable_names"] = None if names is None else tuple(names)
+        return result
 
 
 def _algo_tuned_params(source) -> dict:
