@@ -2270,8 +2270,8 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
 % endif
     )
 
-<% _carrying_monitors = set() %>\
-<%include file="tvbo-tvboptim-observation.py.mako" args="reductions=_reductions, carrying_monitors=_carrying_monitors"/>
+<% _memory_monitors = set() %>\
+<%include file="tvbo-tvboptim-observation.py.mako" args="reductions=_reductions, memory_monitors=_memory_monitors"/>
 
 % if network_observation_names and _edge_bound_obs:
 # A connectome-matrix network observation aliases the constant the observation module just embedded, under its own name — emitted after the include, where that constant comes into existence.
@@ -2848,7 +2848,7 @@ ${render_analysis_observations(analysis_observations_dict, coupling_keys, t1_def
 % endif
 
 
-<%include file="tvbo-tvboptim-algorithm.py.mako" args="stream_plan=_base_plan, own_settle=has_transient, carrying_monitors=_carrying_monitors"/>
+<%include file="tvbo-tvboptim-algorithm.py.mako" args="stream_plan=_base_plan, own_settle=has_transient, memory_monitors=_memory_monitors"/>
 
 
 % if has_optimization:
@@ -4694,6 +4694,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
 % endif
 % if algo_clock_on:
                 _stage_clock = None   # periods the trajectory has run when a stage opens; None starts the clock
+                _stage_window_valid = None   # rows of the handed buffers that hold samples, as the stage before returns it
 % endif
                 _stage_post_fc = []   # per-stage post-tuning FC matrices (r-trajectory)
                 _stage_conv = []      # per-stage convergence Bunch (working-point trajectory)
@@ -4710,7 +4711,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
 % endfor
 % endif
 % if algo_clock_on:
-                        _stage_clock = None
+                        _stage_clock, _stage_window_valid = None, None
 % endif
                         if algo_verbose:
                             _log(f"    reset_state: reopened at the declared initial conditions, carrying the tuned parameters")
@@ -4746,6 +4747,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
 % endif
 % if algo_clock_on:
                         stage_clock=_stage_clock,
+                        window_valid=_stage_window_valid,
 % endif
                         monitors=_stage_monitors,
 % if algo_sel_on:
@@ -4769,7 +4771,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
                     _stage_selection = algo_result.get('selection', _stage_selection)
 % endif
 % if algo_clock_on:
-                    _stage_clock = algo_result.get('stage_clock', None)
+                    _stage_clock, _stage_window_valid = algo_result.get('stage_clock', None), algo_result.get('window_valid', None)
 % endif
                     try:
                         _pt = algo_result.post_tuning.observations

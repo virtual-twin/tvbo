@@ -131,8 +131,8 @@ def test_an_observer_step_that_divides_the_integration_step_resolves_to_whole_co
 
 @pytest.mark.parametrize(
     ("dt", "observer_step", "period"),
-    [(0.1, 0.25, 10.0), (0.25, 0.1, 10.0), (1.0, 0.5, 10.25)],
-    ids=["coarser", "finer", "period"],
+    [(0.1, 0.25, 10.0), (0.25, 0.1, 10.0), (1.0, 0.5, 10.25), (0.5, 0.25, 10.25)],
+    ids=["coarser", "finer", "period", "period-over-the-integration-step"],
 )
 def test_an_observer_step_that_does_not_divide_is_refused(dt, observer_step, period):
     """Tvboptim refuses the same ratios (`sampling_stride`); rounding them would advance the observer on a clock its equations do not read."""

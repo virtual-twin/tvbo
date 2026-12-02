@@ -155,3 +155,36 @@ def test_derived_observation_arguments_bind_by_name():
     assert "x1=_obs_data(obs.TemporalAverage)" in call, call
     assert "x2=" in call, call
     assert "divide(_obs_data(" not in call, call  # nothing rides on the arguments mapping's order
+
+
+def _emitted_function(code, name):
+    """The function *name* as the rendered *code* defines it, run on its own."""
+    import textwrap
+
+    start = code.index(f"def {name}(")
+    end = code.index("\n\n\n", start)
+    namespace = {}
+    exec(textwrap.dedent(code[start:end]), namespace)  # noqa: S102
+    return namespace[name]
+
+
+@pytest.mark.parametrize(
+    ("voi", "kept"),
+    [
+        (slice(1, 3), ("x", "y")),
+        (2, ("y",)),
+        ([0, 2], ("S", "y")),
+        (np.array([0, 2]), ("S", "y")),
+        (np.array([True, False, True]), ("S", "y")),
+        ([False, True, False], ("x",)),
+        ([np.True_, np.False_, np.True_], ("S", "y")),
+    ],
+    ids=["slice", "index", "list", "array", "mask", "mask-as-list", "mask-of-numpy-bools"],
+)
+def test_a_monitor_names_the_variables_its_voi_selects_in_every_form(voi, kept):
+    pytest.importorskip("tvboptim")
+    names = _emitted_function(_two_node_bold_experiment().render_code("tvboptim"), "_kept_variable_names")
+    result = type("Result", (), {"variable_names": ("S", "x", "y")})()
+    assert names(result, voi) == kept
+    with pytest.raises(ValueError, match="a mask of 2 entries"):
+        names(result, np.array([True, False]))

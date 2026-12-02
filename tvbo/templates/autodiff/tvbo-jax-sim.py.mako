@@ -381,7 +381,7 @@ def run_experiment(state):
 % endif
 
     integration = SimulationResult(data=integration_da, observations=observations)
-    return ExperimentResult(integration=integration, name='${experiment.label or ""}')
+    return ExperimentResult(integration=integration, name=${repr(experiment.label or "")})
 % endif
 
 

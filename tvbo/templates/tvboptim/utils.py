@@ -913,18 +913,16 @@ def _writers_of_graph_leaves(experiment, leaves: tuple) -> list[str]:
 def length_clock_factor(experiment) -> float:
     """The factor the emitted code scales tract lengths by, so that length over conduction speed is a delay on the integration's clock (`SimulationExperiment.derived_delay_clock_factor`).
 
-    The graph's ``lengths`` leaf then holds the scaled lengths and its ``speed`` leaf the speed as declared, so a swept or fitted conduction speed stays in its own unit. Where the factor is not 1, a write to the ``lengths`` leaf that does not pass through `create_network` would enter unscaled and is refused: an exploration axis or free parameter on the tract lengths, and a network realised per trial.
+    The graph's ``lengths`` leaf then holds the scaled lengths and its ``speed`` leaf the speed as declared, so a swept or fitted conduction speed stays in its own unit. Where the factor is not 1, a write to the ``lengths`` leaf that does not pass through `create_network` would enter unscaled and is refused: an exploration axis or free parameter on the tract lengths, and a network realised per trial. With such a writer the units alone decide the factor (`Network.length_over_speed_factor`), since the lengths the run integrates are not the ones the network holds when it is rendered.
     """
     from tvbo.classes.network import realised_per_trial
 
-    factor = experiment.derived_delay_clock_factor()
-    if factor == 1.0:
-        return factor
     network = get_attr(experiment, "network", None)
     asked = _writers_of_graph_leaves(experiment, ("lengths",))
     if realised_per_trial(network):
         asked.append("`realisation: trial`")
-    if asked:
+    factor = network.length_over_speed_factor(experiment._clock()) if asked else experiment.derived_delay_clock_factor()
+    if asked and factor != 1.0:
         raise NotImplementedError(
             f"{', '.join(asked)}: the units of {network} state tract length over conduction speed in a time unit that is {factor:g} units of the integration's clock, and tvboptim scales the tract lengths it is built with onto that clock, which these write past. "
             "State the conduction speed in distance per unit of the integration's clock, or integrate in the unit length over speed gives."
@@ -2975,6 +2973,7 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
                 observer_step, _dt, f"Observation {_name!r}: the observer `step_size` over the integration step"
             )
         observer_period = whole_ratio(_period, observer_step, f"Observation {_name!r}: `period` over the observer `step_size`")
+        period_steps = whole_ratio(_period, _dt, f"Observation {_name!r}: `period` over the integration step")
 
     # A readout built only from states and constants is the same value whether it is evaluated every step or once per emitted sample, so a monitor evaluates it per sample. One that reads the observed signal or a per-step derived variable cannot be deferred.
     _step_ctx = ({source} if source else set()) | {d["name"] for d in derived if d["name"] != output_name}
@@ -3222,6 +3221,8 @@ def _adapt_tvb_bold_reference(class_info: dict[str, Any], obs: Any, dt: float) -
         class_info,
     )
     adapted["accepts_voi"] = True
+    # TVBBold convolves with a kernel of `hrf_length`, so it reads history from before its window whether or not the reference declares the warm-up that lets the wrapper carry it.
+    adapted["reads_history"] = True
 
     equation_parameters = pipeline_equation_parameters(getattr(obs, "pipeline", None))
     period = constructor_args.get("period", getattr(obs, "period", None))

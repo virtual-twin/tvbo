@@ -16,7 +16,7 @@ DRIVES = [0.0, 0.2]
 
 def _sweep(mode="product", **axes):
     """A sweep state over *axes* (an array-valued one in a group of its own, as codegen binds it), its ``Space`` and the label each axis was declared as."""
-    pytest.importorskip("jax")
+    pytest.importorskip("tvboptim")
     from tvboptim.types import DataAxis, Space
 
     state = {name: DataAxis(values, group=name if np.ndim(values) > 1 else None) for name, values in axes.items()}
