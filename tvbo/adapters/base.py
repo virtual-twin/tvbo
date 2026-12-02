@@ -468,11 +468,13 @@ def start_draw(start: ParameterStart, random_seed: int) -> tuple[str, dict[str, 
 def require_observations(experiment, result, backend: str) -> None:
     """Raise where the experiment declares observations and *backend* returned a trajectory carrying no observation at all.
 
-    The dispatcher's check on every backend's result, so a backend that never reads ``observations`` is refused whether or not its own runner calls :func:`refuse_observations` first. It does not match names: a backend that emits observations under other names (brian2's `firing_rate_<pop>`) passes. A result without a trajectory (a continuation) is not checked.
+    The dispatcher's check on every backend's result, so a backend that never reads ``observations`` is refused whether or not its own runner calls :func:`refuse_observations` first. It does not match names: a backend that emits observations under other names (brian2's `firing_rate_<pop>`) passes, and so does a result whose exploration carries observations, which a streamed grid reduces without a base trajectory's copy. A result without a trajectory (a continuation) is not checked.
     """
     integration = getattr(result, "integration", None)
-    if integration is not None and not getattr(integration, "observations", None):
-        refuse_observations(experiment, backend)
+    explored = any(getattr(e, "observations", None) for e in (getattr(result, "explorations", None) or {}).values())
+    if integration is None or getattr(integration, "observations", None) or explored:
+        return
+    refuse_observations(experiment, backend)
 
 
 def on_the_measurement_clock(data, settle: float, step: float, opening: float = 0.0):

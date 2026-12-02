@@ -24,7 +24,7 @@ def mesh_operators(
 ) -> dict:
     """Every fixed array a travelling-wave detector reads on a triangulated mesh, per group of its vertices, padded to the largest group.
 
-    Mesh vertices meet network nodes by label. A labelled *vertices* (a ``node`` coordinate) names each row's node, and *faces* index its rows; an unlabelled one has one row per network node, in network order. Planar vertices get z = 0, and without *faces* each group of them is triangulated by Delaunay, as Koller triangulates his sheet (``spatial.Delaunay(pos).simplices``). The groups are ordered by label and each group's vertices by network node, so no order of the rows, the groups or the labels changes a value.
+    Mesh vertices meet network nodes by label. A labelled *vertices* (a ``node`` coordinate) names each row's node, and *faces* index its rows; an unlabelled one has one row per network node, in network order. Vertices given as (n, 2) get z = 0, and without *faces* each group, which must then lie in one plane, is triangulated by Delaunay in that plane, as Koller triangulates his sheet (``spatial.Delaunay(pos).simplices``). The groups are ordered by label and each group's vertices by network node, so no order of the rows, the groups or the labels changes a value.
 
     The operators are those of Koller's ``modules/wave_detection_methods.py``. The gradient basis is ``igl.grad`` read at each face's corners, the operator ``compute_phase_gradient`` applies. Each vertex lists the faces ``compute_wave_template`` lists, a face once per ring vertex it touches, with the unit gradient of the heat-method geodesic distance from the vertex on each (``potpourri3d.MeshHeatMethodDistanceSolver`` with its defaults, as there). A border ring dilates ``igl.is_border_vertex`` as ``k_ring_boundary`` does. ``compute_helmholtz_hodge_decomposition`` solves ``-L + 1e-12 I`` per frame; ``poisson`` is the pseudo-inverse of ``-L`` with singular values below 1e-12 of the largest dropped, so a potential has zero mean on each connected component where Koller's carries a small constant.
 
@@ -32,7 +32,7 @@ def mesh_operators(
         vertices: Positions, (n, 2) or (n, 3), in the length unit the potential is wanted in, since a potential scales with it.
         node_labels: The network's node labels, in network order (``network.labels``).
         groups: The group of each vertex, labelled on ``node`` or in vertex order, or one label for a mesh of one group.
-        faces: Triangles, (m, 3), indexing the rows of *vertices*; needed for 3-D vertices.
+        faces: Triangles, (m, 3), indexing the rows of *vertices*; needed for a group of 3-D vertices that does not lie in one plane, while a planar group, given as (n, 2) or as (n, 3), is triangulated by Delaunay.
         reference: A per-node field, labelled on ``node`` or in network order, laid out on each group's vertices; NaN without one.
         k_ring: Each vertex lists the faces incident to every vertex of its k-ring except itself. Koller's ``k=2`` gives the faces inside the 3-ring, the "3-ring neighbourhood" of his Methods.
         null_ring: The border ring the null family of the wave test leaves out: -1 none, 0 the border vertices, k every vertex within k edges of them.
@@ -45,7 +45,7 @@ def mesh_operators(
         - ``group`` (G,): each group's label, as text in HDF5's variable-length string type, which the produced-constant store writes and reads back as text.
         - ``vertex_mask`` (G, V) and ``face_mask`` (G, F): 1 for a real entry.
         - ``faces`` (G, 3, F): the corner-major face table, in the group's vertex numbers.
-        - ``grad_x``, ``grad_y``, ``grad_z`` (G, 3, F): the gradient of each corner's hat function on its face, zero along z on a planar mesh.
+        - ``grad_x``, ``grad_y``, ``grad_z`` (G, 3, F): the gradient of each corner's hat function on its face, zero along z on a mesh in the xy plane.
         - ``area`` (G, F): the face areas.
         - ``poisson`` (G, V, V): the pseudo-inverse of the negated cotangent Laplacian.
         - ``kring_faces``, ``kring_mask`` (G, V, K) and ``kring_count`` (G, V): each vertex's listed faces, which entries are real, and how many, 1 on a padded vertex.
@@ -56,7 +56,7 @@ def mesh_operators(
 
     Raises:
         ImportError: libigl or potpourri3d is not installed.
-        ValueError: A ring out of range or a decision ring inside the null ring; a label that repeats, that no network node has or that a labelled input lacks; an unlabelled input of the wrong length; 3-D vertices without faces; a face across two groups; a vertex in no face.
+        ValueError: A ring out of range or a decision ring inside the null ring; a label that repeats, that no network node has or that a labelled input lacks; an unlabelled input of the wrong length; a group of 3-D vertices off one plane without faces; a face across two groups; a vertex in no face.
     """
     if k_ring < 1 or min(null_ring, decision_ring) < -1:
         raise ValueError(
@@ -82,8 +82,6 @@ def mesh_operators(
     positions = np.asarray(positions, dtype=float)
     if positions.ndim != 2 or positions.shape[1] not in (2, 3):
         raise ValueError(f"vertices must be positions of shape (n, 2) or (n, 3), got {positions.shape}.")
-    if faces is None and positions.shape[1] == 3:
-        raise ValueError("3-D vertices need faces; only planar vertices are triangulated by Delaunay.")
     vertex_nodes = np.array([node_index[label] for label in vertex_labels], dtype=np.int64)
     if np.ndim(groups) == 0:
         vertex_groups = np.full(len(positions), str(groups))
@@ -108,7 +106,9 @@ def mesh_operators(
         rows = np.flatnonzero(vertex_groups == label)
         rows = rows[np.argsort(vertex_nodes[rows])]
         if faces is None:
-            local_faces = Delaunay(positions[rows]).simplices
+            local_faces = Delaunay(
+                positions[rows] if positions.shape[1] == 2 else _plane_coordinates(positions[rows], label)
+            ).simplices
         else:
             local = np.full(len(positions), -1)
             local[rows] = np.arange(len(rows))
@@ -125,6 +125,22 @@ def mesh_operators(
     bundle["kring_count"] = np.maximum(bundle["kring_mask"].sum(axis=-1), 1.0)
     bundle["group"] = np.array(labels, dtype=h5py.string_dtype())
     return bundle
+
+
+def _plane_coordinates(positions: np.ndarray, label: str) -> np.ndarray:
+    """The (n, 2) coordinates of group *label*'s 3-D *positions* in the plane they lie in, the x and y of the rotation that turns the plane's normal onto +z, so a sheet in the xy plane keeps its own x and y and a tilted one triangulates as that flat one; refused when the root-mean-square distance from the plane exceeds 1e-6 of the largest coordinate, a margin over float32 rounding."""
+    centred = positions - positions.mean(axis=0)
+    _, singular, axes = np.linalg.svd(centred, full_matrices=False)
+    if len(singular) == 3 and singular[2] / np.sqrt(len(positions)) > 1e-6 * np.abs(positions).max():
+        raise ValueError(
+            f"group {label!r}: 3-D vertices that do not lie in one plane need faces; only planar vertices are triangulated by Delaunay."
+        )
+    normal = np.cross(axes[0], axes[1])
+    normal = normal if normal[2] >= 0 else -normal
+    axis = np.cross(normal, [0.0, 0.0, 1.0])
+    skew = np.array([[0.0, -axis[2], axis[1]], [axis[2], 0.0, -axis[0]], [-axis[1], axis[0], 0.0]])
+    rotation = np.eye(3) + skew + skew @ skew / (1 + normal[2])
+    return (positions @ rotation.T)[:, :2]
 
 
 def _group_operators(vertices: np.ndarray, faces: np.ndarray, k_ring: int, null_ring: int, decision_ring: int) -> dict:

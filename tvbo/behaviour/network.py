@@ -3,6 +3,7 @@
 Attached to the generated ``Network`` by ``hatch_build``, so every construction path — a recipe, a nested member of an experiment, a hand-built object — yields the one class. The public import location stays `tvbo.classes.network.Network`.
 """
 
+import math
 import numbers
 import os
 import warnings
@@ -108,6 +109,17 @@ def _random_seed() -> int:
 def realised_per_trial(network) -> bool:
     """Whether *network* is built anew for each trial of an ``n_trials`` ensemble (``realisation: trial``)."""
     return "trial" in str(getattr(network, "realisation", None) or "")
+
+
+def _same_node_data(a, b) -> bool:
+    """Whether two values of a node record (:meth:`NetworkBehaviour._node_record`) agree: numbers to a relative 1e-9, so a record frozen on one machine equals its rebuild on another whose math library rounds the last bit differently, and everything else exactly."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same_node_data(a[k], b[k]) for k in a)
+    if isinstance(a, (tuple, list)) and isinstance(b, (tuple, list)):
+        return len(a) == len(b) and all(map(_same_node_data, a, b))
+    if isinstance(a, (float, np.floating)) and isinstance(b, (float, np.floating)):
+        return math.isclose(a, b, rel_tol=1e-9) or (math.isnan(a) and math.isnan(b))
+    return bool(np.all(a == b))
 
 
 def trial_seed(seed: int, trial: int) -> int:
@@ -1233,9 +1245,10 @@ class NetworkBehaviour(YamlDocument, Pytree):
                     self.invalidate_resolution()
                     self._resolve(source_dir=source_dir)
                     record = self._node_record()
-                    if record != nodes:
+                    if record != nodes and not _same_node_data(record, nodes):
                         changed = next(
-                            (new[0] for new, old in zip(record, nodes, strict=False) if new != old), "the node count"
+                            (new[0] for new, old in zip(record, nodes, strict=False) if not _same_node_data(new, old)),
+                            "the node count",
                         )
                         raise ValueError(
                             f"network.realisation: trial: the realisation of trial {trial} changes the node data of {changed!r}, which every trial shares with trial 0; a realisation per trial varies the weights and tract lengths only. Make the node labels, positions and parameters independent of the seed."

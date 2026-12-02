@@ -493,17 +493,36 @@ def match_output(keys: Iterable[str], output: str, prefer: Iterable[str] = ()) -
     )
 
 
+def network_trial(output, sel) -> tuple:
+    """The trial a selection names for a ``network.`` output, and the selection without it: the trial goes to the per-trial check (:func:`output_array`), since the network a run froze holds one realisation and has no ``trial`` axis to select on. Any other output keeps its whole selection."""
+    sel = dict(sel or {})
+    trial = sel.pop("trial", None) if str(output).startswith("network.") else None
+    return trial, sel
+
+
 def output_array(ds, container, output, trial=None):
     """The array ``output`` names in the result container at *container*, open as *ds*: the one reading of a reference's WHICH that :func:`resolve_dataref`, a figure layer and a custom panel's ``load_layer`` share.
 
-    ``network.<name>`` and ``dynamics.<name>`` read what the run used from what it wrote beside its container, never by building it again: the network it froze (:func:`_run_network`) and a parameter value its recipe declares (:func:`_run_parameter`). Any other name is a data-variable of *ds*, found by :func:`match_output`. *trial* is the trial a reference's `sel` names for a ``network.`` output, which :func:`_run_network` checks against the trial the frozen network holds.
+    ``network.<name>`` and ``dynamics.<name>`` read what the run used from what it wrote beside its container, never by building it again: the network it froze (:func:`_run_network`) and a parameter value its recipe declares (:func:`_run_parameter`). Any other name is a data-variable of *ds*, found by :func:`match_output`. *trial* is the trial a reference's `sel` names for a ``network.`` output, which :func:`_run_network` checks against the trial the frozen network holds. A data-variable comes back under the axis names its producer declared (:func:`declared_axes`).
     """
     text = str(output)
     if text.startswith("network."):
         return _run_network(container, text.removeprefix("network."), trial)
     if text.startswith("dynamics."):
         return _run_parameter(container, ds, text.removeprefix("dynamics."))
-    return ds[match_output(ds.data_vars, output)]
+    key = match_output(ds.data_vars, output)
+    return declared_axes(ds[key], key)
+
+
+def declared_axes(da, key: str):
+    """*da*, read from the container variable *key*, with the axes and coordinates the writer prefixed ``<key>__`` back under their declared names.
+
+    A saved ``ExperimentResult`` renames an axis to ``<variable>__<axis>`` whenever two of its variables carry same-named axes at different sizes, and the axis's coordinate with it. The prefix is a storage detail of the file, so the array a reader is handed says ``time`` where its observation declared ``time``, with the sample times on it. A name whose declared spelling the array already holds is left as stored.
+    """
+    prefix = f"{key}__"
+    held = {str(n) for n in (*da.dims, *da.coords)}
+    stored = {n: n.removeprefix(prefix) for n in held if n.startswith(prefix) and n.removeprefix(prefix) not in held}
+    return da.rename(stored) if stored else da
 
 
 def _frozen_network(container):
@@ -583,12 +602,15 @@ def resolve_dim(da, dim: str) -> str:
 
     A saved ``ExperimentResult`` renames an axis to ``<variable>__<axis>`` whenever two of its variables carry same-named axes at different sizes (a Dataset cannot hold both). That prefix is a storage detail: a spec says ``sel: {node: PFC}`` about the quantity, and must keep saying it whether or not a sibling observation happened to force the rename.
 
-    Searches dims AND non-dimension coordinates, because :func:`select_labeled` selects on either: a branch-point array is dimmed by ``branch_point`` with ``K`` a 1-D coordinate along it, and the container prefixes that coordinate by the same collision rule it applies to axes. Resolves only when exactly one name carries the suffix; two would make the reference ambiguous, and guessing between them is how a selection silently reads the wrong axis. Returns *dim* unchanged when it is already an axis or coordinate, or when nothing matches, so the caller's own error still reports the real dims.
+    Searches dims AND non-dimension coordinates, because :func:`select_labeled` selects on either: a branch-point array is dimmed by ``branch_point`` with ``K`` a 1-D coordinate along it, and the container prefixes that coordinate by the same collision rule it applies to axes. Resolves only when exactly one name carries the suffix; two would make the reference ambiguous, and guessing between them is how a selection silently reads the wrong axis. The stored spelling ``<variable>__<axis>`` names the same axis on an array :func:`declared_axes` handed back under its declared names. Returns *dim* unchanged when it is already an axis or coordinate, or when nothing matches, so the caller's own error still reports the real dims.
     """
     dims = [str(d) for d in getattr(da, "dims", ())]
     coords = [str(c) for c in getattr(da, "coords", {})]
     if dim in dims or dim in coords:
         return dim
+    declared = dim.removeprefix(f"{getattr(da, 'name', None)}__")
+    if declared in dims or declared in coords:
+        return declared
     suffix = f"__{dim}"
     hits = list(dict.fromkeys(d for d in dims + coords if d.endswith(suffix)))
     if len(hits) == 1:
@@ -846,8 +868,7 @@ def _read_one(xr, path, ref, *, stacking=False):
     ds = xr.open_dataset(path, engine="h5netcdf")
     try:
         output = getattr(ref, "output", None)
-        sel = sel_dict(ref)
-        trial = sel.pop("trial", None) if str(output).startswith("network.") else None
+        trial, sel = network_trial(output, sel_dict(ref))
         try:
             da = output_array(ds, path, output, trial)
         except KeyError:

@@ -2035,6 +2035,15 @@ def assert_measured_window_is_stable(experiment: Any, name: str) -> None:
             )
 
 
+def _mean_accumulator(value):
+    """The time mean of *value* as a reducer folds it: one running-sum state and the readout that divides it by the number of folded samples, ``count``."""
+    import sympy as sp
+
+    total = sp.Symbol("_s_sum")
+    state = {"name": "_s_sum", "init": 0.0, "update": total + value, "evict": None, "is_accumulator": True}
+    return [state], total / sp.Symbol("count")
+
+
 def _resolve_stat_stream(obs: Any) -> dict[str, Any]:
     """Synthesize a cumulative streaming reducer from ``aggregation``.
 
@@ -2092,16 +2101,7 @@ def _resolve_stat_stream(obs: Any) -> dict[str, Any]:
         ]
         output = _parse("_fp_idx")
     elif agg == "mean":
-        states = [
-            {
-                "name": "_s_sum",
-                "init": 0.0,
-                "update": _parse(f"_s_sum + {source}"),
-                "evict": None,
-                "is_accumulator": True,
-            }
-        ]
-        output = _parse("_s_sum / count")
+        states, output = _mean_accumulator(_parse(source))
     else:
         states = [
             {"name": "_s_sum", "init": 0.0, "update": _parse(f"_s_sum + {source}"), "evict": None, "is_accumulator": True},
@@ -2535,6 +2535,17 @@ def _partition_group_count(pdef: dict[str, Any], gather: str) -> int:
     )
 
 
+def _is_text(pdef: dict[str, Any]) -> bool:
+    """Whether the materialised constant *pdef* holds text, such as a bundle's group labels, read from its file's header; a literal or a constant not yet materialised is not."""
+    lazy = pdef.get("lazy")
+    if not lazy:
+        return False
+    from tvbo.data.matrix_io import LazyArrayStore
+
+    path, key = lazy
+    return LazyArrayStore(Path(path), {}).info(key).dtype.kind in "OSU"
+
+
 def _toposort_derived(derived: list[dict[str, Any]], dv_names: set) -> list[dict[str, Any]]:
     """Order observer derived variables so each follows the DVs its expression reads — a STABLE topological sort of the DV dependency DAG. The observer's derived variables form a DAG (each RHS reads earlier DVs, states, parameters, or the source), but the keyed collection does not preserve authoring order, so a chain like ``U = f(pgn)`` declared before ``pgn = g(pg)`` would otherwise emit ``U`` above its input and reference an unbound name. Independent variables keep their incoming order (an already-valid or single-DV chain is unchanged, so existing observers emit byte-identically); raises on a dependency cycle."""
 
@@ -2936,6 +2947,22 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
             "An observer with a period emits its output as a time series and reduces nothing, and a median observer reduces every step and ignores the period, "
             "so the pair has no defined meaning: declare `period` for a monitor, or `aggregation` for one value per node over the whole run."
         )
+    partition = get_attr(obs, "partition", None)
+    if not states and output is None and partition is None:
+        raise ValueError(
+            f"Observation {get_attr(obs, 'name', None)!r}: its observer declares neither a state variable nor an output, so it has no value to report. "
+            "Mark one derived variable `record: true`, or declare a recurrence state."
+        )
+    # An observer that declares only its per-step output still has a time mean: the running sum of that output, which a declared accumulator would spell by hand.
+    output_only = not states and _period is None and statistic == "mean" and output is not None
+    if output_only:
+        if str(getattr(_aggregation, "value", _aggregation) or "").lower() != "mean":
+            raise ValueError(
+                f"Observation {get_attr(obs, 'name', None)!r}: its observer declares no state_variables, so nothing carries a value from step to step. "
+                "Declare `aggregation: mean` for the time mean of its output, `period` for a monitor of it, or a recurrence state of its own."
+            )
+        states, output = _mean_accumulator(output)
+        output_text = None  # the readout is the mean, no longer the output as written
     _dt = _integration_dt(experiment)
     period_steps = None
     if _period and experiment is not None:
@@ -2977,7 +3004,7 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
 
     # A readout built only from states and constants is the same value whether it is evaluated every step or once per emitted sample, so a monitor evaluates it per sample. One that reads the observed signal or a per-step derived variable cannot be deferred.
     _step_ctx = ({source} if source else set()) | {d["name"] for d in derived if d["name"] != output_name}
-    output_per_step = bool(output is not None and {str(s) for s in output.free_symbols} & _step_ctx)
+    output_per_step = bool(output is not None and (not states or {str(s) for s in output.free_symbols} & _step_ctx))
 
     red = {
         # 'monitor' emits every period_steps into a time series; 'recurrence' folds the whole run into one value per node. Both render from the same observer context.
@@ -2989,6 +3016,8 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
         "observer_period": observer_period,  # observer steps per emitted sample, or None for period_steps
         "derived_constants": derived_constants,  # bound once in the reducer preamble
         "output_per_step": output_per_step,
+        "output_only": output_only,  # the time mean of the output alone: its sum takes the output's shape
+        "skip_inclusive": output_only,  # a pure accumulator folds the sample AT skip
         "source": source,
         "states": states,
         "derived": derived,  # per-step DV chain (sympy Exprs, declaration order); [] for a simple observer
@@ -3003,7 +3032,6 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
         "windowed": windowed,  # True if any state declares an evict_equation (sliding window)
     }
 
-    partition = get_attr(obs, "partition", None)
     if partition is not None:
         if _period is None:
             raise ValueError(
@@ -3026,7 +3054,12 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
                 f"is not an observer parameter ({sorted(parameters)}); it must be the produced "
                 "(n_groups, n) node-index table."
             )
-        over = [name for x in as_list(get_attr(partition, "over")) for name in bundles.get(str(x), [str(x)])]
+        over = [
+            name
+            for x in as_list(get_attr(partition, "over"))
+            for name in bundles.get(str(x), [str(x)])
+            if name not in parameters or not _is_text(parameters[name])
+        ]
         _missing = [p for p in over if p not in parameters]
         if _missing:
             raise ValueError(
