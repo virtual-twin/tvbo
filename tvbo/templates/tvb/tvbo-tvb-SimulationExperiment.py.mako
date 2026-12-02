@@ -22,6 +22,7 @@ _tvb_coupling = context['coupling']
 _float64 = str(getattr(experiment.execution, 'precision', None) or 'float64') == 'float64'
 
 _n_reg = getattr(experiment.network, 'number_of_nodes', None) or experiment.network.number_of_regions
+_length_factor = experiment.derived_delay_clock_factor()
 _node_fields = {field: values.tolist() for field, values in _tvb_node_fields(experiment.network, _n_reg).items()}
 initial_conditions = np.array([
     np.full((_n_reg,), _initial_value(v)) if np.isscalar(v.initial_value) or v.initial_value is None
@@ -121,7 +122,8 @@ def load_connectivity(weights_path, lengths_path):
 
     SC = Connectivity(
         weights=weights,
-        tract_lengths=lengths,
+        tract_lengths=lengths${'' if _length_factor == 1.0 else f' * {_length_factor!r}'},
+        speed=np.array([${experiment.network.conduction_speed.value}]),
         **{field: np.asarray(values) for field, values in ${repr(_node_fields)}.items()},
     )
     SC.configure()

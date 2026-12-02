@@ -1,0 +1,30 @@
+name: MatrixCorrelation
+label: Correlation between two matrices over their node pairs
+description: Pearson's or Spearman's correlation between the off-diagonal upper triangles
+  of two square matrices, one coefficient per element of every further dimension,
+  as when the functional connectivity a parameter grid simulates is compared with
+  an empirical one in every cell. Each input holds its matrix on its last two dimensions
+  and the two are paired entry by entry, so they list the same nodes in the same order,
+  and two matrices whose node labels differ are refused; further dimensions keep their
+  labels and are broadcast by name. The diagonal is left out because every connectivity
+  matrix carries the same one, and the lower triangle because it mirrors the upper.
+  A pair enters where both entries are finite. A coefficient is NaN with fewer than
+  three pairs or a constant side. It returns r and n, the number of pairs it was computed
+  from. For one pair of matrices and Pearson's coefficient it is `tvbo:functions/FCCorrelation`.
+arguments:
+  x:
+    name: x
+    description: A square matrix on its last two dimensions; it may carry further
+      leading dimensions.
+  y:
+    name: y
+    description: The matrix x is correlated with, over the same nodes in the same
+      order; it may carry further leading dimensions.
+  method:
+    name: method
+    description: '`pearson` for the correlation of the values, or `spearman` for the
+      correlation of their ranks.'
+    value: pearson
+callable:
+  name: matrix_correlation
+  module: tvbo.analysis.statistics
