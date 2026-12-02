@@ -206,26 +206,28 @@ def correlation(x, y, dim: str, method: str) -> dict:
 def matrix_correlation(x, y, method: str = "pearson") -> dict:
     """Pearson's or Spearman's correlation between the off-diagonal upper triangles of two square matrices, one coefficient per element of every further dimension.
 
-    Each input holds its matrix on its last two dimensions, whatever they are named, and the two matrices are paired entry by entry in that order, so they list the same nodes in the same order; a labelled input's further dimensions keep their labels and are broadcast against the other's by name. The diagonal is left out because every connectivity matrix carries the same one, and the lower triangle because it mirrors the upper. A pair enters where both entries are finite, as in :func:`correlation`.
+    Each input holds its matrix on its last two dimensions, whatever they are named, and the two matrices are paired entry by entry in that order, so they list the same nodes in the same order, and two matrices whose node labels differ in content or order are refused; a labelled input's further dimensions keep their labels and are broadcast against the other's by name. The diagonal is left out because every connectivity matrix carries the same one, and the lower triangle because it mirrors the upper. A pair enters where both entries are finite, as in :func:`correlation`.
 
     Returns:
         ``r``, the coefficient, and ``n``, the number of pairs it was computed from, both on the inputs' further dimensions.
     """
     import xarray as xr
 
-    if method not in CORRELATIONS:
-        raise ValueError(f"method must be one of {CORRELATIONS}, got {method!r}.")
-    pairs = []
-    for name, value in (("x", x), ("y", y)):
-        value = value if isinstance(value, xr.DataArray) else xr.DataArray(np.asarray(value))
+    matrices = [value if isinstance(value, xr.DataArray) else xr.DataArray(np.asarray(value)) for value in (x, y)]
+    for name, value in zip(("x", "y"), matrices, strict=True):
         if value.ndim < 2 or value.shape[-1] != value.shape[-2]:
             raise ValueError(f"{name} must hold a square matrix on its last two dimensions, got shape {value.shape}.")
-        rows, cols = np.triu_indices(value.shape[-1], k=1)
-        pairs.append(xr.DataArray(value.values[..., rows, cols], dims=(*value.dims[:-2], "pair"), coords={d: value.coords[d] for d in value.dims[:-2] if d in value.coords}))
-    if pairs[0].sizes["pair"] != pairs[1].sizes["pair"]:
-        raise ValueError(f"x and y must be matrices of one size, got {x.shape[-1]} and {y.shape[-1]} nodes.")
-    r, n = xr.apply_ufunc(_coefficient, *pairs, kwargs={"method": method}, input_core_dims=[["pair"], ["pair"]], output_core_dims=[[], []], vectorize=True, output_dtypes=[float, int], keep_attrs=False)
-    return {"r": r, "n": n}
+    if matrices[0].shape[-1] != matrices[1].shape[-1]:
+        raise ValueError(f"x and y must be matrices of one size, got {matrices[0].shape[-1]} and {matrices[1].shape[-1]} nodes.")
+    for dx, dy in zip(matrices[0].dims[-2:], matrices[1].dims[-2:], strict=True):
+        if dx in matrices[0].coords and dy in matrices[1].coords and not np.array_equal(matrices[0].coords[dx].values, matrices[1].coords[dy].values):
+            raise ValueError(f"x and y label their matrices with different nodes or in a different order on {dx!r} and {dy!r}; pair them by label first.")
+    rows, cols = np.triu_indices(matrices[0].shape[-1], k=1)
+    pairs = [
+        xr.DataArray(value.values[..., rows, cols], dims=(*value.dims[:-2], "pair"), coords={d: value.coords[d] for d in value.dims[:-2] if d in value.coords})
+        for value in matrices
+    ]
+    return correlation(*pairs, "pair", method)
 
 
 def _correlates(a: np.ndarray, b: np.ndarray) -> bool:

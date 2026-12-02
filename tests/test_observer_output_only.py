@@ -95,30 +95,32 @@ def test_an_observer_with_neither_state_nor_output_is_refused_by_name():
         resolve_reduction(observer)
 
 
-def test_a_partition_over_a_bundle_leaves_its_text_outputs_out(tmp_path):
-    """Only arrays are mapped over groups; the labels a bundle carries beside them are not."""
+@pytest.fixture
+def bundle(tmp_path):
+    """A produced bundle file holding text group labels beside a numeric operator."""
     import h5py
 
-    from tvbo.templates.tvboptim.utils import _is_text
-
-    with h5py.File(tmp_path / "bundle.h5", "w") as store:
+    path = tmp_path / "bundle.h5"
+    with h5py.File(path, "w") as store:
         store["group"] = np.array(["left", "right"], dtype=h5py.string_dtype())
         store["area"] = np.arange(3.0)
-    assert _is_text({"lazy": (str(tmp_path / "bundle.h5"), "group")})
-    assert not _is_text({"lazy": (str(tmp_path / "bundle.h5"), "area")})
+    return str(path)
+
+
+def test_a_partition_over_a_bundle_leaves_its_text_outputs_out(bundle):
+    """Only arrays are mapped over groups; the labels a bundle carries beside them are not."""
+    from tvbo.templates.tvboptim.utils import _is_text
+
+    assert _is_text({"lazy": (bundle, "group")})
+    assert not _is_text({"lazy": (bundle, "area")})
     assert not _is_text({"value": 1.0})
 
 
-def test_a_text_constant_stays_text(tmp_path):
+def test_a_text_constant_stays_text(bundle):
     """A bundle's group labels load as the strings they are, where a numeric operator loads as a JAX array."""
-    import h5py
-
-    with h5py.File(tmp_path / "bundle.h5", "w") as store:
-        store["group"] = np.array(["left", "right"], dtype=h5py.string_dtype())
-        store["area"] = np.arange(3.0)
     source = Path(OBS_TEMPLATE.filename).read_text()
     namespace = {"jnp": jnp}
     exec(source[source.index("def _load_constant") : source.index("${render_clock_helpers()}")], namespace)
     load = namespace["_load_constant"]
-    assert [str(label) for label in np.asarray(load(str(tmp_path / "bundle.h5"), "group")).astype(str)] == ["left", "right"]
-    assert isinstance(load(str(tmp_path / "bundle.h5"), "area"), jnp.ndarray)
+    assert [str(label) for label in np.asarray(load(bundle, "group")).astype(str)] == ["left", "right"]
+    assert isinstance(load(bundle, "area"), jnp.ndarray)

@@ -2670,8 +2670,11 @@ def _load_frame(da, layer: dict):
 def at_frame(da, dim, pos, trail: bool = False):
     """A layer at one frame of an animation, or with *trail* its history up to that frame — public API, imported by the emitted plot script.
 
-    A layer that does not carry the animated dimension *dim*, or a still (*pos* ``None``), is returned whole, which is what makes the common case need no annotation: the moving quantity moves and the backdrop behind it does not.
+    A layer that does not carry the animated dimension *dim*, or a still (*pos* ``None``), is returned whole, which is what makes the common case need no annotation: the moving quantity moves and the backdrop behind it does not. *dim* may be the declared or the stored spelling of the axis (:func:`tvbo.data.dataref.resolve_dim`).
     """
+    from tvbo.data.dataref import resolve_dim
+
+    dim = resolve_dim(da, str(dim)) if dim is not None else dim
     if pos is None or dim not in da.dims:
         return da
     return da.isel({dim: slice(0, pos + 1) if trail else pos})

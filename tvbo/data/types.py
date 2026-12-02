@@ -15,6 +15,7 @@ import jax
 import jax.numpy as jnp
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 import xarray as xr
 from matplotlib import colormaps
 from matplotlib.animation import FuncAnimation
@@ -2754,14 +2755,17 @@ class ExperimentResult:
             from collections import defaultdict
 
             _dim_sizes: dict = defaultdict(set)
-            _dim_stamps: dict = defaultdict(set)
+            _first_stamps: dict = {}
+            _conflicting = set()
             for _da in data_vars.values():
                 for _d, _s in zip(_da.dims, _da.shape, strict=True):
                     _dim_sizes[_d].add(int(_s))
                     if _d in _da.coords:
-                        _dim_stamps[_d].add(np.asarray(_da.coords[_d].values).tobytes())
+                        _stamps = pd.Index(_da.coords[_d].values)
+                        if not _first_stamps.setdefault(_d, _stamps).equals(_stamps):
+                            _conflicting.add(_d)
             # Two axes of one name collide when their lengths differ or their coordinates do: `xr.Dataset` would outer-join the second kind and pad both variables with NaN.
-            _conflicting = {_d for _d in _dim_sizes if len(_dim_sizes[_d]) > 1 or len(_dim_stamps[_d]) > 1}
+            _conflicting |= {_d for _d, _sizes in _dim_sizes.items() if len(_sizes) > 1}
             if _conflicting:
                 data_vars = {
                     _vn: (

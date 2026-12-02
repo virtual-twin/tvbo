@@ -2035,6 +2035,14 @@ def assert_measured_window_is_stable(experiment: Any, name: str) -> None:
             )
 
 
+def _mean_accumulator(value):
+    """The time mean of *value* as a reducer folds it: one running-sum state and the readout that divides it by the number of folded samples, ``count``."""
+    import sympy as sp
+
+    total = sp.Symbol("_s_sum")
+    return [{"name": "_s_sum", "init": 0.0, "update": total + value, "evict": None, "is_accumulator": True}], total / sp.Symbol("count")
+
+
 def _resolve_stat_stream(obs: Any) -> dict[str, Any]:
     """Synthesize a cumulative streaming reducer from ``aggregation``.
 
@@ -2092,16 +2100,7 @@ def _resolve_stat_stream(obs: Any) -> dict[str, Any]:
         ]
         output = _parse("_fp_idx")
     elif agg == "mean":
-        states = [
-            {
-                "name": "_s_sum",
-                "init": 0.0,
-                "update": _parse(f"_s_sum + {source}"),
-                "evict": None,
-                "is_accumulator": True,
-            }
-        ]
-        output = _parse("_s_sum / count")
+        states, output = _mean_accumulator(_parse(source))
     else:
         states = [
             {"name": "_s_sum", "init": 0.0, "update": _parse(f"_s_sum + {source}"), "evict": None, "is_accumulator": True},
@@ -2961,16 +2960,7 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
                 f"Observation {get_attr(obs, 'name', None)!r}: its observer declares no state_variables, so nothing carries a value from step to step. "
                 "Declare `aggregation: mean` for the time mean of its output, `period` for a monitor of it, or a recurrence state of its own."
             )
-        states = [
-            {
-                "name": "_output_sum",
-                "init": 0.0,
-                "update": sp.Symbol("_output_sum") + output,
-                "evict": None,
-                "is_accumulator": True,
-            }
-        ]
-        output = sp.Symbol("_output_sum") / sp.Symbol("count")
+        states, output = _mean_accumulator(output)
         output_text = None   # the readout is the mean, no longer the output as written
     _dt = _integration_dt(experiment)
     period_steps = None
@@ -3066,7 +3056,8 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
         over = [
             name
             for x in as_list(get_attr(partition, "over"))
-            for name in ([o for o in bundles[str(x)] if not _is_text(parameters[o])] if str(x) in bundles else [str(x)])
+            for name in bundles.get(str(x), [str(x)])
+            if name not in parameters or not _is_text(parameters[name])
         ]
         _missing = [p for p in over if p not in parameters]
         if _missing:

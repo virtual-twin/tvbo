@@ -3,6 +3,7 @@
 Attached to the generated ``Network`` by ``hatch_build``, so every construction path — a recipe, a nested member of an experiment, a hand-built object — yields the one class. The public import location stays `tvbo.classes.network.Network`.
 """
 
+import math
 import numbers
 import os
 import warnings
@@ -117,7 +118,7 @@ def _same_node_data(a, b) -> bool:
     if isinstance(a, (tuple, list)) and isinstance(b, (tuple, list)):
         return len(a) == len(b) and all(map(_same_node_data, a, b))
     if isinstance(a, (float, np.floating)) and isinstance(b, (float, np.floating)):
-        return bool(np.isclose(a, b, rtol=1e-9, atol=0.0, equal_nan=True))
+        return math.isclose(a, b, rel_tol=1e-9) or (math.isnan(a) and math.isnan(b))
     return bool(np.all(a == b))
 
 
@@ -1244,7 +1245,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
                     self.invalidate_resolution()
                     self._resolve(source_dir=source_dir)
                     record = self._node_record()
-                    if len(record) != len(nodes) or not all(map(_same_node_data, record, nodes)):
+                    if record != nodes and not _same_node_data(record, nodes):
                         changed = next(
                             (new[0] for new, old in zip(record, nodes, strict=False) if not _same_node_data(new, old)),
                             "the node count",

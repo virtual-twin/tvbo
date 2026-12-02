@@ -834,13 +834,18 @@ ${render_observer_states(red['states'], _vc, ' ' * 8)}\
             n = template.shape[-1]
             _st = (${"".join("jnp.full((n,), %r), " % s['init'] for s in red['states'])})
 % if _out_per_step:
-            # one step traced from a scalar placeholder gives the slot the shape of the output itself
-            _st = (*_st, jnp.zeros(jax.eval_shape(_step, (*_st, jnp.zeros(())), template)[0][-1].shape))
+            # one step traced from a scalar placeholder gives the slot the shape and dtype of the output itself
+            _slot = jax.eval_shape(_step, (*_st, jnp.zeros(())), template)[0][-1]
+            _st = (*_st, jnp.zeros(_slot.shape, _slot.dtype))
 % endif
         else:
             _st = tuple(memory)
+% if _out_per_step:
+        _sample = _st[-1]   # a sample is the carried output slot
+% else:
         _sample = jax.eval_shape(_chunk, _st, template[None])[1]   # one emitted sample, whatever shape the output has
-        return (*_st, jnp.zeros((n_steps // _every, *_sample.shape)), jnp.array(0))
+% endif
+        return (*_st, jnp.zeros((n_steps // _every, *_sample.shape), _sample.dtype), jnp.array(0))
     def _update(acc, block):
         *_st, _out, _count = acc
 % if red.get('substeps', 1) > 1:
