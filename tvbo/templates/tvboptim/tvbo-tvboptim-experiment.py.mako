@@ -164,10 +164,16 @@ has_delay = any(c.delayed for c in all_couplings.values() if c)
 # uses the stock delay graph that derives max_delay from the delays.
 interpolate_delays = any(bool(getattr(c, 'interpolate_delays', False)) for c in all_couplings.values() if c)
 
-# Lengths → DenseLengthGraph, per-edge delays → DenseDelayGraph; the representation is decided once, in Python, where the run path asks the same question.
+# The graph the network's delays call for (`graph_selection`) and its representation are decided once, in Python, where the run path asks the same question.
 from tvbo.templates.tvboptim.utils import emitted_graph as _emitted_graph
 use_length_graph, use_delay_graph, _representation = _emitted_graph(network, has_delay)
 use_sparse = _representation == "sparse"
+# Where the delays are handed in and none stand in, the emitted code refuses to build its graph without them.
+from tvbo.templates.tvboptim.utils import network_declares_delays as _network_declares_delays
+delays_handed = use_delay_graph and _network_declares_delays(network)
+# Tract length over conduction speed is brought onto the integration's clock where the emitted code divides the two itself.
+from tvbo.templates.tvboptim.utils import length_clock_factor as _length_clock_factor
+delay_clock_factor = _length_clock_factor(experiment) if use_length_graph else 1.0
 
 # Collect all coupling parameters (for optimization)
 all_coupling_params = {}  # (coupling_key, param_name) -> param_obj
@@ -492,7 +498,8 @@ for _fp in _fitted_speeds:
             "the longest tract over the slowest speed the fit can reach, and without a positive lower bound there is none to size it from."
         )
 _speed_floor = min([_cs_value, *(_fp['lower_bound'] for _fp in _fitted_speeds)])
-fitted_max_delay_arg = f"max_delay=float(jnp.max(distances)) / {_speed_floor!r} * (1.0 + 1e-4), " if _fitted_speeds else ""
+_on_clock = "" if delay_clock_factor == 1.0 else f" * {delay_clock_factor!r}"
+fitted_max_delay_arg = f"max_delay=float(jnp.max(distances)){_on_clock} / {_speed_floor!r} * (1.0 + 1e-4), " if _fitted_speeds else ""
 
 # For single-stage or default case, extract settings from first stage
 optimizer_name = optimization_stages[0]['algorithm'] if optimization_stages else 'adam'
@@ -1550,6 +1557,12 @@ _HANDED_NETWORK = "this script's weight transform reads the network; run it thro
 """Why the script stops without the tvbo Network its weight transform callable takes: it cannot rebuild that network itself."""
 
 % endif
+% if delays_handed:
+
+_HANDED_DELAYS = "this script's network declares its delays itself, and the network the script loads on its own holds weights and tract lengths only; run it through `tvbo run`, which hands the delays over, or call run_experiment(weights, delays=...)"
+"""Why the script stops without the delays its network declares: nothing stands in for them."""
+
+% endif
 
 def create_network(
     weights: jnp.ndarray,
@@ -1595,10 +1608,17 @@ def create_network(
 % endfor
 % endif
 
+    % if delays_handed:
+    if delays is None:
+        raise ValueError("create_network: this network states its delays itself, so the graph is built from the delay matrix it gives (Network.integrated_delays with the integration step and its unit) and nothing stands in for it; pass delays=")
+    % endif
     % if use_length_graph:
     # Recomputed each forward pass so speed stays a live graph leaf, with max_delay_bound sizing the static history buffer.
     if distances is None:
         distances = jnp.zeros_like(weights)
+    % if delay_clock_factor != 1.0:
+    distances = distances * ${repr(delay_clock_factor)}  # length over speed on the integration's clock
+    % endif
     _speed = ${conduction_speed}
     # Measured as DenseLengthGraph does, elementwise then max: the other order differs by a float32 ULP and trips its strict bound check.
     _max_delay_bound = max_delay if max_delay is not None else (float(jnp.max(distances / _speed)) * (1.0 + 1e-4) if _speed > 0 else 0.0)
@@ -4159,10 +4179,16 @@ def run_experiment(
     network = create_network(weights, distances=distances, ${weight_transform_network_arg}${start_seed_arg}${fitted_max_delay_arg}region_labels=region_labels, noise_sigma=${noise_sigma_value})
     % elif use_delay_graph:
     # explicit per-edge delays → DenseDelayGraph over the delay matrix directly.
+    % if delays_handed:
+    if delays is None:
+        raise ValueError("run_experiment: this network states its delays itself, so the graph is built from the delay matrix it gives (Network.integrated_delays with the integration step and its unit) and nothing stands in for it; pass delays=")
+    delays = jnp.array(delays)
+    % else:
     if delays is None:
         delays = jnp.array(distances) / ${conduction_speed} if (distances is not None and ${conduction_speed} > 0) else jnp.zeros_like(weights)
     else:
         delays = jnp.array(delays)
+    % endif
     network = create_network(weights, ${weight_transform_distances_arg}${weight_transform_network_arg}delays=delays, ${start_seed_arg}region_labels=region_labels, noise_sigma=${noise_sigma_value})
     % else:
     network = create_network(weights, ${weight_transform_distances_arg}${weight_transform_network_arg}${start_seed_arg}region_labels=region_labels, noise_sigma=${noise_sigma_value})
@@ -5148,6 +5174,9 @@ observational_measures = list(network.observational_measures) if network.observa
 if __name__ == "__main__":
 % if weight_transform_needs_network:
     raise SystemExit(_HANDED_NETWORK)
+% endif
+% if delays_handed:
+    raise SystemExit(_HANDED_DELAYS)
 % endif
     import pickle
     from pathlib import Path

@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from tvbo import datamodel as tvbo_datamodel
-from tvbo.adapters.base import dense_matrix, edge_needs, require_edge_attributes
+from tvbo.adapters.base import dense_matrix, edge_needs, refuse_declared_delays, require_edge_attributes
 
 if TYPE_CHECKING:
     from tvbo.classes.network import Network
@@ -903,13 +903,17 @@ def tvb_node_fields(network, n_regions: int) -> dict[str, np.ndarray]:
     }
 
 
-def to_tvb(network):
+def to_tvb(network, time_unit: str = "ms"):
     """Export a tvbo Network to a TVB Connectivity object, its per-region fields from `tvb_node_fields`.
+
+    TVB takes its delays as ``tract_lengths / speed`` and no unit, so the tract lengths are scaled onto *time_unit* (`Network.lengths_on_clock`) and that quotient is a delay on the clock the simulator's ``dt`` is in. Where that scaling is not 1 the connectivity holds no lengths in the network's distance unit, and `from_tvb` cannot read the network back from it.
 
     Parameters
     ----------
     network : Network
         tvbo Network instance with weights and lengths matrices.
+    time_unit : str
+        The clock of the run the connectivity is built for. It is ms, TVB's own, unless given, so a connectivity exported on its own holds lengths and a speed whose quotient is in ms, which is what `from_tvb` reads back.
 
     Returns:
     -------
@@ -918,6 +922,7 @@ def to_tvb(network):
     """
     from tvb.datatypes.connectivity import Connectivity
 
+    refuse_declared_delays(network, "tvb")
     require_edge_attributes(network, "tvb", edge_needs(network))
     _weights = dense_matrix(network, "weight")
     if _weights is None:
@@ -931,7 +936,7 @@ def to_tvb(network):
 
     tvb_conn = Connectivity(
         weights=_weights,
-        tract_lengths=_lengths,
+        tract_lengths=network.lengths_on_clock(_lengths, time_unit),
         speed=_speed,
         **tvb_node_fields(network, _weights.shape[0]),
     )
