@@ -19,6 +19,7 @@ import pytest
 import tvbo.datamodel.pydantic as P
 from tvbo.adapters import bsplot
 from tvbo.adapters import figure_workflow as fw
+from tvbo.data.dataref import resolve_dim
 
 # --------------------------------------------------------------------------- fixtures / gating
 
@@ -1538,7 +1539,8 @@ def test_the_heatmaps_coordinate_arrays_follow_the_dim_names_too():
     templates = Path(tvbo.__file__).parent / "templates"
     src = (templates / "bsplot" / "tvbo-bsplot-figure.py.mako").read_text()
     body = re.search(r"def _coord\(da, name, axis\):.*?\n    return np\.arange\(da\.shape\[axis\]\)\n", src, re.S)
-    ns = {"np": np}
+
+    ns = {"np": np, "_resolve_dim": resolve_dim}
     exec(compile(body.group(0), "<coord>", "exec"), ns)
     _coord = ns["_coord"]
 
@@ -1751,7 +1753,13 @@ def _frame_positions_fn(code: str):
     source = code[code.index("def _frame_positions(") :]
     source = source[: source.index("\ndef ")]
     da = xr.DataArray(np.zeros((21, 2)), dims=("time", "node"), coords={"time": np.arange(21) * 0.5})
-    namespace = {"np": np, "_open": lambda container: None, "_output_array": lambda ds, container, output: da}
+
+    namespace = {
+        "np": np,
+        "_open": lambda container: None,
+        "_output_array": lambda ds, container, output: da,
+        "_resolve_dim": resolve_dim,
+    }
     exec(source, namespace)
     return namespace["_frame_positions"]
 

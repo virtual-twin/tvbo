@@ -469,12 +469,13 @@ THREE_NODES = {
 def test_configure_raises_what_a_bound_length_layer_cannot_read(
     root, results, tmp_path, subject, network_extra, error, message
 ):
-    """Declared delay flags stand while no run has bound the network; once one has, lengths that cannot be read are an error at configure instead of a skipped step."""
+    """Declared delay flags stand while no run has bound the network, and its longest delay reads as none; once one has, lengths that cannot be read are an error at configure instead of a skipped step."""
     from tvbo import SimulationStudy
 
     experiment = SimulationStudy.from_file(str(_study_file(root, tmp_path, **network_extra))).get_experiment(1)
     experiment.configure()
     assert experiment.integration.delayed
+    assert experiment.max_delay == 0.0 and experiment.horizon == 1
     experiment._active_subject = subject
     experiment._bind_network_references(results_root=results)
     with pytest.raises(error, match=message):

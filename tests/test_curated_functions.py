@@ -39,6 +39,7 @@ SOFTWARE_BASED = [
     "HierarchicalClustering",
     "Histogram",
     "LatticeField",
+    "MatrixCorrelation",
     "MeshOperators",
     "NodePermutations",
     "NonnegativeFactorization",

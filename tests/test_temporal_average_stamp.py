@@ -31,7 +31,7 @@ OBSERVATIONS = {
         ],
     },
 }
-"""The curated average (tvb's generated monitor, tvboptim's ``TVBTemporalAverage``, jax's pipeline) and a declared ``window_mean`` pipeline with no class reference, its ``window_size`` declared as the curated average declares it."""
+"""The curated average (tvb's generated monitor, tvboptim's ``TemporalAverage``, jax's pipeline) and a declared ``window_mean`` pipeline with no class reference, its ``window_size`` declared as the curated average declares it."""
 
 
 def _tvb_interval_centres():

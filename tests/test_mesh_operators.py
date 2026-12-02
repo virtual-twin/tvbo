@@ -96,6 +96,27 @@ def test_the_poisson_operator_inverts_the_cotangent_laplacian_up_to_the_mean():
     np.testing.assert_allclose(-laplacian @ (_operators(vertices, faces)["poisson"][0] @ f), f - f.mean(), rtol=0, atol=1e-10)
 
 
+@pytest.mark.parametrize("placement", ["flat", "tilted"])
+def test_planar_vertices_given_in_three_dimensions_triangulate_as_their_plane(placement):
+    """A sheet given as (n, 3), a regular grid with a zero z column or a jittered one rotated out of the xy plane, gets the faces of its (n, 2) form, and the face areas and Poisson operator that follow from them; the regular grid's cocircular cells keep the diagonals Delaunay picks for the (n, 2) form."""
+    vertices, angle = {"flat": (_grid(7, 6)[0], 0.0), "tilted": (_jittered_grid(7, 6)[0], 0.7)}[placement]
+    tilt = np.array([[1.0, 0.0, 0.0], [0.0, np.cos(angle), -np.sin(angle)], [0.0, np.sin(angle), np.cos(angle)]])
+    planar, lifted = _operators(vertices), _operators(np.c_[vertices, np.zeros(len(vertices))] @ tilt.T)
+    corners = [np.sort(bundle["faces"][0].T, axis=1) for bundle in (planar, lifted)]
+    order = [np.lexsort(faces.T[::-1]) for faces in corners]
+    np.testing.assert_array_equal(corners[1][order[1]], corners[0][order[0]])
+    np.testing.assert_allclose(lifted["area"][0][order[1]], planar["area"][0][order[0]], rtol=0, atol=1e-12)
+    np.testing.assert_allclose(lifted["poisson"][0], planar["poisson"][0], rtol=0, atol=1e-10)
+
+
+def test_each_group_of_three_dimensional_vertices_triangulates_in_its_own_plane():
+    """Two sheets in parallel planes, one group each, are planar group by group though not together, and each gets the faces of its (n, 2) form."""
+    vertices, _ = _jittered_grid(5, 4)
+    sheets = np.r_[np.c_[vertices, np.zeros(len(vertices))], np.c_[vertices, np.full(len(vertices), 5.0)]]
+    stacked, single = _operators(sheets, groups=np.repeat(["a", "b"], len(vertices))), _operators(vertices)
+    np.testing.assert_array_equal(stacked["faces"], np.repeat(single["faces"], 2, axis=0))
+
+
 @pytest.mark.parametrize("surface", ["plane", "sphere"])
 def test_the_potential_of_a_gradient_field_recovers_its_potential_up_to_a_constant(surface, icosphere):
     """The Helmholtz-Hodge potential of a pure gradient field is that field's potential less its mean, on a planar mesh and on a closed sphere."""
@@ -228,7 +249,7 @@ def test_a_smaller_group_is_padded_with_entries_that_change_nothing():
     ("case", "message"),
     [
         ("spanning", "corners in two groups"),
-        ("solid", "3-D vertices need faces"),
+        ("solid", "do not lie in one plane need faces"),
         ("short", "vertices has 8 entries for 9 labels"),
         ("stranger", "no network node has"),
         ("loose", "lie in no face"),
@@ -240,7 +261,7 @@ def test_inputs_that_do_not_make_a_mesh_of_each_group_are_refused(case, message)
     renamed = xr.DataArray(vertices, dims=("node", "axis"), coords={"node": [*labels[:8], "elsewhere"]})
     vertices, groups, faces = {
         "spanning": (vertices, np.repeat(["a", "b"], [4, 5]), faces),
-        "solid": (np.c_[vertices, np.zeros(9)], "a", None),
+        "solid": (np.c_[vertices, vertices[:, 0] * vertices[:, 1]], "a", None),
         "short": (vertices[:8], "a", faces[:1]),
         "stranger": (renamed, "a", faces),
         "loose": (vertices, "a", faces[:2]),
