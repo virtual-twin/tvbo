@@ -3,6 +3,49 @@ references:
 - Wong & Wang (2006) J Neurosci 26:1314-1328 - Reduced Wong-Wang model
 - Deco et al. (2014) J Neurosci 34:7886-7898 - Resting-state FC modeling
 part: main
+explorations:
+  parameter_landscape:
+    name: parameter_landscape
+    label: w-G Parameter Landscape
+    description: 'Grid search over excitatory recurrence (w) and global coupling (G)
+      to understand the FC fitting landscape before optimization.
+
+      '
+    space:
+      ReducedWongWang.w:
+        parameter: ReducedWongWang.w
+        domain:
+          enforce: none
+          lo: 0.001
+          hi: 0.7
+          n: 32
+          log_scale: false
+        transform: none
+      FastLinearCoupling.G:
+        parameter: FastLinearCoupling.G
+        domain:
+          enforce: none
+          lo: 0.001
+          hi: 0.7
+          n: 32
+          log_scale: false
+        transform: none
+    mode: product
+    strategy: grid
+    observable:
+      function: rmse
+      arguments:
+        simulated_fc:
+          name: simulated_fc
+          value: fc.data
+        empirical_fc:
+          name: empirical_fc
+          description: Target FC (passed at runtime)
+          value: empirical_fc.data
+    n_parallel: auto
+    n_trials: 1
+    sweep_seeding: independent
+    sweep_direction: up
 description: 'Fitting functional connectivity using the Reduced Wong-Wang model. Two-stage
   optimization: global parameters first, then regional heterogeneity. Based on tvboptim
   RWW.qmd tutorial.
@@ -406,49 +449,6 @@ optimizations:
         value: 0.999
         description: Second moment decay for Adam
       warmup_from: global_optimization
-explorations:
-  parameter_landscape:
-    name: parameter_landscape
-    label: w-G Parameter Landscape
-    description: 'Grid search over excitatory recurrence (w) and global coupling (G)
-      to understand the FC fitting landscape before optimization.
-
-      '
-    space:
-      ReducedWongWang.w:
-        parameter: ReducedWongWang.w
-        domain:
-          enforce: none
-          lo: 0.001
-          hi: 0.7
-          n: 32
-          log_scale: false
-        transform: none
-      FastLinearCoupling.G:
-        parameter: FastLinearCoupling.G
-        domain:
-          enforce: none
-          lo: 0.001
-          hi: 0.7
-          n: 32
-          log_scale: false
-        transform: none
-    mode: product
-    strategy: grid
-    observable:
-      function: rmse
-      arguments:
-        simulated_fc:
-          name: simulated_fc
-          value: fc.data
-        empirical_fc:
-          name: empirical_fc
-          description: Target FC (passed at runtime)
-          value: empirical_fc.data
-    n_parallel: auto
-    n_trials: 1
-    sweep_seeding: independent
-    sweep_direction: up
 execution:
   n_workers: 8
   n_threads: -1

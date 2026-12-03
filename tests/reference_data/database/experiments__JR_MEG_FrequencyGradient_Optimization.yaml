@@ -3,6 +3,44 @@ references:
 - Mahjoory et al. (2020) eLife 9:e53715 - MEG frequency gradient
 - Jansen & Rit (1995) Biol Cybern 73:357-366 - Neural mass model
 part: main
+explorations:
+  frequency_landscape:
+    name: frequency_landscape
+    label: Frequency Landscape Exploration
+    description: 'Grid search over a and b parameters to map the relationship between
+      time constants and peak oscillation frequency. Used to understand the parameter
+      landscape before optimization.
+
+      # Parameters with grid specifications (use domain with n for grid points)
+
+      '
+    space:
+      JansenRit.a:
+        parameter: JansenRit.a
+        domain:
+          enforce: none
+          lo: 0.001
+          hi: 0.2
+          n: 32
+          log_scale: false
+        transform: none
+      JansenRit.b:
+        parameter: JansenRit.b
+        domain:
+          enforce: none
+          lo: 0.001
+          hi: 0.2
+          n: 32
+          log_scale: false
+        transform: none
+    mode: product
+    strategy: grid
+    observable:
+      function: peak_frequency
+    n_parallel: 1
+    n_trials: 1
+    sweep_seeding: independent
+    sweep_direction: up
 description: 'Reproducing MEG Resting-State Frequency Gradients with Network Dynamics.
   This experiment fits region-specific Jansen-Rit parameters to reproduce the empirical
   frequency gradient from visual cortex (11 Hz) to association areas (7 Hz).
@@ -664,44 +702,6 @@ optimizations:
           description: Target power spectrum, derived from the connectome's own tract
             lengths
           value: observations.target_psd
-explorations:
-  frequency_landscape:
-    name: frequency_landscape
-    label: Frequency Landscape Exploration
-    description: 'Grid search over a and b parameters to map the relationship between
-      time constants and peak oscillation frequency. Used to understand the parameter
-      landscape before optimization.
-
-      # Parameters with grid specifications (use domain with n for grid points)
-
-      '
-    space:
-      JansenRit.a:
-        parameter: JansenRit.a
-        domain:
-          enforce: none
-          lo: 0.001
-          hi: 0.2
-          n: 32
-          log_scale: false
-        transform: none
-      JansenRit.b:
-        parameter: JansenRit.b
-        domain:
-          enforce: none
-          lo: 0.001
-          hi: 0.2
-          n: 32
-          log_scale: false
-        transform: none
-    mode: product
-    strategy: grid
-    observable:
-      function: peak_frequency
-    n_parallel: 1
-    n_trials: 1
-    sweep_seeding: independent
-    sweep_direction: up
 execution:
   n_workers: 8
   n_threads: -1
