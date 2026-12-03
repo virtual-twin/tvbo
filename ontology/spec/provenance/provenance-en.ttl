@@ -2,7 +2,7 @@
 @prefix dc: <http://purl.org/dc/terms/> .
 @prefix foaf: <http://xmlns.com/foaf/0.1/> .
 @prefix : <> .
-<https://w3id.org/tvbo/0.9.1/tvbo.owl> a prov:Entity;
+<https://w3id.org/tvbo/0.9.2/tvbo.owl> a prov:Entity;
 	 dc:title "The Virtual Brain Ontology";
 	 prov:wasAttributedTo <https://orcid.org/0000-0001-5266-7235>;
 	 dc:creator <https://orcid.org/0000-0001-5266-7235>;
@@ -14,5 +14,5 @@
 	 dc:creator <https://orcid.org/0000-0003-0197-2576>;
 	 prov:wasAttributedTo <https://github.com/dgarijo/Widoco/>,<http://www.essepuntato.it/lode/>;
 	 prov:specializationOf <https://w3id.org/tvbo/>;
-	 prov:wasGeneratedAt "2026-12-01";
+	 prov:wasGeneratedAt "2026-12-03";
 .
