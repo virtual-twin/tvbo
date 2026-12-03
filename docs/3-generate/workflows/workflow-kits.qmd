@@ -74,7 +74,7 @@ The frozen YAML snapshot of the experiment, produced by `experiment.render(forma
 
 ### `requirements.txt` / `environment.yml`
 
-Emitted from the experiment's schema-native `environment.requirements` (skipped if none are declared). `requirements.txt` is one pip spec per line (`pkg>=x`, or a `source_url` verbatim); `environment.yml` is a conda env with those under `pip:`.
+Emitted from the `environment` the study, its analyses and its experiments declare, as one union (skipped if none are declared). `requirements.txt` is one pip spec per line (`pkg>=x`, or a `source_url` verbatim); `environment.yml` is a conda env with those under `pip:`.
 Provision the run env with `conda env create -f environment.yml` or `pip install -r requirements.txt`. Both are rendered from Mako templates (`templates/workflow/{requirements.txt,environment.yml}.mako`).
 
 ### `README.md`
