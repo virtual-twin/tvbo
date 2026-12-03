@@ -163,11 +163,8 @@ class ModelingToolkitAdapter(BaseAdapter):
 
             - ``"sympy"`` — dict of SymPy equations, unknowns, parameters
             - ``"dynamics"`` — tvbo ``Dynamics`` with lowered equations
-            - ``"experiment"`` — tvbo ``SimulationExperiment`` with lowered
-              dynamics
-            - ``"auto"`` (default) — same type as the input: ``Dynamics``
-              if given ``Dynamics``, ``SimulationExperiment`` if given an
-              experiment, ``"sympy"`` if empty.
+            - ``"experiment"`` — tvbo ``SimulationExperiment`` with lowered dynamics
+            - ``"auto"`` (default) — same type as the input: ``Dynamics`` if given ``Dynamics``, ``SimulationExperiment`` if given an experiment, ``"sympy"`` if empty.
 
         Returns:
         -------
@@ -203,10 +200,7 @@ class ModelingToolkitAdapter(BaseAdapter):
             dyn = self._apply_lowered(result)
             if returns == "dynamics":
                 return dyn
-            return self.experiment.copy(
-                dynamics=dyn,
-                model=dyn,
-            )
+            return self.experiment.copy(dynamics=dyn, model=dyn.name)
 
         raise ValueError(f"Unknown returns={returns!r}. Use 'sympy', 'dynamics', 'experiment', or 'auto'.")
 
@@ -257,11 +251,7 @@ class ModelingToolkitAdapter(BaseAdapter):
 
     def _apply_lowered(self, lowered):
         """Apply lowered equations onto a deepcopy of the original Dynamics."""
-        from tvbo.datamodel.schema import (
-            Equation,
-            StateVariable,
-            StateVariableName,
-        )
+        from tvbo.datamodel import Equation, StateVariable
 
         original = self.experiment.dynamics
         dyn = deepcopy(original)
@@ -280,7 +270,7 @@ class ModelingToolkitAdapter(BaseAdapter):
                 # Auxiliary variable introduced by MTK (e.g. x_t for dx/dt)
                 init_val = _infer_aux_initial_value(name, original)
                 sv = StateVariable(
-                    name=StateVariableName(name),
+                    name=name,
                     equation=Equation(
                         lhs=str(eq.lhs),
                         rhs=str(eq.rhs),

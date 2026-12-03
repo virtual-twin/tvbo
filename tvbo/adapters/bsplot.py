@@ -12,6 +12,7 @@ import itertools
 import re
 from contextlib import contextmanager
 from contextvars import ContextVar
+from enum import Enum
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -64,14 +65,11 @@ def register_transform(name):
 def _enum_value(value):
     """The plain string behind a schema enum member, or *value* unchanged when it is already one (or None).
 
-    The two loaders disagree on what an enum slot holds: the pydantic model (``use_enum_values``) gives the plain string, the LinkML runtime gives a permissible-value object carrying ``.text``. A value the template embeds by ``repr()`` must be collapsed here first — ``repr()`` of a permissible value is its whole constructor call, which lands in the emitted script as a ``NameError``. A value the adapter only compares or looks up needs no collapsing, since ``str()`` of a permissible value is already its text.
+    A value the template embeds by ``repr()`` must be collapsed here first — ``repr()`` of an enum member is its whole constructor call, which lands in the emitted script as a ``NameError``.
     """
     if value is None:
         return None
-    for attr in ("text", "value"):
-        if hasattr(value, attr):
-            return str(getattr(value, attr))
-    return str(value)
+    return str(value.value) if isinstance(value, Enum) else str(value)
 
 
 def _style_dpi(entries, fallback: int = 200) -> int:
@@ -460,7 +458,9 @@ def surface_panel(fig, ax, ctx):
     elif layers:
         values = _vertex_values(load_layer(layers[0]), len(verts))
         if opts.get("mask"):
-            grey = ~_np.loadtxt(str(resolve_path(opts["mask"], base))).astype(bool)
+            from tvbo.data.array_formats import read_array
+
+            grey = ~read_array(resolve_path(opts["mask"], base), dims=("vertex",)).values.astype(bool)
             if grey.shape != (len(verts),):
                 raise ValueError(
                     f"surface panel: mask {opts['mask']!r} has shape {grey.shape} but the mesh "
@@ -1786,14 +1786,14 @@ def _style_entries(figure, base_dir, styles=None) -> list:
 
 
 def _plain(value):
-    """*value* as plain Python, whatever LinkML flavor wrapped it.
+    """*value* as plain Python: an enum member as its text, a record as the mapping of its public attributes.
 
-    A structured opt — a colour key, a group spec — arrives as a JsonObj whose ``repr`` is ``JsonObj(...)``. The emitted script embeds opts by ``repr``, so anything that is not already a builtin becomes a NameError at render time rather than a value. One conversion at the boundary, so no consumer has to unwrap the datamodel's representation itself.
+    The emitted script embeds opts by ``repr``, so anything that is not already a builtin becomes a NameError at render time rather than a value. One conversion at the boundary, so no consumer has to unwrap the datamodel's representation itself.
     """
     if isinstance(value, (str, bytes)) or value is None:
         return value
-    if _is_enum(value):
-        return _enum_value(value)  # an enum member has attributes too, and flattened like a record it comes out as `{}`
+    if isinstance(value, Enum):
+        return _enum_value(value)
     if isinstance(value, dict):
         return {k: _plain(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
@@ -1801,15 +1801,6 @@ def _plain(value):
     if hasattr(value, "__dict__") and not isinstance(value, (int, float, bool)):
         return {k: _plain(v) for k, v in vars(value).items() if not k.startswith("_")}
     return value
-
-
-def _is_enum(value) -> bool:
-    """Whether *value* is a schema enum member, in either datamodel flavor, rather than a structured record."""
-    from enum import Enum
-
-    from linkml_runtime.utils.enumerations import EnumDefinitionImpl
-
-    return isinstance(value, (Enum, EnumDefinitionImpl))
 
 
 def _arg_dict(coll) -> dict:
@@ -2633,12 +2624,13 @@ def load_layer(layer: dict):
     fn = registered(TRANSFORMS, name, "transform") if name else None  # spec error before any IO
     ref_fn = registered(TRANSFORMS, ref_name, "transform") if ref_name else None
     ds = _open_ds(layer["container"])
-    from tvbo.data.dataref import output_array, select_labeled
+    from tvbo.data.dataref import network_trial, output_array, select_labeled
 
-    da = output_array(ds, layer["container"], layer["output"])
+    trial, sel = network_trial(layer["output"], layer.get("sel"))
+    da = output_array(ds, layer["container"], layer["output"], trial)
     if fn:
         da = fn(da)
-    da = select_labeled(da, layer.get("sel"))
+    da = select_labeled(da, sel)
     if ref_fn:
         da = ref_fn(da)
     return _load_frame(to_display(da, layer.get("display")), layer)
@@ -2678,8 +2670,11 @@ def _load_frame(da, layer: dict):
 def at_frame(da, dim, pos, trail: bool = False):
     """A layer at one frame of an animation, or with *trail* its history up to that frame — public API, imported by the emitted plot script.
 
-    A layer that does not carry the animated dimension *dim*, or a still (*pos* ``None``), is returned whole, which is what makes the common case need no annotation: the moving quantity moves and the backdrop behind it does not.
+    A layer that does not carry the animated dimension *dim*, or a still (*pos* ``None``), is returned whole, which is what makes the common case need no annotation: the moving quantity moves and the backdrop behind it does not. *dim* may be the declared or the stored spelling of the axis (:func:`tvbo.data.dataref.resolve_dim`).
     """
+    from tvbo.data.dataref import resolve_dim
+
+    dim = resolve_dim(da, str(dim)) if dim is not None else dim
     if pos is None or dim not in da.dims:
         return da
     return da.isel({dim: slice(0, pos + 1) if trail else pos})

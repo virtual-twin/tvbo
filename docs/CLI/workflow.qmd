@@ -182,7 +182,7 @@ If a job dies at once with `conda: command not found` or `ModuleNotFoundError: t
 **Chunk a sweep into array tasks.** `--set chunk=N` shards the sweep across `N`
 Slurm array tasks. This applies even when every axis is *backend-vectorized* (the common `tvboptim` case): each task runs `--slurm-chunk=$SLURM_ARRAY_TASK_ID/N` over its share. See [HPC patterns](../3-generate/workflows/hpc.qmd), *Chunking a sweep into array tasks*.
 
-**Environment files.** Declare deps on the experiment's schema-native `environment.requirements`; the kit emits `requirements.txt` (pip) and `environment.yml` (conda) from them:
+**Environment files.** Declare deps in an `environment` on the study, an analysis or an experiment; the kit emits `requirements.txt` (pip) and `environment.yml` (conda) from the union of all of them:
 
 ```yaml
 environment:
@@ -229,7 +229,7 @@ jax  (JAX)
     - `subjects` if it mentions `subject` or `sample`
     - otherwise `parameters`
 4. For each axis, place it as **vectorized** (handled inside the backend) or **workflow-fanned** (a wildcard / array index) according to the backend's `vectorize_axes` set.
-5. Derive the array-task count: for **workflow-fanned** axes, `ceil(workflow_cells / chunk)`; for a **fully backend-vectorized** sweep, `chunk` itself is the number of array shards (each running `--slurm-chunk=$i/N`). Read `environment.requirements` into the kit's `requirements.txt` / `environment.yml`.
+5. Derive the array-task count: for **workflow-fanned** axes, `ceil(workflow_cells / chunk)`; for a **fully backend-vectorized** sweep, `chunk` itself is the number of array shards (each running `--slurm-chunk=$i/N`). Read the declared `environment` requirements of the study, its analyses and its experiments into the kit's `requirements.txt` / `environment.yml`.
 
 ## See also
 

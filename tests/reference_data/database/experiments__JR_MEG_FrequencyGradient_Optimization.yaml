@@ -3,6 +3,44 @@ references:
 - Mahjoory et al. (2020) eLife 9:e53715 - MEG frequency gradient
 - Jansen & Rit (1995) Biol Cybern 73:357-366 - Neural mass model
 part: main
+explorations:
+  frequency_landscape:
+    name: frequency_landscape
+    label: Frequency Landscape Exploration
+    description: 'Grid search over a and b parameters to map the relationship between
+      time constants and peak oscillation frequency. Used to understand the parameter
+      landscape before optimization.
+
+      # Parameters with grid specifications (use domain with n for grid points)
+
+      '
+    space:
+      JansenRit.a:
+        parameter: JansenRit.a
+        domain:
+          enforce: none
+          lo: 0.001
+          hi: 0.2
+          n: 32
+          log_scale: false
+        transform: none
+      JansenRit.b:
+        parameter: JansenRit.b
+        domain:
+          enforce: none
+          lo: 0.001
+          hi: 0.2
+          n: 32
+          log_scale: false
+        transform: none
+    mode: product
+    strategy: grid
+    observable:
+      function: peak_frequency
+    n_parallel: 1
+    n_trials: 1
+    sweep_seeding: independent
+    sweep_direction: up
 description: 'Reproducing MEG Resting-State Frequency Gradients with Network Dynamics.
   This experiment fits region-specific Jansen-Rit parameters to reproduce the empirical
   frequency gradient from visual cortex (11 Hz) to association areas (7 Hz).
@@ -184,6 +222,7 @@ dynamics:
       equation_order: 1
       initial_value: 0.0
   number_of_modes: 1
+  system_type: continuous
   autonomous: true
   cse: false
   compile: false
@@ -276,6 +315,7 @@ observations:
     - node
     - variable
     - frequency
+    history_join: per_segment
     reconcile: by_label
     pipeline:
     - function: subsample
@@ -322,6 +362,7 @@ observations:
     - time
     - variable
     - node
+    history_join: per_segment
     reconcile: by_label
     pipeline:
     - function: subsample
@@ -341,6 +382,7 @@ observations:
     dims:
     - variable
     - node
+    history_join: per_segment
     reconcile: by_label
     pipeline:
     - callable:
@@ -364,6 +406,7 @@ observations:
     - simulated_psd
     dims:
     - frequency
+    history_join: per_segment
     reconcile: by_label
     pipeline:
     - callable:
@@ -381,6 +424,7 @@ observations:
       distance to visual cortex
     dims:
     - node
+    history_join: per_segment
     reconcile: by_label
     pipeline:
     - function: distance_from_seed
@@ -408,6 +452,7 @@ observations:
     dims:
     - node
     - frequency
+    history_join: per_segment
     reconcile: by_label
     pipeline:
     - function: cauchy_pdf
@@ -428,6 +473,7 @@ observations:
     dims:
     - variable
     - frequency
+    history_join: per_segment
     reconcile: by_label
     pipeline:
     - callable:
@@ -451,6 +497,7 @@ observations:
     - simulated_psd
     dims:
     - node
+    history_join: per_segment
     reconcile: by_label
     pipeline:
     - callable:
@@ -492,6 +539,7 @@ observations:
     source:
     - avg_spectrum
     - simulated_psd
+    history_join: per_segment
     reconcile: by_label
     pipeline:
     - callable:
@@ -654,44 +702,6 @@ optimizations:
           description: Target power spectrum, derived from the connectome's own tract
             lengths
           value: observations.target_psd
-explorations:
-  frequency_landscape:
-    name: frequency_landscape
-    label: Frequency Landscape Exploration
-    description: 'Grid search over a and b parameters to map the relationship between
-      time constants and peak oscillation frequency. Used to understand the parameter
-      landscape before optimization.
-
-      # Parameters with grid specifications (use domain with n for grid points)
-
-      '
-    space:
-      JansenRit.a:
-        parameter: JansenRit.a
-        domain:
-          enforce: none
-          lo: 0.001
-          hi: 0.2
-          n: 32
-          log_scale: false
-        transform: none
-      JansenRit.b:
-        parameter: JansenRit.b
-        domain:
-          enforce: none
-          lo: 0.001
-          hi: 0.2
-          n: 32
-          log_scale: false
-        transform: none
-    mode: product
-    strategy: grid
-    observable:
-      function: peak_frequency
-    n_parallel: 1
-    n_trials: 1
-    sweep_seeding: independent
-    sweep_direction: up
 execution:
   n_workers: 8
   n_threads: -1

@@ -4,7 +4,7 @@ Attached to the generated classes by name (``DynamicsBehaviour`` -> ``Dynamics``
 
 That reach is the point. Consumers used to ask whether the model in hand had a symbolic layer and fall back to parsing its metadata directly when it did not — three copies of one dispatch, and two parses of the same equation against namespaces built differently.
 
-The equations themselves live on a [`SymbolicSystem`](../parse/system.qmd), one per model, held under a private attribute: both generated forms accept one without a slot and neither serializes it (``tests/test_spec_model_contract.py``).
+The equations themselves live on a [`SymbolicSystem`](../parse/system.qmd), one per model, held under a private attribute: the generated class accepts one without a slot and does not serialize it (``tests/test_spec_model_contract.py``).
 """
 
 from __future__ import annotations
@@ -131,6 +131,15 @@ class DynamicsBehaviour(DynamicsRuntime):
         from tvbo.analysis.units import check_units
 
         return check_units(self, strictness=strictness, time_unit=time_unit)
+
+    def check_backend(self, format: str, code: str | None = None):
+        """Per-state-variable verdicts on whether *format*'s generated code states this model's equations.
+
+        See [`tvbo.analysis.backend_check.check_backend`](../analysis/backend_check.qmd#check_backend). Each verdict is `equal`, `differs` or `unread`; the third names a construct the reader does not interpret, and is not a statement about the backend.
+        """
+        from tvbo.analysis.backend_check import check_backend
+
+        return check_backend(self, format, code=code)
 
     def _items(self):
         """What the LinkML dumpers see: schema slots only.

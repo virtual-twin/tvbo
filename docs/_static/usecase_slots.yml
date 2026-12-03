@@ -9,7 +9,7 @@ slots:
   algorithms:        2-specify/Fitting/Algorithms.qmd
   code_source:       2-specify/CodeSource.qmd
   code_modules:      2-specify/CodeSource.qmd
-  requires:          2-specify/CodeSource.qmd
+  environment:       2-specify/CodeSource.qmd
   optimizations:     2-specify/Fitting/ModelFitting.qmd
   optimization:      2-specify/Fitting/ModelFitting.qmd
   loss:              2-specify/Fitting/LossFunction.qmd

@@ -1,5 +1,58 @@
 id: 9
 part: main
+explorations:
+  ga_presearch:
+    name: ga_presearch
+    label: NSGA-II pre-search over (G, a, log10 sigma)
+    space:
+      LinCoupling.G:
+        parameter: LinCoupling.G
+        domain:
+          enforce: none
+          lo: 0.001
+          hi: 0.15
+          log_scale: false
+        transform: none
+      SupHopf.a:
+        parameter: SupHopf.a
+        domain:
+          enforce: none
+          lo: -0.1
+          hi: 0.01
+          log_scale: false
+        transform: none
+      noise.sigma:
+        parameter: noise.sigma
+        domain:
+          enforce: none
+          lo: -2.0
+          hi: -0.5
+          log_scale: false
+        transform: log10
+    parameters:
+      population_size:
+        name: population_size
+        value: 8
+      num_generations:
+        name: num_generations
+        value: 40
+      seed:
+        name: seed
+        value: 42
+      reference_point:
+        name: reference_point
+        value:
+        - 13.5
+        - 1.5
+    mode: product
+    strategy: nsga2
+    objectives:
+    - psd_mae
+    - one_minus_fc
+    n_parallel: 8
+    n_trials: 1
+    sweep_seeding: independent
+    sweep_direction: up
 description: 'Fit a delay-coupled SupHopf network to two competing targets — empirical
   FC and a spatial peak-frequency gradient — replicating tvboptim Hopf_Pareto_ParallelOpt.
   Stage 0: NSGA-II genetic pre-search over (G, a, log10 sigma). Stage 1: parallel
@@ -160,6 +213,7 @@ dynamics:
         seed: 42
       initial_value: 0.0
   number_of_modes: 1
+  system_type: continuous
   autonomous: true
   cse: false
   compile: false
@@ -217,6 +271,7 @@ observations:
     label: Welch PSD (per node)
     source:
     - x
+    history_join: per_segment
     reconcile: by_label
     pipeline:
     - function: welch_psd
@@ -230,6 +285,7 @@ observations:
     label: Soft-argmax peak frequency (per node)
     source:
     - x
+    history_join: per_segment
     reconcile: by_label
     pipeline:
     - function: welch_psd
@@ -249,6 +305,7 @@ observations:
     label: Empirical FC (dk_average BOLD correlation)
     source:
     - network.observations.BoldCorrelation
+    history_join: per_segment
     reconcile: by_label
   bold:
     name: bold
@@ -256,6 +313,7 @@ observations:
     source:
     - x
     period: 1000.0
+    history_join: per_segment
     reconcile: by_label
     pipeline:
     - function: hrf_kernel
@@ -310,6 +368,7 @@ observations:
     label: Simulated FC
     source:
     - bold
+    history_join: per_segment
     reconcile: by_label
     pipeline:
     - callable:
@@ -327,6 +386,7 @@ observations:
     label: FC correlation (simulated vs empirical)
     source:
     - fc
+    history_join: per_segment
     reconcile: by_label
     pipeline:
     - callable:
@@ -345,6 +405,7 @@ observations:
     label: 1 - FC correlation (GA objective, lower is better)
     source:
     - fc
+    history_join: per_segment
     reconcile: by_label
     pipeline:
     - function: one_minus_fc_fn
@@ -361,6 +422,7 @@ observations:
     label: PSD MAE to uniform 9 Hz
     source:
     - x
+    history_join: per_segment
     reconcile: by_label
     pipeline:
     - function: welch_psd
@@ -386,6 +448,7 @@ observations:
     label: Correlation of fitted peaks to target frequency gradient
     source:
     - x
+    history_join: per_segment
     reconcile: by_label
     pipeline:
     - function: welch_psd
@@ -561,17 +624,17 @@ functions:
     source_code: data[:, voi:voi + 1, :]
   temporal_average:
     name: temporal_average
-    description: Downsample by mean over non-overlapping windows (tvboptim TemporalAverage).
+    description: Downsample by the mean of each complete window of `period_samples`
+      samples, counted from the first sample, as tvboptim's TemporalAverage averages
+      them.
     arguments:
       data:
         name: data
       period_samples:
         name: period_samples
         value: 1
-    source_code: 'jax.vmap(lambda _i: jnp.mean(jax.lax.dynamic_slice(data, (_i,) +
-      (0,) * (data.ndim - 1), (period_samples,) + data.shape[1:]), axis=0))((jnp.arange(data.shape[0])
-      + 1)[::period_samples])[: jnp.arange((period_samples - 2) // 2, data.shape[0],
-      period_samples).shape[0]]'
+    source_code: 'jnp.mean(data[: (data.shape[0] // period_samples) * period_samples].reshape((-1,
+      period_samples) + data.shape[1:]), axis=1)'
   hrf_kernel:
     name: hrf_kernel
     equation:
@@ -677,59 +740,6 @@ optimizations:
           name: freq_grad_corr
           value: observations.freq_grad_corr.data
     depends_on: ga_presearch
-explorations:
-  ga_presearch:
-    name: ga_presearch
-    label: NSGA-II pre-search over (G, a, log10 sigma)
-    space:
-      LinCoupling.G:
-        parameter: LinCoupling.G
-        domain:
-          enforce: none
-          lo: 0.001
-          hi: 0.15
-          log_scale: false
-        transform: none
-      SupHopf.a:
-        parameter: SupHopf.a
-        domain:
-          enforce: none
-          lo: -0.1
-          hi: 0.01
-          log_scale: false
-        transform: none
-      noise.sigma:
-        parameter: noise.sigma
-        domain:
-          enforce: none
-          lo: -2.0
-          hi: -0.5
-          log_scale: false
-        transform: log10
-    parameters:
-      population_size:
-        name: population_size
-        value: 8
-      num_generations:
-        name: num_generations
-        value: 40
-      seed:
-        name: seed
-        value: 42
-      reference_point:
-        name: reference_point
-        value:
-        - 13.5
-        - 1.5
-    mode: product
-    strategy: nsga2
-    objectives:
-    - psd_mae
-    - one_minus_fc
-    n_parallel: 8
-    n_trials: 1
-    sweep_seeding: independent
-    sweep_direction: up
 execution:
   n_workers: 2
   n_threads: -1

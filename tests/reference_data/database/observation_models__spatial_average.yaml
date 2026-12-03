@@ -9,14 +9,15 @@ parameters:
     description: Vector of length N_nodes mapping each node to a region index (0-indexed).
       Inferred from network topology if not provided.
 period: 0.9765625
+history_join: per_segment
 reconcile: by_label
 pipeline:
-- equation:
+- name: spatial_average
+  equation:
     rhs: spatial_mean @ X
     latex: false
   description: Weighted spatial average per region via a binary assignment matrix
     M[n_regions, n_nodes] derived from the spatial mask.
-  name: spatial_average
   output: region_averaged
   apply_on_dimension: node
   arguments:

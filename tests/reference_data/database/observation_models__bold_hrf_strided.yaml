@@ -90,6 +90,7 @@ functions:
           period_samples=1); set it to TR/dt for another grid.
         value: 180
 downsample_period: 4.0
+history_join: per_segment
 imaging_modality: BOLD
 reconcile: by_label
 pipeline:
@@ -112,7 +113,8 @@ pipeline:
     kernel:
       name: kernel
       value: hrf_kernel
-- equation:
+- name: volterra_transform
+  equation:
     parameters:
       k_1:
         name: k_1
@@ -124,6 +126,5 @@ pipeline:
         description: Resting blood volume fraction
     rhs: (X - 1.0) * k_1 * V_0
     latex: false
-  name: volterra_transform
   input: bold_convolve
   output: Bold

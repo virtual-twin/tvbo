@@ -1,6 +1,6 @@
 """A figure generated before an analysis it reads has run names the container that analysis writes, so its frozen script draws the analysis once it is there.
 
-A workflow kit runs experiments and never analyses, so a figure bound to an analysis (`used: {analysis: <name>}`) whose container is absent when the kit is frozen reads it only once it is staged where the analysis writes it. The figure's render rule lists that path as an input and the frozen `plot.py` opens it: a panel with a `placeholder` draws the label until the container is there and the data after, without the script being generated again, and a panel without one fails naming the path.
+A workflow kit runs only the analyses whose inputs it makes, so a figure bound to another analysis (`used: {analysis: <name>}`) whose container is absent when the kit is frozen reads it only once it is staged where the analysis writes it. The figure's render rule lists that path as an input and the frozen `plot.py` opens it: a panel with a `placeholder` draws the label until the container is there and the data after, without the script being generated again, and a panel without one fails naming the path.
 
 Self-contained: one study directory in `tmp_path`, the frozen script run with this interpreter as a kit's render rule runs it, and one container written between two runs.
 """

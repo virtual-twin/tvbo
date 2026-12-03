@@ -5,9 +5,11 @@ description: Temporally averaged afferent coupling input at each node. Combines 
 source:
 - coupling
 period: 0.9765625
+history_join: per_segment
 reconcile: by_label
 pipeline:
-- equation:
+- name: temporal_average
+  equation:
     parameters:
       window_size:
         name: window_size
@@ -18,7 +20,6 @@ pipeline:
           latex: false
     rhs: window_mean(X, window_size)
     latex: false
-  name: temporal_average
   output: averaged_coupling
   apply_on_dimension: time
   arguments:

@@ -1,6 +1,6 @@
 """Slots tvbo retired are refused at load, naming where their meaning is written now, and a subnetwork reaches its parent as ``parent`` only.
 
-The hierarchical coupling attributes (``inner_coupling``, ``region_mapping``, ``regional_connectivity``, ``aggregation``, ``distribution``) and the ``RegionMapping`` class they used are gone: a coupling on a subnetwork, ``node_mapping`` on the network and the coupling functions of up and down edges say the same. No retired slot has a counterpart on its own class, so a record that still carries one is refused by the dialect on every constructor, rather than dropped. The path spellings ``..`` and ``../..`` for the parent and its parent are refused the same way, at the edge that carries them, and so is a down edge the reservoir flattener reads from a raw recipe.
+The hierarchical coupling attributes (``inner_coupling``, ``region_mapping``, ``regional_connectivity``, ``aggregation``, ``distribution``) and the ``RegionMapping`` class they used are gone: a coupling on a subnetwork, ``node_mapping`` on the network and the coupling functions of up and down edges say the same. A study's ``requires`` and the ``software`` of an experiment, a callable or a continuation are gone too: every one of them declares its packages in ``environment``. No retired slot has a counterpart on its own class, so a record that still carries one is refused by the dialect on every constructor, rather than dropped. The path spellings ``..`` and ``../..`` for the parent and its parent are refused the same way, at the edge that carries them, and so is a down edge the reservoir flattener reads from a raw recipe.
 """
 
 from __future__ import annotations
@@ -10,11 +10,9 @@ import re
 import numpy as np
 import pytest
 
-import tvbo.datamodel.pydantic as pydantic_model
-import tvbo.datamodel.schema as dataclass_model
-from tvbo import Network, SimulationExperiment
+from tvbo import Network, SimulationExperiment, SimulationStudy, datamodel
+from tvbo.datamodel.dialect import RETIRED_SLOTS
 from tvbo.multiscale import _project_weights
-from tvbo.utils import pydantic_loader
 
 RETIRED = {
     "inner_coupling": ({"name": "Inner"}, "write the coupling on the subnetwork"),
@@ -48,21 +46,32 @@ integration: {{method: euler, step_size: 1.0, duration: 4.0}}
 @pytest.mark.parametrize("slot", RETIRED, ids=list(RETIRED))
 def test_a_retired_coupling_slot_is_refused_naming_where_it_is_written_now(slot):
     value, instead = RETIRED[slot]
-    message = rf"Coupling\.{slot} was retired in tvbo 0\.9\.0: {instead}"
+    message = rf"Coupling\.{slot} was retired: {instead}"
     with pytest.raises(ValueError, match=message):
-        dataclass_model.Coupling(name="Linear", **{slot: value})
+        datamodel.Coupling(name="Linear", **{slot: value})
     with pytest.raises(ValueError, match=message):
         SimulationExperiment.from_string(SPEC.format(slot=slot, value=repr(value) if isinstance(value, str) else value))
     with pytest.raises(ValueError, match=message):
-        pydantic_loader.validate({"name": "Linear", slot: value}, "Coupling")
+        datamodel.Coupling.model_validate({"name": "Linear", slot: value})
 
 
-def test_the_region_mapping_class_is_gone_from_both_datamodels():
-    assert not hasattr(dataclass_model, "RegionMapping") and not hasattr(pydantic_model, "RegionMapping")
+@pytest.mark.parametrize(("cls", "slot"), [(cls, slot) for cls, slots in RETIRED_SLOTS.items() for slot in slots])
+def test_every_retired_slot_is_refused_naming_where_it_is_written_now(cls, slot):
+    with pytest.raises(ValueError, match=rf"{cls}\.{slot} was retired: {re.escape(RETIRED_SLOTS[cls][slot])}"):
+        getattr(datamodel, cls).model_validate({slot: None})
+
+
+def test_a_study_recipe_that_still_declares_requires_is_refused_on_load():
+    with pytest.raises(ValueError, match=r"SimulationStudy\.requires was retired: .*environment"):
+        SimulationStudy.from_string("key: Old\nrequires:\n  lapy: {name: lapy}\n")
+
+
+def test_the_region_mapping_class_is_gone_from_the_datamodel():
+    assert not hasattr(datamodel, "RegionMapping")
 
 
 def test_an_observation_keeps_its_aggregation():
-    assert dataclass_model.Observation(name="mean_x", source=["x"], aggregation="mean").aggregation == "mean"
+    assert datamodel.Observation(name="mean_x", source=["x"], aggregation="mean").aggregation == "mean"
 
 
 PARENT_PATHS = [("..", "parent"), ("../..", "parent/parent")]

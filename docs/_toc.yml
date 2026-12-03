@@ -883,8 +883,6 @@ website:
                         href: datamodel/slots/comparison.qmd
                       - text: "compile"
                         href: datamodel/slots/compile.qmd
-                      - text: "concept_iri"
-                        href: datamodel/slots/concept_iri.qmd
                       - text: "condition"
                         href: datamodel/slots/condition.qmd
                       - text: "condition_parameters"
@@ -2690,8 +2688,6 @@ website:
                         href: api/datamodel/dialect_tables.qmd
                       - text: "Pydantic"
                         href: api/datamodel/pydantic.qmd
-                      - text: "Schema"
-                        href: api/datamodel/schema.qmd
                   - section: "Export"
                     href: api/export/index.qmd
                     contents:
@@ -2823,8 +2819,6 @@ website:
                         href: api/utils/auto.qmd
                       - text: "Figure Compare"
                         href: api/utils/figure_compare.qmd
-                      - text: "Pydantic Loader"
-                        href: api/utils/pydantic_loader.qmd
                       - text: "Pytree"
                         href: api/utils/pytree.qmd
                       - text: "Report"

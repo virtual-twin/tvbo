@@ -14,7 +14,7 @@ import pytest
 import xarray as xr
 
 from tvbo.data.analysis_io import RENDERERS, render_tvboptim
-from tvbo.datamodel.schema import Analysis
+from tvbo.datamodel import Analysis
 
 
 class _Agg:
@@ -210,6 +210,19 @@ def test_callable_analysis_is_refused_rather_than_traced():
 def test_equation_without_rhs_is_refused():
     with pytest.raises(ValueError, match="needs an `rhs`"):
         render_tvboptim(_Analysis(empty_equation=True), {})
+
+
+def test_every_cell_of_a_sweep_runs_the_one_compiled_kernel():
+    """A sweep calls the renderer once per cell with a new value of a literal argument; the expression lowers to one function and one jitted kernel, so the cells share one compiled executable instead of tracing and compiling the analysis each."""
+    from tvbo.data import analysis_io
+
+    a = _da([1.0, 2.0, 3.0], ["node"], {"node": [0, 1, 2]})
+    analysis = _Analysis(rhs="a * scale_swept_once")
+    for scale in (0.5, 1.0, 2.0):
+        out = render_tvboptim(analysis, {"a": a, "scale_swept_once": np.asarray(scale)})
+        np.testing.assert_allclose(out.values, [scale, 2 * scale, 3 * scale])
+    fn, _ = analysis_io._lowered("a * scale_swept_once", ("a", "scale_swept_once"), "jax")
+    assert analysis_io._jitted(fn, None)._cache_size() == 1
 
 
 # ------------------------------------------------------------ vmap is real parallelism

@@ -39,7 +39,7 @@ def test_the_declared_length_unit_reaches_the_delay_conversion(bids_dir):
     network = Network.from_bids(bids_dir, atlas="Probe", structural_measures=MEASURES)
 
     assert str(network.distance_unit) == "m"
-    assert network._unit_conversion_factor("ms") == 1000.0
+    assert network.derived_delay_clock_factor("ms") == 1000.0
 
 
 def test_every_measures_unit_is_recorded_not_just_the_length(bids_dir):

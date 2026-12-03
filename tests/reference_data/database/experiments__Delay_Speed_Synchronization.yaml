@@ -5,6 +5,33 @@ references:
 - Yeung & Strogatz (1999) Phys Rev Lett 82:648 - time delay in the Kuramoto model
 - Kuramoto (1975) - coupled phase oscillators
 part: main
+explorations:
+  speed_sweep:
+    name: speed_sweep
+    label: Conduction-speed sweep
+    description: 'Sweep the conduction speed from 0.5 to 6.0 mm/ms. Each speed rebuilds
+      the transmission delays (delays = lengths / speed) and the order parameter traces
+      out a non-monotonic synchronization resonance.
+
+      '
+    space:
+      network.conduction_speed:
+        parameter: network.conduction_speed
+        domain:
+          enforce: none
+          lo: 0.5
+          hi: 6.0
+          n: 50
+          log_scale: false
+        transform: none
+    mode: product
+    strategy: grid
+    observable:
+      function: order_parameter
+    n_parallel: 1
+    n_trials: 1
+    sweep_seeding: independent
+    sweep_direction: up
 description: 'Coupled Kuramoto phase oscillators on the Desikan-Killiany connectome.
   A sweep over the conduction speed varies the transmission delays (delays = tract
   length / speed) and measures the Kuramoto order parameter, reproducing the non-monotonic
@@ -44,6 +71,7 @@ dynamics:
   output:
   - theta
   number_of_modes: 1
+  system_type: continuous
   autonomous: true
   cse: false
   compile: false
@@ -112,6 +140,7 @@ observations:
     description: Global phase coherence R in [0, 1].
     source:
     - theta
+    history_join: per_segment
     reconcile: by_label
     pipeline:
     - function: kuramoto_order
@@ -137,33 +166,6 @@ functions:
         value: 0.2
     source_code: jnp.mean(jnp.abs(jnp.mean(jnp.exp(1j * data[-int(tail * data.shape[0]):,
       0, :]), axis=1)))
-explorations:
-  speed_sweep:
-    name: speed_sweep
-    label: Conduction-speed sweep
-    description: 'Sweep the conduction speed from 0.5 to 6.0 mm/ms. Each speed rebuilds
-      the transmission delays (delays = lengths / speed) and the order parameter traces
-      out a non-monotonic synchronization resonance.
-
-      '
-    space:
-      network.conduction_speed:
-        parameter: network.conduction_speed
-        domain:
-          enforce: none
-          lo: 0.5
-          hi: 6.0
-          n: 50
-          log_scale: false
-        transform: none
-    mode: product
-    strategy: grid
-    observable:
-      function: order_parameter
-    n_parallel: 1
-    n_trials: 1
-    sweep_seeding: independent
-    sweep_direction: up
 execution:
   n_workers: 8
   n_threads: -1

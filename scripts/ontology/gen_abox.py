@@ -2,7 +2,7 @@
 
 Reads YAML records under `tvbo/database/` and emits Turtle with one `owl:NamedIndividual` per database entry, typed by the corresponding LinkML class IRI from the T-box (`ontology/tvb-o-struct.owl`). It supersedes the legacy `tvbo/data/ontology/tvb-o.owl` A-box, in which ~1300 entities were wrongly typed as `owl:Class`.
 
-Output: `ontology/tvb-o-data.ttl` (structural KG) plus `ontology/tvb-o-biology.ttl` (the `tvbo:surrogate_of` grounding links to GO/ChEBI/UBERON/CL/MeSH, split out so biology can be maintained separately).
+Output: `ontology/tvb-o-data.ttl` (structural KG) plus `ontology/tvb-o-biology.ttl` (the `tvbo:surrogate_of` grounding links to terms of other vocabularies, such as GO, UBERON, LOINC or SNOMED CT, split out so they can be maintained separately). Every namespace is the one the schema declares for its prefix.
 
 Each model under `models/` emits:
   - the Dynamics individual itself
@@ -25,37 +25,15 @@ from rdflib import Graph, Literal, Namespace, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SKOS
 
 from tvbo.data import registry
+from tvbo.datamodel.dialect import expand_curie, schema_namespaces
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DB = ROOT / "tvbo" / "database"
 
-TVBO = Namespace("https://w3id.org/tvbo/")
-TVBO_SW = Namespace("https://w3id.org/tvbo/sw/")
-DCTERMS = Namespace("http://purl.org/dc/terms/")
-OBOINOWL = Namespace("http://www.geneontology.org/formats/oboInOwl#")
-SCHEMA = Namespace("http://schema.org/")
-ATOM = Namespace("http://uri.interlex.org/tgbugs/uris/readable/")
-"""InterLex namespace under which the struct OWL exposes the SANDS classes and slots imported from openMINDS via `schema/SANDS.yaml` (its `default_prefix`). Atlas and coordinate-space individuals are typed against those T-box classes and described by those slots; no `tvbo:*` term is minted for them."""
-
-PREFIX_MAP = {
-    "GO": "http://purl.obolibrary.org/obo/GO_",
-    "CL": "http://purl.obolibrary.org/obo/CL_",
-    "UBERON": "http://purl.obolibrary.org/obo/UBERON_",
-    "CHEBI": "http://purl.obolibrary.org/obo/CHEBI_",
-    "MESH": "http://purl.bioontology.org/ontology/MESH/",
-    "tvbo": str(TVBO),
-    "atom": str(ATOM),
-}
-
-
-def expand_curie(curie: str) -> URIRef | None:
-    if ":" not in curie:
-        return None
-    pfx, local = curie.split(":", 1)
-    base = PREFIX_MAP.get(pfx)
-    if base is None:
-        return None
-    return URIRef(base + local)
+TVBO, TVBO_SW, DCTERMS, OBOINOWL, SCHEMA, ATOM = (
+    Namespace(schema_namespaces()[prefix]) for prefix in ("tvbo", "tvbo_sw", "dcterms", "oboInOwl", "schema", "atom")
+)
+"""`ATOM` is the InterLex namespace under which the struct OWL exposes the SANDS classes and slots imported from openMINDS via `schema/SANDS.yaml` (its `default_prefix`). Atlas and coordinate-space individuals are typed against those T-box classes and described by those slots; no `tvbo:*` term is minted for them."""
 
 
 def safe_local(name: str) -> str:
@@ -64,7 +42,7 @@ def safe_local(name: str) -> str:
 
 def record_iri(folder: str, path: pathlib.Path) -> URIRef:
     """The individual of the record *path* files in *folder*, at the IRI :func:`tvbo.data.registry.record_iri` gives it."""
-    return expand_curie(registry.record_iri(folder, path))
+    return URIRef(expand_curie(registry.record_iri(folder, path)))
 
 
 def _study_iri(citekey: str) -> URIRef:
@@ -96,14 +74,20 @@ def _resolve_study(citekey: str) -> str | None:
 def _add_groundings(g: Graph, iri: URIRef, data: dict) -> None:
     """Link `iri` to every CURIE in `data["grounding"]` under two complementary vocabularies.
 
-    `tvbo:surrogate_of` is the semantic, reasoner-visible relation defined in `tvb-o-axioms.ttl`, meaning "X is a surrogate of Y". `oboInOwl:hasDbXref` is the OBO cross-reference convention, kept for interoperability with GO/OBO tooling. A CURIE whose prefix is not in `PREFIX_MAP` raises `ValueError`, so a mistyped prefix cannot drop a grounding unseen.
+    `tvbo:surrogate_of` is the semantic, reasoner-visible relation defined in `tvb-o-axioms.ttl`, meaning "X is a surrogate of Y". `oboInOwl:hasDbXref` is the OBO cross-reference convention, kept for interoperability with GO/OBO tooling. A CURIE whose prefix no schema module declares raises `ValueError`, so a mistyped prefix cannot drop a grounding unseen.
     """
     for cur in data.get("grounding") or []:
-        u = expand_curie(str(cur))
-        if u is None:
-            raise ValueError(f"{iri}: grounding {cur!r} has a prefix gen_abox does not know; known: {', '.join(PREFIX_MAP)}")
+        u = _known_curie(cur, iri, "grounding")
         g.add((iri, TVBO.surrogate_of, u))
         g.add((iri, OBOINOWL.hasDbXref, u))
+
+
+def _known_curie(curie, iri: URIRef, slot: str) -> URIRef:
+    """*curie*, which *iri* names in *slot*, expanded by the prefix the schema declares for it; a prefix no schema module declares raises `ValueError`."""
+    try:
+        return URIRef(expand_curie(str(curie)))
+    except ValueError as err:
+        raise ValueError(f"{iri}: {slot} {err}") from None
 
 
 def _add_equation(g: Graph, iri: URIRef, data: dict) -> None:
@@ -169,6 +153,28 @@ def emit_derived_variable(g: Graph, parent_iri: URIRef, key: str, dv: dict) -> N
     _add_equation(g, iri, dv)
     _add_groundings(g, iri, dv)
     g.add((parent_iri, TVBO.hasDerivedVariable, iri))
+
+
+def emit_interface(g: Graph, tool_iri: URIRef, name: str, interface: dict) -> None:
+    """A tool's public name as an individual of `tvbo_sw:SoftwareInterface`, linked from the tool by `tvbo_sw:interfaces`.
+
+    The IRI is the tool's with the name as its fragment (`tvbo.data.registry.interface_iri`), so it keeps resolving once codegen stops using the name; the label is the name as the package spells it, unique because it is qualified. `realises` links the name to the TVBO class it implements by `tvbo_sw:realises`, the schema's own predicate.
+    """
+    iri = URIRef(registry.interface_iri(str(tool_iri), name))
+    g.add((iri, RDF.type, OWL.NamedIndividual))
+    g.add((iri, RDF.type, TVBO_SW.SoftwareInterface))
+    g.add((iri, RDFS.label, Literal(name)))
+    for kind in interface.get("kind") or []:
+        g.add((iri, TVBO_SW.kind, Literal(str(kind))))
+    if interface.get("checked_version"):
+        g.add((iri, SCHEMA.softwareVersion, Literal(str(interface["checked_version"]))))
+    if interface.get("deprecated"):
+        g.add((iri, TVBO_SW.deprecated, Literal(True)))
+    if interface.get("replaced_by"):
+        g.add((iri, TVBO_SW.replaced_by, Literal(str(interface["replaced_by"]))))
+    for concept in interface.get("realises") or []:
+        g.add((iri, TVBO_SW.realises, _known_curie(concept, iri, "realises")))
+    g.add((tool_iri, TVBO_SW.interfaces, iri))
 
 
 def emit_model(g: Graph, path: pathlib.Path) -> None:
@@ -315,18 +321,16 @@ def emit_generic_record(g: Graph, folder: str, cls_iri: URIRef, path: pathlib.Pa
     for key, dv in (data.get("derived_variables") or {}).items():
         if isinstance(dv, dict):
             emit_derived_variable(g, iri, key, dv)
+    for name, interface in (data.get("interfaces") or {}).items():
+        if isinstance(interface, dict):
+            emit_interface(g, iri, name, interface)
     return iri
 
 
 def build_graph() -> Graph:
     g = Graph()
-    g.bind("tvbo", TVBO)
     g.bind("owl", OWL)
-    g.bind("dcterms", DCTERMS)
-    g.bind("oboInOwl", OBOINOWL)
-    g.bind("schema", SCHEMA)
-    g.bind("skos", SKOS)
-    for pfx, base in PREFIX_MAP.items():
+    for pfx, base in schema_namespaces().items():
         g.bind(pfx, base)
 
     onto = URIRef("https://w3id.org/tvbo/data")
@@ -379,8 +383,7 @@ def main() -> int:
         "--bio-output",
         default=str(ROOT / "ontology" / "tvb-o-biology.ttl"),
         help=(
-            "Biological grounding links (tvbo:surrogate_of -> GO/ChEBI/UBERON/CL/MeSH) "
-            "are split out of the structural A-box into this companion file."
+            "Grounding links (tvbo:surrogate_of to GO, UBERON, LOINC, SNOMED CT and the like) are split out of the structural A-box into this companion file."
         ),
     )
     args = ap.parse_args()

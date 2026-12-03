@@ -23,7 +23,7 @@ jax.config.update("jax_enable_x64", True)
 
 from tvbo.classes.observation import Observation as CuratedObservation
 from tvbo.data.types import Bunch
-from tvbo.datamodel.schema import (
+from tvbo.datamodel import (
     DerivedParameter,
     DerivedVariable,
     Dynamics,
@@ -112,6 +112,32 @@ def test_a_period_without_an_integration_grid_raises_rather_than_collapsing():
 def test_a_period_shorter_than_the_step_raises():
     with pytest.raises(ValueError, match="shorter than the integration step"):
         resolve_reduction(_observer(period=0.4), _Exp(step_size=1.0))
+
+
+@pytest.mark.parametrize(
+    ("dt", "observer_step", "expected"),
+    [
+        (1.0, 0.25, {"substeps": 4, "stride": 1}),
+        (0.25, 1.0, {"substeps": 1, "stride": 4}),
+        (1.0, 1.0, {"substeps": 1, "stride": 1}),
+    ],
+    ids=["finer", "coarser", "same"],
+)
+def test_an_observer_step_that_divides_the_integration_step_resolves_to_whole_counts(dt, observer_step, expected):
+    red = resolve_reduction(_observer(period=10.0, step_size=observer_step), _Exp(step_size=dt))
+    assert {k: red[k] for k in expected} == expected
+    assert red["observer_period"] == round(10.0 / observer_step)
+
+
+@pytest.mark.parametrize(
+    ("dt", "observer_step", "period"),
+    [(0.1, 0.25, 10.0), (0.25, 0.1, 10.0), (1.0, 0.5, 10.25), (0.5, 0.25, 10.25)],
+    ids=["coarser", "finer", "period", "period-over-the-integration-step"],
+)
+def test_an_observer_step_that_does_not_divide_is_refused(dt, observer_step, period):
+    """Tvboptim refuses the same ratios (`sampling_stride`); rounding them would advance the observer on a clock its equations do not read."""
+    with pytest.raises(ValueError, match="not a whole multiple"):
+        resolve_reduction(_observer(period=period, step_size=observer_step), _Exp(step_size=dt))
 
 
 def test_the_predicate_call_without_an_experiment_stays_truthy():

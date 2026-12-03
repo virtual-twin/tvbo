@@ -13,7 +13,7 @@ Transcribes the unit facts TVBO reasons about from QUDT rather than restating th
 - ``tvbo/data/ontology/unit_facts.json`` — the compiled projection ``tvbo.utils.units``
   loads at runtime (stdlib ``json``, no rdflib on the hot path).
 
-Only one thing here is authored by TVBO: ``DECOMPOSITIONS``, the factor-unit reading of the values QUDT publishes no IRI for. Everything else — multiplier, dimension vector, quantity kind, symbol, UCUM code — is copied or derived arithmetically.
+Only one thing here is authored by TVBO: ``DECOMPOSITIONS``, the factor-unit reading of the values QUDT publishes no IRI for. Everything else — multiplier, dimension vector, quantity kind, symbol, UCUM code — is copied or derived from the atoms: a compound's UCUM code is its atoms' codes multiplied and divided.
 
 That is also what makes a SymPy expression unnecessary to author. A unit is exactly ``multiplier x product(base_unit ** exponent)`` over the seven SI base units, and both halves come from QUDT, so ``mV`` is ``Rational(1,1000) * kilogram*meter**2 / (second**3 * ampere)`` — exact, canonical, and distinguishable from ``V``. An earlier draft of this work authored ``mV -> milli*volt`` by hand for every value; deriving it removes that table and the chance of it disagreeing with the dimension vector beside it.
 
@@ -166,8 +166,16 @@ def compose(name: str, factors: dict[str, int], atoms: dict[str, dict]) -> dict:
         "dimensions": exponents,
         "quantity_kinds": [],
         "symbol": None,
-        "ucum_code": None,
+        "ucum_code": compose_ucum(factors, atoms),
     }
+
+
+def compose_ucum(factors: dict[str, int], atoms: dict[str, dict]) -> str | None:
+    """The UCUM code of a compound in the spelling QUDT gives its own compounds, the atoms' codes joined by ``.`` and each exponent other than 1 written after its code (``uA.cm-2``, ``mV-1``, ``mol.m-1.A-1.s-1``); None when an atom has no UCUM code or one that is not a single unit symbol (``m2``, ``m.s-1``), which an exponent set beside it would misread."""
+    codes = {atom: atoms[atom]["ucum_code"] for atom in factors}
+    if not all(code and code.isalpha() for code in codes.values()):
+        return None
+    return ".".join(codes[atom] + (str(power) if power != 1 else "") for atom, power in factors.items())
 
 
 def load_enum() -> dict[str, dict]:

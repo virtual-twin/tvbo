@@ -494,13 +494,12 @@ def test_analysis_is_refused_on_a_non_local_engine(monkeypatch, tmp_path: Path):
 
 
 def test_analysis_is_refused_beside_any_simulation_flag(monkeypatch, tmp_path: Path):
-    """Every flag that selects or reshapes simulation work, not just the first three."""
+    """Every flag that selects or reshapes simulation work, not just the first three; ``--pin`` is not one of them here, since it holds an axis of the analysis named."""
     _die_raises(monkeypatch)
     monkeypatch.setattr("tvbo.cli._common.resolve_spec", lambda spec: ("study", SimpleNamespace(name="s")))
 
     for flag, over in (
         ("--limit", {"limit": 4}),
-        ("--pin", {"pin": ["G=2.1"]}),
         ("--subject", {"subject": "100610"}),
         ("--smoke", {"smoke": True}),
         ("--set", {"set_": ["integration.duration=8"]}),
