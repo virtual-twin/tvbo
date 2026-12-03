@@ -1,5 +1,58 @@
 id: 9
 part: main
+explorations:
+  ga_presearch:
+    name: ga_presearch
+    label: NSGA-II pre-search over (G, a, log10 sigma)
+    space:
+      LinCoupling.G:
+        parameter: LinCoupling.G
+        domain:
+          enforce: none
+          lo: 0.001
+          hi: 0.15
+          log_scale: false
+        transform: none
+      SupHopf.a:
+        parameter: SupHopf.a
+        domain:
+          enforce: none
+          lo: -0.1
+          hi: 0.01
+          log_scale: false
+        transform: none
+      noise.sigma:
+        parameter: noise.sigma
+        domain:
+          enforce: none
+          lo: -2.0
+          hi: -0.5
+          log_scale: false
+        transform: log10
+    parameters:
+      population_size:
+        name: population_size
+        value: 8
+      num_generations:
+        name: num_generations
+        value: 40
+      seed:
+        name: seed
+        value: 42
+      reference_point:
+        name: reference_point
+        value:
+        - 13.5
+        - 1.5
+    mode: product
+    strategy: nsga2
+    objectives:
+    - psd_mae
+    - one_minus_fc
+    n_parallel: 8
+    n_trials: 1
+    sweep_seeding: independent
+    sweep_direction: up
 description: 'Fit a delay-coupled SupHopf network to two competing targets — empirical
   FC and a spatial peak-frequency gradient — replicating tvboptim Hopf_Pareto_ParallelOpt.
   Stage 0: NSGA-II genetic pre-search over (G, a, log10 sigma). Stage 1: parallel
@@ -687,59 +740,6 @@ optimizations:
           name: freq_grad_corr
           value: observations.freq_grad_corr.data
     depends_on: ga_presearch
-explorations:
-  ga_presearch:
-    name: ga_presearch
-    label: NSGA-II pre-search over (G, a, log10 sigma)
-    space:
-      LinCoupling.G:
-        parameter: LinCoupling.G
-        domain:
-          enforce: none
-          lo: 0.001
-          hi: 0.15
-          log_scale: false
-        transform: none
-      SupHopf.a:
-        parameter: SupHopf.a
-        domain:
-          enforce: none
-          lo: -0.1
-          hi: 0.01
-          log_scale: false
-        transform: none
-      noise.sigma:
-        parameter: noise.sigma
-        domain:
-          enforce: none
-          lo: -2.0
-          hi: -0.5
-          log_scale: false
-        transform: log10
-    parameters:
-      population_size:
-        name: population_size
-        value: 8
-      num_generations:
-        name: num_generations
-        value: 40
-      seed:
-        name: seed
-        value: 42
-      reference_point:
-        name: reference_point
-        value:
-        - 13.5
-        - 1.5
-    mode: product
-    strategy: nsga2
-    objectives:
-    - psd_mae
-    - one_minus_fc
-    n_parallel: 8
-    n_trials: 1
-    sweep_seeding: independent
-    sweep_direction: up
 execution:
   n_workers: 2
   n_threads: -1

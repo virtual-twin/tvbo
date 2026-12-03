@@ -70,6 +70,12 @@ slots:
         inlined: true
         description: >-
             The packages this element's own code needs beyond tvbo, each with the version it was run against. A study, each of its analyses and each of its experiments, observations and continuations declare their own, and every reader (the workflow kit's requirements, the provenance record) takes the union of all of them.
+    explorations:
+        multivalued: true
+        range: Exploration
+        inlined: true
+        description: >-
+            The sweeps this element runs: each exploration's `space` axes, combined by its `mode`, are the cells. An experiment sweeps its model, network, seed and initial conditions; an analysis sweeps its own arguments (`arguments.<name>`). An analysis evaluates every cell in one process and writes one container keyed by value; `tvbo run --analysis <name> --pin arguments.<name>=<value>` runs one cell on its own.
     requirements:
         multivalued: true
         range: SoftwareRequirement
@@ -2111,6 +2117,7 @@ classes:
             - parameters
             - environment
             - grounding
+            - explorations
         attributes:
             execution:
                 range: ExecutionConfig
@@ -3093,7 +3100,7 @@ classes:
                 annotations:
                     collection_key: true
                 description: >-
-                    Dotted reference to the quantity being swept; also the key of the enclosing `Exploration.space` collection. Format "<scope>.<name>", where <scope> is a Dynamics class name (e.g. "ReducedWongWang.a"), a coupling key (e.g. "FastLinearCoupling.G"), or one of the reserved scopes: "network." for a connectome leaf (e.g. "network.conduction_speed", "network.edges.weight", "network.edges.delay"), "execution.random_seed" for a per-cell noise-seed ensemble, or "initial_conditions.<state_var>" to sweep the initial value of one state variable (a deterministic initial-condition ensemble). Resolved against the enclosing experiment at runtime.
+                    Dotted reference to the quantity being swept; also the key of the enclosing `Exploration.space` collection. Format "<scope>.<name>", where <scope> is a Dynamics class name (e.g. "ReducedWongWang.a"), a coupling key (e.g. "FastLinearCoupling.G"), or one of the reserved scopes: "network." for a connectome leaf (e.g. "network.conduction_speed", "network.edges.weight", "network.edges.delay"), "execution.random_seed" for a per-cell noise-seed ensemble, or "initial_conditions.<state_var>" to sweep the initial value of one state variable (a deterministic initial-condition ensemble). On an analysis the one scope is "arguments.<name>", the literal value of one of its declared arguments. Resolved against the enclosing experiment or analysis at runtime.
             domain:
                 range: Range
                 inlined: true
@@ -4253,6 +4260,7 @@ classes:
             - references
             - part
             - environment
+            - explorations
         attributes:
             id:
                 identifier: true
@@ -4316,11 +4324,6 @@ classes:
                 inlined: true
                 aliases: [optimization]
                 description: "Parameter optimization configurations"
-            explorations:
-                multivalued: true
-                range: Exploration
-                inlined: true
-                description: "Parameter exploration/grid search specifications"
             inferences:
                 multivalued: true
                 range: Inference

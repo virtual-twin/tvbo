@@ -123,6 +123,27 @@ analyses:
 
 The equation-based curated functions (`FCCorrelation`, `WelchPSD`, `SoftPeakFrequency`, `SetMean`, `SetCosine`) are named the same way, with `execution: {backend: tvboptim}` beside the `iri`.
 
+## A sweep over an analysis's own arguments
+
+An analysis sweeps its arguments with the `explorations` an experiment sweeps its parameters with. An axis addresses one of the analysis's declared literal arguments as `arguments.<name>`; the declared `value` is what a run without the sweep takes.
+
+```yaml
+analyses:
+  - name: smoothed_fc
+    callable: {module: fc, name: smoothed}
+    arguments:
+      fc: {used: {experiment: 1, output: fc}}
+      width: {value: 2.0}
+    explorations:
+      widths:
+        space:
+          arguments.width: {parameter: arguments.width, explored_values: [1.0, 2.0, 4.0]}
+```
+
+`tvbo run` evaluates every cell in one process and writes one container. A `product` sweep, the default, stacks the cells on one dim per axis, named and keyed by value as an experiment grid's are (`arguments.width` becomes `width`, its coordinates in the order declared), so a figure or a later analysis selects a cell with `sel: {width: 4.0}`. A `zip` sweep pairs the axes on one `point` dim that carries each axis as a coordinate. An argument read through `used:` cannot be swept, since a sweep sets a literal `value`, and the analysis holds one exploration, because it writes one container.
+
+One cell runs on its own with `tvbo run study.yaml --analysis smoothed_fc --pin arguments.width=4.0 -o cell`, as an experiment's workflow cell runs with `--pin`; its container takes the name the whole sweep's does, so the cell needs an `-o` of its own. With `--results-root` it reads the containers it consumes from one directory and writes its own to `-o`, which is what a workflow rule per analysis runs; a persisted upstream that directory does not hold is refused there rather than produced on the side.
+
 ## Ordering
 
 There is no ordering field, and there should not be. An analysis runs once the containers it `used:` exist, so the reference graph *is* the schedule. An analysis that reads only experiments runs after those experiments; one that reads another analysis runs after it; one that reads only empirical data can run before anything is simulated at all.

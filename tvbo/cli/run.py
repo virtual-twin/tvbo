@@ -57,21 +57,13 @@ def run(
     results_root: Path = typer.Option(
         None,
         "--results-root",
-        help="Directory searched for a sibling run's saved result when this experiment's "
-        "initial_state.method=from_experiment (state / parameter warm-start). Defaults "
-        "to the output dir's parent; set it to point at another run's output — e.g. the "
-        "group fit's results dir for a per-subject warm-start (Run A → Run B).",
+        help="Directory searched for a sibling run's saved result when this experiment's initial_state.method=from_experiment (state / parameter warm-start), or, with --analysis, for the containers the named analyses read, which must already be there. Defaults to the output dir's parent; set it to point at another run's output — e.g. the group fit's results dir for a per-subject warm-start (Run A → Run B), or the results a workflow rule's upstream rules wrote.",
     ),
     experiment: str = typer.Option(None, "--experiment", help="When SPEC is a Study, run only this named experiment."),
     analysis: str = typer.Option(
         None,
         "--analysis",
-        help="When SPEC is a Study, run only these named `analyses:` (comma-separated) and "
-        "no experiments — for re-deriving a container after editing its callable, "
-        "which no cache invalidates on its own. An input analysis is re-run only when "
-        "it has no container yet; existing ones are read as they are. Figures are not "
-        "redrawn — follow with `tvbo figure render`. Local engine only, and not "
-        "combinable with any flag that selects or reshapes simulation work.",
+        help="When SPEC is a Study, run only these named `analyses:` (comma-separated) and no experiments — for re-deriving a container after editing its callable, which no cache invalidates on its own, and the command a workflow rule runs per analysis. An input analysis is re-run only when it has no container yet; existing ones are read as they are. --pin holds an axis of the one analysis named (`--pin arguments.<name>=<value>`), and --results-root is where its inputs are read. Figures are not redrawn — follow with `tvbo figure render`. Local engine only, and not combinable with any other flag that selects or reshapes simulation work.",
     ),
     duration: float = typer.Option(None, "--duration", help="Override integration.duration (ms)."),
     engine: str = typer.Option(
@@ -131,7 +123,7 @@ def run(
     pin: list[str] = typer.Option(
         [],
         "--pin",
-        help="Pin an exploration axis to a single value for THIS run, e.g. --pin Kuramoto.omega_mean_hz=20 --pin network.conduction_speed=6. The workflow fan-out emits one --pin per fanned axis per cell: it sets the axis's parameter AND drops the axis from the sweep, so the cell is a single run at that point (its base run — and every declared observation — computed there). One element of a per-node parameter: --pin 'Model.k[0]=0.9' (its declared index) or --pin 'Model.k[V1]=0.9' (a node label); the other elements keep sweeping. The model-scope sibling of --subject. Repeatable.",
+        help="Pin an exploration axis to a single value for THIS run, e.g. --pin Kuramoto.omega_mean_hz=20 --pin network.conduction_speed=6. The workflow fan-out emits one --pin per fanned axis per cell: it sets the axis's parameter AND drops the axis from the sweep, so the cell is a single run at that point (its base run — and every declared observation — computed there). One element of a per-node parameter: --pin 'Model.k[0]=0.9' (its declared index) or --pin 'Model.k[V1]=0.9' (a node label); the other elements keep sweeping. On an analysis (with --analysis) an axis holds one of its arguments: --pin arguments.scale=0.5. The model-scope sibling of --subject. Repeatable.",
     ),
     compress: bool = typer.Option(
         True,
@@ -237,7 +229,6 @@ def run(
             ("--max-iterations", max_iterations),
             ("--smoke", smoke or None),
             ("--set", set_ or None),
-            ("--pin", pin or None),
         )
         if v is not None
     ]
@@ -247,6 +238,7 @@ def run(
         rejected = _sim_flags + [
             f
             for f, v in (
+                ("--pin", pin or None),
                 ("--save-all", save_all or None),
                 ("--no-compress", None if compress else True),
                 ("--results-root", results_root),
@@ -287,7 +279,9 @@ def run(
                 f"declares no `analyses:`. Point it at the study that does."
             )
         with _common.fatal():
-            _study_run.run_named_analyses(obj, spec, analysis, out_dir)
+            _study_run.run_named_analyses(
+                obj, spec, analysis, out_dir, reads=results_root, pins=_assignments(pin, "--pin", "parameter=value")
+            )
         return
 
     options = _run_options(

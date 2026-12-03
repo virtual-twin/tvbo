@@ -1613,7 +1613,7 @@ def test_a_figure_whose_data_stayed_home_leaves_every_default_target(monkeypatch
     monkeypatch.setattr(
         fw,
         "_figure_inputs",
-        lambda figure, base, keys: (
+        lambda figure, base, keys, made: (
             [{"value": "expand('results/3/{cell}.h5', cell=CELLS)", "raw": True}]
             if figure.name == "in_kit"
             else [{"value": "/elsewhere/output/results/curves/result.h5", "raw": False}]
@@ -1644,7 +1644,7 @@ def test_a_hyphenated_figure_id_emits_a_valid_rule_name(monkeypatch):
 
     from tvbo.adapters import figure_workflow as fw
 
-    monkeypatch.setattr(fw, "_figure_inputs", lambda figure, base, keys: [{"value": "results/3/x.h5", "raw": False}])
+    monkeypatch.setattr(fw, "_figure_inputs", lambda figure, base, keys, made: [{"value": "results/3/x.h5", "raw": False}])
 
     class _Fig:
         name, format, panels, workflow_overrides, code_modules = "fig-02_desc-frameworkSchematic", "png", [], None, []
@@ -1660,7 +1660,7 @@ def test_a_frozen_figure_renders_with_tvbo_from_its_declaration(monkeypatch, tmp
     """A figure whose declaration the kit freezes renders with `tvbo figure render` on that file and reruns when it is edited, and the kit freezes no plot.py for it; one without a frozen declaration keeps running its frozen plot.py."""
     from tvbo.adapters import figure_workflow as fw
 
-    monkeypatch.setattr(fw, "_figure_inputs", lambda figure, base, keys: [])
+    monkeypatch.setattr(fw, "_figure_inputs", lambda figure, base, keys, made: [])
 
     class _Fig:
         def __init__(self, name):
@@ -1726,7 +1726,7 @@ def test_figure_kit_binds_each_container_to_the_kit_path(monkeypatch):
     monkeypatch.setattr(fw, "_exp_key_of", lambda iri, ks: "3" if iri in ks else None)
     monkeypatch.setattr(fw._wf, "cell_out_relpath", lambda ep: "exp-3_result.h5")
 
-    paths = fw._kit_containers(figure, keys, "results")
+    paths = fw._kit_containers(figure, keys, "results", {})
     assert paths == {"3": "results/3/exp-3_result.h5"}
     with fw.bsplot.reading_containers(paths):
         assert fw.bsplot._layer_container("3", Path("/nonexistent/study")) == "results/3/exp-3_result.h5"

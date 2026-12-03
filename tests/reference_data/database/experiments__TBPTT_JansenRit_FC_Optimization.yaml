@@ -2,6 +2,113 @@ id: 7
 references:
 - tvboptim TBPTT.qmd - truncated backprop-through-time
 part: main
+explorations:
+  G_sweep:
+    name: G_sweep
+    label: G sweep of the FC-RMSE landscape
+    description: 'Sweep global coupling G from quiescence through synchronized oscillation
+      into chaos, tracing the FC-RMSE landscape the optimizer must descend.
+
+      '
+    space:
+      c_sigmJR.G:
+        parameter: c_sigmJR.G
+        domain:
+          enforce: none
+          lo: 0.0
+          hi: 40.0
+          n: 80
+          log_scale: false
+        transform: none
+    mode: product
+    strategy: grid
+    observable:
+      function: rmse
+      arguments:
+        x:
+          name: x
+          value: fc.data
+        y:
+          name: y
+          value: empirical_fc.data
+    n_parallel: auto
+    n_trials: 1
+    sweep_seeding: independent
+    sweep_direction: up
+  psp_bifurcation:
+    name: psp_bifurcation
+    label: PSP bifurcation envelope (adiabatic G-scan)
+    description: 'Adiabatic scan of the pyramidal PSP (y1 - y2) oscillation envelope:
+      ramp G up then back down, carrying the settled state between values, and record
+      the per-node temporal min / max (averaged across the network) plus the mean
+      at each G. The amplitude stays bounded on the fixed-point / limit-cycle side
+      and blows open at the same G where the top Lyapunov exponent crosses zero —
+      the same bifurcation the gradient breaks at. The up- and down-sweeps expose
+      any hysteresis. Delegates to tvboptim''s adiabatic_scan; no Python driver.
+
+      '
+    space:
+      c_sigmJR.G:
+        parameter: c_sigmJR.G
+        domain:
+          enforce: none
+          lo: 0.0
+          hi: 40.0
+          n: 60
+          log_scale: false
+        transform: none
+    parameters:
+      signal:
+        name: signal
+        value: y1 - y2
+      segment_time:
+        name: segment_time
+        value: 4000.0
+      transient_time:
+        name: transient_time
+        value: 2000.0
+      bothways:
+        name: bothways
+        value: 1
+    mode: product
+    strategy: adiabatic_scan
+    n_parallel: auto
+    n_trials: 1
+    sweep_seeding: independent
+    sweep_direction: up
+  motivation_sweep:
+    name: motivation_sweep
+    label: Diagnostics vs G (the motivation sweep)
+    description: 'Sweep global coupling G and record the FC-RMSE loss together with
+      the three diagnostics — the AD gradient, the seed-averaged finite-difference
+      gradient, and the top Lyapunov exponent — at each G. This is the declarative
+      form of the original run_motivation probe: the exact reverse-mode gradient tracks
+      the FD ground truth until the Lyapunov exponent crosses zero (chaos onset),
+      where it breaks. Recorded per grid point; no Python driver.
+
+      '
+    space:
+      c_sigmJR.G:
+        parameter: c_sigmJR.G
+        domain:
+          enforce: none
+          lo: 0.0
+          hi: 40.0
+          n: 80
+          log_scale: false
+        transform: none
+    mode: product
+    strategy: grid
+    record:
+    - loss
+    - ad_gradient
+    - fd_gradient
+    - fd_sem
+    - lyapunov
+    n_parallel: auto
+    n_trials: 1
+    sweep_seeding: independent
+    sweep_direction: up
 description: 'Truncated backprop-through-time for a chaotic Jansen-Rit network. Fits
   global coupling G to empirical FC; contrasts full-BPTT vs windowed (grad_horizon)
   gradients. Based on tvboptim TBPTT.qmd.
@@ -528,110 +635,3 @@ optimizations:
       algorithm: adam
       learning_rate: 1.0
       max_iterations: 100
-explorations:
-  G_sweep:
-    name: G_sweep
-    label: G sweep of the FC-RMSE landscape
-    description: 'Sweep global coupling G from quiescence through synchronized oscillation
-      into chaos, tracing the FC-RMSE landscape the optimizer must descend.
-
-      '
-    space:
-      c_sigmJR.G:
-        parameter: c_sigmJR.G
-        domain:
-          enforce: none
-          lo: 0.0
-          hi: 40.0
-          n: 80
-          log_scale: false
-        transform: none
-    mode: product
-    strategy: grid
-    observable:
-      function: rmse
-      arguments:
-        x:
-          name: x
-          value: fc.data
-        y:
-          name: y
-          value: empirical_fc.data
-    n_parallel: auto
-    n_trials: 1
-    sweep_seeding: independent
-    sweep_direction: up
-  psp_bifurcation:
-    name: psp_bifurcation
-    label: PSP bifurcation envelope (adiabatic G-scan)
-    description: 'Adiabatic scan of the pyramidal PSP (y1 - y2) oscillation envelope:
-      ramp G up then back down, carrying the settled state between values, and record
-      the per-node temporal min / max (averaged across the network) plus the mean
-      at each G. The amplitude stays bounded on the fixed-point / limit-cycle side
-      and blows open at the same G where the top Lyapunov exponent crosses zero —
-      the same bifurcation the gradient breaks at. The up- and down-sweeps expose
-      any hysteresis. Delegates to tvboptim''s adiabatic_scan; no Python driver.
-
-      '
-    space:
-      c_sigmJR.G:
-        parameter: c_sigmJR.G
-        domain:
-          enforce: none
-          lo: 0.0
-          hi: 40.0
-          n: 60
-          log_scale: false
-        transform: none
-    parameters:
-      signal:
-        name: signal
-        value: y1 - y2
-      segment_time:
-        name: segment_time
-        value: 4000.0
-      transient_time:
-        name: transient_time
-        value: 2000.0
-      bothways:
-        name: bothways
-        value: 1
-    mode: product
-    strategy: adiabatic_scan
-    n_parallel: auto
-    n_trials: 1
-    sweep_seeding: independent
-    sweep_direction: up
-  motivation_sweep:
-    name: motivation_sweep
-    label: Diagnostics vs G (the motivation sweep)
-    description: 'Sweep global coupling G and record the FC-RMSE loss together with
-      the three diagnostics — the AD gradient, the seed-averaged finite-difference
-      gradient, and the top Lyapunov exponent — at each G. This is the declarative
-      form of the original run_motivation probe: the exact reverse-mode gradient tracks
-      the FD ground truth until the Lyapunov exponent crosses zero (chaos onset),
-      where it breaks. Recorded per grid point; no Python driver.
-
-      '
-    space:
-      c_sigmJR.G:
-        parameter: c_sigmJR.G
-        domain:
-          enforce: none
-          lo: 0.0
-          hi: 40.0
-          n: 80
-          log_scale: false
-        transform: none
-    mode: product
-    strategy: grid
-    record:
-    - loss
-    - ad_gradient
-    - fd_gradient
-    - fd_sem
-    - lyapunov
-    n_parallel: auto
-    n_trials: 1
-    sweep_seeding: independent
-    sweep_direction: up

@@ -11,6 +11,7 @@ The ``used:`` edges also order the work. :func:`schedule` splits the analyses in
 
 from __future__ import annotations
 
+import functools
 import importlib
 import logging
 import os
@@ -155,6 +156,20 @@ def dependencies(analysis, source_dir=None) -> dict:
         for exp in net._referenced("experiment"):
             exps.update({exp, _dref.experiment_id(exp) or exp})
     return {"experiments": exps, "analyses": anas}
+
+
+def reads_outside_study(analysis) -> bool:
+    """Whether a ``used:`` edge of *analysis* reads what no experiment or analysis of its study makes: a cohort, a query, or an ``iri`` that names no experiment (a network layer, a curated entity, another tree's container); the edges :func:`dependencies` reads are the others."""
+    for _, arg in _arg_items(_slot(analysis, "arguments")):
+        used = _slot(arg, "used")
+        if used is None:
+            continue
+        if _slot(used, "cohort") is not None or _slot(used, "query") is not None:
+            return True
+        iri = _slot(used, "iri")
+        if iri is not None and _dref.experiment_id(iri) is None:
+            return True
+    return False
 
 
 def used_cohorts(analysis, datasets, source_dir=None) -> dict:
@@ -360,13 +375,8 @@ A printer and the namespace its code runs in are one choice, not two: printing `
 def _expression_fn(analysis, names, fmt="jax"):
     """Compile the declared ``equation:`` into a function of *names*, for backend *fmt*.
 
-    The RHS is parsed against the same vocabulary a streaming reducer uses — tvbo's array functions plus one symbol per declared argument — and printed by the *fmt* printer, so the one declaration lowers to whichever backend renders it. Nothing about the analysis is hard-coded here; the recipe is the data.
+    The RHS is parsed against the same vocabulary a streaming reducer uses — tvbo's array functions plus one symbol per declared argument — and printed by the *fmt* printer (:func:`_lowered`), so the one declaration lowers to whichever backend renders it. Nothing about the analysis is hard-coded here; the recipe is the data.
     """
-    import sympy as sp
-
-    from tvbo.codegen.code import get_printer
-    from tvbo.parse.expression import ARRAY_FUNCTIONS, array_syntax
-
     name = analysis_name(analysis)
     rhs = _slot(_slot(analysis, "equation"), "rhs")
     if rhs is None:
@@ -377,12 +387,30 @@ def _expression_fn(analysis, names, fmt="jax"):
             f"(known: {sorted(_EXPRESSION_NAMESPACES)}). Register the printer's module "
             "bindings alongside it, or render the analysis on a backend that is."
         )
-    vocab = {**ARRAY_FUNCTIONS, "pi": sp.pi, **{n: sp.Symbol(n) for n in names}}
-    src = get_printer(fmt).doprint(sp.sympify(array_syntax(str(rhs)), locals=vocab))
+    return _lowered(str(rhs), tuple(names), str(fmt))
 
+
+@functools.lru_cache(maxsize=256)
+def _lowered(rhs: str, names: tuple[str, ...], fmt: str):
+    """``(function, source)`` of the expression *rhs* over *names*, printed for *fmt*: one function object per expression, so ``jax.jit``, whose trace and compile cache is keyed on it, compiles an analysis on one device once however many cells of a sweep call it (:func:`_jitted`)."""
+    import sympy as sp
+
+    from tvbo.codegen.code import get_printer
+    from tvbo.parse.expression import ARRAY_FUNCTIONS, array_syntax
+
+    vocab = {**ARRAY_FUNCTIONS, "pi": sp.pi, **{n: sp.Symbol(n) for n in names}}
+    src = get_printer(fmt).doprint(sp.sympify(array_syntax(rhs), locals=vocab))
     ns: dict = {}
-    exec(f"def _analysis({', '.join(names)}):\n    return {src}\n", _EXPRESSION_NAMESPACES[str(fmt)](), ns)
+    exec(f"def _analysis({', '.join(names)}):\n    return {src}\n", _EXPRESSION_NAMESPACES[fmt](), ns)
     return ns["_analysis"], src
+
+
+@functools.lru_cache(maxsize=256)
+def _jitted(fn, in_axes: tuple | None):
+    """*fn* under ``jax.jit``, mapped over *in_axes* with ``jax.vmap`` when given: one wrapper per function and mapping, so its compiled executable is reused by every call with the same shapes. Bounded, since each entry holds its executables for as long as it is cached."""
+    import jax
+
+    return jax.jit(jax.vmap(fn, in_axes=in_axes) if in_axes is not None else fn)
 
 
 def _aligned(value, arg_dims, dims, mapped):
@@ -506,9 +534,8 @@ def _map_over(analysis, fn, names, args, in_axes, mapped):
 
     One device by default (``jax.vmap`` under ``jit``). When the analysis declares ``n_workers`` or ``batch_size``, the axis instead runs through tvboptim's own :class:`ParallelExecution` — the pmap-of-``lax.map`` an experiment's grid runs on — so a cohort-sized analysis spreads across devices and chunks within one instead of holding every lane at once. Reusing that path rather than re-deriving it is what keeps the padding, shard reshape and trim identical to an experiment's.
 
-    Parallelism is declared, never inferred: an analysis with no ``execution`` block takes the single-device path and produces the same array it always did.
+    Parallelism is declared, never inferred: an analysis with no ``execution`` block takes the single-device path and produces the same array it always did. Only that path reuses one compiled executable across calls (:func:`_jitted`); a ``ParallelExecution`` compiles for each call, so each cell of a sweep compiles anew there.
     """
-    import jax
     import numpy as np
 
     execution = _slot(analysis, "execution")
@@ -523,8 +550,7 @@ def _map_over(analysis, fn, names, args, in_axes, mapped):
                 "is evaluated whole.",
                 analysis_name(analysis),
             )
-        kernel = jax.vmap(fn, in_axes=tuple(in_axes)) if mapped else fn
-        return np.asarray(jax.jit(kernel)(*args))
+        return np.asarray(_jitted(fn, tuple(in_axes) if mapped else None)(*args))
 
     from tvboptim.execution import ParallelExecution
     from tvboptim.types.spaces import DataAxis, Space
@@ -916,15 +942,106 @@ def _provenance(analysis, produced_keys: Iterable[str], cohorts: Mapping | None 
     }
 
 
+def swept_axes(analysis) -> list:
+    """The axes *analysis* sweeps (:func:`tvbo.run.workflow.extract_axes`, the experiment's own reader), each checked to hold one of its declared literal arguments as ``arguments.<name>``.
+
+    Raises:
+        ValueError: An axis in another scope, one on an argument the analysis does not declare, one on an argument it reads through ``used:``, one with no values declared, or more than one exploration, whose cells no one container could hold.
+    """
+    from tvbo.run.workflow import extract_axes
+
+    name = analysis_name(analysis)
+    if len(as_list(_slot(analysis, "explorations"))) > 1:
+        raise ValueError(
+            f"analysis {name!r} declares more than one exploration; it writes one container, so its axes belong in one exploration's `space`."
+        )
+    arguments = dict(_arg_items(_slot(analysis, "arguments")))
+    axes = extract_axes(analysis)
+    for axis in axes:
+        scope, _, argument = axis.parameter.partition(".")
+        where = f"analysis {name!r} sweeps {axis.parameter!r}"
+        if scope != "arguments" or not argument:
+            raise ValueError(f"{where}, but an analysis sweeps its own arguments only, each written `arguments.<name>`.")
+        if argument not in arguments:
+            raise ValueError(
+                f"{where}, an argument it does not declare. Declare `{argument}` under `arguments:` with the value an unswept run takes."
+            )
+        if _slot(arguments[argument], "used") is not None:
+            raise ValueError(
+                f"{where}, and that argument reads its value through `used:`, where a sweep sets its literal `value`."
+            )
+        if axis.runtime_sized or not axis.values:
+            raise ValueError(
+                f"{where} over no values it declares (a `builder`, `element_domains` or no domain); list them in `explored_values` or give it a `domain`."
+            )
+    return axes
+
+
+def _evaluate(analysis, kwargs, node_coords):
+    """One invocation of *analysis* on *kwargs*, already on one node order (:func:`_on_one_node_order`, which gave *node_coords*), as the ``Dataset`` its container holds (:func:`_as_dataset`)."""
+    return _as_dataset(analysis_name(analysis), _render(analysis, kwargs), _slot(analysis, "dims"), node_coords)
+
+
+def _sweep(analysis, axes, kwargs, node_coords):
+    """*analysis* evaluated at every cell of its sweep *axes* (:func:`swept_axes`), each cell's arguments set to its point, laid out by value.
+
+    The exploration's ``mode`` makes the cells: ``product`` the full grid, its dims the axes in declaration order, each holding its values in the order declared (:func:`tvbo.data.types.point_grid`, the layout of an experiment's grid); ``zip`` the paired values on one ``point`` dim with each axis's value as a coordinate on it.
+    """
+    import itertools
+
+    import xarray as xr
+
+    from tvbo.data.types import point_grid
+
+    name = analysis_name(analysis)
+    mode = str(_slot(as_list(_slot(analysis, "explorations"))[0], "mode", "product"))
+    dims = [axis.name for axis in axes]
+    values = [list(axis.values) for axis in axes]
+    if mode == "zip":
+        if len({len(v) for v in values}) > 1:
+            raise ValueError(
+                f"analysis {name!r} zips axes of different lengths ({', '.join(f'{d}: {len(v)}' for d, v in zip(dims, values, strict=True))}); a zip pairs one value of each."
+            )
+        points = list(zip(*values, strict=True))
+    elif mode == "product":
+        repeated = [d for d, v in zip(dims, values, strict=True) if len(set(v)) < len(v)]
+        if repeated:
+            raise ValueError(
+                f"analysis {name!r} lists a value twice on axis {', '.join(map(repr, repeated))}; a grid keyed by value holds each value once."
+            )
+        points = list(itertools.product(*values))
+    else:
+        raise ValueError(f"analysis {name!r}: exploration mode {mode!r} is neither 'product' nor 'zip'.")
+    arguments = [axis.parameter.partition(".")[2] for axis in axes]
+    cells = []
+    for point in points:
+        cell = _evaluate(analysis, {**kwargs, **dict(zip(arguments, point, strict=True))}, node_coords)
+        clash = sorted({*dims, "point"} & set(map(str, cell.dims)))
+        if clash:
+            raise ValueError(
+                f"analysis {name!r} returns an axis named {', '.join(map(repr, clash))}, a name its sweep lays the cells on; rename it."
+            )
+        cells.append(cell)
+    # On the point dim even where every cell holds one value, which concat would otherwise keep as a scalar.
+    swept = xr.concat(cells, dim="point").assign_coords(
+        {d: ("point", list(column)) for d, column in zip(dims, zip(*points, strict=True), strict=True)}
+    )
+    if mode == "zip":
+        return swept
+    return point_grid(swept, dims, dict(zip(dims, values, strict=True)), f"analysis {name!r}")
+
+
 def is_persisted(analysis) -> bool:
     """Whether the analysis keeps its container under the study (``persist``, true unless declared false)."""
     return bool(_slot(analysis, "persist", True))
 
 
-def run_analysis(analysis, results_root=None, *, compress: bool = True, datasets=None, source_dir=None) -> Path:
+def run_analysis(
+    analysis, results_root=None, *, write_root=None, compress: bool = True, datasets=None, source_dir=None
+) -> Path:
     """Execute one declared analysis and persist its result. Returns the container path.
 
-    *datasets* are the study's (``SimulationStudy.datasets``), needed by an analysis that reads a ``cohort``; *source_dir* is the study root a relative ``bids_root`` resolves against.
+    Its ``used:`` arguments are read from *results_root* and its container is written to *write_root*, which defaults to *results_root*: a workflow rule reads what the rules before it wrote and writes where its own output is expected. A swept analysis (:func:`swept_axes`) evaluates every cell and writes one container laid out by value (:func:`_sweep`). *datasets* are the study's (``SimulationStudy.datasets``), needed by an analysis that reads a ``cohort``; *source_dir* is the study root a relative ``bids_root`` resolves against.
 
     An analysis declared ``persist: false`` is written to this process's transient root for its study instead (:func:`tvbo.data.dataref.transient_root`, deleted at exit) and registered under that study, so the analyses and experiments that read it in the same run resolve it, a figure, report or kit is refused it, and nothing of it is left under the study. A persisted write drops any such registration, so what reads the analysis next reads the container under the study.
     """
@@ -934,11 +1051,14 @@ def run_analysis(analysis, results_root=None, *, compress: bool = True, datasets
 
     name = analysis_name(analysis)
     cohorts = used_cohorts(analysis, datasets, source_dir)
-    kwargs, node_coords = _on_one_node_order(analysis, _kwargs_of(analysis, results_root, datasets, source_dir))
-    ds = _as_dataset(name, _render(analysis, kwargs), _slot(analysis, "dims"), node_coords)
+    axes = swept_axes(analysis)
+    kwargs = _kwargs_of(analysis, results_root, datasets, source_dir)
+    kwargs, node_coords = _on_one_node_order(analysis, kwargs)
+    ds = _sweep(analysis, axes, kwargs, node_coords) if axes else _evaluate(analysis, kwargs, node_coords)
 
     persisted = is_persisted(analysis)
-    path = container_path(name, results_root if persisted else _dref.transient_root(results_root))
+    out = results_root if write_root is None else write_root
+    path = container_path(name, out if persisted else _dref.transient_root(results_root))
     path.parent.mkdir(parents=True, exist_ok=True)
     write_container(ds, path, compress)
     _dref.register_transient(results_root, name, None if persisted else path)
@@ -952,11 +1072,19 @@ def run_analysis(analysis, results_root=None, *, compress: bool = True, datasets
 
 
 def run_analyses(
-    analyses, results_root=None, *, compress: bool = True, on_start=None, on_done=None, datasets=None, source_dir=None
+    analyses,
+    results_root=None,
+    *,
+    write_root=None,
+    compress: bool = True,
+    on_start=None,
+    on_done=None,
+    datasets=None,
+    source_dir=None,
 ) -> list[Path]:
     """Execute ``analyses`` in the given order, returning the containers written.
 
-    *datasets* and *source_dir* are handed to each :func:`run_analysis`.
+    *write_root*, *datasets* and *source_dir* are handed to each :func:`run_analysis`.
 
     ``on_start(name)`` / ``on_done(name, path)`` report progress to a caller's logger without this module choosing an output style.
 
@@ -969,7 +1097,9 @@ def run_analyses(
         name = analysis_name(analysis)
         if on_start:
             on_start(name)
-        path = run_analysis(analysis, results_root, compress=compress, datasets=datasets, source_dir=source_dir)
+        path = run_analysis(
+            analysis, results_root, write_root=write_root, compress=compress, datasets=datasets, source_dir=source_dir
+        )
         written.append(path)
         if on_done:
             on_done(name, path)

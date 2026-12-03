@@ -399,20 +399,7 @@ def _stacked_to_dataarray(
                 coords[k] = ("point", vv)
         arr, payload_dims, payload_coords = _payload_layout(arr, arr.shape[1:], n_trials, intrinsic_ts, dims, nodes, name)
         da = xr.DataArray(data=arr, dims=["point", *payload_dims], coords={**coords, **payload_coords}, name=name)
-        if not _to_grid:
-            return da
-        try:
-            if len(grid_dims) > 1:
-                da = da.set_index(point=grid_dims).unstack("point")
-            else:
-                da = da.swap_dims({"point": grid_dims[0]})
-            da = da.reindex({_n: grid_coords[_n] for _n in grid_dims})
-        except ValueError as e:
-            raise ValueError(
-                f"cell_coords for observation {name!r} map {n_points} cells onto fewer "
-                f"distinct grid cells — the per-cell values do not identify every cell uniquely."
-            ) from e
-        return da.transpose(*grid_dims, ...)
+        return point_grid(da, grid_dims, grid_coords, f"observation {name!r}") if _to_grid else da
 
     # Multi-axis 'product'-mode explorations come back with a flat leading dim of size prod(grid_sizes). Reshape into per-axis dims so the DataArray gets one named axis per parameter.
     if (
@@ -541,6 +528,27 @@ def reassemble_shards(source, pattern="*__results.nc", to_grid=False, point_dim=
 
     combined = xr.concat([xr.open_dataarray(p) for p in paths], dim=point_dim)
     return _pivot_points(combined, point_dim) if to_grid else combined
+
+
+def point_grid(cells, grid_dims, grid_coords, what: str):
+    """*cells*, laid on a flat ``point`` dim and each carrying its value on every axis of *grid_dims* as a coordinate there, as the grid keyed by value: one dim per axis in *grid_dims* order, each holding *grid_coords* in its declared order.
+
+    The layout an experiment's swept observation and a swept analysis share, so a cell is found by the value it was computed at, never by position.
+
+    Raises:
+        ValueError: Two cells of *what* sit at one grid point, so the per-cell values do not identify every cell.
+    """
+    try:
+        if len(grid_dims) > 1:
+            grid = cells.set_index(point=list(grid_dims)).unstack("point")
+        else:
+            grid = cells.swap_dims({"point": grid_dims[0]})
+        grid = grid.reindex({n: grid_coords[n] for n in grid_dims})
+    except ValueError as e:
+        raise ValueError(
+            f"the cells of {what} map {cells.sizes['point']} cells onto fewer distinct grid cells — the per-cell values do not identify every cell uniquely."
+        ) from e
+    return grid.transpose(*grid_dims, ...)
 
 
 def _pivot_points(combined, point_dim):
