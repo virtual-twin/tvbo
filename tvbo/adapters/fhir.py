@@ -21,10 +21,18 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["CODE_SYSTEMS", "UCUM_SYSTEM", "RESEARCH_LABEL", "from_fhir", "to_fhir"]
+__all__ = ["CODE_SYSTEMS", "VERSIONED_SYSTEMS", "UCUM_SYSTEM", "RESEARCH_LABEL", "from_fhir", "to_fhir"]
 
-CODE_SYSTEMS = {"loinc": "http://loinc.org", "sct": "http://snomed.info/sct"}
+CODE_SYSTEMS = {
+    "loinc": "http://loinc.org",
+    "sct": "http://snomed.info/sct",
+    "icd10gm": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+    "icd11": "http://id.who.int/icd/release/11/mms",
+}
 """The FHIR ``system`` URI of each terminology prefix the schema declares; the RDF IRI of the same code is the prefix's expansion."""
+
+VERSIONED_SYSTEMS = {"icd10gm"}
+"""The prefixes whose codes mean something only within one version of the code system, so their CURIE names the version before the code, ``icd10gm:2025/G20.1``, and their ``Coding`` carries it as ``version``, as the German base profiles require for ICD-10-GM."""
 
 UCUM_SYSTEM = "http://unitsofmeasure.org"
 
@@ -51,7 +59,7 @@ def from_fhir(bundle: dict | str | os.PathLike, *, dataset_id: str, subject_syst
 
     Every ``Patient`` becomes a ``Subject``, in order of appearance, named by its first ``identifier.value`` or, with *subject_system*, by its identifier under that system, the namespace of the pseudonyms, so a ``Patient`` that also carries a record number is not named by it. Every ``Condition`` adds its code to that subject's ``diagnosis``, once per code; a ``Condition`` whose ``verificationStatus`` is ``refuted`` or ``entered-in-error`` states no diagnosis and is skipped. Every ``Observation`` with a ``valueQuantity`` becomes one cell of the phenotype: the measure is named by the code, its ``MeasureSpec`` carries the code as a CURIE under :data:`CODE_SYSTEMS` (``loinc:30525-0``), the quantity's UCUM code as ``unit`` and, as ``description``, the display of the coding the code is read from or else the code's text, from the first observation that states either. A cell no observation fills is ``nan``. The phenotype's values are in memory; ``to_file`` writes them with its BIDS ``.tsv`` companion, which ``data_file`` names after the dataset.
 
-    A code is read from the first coding under a system :data:`CODE_SYSTEMS` lists, so a local or ICD-10-GM coding beside a SNOMED CT one is passed over. The quantity's UCUM code is read back to the curated unit it names (``a`` is ``year``) and recorded as written when it names none; a code under another ``system`` than UCUM is no UCUM code and is recorded as written. Anything but a ``Bundle`` is refused, and so are a ``Patient`` without an identifier to name it by, two ``Patient`` resources with one identifier, a ``Condition`` or ``Observation`` whose subject is no ``Patient`` of the bundle or whose code has no coding under those systems, and an ``Observation`` whose code arrives with two different codings or units, that gives a subject a second value for the same code or whose value is no number; no refusal repeats a subject's identifier or a value. An ``Observation`` whose ``status`` is ``entered-in-error`` or ``cancelled`` states no result and is skipped. One without a plain ``valueQuantity`` value (a coded value such as sex assigned at birth, a panel, a quantity absent for a ``dataAbsentReason``, or one a ``comparator`` such as ``<`` only bounds) is no quantity and is skipped, logged at WARNING with its code.
+    A code is read from the first coding under a system :data:`CODE_SYSTEMS` lists (LOINC, SNOMED CT, ICD-10-GM, ICD-11), so a local coding beside one of them is passed over. An ICD-10-GM code is read with the version its coding states, ``icd10gm:2025/G20.1``, and a coding without one is refused; an ICD-11 code is stable across releases, so its version is not kept. The quantity's UCUM code is read back to the curated unit it names (``a`` is ``year``) and recorded as written when it names none; a code under another ``system`` than UCUM is no UCUM code and is recorded as written. Anything but a ``Bundle`` is refused, and so are a ``Patient`` without an identifier to name it by, two ``Patient`` resources with one identifier, a ``Condition`` or ``Observation`` whose subject is no ``Patient`` of the bundle or whose code has no coding under those systems, and an ``Observation`` whose code arrives with two different codings or units, that gives a subject a second value for the same code or whose value is no number; no refusal repeats a subject's identifier or a value. An ``Observation`` whose ``status`` is ``entered-in-error`` or ``cancelled`` states no result and is skipped. One without a plain ``valueQuantity`` value (a coded value such as sex assigned at birth, a panel, a quantity absent for a ``dataAbsentReason``, or one a ``comparator`` such as ``<`` only bounds) is no quantity and is skipped, logged at WARNING with its code.
     """
     from tvbo.classes.phenotype import Phenotype
     from tvbo.datamodel.pydantic import Dataset, Subject
@@ -211,10 +219,15 @@ def _codings(resource: dict) -> list[dict]:
 
 
 def _coding(resource: dict) -> dict:
-    """The first coding of *resource*'s code under a system :data:`CODE_SYSTEMS` lists; a resource with none is refused."""
+    """The first coding of *resource*'s code under a system :data:`CODE_SYSTEMS` lists; a resource with none is refused, and so is one whose first such coding is under a system of :data:`VERSIONED_SYSTEMS` and states no ``version``."""
     codings = _codings(resource)
     for coding in codings:
-        if coding.get("system") in _SYSTEM_PREFIXES:
+        prefix = _SYSTEM_PREFIXES.get(coding.get("system"))
+        if prefix in VERSIONED_SYSTEMS and not coding.get("version"):
+            raise ValueError(
+                f"{resource['resourceType']} {resource.get('id')!r}: its {prefix} code {coding['code']!r} states no version"
+            )
+        if prefix:
             return coding
     systems = [c.get("system") for c in codings]
     raise ValueError(
@@ -223,8 +236,11 @@ def _coding(resource: dict) -> dict:
 
 
 def _curie(coding: dict) -> str:
-    """A FHIR coding under :data:`CODE_SYSTEMS` as the CURIE the schema spells it, ``loinc:30525-0``."""
-    return f"{_SYSTEM_PREFIXES[coding['system']]}:{coding['code']}"
+    """A FHIR coding under :data:`CODE_SYSTEMS` as the CURIE the schema spells it, ``loinc:30525-0``, or ``icd10gm:2025/G20.1`` under a system of :data:`VERSIONED_SYSTEMS`."""
+    prefix = _SYSTEM_PREFIXES[coding["system"]]
+    if prefix in VERSIONED_SYSTEMS:
+        return f"{prefix}:{coding['version']}/{coding['code']}"
+    return f"{prefix}:{coding['code']}"
 
 
 def _subject(resource: dict, patients: dict[str, str]) -> str:
@@ -238,13 +254,18 @@ def _subject(resource: dict, patients: dict[str, str]) -> str:
 
 
 def _fhir_coding(iri, owner: str) -> dict:
-    """The ``Coding`` of *iri*, a CURIE under :data:`CODE_SYSTEMS` or the URL the schema expands it to; *owner* names what carries it in the refusal."""
+    """The ``Coding`` of *iri*, a CURIE under :data:`CODE_SYSTEMS` or the URL the schema expands it to, with the version a CURIE under :data:`VERSIONED_SYSTEMS` names; *owner* names what carries it in the refusal."""
     from tvbo.datamodel.dialect import compact_curie
 
     prefix, _, code = compact_curie(iri).partition(":")
     if prefix not in CODE_SYSTEMS or not code:
         raise ValueError(f"{owner}: iri {iri!r} is no code under {sorted(CODE_SYSTEMS)}")
-    return {"system": CODE_SYSTEMS[prefix], "code": code}
+    if prefix not in VERSIONED_SYSTEMS:
+        return {"system": CODE_SYSTEMS[prefix], "code": code}
+    version, _, code = code.rpartition("/")
+    if not version:
+        raise ValueError(f"{owner}: iri {iri!r} names no {prefix} version, as in {prefix}:2025/{code}")
+    return {"system": CODE_SYSTEMS[prefix], "version": version, "code": code}
 
 
 def _meta() -> dict:

@@ -163,11 +163,13 @@ def test_conditions_become_subject_diagnoses():
         _condition("Patient/p2", PARKINSON, status="refuted"),
     )
     dataset, _ = from_fhir(_bundle(*conditions), dataset_id="ward")
-    assert dataset.subjects["01"].diagnosis == ["sct:49049000"]
+    assert dataset.subjects["01"].diagnosis == ["icd10gm:2025/G20.9", "sct:49049000"]
     assert dataset.subjects["ctrl03"].diagnosis is None
 
     with pytest.raises(ValueError, match="none of"):
-        from_fhir(_bundle(_condition("Patient/p1", ICD10GM)), dataset_id="ward")
+        from_fhir(_bundle(_condition("Patient/p1", {"system": "urn:example:local", "code": "PD"})), dataset_id="ward")
+    with pytest.raises(ValueError, match="icd10gm code 'G20.9' states no version"):
+        from_fhir(_bundle(_condition("Patient/p1", {**ICD10GM, "version": None})), dataset_id="ward")
     with pytest.raises(ValueError, match="no Patient"):
         from_fhir(_bundle(_condition("Patient/nobody", PARKINSON)), dataset_id="ward")
 
@@ -269,6 +271,24 @@ def test_cohort_table_is_attributed_to_a_group():
 
     with pytest.raises(ValueError, match="one row"):
         to_fhir(_phenotype(["01", "ctrl03"], TWO_ROWS), cohort=cohort)
+    with pytest.raises(ValueError, match="names no icd10gm version"):
+        to_fhir(_phenotype(["patients"]), cohort=cohort.model_copy(update={"diagnosis": ["icd10gm:G20.9"]}))
+
+
+def test_icd_diagnoses_round_trip_with_their_version():
+    """An ICD-10-GM diagnosis keeps the version its coding states through import and export; an ICD-11 one needs none."""
+    from tvbo.datamodel.pydantic import Cohort
+
+    icd11 = {"system": "http://id.who.int/icd/release/11/mms", "code": "8A00.0"}
+    dataset, _ = from_fhir(_bundle(_condition("Patient/p1", ICD10GM), _condition("Patient/p1", icd11)), dataset_id="ward")
+    diagnosis = dataset.subjects["01"].diagnosis
+    assert diagnosis == ["icd10gm:2025/G20.9", "icd11:8A00.0"]
+
+    cohort = Cohort(cohort_id="patients", members=["01"], diagnosis=diagnosis)
+    bundle = to_fhir(_phenotype(["patients"]), cohort=cohort)
+    _validated(bundle)
+    (group,) = _by_type(bundle, "Group")
+    assert [c["valueCodeableConcept"]["coding"] for c in group["resource"]["characteristic"]] == [[ICD10GM], [icd11]]
     with pytest.raises(ValueError, match="types no `members`"):
         to_fhir(_phenotype(["listed"]), cohort=Cohort(cohort_id="listed", members_file="members.tsv"))
 
