@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from tvbo.adapters.base import dense_matrix, edge_needs, require_edge_attributes
+from tvbo.adapters.base import dense_matrix, edge_needs, refuse_declared_delays, require_edge_attributes
 
 if TYPE_CHECKING:
     from tvbo.classes.experiment import SimulationExperiment
@@ -65,14 +65,14 @@ def run_cuda(
 
     All configuration comes from experiment metadata.
 
-    The kernel integrates in the model's own time unit — it multiplies *dt* straight into the model's equations — while indexing the delay ring as ``length / speed / dt``, which is millimetres over metres-per-second and so is milliseconds. The two agree only for a model whose time unit is ``ms``; anything else gets the right trajectory on the wrong delays, so *dt* is passed through in model units rather than converted onto either.
+    The kernel integrates on the experiment's clock, multiplying *dt* straight into the model's equations, and indexes the delay ring as ``length / speed / dt``. The tract lengths it is handed are scaled by `Network.lengths_on_clock`, so that quotient is a delay on the same clock whatever units the network states its lengths and speed in; *global_speed* is in the unit of the network's conduction speed.
 
     Args:
         experiment: SimulationExperiment instance
         n_steps: Number of integration steps (default from experiment.integration)
         dt: Integration time step in the model's own time unit (default: its `step_size`)
         n_work_items: Number of parallel parameter configurations
-        global_speed: Conduction speed (m/s)
+        global_speed: Conduction speed, in the unit of the network's conduction speed
         global_coupling: Global coupling strength
         buffer_length: History buffer length (auto-calculated if None)
         swept_params: Dict mapping param names to arrays of values per work item
@@ -93,11 +93,13 @@ def run_cuda(
         n_steps = int(float(experiment.integration.duration) / dt)
 
     # Network data from experiment
+    refuse_declared_delays(experiment.network, "cuda")
     require_edge_attributes(experiment.network, "cuda", edge_needs(experiment.network))
     weights = dense_matrix(experiment.network, "weight", dtype=np.float32)
     lengths = dense_matrix(experiment.network, "length", dtype=np.float32)
     if lengths is None:
         lengths = np.zeros_like(weights)
+    lengths = np.asarray(experiment.network.lengths_on_clock(lengths, experiment._clock()), dtype=np.float32)
     n_node = weights.shape[0]
     n_states = len(experiment.dynamics.state_variables)
 

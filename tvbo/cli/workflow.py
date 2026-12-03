@@ -950,7 +950,7 @@ def _freeze_experiment_spec(
 
 
 def _write_env_files(out_dir: Path, plan, *, setup: bool) -> None:
-    """Write the kit's environment files from *plan*'s declared ``environment.requirements``.
+    """Write the kit's environment files from *plan*'s ``requirements``, the study's declared ones (:func:`tvbo.run.workflow.declared_requirements`) unless the workflow block replaces them.
 
     ``requirements.txt`` + ``environment.yml`` whenever requirements are declared, and — when *setup* — a one-time ``setup.sh`` that provisions them into a venv (on the container image when one is declared), which the Slurm ``run.sbatch`` and every Snakemake rule put on ``PYTHONPATH``.
     """
@@ -1338,8 +1338,8 @@ def _emit_snakemake_study(
         return None
     (out_dir / "Snakefile").write_text(text, encoding="utf-8")
     _common.info(f"wrote Snakefile ({len(exp_plans)} experiment rule(s))")
-    # The first experiment speaks for the kit: its requirements become the kit's environment files, and its container — the Snakefile's global `container:` — the one the profile enables Apptainer for.
-    head = plans[0] if plans else None
+    # The kit's environment files hold what every rule needs (kit_requirements); the first plan's container — the Snakefile's global `container:` — is the one the profile enables Apptainer for.
+    head = replace(plans[0], requirements=_wf.kit_requirements(plans)) if plans else None
     if head is not None:
         _write_env_files(out_dir, head, setup=head.needs_env_layer)
         # A differing per-experiment image becomes that rule's own `container:` directive, but binds reach Apptainer through Snakemake's single `--apptainer-args`, which is per-run and cannot vary per rule, so say so rather than drop them silently.

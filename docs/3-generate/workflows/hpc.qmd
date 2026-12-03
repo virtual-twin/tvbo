@@ -93,10 +93,10 @@ Combine `--set chunk=N` (across nodes) with `parallel_mode` (within a node) for 
 
 ## Environment provisioning (`environment.requirements`)
 
-Declare the run's dependencies on the experiment's schema-native `environment.requirements`, and the kit emits a matching `requirements.txt` (pip) **and** `environment.yml` (conda):
+Declare the run's dependencies in an `environment` on the study, an analysis or an experiment, and the kit emits a matching `requirements.txt` (pip) **and** `environment.yml` (conda) holding the union of all of them:
 
 ```yaml
-# in the experiment
+# in the experiment (or the study, or an analysis)
 environment:
   name: mystudy_env
   requirements:

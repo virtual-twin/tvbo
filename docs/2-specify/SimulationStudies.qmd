@@ -118,7 +118,7 @@ Two experiments and no analyses is the smallest useful study. The fields below a
 | `analyses` | Reductions over results, each persisted as its own container and so bindable by a figure or by a later analysis exactly like a run. |
 | `figures` | [Declarative figure specs](Figures/index.qmd) that read the containers above. |
 | `code_source` | Where the callables the recipe names by bare `module:` live. |
-| `requires` | Packages this study's own code needs beyond tvbo, with the version it was reproduced against. |
+| `environment` | Packages this study's own code needs beyond tvbo, with the version it was reproduced against. An analysis and an experiment declare theirs the same way, and every reader takes the union. |
 | `workflow` | Study-wide defaults for rendering sweeps into Slurm, Snakemake or Nextflow jobs. |
 | `sample` | The subjects or cohort the study runs over. |
 | `members` | Other studies this one aggregates, making it a study of studies. |

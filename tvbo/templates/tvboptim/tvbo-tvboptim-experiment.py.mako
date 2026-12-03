@@ -8,6 +8,26 @@
 <%namespace name="compact" file="tvbo-tvboptim-compact-coupling.py.mako"/>\
 <%namespace name="delay_carry" file="tvbo-tvboptim-delay-carry.py.mako"/>\
 <%namespace name="events" file="/base/model-events.mako"/>\
+<%def name="forward_observations(observation_names, network_observation_names, derived_observation_names, traced_observation_names)">\
+<% from tvbo.templates.tvboptim.utils import monitor_class_name %>\
+        observations = Bunch()
+% for obs_name in observation_names:
+% if obs_name in network_observation_names:
+        observations.${obs_name} = ${obs_name}
+% elif obs_name in derived_observation_names:
+% elif obs_name in traced_observation_names:
+        observations.${obs_name} = _traced_call(_warmed(${monitor_class_name(obs_name)}(), result_transient), result)
+% else:
+        observations.${obs_name} = _warmed(${monitor_class_name(obs_name)}(), result_transient)(result)
+% endif
+% endfor
+
+        # Seeded with the traced values above, so a derived observation reads what a fit would, not an eager recomputation.
+        _all_obs = compute_all_observations(result, state, settle=result_transient, precomputed={_n: observations[_n] for _n in ${repr(sorted(n for n in traced_observation_names if n in observation_names))}})
+% for obs_name in sorted(derived_observation_names):
+        observations.${obs_name} = _all_obs.${obs_name}
+% endfor
+</%def>\
 <%
 from tvbo.codegen import render_expression
 from tvbo.classes.optimization import fitted_parameters as _fitted_parameters
@@ -18,14 +38,14 @@ from tvbo.templates.tvboptim.utils import (
     get_observation_refs, parse_loss_function,
     parse_exploration, normalize_n_parallel, get_param_info, get_node_param_overrides,
     materialise_lazy_params,
-    normalize_coupling_aliases, resolve_coupling_input_map,
+    normalize_coupling_aliases, coupling_input_wiring,
     get_node_state_overrides, render_jax_default, get_mode_layout,
     get_all_observations_from_algo, get_transitive_observations_from_algo, get_include_info, get_all_hyperparams, network_axis_leaf, network_leaf_is_matrix,
     classify_network_obs_inputs, coupling_param_keys,
     initial_conditions_axis_sv, noise_axis_param,
     graph_selection, observation_dims, trajectory_dims, parameter_keypath,
-    has_host_pipeline, pipeline_stage_is_host, observation_closure, data_source_arrays, selection_settings, monitor_class_name,
-    analysis_settings, set_literal,
+    has_host_pipeline, pipeline_stage_is_host, observation_closure, data_source_arrays, selection_settings, stage_clock_settings, stage_definitions, monitor_class_name,
+    analysis_settings, set_literal, forward_traced_observations, functions_by_name,
     resolve_distribution, distribution_family, draw_expression, initial_condition_draw, initial_state_distribution,
     stochastic_moments, resolve_parameter_starts, refuse_axis_on_parameter_start, refuse_initial_value_on_parameter_start, free_parameter_ref,
     refuse_seed_outside_key_range, refuse_trial_starts_under_algorithms,
@@ -131,12 +151,8 @@ all_couplings = context['all_couplings']
 from tvbo.templates.tvboptim.utils import active_stimulus_events as _active_stimulus_events
 external_input_keys = {str(ev.name) for ev in _active_stimulus_events(experiment)}
 
-# Coupling-input → coupling-function mapping (+ local-term drop) resolved in the
-# tvboptim Python layer, not here — see resolve_coupling_input_map.
-ci_coupling_map, func_to_first_ci = resolve_coupling_input_map(model, all_couplings)
-
-# Translate function-name coupling key to ci name for tvboptim state access
-_to_ci_key = lambda k: func_to_first_ci.get(k, k) if k else None
+# Which coupling feeds each coupling input (local terms dropped), and the coupling-input key tvboptim's state holds a coupling under.
+ci_coupling_map, _to_ci_key = coupling_input_wiring(model, all_couplings)
 # The shared dotted-reference resolver, bound to this experiment's couplings and external inputs.
 _parameter_keypath = lambda ref: parameter_keypath(ref, couplings=all_couplings, coupling_key=_to_ci_key, external=external_input_keys)
 
@@ -148,10 +164,16 @@ has_delay = any(c.delayed for c in all_couplings.values() if c)
 # uses the stock delay graph that derives max_delay from the delays.
 interpolate_delays = any(bool(getattr(c, 'interpolate_delays', False)) for c in all_couplings.values() if c)
 
-# Lengths → DenseLengthGraph, per-edge delays → DenseDelayGraph; the representation is decided once, in Python, where the run path asks the same question.
+# The graph the network's delays call for (`graph_selection`) and its representation are decided once, in Python, where the run path asks the same question.
 from tvbo.templates.tvboptim.utils import emitted_graph as _emitted_graph
 use_length_graph, use_delay_graph, _representation = _emitted_graph(network, has_delay)
 use_sparse = _representation == "sparse"
+# Where the delays are handed in and none stand in, the emitted code refuses to build its graph without them.
+from tvbo.templates.tvboptim.utils import network_declares_delays as _network_declares_delays
+delays_handed = use_delay_graph and _network_declares_delays(network)
+# Tract length over conduction speed is brought onto the integration's clock where the emitted code divides the two itself.
+from tvbo.templates.tvboptim.utils import length_clock_factor as _length_clock_factor
+delay_clock_factor = _length_clock_factor(experiment) if use_length_graph else 1.0
 
 # Collect all coupling parameters (for optimization)
 all_coupling_params = {}  # (coupling_key, param_name) -> param_obj
@@ -476,7 +498,8 @@ for _fp in _fitted_speeds:
             "the longest tract over the slowest speed the fit can reach, and without a positive lower bound there is none to size it from."
         )
 _speed_floor = min([_cs_value, *(_fp['lower_bound'] for _fp in _fitted_speeds)])
-fitted_max_delay_arg = f"max_delay=float(jnp.max(distances)) / {_speed_floor!r} * (1.0 + 1e-4), " if _fitted_speeds else ""
+_on_clock = "" if delay_clock_factor == 1.0 else f" * {delay_clock_factor!r}"
+fitted_max_delay_arg = f"max_delay=float(jnp.max(distances)){_on_clock} / {_speed_floor!r} * (1.0 + 1e-4), " if _fitted_speeds else ""
 
 # For single-stage or default case, extract settings from first stage
 optimizer_name = optimization_stages[0]['algorithm'] if optimization_stages else 'adam'
@@ -571,6 +594,8 @@ unrecorded_observation_names = {n for n, o in _all_observations.items() if getat
 
 # True when an observation reaches HOST (non-JAX) pipeline code, which the exploration observable can only run outside jit; a jax-native callable traces and must not cost the sweep its vmap (see utils.pipeline_stage_is_host).
 has_host_pipeline_obs = has_host_pipeline(list(observations.values()) + list(derived_observations_dict.values()))
+# Raw observations a forward run traces under jit, as a loss traces them (see utils.forward_traced_observations).
+traced_observation_names = forward_traced_observations(observations, functions_by_name(experiment))
 
 def get_obs(name):
     """Look up observation by name from observations dict."""
@@ -1303,7 +1328,7 @@ from tvbo.templates.tvboptim.callbacks import resolve_exploration_n_vmap   # sav
 % if has_explorations:
 from tvboptim.types import Space, GridAxis, DataAxis, AbstractAxis
 from tvboptim.execution import ParallelExecution, SequentialExecution
-from tvbo.templates.tvboptim.callbacks import point_indices, progress_ticker, resolve_exploration_n_pmap, resolve_exploration_n_vmap, stack_grid_cells, sweep_slice   # array-axis cell → point index; grid-batch progress; n_parallel → vmap width and replica count; grid cells → one stacked pytree; a run's shard or sample → a slice of the sweep
+from tvbo.templates.tvboptim.callbacks import cell_coordinates, progress_ticker, resolve_exploration_n_pmap, resolve_exploration_n_vmap, stack_grid_cells, sweep_slice   # each cell's axis values, an array-valued axis by point index; grid-batch progress; n_parallel → vmap width and replica count; grid cells → one stacked pytree; a run's shard or sample → a slice of the sweep
 % endif
 % if _dataset_on_device:
 from tvbo.templates.tvboptim.callbacks import resolve_cohort_batch_size   # dataset.batch_size → subjects per on-device batch
@@ -1532,6 +1557,12 @@ _HANDED_NETWORK = "this script's weight transform reads the network; run it thro
 """Why the script stops without the tvbo Network its weight transform callable takes: it cannot rebuild that network itself."""
 
 % endif
+% if delays_handed:
+
+_HANDED_DELAYS = "this script's network declares its delays itself, and the network the script loads on its own holds weights and tract lengths only; run it through `tvbo run`, which hands the delays over, or call run_experiment(weights, delays=...)"
+"""Why the script stops without the delays its network declares: nothing stands in for them."""
+
+% endif
 
 def create_network(
     weights: jnp.ndarray,
@@ -1577,10 +1608,17 @@ def create_network(
 % endfor
 % endif
 
+    % if delays_handed:
+    if delays is None:
+        raise ValueError("create_network: this network states its delays itself, so the graph is built from the delay matrix it gives (Network.integrated_delays with the integration step and its unit) and nothing stands in for it; pass delays=")
+    % endif
     % if use_length_graph:
     # Recomputed each forward pass so speed stays a live graph leaf, with max_delay_bound sizing the static history buffer.
     if distances is None:
         distances = jnp.zeros_like(weights)
+    % if delay_clock_factor != 1.0:
+    distances = distances * ${repr(delay_clock_factor)}  # length over speed on the integration's clock
+    % endif
     _speed = ${conduction_speed}
     # Measured as DenseLengthGraph does, elementwise then max: the other order differs by a float32 ULP and trips its strict bound check.
     _max_delay_bound = max_delay if max_delay is not None else (float(jnp.max(distances / _speed)) * (1.0 + 1e-4) if _speed > 0 else 0.0)
@@ -2027,6 +2065,8 @@ def _realign_state_auxiliaries(sol, params):
                     and set(_raw_obs) == set(_base_stream_names)
                     and set(derived_observation_names) <= set(_base_plan['deliverables']))
     _base_bs = _base_plan['period_in_steps'] or streaming_block_size([])
+    # `_stream_axes` exists whenever one observation streams, and stamps whichever of them reach the result as bare arrays, whether or not the whole base run streamed.
+    _stream_stamps = any(_r is not None for _r in _reductions.values())
     # Axis names for EVERY observation, from the reduction each one declares — independent of which reducers stream, so a materialised observer is labelled too.
     _obs_dims = observation_dims(experiment, _reductions) or {}
     # A tuned target an algorithm-wired exploration records per cell is per node or per edge as its parameter declares, which names its axes the way an observation's are named.
@@ -2211,24 +2251,7 @@ def run_simulation(
         % if _state_only_aux:
         result = _realign_state_auxiliaries(result, network.params.dynamics)
         % endif
-        observations = Bunch()
-% for obs_name in observation_names:
-% if obs_name in network_observation_names:
-        observations.${obs_name} = ${obs_name}
-% elif obs_name in derived_observation_names:
-% else:
-<%
-    obs_class = monitor_class_name(obs_name)
-%>
-        observations.${obs_name} = _warmed(${obs_class}(), result_transient)(result)
-% endif
-% endfor
-
-        # Compute derived observations
-        _all_obs = compute_all_observations(result, state, settle=result_transient)
-% for obs_name in sorted(derived_observation_names):
-        observations.${obs_name} = _all_obs.${obs_name}
-% endfor
+${forward_observations(observation_names, network_observation_names, derived_observation_names, traced_observation_names)}
 % endif
 
         # Analysis observations (operate on the solve/loss, not result.data)
@@ -2249,7 +2272,8 @@ def run_simulation(
 % endif
     )
 
-<%include file="tvbo-tvboptim-observation.py.mako" args="reductions=_reductions"/>
+<% _memory_monitors = set() %>\
+<%include file="tvbo-tvboptim-observation.py.mako" args="reductions=_reductions, memory_monitors=_memory_monitors"/>
 
 % if network_observation_names and _edge_bound_obs:
 # A connectome-matrix network observation aliases the constant the observation module just embedded, under its own name — emitted after the include, where that constant comes into existence.
@@ -2826,7 +2850,7 @@ ${render_analysis_observations(analysis_observations_dict, coupling_keys, t1_def
 % endif
 
 
-<%include file="tvbo-tvboptim-algorithm.py.mako" args="stream_plan=_base_plan, own_settle=has_transient"/>
+<%include file="tvbo-tvboptim-algorithm.py.mako" args="stream_plan=_base_plan, own_settle=has_transient, memory_monitors=_memory_monitors"/>
 
 
 % if has_optimization:
@@ -3066,7 +3090,7 @@ def run_optimization(
         and not _seed_axis_present
         and not expl.get('algorithms')
     )
-    _use_stream = bundles_observations and _all_recorded_streaming and _cells_can_stream
+    _use_stream = obs_type != 'function_call' and not obs_name and _all_recorded_streaming and _cells_can_stream   # a recorded list that streams whole needs no materialised observation beside it
     _stream_names = _rec_stream
     _stream_bs = streaming_block_size([_reductions.get(r) for r in _rec_stream], declared=expl.get('block_size'))
     # A sweep bundling every declared observation, or scoring a function of them, streams the base run's set whenever the base run does, so each cell's values are the ones the base run reports.
@@ -3956,21 +3980,10 @@ ${map_trials(_pmode, _pbatch, _trial_indices + ['_trial_ics'])}\
 % endfor
     ]
 
-    # Each cell's actual parameter values, so coordinates follow the grid's OWN cell order rather than a positional reshape that assumes the declared axis order: a Space emits cells in pytree-leaf order, which differs whenever the swept axes live on different state sub-objects.
+    # Each cell's actual parameter values, read off the grid's own cell order.
     _cell_coords = None
 % if has_axes:
-    _df = grid.to_dataframe()
-    # Both sequences come from one flatten of one tree, so rank pairs each column with the axis that bound it and any mismatch raises.
-    _bound = [_l for _l in jax.tree.leaves(grid_state, is_leaf=lambda _x: isinstance(_x, AbstractAxis)) if isinstance(_l, AbstractAxis)]
-    _cell_coords = {}
-    for _leaf, _col in zip(_bound, _df.columns, strict=True):
-        _label = _axis_label_by_id[id(_leaf)]
-        _vals = np.asarray(_df[_col].to_numpy())
-        # An array-valued axis coordinates on the point INDEX, so the cells are converted here, where the materialised points are still in scope.
-        _pts = _array_axis_points.get(_label)
-        if _pts is not None and getattr(_pts, "ndim", 1) > 1:
-            _vals = point_indices(_vals, _pts)
-        _cell_coords[_label] = _vals
+    _cell_coords = cell_coordinates(grid_state, "${expl['mode']}", _cells, _axis_label_by_id)
 % endif
 
 % if returns_bunch:
@@ -4168,10 +4181,16 @@ def run_experiment(
     network = create_network(weights, distances=distances, ${weight_transform_network_arg}${start_seed_arg}${fitted_max_delay_arg}region_labels=region_labels, noise_sigma=${noise_sigma_value})
     % elif use_delay_graph:
     # explicit per-edge delays → DenseDelayGraph over the delay matrix directly.
+    % if delays_handed:
+    if delays is None:
+        raise ValueError("run_experiment: this network states its delays itself, so the graph is built from the delay matrix it gives (Network.integrated_delays with the integration step and its unit) and nothing stands in for it; pass delays=")
+    delays = jnp.array(delays)
+    % else:
     if delays is None:
         delays = jnp.array(distances) / ${conduction_speed} if (distances is not None and ${conduction_speed} > 0) else jnp.zeros_like(weights)
     else:
         delays = jnp.array(delays)
+    % endif
     network = create_network(weights, ${weight_transform_distances_arg}${weight_transform_network_arg}delays=delays, ${start_seed_arg}region_labels=region_labels, noise_sigma=${noise_sigma_value})
     % else:
     network = create_network(weights, ${weight_transform_distances_arg}${weight_transform_network_arg}${start_seed_arg}region_labels=region_labels, noise_sigma=${noise_sigma_value})
@@ -4265,23 +4284,7 @@ def run_experiment(
         observations = sim_result.observations
 % else:
     if run_main and result is not None:
-        observations = Bunch()
-% for obs_name in observation_names:
-% if obs_name in network_observation_names:
-        observations.${obs_name} = ${obs_name}
-% elif obs_name in derived_observation_names:
-% else:
-<%
-    obs_class = monitor_class_name(obs_name)
-%>
-        observations.${obs_name} = _warmed(${obs_class}(), result_transient)(result)
-% endif
-% endfor
-
-        _all_obs = compute_all_observations(result, state, settle=result_transient)
-% for obs_name in sorted(derived_observation_names):
-        observations.${obs_name} = _all_obs.${obs_name}
-% endfor
+${forward_observations(observation_names, network_observation_names, derived_observation_names, traced_observation_names)}
 
         # Analysis observations (operate on the solve/loss, not result.data)
 % if analysis_observations_dict:
@@ -4315,10 +4318,10 @@ def run_experiment(
         return _res[:, _record_idx]
     # Rejoined for reporting only: `.data` stays the measured window, `.transient` the settle, `.full` both — the same three views, now cut at the seam between two scans rather than inside one.
     _main_sel, _n_settle = _join_settle(_select_channels(result_transient), _select_channels(result))
-    main_result = SimulationResult(result=_main_sel, observations=observations, state_names=${_output_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS, ${'observation_times=_stream_axes(observations), ' if _base_stream else ''}n_transient=_n_settle) if (_main_sel is not None or observations is not None) else None
+    main_result = SimulationResult(result=_main_sel, observations=observations, state_names=${_output_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS, ${'observation_times=_stream_axes(observations), ' if _stream_stamps else ''}n_transient=_n_settle) if (_main_sel is not None or observations is not None) else None
     % else:
     _main_sel, _n_settle = _join_settle(result_transient, result)
-    main_result = SimulationResult(result=_main_sel, observations=observations, state_names=${result_var_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS, ${'observation_times=_stream_axes(observations), ' if _base_stream else ''}n_transient=_n_settle) if (_main_sel is not None or observations is not None) else None
+    main_result = SimulationResult(result=_main_sel, observations=observations, state_names=${result_var_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS, ${'observation_times=_stream_axes(observations), ' if _stream_stamps else ''}n_transient=_n_settle) if (_main_sel is not None or observations is not None) else None
     % endif
 
     results = Bunch(
@@ -4477,6 +4480,7 @@ def run_experiment(
     # The plan the algorithm template reads too, so the two sides cannot drift: non-empty `names` means the post-tuning model folds in-carry and materialises no trajectory.
     _pp_names = _base_plan['names']
     _pp_bs = _base_plan['period_in_steps']
+    any_stage_resets = any(bool(getattr(_st, 'reset_state', False) or False) for _st in (getattr(algo, 'stages', None) or []))
 %>
             if algorithm_name == '${algo_name}':
                 # Create algorithm-specific model_fn with simulation_period
@@ -4563,21 +4567,9 @@ def run_experiment(
                     algo_source_obs_needed.add(src_name)
     algo_needs_buffers = algo_has_window_size and len(algo_source_obs_needed) > 0
 
-    # Multi-stage schedule (Algorithm.stages): resolve per-stage n_iterations +
-    # hyperparameter values (stage overrides fall back to algo defaults).
-    algo_stages = list(getattr(algo, 'stages', None) or [])
-    has_stages = len(algo_stages) > 0
-    stage_defs = []
-    for _st in algo_stages:
-        _over = {}
-        for _arg in (getattr(_st, 'arguments', None) or []):
-            _over[str(_arg.name)] = _arg.value
-        _sd = {'n_iterations': int(_st.n_iterations),
-               'reset_state': bool(getattr(_st, 'reset_state', False) or False)}
-        for _hp_name, _hp_val in hyperparams_dict.items():
-            _sd[_hp_name] = _over.get(_hp_name, _hp_val)
-        stage_defs.append(_sd)
-    any_stage_resets = any(sd.get('reset_state') for sd in stage_defs)
+    # Multi-stage schedule (Algorithm.stages): per-stage n_iterations and hyperparameter values, a stage's own arguments over the algorithm's.
+    stage_defs = stage_definitions(algo, hyperparams_dict)
+    has_stages = len(stage_defs) > 0
     # Algorithm.evaluate: False keeps only the tuned state, skipping a full-duration post-fold.
     _ev = getattr(algo, 'evaluate', None)
     algo_evaluate = True if _ev is None else bool(_ev)
@@ -4585,6 +4577,8 @@ def run_experiment(
     _sel_a = selection_settings(algo)
     algo_sel_on = _sel_a is not None
     algo_sel_per_stage = algo_sel_on and _sel_a['per_stage']
+    # Algorithm.window_fill: in_stage hands the stage clock from stage to stage like the buffer; the algorithm template refuses the declaration on an algorithm without a window.
+    algo_clock_on = stage_clock_settings(algo, algo_sim_period, True) is not None
 
     # Own rules plus combined includes (a nested inner tunes inside the outer call, not across stages); each entry is (param_name, coupling_key or None), where None lives on state.dynamics.
     reset_targets = []
@@ -4627,6 +4621,28 @@ def run_experiment(
     cohort_shared_inputs = [i for i in network_obs_inputs if i not in _dataset_target_names]
     use_cohort = _dataset_on_device and len(cohort_batched_inputs) > 0
 %>
+% if any_stage_resets:
+                # A reset stage opens where a run of the experiment opens, never at a dependency's endpoint or the base run's settle: the declared initial condition on the delay history of the network before any settle.
+                _, _opening = prepare(_rebuilt_on(network, network.graph, history=None), get_solver(), t1=${float(algo_sim_period)}, dt=${dt})
+                _reset_base = algo_state.copy()
+                _reset_base.initial_state = Bunch(dynamics=jnp.asarray(${'sim_result.opening' if has_transient else 'initial_state.initial_state.dynamics'}), coupling=_opening.initial_state.coupling, external=_opening.initial_state.external)
+
+                def _carry_tuned_${algo_name}(_tuned):
+                    """The state a reset stage opens from: the experiment's opening state with the parameters this algorithm entered with, and every update rule's target taken from ``_tuned`` (the previous stage's endpoint)."""
+                    _out = _reset_base
+% for _tn, _gk in reset_targets:
+% if _gk is not None:
+                    _out = eqx.tree_at(lambda _s: _s.coupling.${_gk}.${_tn}, _out, _tuned.coupling.${_gk}.${_tn})
+% else:
+                    _out = eqx.tree_at(lambda _s: _s.dynamics.${_tn}, _out, _tuned.dynamics.${_tn})
+% endif
+% endfor
+                    return _out
+
+                def _cold_monitors(_monitors):
+                    """*_monitors* with every history dropped (`cold`, which a monitor with memory defines), so the loop reopens each on its cold start as it opens a monitor of its own."""
+                    return None if _monitors is None else {_k: _mon.cold() if hasattr(_mon, 'cold') else _mon for _k, _mon in _monitors.items()}
+% endif
 % if use_cohort:
                 # One vectorised ${algo_name} fit over the whole target batch instead of a workflow job per subject, the host unstacking it after run().
                 algo_result = Bunch(
@@ -4642,6 +4658,9 @@ def run_experiment(
                         save_every=kwargs.get('${algo_name}_save_every', kwargs.get('save_every', None)),
                         resync_every=kwargs.get('${algo_name}_resync_every', kwargs.get('resync_every', None)),
                         batch_size=kwargs.get('cohort_batch_size', ${repr(_cohort_batch_size)}),
+% if any_stage_resets:
+                        reopen=_carry_tuned_${algo_name},
+% endif
                     ),
                     subject_ids=${repr(_cohort_subject_ids)},
                 )
@@ -4675,48 +4694,29 @@ def run_experiment(
 % if algo_sel_on:
                 _stage_selection = None   # best-iterate carry, handed from stage to stage
 % endif
+% if algo_clock_on:
+                _stage_clock = None   # periods the trajectory has run when a stage opens; None starts the clock
+                _stage_window_valid = None   # rows of the handed buffers that hold samples, as the stage before returns it
+% endif
                 _stage_post_fc = []   # per-stage post-tuning FC matrices (r-trajectory)
                 _stage_conv = []      # per-stage convergence Bunch (working-point trajectory)
-% if any_stage_resets:
-                _stage_monitors0 = _stage_monitors
-% if algo_needs_buffers:
-% for src_obs in algo_source_obs_needed:
-                _stage_${src_obs}_buffer0 = _stage_${src_obs}_buffer
-% endfor
-% endif
-
-                def _carry_tuned_${algo_name}(_base, _tuned):
-                    """Rebuild the stage's start state: the run's initial conditions, carrying only the tuned parameters.
-
-                    AlgorithmStage.reset_state restarts the simulation each stage, so the state
-                    variables, delay history and observation buffers come from ``_base`` (the
-                    algorithm's entry state) while every update rule's target is taken from
-                    ``_tuned`` (the previous stage's endpoint).
-                    """
-                    _out = _base
-% for _tn, _gk in reset_targets:
-% if _gk is not None:
-                    _out = eqx.tree_at(lambda _s: _s.coupling.${_gk}.${_tn}, _out, _tuned.coupling.${_gk}.${_tn})
-% else:
-                    _out = eqx.tree_at(lambda _s: _s.dynamics.${_tn}, _out, _tuned.dynamics.${_tn})
-% endif
-% endfor
-                    return _out
-% endif
                 for _si, _sd in enumerate(_stage_defs):
                     if algo_verbose:
                         _log(f"  [{algorithm_name} stage {_si+1}/{len(_stage_defs)}] {_sd}")
 % if any_stage_resets:
-                    if _si > 0 and _sd.get('reset_state'):
-                        _stage_state = _carry_tuned_${algo_name}(algo_state, _stage_state)
-                        _stage_monitors = _stage_monitors0
+                    if _sd.get('reset_state'):
+                        _stage_state = _carry_tuned_${algo_name}(_stage_state)
+                        _stage_monitors = _cold_monitors(kwargs.get('monitors', None))
 % if algo_needs_buffers:
 % for src_obs in algo_source_obs_needed:
-                        _stage_${src_obs}_buffer = _stage_${src_obs}_buffer0
+                        _stage_${src_obs}_buffer = None
 % endfor
 % endif
+% if algo_clock_on:
+                        _stage_clock, _stage_window_valid = None, None
+% endif
                         if algo_verbose:
-                            _log(f"    reset_state: restarted from the initial conditions, carrying the tuned parameters")
+                            _log(f"    reset_state: reopened at the declared initial conditions, carrying the tuned parameters")
 % endif
                     algo_result = run_${algo_name}(
                         state=_stage_state,
@@ -4747,6 +4747,10 @@ def run_experiment(
                         max_window_size=${_max_window},  # fixed ring size -> tuning scan compiles once across stage window sizes
 % endif
 % endif
+% if algo_clock_on:
+                        stage_clock=_stage_clock,
+                        window_valid=_stage_window_valid,
+% endif
                         monitors=_stage_monitors,
 % if algo_sel_on:
                         selection=_stage_selection,
@@ -4767,6 +4771,9 @@ def run_experiment(
                     _stage_monitors = algo_result.get('monitors', _stage_monitors)
 % if algo_sel_on:
                     _stage_selection = algo_result.get('selection', _stage_selection)
+% endif
+% if algo_clock_on:
+                    _stage_clock, _stage_window_valid = algo_result.get('stage_clock', None), algo_result.get('window_valid', None)
 % endif
                     try:
                         _pt = algo_result.post_tuning.observations
@@ -5171,6 +5178,9 @@ observational_measures = list(network.observational_measures) if network.observa
 if __name__ == "__main__":
 % if weight_transform_needs_network:
     raise SystemExit(_HANDED_NETWORK)
+% endif
+% if delays_handed:
+    raise SystemExit(_HANDED_DELAYS)
 % endif
     import pickle
     from pathlib import Path

@@ -521,8 +521,7 @@ classes:
 
     SoftwareRequirement:
         description: >-
-            An individual software requirement binding a package to a version
-            constraint and a role within an environment.
+            An individual software requirement binding a package to a version constraint and a role within an environment.
         slots:
             - name
         attributes:
@@ -537,6 +536,9 @@ classes:
             version_spec:
                 range: string
                 description: "Version or constraint specifier (e.g., '==2.7.3', '>=1.2,<2')."
+            ecosystem:
+                range: EcosystemEnum
+                description: "The registry the package installs from, `pypi` when unset. A kit installs the `pypi` packages with pip and leaves the others to whatever provisions them, a Julia package to the backend's juliapkg.json."
             role:
                 range: RequirementRole
                 ifabsent: "runtime"
@@ -551,7 +553,7 @@ classes:
                 description: "Canonical source or repository URL."
             url:
                 range: string
-                description: "(Deprecated) Use source_url."
+                description: "(Deprecated) A homepage, never installed from; an install source goes in source_url."
             license:
                 range: string
                 slot_uri: dcterms:license
@@ -561,16 +563,14 @@ classes:
                 description: "(Deprecated) Use environment.requirements list instead."
             version:
                 range: string
-                description: "(Deprecated) Use version_spec."
+                description: "(Deprecated) Use version_spec. An exact version, read as `==<version>` where no version_spec is given."
         comments:
             - "Represents an individual requirement (package/module/library)."
             - "Use 'version_spec' instead of 'version' for semantic clarity."
 
     SoftwareEnvironment:
         description: >-
-            A reproducible software environment aggregating one or more
-            SoftwareRequirement entries. Used by SimulationExperiment to
-            specify the execution context.
+            A reproducible software environment aggregating one or more SoftwareRequirement entries: what a study, an analysis, an experiment or a continuation declares its code needs (the shared ``environment`` slot), and what a provenance record says a run actually loaded.
         slots:
             - name
         attributes:
@@ -603,6 +603,3 @@ classes:
                 inlined: true
                 inlined_as_list: true
                 description: "Constituent software requirements."
-        comments:
-            - "An environment aggregates one or more SoftwareRequirement entries."
-            - "Use SimulationExperiment.environment to reference a reusable environment."

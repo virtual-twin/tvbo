@@ -234,14 +234,16 @@ class WorkflowPlan:
 
     @property
     def pip_specs(self) -> list[str]:
-        """Requirements as pip-installable strings (``pkg>=x`` or a source URL)."""
+        """The ``pypi`` requirements as pip-installable strings (``pkg>=x`` or a source URL); a package of another ecosystem is not pip's to install."""
         out: list[str] = []
         for r in self.requirements:
-            url = r.get("source_url") or r.get("url")
+            if r.get("ecosystem", "pypi") != "pypi":
+                continue
+            url = r.get("source_url")
             if url:
                 out.append(str(url))
                 continue
-            pkg = r.get("package") or r.get("name")
+            pkg = r.get("package")
             if pkg:
                 out.append(f"{pkg}{r.get('version_spec') or ''}")
         return out
@@ -467,18 +469,66 @@ def _subject_selection(experiment) -> dict:
 
 
 def _norm_requirement(item) -> dict[str, Any]:
-    """Normalize a dep (``'libigl>=2.5'`` string, a dict, or a SoftwareRequirement object) into ``{package, version_spec, source_url}`` for the env-file emitters."""
+    """Normalize a dep (``'libigl>=2.5'`` string, a dict, or a SoftwareRequirement object) into ``{package, version_spec, source_url, ecosystem}`` for the env-file emitters.
+
+    The deprecated ``version`` pins exactly (``==<version>``) where no ``version_spec`` is given, and the deprecated ``url``, a homepage, is not an install source. A string and a requirement with no ``ecosystem`` are ``pypi``.
+    """
     if item is None:
         return {}
     if isinstance(item, str):
         m = re.match(r"^\s*([A-Za-z0-9_.\-]+)\s*(.*)$", item)
-        return {"package": m.group(1), "version_spec": (m.group(2).strip() or None)} if m else {}
+        return {"package": m.group(1), "version_spec": (m.group(2).strip() or None), "ecosystem": "pypi"} if m else {}
     get = item.get if isinstance(item, dict) else (lambda k, d=None: getattr(item, k, d))
+    version = get("version")
+    ecosystem = get("ecosystem")
     return {
         "package": get("package") or get("name"),
-        "version_spec": get("version_spec"),
-        "source_url": get("source_url") or get("url"),
+        "version_spec": get("version_spec") or (f"=={version}" if version else None),
+        "source_url": get("source_url"),
+        "ecosystem": str(getattr(ecosystem, "value", ecosystem) or "pypi"),
     }
+
+
+_DECLARING_MEMBERS = (
+    "studies",
+    "analyses",
+    "experiments",
+    "observations",
+    "analysis",
+    "continuations",
+    "branches",
+    "continuation",
+)
+"""The members whose own ``environment`` the requirements a study or an experiment declares include, walked to any depth: nested studies, analyses, experiments, an observation's analysis, continuations and the continuations their branch switches start."""
+
+
+def _normalised(items) -> list[dict[str, Any]]:
+    """Each of *items* normalised by :func:`_norm_requirement` and listed once, dropping any that names neither a package nor a source."""
+    found: dict[tuple, dict[str, Any]] = {}
+    for requirement in map(_norm_requirement, items):
+        if requirement.get("package") or requirement.get("source_url"):
+            found.setdefault(tuple(requirement.values()), requirement)
+    return list(found.values())
+
+
+def _declared(owner) -> Iterable:
+    """The requirements *owner*'s own ``environment`` lists, then those of each member in :data:`_DECLARING_MEMBERS`, recursively."""
+    from tvbo.utils import as_list
+
+    yield from as_list(getattr(getattr(owner, "environment", None), "requirements", None))
+    for member in _DECLARING_MEMBERS:
+        for child in as_list(getattr(owner, member, None)):
+            yield from _declared(child)
+
+
+def declared_requirements(owner) -> list[dict[str, Any]]:
+    """Every package *owner* (a study or an experiment) and its members declare under ``environment``, normalised (:func:`_normalised`), so the kit's requirements, the provenance record and anything else that asks what a study's code needs read one answer."""
+    return _normalised(_declared(owner))
+
+
+def kit_requirements(plans) -> list[dict[str, Any]]:
+    """What the one environment of a kit running every rule of *plans* needs: each plan's requirements (its workflow block's where it sets them, else the declared ones), listed once."""
+    return _normalised(r for p in plans for r in p.requirements)
 
 
 def _normalize_env(raw) -> list[dict[str, str]]:
@@ -883,10 +933,12 @@ def plan(
     if _accel == "gpu" and engine in ("slurm", "snakemake"):
         engine_block.setdefault("gres", "gpu:1")
 
-    # Software dependencies come from the experiment's schema-native environment.requirements (overridable via workflow_spec["requirements"]).
-    _exp_env = getattr(experiment, "environment", None)
-    _req_raw = spec.get("requirements") or (getattr(_exp_env, "requirements", None) if _exp_env is not None else None) or []
-    _reqs = [r for r in (_norm_requirement(x) for x in as_list(_req_raw)) if r.get("package") or r.get("source_url")]
+    # The workflow block's `requirements` replace what the study and the experiment declare.
+    _reqs = (
+        _normalised(as_list(spec["requirements"]))
+        if spec.get("requirements")
+        else declared_requirements(study if study is not None else experiment)
+    )
 
     exp_key = experiment_key(experiment)
     # Results land in the kit's own ``derivatives/tvbo/`` by default — the same role the study's layout gives them, so a kit that travels comes back holding a derivative dataset rather than a bare ``results/``. An explicit out_dir (relative or absolute) overrides it; the {study}/{experiment} placeholders still resolve for custom templates.

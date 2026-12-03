@@ -708,3 +708,25 @@ def test_an_equation_based_function_runs_as_a_study_analysis(tmp_path, rng):
     upper = np.triu_indices(9, 1)
     with xr.open_dataset(analysis_io.container_path("fit", tmp_path), engine="h5netcdf") as stored:
         assert abs(float(stored["observation__fit"]) - scipy.stats.pearsonr(fc1[upper], fc2[upper]).statistic) < 1e-12
+
+
+def test_matrix_correlation_is_pearson_of_the_upper_triangles_in_every_cell(rng):
+    import xarray as xr
+
+    from tvbo.analysis.statistics import matrix_correlation
+
+    grid = xr.DataArray(rng.normal(size=(3, 6, 6)), dims=("gain", "node", "mode"), coords={"gain": [0.1, 0.2, 0.3]})
+    target = xr.DataArray(rng.normal(size=(6, 6)), dims=("node_i", "node_j"))
+    out = matrix_correlation(grid, target)
+    rows, cols = np.triu_indices(6, k=1)
+    expected = [np.corrcoef(grid.values[i][rows, cols], target.values[rows, cols])[0, 1] for i in range(3)]
+    assert out["r"].dims == ("gain",)
+    np.testing.assert_allclose(out["r"].values, expected)
+    assert (out["n"].values == rows.size).all()
+
+
+def test_matrix_correlation_refuses_matrices_of_different_size(rng):
+    from tvbo.analysis.statistics import matrix_correlation
+
+    with pytest.raises(ValueError, match="one size"):
+        matrix_correlation(rng.normal(size=(4, 4)), rng.normal(size=(5, 5)))

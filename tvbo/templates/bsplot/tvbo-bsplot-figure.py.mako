@@ -22,7 +22,7 @@ from tvbo.adapters.bsplot import (TRANSFORMS as _TF, CUSTOM_PANELS as _CP,
                                   scale_colormap as _scale_cmap, heatmap_orientation as _orient,
                                   to_display as _display, label_colorbar as _label_colorbar,
                                   atlas_strip as _atlas_strip)
-from tvbo.data.dataref import match_output as _match_output, output_array as _output_array, select_labeled as _select
+from tvbo.data.dataref import match_output as _match_output, output_array as _output_array, resolve_dim as _resolve_dim, select_labeled as _select
 from tvbo.plot import axis_rule as _axis_rule, field as _field, palette as _palette
 
 _RULE = ${repr(rule)}   # the axis rule this figure's theme declares; empty moves no tick, limit or spine
@@ -231,10 +231,11 @@ def _frame_positions(sources, dim, frames, window=None):
     for container, output in sources:
         ds = _open(container)
         da = _output_array(ds, container, output)
-        if dim in da.dims:
-            lengths.add(int(da.sizes[dim]))
-            if coord is None and (dim in da.coords or dim in ds.coords):
-                coord = np.asarray((da.coords[dim] if dim in da.coords else ds.coords[dim]).values, dtype=float)
+        held = _resolve_dim(da, dim)
+        if held in da.dims:
+            lengths.add(int(da.sizes[held]))
+            if coord is None and (held in da.coords or held in ds.coords):
+                coord = np.asarray((da.coords[held] if held in da.coords else ds.coords[held]).values, dtype=float)
     if not lengths:
         raise ValueError("figure animation: no layer carries the dimension {!r}, so there is nothing to advance. Name the dimension the frames move along as it appears in the container.".format(dim))
     index = np.arange(min(lengths))
@@ -338,14 +339,28 @@ def _fans(da, name):
 def _coord(da, name, axis):
     """Coordinate values along a named dim, or an integer index if it has no coord.
 
-    The index falls back to the dim *name*'s own position when the array declares it, and only then to *axis*. A heatmap whose dims run ``(y, x)`` would otherwise index x by the length of the y axis, and a non-square panel raises inside pcolormesh while a square one silently transposes the field.
+    The index falls back to the dim *name*'s own position when the array declares it, and only then to *axis*. A heatmap whose dims run ``(y, x)`` would otherwise index x by the length of the y axis, and a non-square panel raises inside pcolormesh while a square one silently transposes the field. *name* may be the declared or the stored spelling of an axis (:func:`tvbo.data.dataref.resolve_dim`).
     """
+    name = _resolve_dim(da, str(name)) if name else name
     if name and name in da.coords:
         return np.asarray(da.coords[name].values)
     dims = [str(d) for d in getattr(da, "dims", ())]
     if name and str(name) in dims:
         axis = dims.index(str(name))
     return np.arange(da.shape[axis])
+
+
+def _by_position(ax, axis, values):
+    """A heatmap axis's coordinate as ``pcolormesh`` can place it: numbers that are not in ascending or descending order, such as units in the order of a clustering, are identities and not positions, so the cells are placed by index and ticked with those numbers; any other coordinate is returned as it is."""
+    values = np.asarray(values)
+    if values.dtype.kind not in "iuf" or len(values) < 2:
+        return values
+    step = np.diff(values.astype(float))
+    if np.all(step > 0) or np.all(step < 0):
+        return values
+    index = np.arange(len(values))
+    getattr(ax, f"set_{axis}ticks")(index, [f"{v:g}" for v in values])
+    return index
 
 
 def _bounds(da, x, output):
@@ -743,12 +758,13 @@ ${ind}    fig.set_layout_engine("tight")
 </%def>\
 <%def name="load_layer(L)">\
     _ds = _open(${repr(L['container'])})
-    _da = _output_array(_ds, ${repr(L['container'])}, ${repr(L['output'])})
+<% from tvbo.data.dataref import network_trial; _trial, _sel = network_trial(L['output'], L['sel']) %>\
+    _da = _output_array(_ds, ${repr(L['container'])}, ${repr(L['output'])}${', %r' % _trial if _trial is not None else ''})
 % if L['transform']:
     _da = _registered(_TF, ${repr(L['transform'])}, "transform")(_da)
 % endif
-% if L['sel'] is not None:
-    _da = _select(_da, ${repr(L['sel'])})
+% if _sel:
+    _da = _select(_da, ${repr(_sel)})
 % endif
 % if L['ref_transform']:
     _da = _registered(_TF, ${repr(L['ref_transform'])}, "transform")(_da)
@@ -825,8 +841,9 @@ ${load_layer(L)}\
     _C = _triangle(_C, ${repr(L['triangle'])}, ${p['triangle_gap']})
     _x = _y = np.arange(_C.shape[0])                # the gap widens the frame
 % endif
-    _im = ax.pcolormesh(_x, _y, _C, shading="auto", **_mesh_style(${repr(L['style'])}, _C))
-    if len(_x) == len(_y) and np.array_equal(np.asarray(_x), np.asarray(_y)):
+    _square = len(_x) == len(_y) and np.array_equal(np.asarray(_x), np.asarray(_y))
+    _im = ax.pcolormesh(_by_position(ax, "x", _x), _by_position(ax, "y", _y), _C, shading="auto", **_mesh_style(${repr(L['style'])}, _C))
+    if _square:
         ax.set_box_aspect(1)   # a matrix over one index set (SC, FC, delays) is drawn square; a declared aspect is applied after and wins
 % elif L['mark'] == 'scatter':
     _x, _y = _scatter_points(_ds, _da, ${repr(L['x'])}, ${repr(L['y'])})

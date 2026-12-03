@@ -92,13 +92,6 @@ execution:
   accelerator: auto
   random_seed: 42
   find_fixpoint: false
-software:
-  name: BifurcationKit
-  version_spec: '>=0.4'
-  role: runtime
-  optional: false
-  url: https://github.com/bifurcationkit/BifurcationKit.jl
-  license: MIT
 options:
 - name: tangent
   value: Secant

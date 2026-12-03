@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from tvbo.run.backends import effective_backend, resolve_backend
-from tvbo.run.workflow import dynamics_parameter, extract_axes, is_per_node
+from tvbo.run.workflow import declared_requirements, dynamics_parameter, extract_axes, is_per_node
 
 logger = logging.getLogger(__name__)
 
@@ -231,7 +231,7 @@ def provenance_ctx(spec: str, owner: Any, out_dir: Path | None = None, *, base: 
         "study_root": provenance_root(spec, out_dir, base=base),
         "study": study_id(owner, spec),
         "started_at": provenance.now(),
-        "requires": tuple(getattr(owner, "requires", None) or ()),
+        "declared": tuple(r["package"] for r in declared_requirements(owner) if r["package"]),
     }
 
 
@@ -251,7 +251,7 @@ def _emit_provenance(ctx: dict | None, container: Path, produced_by: str, output
             outputs=outputs,
             used=used,
             started_at=ctx.get("started_at"),
-            requires=ctx.get("requires", ()),
+            declared=ctx.get("declared", ()),
         )
     except Exception as e:  # noqa: BLE001 — the result stands; only its record is missing
         logger.warning(f"provenance for {Path(container).name} not written ({type(e).__name__}: {e})")

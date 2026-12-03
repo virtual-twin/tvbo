@@ -28,6 +28,13 @@ prefixes:
     UBERON: http://purl.obolibrary.org/obo/UBERON_
     CHEBI: http://purl.obolibrary.org/obo/CHEBI_
     MESH: http://purl.bioontology.org/ontology/MESH/
+    loinc: http://loinc.org/rdf/
+    sct: http://snomed.info/id/
+    atom: http://uri.interlex.org/tgbugs/uris/readable/
+    tvbo_sw: https://w3id.org/tvbo/sw/
+    tvbo_study: https://w3id.org/tvbo/study/
+    tvbo_dbs: https://w3id.org/tvbo/dbs/
+    tvbo_units: https://w3id.org/tvbo/units/
 imports:
     - linkml:types
     - common
@@ -60,6 +67,9 @@ slots:
             Unit of every time-valued number in this scope — the step size, any period, and the physical meaning of one model time-step. Declared at whichever scope owns the clock (network, integrator, observation); `tvbo.utils.units.time_unit_of` resolves a scope to its effective unit by walking outwards, and states the `ms` fallback once, at the end of that walk. Deliberately carries no default: a defaulted slot cannot be inherited through, so `ifabsent: ms` made an unset unit indistinguishable from one someone wrote, and masked an explicitly declared `s` one scope out. `time_scale` is accepted as a synonym.
     environment:
         range: SoftwareEnvironment
+        inlined: true
+        description: >-
+            The packages this element's own code needs beyond tvbo, each with the version it was run against. A study, each of its analyses and each of its experiments, observations and continuations declare their own, and every reader (the workflow kit's requirements, the provenance record) takes the union of all of them.
     explorations:
         multivalued: true
         range: Exploration
@@ -236,6 +246,17 @@ enums:
             stage:
                 description: >-
                     Each stage keeps its own best iterate and restores it before the next stage starts, so every stage restarts from the best state the previous one found; the run records one iteration and value per stage. This is the authors' released feedback-inhibition protocol, where each stage was a separate process that restarted from the previous stage's best checkpoint.
+
+    WindowFill:
+        description: >-
+            Where the simulation periods that fill a sliding observation window sit relative to a tuning stage's iterations.
+        permissible_values:
+            before_stage:
+                description: >-
+                    The window is filled ahead of the stage's first iteration, by as many simulation periods as it still lacks. No update rule is applied in them, nothing is recorded, and neither `n_iterations` nor `update_start` counts them.
+            in_stage:
+                description: >-
+                    The periods that fill the window are iterations of the stage, on one clock with every update rule.
 
     ParallelMode:
         description: >-
@@ -516,6 +537,17 @@ enums:
             none:
                 description: "No reduction (return per-element values)"
 
+    HistoryJoin:
+        description: >-
+            How a kernel observation joins the history in front of its window (see Observation.history_join).
+        permissible_values:
+            per_segment:
+                description: >-
+                    The pipeline steps before the step that consumes the kernel run on the history and on the window separately, and the history's last kernel-length rows are prepended at that step's input: zero rows in front when the history is shorter, all zeros when there is none. This is how tvboptim's HRFBold treats its `history`, so a decimation step's windows restart at the junction.
+            continuous:
+                description: >-
+                    The raw history is prepended to the window and the whole pipeline runs on the joined signal, so a decimation step's windows run across the junction without restarting.
+
     ObservationReductionMode:
         description: >-
             How an observation is evaluated over the trajectory (see Observation.reduce). Absent (the default) keeps the post-scan pipeline: the observation is computed from a materialised trajectory. `streaming` opts the observation into an incremental reducer that is folded into the integrator carry via prepare(reduce=...), so the trajectory is never held — byte-identical to the post-scan value (to f64 rounding), but with O(block) instead of O(n_time) peak memory. Required for whole-brain fits whose per-stage simulation is long enough that the full trajectory would not fit in memory (e.g. the Schirner 2023 BOLD/FC group fit).
@@ -667,8 +699,8 @@ classes:
                 range: ScalarValue
                 description: "Step size. Can be: number, argument name, or expression."
             n:
-                range: integer
-                description: "Number of points (alternative to step for grid exploration)."
+                range: ScalarValue
+                description: "Number of points (alternative to step for grid exploration): an integer, or for a kernel generator's `time_range` an expression over its arguments, e.g. `ceiling(duration / downsample_period)`."
             log_scale:
                 range: boolean
                 ifabsent: "false"
@@ -720,7 +752,7 @@ classes:
                 inlined: true
             engine:
                 range: SoftwareRequirement
-                description: "Primary engine (must appear in environment.requirements; migration target replacing deprecated 'software')."
+                description: "Primary engine, one of the requirements of the environment it runs in."
                 inlined: true
             pycode:
                 range: string
@@ -970,7 +1002,6 @@ classes:
             - environment
         slot_usage:
             environment:
-                inlined: true
                 description: >-
                     The machine and the resolved package set the run actually loaded, carried in full rather than by name: this record travels with one container's sidecar, so a reference to an environment defined elsewhere would point outside the only file a reader has.
         attributes:
@@ -1126,11 +1157,7 @@ classes:
             Cache-invalidation fingerprint for one ``aux_data`` reference. Captures enough about the upstream artifact that a downstream cache can decide cheaply (via mtime + size) whether to trust the cached result, falling back to a hash recompute on mismatch.
         attributes:
             iri:
-                # uriorcurie (not string) to match the global `iri` slot's range
-                # (xsd:anyURI). A local `string` range here conflicts with the
-                # global anyURI range on the shared `tvbo:iri` property, making
-                # this class unsatisfiable under OWL-DL (a value can't be both
-                # xsd:string and xsd:anyURI).
+                # uriorcurie to match the global `iri` slot's anyURI range; a string range makes this class unsatisfiable under OWL-DL.
                 range: uriorcurie
                 required: true
                 description: "IRI of the referenced artifact (Network, ExperimentResult, BehavioralData, ...)."
@@ -1193,9 +1220,9 @@ classes:
     Phenotype:
         class_uri: tvbo:Phenotype
         description: >-
-            Per-subject phenotype table (BIDS ``phenotype/`` directory convention). Carries cognitive scores, clinical scales, demographic variables, behavioral task outputs, physiological measures, or any other per-subject numeric measurement bundle for a cohort. Sidecar companion to per-subject Network sidecars in multi-subject studies that correlate simulated quantities with empirical scores (e.g. PMAT24_A, g-factor, CardSort, ProcSpeed for Schirner 2023). The yaml carries metadata + the measure list; the h5 carries ``measures/<name>`` 1-D float arrays of length ``len(subjects)``.
+            Per-subject phenotype table (BIDS ``phenotype/`` directory convention). Carries cognitive scores, clinical scales, demographic variables, behavioral task outputs, physiological measures, or any other per-subject numeric measurement bundle for a cohort. Sidecar companion to per-subject Network sidecars in multi-subject studies that correlate simulated quantities with empirical scores (e.g. PMAT24_A, g-factor, CardSort, ProcSpeed for Schirner 2023). The yaml carries metadata + the measure list; the companion named by ``data_file`` carries one 1-D float array of length ``len(subjects)`` per measure.
 
-            Aligns with the BIDS phenotype standard (https://bids-specification.readthedocs.io/en/stable/modality-agnostic-files/phenotypic-and-assessment-data.html) and with NIDM's ``nidm:Phenotype`` concept. Per-measure metadata can optionally carry Cognitive Atlas (https://www.cognitiveatlas.org/) ``cogat:Task`` and ``cogat:Concept`` IRIs via ``measure_specs``.
+            Aligns with the BIDS phenotype standard (https://bids-specification.readthedocs.io/en/stable/modality-agnostic-files/phenotypic-and-assessment-data.html) and with NIDM's ``nidm:Phenotype`` concept. Each ``measure_specs`` entry names what its column measures by ``iri``, a LOINC, SNOMED CT or Cognitive Atlas term, which is the ``TermURL`` of the BIDS column sidecar and the ``code`` of a FHIR ``Observation``.
         mixins:
             - Document
         slot_usage:
@@ -1216,18 +1243,18 @@ classes:
                 range: string
                 required: true
                 description: >-
-                    Ordered list of subject IDs (e.g. HCP-YA 6-digit IDs). Each ``measures/<name>`` array in the h5 companion is indexed by this order.
+                    Ordered list of subject IDs (e.g. HCP-YA 6-digit IDs), without the ``sub-`` prefix. Each measure array in the companion is indexed by this order.
             measures:
                 multivalued: true
                 range: string
                 description: >-
-                    Names of the measures present in the h5 companion (one ``measures/<name>`` dataset per name). Example: ``[g_factor, PMAT24_A_CR, PMAT24_A_RTCR, CardSort_Unadj, ProcSpeed_Unadj]``.
+                    Names of the measures present in the companion (one ``measures/<name>`` dataset of the h5, or one column of the ``.tsv``, per name). Example: ``[g_factor, PMAT24_A_CR, PMAT24_A_RTCR, CardSort_Unadj, ProcSpeed_Unadj]``.
             measure_specs:
                 multivalued: true
                 range: MeasureSpec
                 inlined_as_list: true
                 description: >-
-                    Optional per-measure metadata (Cognitive Atlas IRIs, units, description). When present, each entry's ``name`` must match an entry in ``measures``.
+                    Optional per-measure metadata (``iri``, ``unit``, ``description``, instrument). When present, each entry's ``name`` must match an entry in ``measures``.
             category:
                 range: string
                 ifabsent: string(cognitive)
@@ -1236,7 +1263,8 @@ classes:
             data_file:
                 range: string
                 required: true
-                description: "Path to the h5 companion (relative to the yaml)."
+                description: >-
+                    Path to the companion, relative to the yaml; its extension selects the format. An ``.h5`` holds ``measures/<name>`` datasets. A ``.tsv`` is a BIDS phenotype table, ``participant_id`` then one column per measure, written together with its ``.json`` column sidecar, whose entries are the ``measure_specs``.
             cohort:
                 range: string
                 description: "Cohort label (e.g. 'HCPYA', 'PPMI')."
@@ -1244,25 +1272,24 @@ classes:
     MeasureSpec:
         class_uri: tvbo:MeasureSpec
         description: >-
-            Metadata for one phenotype measure. Optional per-measure entry on ``Phenotype.measure_specs``.
+            Metadata for one phenotype measure, the column entry of a BIDS phenotype sidecar: ``iri`` is its ``TermURL``, ``unit`` its ``Units`` and ``description`` its ``Description``. The same three fields are the ``code``, the ``valueQuantity.code`` and the text of the code of a FHIR ``Observation``. Optional per-measure entry on ``Phenotype.measure_specs``.
+        slots:
+            - iri
+            - unit
+            - description
+        slot_usage:
+            iri:
+                description: >-
+                    The concept this measure quantifies, as a term of a terminology: a LOINC or SNOMED CT code for a clinical variable (``loinc:30525-0`` for age), a Cognitive Atlas concept for a cognitive construct (``https://www.cognitiveatlas.org/concept/id/trm_521ef89ce5e84`` for fluid intelligence).
         attributes:
             name:
                 range: string
                 required: true
                 description: "Must match the measure name in ``Phenotype.measures``."
             task_iri:
-                range: string
+                range: uriorcurie
                 description: >-
-                    Cognitive Atlas (``cogat:``) IRI of the assessment instrument / task that produced this measure (e.g. ``cogat:trm_4a3fd79d09cba`` for PMAT24).
-            concept_iri:
-                range: string
-                description: >-
-                    Cognitive Atlas IRI of the cognitive construct measured (e.g. ``cogat:trm_521ef89ce5e84`` for fluid intelligence).
-            unit:
-                any_of:
-                    - range: UnitEnum
-                    - range: string
-                description: "Unit annotation (e.g. 'count', 'ms', 'z-score')."
+                    IRI of the assessment instrument / task that produced this measure (e.g. the Cognitive Atlas task ``https://www.cognitiveatlas.org/task/id/trm_4a3fd79d09cba`` for PMAT24).
             measure_type:
                 range: string
                 description: >-
@@ -1682,10 +1709,7 @@ classes:
             A small typed pointer to another TVBO entity (Network, Mesh, Observation, …). The ``iri`` identifies the target via the registry; the optional ``field`` is a dotted-path subkey resolved by attribute walk on the loaded target (e.g. ``field: 'weight_alpha'`` picks the ``weight_alpha`` named edge matrix on a Network; ``field: 'mesh.faces'`` picks the mesh face array). Used uniformly anywhere a TVBO entity needs to point at a sub-array of another entity without inlining the data.
         attributes:
             iri:
-                # uriorcurie (not string) to match the global `iri` slot's range
-                # (xsd:anyURI); a local `string` range conflicts with the global
-                # anyURI range on the shared `tvbo:iri` property and makes this
-                # class unsatisfiable under OWL-DL.
+                # uriorcurie to match the global `iri` slot's anyURI range; a string range makes this class unsatisfiable under OWL-DL.
                 range: uriorcurie
                 required: true
                 description: "CURIE or full IRI of the referenced TVBO entity."
@@ -1912,6 +1936,7 @@ classes:
             - time_unit
             - record
             - unit
+            - grounding
             - references
         attributes:
             # Helper functions this observation's pipeline calls by name — an HRF kernel, a downsampler, a fused strided convolution — emitted as module-level defs and merged non-destructively into experiment.functions when the model is referenced by `iri`. Same shape as Dynamics.functions.
@@ -1920,11 +1945,6 @@ classes:
                 range: Function
                 inlined: true
 
-            # Source specification - what this observation derives from.
-            # Each entry is either a state-variable name/ref (raw observation
-            # of an integrated trajectory) or another observation's name/ref
-            # (derived observation). An observation is "derived" iff any item
-            # in source names another observation in the same experiment.
             source:
                 multivalued: true
                 any_of:
@@ -1934,11 +1954,6 @@ classes:
                     Ordered list of inputs this observation derives from. Each entry is either a StateVariable reference (raw observation of an integrated trajectory, e.g. ``S_e``) or an Observation reference (derived observation, e.g. ``bold``). Codegen checks each source name against ``experiment.observations``; names matching an existing observation flag the parent as derived.
                 inlined: false
 
-            # Auxiliary inputs that are NOT state variables (mesh arrays,
-            # empirical reference data, named edge matrices on another
-            # Network, …). Each Reference resolves to a concrete array at
-            # load time via the registry + lazy h5 store; codegen threads
-            # the resolved arrays into pipeline-step argument lists.
             aux_data:
                 range: Reference
                 multivalued: true
@@ -1960,6 +1975,24 @@ classes:
             downsample_period:
                 range: float
                 description: "Intermediate downsampling period (ms). For BOLD: typically matches dt."
+            history_join:
+                range: HistoryJoin
+                ifabsent: string(per_segment)
+                description: >-
+                    How a kernel observation (a pipeline with a kernel-generator step, e.g. an HRF convolution) joins the warm-up history in front of its window: the settle, or a history handed over. Ignored by a pipeline without a kernel.
+            step_size:
+                range: float
+                description: >-
+                    The step (ms) an observer `dynamics` advances on, when it is not the integration step. Each integration step's input is repeated `iround(dt / step_size)` times when that exceeds one, else the last of every `iround(step_size / dt)` inputs is taken, as tvboptim's BalloonWindkesselBold resamples onto its `dt_bw`; the observer's equations read this step as `dt`, and it emits every `period` counted on it. Requires a `period`.
+            output_variable_name:
+                range: string
+                description: >-
+                    How the output names each variable it keeps, as a pattern over the source variable's name `{name}`: `BOLD({name})` reports `S` as `BOLD(S)`. Absent, a kept variable keeps its source name.
+            time_stamps:
+                range: Equation
+                inlined: true
+                description: >-
+                    The output's time axis, as an equation over the measured window's time stamps `t`, the integration step `dt`, the output length `n`, the observation's `period` and its declared parameters: `take(t, 0) - dt + (arange(n) + 1) * period` stamps each sample at the end of the period it reports, `subsample(t, step - 1, step)` keeps the stamp of the sample it took. Printed in the authored operation order, so a backend class's stamps are reproduced bit for bit. An observer `dynamics` that declares its time axis returns a solution laid out `[time, variable, node]`, its readout the one variable. Absent, a sample keeps its input's stamp when the pipeline keeps the length and is stamped at the end of its period otherwise.
             voi:
                 range: integer
                 description: "Variable of interest index (which state variable to monitor). Default: 0."
@@ -2082,6 +2115,8 @@ classes:
             Like a ``SimulationExperiment``, an Analysis declares its own ``execution``: which backend renders it, at what precision, on which accelerator. That states a requirement, not a mechanism — the same analysis is renderable by more than one backend, and one that cannot render it says so rather than silently substituting another.
         slots:
             - parameters
+            - environment
+            - grounding
             - explorations
         attributes:
             execution:
@@ -2112,9 +2147,6 @@ classes:
                 multivalued: true
                 description: >-
                     Quantity/quantities the analysis is taken with respect to, e.g. a parameter 'c_sigmJR.G' for a gradient/sensitivity. Omitted for analyses that need no explicit differentiation target.
-
-    # ProcessingStep, DataInjection, ArgumentMapping removed
-    # Function now handles input -> process -> output flow directly
 
     Dynamics:
         class_uri: tvbo:Dynamics
@@ -2619,9 +2651,6 @@ classes:
         attributes:
             module:
                 range: string
-            software:
-                range: SoftwareRequirement
-                inlined: true
             traceable:
                 range: boolean
                 description: >-
@@ -3268,7 +3297,8 @@ classes:
             requires:
                 multivalued: true
                 range: Observation
-                description: Observables required by this update rule
+                description: >-
+                    Observables required by this update rule. Under `window_fill: in_stage` a windowed observation listed here makes the rule wait for the first full window where its equation does not name one.
 
     AlgorithmInclude:
         class_uri: tvbo:AlgorithmInclude
@@ -3308,12 +3338,13 @@ classes:
             n_iterations:
                 range: integer
                 required: true
-                description: Number of outer iterations to run in this stage.
+                description: >-
+                    Number of outer iterations to run in this stage. Under the algorithm's `window_fill: in_stage` this is the stage's whole length in simulation periods, the ones that fill the window among them.
             reset_state:
                 range: boolean
                 ifabsent: 'False'
                 description: >-
-                    Start this stage from the model's declared initial conditions rather than the previous stage's endpoint. The update rules' tuned targets always cross the stage boundary; what resets is the dynamical state — state variables, delay and coupling history, observation window buffers and monitors — and the noise stream, which restarts from the run's seed so each stage samples the same realisation. False, the default, makes the schedule one continuous trajectory; true makes each stage an independent simulation warm-started from the parameters learned so far.
+                    Start this stage from the model's declared initial conditions rather than the previous stage's endpoint. The update rules' tuned targets always cross the stage boundary; what resets is the dynamical state — state variables, delay and coupling history, observation window buffers and monitors — and the noise stream, which restarts from the run's seed so each stage samples the same realisation. False, the default, makes the schedule one continuous trajectory; true makes each stage an independent simulation warm-started from the parameters learned so far. Under `window_fill: in_stage` the stage clock restarts with it.
             arguments:
                 multivalued: true
                 range: Parameter
@@ -3367,7 +3398,7 @@ classes:
                 range: integer
                 ifabsent: integer(0)
                 description: >-
-                    First iteration eligible for selection, counted from the first tuning iteration after the observation window has filled; it continues across stages under `scope: run` and restarts with every stage under `scope: stage`. Use it to skip the iterations a still-settling window makes look good.
+                    First iteration eligible for selection. Absent `window_fill: in_stage` it is counted from the first tuning iteration after the observation window has filled; under `window_fill: in_stage` it is counted in simulation periods, the ones that fill the window among them, and an iteration before the first full window is not eligible when the criterion is computed from the window. Either way the count continues across stages under `scope: run` and restarts with every stage under `scope: stage`. Use it to skip the iterations a still-settling window makes look good.
             scope:
                 range: SelectionScope
                 ifabsent: string(run)
@@ -3437,7 +3468,8 @@ classes:
                     Linear warmup of learning rate from 0 to learning_rate over n_iterations. eta_effective = eta * (i+1) / n_iterations
             n_iterations:
                 range: integer
-                description: Number of iterations to run
+                description: >-
+                    Number of iterations to run. Under `window_fill: in_stage` this is the stage's whole length in simulation periods, the ones that fill the window among them.
             learning_rate_schedule:
                 range: string
                 description: "Learning rate schedule: 'constant', 'linear', 'exponential'"
@@ -3451,7 +3483,16 @@ classes:
             update_start:
                 range: float
                 description: >-
-                    Simulated time, counted from the start of each stage (or of the run when there are no stages), before which the update rules are not applied: an iteration applies its update only if its simulation period ends at or after this time. In the same unit as `simulation_period`. Absent, every iteration applies its update. A rule taken in through `includes` keeps the start of the algorithm it comes from.
+                    Simulated time, counted from the start of each stage (or of the run when there are no stages), before which the update rules are not applied: an iteration applies its update only if its simulation period ends at or after this time. In the same unit as `simulation_period`. Absent, every iteration applies its update. A rule taken in through `includes` keeps the start of the algorithm it comes from. Under `window_fill: in_stage` the time is read on the stage clock, which counts the periods that fill the window and restarts only at a stage that declares `reset_state`.
+            window_fill:
+                range: WindowFill
+                description: >-
+                    Whether the simulation periods that fill a sliding observation window are counted inside a stage's iterations. Absent or `before_stage`, they run ahead of the first iteration with no update rule applied. `in_stage` puts the stage on one clock that counts simulation periods from the algorithm's first stage and from every stage that declares `reset_state`, and runs on through a stage that continues the previous one. An algorithm that depends on another starts its clock at zero as well, although its first stage continues the trajectory the dependency ran. `n_iterations` is then the stage's whole length in periods. An update rule that reads no window is applied in every period from its algorithm's `update_start` on. An update rule that reads the window, by naming a windowed observation in its equation or listing one in `requires`, is applied from the period whose sample completes the first window, or from its algorithm's `update_start` if that is later. A quantity computed from the window is recorded as not-a-number before that period. Refused on an algorithm without a sliding window and on a stage too short to complete its first window.
+            window_start:
+                range: float
+                minimum_value: 0.0
+                description: >-
+                    Simulated time on the stage clock before which no sample enters a sliding observation window: the first sample a window may hold is that of the first simulation period ending at or after this time. In the same unit as `simulation_period`; requires `window_fill: in_stage`. It keeps the opening of a trajectory that starts from its initial conditions out of every window. Samples handed in by an algorithm this one depends on were taken before the clock started, so declaring a start, zero included, keeps them out too. Absent, the first window takes in what was handed in and then the stage's samples from the first. A reduction's own `skip_t` drops the oldest samples of every window; this holds back only the windows at the start of a trajectory.
             functions:
                 multivalued: true
                 range: FunctionCall
@@ -3474,13 +3515,7 @@ classes:
                 description: >-
                     Optional best-iterate selection. Absent, the tuned state is the final iterate. Declared, the iterate with the best `criterion` (across all stages, or per stage under `scope: stage`) is restored before the post-tuning evaluation, and `<algorithm>__selected_iteration` / `<algorithm>__selected_value` record which one it was (one value per stage under `scope: stage`).
 
-    # =============================================================================
-    # Continuation & Bifurcation Analysis
-    # =============================================================================
-    # Abstract metadata — toolkit-agnostic. All attributes must apply to any
-    # continuation engine (BifurcationKit, AUTO-07p, MatCont, COCO, …).
-    # Toolkit-specific string options go in the `options` slot.
-    # =============================================================================
+    # Continuation & bifurcation analysis: toolkit-agnostic; toolkit-specific options go in the `options` slot.
 
     Option:
         class_uri: tvbo:Option
@@ -3660,6 +3695,7 @@ classes:
             - name
             - label
             - description
+            - environment
         attributes:
             # --- Dynamics reference ---
             dynamics:
@@ -3765,10 +3801,6 @@ classes:
                 range: ExecutionConfig
                 inlined: true
                 description: "Per-analysis execution configuration."
-            software:
-                range: SoftwareRequirement
-                inlined: true
-                description: "Backend engine (BifurcationKit, AUTO-07p, MatCont, etc.)."
 
             # --- Toolkit-specific options ---
             options:
@@ -4206,7 +4238,7 @@ classes:
                 inlined: true
                 inlined_as_list: true
                 description: >-
-                    Software requirements for the workflow environment; overrides ``experiment.environment.requirements`` when set.
+                    Software requirements for the workflow environment; when set, they replace the union of the declared ``environment`` requirements (study, analyses, experiments) for the rules this block runs. A study kit runs every rule in one environment, which holds what each of its rules needs.
             slurm:
                 range: WorkflowEngineConfig
                 inlined: true
@@ -4227,6 +4259,7 @@ classes:
             - model
             - references
             - part
+            - environment
             - explorations
         attributes:
             id:
@@ -4308,20 +4341,11 @@ classes:
                 range: Continuation
                 inlined: true
                 description: >-
-                    Numerical continuation and bifurcation analysis specifications. Each entry defines a continuation experiment (equilibrium branch, codim-2 curve, periodic orbit family, etc.).            # Either reference a full reusable environment (preferred) or, for
-            # legacy/simple cases, a single software requirement.
-            environment:
-                range: SoftwareEnvironment
-                description: "Execution environment (collection of requirements)."
-                inlined: true
+                    Numerical continuation and bifurcation analysis specifications. Each entry defines a continuation experiment (equilibrium branch, codim-2 curve, periodic orbit family, etc.).
             execution:
                 range: ExecutionConfig
                 inlined: true
                 description: "Computational execution configuration (parallelization, devices)."
-            software:
-                range: SoftwareRequirement
-                description: "(Deprecated) Single software requirement; prefer 'environment' with aggregated requirements."
-                inlined: true
             dataset:
                 range: Dataset
                 inlined: true
@@ -4370,6 +4394,7 @@ classes:
             - derived_from
             - model
             - references
+            - environment
         attributes:
             key:
                 range: string
@@ -4415,12 +4440,6 @@ classes:
                 inlined: true
                 description: >-
                     Where this study's callable code lives — the builders and transform/observation callables it references by bare ``module:`` name. Decouples the specification from its code: a local directory (relative to the recipe YAML or absolute) or a git repository fetched and cached at load time. When absent, the conventional ``<recipe-dir>/code/`` is used.
-            requires:
-                range: SoftwarePackage
-                multivalued: true
-                inlined: true
-                description: >-
-                    Packages this study's own code needs beyond what tvbo itself installs, keyed by package name and carrying the version it was reproduced against. A replication that matches a paper's method often has to use the paper's tool — a spectral parameterisation, a specific solver — and a study whose report imports one that nothing declares runs only on the machine that happens to have it. This states what is required; ``prov-<label>_soft`` records what actually ran, so the two can be compared rather than assumed equal.
             studies:
                 range: SimulationStudy
                 multivalued: true
@@ -4803,13 +4822,6 @@ classes:
             mesh:
                 description: "Shared mesh for all field state variables in this PDE."
                 range: Mesh
-            # Use state_variables for PDEs (FieldStateVariable list). The old
-            # single object-valued `field: SpatialField` attribute was removed:
-            # it was deprecated and unused, and its name collided with the
-            # string-valued `field` of Reference/ReferenceFingerprint, which the
-            # OWL generator (keying on the slot name) punned as both an Object-
-            # and a Datatype-property — making those classes unsatisfiable under
-            # OWL-DL (HermiT). state_variables fully supersedes it.
             state_variables:
                 multivalued: true
                 inlined_as_list: true

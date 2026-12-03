@@ -55,15 +55,15 @@ def digest_of(path: Path) -> datamodel.Digest | None:
     return datamodel.Digest(algorithm=_DIGEST, value=h.hexdigest())
 
 
-def _requirements(requires=()) -> list[datamodel.SoftwareRequirement]:
+def _requirements(declared=()) -> list[datamodel.SoftwareRequirement]:
     """The versions this run actually imported, read from the interpreter rather than from a lockfile.
 
-    A pinned requirement is what was asked for; what ran is what ``importlib.metadata`` reports, which is the claim a provenance record has to be able to make. The study's own ``requires:`` are recorded alongside the framework's, so every package the study declared it needs can be compared against the one that was installed.
+    A pinned requirement is what was asked for; what ran is what ``importlib.metadata`` reports, which is the claim a provenance record has to be able to make. The packages the study declares (its ``environment`` and those of its analyses and experiments) are recorded alongside the framework's, so every package the study declared it needs can be compared against the one that was installed.
     """
     from importlib.metadata import PackageNotFoundError, version
 
     found = []
-    for name in dict.fromkeys(("tvbo", "tvboptim", "jax", "numpy", "xarray", *requires)):
+    for name in dict.fromkeys(("tvbo", "tvboptim", "jax", "numpy", "xarray", *declared)):
         try:
             found.append(datamodel.SoftwareRequirement(name=name, version=version(name)))
         except PackageNotFoundError:
@@ -71,7 +71,7 @@ def _requirements(requires=()) -> list[datamodel.SoftwareRequirement]:
     return found
 
 
-def _environment(label: str, requires=()) -> datamodel.SoftwareEnvironment:
+def _environment(label: str, declared=()) -> datamodel.SoftwareEnvironment:
     """The machine, the interpreter and the package set the run actually loaded."""
     accelerator = os.environ.get("JAX_PLATFORMS") or None
     return datamodel.SoftwareEnvironment(
@@ -80,7 +80,7 @@ def _environment(label: str, requires=()) -> datamodel.SoftwareEnvironment:
         version=platform.python_version(),
         environment_type="singularity" if os.environ.get("TVBO_IN_CONTAINER") == "1" else "venv",
         description=f"accelerator: {accelerator}" if accelerator else None,
-        requirements=_requirements(requires),
+        requirements=_requirements(declared),
     )
 
 
@@ -93,7 +93,7 @@ def build_provenance(
     started_at: str | None = None,
     ended_at: str | None = None,
     command: str | None = None,
-    requires=(),
+    declared=(),
 ) -> datamodel.Provenance:
     """One container's run, as the ``Provenance`` its sidecar carries.
 
@@ -103,7 +103,7 @@ def build_provenance(
     """
     label = prov_label(produced_by)
     ended = ended_at or now()
-    environment = _environment(label, requires)
+    environment = _environment(label, declared)
     activity = datamodel.Activity(
         name=label,
         iri=produced_by,
@@ -159,7 +159,7 @@ def emit(
     started_at: str | None = None,
     ended_at: str | None = None,
     command: str | None = None,
-    requires=(),
+    declared=(),
 ) -> Path:
     """Record this run under ``provenance:`` in the container's own sidecar, returning the file written.
 
@@ -177,7 +177,7 @@ def emit(
         started_at=started_at,
         ended_at=ended_at,
         command=command,
-        requires=requires,
+        declared=declared,
     )
     path = sidecar_path(container)
     document = {}

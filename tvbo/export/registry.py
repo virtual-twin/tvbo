@@ -201,7 +201,7 @@ def refuse_unapplied_model_events(experiment, key: str) -> None:
 
 
 def render(experiment, fmt_key: str, **kwargs) -> str:
-    """Resolve *fmt_key*, lower *experiment* (:func:`tvbo.multiscale.lower`) for a format that integrates, invoke its renderer, prune its dead imports, and format it.
+    """Resolve *fmt_key*, lower *experiment* (:func:`tvbo.multiscale.lower`) for a format that integrates and refuse a transform aimed at a layer its network lacks (`Network.refuse_transforms_without_a_layer`), invoke its renderer, prune its dead imports, and format it.
 
     All three happen here rather than in each renderer so that every backend — including the ones that render through an adapter and never touch the template helpers — is held to the same house style. Pruning precedes formatting because it edits statements and black only edits layout. See :mod:`tvbo.codegen.prune` and :mod:`tvbo.codegen.style`.
     """
@@ -215,6 +215,9 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     refuse_unlowered_parameter_starts(experiment, fmt.key)
     refuse_undeclared_events(experiment, fmt.key)
     refuse_unapplied_model_events(experiment, fmt.key)
+    network = getattr(experiment, "network", None)
+    if fmt.parameter_starts is not None and hasattr(network, "refuse_transforms_without_a_layer"):
+        network.refuse_transforms_without_a_layer()
     rendered = fmt.renderer(experiment, **kwargs)
     if not fmt.language:
         return rendered

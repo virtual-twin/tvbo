@@ -130,6 +130,19 @@ def test_a_fitted_speed_sizes_the_buffer_from_its_lower_bound(tmp_path):
     assert "max_delay=float(jnp.max(distances))/1.0*(1.0+1e-4)" in builds[0], builds[0][:300]
 
 
+def test_the_buffer_of_a_fitted_speed_is_sized_on_the_integrations_clock(tmp_path):
+    """On a clock of seconds the tracts over mm/ms are a thousandth of their number, in the bound as in the graph `create_network` builds."""
+    spec = tmp_path / "fitted_speed_in_seconds.yaml"
+    in_seconds = _FITTED_SPEED_SPEC.replace(
+        "duration: 200.0\n  step_size: 1.0", "duration: 0.2\n  step_size: 0.001\n  time_unit: s"
+    )
+    assert in_seconds != _FITTED_SPEED_SPEC
+    spec.write_text(in_seconds.replace("BUILD_SPEED", "3.0").replace("DOMAIN", "domain: {lo: 1.0, hi: 6.0}"))
+    code = SimulationExperiment.from_file(str(spec)).render_code("tvboptim")
+    assert "max_delay=float(jnp.max(distances))*0.001/1.0*(1.0+1e-4)" in _network_builds(code)[0]
+    assert "distances = distances * 0.001" in code
+
+
 def test_a_lower_bound_above_the_build_speed_keeps_the_build_buffer(tmp_path):
     """A fit that cannot go below the build speed needs no longer buffer than the build speed's."""
     builds = _network_builds(_experiment(tmp_path, domain="domain: {lo: 4.0, hi: 6.0}").render_code("tvboptim"))

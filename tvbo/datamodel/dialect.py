@@ -221,6 +221,48 @@ def _invoked_entry(cls_name: str, iri: str, addressed: str, key: str, entry: dic
     return {slot: value for slot, value in entry.items() if slot != "name" and _has_slot(cls_name, slot)}
 
 
+def expand_curie(iri: str) -> str:
+    """*iri* as a full URL: a URL is returned as given, a CURIE is expanded by the prefix the schema declares for it.
+
+    ``loinc:30525-0`` -> ``http://loinc.org/rdf/30525-0``. A CURIE whose prefix no schema module declares is refused, since no URL can be stated for it.
+    """
+    iri = str(iri).strip()
+    prefix, _, local = iri.partition(":")
+    if local.startswith("//"):
+        return iri
+    namespaces = schema_namespaces()
+    if prefix not in namespaces:
+        raise ValueError(f"{iri!r}: the schema declares no prefix {prefix!r}, so it has no URL")
+    return namespaces[prefix] + local
+
+
+def compact_curie(iri: str) -> str:
+    """*iri* as a CURIE under the declared schema prefix with the longest expansion it starts with, the inverse of :func:`expand_curie`; a CURIE, or an IRI under no declared prefix, is returned as given.
+
+    >>> compact_curie("http://loinc.org/rdf/30525-0")
+    'loinc:30525-0'
+    """
+    iri = str(iri).strip()
+    for prefix, base in _schema_bases():
+        if iri.startswith(base) and len(iri) > len(base):
+            return f"{prefix}:{iri[len(base) :]}"
+    return iri
+
+
+@cache
+def _schema_bases() -> list[tuple[str, str]]:
+    """``(prefix, expansion)`` of every declared schema prefix, longest expansion first."""
+    return sorted(schema_namespaces().items(), key=lambda pair: -len(pair[1]))
+
+
+@cache
+def schema_namespaces() -> dict:
+    """The prefixes the schema declares, each mapped to the IRI it expands to."""
+    from tvbo.datamodel import pydantic
+
+    return {prefix: entry["prefix_reference"] for prefix, entry in pydantic.linkml_meta.root["prefixes"].items()}
+
+
 def _has_slot(cls_name: str, slot: str) -> bool:
     """Whether the generated *cls_name* declares *slot* as a slot of its own.
 
@@ -434,6 +476,7 @@ Applied after the members are keyed, so a fold sees each collection under the na
 
 
 _ACTED_ON = "name the parameter where it is acted on: a fit's `free_parameters`, an update rule's `target_parameter`, a continuation's `free_parameters` or `held_parameters`, or an exploration's `space`"
+_IN_ENVIRONMENT = "list each package in the `environment` of the study, analysis, experiment or continuation that runs the code: `environment: {requirements: [{name: <package>, version_spec: <spec>}]}`"
 
 RETIRED_SLOTS: dict[str, dict[str, str]] = {
     "Coupling": {
@@ -444,15 +487,17 @@ RETIRED_SLOTS: dict[str, dict[str, str]] = {
         "distribution": "write the distribution as a down edge's coupling",
     },
     **dict.fromkeys(("Parameter", "DerivedParameter"), {"free": _ACTED_ON}),
+    "SimulationStudy": {"requires": _IN_ENVIRONMENT},
+    **dict.fromkeys(("SimulationExperiment", "Callable", "Continuation"), {"software": _IN_ENVIRONMENT}),
 }
-"""Slots a class no longer has, each with where its meaning is written now. None has a counterpart on its own class to fold into, so a record that still carries one is refused at load rather than renamed or dropped."""
+"""Slots a class no longer has, each with where its meaning is written now. None maps one to one onto a slot of its own class, so a record that still carries one is refused at load rather than renamed or dropped."""
 
 
 def refuse_retired(cls_name: str, data: dict) -> None:
     """Raise when *data* carries a slot *cls_name* no longer has, naming the slot and where its meaning is written now."""
     for slot, instead in RETIRED_SLOTS.get(cls_name, {}).items():
         if slot in data:
-            raise ValueError(f"{cls_name}.{slot} was retired in tvbo 0.9.0: {instead}.")
+            raise ValueError(f"{cls_name}.{slot} was retired: {instead}.")
 
 
 def canonicalize_units(cls_name: str, data: dict) -> dict:

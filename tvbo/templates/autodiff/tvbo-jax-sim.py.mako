@@ -16,6 +16,7 @@
     stochastic = True
     import builtins as _builtins
     is_delayed = experiment.horizon > 1
+    length_factor = experiment.derived_delay_clock_factor()
     # Obtain monitors regardless of whether experiment.monitors is a field (dict/list) or a method
     _mon = getattr(experiment, 'monitors', None)
     try:
@@ -179,7 +180,7 @@ def kernel(state):
     weights = state.network.matrix("weight", format="dense")
 
     dn = jnp.arange(int(n_nodes)) * jnp.ones((int(n_nodes), int(n_nodes))).astype(jnp.int32)
-    idelays = jnp.round(state.network.lengths_matrix / state.network.conduction_speed.value / state.dt).astype(jnp.int32) if state.network.lengths_matrix is not None and state.network.conduction_speed.value > 0 else jnp.zeros((int(n_nodes), int(n_nodes)), dtype=jnp.int32)
+    idelays = jnp.round(state.network.lengths_matrix${'' if length_factor == 1.0 else f' * {length_factor!r}'} / state.network.conduction_speed.value / state.dt).astype(jnp.int32) if state.network.lengths_matrix is not None and state.network.conduction_speed.value > 0 else jnp.zeros((int(n_nodes), int(n_nodes)), dtype=jnp.int32)
     di = -1 * idelays - 1
     delay_indices = (di, dn)
 
@@ -380,7 +381,7 @@ def run_experiment(state):
 % endif
 
     integration = SimulationResult(data=integration_da, observations=observations)
-    return ExperimentResult(integration=integration, name='${experiment.label or ""}')
+    return ExperimentResult(integration=integration, name=${repr(experiment.label or "")})
 % endif
 
 
