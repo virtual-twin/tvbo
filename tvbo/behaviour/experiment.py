@@ -6,6 +6,7 @@ Attached to the generated ``SimulationExperiment`` by ``hatch_build``, so every 
 from __future__ import annotations
 
 import copy
+import inspect
 import logging
 import os
 import re
@@ -1298,6 +1299,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             for _, item in keyed_items(held, "parameters")
             if getattr(item, "used", None) is not None
         ]
+        refs += [ref for _, ref in self._loss_references()]
         refs += producer_references(self)
         refs += net.declared_references() if isinstance(net, _dm().Network) else []
         return [ref for ref in refs if not is_local_ref(ref)]
@@ -1371,8 +1373,6 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         An ``ExplorationAxis.builder`` argument may source a labelled array from another experiment with ``used:`` — e.g. a control-mask builder that needs the operating-point Lyapunov vector a *different* experiment recorded. Each is resolved here, on the Python side where ``results_root`` and the network are available, through the one shared ``DataRef`` path (:mod:`tvbo.data.dataref`), and handed to the generated run as ``builder_data={'<axis>::<arg>': array}`` (looked up at runtime by ``_bdv``). This mirrors how the from_experiment seeds are pre-resolved and injected as data — the array is never inlined into the emitted code. Returns ``None`` when no builder argument sources a value.
         """
-        from tvbo.data import dataref as _dref
-
         expls = getattr(self, "explorations", None)
         if not expls:
             return None
@@ -1383,21 +1383,52 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                 args = getattr(builder, "arguments", None) if builder is not None else None
                 for an, arg in keyed_items(args, "arguments"):
                     ref = getattr(arg, "used", None)
-                    if ref is None:
-                        continue
-                    amap = labels = None
-                    if _dref.reconcile_mode(ref) == "by_label":
-                        amap = self.network.region_alias_map()
-                        labels = self._resolve_model_node_labels()
-                    da = _dref.resolve_dataref(
-                        ref,
-                        results_root=results_root,
-                        alias_map=amap,
-                        model_labels=labels,
-                        **self._reference_context(),
-                    )
-                    out[f"{getattr(axis, 'parameter', '')}::{an}"] = np.asarray(da.values)
+                    if ref is not None:
+                        out[f"{getattr(axis, 'parameter', '')}::{an}"] = self._resolve_ref_array(ref, results_root)
         return out or None
+
+    def _loss_references(self) -> list[tuple[str, Any]]:
+        """``(argument name, DataRef)`` for every optimization loss argument that sources its array with ``used:``, in declaration order."""
+        return [
+            (str(name), arg.used)
+            for _, optimization in keyed_items(getattr(self, "optimizations", None), "optimizations")
+            for name, arg in keyed_items(getattr(getattr(optimization, "loss", None), "arguments", None), "arguments")
+            if getattr(arg, "used", None) is not None
+        ]
+
+    def _resolve_loss_datarefs(self, results_root=None, taken=()):
+        """Resolve each optimization loss argument's ``used:`` DataRef to an array keyed by the argument's name, the runtime input the generated loss reads from its kwargs; ``None`` when no loss sources one.
+
+        Each of these would hand a loss the wrong array, so each is refused: a local reference (one of this experiment's own outputs, which the loss reads as ``value: observations.<name>``), an argument name that two different references share, and a name in *taken*, the inputs the run passes under their own names.
+        """
+        from tvbo.data.dataref import is_local_ref
+
+        refs: dict = {}
+        for name, ref in self._loss_references():
+            if is_local_ref(ref):
+                raise ValueError(
+                    f"loss argument {name!r} reads one of this experiment's own outputs through `used:`; declare it as `value: observations.<name>`."
+                )
+            if name in taken:
+                raise ValueError(
+                    f"loss argument {name!r} has the name of an input the run passes itself; give the argument another name."
+                )
+            if refs.setdefault(name, ref) != ref:
+                raise ValueError(f"loss argument {name!r} reads two different references; give each its own name.")
+        return {name: self._resolve_ref_array(ref, results_root) for name, ref in refs.items()} or None
+
+    def _resolve_ref_array(self, ref, results_root=None) -> np.ndarray:
+        """Resolve one ``used:`` DataRef to a plain array, mapping node labels onto the model's when the reference reconciles ``by_label``."""
+        from tvbo.data import dataref as _dref
+
+        amap = labels = None
+        if _dref.reconcile_mode(ref) == "by_label":
+            amap = self.network.region_alias_map()
+            labels = self._resolve_model_node_labels()
+        da = _dref.resolve_dataref(
+            ref, results_root=results_root, alias_map=amap, model_labels=labels, **self._reference_context()
+        )
+        return np.asarray(da.values)
 
     def run(self, format=None, initial_conditions=None, results_root=None, rendered_code=None, **kwargs):
         """Configure, build, and run the experiment on a backend.
@@ -1522,6 +1553,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                         ("initial_state.source_point='branch'", self._resolve_from_experiment_branch(results_root)),
                         ("ExplorationAxis.builder used:", self._resolve_builder_datarefs(results_root)),
                         ("stimulus data used:", self._resolve_stimulus_datarefs(results_root)),
+                        ("optimization loss used:", self._loss_references() or None),
                     )
                     if seed is not None
                 ]
@@ -1596,6 +1628,11 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                 kwargs.setdefault("network_realisations", _lanes)
 
             kwargs = {**handed_network(ns, self.network), **kwargs}
+            if mode in ("optimization", "all"):
+                _named = (
+                    p.name for p in inspect.signature(ns.run_experiment).parameters.values() if p.kind is not p.VAR_KEYWORD
+                )
+                kwargs.update(self._resolve_loss_datarefs(results_root, taken={*_named, *kwargs}) or {})
 
             # Run the experiment with optional per-step timing
             if benchmark:

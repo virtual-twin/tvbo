@@ -1,3 +1,8 @@
+## Unreleased
+
+### Added
+- **An optimization loss argument may source its array with `used:`.** The run resolves the reference (an analysis container, another experiment's output, a curated entity) into the runtime input the generated loss reads, and the reference counts among the experiment's declared references, so a workflow kit stages the container it reads.
+
 ## 0.9.2 – 2026-12-03
 
 ### Added
