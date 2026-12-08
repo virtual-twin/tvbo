@@ -437,7 +437,7 @@ def apply_max_iterations(experiment, n: int | None) -> None:
 def apply_axis_pins(experiment, pins: Iterable[tuple[str, Any]]) -> None:
     """Pin fanned exploration axes to single values for THIS run — the workflow fan-out's per-cell restriction (the model-scope sibling of ``--subject``).
 
-    For each ``(parameter, value)``: set the axis's parameter on the experiment so the base (representative) run uses it — every DECLARED observation, host or not, is computed on that run, so this is what makes a fanned cell's host observation land at the cell's coordinates — AND drop that axis from every exploration so the sweep does not re-expand it. An exploration left with no axes is removed, collapsing the run to a single point.
+    For each ``(parameter, value)``: set the axis's parameter on the experiment so the base (representative) run uses it — every DECLARED observation, host or not, is computed on that run, so this is what makes a fanned cell's host observation land at the cell's coordinates — AND drop that axis from every exploration so the sweep does not re-expand it. An exploration left with no axes is removed, collapsing the run to a single point. The run's container records each axis pinned whole as a scalar coordinate at the pinned value, so a cell of a fan-out says which point of the sweep it is and keeps the dimensions of an unpinned run.
 
     A parameter written ``<path>[<element>]`` pins one element of a per-node parameter (:func:`_pin_element`): the element is the index its ``element:`` declares or a node label, and the other elements keep sweeping.
     """
@@ -447,7 +447,8 @@ def apply_axis_pins(experiment, pins: Iterable[tuple[str, Any]]) -> None:
             _pin_element(experiment, element["path"], element["element"], value)
         else:
             _set_axis_parameter(experiment, parameter, value)
-            _drop_exploration_axis(experiment, parameter)
+            if _drop_exploration_axis(experiment, parameter):
+                experiment._pinned_axes = {**(getattr(experiment, "_pinned_axes", None) or {}), str(parameter): value}
         logger.info(f"--pin {parameter} = {value!r}")
 
 
@@ -609,11 +610,12 @@ def _set_axis_parameter(experiment, parameter: str, value) -> None:
     raise StudyRunError(f"--pin: cannot resolve axis parameter {parameter!r}.")
 
 
-def _drop_exploration_axis(experiment, parameter: str) -> None:
-    """Remove the axis with this ``parameter`` from every exploration; drop an exploration left with no axes so a fully-pinned run collapses to a single point (no empty sweep)."""
+def _drop_exploration_axis(experiment, parameter: str) -> bool:
+    """Remove the axis with this ``parameter`` from every exploration, and whether any exploration swept it; drop an exploration left with no axes so a fully-pinned run collapses to a single point (no empty sweep)."""
     explorations = getattr(experiment, "explorations", None) or {}
     expl_items = list(explorations.items()) if hasattr(explorations, "items") else list(enumerate(list(explorations)))
     emptied = []
+    dropped = False
     for key, expl in expl_items:
         space = getattr(expl, "space", None)
         if not space:
@@ -622,10 +624,13 @@ def _drop_exploration_axis(experiment, parameter: str) -> None:
             for axk in list(space.keys()):
                 if str(getattr(space[axk], "parameter", axk)) == parameter:
                     del space[axk]
+                    dropped = True
             if len(space) == 0:
                 emptied.append(key)
         else:  # plain list of axes
-            expl.space = [ax for ax in space if str(getattr(ax, "parameter", None)) != parameter]
+            kept = [ax for ax in space if str(getattr(ax, "parameter", None)) != parameter]
+            dropped = dropped or len(kept) < len(space)
+            expl.space = kept
             if len(expl.space) == 0:
                 emptied.append(key)
     # Reverse order so deleting by positional index from a list-form explorations does not shift later indices (dict keys are order-independent).
@@ -634,6 +639,7 @@ def _drop_exploration_axis(experiment, parameter: str) -> None:
             del explorations[key]
         except Exception:
             pass
+    return dropped
 
 
 def run_experiment(
