@@ -3,6 +3,9 @@
 ### Added
 - **An optimization loss argument may source its array with `used:`.** The run resolves the reference (an analysis container, another experiment's output, a curated entity) into the runtime input the generated loss reads, and the reference counts among the experiment's declared references, so a workflow kit stages the container it reads.
 
+### Fixed
+- A Snakemake kit's experiment and analysis rules that read a `used:` transform import the study's figure `code_modules` the kit carries before the run resolves it, through the new repeatable `tvbo run --code-module`, so a transform registered by figure code resolves in a kit as it does in a whole-study run; a kit's frozen specs carry no figures, so it failed with "transform … is not registered". Such a rule needs a tvbo with this flag; a rule that reads no transform keeps its shell line. A code module that does not import is warned about by name and skipped, in a kit run and in a whole-study run alike, and `--code-module` is refused on a non-local `--engine` and on a whole-tree run of a study of studies, whose nested studies each import their own figure modules.
+
 ## 0.9.2 – 2026-12-03
 
 ### Added
