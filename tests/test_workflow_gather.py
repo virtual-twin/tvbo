@@ -659,7 +659,7 @@ def test_finalize_refuses_a_parts_listing_that_does_not_exist(tmp_path):
         app,
         ["workflow", "finalize", "--parts-from", str(tmp_path / "missing.txt"), "-o", str(tmp_path / "out"), "--stem", STEM],
     )
-    assert result.exit_code == 2 and "missing.txt" in _said(result)
+    assert result.exit_code == 2 and "'--parts-from'" in _said(result) and "does not exist" in _said(result)
 
 
 def test_a_sweep_fanned_over_every_axis_has_no_gather_rule(tmp_path):
