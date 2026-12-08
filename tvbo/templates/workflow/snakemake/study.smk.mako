@@ -8,7 +8,7 @@ def _values(vals):
 
 def _run_flags(ep):
     """Per-cell `tvbo run` flags (`tvbo.run.workflow.cell_run_flag`), each axis's value spelled as the shell directive's ``{wildcards.<name>}``."""
-    return [_cell_flag(a["parameter"], "{wildcards.%s}" % a["name"]) for a in ep["axes"]]
+    return [_cell_flag(a["parameter"], "{wildcards.%s}" % a["name"] + ("/%d" % len(a["values"]) if a["parameter"] == _SHARD else "")) for a in ep["axes"]]
 
 # key -> plan, so a from_experiment dependency can reference the source's output.
 _ep_by_key = {ep["key"]: ep for ep in exp_plans}
@@ -25,7 +25,8 @@ import shlex
 
 from tvbo.run.workflow import (mem_mb as _mem_mb, runtime_minutes as _runtime_min,
                                 cell_out_relpath as _cell_out, cell_run_flag as _cell_flag, fan_expand_kwargs as _expand_kwargs,
-                                cohort_out_relpaths as _cohort_out, rule_output_expr as _rule_output)
+                                cohort_out_relpaths as _cohort_out, rule_output_expr as _rule_output,
+                                gathers as _gathers, result_relpath as _result, SHARD_AXIS as _SHARD)
 
 def _activation(block):
     """Shell lines that put the declared environment in place, in activation order.
@@ -87,6 +88,17 @@ def _rule_resources(block):
         "export ${_e['name']}=${_e['value']} && "
 % endfor
 </%def>\
+<%def name="rule_container(ep, global_container)">\
+% if global_container and not ep.get("container"):
+    # This run declares a venv, so it opts out of the study's global container; the image would otherwise shadow the venv under apptainer deployment.
+    container:
+        None
+% elif ep.get("container") and ep["container"] != global_container:
+    # This experiment declares its own image; a rule-level `container:` overrides the global one above (keyed on the first experiment).
+    container:
+        "${ep['container']}"
+% endif
+</%def>\
 <%def name="allocation(b, res)">\
     threads: ${b.get("cpus_per_task") or b.get("cores") or 1}
 % if res:
@@ -124,7 +136,7 @@ rule all:
 % for _r in cohort:
         f"{OUT_DIR}/${ep['key']}/${_r}",
 % endfor
-% elif axes:
+% elif axes and not _gathers(ep):
         expand(
             f"{OUT_DIR}/${ep['key']}/${_cell_out(ep)}",
 % for ax in axes:
@@ -132,7 +144,7 @@ rule all:
 % endfor
         ),
 % else:
-        f"{OUT_DIR}/${ep['key']}/${_cell_out(ep)}",
+        f"{OUT_DIR}/${ep['key']}/${_result(ep)}",
 % endif
 % endfor
 % for ap in _ana_plans:
@@ -163,10 +175,10 @@ rule ${ep["rule_name"]}:
 % elif _dep_ep and _subject_only(_dep_ep) and _subject_only(ep):
         ## Both fan over subjects alone, so a subject's run waits for that subject's source result, not the whole cohort's.
         f"{OUT_DIR}/${_dep}/${_cell_out(_dep_ep)}",
-% elif _dep_ep and _dep_ep["axes"]:
+% elif _dep_ep and _dep_ep["axes"] and not _gathers(_dep_ep):
         expand(f"{OUT_DIR}/${_dep}/${_cell_out(_dep_ep)}", ${_expand_kwargs(_dep_ep)}),
 % elif _dep_ep:
-        f"{OUT_DIR}/${_dep}/${_cell_out(_dep_ep)}",
+        f"{OUT_DIR}/${_dep}/${_result(_dep_ep)}",
 % endif
 % endfor
 % endif
@@ -185,15 +197,7 @@ rule ${ep["rule_name"]}:
         f"{OUT_DIR}/${ep['key']}/${_cell_out(ep)[:-3]}.benchmark.tsv"
 % endif
 <% _global_container = exp_plans[0].get("container") if exp_plans else None %>\
-% if _global_container and not ep.get("container"):
-    # This run declares a venv, so it opts out of the study's global container; the image would otherwise shadow the venv under apptainer deployment.
-    container:
-        None
-% elif ep.get("container") and ep["container"] != _global_container:
-    # This experiment declares its own image; a rule-level `container:` overrides the global one above (keyed on the first experiment).
-    container:
-        "${ep['container']}"
-% endif
+${rule_container(ep, _global_container)}\
 ## The study defaults are already merged in, so an empty block means "declares no resources" and only a missing one falls back.
 <%
     _b = ep.get("block", block)
@@ -245,6 +249,42 @@ ${prelude(_b, ep)}\
         "-o $(dirname {output})"
 % endif
 
+% if _gathers(ep):
+rule ${ep["rule_name"]}_gather:
+    # Assembles the jobs' parts into the experiment's one result, each part placed by the points or pinned axes it holds.
+    input:
+        expand(f"{OUT_DIR}/${ep['key']}/${_cell_out(ep)}", ${_expand_kwargs(ep)})
+    output:
+        f"{OUT_DIR}/${ep['key']}/${_result(ep)}"
+${rule_container(ep, _global_container)}\
+<%
+    # The gather's time grows with each retry as its cells' does; a GPU study's gather keeps only its time and account and takes the cluster's default partition, which an empty one selects over the profile's GPU default.
+    _gather_res = {k: v for k, v in _res.items() if not _is_gpu or k in ("runtime", "slurm_account")}
+    if _is_gpu:
+        _gather_res["slurm_partition"] = '""'
+    # 2 GB for the interpreter plus 12 x the parts on disk (measured: 451 MB of cells, a 1.44 GB grid, a 4.6 GB peak), at least the cells' own unless that is a GPU node's, raised with each retry.
+    _gather_res["mem_mb"] = "lambda wildcards, input, attempt: max(%s, 2048 + 12 * int(input.size_mb)) * attempt" % (0 if _is_gpu else _rule_resources(_b).get("mem_mb", 0))
+%>\
+${allocation({} if _is_gpu else _b, _gather_res)}\
+% if _escalate:
+    retries: ${int(ep['retries'])}
+% endif
+    ## The parts reach finalize through a file, since a fan of thousands of cells overflows one shell argument; shell() here runs in the rule's container.
+    run:
+        import os
+
+        _parts = output[0] + ".parts"
+        with open(_parts, "w") as _listing:
+            _listing.write("\n".join(input) + "\n")
+        try:
+            shell(
+${prelude(_b, ep)}\
+        "tvbo workflow finalize --parts-from {_parts:q} -o $(dirname {output}) --stem ${ep['result_stem']} --spec ${shlex.quote(ep['spec_relpath'])} --results-root ${shlex.quote(ep['reference_root'])}${' --experiment=' + shlex.quote(ep['select']) if ep.get('select') else ''}"
+            )
+        finally:
+            os.remove(_parts)
+
+% endif
 % endfor
 
 % for ap in _ana_plans:
