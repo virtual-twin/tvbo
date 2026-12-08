@@ -35,7 +35,7 @@ def test_a_stimulus_playing_another_run_depends_on_it():
     assert _workflow.plan(study_key="s", experiment=exp, backend="tvboptim").depends_on == ["60"]
 
 
-def _ep(key, axes, depends_on=()):
+def _ep(key, axes, depends_on=(), vectorized=False):
     return {
         "key": key,
         "rule_name": f"exp_{key}",
@@ -48,6 +48,7 @@ def _ep(key, axes, depends_on=()):
         "container": None,
         "block": {},
         "axes": axes,
+        "vectorized": vectorized,
         "depends_on": list(depends_on),
     }
 
@@ -83,12 +84,14 @@ def test_a_grid_source_is_still_awaited_whole():
     grid = [{"name": "k", "parameter": "Model.k", "values": [1.0, 2.0]}]
     smk = _render_template(
         "snakemake/study.smk.mako",
-        exp_plans=[_ep("5", grid), _ep("61", _SUBJECTS, depends_on=["5"])],
+        exp_plans=[_ep("5", grid, vectorized=True), _ep("61", _SUBJECTS, depends_on=["5"])],
         block={},
         bundled_code=False,
     )
     rule = smk[smk.index("rule exp_61:") :]
-    assert "expand(" in rule[rule.index("input:") : rule.index("output:")]
+    assert 'f"{OUT_DIR}/5/exp-5_result.h5"' in rule[rule.index("input:") : rule.index("output:")]
+    gather = smk[smk.index("rule exp_5_gather:") :]
+    assert "expand(" in gather[gather.index("input:") : gather.index("output:")]
 
 
 def test_a_rule_declares_its_frozen_spec_as_input():

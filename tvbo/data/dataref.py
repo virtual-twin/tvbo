@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from functools import lru_cache
+from functools import cache, lru_cache
 from pathlib import Path
 from typing import NamedTuple
 
@@ -118,6 +118,29 @@ SUBJECT_DIM = "subject"
 """The dimension a whole cohort is stacked along, its coordinate the members' identifiers."""
 
 
+def _without_gathered_parts(candidates: list[Path]) -> list[Path]:
+    """*candidates* less the inputs of a gathered sweep: every container lying below one that carries its name without the ``split-`` entity and declares itself gathered (``gathered_parts``), as a shard or a pinned cell lies below the container gathered from it. A run archived under the same name below a gathered container is taken for one of its parts too, since the container records how many parts it joined, not which; a run below one that was not gathered, and a shard or a sample nothing was gathered from, stay candidates. Each candidate looks only in the directories above it, and each container is opened once, so a fan of thousands of cells costs one pass."""
+    import re
+
+    import h5py
+
+    known = set(candidates)
+
+    @cache
+    def _gathered(whole: Path) -> bool:
+        try:
+            with h5py.File(whole, "r") as h5:
+                return "gathered_parts" in h5.attrs
+        except OSError:  # a container still being written, or truncated, declares nothing
+            return False
+
+    def _part(path: Path) -> bool:
+        name = re.sub(r"_split-\d+", "", path.name)
+        return any((whole := parent / name) != path and whole in known and _gathered(whole) for parent in path.parents)
+
+    return [candidate for candidate in candidates if not _part(candidate)]
+
+
 def _exp_candidates(results_root, source_id) -> tuple[list[Path], bool]:
     """Experiment ``source_id``'s saved containers under ``results_root``, and whether they are ONE per-subject cohort.
 
@@ -132,6 +155,7 @@ def _exp_candidates(results_root, source_id) -> tuple[list[Path], bool]:
     from tvbo.utils.study_layout import is_network_companion
 
     cands = sorted(p for p in root.glob(f"**/*exp-{source_id}_*.h5") if not is_network_companion(p))
+    cands = _without_gathered_parts(cands)
     if not cands:
         raise FileNotFoundError(
             f"cross-experiment sourcing: no saved result for experiment {source_id} "

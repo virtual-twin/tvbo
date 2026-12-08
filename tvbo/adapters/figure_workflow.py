@@ -124,7 +124,7 @@ def _kit_analysis(used, made: dict) -> dict | None:
 def _figure_inputs(figure, base_dir: Path, exp_plans_by_key: dict, made: dict) -> list[dict]:
     """This figure's ``used`` result dependencies, deduped, as ``{value, raw}`` items.
 
-    A ``used`` edge to a KIT experiment resolves to that experiment's rule output (:func:`~tvbo.run.workflow.rule_output_expr`), the ``expand()`` over its fanned grid so the figure waits for EVERY cell, emitted RAW so Snakemake evaluates it, and one to an analysis the kit runs (*made*) to that analysis rule's output. A ``used`` edge to something the kit does not produce (an external/author-time container, or an analysis's own container) falls back to the single container path the ``plot.py`` reads, from the same ``bsplot._container_path`` with ``planned``, emitted as a quoted string: an analysis's container is that path whether or not the analysis has written it yet, so the rule names the file it waits for, and an experiment edge whose container does not resolve is dropped.
+    A ``used`` edge to a KIT experiment resolves to that experiment's rule output (:func:`~tvbo.run.workflow.rule_output_expr`): a gathered sweep's one container, or the ``expand()`` over the files of a fan-out nothing gathers so the figure waits for every one, emitted RAW so Snakemake evaluates it, and one to an analysis the kit runs (*made*) to that analysis rule's output. A ``used`` edge to something the kit does not produce (an external/author-time container, or an analysis's own container) falls back to the single container path the ``plot.py`` reads, from the same ``bsplot._container_path`` with ``planned``, emitted as a quoted string: an analysis's container is that path whether or not the analysis has written it yet, so the rule names the file it waits for, and an experiment edge whose container does not resolve is dropped.
 
     The reference is read through ``bsplot._used_ref``, so the short ``experiment:`` and ``analysis:`` forms register their dependency exactly as a full ``iri`` does. Every binding :func:`_panel_bindings` lists carries the same PROV edge, a layer's plotted result as much as an annotation's printed statistic, its significance or its arrow tail, so all are walked: a figure whose only binding to an experiment is a computed annotation still waits for that run.
     """
@@ -297,7 +297,7 @@ def emit_figure_rules(
 def _kit_containers(figure, exp_plans_by_key: dict, out_dir: str, made: dict) -> dict[str, str]:
     """The KIT path of every container *figure* reads from a kit experiment or from an analysis the kit runs (*made*), keyed by its ``used`` reference: ``<out_dir>/<key>/<stem>`` or ``<out_dir>/ana-<name>_result.h5``, the paths ``_figure_inputs`` puts in the render rule's ``input:``.
 
-    Bound with :func:`bsplot.reading_containers` while the frozen ``plot.py`` is generated, so the script reads the result where the kit's own rule writes it, whether or not the study has run where the kit was emitted. Only a single-file (group / on-device-vectorized grid) experiment is bound; a workflow-FANNED experiment and an on-device COHORT both resolve to several cell files with no single container a plot could point at, so they are left to the author-time resolution.
+    Bound with :func:`bsplot.reading_containers` while the frozen ``plot.py`` is generated, so the script reads the result where the kit's own rule writes it, whether or not the study has run where the kit was emitted. A single-file experiment is bound: a group run, an on-device grid, and a fanned sweep through the container its gather writes. A fan-out nothing gathers and an on-device cohort both resolve to several files with no single container a plot could point at, so they are left to the author-time resolution.
     """
     paths = {}
     for panel in as_list(getattr(figure, "panels", None)):
@@ -311,9 +311,9 @@ def _kit_containers(figure, exp_plans_by_key: dict, out_dir: str, made: dict) ->
             if key is None:
                 continue
             plan = exp_plans_by_key[key]
-            if plan.get("axes") or _wf.cohort_out_relpaths(plan):
+            if _wf.cohort_out_relpaths(plan) or (plan.get("axes") and not _wf.gathers(plan)):
                 continue
-            paths[str(iri)] = f"{out_dir}/{key}/{_wf.cell_out_relpath(plan)}"
+            paths[str(iri)] = f"{out_dir}/{key}/{_wf.result_relpath(plan)}"
     return paths
 
 

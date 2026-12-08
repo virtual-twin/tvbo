@@ -128,7 +128,7 @@ def run(
     code_module: list[str] = typer.Option(
         [],
         "--code-module",
-        help="Import this module after SPEC loads and before anything runs, so the transforms and panels it registers resolve wherever the run names them (a `used:` transform included); one that does not import is warned about and skipped. A study run imports its figures' code_modules itself; a Snakemake kit passes them to each experiment and analysis rule that reads a `used:` transform, whose frozen specs carry no figures, so the kit needs a tvbo that has this flag. Local engine only. Repeatable.",
+        help="Import this module after SPEC loads and before anything runs, so the transforms and panels it registers resolve wherever the run names them (a `used:` transform included); one that does not import is warned about and skipped. A study run imports its figures' code_modules itself; a Snakemake kit passes them to each experiment and analysis rule that reads a `used:` transform, and to the gather of such an experiment through `tvbo workflow finalize --code-module`, whose frozen specs carry no figures, so the kit needs a tvbo that has this flag. Local engine only. Repeatable.",
     ),
     compress: bool = typer.Option(
         True,

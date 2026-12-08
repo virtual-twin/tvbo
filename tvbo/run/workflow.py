@@ -664,25 +664,58 @@ def _wildcard(name: str) -> str:
 def cell_out_relpath(ep: dict, wildcard=_wildcard) -> str:
     """Per-cell output path under ``results/<key>/`` — exactly the file ``tvbo run`` writes.
 
-    A dataset (subject) fan-out writes ``sub-<subject>_<stem>.h5``; an exploration fan writes one nested ``<axis>=<val>/…/<stem>.h5`` per cell; a group run writes ``<stem>.h5``.
+    A dataset (subject) fan-out writes ``sub-<subject>_<stem>.h5``; an exploration fan writes one nested ``<axis>=<val>/…/<stem>.h5`` per cell; a sharded sweep writes ``shards/<stem with split-<i>>.h5`` per shard, the name ``tvbo run --shard`` gives it; a group run writes ``<stem>.h5``.
     *wildcard* spells an axis's placeholder in the launcher's own syntax. The default is Snakemake's, doubled (see :func:`_wildcard`) so the carrying f-string leaves it intact.
-    This is the single source of truth for the fanned-cell path — the Snakefile's ``rule all``, each figure rule that depends on a fanned experiment and the Nextflow task's output directory resolve to the same pattern.
+    This is the single source of truth for the fanned-cell path — the Snakefile's cell rule and gather rule and the Nextflow task's output directory resolve to the same pattern.
     """
     axes = ep["axes"]
     stem = ep["result_stem"]
     if len(axes) == 1 and axes[0]["parameter"] == SUBJECT_AXIS:
         return "sub-" + wildcard("subject") + "_" + stem + ".h5"
+    if len(axes) == 1 and axes[0]["parameter"] == SHARD_AXIS:
+        first = "split-" + shard_label(0)
+        if ep["shard_stem"].count(first) != 1:
+            raise ValueError(
+                f"experiment {ep['key']}: its shard result stem {ep['shard_stem']!r} does not name the shard once as {first!r}, so the kit cannot say which file each shard writes."
+            )
+        return "shards/" + ep["shard_stem"].replace(first, "split-" + wildcard(axes[0]["name"])) + ".h5"
     if axes:
         return "/".join("{}={}".format(a["name"], wildcard(a["name"])) for a in axes) + "/" + stem + ".h5"
     return stem + ".h5"
 
 
+SHARD_AXIS = "sweep.shard"
+"""The parameter name of the axis a sharded sweep fans over: its values are the shards' labels, not values of a model parameter."""
+
+
+def shard_label(index: int) -> str:
+    """Shard *index* as the ``split-`` entity of its result file spells it, which is also what ``--shard`` reads back as the index."""
+    return f"{int(index):04d}"
+
+
+def gathers(ep: dict) -> bool:
+    """Whether the experiment's jobs each write a part of one result, which a gather job then assembles: a sweep fanned over some of its axes or cut into shards, each job sweeping the rest. A per-subject fan-out writes one result per subject and gathers nothing, and a fan over every axis leaves each job its base run alone, which holds none of the exploration's output a run of the whole sweep writes, so its cells stay as they are."""
+    return (
+        bool(ep["axes"])
+        and bool(ep.get("vectorized"))
+        and not cohort_out_relpaths(ep)
+        and all(a["parameter"] != SUBJECT_AXIS for a in ep["axes"])
+    )
+
+
+def result_relpath(ep: dict, wildcard=_wildcard) -> str:
+    """The path under ``results/<key>/`` a reader of the experiment waits for: the gathered ``<stem>.h5`` of a fanned or sharded sweep (:func:`gathers`), else what its one rule writes (:func:`cell_out_relpath`)."""
+    return ep["result_stem"] + ".h5" if gathers(ep) else cell_out_relpath(ep, wildcard)
+
+
 def cell_run_flag(parameter: str, value: str) -> str:
-    """The ``tvbo run`` flag that puts one cell of a fanned axis at *value*: ``--subject`` for the dataset fan-out, ``--pin`` for an exploration axis.
+    """The ``tvbo run`` flag that puts one cell of a fanned axis at *value*: ``--subject`` for the dataset fan-out, ``--shard`` for a shard of a vectorised sweep (*value* is ``<index>/<count>``), ``--pin`` for an exploration axis.
 
     ``--pin`` sets the axis's parameter and drops it from the sweep, so the cell is a single point, its base run and every declared observation computed there; a plain ``--set`` of a swept parameter would neither resolve nor collapse the sweep.
     """
-    return f"--subject={value}" if parameter == SUBJECT_AXIS else f"--pin={parameter}={value}"
+    if parameter == SUBJECT_AXIS:
+        return f"--subject={value}"
+    return f"--shard={value}" if parameter == SHARD_AXIS else f"--pin={parameter}={value}"
 
 
 def _cohort_result_files(experiment, subjects: list[str]) -> list[str]:
@@ -723,8 +756,10 @@ def fan_expand_kwargs(ep: dict) -> str:
 def rule_output_expr(ep: dict) -> str:
     """A Snakemake input expression naming ALL of *ep*'s output files through its rule, so a reading rule plugs into the experiment's rule instead of restating where it writes.
 
-    A group run and a cohort are ``rules.<rule>.output``; a fanned experiment is the ``expand()`` of that rule's output pattern over its wildcard-value lists, so the reader waits for every cell. Snakemake resolves ``rules.<rule>`` when the reading rule is parsed, so the experiment's rule must be defined first, as it is for the figure rules ``rules/figures.smk`` adds at the end of the Snakefile.
+    A group run and a cohort are ``rules.<rule>.output``; a sweep whose jobs are gathered (:func:`gathers`) is its gather rule's output, the one container a reader opens; a per-subject fan-out is the ``expand()`` of that rule's output pattern over its wildcard-value lists, so the reader waits for every subject. Snakemake resolves ``rules.<rule>`` when the reading rule is parsed, so the experiment's rule must be defined first, as it is for the figure rules ``rules/figures.smk`` adds at the end of the Snakefile.
     """
+    if gathers(ep):
+        return f"rules.{ep['rule_name']}_gather.output"
     ref = f"rules.{ep['rule_name']}.output"
     if cohort_out_relpaths(ep) or not ep["axes"]:
         return ref

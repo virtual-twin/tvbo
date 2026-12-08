@@ -237,6 +237,70 @@ def test_only_the_rules_that_read_a_transform_import_the_figure_code(kit):
     assert snakefile.count("--code-module") == 2
 
 
+def test_the_gather_of_a_fanned_experiment_that_reads_a_transform_imports_the_figure_code(tmp_path):
+    """Writing the gathered recipe and network resolves the experiment's `used:` bindings, so its gather imports the module that registers the transform, as its cells do."""
+    reader = STUDY.split("  - id: 2\n", 1)[1].split("  - id: 3\n", 1)[0]
+    fanned = (
+        reader.replace('rhs: "-k * x"', 'rhs: "-k * x + c"', 1)
+        .replace("k: {value: 2.0}", "k: {value: 2.0}\n        c: {value: 0.0}", 1)
+        .replace(
+            "        space:\n", "        space:\n          Decay.c: {parameter: Decay.c, explored_values: [0.0, 1.0]}\n", 1
+        )
+        + "    workflow: {distribute: {workflow: [Decay.c]}}\n"
+    )
+    _emit(tmp_path, STUDY.replace(reader, fanned))
+    gather = _rule((tmp_path / "kit" / "Snakefile").read_text(encoding="utf-8"), "KitModules_exp_2_gather")
+    assert "tvbo workflow finalize" in gather and "--code-module kit_figs" in gather
+
+
+def test_finalize_imports_a_code_module_from_the_code_dir_of_the_spec_it_gathers(tmp_path, monkeypatch):
+    """A hand-run re-gather names the module by its bare name; it resolves from the ``code/`` beside the spec, which only loading the spec puts on the path."""
+    import tvbo.data.types as types
+
+    marker = tmp_path / "imported"
+    (tmp_path / "code").mkdir()
+    (tmp_path / "code" / "_kit_finalize_marker.py").write_text(f"open({str(marker)!r}, 'w').close()\n", encoding="utf-8")
+    (tmp_path / "KitModules.yaml").write_text(STUDY, encoding="utf-8")
+    monkeypatch.setattr(sys, "path", list(sys.path))
+
+    def gather(*_, axes, **__):
+        axes()  # the gather reads the declared axes, which loads the spec
+        return []
+
+    monkeypatch.setattr(types, "reassemble_experiment_results", gather)
+    monkeypatch.setattr(types, "write_dataset_description", lambda *a, **k: [])
+
+    made = CliRunner().invoke(
+        app,
+        [
+            "workflow",
+            "finalize",
+            str(tmp_path / "parts"),
+            "-o",
+            str(tmp_path / "out"),
+            "--spec",
+            str(tmp_path / "KitModules.yaml"),
+            "--experiment",
+            "3",
+            "--code-module",
+            "_kit_finalize_marker",
+        ],
+    )
+
+    assert made.exit_code == 0, made.output
+    assert marker.exists()
+
+
+def test_finalize_refuses_a_code_module_with_no_spec_to_gather(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "parts").mkdir()
+
+    made = CliRunner().invoke(app, ["workflow", "finalize", "parts", "-o", "out", "--code-module", "kit_figs"])
+
+    assert made.exit_code != 0
+    assert "--code-module" in " ".join(made.output.split())
+
+
 def test_a_study_whose_figures_name_no_code_module_passes_none(tmp_path):
     _emit(tmp_path, STUDY.replace("    code_modules: [kit_figs]\n", ""))
     assert "--code-module" not in (tmp_path / "kit" / "Snakefile").read_text()
@@ -337,6 +401,46 @@ def test_a_module_beside_the_interpreter_root_is_not_taken_for_an_installed_one(
         monkeypatch.setattr(sys, root, str(tmp_path / "py"))
     assert not _installed_module("figs", str(study))
     assert _installed_module("figs", str(tmp_path / "py" / "lib" / "figs.py"))
+
+
+def test_a_binding_frozen_beside_the_experiment_spec_counts_as_read(tmp_path):
+    """A kit freezes an experiment's network, and its `used:` layers with it, into its own file beside experiment.yaml, so a transform read there is read by the experiment's run."""
+    from tvbo.cli.workflow import _spec_reads_transform
+
+    (tmp_path / "experiment.yaml").write_text("id: 2\nnetwork: {data_file: network.h5}\n", encoding="utf-8")
+    assert not _spec_reads_transform(tmp_path)
+    (tmp_path / "network.yaml").write_text(
+        f"layers:\n  weight: {{used: {{experiment: 1, output: xi, transform: {TRANSFORM}}}}}\n", encoding="utf-8"
+    )
+    assert _spec_reads_transform(tmp_path)
+
+
+def test_a_frozen_file_that_reads_as_no_single_yaml_document_is_passed_over(tmp_path):
+    from tvbo.cli.workflow import _spec_reads_transform
+
+    (tmp_path / "experiment.yaml").write_text("id: 2\n", encoding="utf-8")
+    (tmp_path / "several.yaml").write_text("a: 1\n---\nb: 2\n", encoding="utf-8")
+    assert not _spec_reads_transform(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("used", "reads"),
+    [
+        ({"experiment": 1, "output": "xi"}, False),
+        ({"experiment": 1, "output": "xi", "transform": "t"}, True),
+        ({"iri": "networks/sc.yaml", "output": "weight"}, True),
+        ({"iri": "derivatives/tvbo/sub-01_result.h5", "output": "fc"}, False),
+    ],
+    ids=["plain", "transform", "network-by-iri", "result-by-iri"],
+)
+def test_an_analysis_may_read_a_transform_through_a_network_it_names(tmp_path, used, reads):
+    """A network an analysis names resolves its layers with their transforms applied, which the analysis record does not show; a result container it names by ``iri`` is no network."""
+    from tvbo.cli.workflow import _reads_transform
+
+    for name in ("networks/sc.yaml", "derivatives/tvbo/sub-01_result.h5"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("", encoding="utf-8")
+    assert _reads_transform({"name": "a", "arguments": {"w": {"used": used}}}, source_dir=tmp_path) is reads
 
 
 @pytest.mark.parametrize("branch", ["experiment", "analysis"])

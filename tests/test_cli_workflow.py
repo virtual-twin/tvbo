@@ -682,7 +682,7 @@ def test_full_container_env_override_wins_verbatim(monkeypatch):
 
 
 def test_a_reader_of_an_experiment_plugs_into_its_rule_rather_than_its_paths():
-    """A figure that reads an experiment names that experiment's rule output, never a restated path, so moving where the rule writes cannot desync the reader. A fanned experiment is the ``expand()`` of the rule's output pattern over the fan's value lists, so the reader waits for the whole sweep; a group run is the rule's output itself."""
+    """A figure that reads an experiment names that experiment's rule output, never a restated path, so moving where the rule writes cannot desync the reader. A sweep fanned over some of its axes is its gather rule's output, the one container a reader opens, and one fanned over every axis the ``expand()`` of its cells; a per-subject fan-out is the ``expand()`` of the rule's output pattern over the subjects; a group run is the rule's output."""
     from tvbo.run.workflow import rule_output_expr
 
     fanned = {
@@ -693,8 +693,20 @@ def test_a_reader_of_an_experiment_plugs_into_its_rule_rather_than_its_paths():
             {"name": "a", "parameter": "K.a", "values": [1, 2]},
             {"name": "conduction_speed", "parameter": "network.conduction_speed", "values": [6]},
         ],
+        "vectorized": True,
     }
-    assert rule_output_expr(fanned) == "expand(rules.exp_41.output[0], a=EXP_41_A, conduction_speed=EXP_41_CONDUCTION_SPEED)"
+    assert rule_output_expr(fanned) == "rules.exp_41_gather.output"
+    assert rule_output_expr({**fanned, "vectorized": False}) == (
+        "expand(rules.exp_41.output[0], a=EXP_41_A, conduction_speed=EXP_41_CONDUCTION_SPEED)"
+    )
+
+    cohort = {
+        "key": "30",
+        "rule_name": "exp_30",
+        "result_stem": "exp-30_result",
+        "axes": [{"name": "subject", "parameter": "dataset.active_subject", "values": ["a", "b"]}],
+    }
+    assert rule_output_expr(cohort) == "expand(rules.exp_30.output[0], subject=EXP_30_SUBJECT)"
 
     group = {"key": "9", "rule_name": "exp_9", "result_stem": "exp-9_result", "axes": []}
     assert rule_output_expr(group) == "rules.exp_9.output"
@@ -1721,10 +1733,9 @@ def test_figure_kit_binds_each_container_to_the_kit_path(monkeypatch):
     from tvbo.adapters import figure_workflow as fw
 
     figure = SimpleNamespace(panels=[SimpleNamespace(layers=[SimpleNamespace(used={"experiment": "3"})], annotations=[])])
-    keys = {"3": {"key": "3", "axes": [], "out_dir": "results"}}
+    keys = {"3": {"key": "3", "axes": [], "out_dir": "results", "result_stem": "exp-3_result"}}
     monkeypatch.setattr(fw.bsplot, "_used_ref", lambda used: "3")
     monkeypatch.setattr(fw, "_exp_key_of", lambda iri, ks: "3" if iri in ks else None)
-    monkeypatch.setattr(fw._wf, "cell_out_relpath", lambda ep: "exp-3_result.h5")
 
     paths = fw._kit_containers(figure, keys, "results", {})
     assert paths == {"3": "results/3/exp-3_result.h5"}

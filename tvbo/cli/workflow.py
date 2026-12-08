@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as _dt
+import functools
 import json
 import os
 import re
@@ -17,6 +18,7 @@ import typer
 from tvbo.run import study as _study_run
 from tvbo.run import workflow as _wf
 from tvbo.run.backends import list_backends
+from tvbo.utils import as_list
 
 from . import _common
 
@@ -207,10 +209,10 @@ def _print_plan_block(plan, *, show_study: bool = True) -> None:
 
 
 def _render_template(rel: str, **ctx) -> str:
-    from mako.template import Template
+    from mako.lookup import TemplateLookup
 
-    tpl = Template(filename=str(_TEMPLATES / rel), strict_undefined=False, imports=["import os"])
-    return tpl.render(now=_dt.datetime.now().isoformat(timespec="seconds"), **ctx)
+    lookup = TemplateLookup(directories=[str(_TEMPLATES)], strict_undefined=False, imports=["import os"])
+    return lookup.get_template(rel).render(now=_dt.datetime.now().isoformat(timespec="seconds"), **ctx)
 
 
 _ARTEFACT_NAME = {
@@ -653,14 +655,35 @@ STUDY_SPEC = "spec/study.yaml"
 """Where a study kit freezes the analyses it runs, the spec each analysis rule hands to ``tvbo run --analysis``."""
 
 
-def _reads_transform(record) -> bool:
-    """Whether *record* (a spec as plain data, or a datamodel object) holds a ``used:`` reference naming a ``transform`` anywhere in it, the one kind of binding a figure's ``code_modules`` may have to register before a run resolves it."""
+def _reads_transform(record, *, source_dir=None) -> bool:
+    """Whether *record* (a spec as plain data, or a datamodel object) holds a ``used:`` reference naming a ``transform`` anywhere in it, the one kind of binding a figure's ``code_modules`` may have to register before a run resolves it; given the *source_dir* its references resolve against, a ``used:`` naming a network (:func:`tvbo.data.dataref.names_a_network`) counts too, since the network resolves its layers with their own transforms applied, which *record* does not show."""
+    from types import SimpleNamespace
+
+    from tvbo.data.dataref import names_a_network
+
     if hasattr(record, "model_dump"):
         record = record.model_dump(exclude_none=True)
     if isinstance(record, dict):
         used = record.get("used")
-        return (isinstance(used, dict) and bool(used.get("transform"))) or any(_reads_transform(v) for v in record.values())
-    return isinstance(record, list) and any(_reads_transform(v) for v in record)
+        if isinstance(used, dict) and (
+            used.get("transform") or (source_dir is not None and names_a_network(SimpleNamespace(**used), source_dir))
+        ):
+            return True
+        return any(_reads_transform(v, source_dir=source_dir) for v in record.values())
+    return isinstance(record, list) and any(_reads_transform(v, source_dir=source_dir) for v in record)
+
+
+def _spec_reads_transform(spec_dir: Path) -> bool:
+    """Whether a spec the kit froze into *spec_dir* reads a ``used:`` transform (:func:`_reads_transform`): the experiment's own and the networks frozen beside it, which carry their ``used:`` layers with them; a file that does not read as one YAML document is passed over."""
+    import yaml
+
+    def _read(f: Path):
+        try:
+            return yaml.safe_load(f.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, yaml.YAMLError):
+            return None
+
+    return any(_reads_transform(_read(f)) for f in sorted(spec_dir.glob("*.yaml")))
 
 
 def _kit_imports(names, bundled: list[str]) -> list[str]:
@@ -683,7 +706,7 @@ def _kit_imports(names, bundled: list[str]) -> list[str]:
 def _kit_analyses(study, exp_plans: list[dict], key_of: dict, source_dir, rule_prefix: str, owner: str) -> dict[str, dict]:
     """The rule of each persisted analysis this kit can run, keyed by name in dependency order: one whose ``used:`` edges (:func:`~tvbo.data.analysis_io.dependencies`), through every transient analysis it recomputes in its own process (:func:`~tvbo.data.analysis_io.analysis_closure`), read only analyses the kit runs and experiments it runs whole or per subject.
 
-    An analysis that reads anything else (:func:`~tvbo.data.analysis_io.reads_outside_study`, an experiment the kit leaves out, or one it fans over a sweep, whose cells no reader gathers yet) stays out, and an experiment of the kit that reads it is staged its container as before. *key_of* maps each spelling an experiment answers to (:func:`tvbo.run.study.experiment_ids`) to its kit key. Each rule is ``{rule_name, iri, output, experiments, analyses, reads_transform}``: its rule name under *rule_prefix*, as the experiments' are, the IRI its container is recorded under (:func:`tvbo.run.study.analysis_iri` of *owner*, :func:`tvbo.run.study.study_id`), its container's file name, the kit keys of the experiments it waits for, the file names of the analysis containers it reads, and whether it or a transient analysis it recomputes reads a ``used:`` transform (:func:`_reads_transform`).
+    An analysis that reads anything else (:func:`~tvbo.data.analysis_io.reads_outside_study`, an experiment the kit leaves out, or one whose fanned cells the kit does not gather, :func:`tvbo.run.workflow.gathers`) stays out, and an experiment of the kit that reads it is staged its container as before. *key_of* maps each spelling an experiment answers to (:func:`tvbo.run.study.experiment_ids`) to its kit key. Each rule is ``{rule_name, iri, output, experiments, analyses, reads_transform}``: its rule name under *rule_prefix*, as the experiments' are, the IRI its container is recorded under (:func:`tvbo.run.study.analysis_iri` of *owner*, :func:`tvbo.run.study.study_id`), its container's file name, the kit keys of the experiments it waits for, the file names of the analysis containers it reads, and whether it or a transient analysis it recomputes may read a ``used:`` transform, through a network it names too (:func:`_reads_transform`).
     """
     from tvbo.data.analysis_io import (
         analysis_closure,
@@ -699,7 +722,9 @@ def _kit_analyses(study, exp_plans: list[dict], key_of: dict, source_dir, rule_p
     analyses = study_analyses(study)
     by_name = {analysis_name(a): a for a in analyses}
     deps_of = {name: dependencies(a, source_dir) for name, a in by_name.items()}
-    readable = {ep["key"] for ep in exp_plans if all(a["parameter"] == _wf.SUBJECT_AXIS for a in ep["axes"])}
+    readable = {
+        ep["key"] for ep in exp_plans if _wf.gathers(ep) or all(a["parameter"] == _wf.SUBJECT_AXIS for a in ep["axes"])
+    }
     rules: dict[str, dict] = {}
     for analysis in (a for stage in schedule(analyses, source_dir) for a in stage):
         name = analysis_name(analysis)
@@ -718,7 +743,7 @@ def _kit_analyses(study, exp_plans: list[dict], key_of: dict, source_dir, rule_p
             "output": container_path(name).name,
             "experiments": sorted(keys),
             "analyses": sorted(rules[a]["output"] for a in upstream),
-            "reads_transform": any(_reads_transform(by_name[n]) for n in closure),
+            "reads_transform": any(_reads_transform(by_name[n], source_dir=source_dir) for n in closure),
         }
     return rules
 
@@ -906,7 +931,14 @@ def _emit_kit(*, engine: str, plan, experiment, out_dir: Path, bundle_select: di
     if engine == "slurm" and plan.n_array_tasks > 1:
         finalize = out_dir / "finalize.sbatch"
         finalize.write_text(
-            _render_template("slurm/finalize.sbatch.mako", plan=plan, block=plan.engine_block, result_stem=result_stem),
+            _render_template(
+                "slurm/finalize.sbatch.mako",
+                plan=plan,
+                block=plan.engine_block,
+                bundled_code=bundled_code,
+                spec_relpath=spec_relpath,
+                result_stem=result_stem,
+            ),
             encoding="utf-8",
         )
         _common.info(f"wrote {finalize.relative_to(out_dir)}")
@@ -966,6 +998,69 @@ def _result_stem(experiment) -> str:
         return experiment.get_result_stem()
     except Exception:
         return "result"
+
+
+_UNSET = object()
+
+
+def _shard_stem(experiment) -> str:
+    """The result stem ``tvbo run --shard 0/N`` writes for *experiment*, the pattern every shard's file name follows."""
+    held = experiment.__dict__.get("_active_split", _UNSET)
+    experiment._active_split = 0
+    try:
+        return _result_stem(experiment)
+    finally:
+        if held is _UNSET:
+            del experiment._active_split
+        else:
+            experiment._active_split = held
+
+
+def _shard_axes(plan, experiment) -> list[dict]:
+    """The one axis a fully vectorised sweep cut into shards fans over (``distribute.chunk``), its values the shards' labels; empty for a sweep that runs as one task, and for an on-device cohort, whose one job writes a result per subject.
+
+    A sweep the shards cannot be counted or gathered for runs as one job, with a notice saying why: one sized at run time, one whose parts would not hold the points of the whole sweep (:func:`_unsplittable`), and one whose result stem names no shard.
+    """
+    if plan.workflow_axes or plan.n_array_tasks <= 1 or plan.cohort_subjects:
+        return []
+    reason = (
+        "its sweep is sized at run time, so a shard may hold no cell and write no container, which a Snakemake rule cannot declare"
+        if any(ax.runtime_sized for ax in plan.vectorize_axes)
+        else _unsplittable(experiment)
+        or (
+            "its result stem names no shard, so the kit cannot say which file each shard writes"
+            if "split-" + _wf.shard_label(0) not in _shard_stem(experiment)
+            else None
+        )
+    )
+    if reason:
+        _common.info(f"experiment {plan.experiment_key}: {reason}; it runs as one job.")
+        return []
+    return [{"name": "shard", "parameter": _wf.SHARD_AXIS, "values": [_wf.shard_label(i) for i in range(plan.n_array_tasks)]}]
+
+
+def _unsplittable(experiment) -> str | None:
+    """Why the jobs of a partial fan, or the shards, of *experiment*'s sweep would not hold the points a run of the whole sweep writes, or None when they would: each job runs every exploration, a paired exploration keeps sweeping its other axes in full, an adaptive search runs a search of its own in each job, a sequential scan needs every point before the next, and an optimization seeded by the exploration fits each job's share alone."""
+    from tvbo.utils import keyed_items
+
+    explorations = keyed_items(getattr(experiment, "explorations", None), "explorations")
+    if len(explorations) > 1:
+        return "it has several explorations, and each job would run every one of them"
+    if any(str(getattr(e, "mode", None) or "product") != "product" for _, e in explorations):
+        return "its exploration pairs its axes (mode: zip), so a job would not hold the points paired with its share"
+    if any(str(getattr(e, "strategy", None) or "grid") != "grid" for _, e in explorations):
+        return "its exploration is an adaptive search, so each job would run a search of its own"
+    if any(str(getattr(e, "sweep_seeding", None) or "") == "from_previous" for _, e in explorations):
+        return "its exploration is a sequential scan (sweep_seeding: from_previous), each point starting from the state the one before it settled in, so each job would run the whole scan"
+    names = {str(n) for key, e in explorations for n in (key, getattr(e, "name", None)) if n is not None}
+    seeded = [
+        str(name)
+        for name, opt in keyed_items(getattr(experiment, "optimizations", None), "optimizations")
+        if str(getattr(opt.depends_on, "name", opt.depends_on)) in names
+    ]
+    if seeded:
+        return f"its optimization {', '.join(seeded)} starts from the exploration, so each job would fit its own share of the sweep"
+    return None
 
 
 def _freeze_experiment_spec(
@@ -1068,8 +1163,6 @@ def _study_figures(study) -> list:
     """
     if study is None:
         return []
-    from tvbo.utils import as_list
-
     return as_list(getattr(study, "figures", None))
 
 
@@ -1184,8 +1277,6 @@ def _emit_snakemake_study(
 
     Fan-out note: an experiment that fans a ``parameters`` axis over the workflow (one ``--pin`` per cell, e.g. a per-cell host observation) is emitted spec-mode ONLY, with NO frozen script. A frozen script bakes the model/coupling/network parameters at a single point and hardcodes the whole grid, so the per-cell ``--pin`` can never reach them — pins collapse the exploration on the experiment OBJECT, which only a spec-mode re-render reads. Skipping the (invalid) frozen script also means a run forcing ``--code-source frozen`` still falls back to spec for these rules. Subject / seed / IC fans keep their frozen script: their per-cell value reaches the frozen run at call time (``--subject``, seed / initial-condition kwargs).
     """
-    import yaml
-
     study, experiments, study_key = _study_experiments(spec, experiment)
     out_dir = output or _kits_root(spec) / str(study_key) / "snakemake"
     if not stdout:
@@ -1232,7 +1323,7 @@ def _emit_snakemake_study(
                 or bundled_code
             )
             spec_relpath, select = f"spec/{key}/experiment.yaml", None
-            reads_transform = _reads_transform(yaml.safe_load((edir / "experiment.yaml").read_text(encoding="utf-8")))
+            reads_transform = _spec_reads_transform(edir)
             inputs = sorted(str(f.relative_to(out_dir)) for f in edir.rglob("*") if f.is_file())
             # Freeze the pre-rendered backend script ALONGSIDE the spec, so the SAME kit runs either way: `--code-source frozen` runs `scripts/<key>.<ext>` with no codegen on the node. A render failure is non-fatal — the spec path still works; the rule falls back to it when the script is absent.
             if not _fanned_parameter:
@@ -1275,13 +1366,21 @@ def _emit_snakemake_study(
                 "block": plan.engine_block or {},
                 # workflow.retries: re-run a failed cell N times, each attempt raising host time/mem (CPU) or shrinking the on-device batch (GPU).
                 "retries": int(getattr(plan, "retries", 0) or 0),
-                "axes": [{"name": ax.name, "parameter": ax.parameter, "values": list(ax.values)} for ax in plan.workflow_axes],
+                "axes": [{"name": ax.name, "parameter": ax.parameter, "values": list(ax.values)} for ax in plan.workflow_axes]
+                or _shard_axes(plan, exp),
+                "vectorized": bool(plan.vectorize_axes),
+                "shard_stem": _shard_stem(exp),
                 # on_device cohort: the subjects this single job produces one result each for.
                 "cohort_subjects": list(plan.cohort_subjects),
                 "cohort_result_files": list(plan.cohort_result_files),
                 "depends_on": [_key_of.get(str(d), _san(str(d))) for d in plan.depends_on],
             }
         )
+        unsplittable = _unsplittable(exp) if _wf.gathers(exp_plans[-1]) else None
+        if unsplittable:
+            _common.die(
+                f"experiment {key}: the kit fans {', '.join(ax.parameter for ax in plan.workflow_axes)} while the rest of the sweep runs inside each job, but {unsplittable}, so the jobs cannot be gathered into what a run of the whole sweep writes. Vectorise every axis, or split the experiment."
+            )
 
     # An analysis rule writes into OUT_DIR, so it runs only in a written kit whose every experiment reads from there and whose study has a file to freeze its analyses from.
     one_root = all(ep["reference_root"] == exp_plans[0]["out_dir"] for ep in exp_plans)
@@ -1398,7 +1497,7 @@ def _emit_snakemake_study(
             out_dir, engine="snakemake", plans=plans, script_relpath=None, spec_layout="spec/<experiment>/experiment.yaml"
         )
     if figs:
-        # A study is its experiments PLUS the figures that read their results: freeze each figure's declaration and self-contained plot.py + the render rules, then wire them in. The figure outputs were already added to `rule all` (see figure_outputs above), so the default target renders them right after the grid — a fanned figure's `input:` is the expand() over its experiment's cells, so it waits for the whole sweep.
+        # A study is its experiments PLUS the figures that read their results: freeze each figure's declaration and self-contained plot.py + the render rules, then wire them in. The figure outputs were already added to `rule all` (see figure_outputs above), so the default target renders them right after the grid — a fanned figure's `input:` is its experiment's gathered container, or every file of a fan-out nothing gathers, so it waits for the whole sweep.
         figure_workflow.write_figure_kit(
             figs,
             base_dir=fig_base,
@@ -1940,27 +2039,114 @@ def nextflow(
     )
 
 
-@app.command("finalize", help="Reassemble an array run's shard outputs into one keyed result artifact.")
+def _kit_specs(spec_dir: Path) -> list[Path]:
+    """The experiment and study specs in a kit's *spec_dir*, a Slurm kit's ``<key>.yaml`` or a Snakemake kit's ``<key>/experiment.yaml``: those whose top level declares ``dynamics``, ``network`` or ``experiments`` and which are not a frozen network (``tvbo_class: tvbo:Network``, whose per-node ``dynamics`` an experiment's can look like); a subject listing declares none of them. Each is read with tvbo's loader, so a spec that includes a fragment with ``!include`` is read as a run reads it, and a file that loader cannot read is passed over."""
+    import yaml
+
+    from tvbo.utils.yaml_loader import declared_class, load_as_dict
+
+    def _read(path: Path):
+        try:
+            return load_as_dict(path)
+        except (OSError, RuntimeError, ValueError, yaml.YAMLError):
+            return None
+
+    candidates = sorted([*spec_dir.glob("*.yaml"), *spec_dir.glob("*/experiment.yaml")]) if spec_dir.is_dir() else []
+    declared = [(p, _read(p)) for p in candidates]
+    return [
+        p
+        for p, top in declared
+        if isinstance(top, dict) and declared_class(top) != "Network" and {"dynamics", "network", "experiments"} & set(top)
+    ]
+
+
+@app.command("finalize", help="Gather a fanned or sharded run's parts into one keyed result artifact.")
 def finalize(
-    shards_dir: str = typer.Argument("results", help="Directory holding the array tasks' shard outputs."),
+    parts: list[str] = typer.Argument(
+        None,
+        help="The parts, or a directory holding them: the array tasks' shards, or a fan-out's pinned cells (default results/).",
+    ),
     output: Path = typer.Option(Path("results"), "-o", "--output", help="Where to write the reassembled result."),
     spec: Path = typer.Option(
-        None, "--spec", help="Frozen spec YAML to attach as the result sidecar (auto-detected in spec/ when omitted)."
+        None,
+        "--spec",
+        help="The spec the parts ran: it declares the axes pinned cells are placed on and is frozen as <stem>.yaml with its network (default: the one experiment or study spec in spec/).",
     ),
+    experiment: ExperimentOpt = None,
     stem: str = typer.Option("result", "--stem", help="Basename of the result artifact (<stem>.h5 + <stem>.yaml)."),
     compress: bool = typer.Option(True, "--compress/--no-compress", help="gzip-deflate the reassembled HDF5 (default on)."),
+    results_root: Path = typer.Option(
+        None, "--results-root", help="Where the network's result references resolve, as the run's own --results-root."
+    ),
+    parts_from: Path = typer.Option(
+        None,
+        "--parts-from",
+        exists=True,
+        dir_okay=False,
+        help="A file naming one part per line, for more parts than a command line holds.",
+    ),
+    code_module: list[str] = typer.Option(
+        [],
+        "--code-module",
+        help="Import this module once the spec has loaded and before its recipe and network are written, as `tvbo run --code-module` does, so a `used:` transform the gathered experiment reads resolves; one that does not import is warned about and skipped. It resolves from the `code/` beside the spec or from `PYTHONPATH`: a Snakemake kit passes it to the gather of an experiment that reads such a transform, with the kit's `code/` on `PYTHONPATH`. Needs a spec. Repeatable.",
+    ),
 ) -> None:
-    """Gather sharded HPC outputs into one self-describing ``ExperimentResult``.
+    """Gather a sharded or fanned run's outputs into one self-describing ``ExperimentResult``.
 
-    Concatenates each array task's slice by parameter value into the full grid a local run produces, and writes it as ``<stem>.h5`` (keyed groups) plus a ``<stem>.yaml`` sidecar (the frozen, fully-overridden spec) — the same HDF5-plus-YAML layout as a network. No manual post-processing is needed; emitted kits submit this automatically as a dependent gather job.
+    Shards (``tvbo run --shard``) are concatenated by parameter value into the full grid a local run produces; pinned cells (``tvbo run --pin``) are stacked onto the axes they were pinned on, whose values the exploration of *spec* declares (the experiment *experiment* of it when it is a study). The result is written as ``<stem>.h5`` (keyed groups) plus the experiment's recipe as ``<stem>.yaml`` and its frozen network as ``<stem>`` with ``_network`` for ``_result``, written as a run of the whole sweep writes them. No manual post-processing is needed; emitted kits run this as the gather job that follows the parts.
     """
-    from tvbo.data.types import reassemble_experiment_results
+    from tvbo.data.types import reassemble_experiment_results, write_dataset_description
 
     sidecar = spec
     if sidecar is None:
-        specs = sorted(p for p in Path("spec").glob("*.yaml") if p.name != "network.yaml") if Path("spec").is_dir() else []
+        specs = _kit_specs(Path("spec"))
+        if len(specs) > 1:
+            raise typer.BadParameter(
+                f"spec/ holds {len(specs)} specs ({', '.join(p.name for p in specs)}); name the one the parts ran with --spec.",
+                param_hint="--spec",
+            )
         sidecar = specs[0] if specs else None
-    written = reassemble_experiment_results(shards_dir, str(output), stem=stem, sidecar=sidecar, compress=compress)
+    if code_module and sidecar is None:
+        raise typer.BadParameter("names no spec whose recipe the module would serve; give --spec.", param_hint="--code-module")
+
+    @functools.cache
+    def _declared():
+        experiments = _study_experiments(str(sidecar), experiment)[1]
+        _study_run.import_code_modules(code_module)  # after the load, which puts the spec's own code/ on the path
+        if len(experiments) != 1:
+            raise typer.BadParameter(
+                f"{sidecar} holds {len(experiments)} experiments; name the one whose cells these are with --experiment."
+            )
+        return experiments[0]
+
+    def _declared_axes() -> dict[str, tuple]:
+        return {ax.parameter: () if ax.runtime_sized else ax.values for ax in _wf.extract_axes(_declared())}
+
+    def _recipe(out_dir: str) -> str:
+        declared = _declared()
+        declared._bind_network_references(None if results_root is None else str(results_root))
+        declared.configure()  # the resolution a run makes at its execution boundary, which its recipe records
+        return declared.freeze_yaml(out_dir, network_stem=f"{stem.rsplit('_', 1)[0]}_network")
+
+    has_spec = sidecar is not None
+    listed = (
+        [line.strip() for line in parts_from.read_text(encoding="utf-8").splitlines() if line.strip()] if parts_from else []
+    )
+    if parts_from and not listed:
+        raise typer.BadParameter(f"{parts_from} names no part.", param_hint="--parts-from")
+    try:
+        written = reassemble_experiment_results(
+            [*(parts or []), *listed] if parts or parts_from else "results",
+            str(output),
+            stem=stem,
+            recipe=_recipe if has_spec else None,
+            compress=compress,
+            axes=_declared_axes if has_spec else None,
+        )
+        if has_spec:
+            written += write_dataset_description(str(output), _declared())
+    except (FileNotFoundError, ValueError) as exc:  # the gather's refusals, each naming the part it refuses
+        _common.die(str(exc))
     for w in written:
         _common.info(f"wrote {w}")
 
