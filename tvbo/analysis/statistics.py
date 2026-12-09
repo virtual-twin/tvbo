@@ -1,6 +1,6 @@
 """Statistics over stored, labelled arrays: the implementations behind the software-based curated functions.
 
-Each function here is named by a record in ``tvbo/database/functions/`` (``SpreadBand``, ``Correlation``, ``GroupedCorrelation``, ``ConcordanceCorrelation``, ``FalseDiscoveryControl``, ``Histogram``, ``PhaseLockingValue``, ``PhaseLagIndex``, ``AtOptimum``, ``HierarchicalClustering``) and returns a labelled array or a mapping of them, which a study-level analysis stores under its own name or one variable per key. The correlations, the counts and the false discovery control run along one named dimension and keep every other one, so a statistic per question, region or pair is one call on the whole array rather than a loop in the study; the phase-synchrony measures pair the nodes of the one other, and the value at an optimum is searched over every dimension of its score.
+Each function here is named by a record in ``tvbo/database/functions/`` (``SpreadBand``, ``Correlation``, ``GroupedCorrelation``, ``ConcordanceCorrelation``, ``FalseDiscoveryControl``, ``Histogram``, ``PhaseLockingValue``, ``PhaseLagIndex``, ``AtOptimum``, ``HierarchicalClustering``, ``ArrayDifference``, ``PairedAgreement``, ``PairwiseCorrelation``, ``TwoSampleKS``, ``ChiSquareQuantile``, ``GridAgreement``, ``KernelDensity``, ``TableToArray``, ``Rank``) and returns a labelled array or a mapping of them, which a study-level analysis stores under its own name or one variable per key. The correlations, the counts and the false discovery control run along one named dimension and keep every other one, so a statistic per question, region or pair is one call on the whole array rather than a loop in the study; the phase-synchrony measures pair the nodes of the one other, the value at an optimum is searched over every dimension of its score, and the agreement measures set a reproduced array beside a reference one.
 """
 
 from __future__ import annotations
@@ -22,8 +22,8 @@ STATISTICS = ("mean_sd", "median_iqr")
 METHODS = ("bh", "by")
 """The false-discovery procedures: Benjamini-Hochberg, and Benjamini-Yekutieli for tests of arbitrary dependence."""
 
-DIRECTIONS = ("max", "min")
-"""Which end of a score its optimum lies at: the largest score or the smallest."""
+DIRECTIONS = ("max", "min", "median")
+"""Where a score's optimum lies: at the largest score, at the smallest, or at the lower median."""
 
 
 def group_index(values, n_groups: int, grouping: str = "equal_width") -> np.ndarray:
@@ -367,10 +367,20 @@ def concordance_correlation(x, y, dim: str):
         return 2 * covariance / spread
 
 
-def at_optimum(score, value, direction: str) -> dict:
-    """The entry of *value* at the cell where *score* is largest (``max``) or smallest (``min``), with the score there and the cell's coordinates.
+def _ranked_cells(scores: np.ndarray, labels: dict, keep: np.ndarray) -> list:
+    """The cells of *scores* where *keep* holds, as ``(score, cell)`` pairs ordered by score and then by the cell's coordinates, compared dimension by dimension in the sorted order of the dimensions' names, so that neither the order of the dimensions nor that of the labels along them changes the order.
 
-    The optimum is searched over every dimension of *score*. *value* carries each of them with the same labels, in any order, and keeps its other dimensions; a dimension without labels is labelled by position, as a reference's ``sel`` reads it (:func:`tvbo.data.dataref.index_bare_axes`). NaN scores are ignored, and a score that is NaN in every cell is refused, naming it. Of several cells with the optimal score the one with the smallest coordinates is taken, compared dimension by dimension in the sorted order of the dimensions' names, so neither the order of the dimensions nor that of the labels along them changes the cell; on a score without NaN whose dimensions are in that order and whose labels ascend, it is the cell :func:`numpy.argmax` or :func:`numpy.argmin` finds first.
+    *labels* maps each dimension, in the order of the axes of *scores*, to its coordinates; a cell maps each dimension to its coordinate there.
+    """
+    order = sorted(labels)
+    found = [(scores[tuple(at)], {d: labels[d][i] for d, i in zip(labels, at, strict=True)}) for at in np.argwhere(keep)]
+    return sorted(found, key=lambda pair: (pair[0], tuple(pair[1][d] for d in order)))
+
+
+def at_optimum(score, value, direction: str) -> dict:
+    """The entry of *value* at the cell where *score* is largest (``max``), smallest (``min``) or at its lower median (``median``), with the score there and the cell's coordinates.
+
+    The optimum is searched over every dimension of *score*. *value* carries each of them with the same labels, in any order, and keeps its other dimensions; a dimension without labels is labelled by position, as a reference's ``sel`` reads it (:func:`tvbo.data.dataref.index_bare_axes`). NaN scores are ignored, and a score that is NaN in every cell is refused, naming it. Of several cells with the optimal score the one with the smallest coordinates is taken, compared dimension by dimension in the sorted order of the dimensions' names, so neither the order of the dimensions nor that of the labels along them changes the cell; on a score without NaN whose dimensions are in that order and whose labels ascend, it is the cell :func:`numpy.argmax` or :func:`numpy.argmin` finds first. ``median`` orders the n cells whose score is not NaN, an infinite one included, by score, ties by their coordinates in the same way, and takes the cell at position ``(n - 1) // 2`` from the smallest, so of an even number of cells the lower of the two middle ones, and the cell a stable :func:`numpy.argsort` of the scores puts there when the cells are listed in ascending order of their coordinates.
 
     Returns:
         ``value`` at the optimum, on *value*'s other dimensions; ``score``, the optimal score; and one output per dimension of *score*, named by the dimension, holding its coordinate at the optimum.
@@ -400,10 +410,13 @@ def at_optimum(score, value, direction: str) -> dict:
     if np.isnan(scores).all():
         named = f" ({score.name})" if score.name else ""
         raise ValueError(f"`score`{named} has no cell that is not NaN, so it has no optimum.")
-    best = np.nanmax(scores) if direction == "max" else np.nanmin(scores)
-    cells = ({d: score.indexes[d][i] for d, i in zip(score.dims, cell, strict=True)} for cell in np.argwhere(scores == best))
-    order = sorted(searched)
-    at = min(cells, key=lambda cell: tuple(cell[d] for d in order))
+    labels = {d: score.indexes[d] for d in score.dims}
+    if direction == "median":
+        ranked = _ranked_cells(scores, labels, ~np.isnan(scores))
+        at = ranked[(len(ranked) - 1) // 2][1]
+    else:
+        best = np.nanmax(scores) if direction == "max" else np.nanmin(scores)
+        at = _ranked_cells(scores, labels, scores == best)[0][1]
     return {"value": value.sel(at), "score": score.sel(at), **at}
 
 
@@ -586,3 +599,268 @@ def phase_lag_index(phase, dim: str = "time"):
     angles = phase.values
     rows = [np.abs(np.mean(np.sign(np.sin(angles[:, [j]] - angles)), axis=0)) for j in range(angles.shape[1])]
     return _node_pairs(np.stack(rows), phase)
+
+
+def _flat_pair(a, b) -> tuple[np.ndarray, np.ndarray]:
+    """*a* and *b* entry for entry, flattened: two labelled arrays aligned by dimension name, each label carried by both and in the same order (xarray's exact join), and broadcast over the dimensions only one of them has; otherwise the values broadcast by position, numpy's rule.
+
+    Two labelled arrays that share no dimension are refused, since broadcasting them would pair every entry of one with every entry of the other.
+    """
+    import xarray as xr
+
+    if isinstance(a, xr.DataArray) and isinstance(b, xr.DataArray):
+        if a.ndim and b.ndim and not set(a.dims) & set(b.dims):
+            raise ValueError(
+                f"`a` runs along {list(a.dims)} and `b` along {list(b.dims)}; labelled arrays are paired along the dimensions they share, and these share none."
+            )
+        a, b = xr.broadcast(*xr.align(a, b, join="exact"))
+        b = b.transpose(*a.dims)
+    first, second = np.broadcast_arrays(np.asarray(a, dtype=float), np.asarray(b, dtype=float))
+    return first.ravel(), second.ravel()
+
+
+def array_difference(a, b) -> dict:
+    """How far the entries of *a* lie from those of *b*: the largest absolute difference, the root mean square difference, and the largest absolute difference of the two sets of values each sorted.
+
+    The entries are paired as :func:`_flat_pair` pairs them, so an array of repetitions in front of the axes of *b* sets every repetition beside *b*. A pair enters where both entries are finite. The sorted difference compares the values without their positions: two arrays holding the same values in another order have a positional difference and a sorted difference of 0, so a permuted node order shows as the first large and the second zero. No pair with both entries finite is refused.
+
+    Returns:
+        ``max_abs``, ``rms`` and ``max_abs_sorted``, and ``n``, the number of pairs they were computed from.
+    """
+    first, second = _flat_pair(a, b)
+    keep = np.isfinite(first) & np.isfinite(second)
+    if not keep.any():
+        raise ValueError("`a` and `b` have no pair of entries where both are finite.")
+    first, second = first[keep], second[keep]
+    difference = first - second
+    return {
+        "max_abs": float(np.abs(difference).max()),
+        "rms": float(np.sqrt(np.mean(difference**2))),
+        "max_abs_sorted": float(np.abs(np.sort(first) - np.sort(second)).max()),
+        "n": int(keep.sum()),
+    }
+
+
+def _median_of_finite(values) -> float:
+    """The median of the finite entries of *values*, NaN where there is none."""
+    values = np.asarray(values, dtype=float)
+    finite = values[np.isfinite(values)]
+    return float(np.median(finite)) if finite.size else np.nan
+
+
+def _agreement(mine: np.ndarray, theirs: np.ndarray) -> dict:
+    """The Spearman and Pearson correlation and the root mean square difference of two paired, finite value lists."""
+    return {
+        "spearman": float(_coefficient(mine, theirs, "spearman")[0]),
+        "pearson": float(_coefficient(mine, theirs, "pearson")[0]),
+        "rms": float(np.sqrt(np.mean((mine - theirs) ** 2))),
+    }
+
+
+def paired_agreement(x, y, dim: str) -> dict:
+    """How well the values of *x* follow a reference *y* over the same units of *dim*: their Spearman and Pearson correlations, the root mean square difference and the ratio of their summed magnitudes.
+
+    *y* runs along *dim* alone; *x* runs along *dim* and may carry further dimensions, such as repetitions of a fit, every slice of which is set beside *y*. The pooled numbers take every slice's pairs together; ``spearman_median`` and ``pearson_median`` are the medians over the slices of each slice's own correlation, a slice whose correlation is NaN left out and NaN only where every slice's is, and with no further dimension equal the pooled ones. Labelled inputs are paired on the labels of *dim*, which occur once each and which both carry; bare 1-D inputs are paired by position. A pair enters where both values are finite, and the ranks are taken over the pairs that enter, as :func:`correlation` takes them; a correlation is NaN with fewer than :data:`MIN_POINTS` pairs or a constant side.
+
+    Returns:
+        ``spearman``, ``pearson``, ``rms``, ``magnitude_ratio`` (the summed absolute values of *x* over those of *y*) and ``n`` over the pooled pairs, and ``spearman_median`` and ``pearson_median`` over the slices.
+    """
+    x, y = _paired_along(x, y, dim, ("x", "y"))
+    if y.dims != (dim,):
+        raise ValueError(f"`y` runs along {list(y.dims)}; a reference runs along {dim!r} alone.")
+    rows = np.asarray(x.transpose(..., dim).values, dtype=float).reshape(-1, y.sizes[dim])
+    reference = np.asarray(y.values, dtype=float)
+    each = {method: [_coefficient(row, reference, method)[0] for row in rows] for method in CORRELATIONS}
+    mine, theirs = rows.ravel(), np.broadcast_to(reference, rows.shape).ravel()
+    keep = np.isfinite(mine) & np.isfinite(theirs)
+    mine, theirs = mine[keep], theirs[keep]
+    return {
+        **_agreement(mine, theirs),
+        "spearman_median": _median_of_finite(each["spearman"]),
+        "pearson_median": _median_of_finite(each["pearson"]),
+        "magnitude_ratio": float(np.abs(mine).sum() / np.abs(theirs).sum()),
+        "n": int(keep.sum()),
+    }
+
+
+def pairwise_correlation(x, dim: str, along: str, method: str) -> dict:
+    """The correlation over *dim* of every two slices of *x* along *along*, such as how alike repeated fits order the regions.
+
+    *x* runs along *dim* and *along* and nothing else. The slices are taken in the sorted order of their labels along *along*, in their order where it carries none, and the pairs are listed in the order of :func:`numpy.triu_indices`: the first slice with every later one, then the second, and so on, so the order the slices are stored in does not change the list. Each coefficient is :func:`correlation`'s over the units where both slices are finite, Spearman's over their average ranks or Pearson's over the values, NaN with fewer than :data:`MIN_POINTS` units or a constant slice.
+
+    Returns:
+        ``r`` and ``n``, the number of units each coefficient was computed from, on ``pair``, with the two slices' labels along *along* (their positions when it carries none) as the coordinates ``first`` and ``second``.
+    """
+    import xarray as xr
+
+    if method not in CORRELATIONS:
+        raise ValueError(f"method must be one of {CORRELATIONS}, got {method!r}.")
+    x = _along(_along(x, dim, "x"), along, "x")
+    extra = [d for d in x.dims if d not in (dim, along)]
+    if extra:
+        raise ValueError(f"`x` runs along {extra} besides {dim!r} and {along!r}; select or stack them first.")
+    if along in x.indexes:
+        x = x.sortby(along)
+    slices = np.asarray(x.transpose(along, dim).values, dtype=float)
+    first, second = np.triu_indices(len(slices), 1)
+    r, n = (
+        zip(*(_coefficient(slices[i], slices[j], method) for i, j in zip(first, second, strict=True)), strict=True)
+        if first.size
+        else ((), ())
+    )
+    labels = np.asarray(x.indexes[along]) if along in x.indexes else np.arange(len(slices))
+    coords = {"first": ("pair", labels[first]), "second": ("pair", labels[second])}
+    return {
+        "r": xr.DataArray(np.array(r, dtype=float), dims=["pair"], coords=coords),
+        "n": xr.DataArray(np.array(n, dtype=int), dims=["pair"], coords=coords),
+    }
+
+
+def two_sample_ks(x, y, alpha: float = 0.05) -> dict:
+    """The two-sample Kolmogorov-Smirnov test of whether *x* and *y* are drawn from one distribution, with the statistic's critical value at level *alpha*.
+
+    Every finite entry of each input is one draw, whatever its dimensions. The statistic is the largest distance between the two empirical distribution functions and the p value is :func:`scipy.stats.ks_2samp`'s two-sided one at its defaults, exact for small samples. The critical value is the asymptotic one, ``sqrt(-ln(alpha / 2) / 2) * sqrt((n + m) / (n m))`` for samples of n and m draws, which a statistic above rejects the hypothesis at level *alpha*; it treats the draws of a sample as independent. A sample without a finite entry is refused.
+
+    Returns:
+        ``statistic``, ``p`` and ``critical``, and the sample sizes ``n`` (of *x*) and ``m`` (of *y*).
+    """
+    from scipy import stats
+
+    first, second = (np.asarray(sample, dtype=float).ravel() for sample in (x, y))
+    first, second = first[np.isfinite(first)], second[np.isfinite(second)]
+    for key, sample in (("x", first), ("y", second)):
+        if not sample.size:
+            raise ValueError(f"`{key}` has no finite entry, so it is no sample.")
+    test = stats.ks_2samp(first, second)
+    n, m = first.size, second.size
+    return {
+        "statistic": float(test.statistic),
+        "p": float(test.pvalue),
+        "critical": float(np.sqrt(-0.5 * np.log(alpha / 2)) * np.sqrt((n + m) / (n * m))),
+        "n": int(n),
+        "m": int(m),
+    }
+
+
+def chi_square_quantile(p, dof):
+    """The value below which a chi-square variable of *dof* degrees of freedom falls with probability *p*, :func:`scipy.stats.chi2.ppf`, labelled as its inputs are."""
+    import xarray as xr
+    from scipy import stats
+
+    return xr.apply_ufunc(stats.chi2.ppf, p, dof)
+
+
+def grid_agreement(values, reference) -> dict:
+    """How well a grid of *values* follows a *reference* grid over the same axes, read at the reference's cells: the Spearman and Pearson correlations, the root mean square difference, and how far apart the two minima lie.
+
+    Both are labelled over the same dimensions, each axis carrying its coordinates; the reference's cells are its finite entries, so a table pivoted onto the grid of its axis columns, NaN where it lists no cell, is a reference. *values* is interpolated linearly along every axis to the reference's coordinates (:meth:`xarray.DataArray.interp`), and a cell outside its grid drops out and is counted. ``argmin_steps`` is the larger over the axes of the distance between the cell where the interpolated values are smallest and the cell where the reference is, in the axis's mean spacing over the cells that enter, 0 along an axis where both cells share the coordinate; of tied minima the one with the smallest coordinates counts, compared as :func:`at_optimum` compares them, so neither the order of the axes nor that of the coordinates along them changes it. A reference without a finite cell, and one none of whose cells *values* reaches, is refused.
+
+    Returns:
+        ``spearman``, ``pearson``, ``rms`` and ``argmin_steps`` over the cells that enter, ``n``, their number, and ``n_outside``, the reference's cells *values* does not reach.
+    """
+    import xarray as xr
+
+    for key, grid in (("values", values), ("reference", reference)):
+        if not isinstance(grid, xr.DataArray):
+            raise ValueError(f"`{key}` is a bare array; only a labelled grid says which axis is which.")
+        bare = [d for d in grid.dims if d not in grid.indexes]
+        if bare:
+            raise ValueError(f"`{key}` carries no coordinates along {bare}; a grid is read at coordinates.")
+    if set(values.dims) != set(reference.dims):
+        raise ValueError(
+            f"`values` runs along {list(values.dims)} and `reference` along {list(reference.dims)}; the two grids span the same axes."
+        )
+    axes = list(reference.dims)
+    labels = {d: np.asarray(reference.indexes[d], dtype=float) for d in axes}
+    mine = np.asarray(values.interp(labels).transpose(*axes).values, dtype=float)
+    theirs = np.asarray(reference.values, dtype=float)
+    cells = np.isfinite(theirs)
+    if not cells.any():
+        raise ValueError("`reference` has no finite cell, so there is nothing to read the grid at.")
+    keep = cells & np.isfinite(mine)
+    if not keep.any():
+        raise ValueError(
+            f"`values` reaches none of the reference's {int(cells.sum())} cells; its grid lies beside the reference's."
+        )
+    lowest = [_ranked_cells(grid, labels, keep & (grid == grid[keep].min()))[0][1] for grid in (mine, theirs)]
+    entered = dict(zip(axes, np.nonzero(keep), strict=True))
+    steps = [
+        0.0
+        if lowest[0][d] == lowest[1][d]
+        else abs(lowest[0][d] - lowest[1][d]) / float(np.diff(np.unique(labels[d][entered[d]])).mean())
+        for d in axes
+    ]
+    mine, theirs = mine[keep], theirs[keep]
+    return {
+        **_agreement(mine, theirs),
+        "argmin_steps": float(np.nanmax(steps)),
+        "n": int(keep.sum()),
+        "n_outside": int((cells & ~keep).sum()),
+    }
+
+
+def kernel_density(values, dim: str, n_points: int, cut: float, bandwidth="scott"):
+    """The Gaussian kernel density of the finite values along *dim*, one per element of every other dimension, all on one shared axis.
+
+    Each density is :class:`scipy.stats.gaussian_kde` of its own sample with the bandwidth rule *bandwidth* as that class reads it (``scott``, ``silverman`` or a number), and has unit area. The axis has *n_points* equally spaced values and reaches *cut* times the widest kernel's standard deviation beyond the smallest and the largest value of any sample, so samples of different spread and size, ragged ones padded with NaN, share it. A sample of fewer than two distinct finite values has no kernel estimate and is refused.
+
+    Returns:
+        The densities on the other dimensions of *values* and a last dimension ``grid``, whose coordinate holds the axis values.
+    """
+    import xarray as xr
+    from scipy import stats
+
+    values = _along(values, dim, "values")
+    others = [d for d in values.dims if d != dim]
+    rows = np.asarray(values.transpose(*others, dim).values, dtype=float)
+    samples = [row[np.isfinite(row)] for row in rows.reshape(-1, rows.shape[-1])]
+    for at, sample in zip(np.ndindex(*rows.shape[:-1]), samples, strict=True):
+        if np.unique(sample).size < 2:
+            raise ValueError(
+                f"`values` at {dict(zip(others, at, strict=True))} holds {np.unique(sample).size} distinct finite values along {dim!r}; a kernel density needs two or more."
+            )
+    kernels = [stats.gaussian_kde(sample, bw_method=bandwidth) for sample in samples]
+    reach = float(cut) * max(float(np.sqrt(k.covariance[0, 0])) for k in kernels)
+    pooled = np.concatenate(samples)
+    grid = np.linspace(pooled.min() - reach, pooled.max() + reach, int(n_points))
+    density = np.stack([k(grid) for k in kernels]).reshape(*rows.shape[:-1], grid.size)
+    coords = {name: c for name, c in values.coords.items() if c.dims and set(c.dims) <= set(others)}
+    return xr.DataArray(density, dims=[*others, "grid"], coords={**coords, "grid": grid})
+
+
+def table_to_array(table, fields: list, value: str):
+    """The column *value* of a long *table* as an array over its key columns *fields*, one dimension per field, labelled by the field's values in sorted order, NaN where the table has no row for a combination.
+
+    *table* is a :class:`pandas.DataFrame`, as a reference to an analysis that returned one reads it back. Text labels stay text. A combination of the key columns that occurs in more than one row is refused, since it would hold two values.
+    """
+    missing = [c for c in [*fields, value] if c not in table.columns]
+    if missing:
+        raise ValueError(f"`table` has no column {missing}; it has {list(table.columns)}.")
+    repeated = table[table.duplicated(list(fields), keep=False)]
+    if len(repeated):
+        raise ValueError(
+            f"`table` lists {len(repeated)} rows under {len(repeated.drop_duplicates(list(fields)))} combinations of {list(fields)}, such as {repeated[list(fields)].iloc[0].tolist()}; each combination is one cell."
+        )
+    cube = table.set_index(list(fields))[value].astype(float).sort_index().to_xarray()
+    return cube.assign_coords({f: cube[f].astype(str) for f in fields if cube[f].dtype == object})
+
+
+def rank(score) -> dict:
+    """The rank of every entry of *score* among the finite ones, 1 for the smallest, tied entries given the lowest rank they span (:func:`scipy.stats.rankdata` with ``method="min"``), and which entries rank first.
+
+    The ranks run over every entry, whatever the dimensions, and a NaN score takes no rank. A labelled *score* keeps its dimensions and labels.
+
+    Returns:
+        ``rank``, NaN where the score is, and ``best``, true where the rank is 1.
+    """
+    import xarray as xr
+    from scipy import stats
+
+    scores = np.asarray(score, dtype=float)
+    keep = np.isfinite(scores)
+    ranks = np.full(scores.shape, np.nan)
+    ranks[keep] = stats.rankdata(scores[keep], method="min")
+    best = ranks == 1
+    if isinstance(score, xr.DataArray):
+        return {"rank": score.copy(data=ranks), "best": score.copy(data=best)}
+    return {"rank": ranks, "best": best}

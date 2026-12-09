@@ -17,6 +17,8 @@ import re
 import shlex
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from functools import cache
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -122,6 +124,7 @@ class SweepAxis:
     placement: str = "auto"  # auto | vectorize | workflow
     # An axis whose cells exist only at run time: a branch restart (initial_state source_point='branch') reads them from the source run's recorded branch, an axis on a per-node parameter (or swept through ``element_domains``) is expanded per node, and a ``builder`` axis is built by the backend. It splits into ``chunk`` array shards, each task slicing its share of the grid the backend builds; ``values`` is empty and ``n`` is 0.
     runtime_sized: bool = False
+    whole_run: bool = False  # an axis of an `each_cell: run` exploration, whose every cell is a run of its own
 
     @property
     def n(self) -> int:
@@ -372,11 +375,19 @@ def _expands_per_node(experiment, path: str) -> bool:
 def extract_axes(experiment) -> list[SweepAxis]:
     """Collect every ExplorationAxis declared on *experiment*.
 
-    The axis kind is inferred from the parameter path (see :func:`tvbo.run.backends.axis_kind_of`); placement defaults to ``"auto"`` and is resolved by :func:`plan`.
+    The axis kind is inferred from the parameter path (see :func:`tvbo.run.backends.axis_kind_of`); placement defaults to ``"auto"`` and is resolved by :func:`plan`. The axes of an exploration whose every cell is a whole run (:func:`tvbo.run.cells.runs_each_cell`) come last, sorted by parameter, and are placed on the workflow.
     """
+    from tvbo.run.cells import runs_each_cell
     from tvbo.utils import as_list
 
     explorations = as_list(getattr(experiment, "explorations", None))
+    declared = [
+        (ax, False) for expl in explorations if not runs_each_cell(expl) for ax in as_list(getattr(expl, "space", None))
+    ]
+    declared += sorted(
+        ((ax, True) for expl in explorations if runs_each_cell(expl) for ax in as_list(getattr(expl, "space", None))),
+        key=lambda item: str(getattr(item[0], "parameter", "") or ""),
+    )
 
     # A from_experiment:branch experiment restarts an analysis over a sibling run's whole recorded branch: its exploration axes carry no domain (values come from the branch at run time), so they are runtime-sized shard axes rather than statically-valued grids.
     _ini = getattr(experiment, "initial_state", None)
@@ -388,36 +399,51 @@ def extract_axes(experiment) -> list[SweepAxis]:
 
     out: list[SweepAxis] = []
     seen: set[str] = set()
-    for expl in explorations:
-        for ax in as_list(getattr(expl, "space", None)):
-            param = str(getattr(ax, "parameter", "") or "")
-            if not param:
-                continue
-            name = _short_name(param)
-            # Disambiguate clashing wildcard names.
-            uniq = name
-            i = 2
-            while uniq in seen:
-                uniq = f"{name}{i}"
-                i += 1
-            seen.add(uniq)
-            _branch_axis = _is_branch and getattr(ax, "domain", None) is None and not getattr(ax, "explored_values", None)
-            runtime_sized = (
-                _branch_axis
-                or bool(getattr(ax, "element_domains", None))
-                or getattr(ax, "builder", None) is not None
-                or _expands_per_node(experiment, param)
+    for ax, whole_run in declared:
+        param = str(getattr(ax, "parameter", "") or "")
+        if not param:
+            continue
+        name = _short_name(param)
+        # Disambiguate clashing wildcard names.
+        uniq = name
+        i = 2
+        while uniq in seen:
+            uniq = f"{name}{i}"
+            i += 1
+        seen.add(uniq)
+        _branch_axis = _is_branch and getattr(ax, "domain", None) is None and not getattr(ax, "explored_values", None)
+        runtime_sized = (
+            _branch_axis
+            or bool(getattr(ax, "element_domains", None))
+            or getattr(ax, "builder", None) is not None
+            or _expands_per_node(experiment, param)
+        )
+        out.append(
+            SweepAxis(
+                name=uniq,
+                parameter=param,
+                values=() if runtime_sized else _axis_values(ax),
+                kind=axis_kind_of(param),
+                placement="workflow" if whole_run else "auto",
+                runtime_sized=runtime_sized,
+                whole_run=whole_run,
             )
-            out.append(
-                SweepAxis(
-                    name=uniq,
-                    parameter=param,
-                    values=() if runtime_sized else _axis_values(ax),
-                    kind=axis_kind_of(param),
-                    runtime_sized=runtime_sized,
-                )
-            )
+        )
     return out
+
+
+def gathered_axes(experiment) -> tuple[dict[str, tuple], frozenset[str]]:
+    """What a gather of *experiment*'s pinned cells places them by (:func:`tvbo.data.types.reassemble_experiment_results`): each exploration axis's declared values by parameter, empty for an axis sized at run time, and the parameters of the axes whose every cell is a whole run. A whole-run axis is labelled in the type of the slot its cells are pinned on (:func:`tvbo.run.cells.slot_type`), so a seed axis reads ``0, 1, …`` and a float parameter ``1.0, 2.0, …``."""
+    from tvbo.run.cells import slot_type
+
+    axes = extract_axes(experiment)
+    whole_run = frozenset(ax.parameter for ax in axes if ax.whole_run)
+
+    def labels(ax):
+        kind = slot_type(experiment, ax.parameter)
+        return tuple(kind(v) for v in ax.values) if ax.whole_run else ax.values
+
+    return {ax.parameter: labels(ax) for ax in axes}, whole_run
 
 
 def _dataset_subject_axis(experiment) -> SweepAxis | None:
@@ -614,25 +640,58 @@ def _wildcard(name: str) -> str:
 def cell_out_relpath(ep: dict, wildcard=_wildcard) -> str:
     """Per-cell output path under ``results/<key>/`` — exactly the file ``tvbo run`` writes.
 
-    A dataset (subject) fan-out writes ``sub-<subject>_<stem>.h5``; an exploration fan writes one nested ``<axis>=<val>/…/<stem>.h5`` per cell; a group run writes ``<stem>.h5``.
+    A dataset (subject) fan-out writes ``sub-<subject>_<stem>.h5``; an exploration fan writes one nested ``<axis>=<val>/…/<stem>.h5`` per cell; a sharded sweep writes ``shards/<stem with split-<i>>.h5`` per shard, the name ``tvbo run --shard`` gives it; a group run writes ``<stem>.h5``.
     *wildcard* spells an axis's placeholder in the launcher's own syntax. The default is Snakemake's, doubled (see :func:`_wildcard`) so the carrying f-string leaves it intact.
-    This is the single source of truth for the fanned-cell path — the Snakefile's ``rule all``, each figure rule that depends on a fanned experiment and the Nextflow task's output directory resolve to the same pattern.
+    This is the single source of truth for the fanned-cell path — the Snakefile's cell rule and gather rule and the Nextflow task's output directory resolve to the same pattern.
     """
     axes = ep["axes"]
     stem = ep["result_stem"]
     if len(axes) == 1 and axes[0]["parameter"] == SUBJECT_AXIS:
         return "sub-" + wildcard("subject") + "_" + stem + ".h5"
+    if len(axes) == 1 and axes[0]["parameter"] == SHARD_AXIS:
+        first = "split-" + shard_label(0)
+        if ep["shard_stem"].count(first) != 1:
+            raise ValueError(
+                f"experiment {ep['key']}: its shard result stem {ep['shard_stem']!r} does not name the shard once as {first!r}, so the kit cannot say which file each shard writes."
+            )
+        return "shards/" + ep["shard_stem"].replace(first, "split-" + wildcard(axes[0]["name"])) + ".h5"
     if axes:
         return "/".join("{}={}".format(a["name"], wildcard(a["name"])) for a in axes) + "/" + stem + ".h5"
     return stem + ".h5"
 
 
+SHARD_AXIS = "sweep.shard"
+"""The parameter name of the axis a sharded sweep fans over: its values are the shards' labels, not values of a model parameter."""
+
+
+def shard_label(index: int) -> str:
+    """Shard *index* as the ``split-`` entity of its result file spells it, which is also what ``--shard`` reads back as the index."""
+    return f"{int(index):04d}"
+
+
+def gathers(ep: dict) -> bool:
+    """Whether the experiment's jobs each write a part of one result, which a gather job then assembles: a sweep fanned over some of its axes or cut into shards, each job sweeping the rest, or the cells of an exploration whose every cell is a whole run (``ep["whole_run"]``). A per-subject fan-out writes one result per subject and gathers nothing, and any other fan over every axis leaves each job its base run alone, which holds none of the exploration's output a run of the whole sweep writes, so its cells stay as they are."""
+    return (
+        bool(ep["axes"])
+        and bool(ep.get("vectorized") or ep.get("whole_run"))
+        and not cohort_out_relpaths(ep)
+        and all(a["parameter"] != SUBJECT_AXIS for a in ep["axes"])
+    )
+
+
+def result_relpath(ep: dict, wildcard=_wildcard) -> str:
+    """The path under ``results/<key>/`` a reader of the experiment waits for: the gathered ``<stem>.h5`` of a fanned or sharded sweep (:func:`gathers`), else what its one rule writes (:func:`cell_out_relpath`)."""
+    return ep["result_stem"] + ".h5" if gathers(ep) else cell_out_relpath(ep, wildcard)
+
+
 def cell_run_flag(parameter: str, value: str) -> str:
-    """The ``tvbo run`` flag that puts one cell of a fanned axis at *value*: ``--subject`` for the dataset fan-out, ``--pin`` for an exploration axis.
+    """The ``tvbo run`` flag that puts one cell of a fanned axis at *value*: ``--subject`` for the dataset fan-out, ``--shard`` for a shard of a vectorised sweep (*value* is ``<index>/<count>``), ``--pin`` for an exploration axis.
 
     ``--pin`` sets the axis's parameter and drops it from the sweep, so the cell is a single point, its base run and every declared observation computed there; a plain ``--set`` of a swept parameter would neither resolve nor collapse the sweep.
     """
-    return f"--subject={value}" if parameter == SUBJECT_AXIS else f"--pin={parameter}={value}"
+    if parameter == SUBJECT_AXIS:
+        return f"--subject={value}"
+    return f"--shard={value}" if parameter == SHARD_AXIS else f"--pin={parameter}={value}"
 
 
 def _cohort_result_files(experiment, subjects: list[str]) -> list[str]:
@@ -673,16 +732,18 @@ def fan_expand_kwargs(ep: dict) -> str:
 def rule_output_expr(ep: dict) -> str:
     """A Snakemake input expression naming ALL of *ep*'s output files through its rule, so a reading rule plugs into the experiment's rule instead of restating where it writes.
 
-    A group run and a cohort are ``rules.<rule>.output``; a fanned experiment is the ``expand()`` of that rule's output pattern over its wildcard-value lists, so the reader waits for every cell. Snakemake resolves ``rules.<rule>`` when the reading rule is parsed, so the experiment's rule must be defined first, as it is for the figure rules ``rules/figures.smk`` adds at the end of the Snakefile.
+    A group run and a cohort are ``rules.<rule>.output``; a sweep whose jobs are gathered (:func:`gathers`) is its gather rule's output, the one container a reader opens; a per-subject fan-out is the ``expand()`` of that rule's output pattern over its wildcard-value lists, so the reader waits for every subject. Snakemake resolves ``rules.<rule>`` when the reading rule is parsed, so the experiment's rule must be defined first, as it is for the figure rules ``rules/figures.smk`` adds at the end of the Snakefile.
     """
+    if gathers(ep):
+        return f"rules.{ep['rule_name']}_gather.output"
     ref = f"rules.{ep['rule_name']}.output"
     if cohort_out_relpaths(ep) or not ep["axes"]:
         return ref
     return f"expand({ref}[0], {fan_expand_kwargs(ep)})"
 
 
-def result_dependencies(experiment) -> list[str]:
-    """The experiments whose saved results *experiment* reads, each as the identifier it is named by, in the order found: the source of a ``from_experiment`` initial state, a ``source:`` naming ``…exp<id>`` on an observation or a parameter, and a ``used:`` reference that names an experiment wherever the experiment declares it (:meth:`SimulationExperiment.declared_references`). A plan orders the experiment after each of them."""
+def result_dependencies(experiment, source_file=None, refs=None) -> list[str]:
+    """The experiments whose saved results *experiment* reads, each as the identifier it is named by, in the order found: the source of a ``from_experiment`` initial state, a ``source:`` naming ``…exp<id>`` on an observation or a parameter, and a ``used:`` reference that names an experiment of its own study wherever the experiment declares it (:meth:`SimulationExperiment.declared_references`, :func:`reference_experiment`), its study being the one *source_file*, else the experiment's own, belongs to; *refs* are its declared references when the caller has them already. A plan orders the experiment after each of them."""
     # A ``from_experiment`` initial state makes this experiment depend on another experiment's completed result (its operating point). Recorded as an ordering edge so DAG engines run the source first (Snakemake input; SLURM afterok).
     depends_on: list[str] = []
     _ini = getattr(experiment, "initial_state", None)
@@ -715,15 +776,89 @@ def result_dependencies(experiment) -> list[str]:
     _record_source_deps(getattr(experiment, "parameters", None))
 
     # A ``used:`` reference that names an in-study experiment is the same result dependency: the PROV ``used`` edge is the ordering edge, wherever the experiment declares it (SimulationExperiment.declared_references).
-    from tvbo.data.dataref import experiment_id
-
-    for _ref in getattr(experiment, "declared_references", list)():
-        _exp = getattr(_ref, "experiment", None)
-        # Only an iri whose last segment is an experiment token (``exp-30`` / ``exp30`` / ``30``) names a dependency, as in dataref.locate_container: a curated or dataset iri that merely contains digits registers no edge on an experiment that does not exist.
-        _id = str(getattr(_exp, "id", _exp)) if _exp is not None else experiment_id(getattr(_ref, "iri", None))
+    for _ref in refs if refs is not None else getattr(experiment, "declared_references", list)():
+        _id = reference_experiment(_ref, source_file or getattr(experiment, "_source_file", None))
         if _id and _id != str(getattr(experiment, "id", "")) and _id not in depends_on:
             depends_on.append(_id)
     return depends_on
+
+
+def reference_experiment(ref, source_file=None) -> str | None:
+    """The identifier of the experiment of this study whose result a ``used:`` reference reads: its ``experiment``, its bare id when it is spelled as a token (``exp-30`` reads ``30``), or an ``iri`` whose last segment is an experiment token (``exp-30``, ``exp30``, ``30``), as :func:`tvbo.data.dataref.locate_container` reads it; ``None`` for any other reference, so a curated or dataset iri that merely contains digits names no experiment, and for an ``iri`` of another study (:func:`of_another_study`), whose experiment numbers are that study's own."""
+    from tvbo.data.dataref import experiment_id
+
+    named = getattr(ref, "experiment", None)
+    if named is not None:
+        named = str(getattr(named, "id", named))
+        return experiment_id(named) or named
+    return None if of_another_study(ref, source_file) else experiment_id(getattr(ref, "iri", None))
+
+
+def of_another_study(ref, source_file) -> bool:
+    """Whether *ref* is an ``iri`` scoped to a study other than the one *source_file* belongs to (``tvbo:exp/<study>/exp-3``, ``tvbo:ana/<study>/<name>``). Without *source_file*, or outside a study, a scoped ``iri`` is taken as this study's."""
+    from tvbo.data.dataref import iri_scope
+
+    owner = iri_scope(getattr(ref, "iri", None))[1]
+    home = _study_names(str(Path(source_file).resolve().parent)) if owner is not None and source_file else None
+    return home is not None and owner not in home
+
+
+@cache
+def _study_names(inside: str) -> frozenset[str] | None:
+    """Every name the study holding the directory *inside* answers to (:func:`tvbo.utils.study_layout.study_names`), or ``None`` when *inside* belongs to no study."""
+    from tvbo.utils.study_layout import study_names, study_root
+
+    try:
+        return frozenset(study_names(study_root(inside)))
+    except FileNotFoundError:
+        return None
+
+
+def refuse_circular_bindings(study) -> None:
+    """Raise where an experiment's value reads, through any chain of analyses and experiments, that experiment's own result, naming the chain.
+
+    The walk starts at every experiment, since any reference it declares can close such a chain, a parameter's producer as much as a bound argument. An experiment reads the experiments :func:`result_dependencies` names and the analyses its declared references name (:meth:`SimulationExperiment.declared_references`); an analysis reads the experiments and analyses its own arguments' references name (:func:`tvbo.data.analysis_io.analysis_refs`), and a network such an argument reads is not loaded to look further. An ``iri`` scoped to another study reads none of this study's experiments.
+    """
+    from tvbo.data import analysis_io
+    from tvbo.run.study import experiment_owner
+    from tvbo.utils import as_list
+
+    records = as_list(getattr(study, "experiments", None))
+    source_file = getattr(study, "_source_file", None)
+    owners = experiment_owner(records)
+    analyses = {analysis_io.analysis_name(a): a for a in analysis_io.study_analyses(study)}
+    edges: dict = {}
+
+    def reads(node) -> list:
+        if node not in edges:
+            kind, key = node
+            if kind == "experiment":
+                refs = records[key].declared_references()
+                experiments = result_dependencies(records[key], source_file, refs)
+            else:
+                refs = analysis_io.analysis_refs(analyses[key])
+                experiments = [reference_experiment(ref, source_file) for ref in refs]
+            names = [str(ref.analysis) for ref in refs if getattr(ref, "analysis", None) is not None]
+            found = [("experiment", owners(e)) for e in experiments if owners(e) is not None]
+            edges[node] = list(dict.fromkeys(found + [("analysis", n) for n in names if n in analyses]))
+        return edges[node]
+
+    def label(node) -> str:
+        return f"experiment {records[node[1]].id}" if node[0] == "experiment" else f"analysis {node[1]!r}"
+
+    for index in range(len(records)):
+        start = ("experiment", index)
+        stack, seen = [(start, [start])], {start}
+        while stack:
+            node, path = stack.pop()
+            for after in reads(node):
+                if after == start:
+                    raise ValueError(
+                        f"A circular binding: {' → '.join(label(n) for n in [*path, start])}. A value an experiment takes through `used:` cannot be read from its own result, which exists only once it has run; settle it on data the experiment does not produce, or state the search over its own result as a target criterion."
+                    )
+                if after not in seen:
+                    seen.add(after)
+                    stack.append((after, [*path, after]))
 
 
 def writes_per_subject(experiment) -> bool:
@@ -755,6 +890,32 @@ def refuse_per_subject_reads_on_device(experiment, per_subject_experiments: Iter
         raise ValueError(
             f"Experiment {getattr(experiment, 'id', None)!r} sets dataset.batch_mode: on_device, which runs the cohort as one job with no subject of its own, "
             f"but it reads {', '.join(reads)} one subject at a time. Use batch_mode: fan_out, or pin the reference to the member it means with `sel: {{subject: ...}}`."
+        )
+
+
+def _refuse_whole_run_placement(
+    experiment, whole_run: list[SweepAxis], workflow: list[SweepAxis], engine: str, vectorize: set
+) -> None:
+    """Raise where the cells of an exploration whose every cell is a whole run (*whole_run*) cannot be fanned out and gathered into the experiment's one container: an axis of theirs named in ``distribute.vectorize`` (by parameter or short name), another axis fanned beside them (*workflow*: a dataset's subjects, or a plain sweep), which the gather of whole-run cells does not place, or an engine whose kit has no gather for them (Slurm and Nextflow; ``tvbo run`` and a Snakemake kit gather)."""
+    eid = getattr(experiment, "id", None)
+    axes = ", ".join(ax.parameter for ax in whole_run)
+    named = [ax.parameter for ax in whole_run if ax.parameter in vectorize or ax.name in vectorize]
+    if named:
+        raise ValueError(
+            f"Experiment {eid!r}: axis {', '.join(named)} is in distribute.vectorize, and every cell of its exploration is a whole run (`each_cell: run`), which no backend vectorises. Drop it from distribute.vectorize; the cells are fanned out as jobs."
+        )
+    beside = [ax.parameter for ax in workflow if not ax.whole_run]
+    if SUBJECT_AXIS in beside:
+        raise ValueError(
+            f"Experiment {eid!r} fans over its dataset's subjects and over the whole-run cells of {axes} (`each_cell: run`), and only the cells are gathered. Run the subjects as their own experiments."
+        )
+    if beside:
+        raise ValueError(
+            f"Experiment {eid!r} fans {', '.join(beside)} out as jobs beside the whole-run cells of {axes} (`each_cell: run`), and the gather places whole-run cells only. Vectorise {', '.join(beside)} (distribute.vectorize) so that each cell sweeps it, or declare it in the exploration whose cells are whole runs."
+        )
+    if engine in ("slurm", "nextflow"):
+        raise ValueError(
+            f"Experiment {eid!r}: the {engine} kit has no gather for the whole-run cells of {axes} (`each_cell: run`), so it would leave one container per cell. Emit it with `tvbo workflow snakemake`, or run it with `tvbo run`."
         )
 
 
@@ -838,6 +999,13 @@ def plan(
             workflow.append(SweepAxis(**{**ax.__dict__, "placement": "workflow"}))
         else:
             vectorize.append(SweepAxis(**{**ax.__dict__, "placement": "vectorize"}))
+
+    whole_run = [ax for ax in axes if ax.whole_run]
+    if whole_run:
+        from tvbo.run.cells import refuse_run_cell_slots
+
+        refuse_run_cell_slots(experiment)
+        _refuse_whole_run_placement(experiment, whole_run, workflow, engine, explicit_vec)
 
     unsized = sorted(ax.parameter for ax in workflow if ax.runtime_sized)
     if unsized:

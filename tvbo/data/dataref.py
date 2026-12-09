@@ -9,10 +9,11 @@ Every selection is keyed by label, never positional.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from functools import lru_cache
+from functools import cache, lru_cache
 from pathlib import Path
 from typing import NamedTuple
 
@@ -118,6 +119,29 @@ SUBJECT_DIM = "subject"
 """The dimension a whole cohort is stacked along, its coordinate the members' identifiers."""
 
 
+def _without_gathered_parts(candidates: list[Path]) -> list[Path]:
+    """*candidates* less the inputs of a gathered sweep: every container lying below one that carries its name without the ``split-`` entity and declares itself gathered (``gathered_parts``), as a shard or a pinned cell lies below the container gathered from it. A run archived under the same name below a gathered container is taken for one of its parts too, since the container records how many parts it joined, not which; a run below one that was not gathered, and a shard or a sample nothing was gathered from, stay candidates. Each candidate looks only in the directories above it, and each container is opened once, so a fan of thousands of cells costs one pass."""
+    import re
+
+    import h5py
+
+    known = set(candidates)
+
+    @cache
+    def _gathered(whole: Path) -> bool:
+        try:
+            with h5py.File(whole, "r") as h5:
+                return "gathered_parts" in h5.attrs
+        except OSError:  # a container still being written, or truncated, declares nothing
+            return False
+
+    def _part(path: Path) -> bool:
+        name = re.sub(r"_split-\d+", "", path.name)
+        return any((whole := parent / name) != path and whole in known and _gathered(whole) for parent in path.parents)
+
+    return [candidate for candidate in candidates if not _part(candidate)]
+
+
 def _exp_candidates(results_root, source_id) -> tuple[list[Path], bool]:
     """Experiment ``source_id``'s saved containers under ``results_root``, and whether they are ONE per-subject cohort.
 
@@ -132,6 +156,7 @@ def _exp_candidates(results_root, source_id) -> tuple[list[Path], bool]:
     from tvbo.utils.study_layout import is_network_companion
 
     cands = sorted(p for p in root.glob(f"**/*exp-{source_id}_*.h5") if not is_network_companion(p))
+    cands = _without_gathered_parts(cands)
     if not cands:
         raise FileNotFoundError(
             f"cross-experiment sourcing: no saved result for experiment {source_id} "
@@ -186,6 +211,15 @@ def cohort_shards(results_root, source_id) -> dict[str, Path] | None:
     The whole-cohort read behind a DataRef that names a per-subject experiment from a context with no subject of its own (a study analysis): every shard, keyed by the ``sub-`` entity its name carries, in subject order.
     """
     return _shards_by_subject(*_exp_candidates(results_root, source_id))
+
+
+def saved_per_subject(results_root, source) -> bool:
+    """Whether the experiment *source* names, however a recipe spells it (:func:`experiment_id`), is saved under *results_root* as one shard per subject (:func:`cohort_shards`). One not run yet, or run more than once, is not: reading it reports either."""
+    eid = experiment_id(source)
+    try:
+        return eid is not None and cohort_shards(results_root, eid) is not None
+    except (FileNotFoundError, LookupError):
+        return False
 
 
 def _shards_by_subject(cands, is_cohort) -> dict[str, Path] | None:
@@ -415,16 +449,7 @@ def network_file(iri, source_dir=None) -> Path | None:
     """
     if not iri or iri_scope(iri)[0] is not None or experiment_id(iri) is not None:
         return None
-    given = Path(str(iri))
-    places = [given]
-    if source_dir and not given.is_absolute():
-        from tvbo.utils.study_layout import study_root
-
-        try:
-            places.append(Path(study_root(source_dir)) / given)
-        except (StopIteration, LookupError, OSError):
-            places.append(Path(source_dir) / given)
-    for path in places:
+    for path in _places(iri, source_dir):
         if path.is_file():
             return path if path.suffix.lower() in NETWORK_SIDECARS else None
     from tvbo.classes.network import Network
@@ -434,11 +459,86 @@ def network_file(iri, source_dir=None) -> Path | None:
     return Path(curated) if curated and Path(curated).stem.lower() == local_name(str(iri)).lower() else None
 
 
+def located(iri, source_dir, what: str) -> Path:
+    """The first of :func:`_places` where *iri* exists, made absolute with its links kept; refused where it is at none of them, the message opening with *what*."""
+    places = _places(iri, source_dir)
+    found = next((path for path in places if path.exists()), None)
+    if found is None:
+        raise FileNotFoundError(f"{what} at none of {[str(p) for p in places]}.")
+    return Path(os.path.abspath(found))
+
+
+def _places(iri, source_dir=None) -> list[Path]:
+    """Where a filesystem ``iri`` may be: as written, then, when relative, under the study that holds *source_dir*."""
+    given = Path(str(iri))
+    places = [given]
+    if source_dir and not given.is_absolute():
+        from tvbo.utils.study_layout import study_root
+
+        try:
+            places.append(Path(study_root(source_dir)) / given)
+        except (StopIteration, LookupError, OSError):
+            places.append(Path(source_dir) / given)
+    return places
+
+
+def file_iri(ref) -> str | None:
+    """The ``iri`` of a reference that names a file or folder to hand over as its path, one that declares no ``output`` and no other WHERE, else ``None``."""
+    iri = getattr(ref, "iri", None)
+    if not iri or getattr(ref, "output", None) is not None:
+        return None
+    return None if any(getattr(ref, where, None) is not None for where in ("experiment", "analysis", "cohort")) else str(iri)
+
+
+def file_path(ref, source_dir=None) -> Path | None:
+    """The file or folder a reference names as a path (:func:`file_iri`), the first place :func:`_places` finds it, made absolute with its links kept, since a virtual environment's interpreter is a link that works only by its own path; ``None`` for a reference that names none.
+
+    Refused, naming the reference: a ``sel``, ``transform`` or ``reconcile: by_label``, which have no meaning on a path, and a path at none of those places.
+    """
+    iri = file_iri(ref)
+    if iri is None:
+        return None
+    unapplied = [name for name in ("sel", "transform") if getattr(ref, name, None)]
+    unapplied += ["reconcile"] if reconcile_mode(ref) == "by_label" else []
+    if unapplied:
+        raise ValueError(
+            f"{_reference_text(ref)} declares no `output`, so a command reads it as a path, and {', '.join(unapplied)} has no meaning on a path; name the array to read in `output:`."
+        )
+    return located(iri, source_dir, f"{_reference_text(ref)} names a file or folder")
+
+
 def names_a_network(ref, source_dir=None) -> Path | None:
     """The network a reference reads a layer of (:func:`network_file`), or ``None``: an ``experiment`` or an ``analysis`` beside the ``iri`` is the WHERE, as in :func:`_where`."""
     if any(getattr(ref, where, None) is not None for where in ("experiment", "analysis", "cohort")):
         return None
     return network_file(getattr(ref, "iri", None), source_dir)
+
+
+def network_reference_array(ref, network, where: str, **context):
+    """The array the reference *ref* reads from a network, or ``None`` where it names none.
+
+    A reference whose ``iri`` names a network (:func:`names_a_network`) reads it through :func:`resolve_dataref` with *context*. A local one (:func:`is_local_ref`) whose ``output`` is ``network.<name>`` names this run's network, as it does from the network a saved run froze (:func:`_run_network`), so it reads what *network*, the network of the experiment that declares it, delivers as *name* (:func:`tvbo.data.cohort.network_array`). Its ``sel`` picks by node label; a label the network does not hold, and a selection on a dimension the array has no labels on, are refused, *where* naming the reference and the labels it holds.
+    """
+    if names_a_network(ref, context.get("source_dir")) is not None:
+        return resolve_dataref(ref, **context)
+    output = str(getattr(ref, "output", None) or "")
+    if network is None or not is_local_ref(ref) or not output.startswith("network."):
+        return None
+    from tvbo.data.cohort import network_array
+
+    name = output.removeprefix("network.")
+    da = network_array(network, name, where)
+    sel = sel_dict(ref)
+    for dim, value in sel.items():
+        if dim not in da.coords:
+            raise ValueError(
+                f"{where}: `sel` selects on `{dim}`, on which the network's `{name}` has no labels; it has labels on {list(da.coords)}."
+            )
+        held = [str(label) for label in da.coords[dim].values]
+        missing = [label for label in (value if isinstance(value, (list, tuple)) else [value]) if str(label) not in held]
+        if missing:
+            raise ValueError(f"{where}: `sel` names {missing} on `{dim}`, which the network does not hold; it holds {held}.")
+    return _finish(select_labeled(da, sel), ref, None, None)
 
 
 def locate_container(ref, *, results_root=None, fallback_experiment=None, subject=None) -> Path:
@@ -649,17 +749,24 @@ def index_bare_axes(da, sel: Mapping[str, object] | None):
 def select_labeled(da, sel: Mapping[str, object] | None):
     """Apply a label-keyed ``.sel`` to ``da``, never positional.
 
-    Each entry selects along a dimension by coordinate label (``method="nearest"`` for a numeric selection, e.g. the sampled K on a continuous sweep; exact for a label).
-    A selection key that is a *non-dimension* coordinate defined along a single dimension is honoured too (the operating-point-out-of-a-branch case: the container is dimmed by ``branch_point`` with ``K`` a coordinate along it) — the nearest index along that coordinate is taken. Returns ``da`` unchanged for an empty sel.
+    Each entry selects along a dimension by coordinate label (``method="nearest"`` for a numeric selection, e.g. the sampled K on a continuous sweep; exact for a label, and for the cells of an exploration whose every cell is a whole run, whose axis is marked ``each_cell: run`` (:data:`WHOLE_RUN_AXIS`), so a cell that was never run is refused rather than answered with its neighbour).
+    A selection key that is a *non-dimension* coordinate defined along a single dimension is honoured too (the operating-point-out-of-a-branch case: the container is dimmed by ``branch_point`` with ``K`` a coordinate along it) — the nearest index along that coordinate is taken. An array read from a container gathered from whole-run cells comes back with the gather's padding taken off (:func:`trim_to_cell`); any other array comes back unchanged for an empty sel.
     """
     if not sel:
-        return da
+        return trim_to_cell(da)
     import numpy as np
 
     da = index_bare_axes(da, sel)
     for dim, value in sel.items():
         dim = resolve_dim(da, dim)
-        if dim in da.dims:
+        if dim in da.dims and da[dim].attrs.get(WHOLE_RUN_AXIS) == "run":
+            missing = [v for v in (value if isinstance(value, (list, tuple)) else [value]) if v not in da.indexes[dim]]
+            if missing:
+                raise KeyError(
+                    f"cross-experiment sourcing: no cell at {dim} = {', '.join(map(repr, missing))}; the whole-run cells gathered hold {da[dim].values.tolist()}."
+                )
+            da = da.sel({dim: value})
+        elif dim in da.dims:
             da = da.sel({dim: value}, method="nearest" if _is_numeric(value) else None)
         elif dim in da.coords:
             coord = da.coords[dim]
@@ -686,7 +793,97 @@ def select_labeled(da, sel: Mapping[str, object] | None):
                 f"dimension nor a coordinate of the sourced array (dims {tuple(da.dims)}, "
                 f"coords {tuple(da.coords)})."
             )
-    return da
+    return trim_to_cell(da)
+
+
+WHOLE_RUN_AXIS = "each_cell"
+"""Attribute, set to ``run``, of each axis of a container gathered from the cells of an exploration whose every cell is a whole run (:func:`tvbo.data.types.reassemble_experiment_results`), whose cells a selection matches by exact value."""
+
+HOLDS = "cell_holds__"
+"""Prefix of the coordinate such a container keeps for an axis its cells hold at different labels: ``cell_holds__<axis>``, over the gathered axes and that axis, true where the cell holds the label."""
+
+CELL_DTYPE = "cell_dtype"
+"""Attribute naming the integer or boolean type the cells stored a variable in, which the gather's NaN padding widened to float."""
+
+CELLS_WITHOUT = "cells_without"
+"""Attribute of a variable some cells never wrote: the points of those cells on the gathered axes, as a JSON list of ``{axis: value}``."""
+
+
+def _cell_label(point: Mapping[str, object]) -> str:
+    return ", ".join(f"{axis} = {value}" for axis, value in point.items())
+
+
+def _span(labels) -> str:
+    return f"{len(labels)} labels ({labels[0]} to {labels[-1]})" if len(labels) else "no label"
+
+
+def trim_to_cell(da):
+    """*da*, read from a container gathered from whole-run cells, with the gather's padding taken off, or a refusal where the read would reach that padding.
+
+    Along an axis the cells hold at different labels, an array of one cell (every gathered axis selected) keeps only the labels its cell holds, so it reads back label by label what the cell wrote, and a variable the padding widened to float is returned in its stored integer or boolean type once it holds no NaN. An array across several cells passes only where every cell holds every label it reads; one that reaches labels some cells do not hold is refused, naming each cell's extent and the extent all of them share, since the padding there would pass for data and shrink every statistic over the cells without saying so. So is a read of a variable some of the cells it reads never wrote. The ``cell_holds__`` coordinates and the ``cell_dtype`` and ``cells_without`` attributes are dropped, so none reaches what is derived from the array; an array from any other container comes back unchanged.
+
+    Raises:
+        ValueError: The read reaches padding: labels some of its cells do not hold, or a variable some of its cells never wrote.
+    """
+    import json
+    from itertools import product
+
+    import numpy as np
+
+    without = [
+        point
+        for point in json.loads(da.attrs.get(CELLS_WITHOUT, "[]"))
+        if all(axis in da.coords and value in np.atleast_1d(da[axis].values) for axis, value in point.items())
+    ]
+    if without:
+        raise ValueError(
+            f"cross-experiment sourcing: {da.name!r} was never written by the cell at {'; '.join(map(_cell_label, without))}, so the read would return padding for it. Read the cells that wrote it with `sel`."
+        )
+    for name in [name for name in da.coords if str(name).startswith(HOLDS)]:
+        mask, dim = da.coords[name], str(name)[len(HOLDS) :]
+        gathered = [d for d in mask.dims if d != dim]
+        if not gathered and dim in da.dims:
+            da = da.isel({dim: mask.values.astype(bool)})
+            if mask.attrs.get("positional"):
+                da = da.drop_vars(dim)
+        elif not bool(mask.all()):
+            points = [dict(zip(gathered, p, strict=True)) for p in product(*(mask[d].values.tolist() for d in gathered))]
+            if dim not in mask.dims:
+                short = [p for p in points if not bool(mask.sel(p))]
+                raise ValueError(
+                    f"cross-experiment sourcing: the read takes {dim!r} at {mask[dim].item()}, which the cell at {'; '.join(map(_cell_label, short))} does not hold, so it would return padding there. Select a label every cell holds, or read one cell with `sel` on {', '.join(gathered)}."
+                )
+            labels = mask[dim].values
+            extents = "; ".join(f"{_cell_label(p)}: {_span(labels[mask.sel(p).values])}" for p in points)
+            shared = labels[mask.values.all(axis=tuple(mask.dims.index(d) for d in gathered))]
+            raise ValueError(
+                f"cross-experiment sourcing: the cells read hold {dim!r} at different extents ({extents}), and every cell holds {_span(shared)}, so a read across them would return padding beyond that. Select within the shared extent (`sel` on {dim}), or read one cell with `sel` on {', '.join(gathered)}."
+            )
+        da = da.drop_vars(name)
+    dtype = da.attrs.get(CELL_DTYPE)
+    if dtype is None and CELLS_WITHOUT not in da.attrs:
+        return da
+    da = da.copy(deep=False)
+    da.attrs.pop(CELLS_WITHOUT, None)
+    da.attrs.pop(CELL_DTYPE, None)
+    return da if dtype is None or np.isnan(da.values).any() else da.astype(dtype)
+
+
+def refuse_padding(da, sel: Mapping[str, object] | None) -> None:
+    """Raise where *da*, narrowed by the entries of *sel* it can take, reaches the padding of a container gathered from whole-run cells (:func:`trim_to_cell`): the check a reader runs before a transform reads the array whole, since what the transform derives no longer carries the marks of the padding it read."""
+    if CELLS_WITHOUT in da.attrs or any(str(name).startswith(HOLDS) for name in da.coords):
+        held = {key: value for key, value in (sel or {}).items() if resolve_dim(da, key) in {*da.dims, *da.coords}}
+        select_labeled(da, held)
+
+
+def refuse_whole_run_source(ds, source) -> None:
+    """Raise where *ds*, the container of experiment *source* that ``initial_state.from_experiment`` starts from, was gathered from whole-run cells (:data:`WHOLE_RUN_AXIS`): a settle to ``source_point`` picks a cell by position, which reads the gather's padding where the cells ran to different extents."""
+    axes = [str(name) for name, coord in ds.coords.items() if coord.attrs.get(WHOLE_RUN_AXIS) == "run"]
+    if axes:
+        raise ValueError(
+            f"initial_state.from_experiment: source experiment {source} holds whole-run cells on {axes} (`each_cell: run`), which a settle to `source_point` would pick by position, reading the gather's padding where the cells ran to different extents. "
+            f"Start from one cell: run the source pinned at it (`tvbo run --pin <axis>=<value>`), or read that cell's state through a `used:` reference with `sel` on {', '.join(axes)}."
+        )
 
 
 # --------------------------------------------------------------------------- RECONCILE

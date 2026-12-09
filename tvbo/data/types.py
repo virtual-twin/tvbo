@@ -7,8 +7,12 @@ import copy
 import dataclasses
 import json
 import logging
+import os
 import re
+from collections import Counter
+from collections.abc import Callable
 from copy import deepcopy
+from pathlib import Path
 from typing import ClassVar
 
 import jax
@@ -537,7 +541,7 @@ def reassemble_shards(source, pattern="*__results.nc", to_grid=False, point_dim=
     else:
         paths = list(source)
     if not paths:
-        raise FileNotFoundError(f"no shard files matched {source!r} (pattern {pattern!r})")
+        raise FileNotFoundError(f"no part matched {source!r} (pattern {pattern!r})")
 
     combined = xr.concat([xr.open_dataarray(p) for p in paths], dim=point_dim)
     return _pivot_points(combined, point_dim) if to_grid else combined
@@ -556,71 +560,374 @@ def _pivot_points(combined, point_dim):
     return combined
 
 
+def _recorded_pins(container: str) -> dict[str, float]:
+    """Every ``--pin`` assignment in the command the sidecar of *container* records for its run; empty when it records none.
+
+    Raises:
+        ValueError: The sidecar cannot be read, does not parse or is not the mapping a run writes, the command it records does not parse, or it pins a parameter at a value that is not a number; it names the container.
+    """
+    import shlex
+
+    import yaml
+
+    sidecar = Path(container).with_suffix(".yaml")
+    if not sidecar.exists():
+        return {}
+    try:
+        recorded = yaml.load(sidecar.read_text(encoding="utf-8"), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+        activities = ((recorded or {}).get("provenance") or {}).get("activities") or []
+        words = [w for activity in activities for w in shlex.split(str(activity.get("command") or ""))]
+        assignments = [w.removeprefix("--pin=") for w in words if w.startswith("--pin=")]
+        assignments += [nxt for word, nxt in zip(words, words[1:], strict=False) if word == "--pin"]
+        return {p: float(v) for p, _, v in (a.rpartition("=") for a in assignments)}
+    except (AttributeError, OSError, TypeError, ValueError, yaml.YAMLError) as exc:
+        raise ValueError(f"the command {sidecar} records for {container!r} gives no readable --pin: {exc}") from exc
+
+
+def _pinned_cell(path: str, axes: dict[str, tuple]):
+    """The cell at *path*, opened lazily and without its pins, and the value it was pinned at on each axis.
+
+    A pinned run keeps each pin as a scalar coordinate of its container (:meth:`ExperimentResult.save`), so the cell says where it sits whatever its axis declares. A container written before that is placed by the ``--pin`` its sidecar's provenance records (:func:`_recorded_pins`).
+
+    Raises:
+        ValueError: The recorded command pins a parameter no axis in *axes* sweeps, or, for a cell that holds no pin of its own, does not parse; it names the cell.
+    """
+    ds = xr.open_dataset(path, engine="h5netcdf")
+    held = {parameter: ds[parameter].item() for parameter in axes if parameter in ds.coords and ds[parameter].ndim == 0}
+    try:
+        recorded = _recorded_pins(path)
+    except ValueError:
+        if not held:
+            raise
+        recorded = {}  # the provenance joins argv unquoted, so a quote in any argument leaves the command unparsable while the container still places the cell
+    foreign = sorted(set(recorded) - set(axes))
+    if foreign:
+        raise ValueError(
+            f"cell {path!r} was pinned on {foreign}, which none of the swept axes {sorted(axes)} declares; it is not a cell of this sweep."
+        )
+    return ds.drop_vars(list(held)), held or recorded
+
+
+def _lift_axis_tables(paths: list[str], datasets: list, part: str):
+    """*datasets* without their ``axis_points__*`` variables, and those tables once.
+
+    Each table is one sweep-wide axis table, not per-part data, so joining parts would repeat it once per part; every part must carry the same one. A shard suffixes a table's dimension (``<axis>__point``) to keep it clear of its flat per-point coordinate, and on the joined grid the axis is a dimension, so the name goes back.
+
+    Raises:
+        ValueError: A *part* disagrees with its siblings on a table; it names the file.
+    """
+    names = sorted({str(k) for ds in datasets for k in ds.data_vars if "axis_points__" in str(k)})
+    tables = {k: datasets[0][k] for k in names if k in datasets[0]}
+    for path, ds in zip(paths, datasets, strict=True):
+        for k in names:
+            if k not in ds.data_vars or (k in tables and not ds[k].equals(tables[k])):
+                raise ValueError(
+                    f"{part} {path!r} disagrees with its siblings on {k!r}; the parts were not produced by one sweep's axis table, so their points do not name the same values and cannot be joined."
+                )
+    renamed = {
+        k: da.rename({d: str(d)[: -len("__point")] for d in da.dims if str(d).endswith("__point")}) for k, da in tables.items()
+    }
+    return [ds.drop_vars(names) for ds in datasets] if names else datasets, renamed
+
+
+def _is_shard(path: str) -> bool:
+    """Whether the part at *path* is one array task's shard rather than a pinned cell: the container says so (``is_shard``, which :meth:`ExperimentResult.save` writes on every shard), or, for a shard written before that attribute, its name carries the ``split-`` entity ``tvbo run --shard`` gives it. A flat ``point`` dimension is no marker, since a cell still sweeping two vectorised axes has one too."""
+    import h5py
+
+    if re.search(r"_split-\d+_", os.path.basename(path)):
+        return True
+    with h5py.File(path, "r") as h5:
+        return bool(h5.attrs.get("is_shard", 0))
+
+
+def _stack_pinned_cells(paths: list[str], axes: dict[str, tuple], whole_run: frozenset[str] = frozenset()):
+    """The cells at *paths*, each one point of the axes it was pinned on (:func:`_pinned_cell`), joined on those axes into one grid.
+
+    The cells of an exploration whose every cell is a whole run (*whole_run*, the parameters of its axes) are pinned on exactly those axes, each holding the whole run, and are joined by :func:`_pad_whole_runs`; any other cells must agree on every axis they hold.
+
+    *axes* gives each exploration axis's declared values by parameter, in the order a run of the whole sweep lays them out. A pinned axis is a dimension named by its parameter, as a run of the whole sweep names it, and every point of the grid must be there exactly once. The exploration's outputs and its axis tables are those a run of the whole sweep writes. The base run's variables differ: each cell ran its own base run at its pinned values, so they carry the pinned axes too, one base run per cell, where a run of the whole sweep holds one at the declared values. Each cell's data is read once and joined, so the gather holds the cells and the grid joined from them, about three times the decompressed grid at its peak.
+
+    Raises:
+        ValueError: The cells are pinned on every swept axis, or are not pinned on exactly the *whole_run* axes when those are given; a cell holds no pinned axis and records no pin, is pinned on other axes than its siblings, on a parameter no axis sweeps or at a value its axis does not hold; cells disagree on an axis table; two cells hold the same point; or a point has no cell. Each names the file or the point.
+    """
+    import itertools
+
+    opened = [_pinned_cell(path, axes) for path in paths]
+    fanned = [parameter for parameter in axes if any(parameter in pinned for _, pinned in opened)]
+    if whole_run and set(fanned) != whole_run:
+        raise ValueError(
+            f"the cells under {os.path.dirname(paths[0])!r} are pinned on {sorted(fanned)}, and the axes whose every cell is a whole run are {sorted(whole_run)}; only cells pinned on exactly those are gathered as whole runs."
+        )
+    if fanned and set(fanned) == set(axes) and not whole_run:
+        raise ValueError(
+            f"the cells under {os.path.dirname(paths[0])!r} are pinned on every swept axis {sorted(axes)}, so each ran its base run alone and holds no exploration output; a run of the whole sweep writes the exploration's, so these cells are not gathered into its container."
+        )
+    cells: dict[tuple, int] = {}
+    for at, (path, (_, pinned)) in enumerate(zip(paths, opened, strict=True)):
+        if not pinned:
+            raise ValueError(
+                f"{path!r} is pinned on none of the swept axes {sorted(axes)} and its sidecar records no --pin, so it is not a cell of this sweep; gather one sweep's cells at a time."
+            )
+        if set(pinned) != set(fanned):
+            raise ValueError(
+                f"cell {path!r} is pinned on {sorted(pinned)}, where the cells together are pinned on {sorted(fanned)} of the swept axes {sorted(axes)}; the cells are not one sweep's."
+            )
+        point = []
+        for parameter in fanned:
+            # Within a relative 1e-9, since a pin that round-tripped through a file need not compare equal to its declared value.
+            hits = np.flatnonzero(
+                np.isclose(np.asarray(axes[parameter], dtype=float), float(pinned[parameter]), rtol=1e-9, atol=0.0)
+            )
+            if hits.size != 1:
+                raise ValueError(
+                    f"cell {path!r} is pinned at {parameter} = {pinned[parameter]!r}, which is not one of the axis's declared values {list(axes[parameter])}."
+                )
+            point.append(int(hits[0]))
+        if tuple(point) in cells:
+            raise ValueError(
+                f"cells {paths[cells[tuple(point)]]!r} and {path!r} both hold the point {pinned}; a grid has one cell per point."
+            )
+        cells[tuple(point)] = at
+    grid_points = list(itertools.product(*(range(len(axes[parameter])) for parameter in fanned)))
+    missing = [
+        dict(zip(fanned, (axes[p][i] for p, i in zip(fanned, point, strict=True)), strict=True))
+        for point in grid_points
+        if point not in cells
+    ]
+    if missing:
+        raise ValueError(
+            f"{len(missing)} of {len(grid_points)} cells are missing, the first at {missing[0]}; run them before gathering."
+        )
+
+    datasets, tables = _lift_axis_tables(paths, [ds for ds, _ in opened], "cell")
+    _timed_on_one_machine(paths, datasets, "cell")
+    if whole_run:
+        return _pad_whole_runs(paths, datasets, cells, fanned, axes).assign(tables)
+    for dim in sorted({str(d) for ds in datasets for d in ds.dims}):
+        lengths = [ds.sizes.get(dim, 0) for ds in datasets]
+        if len(set(lengths)) > 1:
+            first = next(i for i, n in enumerate(lengths) if n)
+            other = next(i for i, n in enumerate(lengths) if n != lengths[first])
+            on_it = sorted(str(v) for v in datasets[first].data_vars if dim in datasets[first][v].dims)
+            raise ValueError(
+                f"cells {paths[first]!r} and {paths[other]!r} hold {dim!r} at lengths {lengths[first]} and {lengths[other]}, so {', '.join(on_it)} cannot be joined into one grid; a base run whose length depends on the pinned value is not gathered."
+            )
+
+    for name in sorted({str(n) for ds in datasets for n in ds.indexes}):
+        holders = [i for i, ds in enumerate(datasets) if name in ds.indexes]
+        other = next((i for i in holders if not datasets[i].indexes[name].equals(datasets[holders[0]].indexes[name])), None)
+        if other is not None:
+            raise ValueError(
+                f"cells {paths[holders[0]]!r} and {paths[other]!r} hold {name!r} at different values, so they cannot be joined into one grid."
+            )
+
+    return _join_cells(datasets, cells, fanned, axes, join="exact").assign(tables)
+
+
+def _join_cells(datasets: list, cells: dict[tuple, int], fanned: list[str], axes: dict[str, tuple], **combine):
+    """*datasets* joined on the *fanned* axes, the cell at each point of the grid being ``datasets[cells[point]]``, with the axes laid out in the order of *axes*; *combine* is passed to :func:`xarray.combine_nested`."""
+
+    def _nested(prefix, depth):
+        if depth == len(fanned):
+            # The declared value, so cells written at values a float apart from it still share one coordinate.
+            return datasets[cells[prefix]].expand_dims({p: [axes[p][i]] for p, i in zip(fanned, prefix, strict=True)})
+        return [_nested((*prefix, i), depth + 1) for i in range(len(axes[fanned[depth]]))]
+
+    grid = xr.combine_nested(_nested((), 0), concat_dim=fanned, combine_attrs="drop_conflicts", **combine)
+    return grid.transpose(*(parameter for parameter in axes if parameter in grid.dims), ...)
+
+
+def _pad_whole_runs(paths: list[str], datasets: list, cells: dict[tuple, int], fanned: list[str], axes: dict[str, tuple]):
+    """The cells of an exploration whose every cell is a whole run, *datasets* at the points *cells* gives on the *fanned* axes, joined into one grid (:func:`_join_cells`).
+
+    Whole runs differ where a run decides its own length: a history a wall-time budget cut short, a stop only some fits reached. An axis the cells hold at different labels is joined on its labels, or on its positions where no cell labels it, and padded with NaN, and the labels each cell holds are kept as the coordinate ``cell_holds__<axis>`` (:data:`tvbo.data.dataref.HOLDS`) over the fanned axes and that axis. An output some cells never wrote is NaN in those cells and names them in ``cells_without`` (:data:`tvbo.data.dataref.CELLS_WITHOUT`). A reference that selects one cell then reads back, label by label, what the cell wrote, and a reference that reaches padding, labels some of its cells do not hold or an output some of them never wrote, is refused (:func:`tvbo.data.dataref.trim_to_cell`). An integer or boolean variable the padding widened to float records its stored type as ``cell_dtype`` (:data:`tvbo.data.dataref.CELL_DTYPE`), and each fanned axis is marked ``each_cell: run`` (:data:`tvbo.data.dataref.WHOLE_RUN_AXIS`), so a reference selects its cells by exact value.
+
+    Raises:
+        ValueError: A variable is stored on different axes in different cells, or one cell labels an axis that another holds by position; each names the two cells.
+    """
+    import json
+
+    from tvbo.data.dataref import CELL_DTYPE, CELLS_WITHOUT, HOLDS, WHOLE_RUN_AXIS
+
+    for name in sorted({str(n) for ds in datasets for n in ds.data_vars}):
+        held = [i for i, ds in enumerate(datasets) if name in ds]
+        other = next((i for i in held if datasets[i][name].dims != datasets[held[0]][name].dims), None)
+        if other is not None:
+            raise ValueError(
+                f"cells {paths[held[0]]!r} and {paths[other]!r} store {name!r} on the axes {datasets[held[0]][name].dims} and {datasets[other][name].dims}, so it cannot be gathered into one container."
+            )
+    labels: dict[str, list] = {}
+    positional: set[str] = set()
+    for dim in sorted({str(d) for ds in datasets for d in ds.dims}):
+        holders = [i for i, ds in enumerate(datasets) if dim in ds.dims]
+        indexed = [i for i in holders if dim in datasets[i].indexes]
+        if indexed and len(indexed) != len(holders):
+            bare = next(i for i in holders if i not in indexed)
+            raise ValueError(
+                f"cell {paths[indexed[0]]!r} labels {dim!r} and cell {paths[bare]!r} holds it by position, so the two cannot be aligned on it."
+            )
+        each = [np.asarray(ds.indexes[dim]) if dim in ds.indexes else np.arange(ds.sizes.get(dim, 0)) for ds in datasets]
+        if any(len(e) != len(each[0]) or not np.array_equal(e, each[0]) for e in each):
+            labels[dim] = each
+            if not indexed:
+                positional.add(dim)
+    # A cell's integer encoding would cast the NaN padding back.
+    padded = [
+        ds.drop_encoding().assign_coords({dim: np.arange(ds.sizes[dim]) for dim in positional if dim in ds.dims})
+        for ds in datasets
+    ]
+    grid = _join_cells(padded, cells, fanned, axes, join="outer", fill_value=np.nan)
+    for dim, each in labels.items():
+        mask = np.zeros((*(len(axes[p]) for p in fanned), grid.sizes[dim]), dtype=bool)
+        for point, at in cells.items():
+            mask[point] = np.isin(grid[dim].values, each[at])
+        holds = xr.DataArray(mask, dims=(*fanned, dim), attrs={"positional": int(dim in positional)})
+        grid = grid.assign_coords({f"{HOLDS}{dim}": holds})
+    for name in grid.data_vars:
+        stored = {ds[name].dtype for ds in datasets if name in ds}
+        dtype = stored.pop() if len(stored) == 1 else None
+        if dtype is not None and dtype.kind in "iub" and dtype != grid[name].dtype:
+            grid[name].attrs[CELL_DTYPE] = str(dtype)
+        without = [point for point, at in cells.items() if name not in datasets[at]]
+        if without:
+            points = [{p: axes[p][i] for p, i in zip(fanned, point, strict=True)} for point in sorted(without)]
+            grid[name].attrs[CELLS_WITHOUT] = json.dumps(points)
+    for parameter in fanned:
+        grid[parameter].attrs[WHOLE_RUN_AXIS] = "run"
+    return grid
+
+
+def _timed_on_one_machine(paths: list[str], datasets: list, part: str) -> None:
+    """Refuse, naming both, parts of one gather whose timing records name different machine classes (:func:`tvbo.data.analysis_io.one_machine`), which a gathered variable, carrying one machine, could not tell apart."""
+    from tvbo.data.analysis_io import machine_of, one_machine
+
+    one_machine(
+        f"gathering {os.path.dirname(paths[0])!r}",
+        {
+            f"{part} {path!r}": next((v for v in ds.data_vars.values() if machine_of(v) is not None), None)
+            for path, ds in zip(paths, datasets, strict=True)
+        },
+        f"one gathered record names one machine, so every {part} of a sweep is timed on one machine class.",
+    )
+
+
+def _gather_shards(paths: list[str], point_dim: str):
+    """The shards at *paths* concatenated along their flat *point_dim* and pivoted by parameter value into the grid (:func:`_pivot_points`), with the sweep-wide ``axis_points__*`` tables carried past the concatenation.
+
+    Raises:
+        ValueError: Shards disagree on an axis table, or two of them hold the same point.
+    """
+    datasets, tables = _lift_axis_tables(paths, [xr.open_dataset(p, engine="h5netcdf") for p in paths], "shard")
+    _timed_on_one_machine(paths, datasets, "shard")
+    # Only what varies by point is concatenated; the first shard's base run is kept, as a run of the whole sweep keeps one, since shards on other nodes can differ from it in the last bit.
+    combined = xr.concat(datasets, dim=point_dim, data_vars="minimal", coords="minimal", compat="override")
+    coord_names = [c for c in combined.coords if point_dim in combined[c].dims and c != point_dim]
+    points = list(zip(*(combined[c].values.tolist() for c in coord_names), strict=True))
+    repeated = sorted(point for point, held in Counter(points).items() if held > 1)
+    if repeated:
+        raise ValueError(
+            f"{len(repeated)} point(s) of the sweep are held by more than one shard under {os.path.dirname(paths[0])!r}, the first at {dict(zip(coord_names, repeated[0], strict=True))}; the shards are not one run's."
+        )
+    return _pivot_points(combined, point_dim).assign(tables)
+
+
+def write_dataset_description(out_dir, experiment) -> list:
+    """Mark *out_dir* as a BIDS derivative dataset of *experiment*, if nothing has already; returns the path written, or nothing.
+
+    ``tvbo study init`` writes this for a scaffolded study; a run or a gather given ``-o`` somewhere else still needs its results directory to declare what it is, so a reader of the bare directory knows what they have.
+    """
+    from tvbo.adapters.bids import DatasetDescription
+
+    dd = os.path.join(out_dir, "dataset_description.json")
+    if os.path.exists(dd):
+        return []
+    desc = DatasetDescription(
+        Name=str(getattr(experiment, "label", None) or getattr(experiment, "id", None) or "tvbo results"),
+        DatasetType="derivative",
+        GeneratedBy=[{"Name": "tvbo", "Description": "TVB-Ontology simulation result"}],
+    )
+    with open(dd, "w", encoding="utf-8") as fh:
+        fh.write(desc.to_json())
+    return [dd]
+
+
 def reassemble_experiment_results(
-    shards_root, out_dir, pattern="**/*_result.h5", point_dim="point", stem="result", sidecar=None, compress: bool = True
+    shards_root,
+    out_dir,
+    pattern="**/*_result.h5",
+    point_dim="point",
+    stem="result",
+    *,
+    recipe: Callable[[str], str] | None = None,
+    compress: bool = True,
+    axes: Callable[[], dict[str, tuple]] | None = None,
+    whole_run: frozenset[str] = frozenset(),
 ):
-    """Gather an HPC run's shard outputs into one keyed ``ExperimentResult`` artifact.
+    """Gather the parts an HPC run wrote, shards or pinned cells, into one keyed ``ExperimentResult`` artifact.
 
-    Follows the same on-disk shape as a :class:`~tvbo.classes.network.Network`:
-    one HDF5 file (``<stem>.h5``) holding the data, plus a YAML sidecar (``<stem>.yaml``) carrying the frozen, fully-overridden experiment spec — so the result is self-describing, provenance-complete and reproducible without any extra flags, and identical to what a local run writes.
+    Follows the same on-disk shape as a :class:`~tvbo.classes.network.Network`: one HDF5 file (``<stem>.h5``) holding the data, plus a YAML sidecar (``<stem>.yaml``) carrying the frozen, fully-overridden experiment spec — so the result is self-describing, provenance-complete and reproducible without any extra flags.
 
-    Each array task wrote a shard as the same ``<prefix>_result.h5`` Dataset with a flat, self-describing ``point`` dimension (see :meth:`ExperimentResult.save`).
-    This concatenates them along ``point`` and pivots by parameter value into the full rectangular grid, giving one standard xarray ``Dataset`` that opens with a plain ``xarray.open_dataset("<stem>.h5")`` — no TVBO-specific reader. ``axis_points__*`` variables — one sweep-wide axis table, required identical in every shard — are carried past the concat and re-attached to the grid, so the gathered artifact stays as self-describing as a local run's.
+    A part is placed by what it holds, never by where its file sits. A shard (``tvbo run --shard``) is the same ``<prefix>_result.h5`` Dataset with a flat, self-describing ``point`` dimension (see :meth:`ExperimentResult.save`); shards are concatenated along it and pivoted by parameter value into the full rectangular grid. A pinned cell (``tvbo run --pin``, or ``RunOptions(pins=...)``) records each axis it was pinned on as a scalar coordinate; cells are joined on those axes (:func:`_stack_pinned_cells`). Either way the result is one standard xarray ``Dataset`` that opens with a plain ``xarray.open_dataset("<stem>.h5")``.
 
     Args:
-        shards_root: directory holding the shard ``.h5`` files (scanned recursively).
+        shards_root: directory holding the parts' ``.h5`` files (scanned recursively), or the parts themselves as a list of files and directories, so a caller that knows its parts gathers no file left from an earlier run; the gathered ``<stem>.h5`` itself is not a part when *out_dir* lies inside it.
         out_dir: where the ``<stem>.h5`` (+ ``<stem>.yaml``) is written.
-        pattern: glob for shard files.
+        pattern: glob for part files.
         point_dim: the flat cell dimension the shards wrote.
         stem: basename of the result artifact (default ``result``).
-        sidecar: path to the frozen spec YAML to copy as ``<stem>.yaml``
-            (typically the kit's ``spec/<name>.yaml``). Omit to skip the sidecar.
-        compress: whether the reassembled artifact is written compressed. A gathered
-            sweep is the archival copy of a run that will not be repeated, so it is
-            worth the write time by default.
+        recipe: given *out_dir*, writes whatever the recipe references there and returns the recipe's YAML, which is written as ``<stem>.yaml``. It is called before the container is written, so a recipe that fails leaves no container claiming the parts; :func:`tvbo.cli.workflow.finalize` passes the experiment's own ``freeze_yaml``, so the recipe and its frozen network are those a run of the whole sweep writes. Omit to skip the sidecar.
+        compress: whether the reassembled artifact is written compressed. A gathered sweep is the archival copy of a run that will not be repeated, so it is worth the write time by default.
+        axes: gives each exploration axis's declared values by parameter, which pinned cells are placed on; called only for pinned cells, since shards carry their own points.
+        whole_run: the parameters of the axes of an exploration whose every cell is a whole run; pinned cells on exactly those axes are padded where their runs differ in length (:func:`_pad_whole_runs`).
 
     Returns:
         List of written paths (``<stem>.h5`` first, then ``<stem>.yaml``).
+
+    Raises:
+        FileNotFoundError: No part matches *pattern*, or a part named does not exist.
+        ValueError: The parts mix shards with other runs, pinned cells come without *axes*, or the parts are not one whole sweep (a missing, repeated or foreign part, named).
     """
     import glob
-    import os
-    import shutil
 
-    src = os.fspath(shards_root)
-    paths = sorted(glob.glob(os.path.join(src, pattern), recursive=True))
-    if not paths:
-        raise FileNotFoundError(f"no shard files matched {pattern!r} under {src!r}")
-
-    datasets = [xr.open_dataset(p, engine="h5netcdf") for p in paths]
-    # ``axis_points__*`` vars are one sweep-wide axis table, not per-cell data: concatenating them along ``point`` would tile the sidecar once per shard. Lift them out, require every shard to carry the same table, and re-attach after the pivot.
-    sidecar_names = sorted({str(k) for ds in datasets for k in ds.data_vars if "axis_points__" in str(k)})
-    sidecars = {k: datasets[0][k] for k in sidecar_names if k in datasets[0]}
-    for p, ds in zip(paths, datasets, strict=True):
-        for k in sidecar_names:
-            if k not in ds.data_vars or (k in sidecars and not ds[k].equals(sidecars[k])):
-                raise ValueError(
-                    f"shard {p!r} disagrees with its siblings on {k!r} — the shards were not "
-                    f"produced by one sweep's axis table, so their point indices do not name "
-                    f"the same points and cannot be reassembled."
-                )
-    if sidecar_names:
-        datasets = [ds.drop_vars(sidecar_names) for ds in datasets]
-    grid = _pivot_points(xr.concat(datasets, dim=point_dim), point_dim)
-    for k, da in sidecars.items():
-        # Shards suffix the sidecar's dim (`<axis>__point`) to keep it clear of the flat per-point coordinate; on the pivoted grid the axis IS a dimension, so the name goes back and the sidecar aligns with it.
-        grid[k] = da.rename({d: str(d)[: -len("__point")] for d in da.dims if str(d).endswith("__point")})
-    grid.attrs["tvbo_class"] = "tvbo:ExperimentResult"
-    if sidecar is not None:
-        grid.attrs["sidecar_file"] = f"{stem}.yaml"
-
-    os.makedirs(out_dir, exist_ok=True)
+    roots = [os.fspath(shards_root)] if isinstance(shards_root, (str, os.PathLike)) else [os.fspath(p) for p in shards_root]
+    src = os.path.commonpath([os.path.abspath(root) for root in roots]) if roots else ""
     h5_path = os.path.join(out_dir, f"{stem}.h5")
+    missing = [root for root in roots if not os.path.exists(root)]
+    if missing:
+        raise FileNotFoundError(f"{len(missing)} part(s) named do not exist, the first {missing[0]!r}.")
+    # A set, since a directory and a part inside it may both be named.
+    found = {
+        os.path.abspath(p)
+        for root in roots
+        for p in (glob.glob(os.path.join(root, pattern), recursive=True) if os.path.isdir(root) else [root])
+    }
+    paths = sorted(p for p in found if not os.path.exists(h5_path) or not os.path.samefile(p, h5_path))
+    if not paths:
+        raise FileNotFoundError(f"no part matched {pattern!r} under {src!r}")
+
+    sharded = [_is_shard(p) for p in paths]
+    if any(sharded) and not all(sharded):
+        raise ValueError(
+            f"the parts under {src!r} mix shards with other runs, the first of those {paths[sharded.index(False)]!r}; gather one sweep's parts at a time."
+        )
+    if not any(sharded) and axes is None:
+        raise ValueError(
+            f"the parts under {src!r} are pinned cells, which are placed on the exploration's axes; name the frozen spec that declares them."
+        )
+    grid = _gather_shards(paths, point_dim) if all(sharded) else _stack_pinned_cells(paths, axes(), whole_run)
+    grid.attrs.pop("is_shard", None)
+    grid.attrs["tvbo_class"] = "tvbo:ExperimentResult"
+    grid.attrs["gathered_parts"] = len(paths)  # marks the containers below as its inputs
+    os.makedirs(out_dir, exist_ok=True)
+    recorded = None if recipe is None else recipe(out_dir)
+    if recorded is not None:
+        grid.attrs["sidecar_file"] = f"{stem}.yaml"
     write_container(grid, h5_path, compress)
     written = [h5_path]
 
-    if sidecar is not None and os.path.exists(os.fspath(sidecar)):
+    if recorded is not None:
         yaml_path = os.path.join(out_dir, f"{stem}.yaml")
-        shutil.copyfile(os.fspath(sidecar), yaml_path)
+        Path(yaml_path).write_text(recorded, encoding="utf-8")
         written.append(yaml_path)
     return written
 
@@ -1026,6 +1333,29 @@ class AlgorithmResult:
                         conv[f"{key}_delta"] = vals[-1] - vals[_first_finite_record(vals)]
         return conv
 
+    def join_stages(self, stages: list) -> None:
+        """Hold the records of every stage in *stages* in place of the last stage's, as `Algorithm.history: all_stages` declares.
+
+        *stages* are the stages the run reached, in their declared order, each with the `history`, the `n_iterations` and, where the algorithm declares `save_every`, the `iterations` its run returned; the last of them is this result's own. Every track is joined along its records in stage order, the track `stage` names the stage of each record, counted from 0, and the iteration numbers are joined the same way, so they count within each stage. `n_iterations` becomes the sum over the stages, and the convergence is computed again over the joined history.
+
+        Raises:
+            ValueError: If the algorithm tracks a quantity named `stage`, which the stage track would replace.
+        """
+        if "stage" in self.history:
+            raise ValueError(
+                f"algorithm {self.name!r} tracks a quantity named 'stage', which the stage track of `history: all_stages` would replace; rename the quantity."
+            )
+        counts = [len(next(iter(stage.history.values()), ())) for stage in stages]
+        self.history = Bunch(
+            {track: np.concatenate([np.asarray(stage.history[track]) for stage in stages]) for track in self.history}
+        )
+        if self.history:
+            self.history["stage"] = np.repeat(np.arange(len(stages)), counts)
+        if self._extras.get("iterations") is not None:
+            self._extras["iterations"] = np.concatenate([np.asarray(stage.iterations) for stage in stages])
+        self.n_iterations = sum(int(stage.n_iterations) for stage in stages)
+        self.convergence = self._compute_convergence()
+
     def __getattr__(self, name):
         if name.startswith("_"):
             raise AttributeError(name)
@@ -1118,6 +1448,22 @@ class OptimizationResult:
                 self.final_loss = float(self.loss_trajectory[-1])
                 self.initial_loss = float(self.loss_trajectory[0])
                 self.loss_improvement = self.initial_loss - self.final_loss
+
+        # The optimizer step of every saved record, which tvboptim's saving callbacks write beside the loss and a multi-start run records for all its fits.
+        starts = self._extras.get("starts")
+        recorded = starts if starts is not None else self.history.get("loss") if self.history else None
+        try:
+            self.steps = np.asarray(recorded["step"], dtype=int)
+        except (KeyError, IndexError, TypeError, ValueError):
+            self.steps = None
+
+        # Wall-clock seconds at the saved steps (WallTimeCallback, or a multi-start run's shared clock), and the step a wall-time budget stopped the fit at.
+        self.wall_time = None
+        if self.history and "wall_time" in self.history:
+            timed = self.history["wall_time"]
+            self.wall_time = _loss_series(getattr(timed, "save", timed))
+        stopped = self.history.get("stopped_at") if self.history else None
+        self.stopped_at = int(stopped) if stopped is not None else None
 
         # State trajectory (from SavingParametersCallback)
         if self.history and "parameters" in self.history:
@@ -1737,6 +2083,48 @@ class ExplorationResult(Bunch):
                 self.observations[k] = self._reduce_dataarray(da, dim, stat)
         # Drop the collapsed axes from the axis metadata so downstream shape computation (``_grid_shape``) and labelling exclude them.
         self.axes = [ax for ax in self.axes if not self._axis_reduce(ax)]
+
+    def best_cells(self, criterion: str, mode: str = "min", count: int | None = None, fraction: float | None = None) -> dict:
+        """The swept values of the best cells by *criterion*, best first, as ``{axis name: (k,) array}``.
+
+        *criterion* names the exploration's observable or one of its recorded observations, one number per cell; under *mode* ``min`` the smallest value ranks first and under ``max`` the largest, ties in cell order. *count* cells are taken, or with *fraction* the floor of that share of all cells, at least one. A cell whose value is not a number is never chosen. The values are read off the labelled grid, so each belongs to the cell it was computed in whatever the axis order.
+
+        Raises:
+            ValueError: When neither *count* nor *fraction* is given, or *criterion* is neither the observable nor a recorded observation, is not one number per cell, or fewer cells than asked for have a value.
+        """
+        import xarray as xr
+
+        if criterion == self.observable:
+            grid = self.as_grid()
+        elif criterion in self.observations:
+            grid = self.observations[criterion]
+        else:
+            raise ValueError(
+                f"exploration {self.name!r}: criterion {criterion!r} is neither its observable {self.observable!r} nor one of its recorded observations {sorted(self.observations)}."
+            )
+        axes = [self._axis_name(ax) for ax in self.axes]
+        if grid is None or not set(grid.dims) <= {*axes, "point"} or not all(axis in grid.coords for axis in axes):
+            raise ValueError(
+                f"exploration {self.name!r}: criterion {criterion!r} is not one number per cell; its axes are {tuple(getattr(grid, 'dims', ()))}."
+            )
+        cells = xr.DataArray(np.asarray(grid.data, dtype=float), dims=grid.dims, coords=grid.coords).stack(
+            _cell=list(grid.dims)
+        )
+        values = cells.values
+        if count is None and fraction is None:
+            raise ValueError(
+                f"exploration {self.name!r}: the best cells by {criterion!r} are counted by `count` or `fraction`, and neither is given."
+            )
+        if count is None:
+            count = max(1, int(np.floor(float(fraction) * values.size)))
+        order = np.argsort(values if str(mode) == "min" else -values, kind="stable")
+        order = order[np.isfinite(values[order])]
+        if len(order) < count:
+            raise ValueError(
+                f"exploration {self.name!r}: {count} best cells by {criterion!r} were asked for, and only {len(order)} cells have a value."
+            )
+        chosen = cells.isel(_cell=order[:count])
+        return {axis: np.asarray(chosen[axis].values) for axis in axes}
 
     def as_grid(self):
         """Reshape the flat results into a grid **labeled by parameter name**.
@@ -2474,6 +2862,45 @@ class ExperimentResult:
                 for i, v in enumerate(obj):
                     yield from _numeric_leaves(f"{prefix}__{i}", v)
 
+        def _numbered(da, dim, numbers):
+            """*da* with its counting axis *dim* labelled by *numbers*, the optimizer step or algorithm iteration each of its records was taken at, where the result holds them for exactly its records. Any other array is returned as it is, and its axis is numbered by position when the container is written."""
+            if numbers is None or dim not in da.dims or da.sizes[dim] != len(numbers):
+                return da
+            return da.assign_coords({dim: np.asarray(numbers)})
+
+        def _own_axes(name, array, lead):
+            """The axis names of *array*: *lead*, then a placeholder ``<name>_d<i>`` for each axis behind them."""
+            return lead + tuple(f"{name}_d{i}" for i in range(np.ndim(array) - len(lead)))
+
+        def _multistart_vars(prefix, starts):
+            """The container variables of a multi-start fit (`tvbo.templates.tvboptim.fitting.starts_result`) and of a refinement from the points of a front (`seeded_fits_result`), every fit on a ``start`` and a ``repetition`` axis.
+
+            Named as a single fit's are, so a reader binds the same keys with two more axes in front: ``loss_trajectory`` (start, repetition, step), ``final_loss`` (start, repetition), ``fitted__<keypath, dotted path joined by __>`` and ``history__<keypath>`` with the parameter's own axes after them, ``start__<keypath>`` (start, ...), and the position of the fit with the lowest final loss as ``selected_start`` and ``selected_repetition``. That fit's own values are stored again as ``selected__<keypath>`` with the parameter's own axes alone, so another experiment can source them through ``used:``, which selects by name and cannot know the position before the run. A record that holds each fit's observations at its fitted parameters stores them as ``final__<observation>`` (start, repetition, ...).
+            """
+            lanes = ("start", "repetition")
+            named = {
+                "loss_trajectory": (starts.loss_trajectory, lanes + ("step",)),
+                "final_loss": (starts.final_loss, lanes),
+                "selected_start": (starts.selected[0], None),
+                "selected_repetition": (starts.selected[1], None),
+            }
+            fitted = starts.get("fitted", {})
+            for group, by_path, lead, separator in (
+                ("fitted", fitted, lanes, "__"),
+                ("selected", {path: np.asarray(values)[tuple(starts.selected)] for path, values in fitted.items()}, (), "__"),
+                ("final", starts.get("final", {}), lanes, "__"),
+                ("history", starts.get("history", {}), lanes + ("step",), "."),
+                ("start", starts.get("start", {}), ("start",), "."),
+            ):
+                for path, values in by_path.items():
+                    named[f"{group}__{_san(path).replace('.', separator)}"] = (values, _own_axes(_san(path), values, lead))
+            out = {}
+            for field, (values, dims) in named.items():
+                da = _numeric_da(field, values, dims=dims)
+                if da is not None:
+                    out[f"{prefix}__{field}"] = da
+            return out
+
         keep_obs = self._recorded_observation_names() if record_only else set(getattr(self, "observations", None) or {})
         for obs_name, obs in (getattr(self, "observations", None) or {}).items():
             if obs_name not in keep_obs:
@@ -2504,35 +2931,46 @@ class ExperimentResult:
                         data_vars[var] = da.assign_attrs(attrs) if attrs else da
 
         for opt_name, opt in (self.optimizations or {}).items():
-            # The loss trajectory is one value per optimization step, named so a convergence panel selects on the step rather than on a positional axis — the same naming the algorithms' `iteration` history uses beside it.
-            for field, field_dims in (("final_loss", None), ("loss_trajectory", ("step",))):
+            opt_prefix = f"optimization__{_san(opt_name)}"
+            others = set(data_vars)
+            # The loss trajectory and the wall-clock seconds are one value per saved optimization step, on a `step` axis a convergence panel selects on, as the algorithms' `iteration` history is beside them, labelled below with the step each was saved at; `stopped_at` is written only when a wall-time budget stopped the fit.
+            for field, field_dims in (
+                ("wall_time", ("step",)),
+                ("stopped_at", None),
+                ("final_loss", None),
+                ("loss_trajectory", ("step",)),
+            ):
                 da = _numeric_da(field, getattr(opt, field, None), dims=field_dims)
                 if da is not None:
-                    data_vars[f"optimization__{_san(opt_name)}__{field}"] = da
+                    data_vars[f"{opt_prefix}__{field}"] = da
+            starts = getattr(opt, "_extras", {}).get("starts")
             fitted = getattr(opt, "fitted_params", None)
-            if fitted is not None:
-                for name, da in _numeric_leaves(f"optimization__{_san(opt_name)}__fitted", fitted):
+            if starts is not None:
+                data_vars.update(_multistart_vars(opt_prefix, starts))
+            elif fitted is not None:
+                for name, da in _numeric_leaves(f"{opt_prefix}__fitted", fitted):
                     data_vars[name] = da
             # The path the fit walked, stacked per parameter so the artifact carries the trajectory and not only its endpoint, on the same `step` axis the loss trajectory uses so a panel can draw loss and parameters against each other. It shares `_get_param_trajectories` with the parameter plot — a second walk would name different parameters for one fit, since the state a fit hands back is an object pytree that only that walk descends — and skips the solver's `_`-prefixed bookkeeping, which is scaffolding rather than a fitted result.
             _trajectories = getattr(opt, "_get_param_trajectories", None)
             for traj_name, traj_arr in (_trajectories() if callable(_trajectories) else {}).items():
                 if any(seg.startswith("_") for seg in str(traj_name).split(".")):
                     continue
-                traj_dims = ("step",) + tuple(f"{_san(traj_name)}_d{i}" for i in range(np.ndim(traj_arr) - 1))
-                traj_da = _numeric_da(_san(traj_name), traj_arr, dims=traj_dims)
+                traj_da = _numeric_da(_san(traj_name), traj_arr, dims=_own_axes(_san(traj_name), traj_arr, ("step",)))
                 if traj_da is not None:
-                    data_vars[f"optimization__{_san(opt_name)}__history__{_san(traj_name)}"] = traj_da
+                    data_vars[f"{opt_prefix}__history__{_san(traj_name)}"] = traj_da
             for obs_name, stacked in (getattr(opt, "trajectory_observations", None) or {}).items():
                 followed = _numeric_da(
                     _san(obs_name), stacked, dims=("step",) + tuple(_declared_dims().get(str(obs_name)) or ())
                 )
                 if followed is not None:
-                    data_vars[f"optimization__{_san(opt_name)}__trajectory__{_san(obs_name)}"] = followed
+                    data_vars[f"{opt_prefix}__trajectory__{_san(obs_name)}"] = followed
+            for key in set(data_vars) - others:
+                data_vars[key] = _numbered(data_vars[key], "step", getattr(opt, "steps", None))
             # The `__observation__` infix keeps these clear of the sibling `optimization__<name>__final_loss` / `__fitted__*` keys, which share the prefix.
             _sim = getattr(opt, "simulation", None)
             _write_fit_observations(
                 getattr(_sim, "observations", None),
-                lambda n, _o=opt_name: f"optimization__{_san(_o)}__observation__{_san(n)}",
+                lambda n, _prefix=opt_prefix: f"{_prefix}__observation__{_san(n)}",
             )
 
         # A posterior joins the container like every other kind, bound as `inference__<name>__posterior__<param>` with its diagnostics per parameter; its parameters share ONE chain of draws, so those axes are bound by name rather than positionally, without which a joint plot of two marginals is an outer product rather than a scatter.
@@ -2578,15 +3016,15 @@ class ExperimentResult:
                     continue
                 da = _numeric_da(key, value, dims=_tracked_dims(shape, _declared_dims().get(str(track))))
                 if da is not None:
-                    data_vars[key] = da
+                    data_vars[key] = _numbered(da, "iteration", getattr(algo, "_extras", {}).get("iterations"))
             # The loop's windowed observations, whole, as the last iteration read them.
             _write_fit_observations(
                 getattr(algo, "_extras", {}).get("last_window"),
                 lambda n, _a=algo_name: f"algorithm__{_san(_a)}__last_window__{_san(n)}",
                 attrs=_last_window_attrs(_san(algo_name), algo),
             )
-            # A best-iterate selection (Algorithm.selection) records which iteration the tuned state came from and the criterion value that chose it; a scalar for the run, or one per stage under scope: stage.
-            for field in ("selected_iteration", "selected_value"):
+            # A best-iterate selection (Algorithm.selection) records which iteration the tuned state came from and the criterion value that chose it, a scalar for the run or one per stage under scope: stage; `stopped_at` is the iteration a wall-time budget (Algorithm.wall_time_budget) stopped the loop at, a scalar written only when it did.
+            for field in ("selected_iteration", "selected_value", "stopped_at"):
                 da = _numeric_da(field, getattr(algo, "_extras", {}).get(field), dims=("stage",))
                 if da is not None:
                     data_vars[f"algorithm__{_san(algo_name)}__{field}"] = da
@@ -2680,6 +3118,12 @@ class ExperimentResult:
                             coords={_pdim: np.linspace(0.0, 1.0, prof.shape[1]), _vdim: _vn},
                         )
 
+            # Codim-2 curves (fold, Hopf curves from a special point) hang off the equilibrium branch in ``codim2_curves``; each is stored under ``__<curve>__``, the name its backend gives it after its declared branch (`ContinuationAdapter.codim2_curve_name`), with both parameters under their own names.
+            for curve in getattr(bifres, "codim2_curves", None) or []:
+                c2_branch = _branch_vars(f"{cont_prefix}__{_san(curve.name)}", curve)
+                if c2_branch is not None:
+                    data_vars.update(c2_branch[1])
+
         # Spiking backends (Brian2) carry a raster in ``_extras["spikes"]`` — persist it so a spiking run reproduces from the container: per-population spike times + neuron indices as flat 1D variables (each population its own length), plus the population firing rates and sizes on a shared ``population`` axis, and the run window in the Dataset attrs. General to any spiking run; guarded on the presence of spikes.
         _spk = self._extras.get("spikes")
         if _spk:
@@ -2727,6 +3171,8 @@ class ExperimentResult:
                 data_vars["integration"] = _idata
         if "integration" in data_vars and "time" in data_vars["integration"].coords:
             data_vars.update(stimulus_signals(self.source, data_vars["integration"].coords["time"].values))
+        # A timed run (`execution.timing`) carries its record in ``_extras["timing"]``, labelled by `tvbo.run.timing.RunTiming.record`; it joins after the fallback above, so the raw trajectory of a timed forward run is still stored.
+        data_vars.update({f"timing__{field}": da for field, da in (self._extras.get("timing") or {}).items()})
 
         stem = "result"
         if self.source is not None and hasattr(self.source, "get_result_stem"):
@@ -2779,6 +3225,8 @@ class ExperimentResult:
         written = []
         if data_vars:
             _attrs = {"tvbo_class": "tvbo:ExperimentResult", "sidecar_file": f"{stem}.yaml"}
+            if is_shard:
+                _attrs["is_shard"] = 1  # what places it among the parts a gather concatenates, whatever its file is named
             if self._extras.get("spikes"):
                 # The same filename-safe token used for the raster variables and the population coord, so attrs, coord and variable names all agree (no raw-vs-sanitised drift).
                 _attrs["populations"] = [_san(p) for p in self._extras["spikes"]]
@@ -2790,7 +3238,11 @@ class ExperimentResult:
             if self._extras.get("synapse_state"):
                 _attrs["synapse_recorded"] = [_san(k) for k in self._extras["synapse_state"]]
             ds = xr.Dataset(data_vars, attrs=_attrs)
-            # A counting axis with no coordinate is written by h5netcdf as a zero-filled placeholder scale, so a reader that opens the file finds the axis named and its index gone. Numbering it here makes an optimizer's step, an algorithm's iteration and a staged selection's stage selectable by name, as the continuation branch's own `step` already is.
+            # A run pinned on sweep axes is one point of them, and says which by a scalar coordinate per scalar pin, leaving its dimensions as an unpinned run's.
+            ds = ds.assign_coords(
+                {p: v for p, v in (getattr(self.source, "_pinned_axes", None) or {}).items() if np.ndim(v) == 0}
+            )
+            # A counting axis with no coordinate is written by h5netcdf as a zero-filled placeholder scale, so a reader that opens the file finds the axis named and its index gone. Numbering it here by position makes an optimizer's step, an algorithm's iteration and a staged selection's stage selectable by name where the result did not hold the numbers themselves, as the continuation branch's own `step` already is.
             ds = ds.assign_coords(
                 {
                     dim: np.arange(size)
@@ -2829,7 +3281,7 @@ class ExperimentResult:
         written, failures = [], []
         for label, write in (
             ("re-run recipe", _recipe),
-            ("BIDS dataset_description", lambda: self._write_dataset_description(out_dir)),
+            ("BIDS dataset_description", lambda: write_dataset_description(out_dir, self.source)),
         ):
             try:
                 written += write()
@@ -2843,28 +3295,6 @@ class ExperimentResult:
                 + "\n".join(f"  {path}" for path in results + written)
             )
         return written
-
-    def _write_dataset_description(self, out_dir) -> list:
-        """Mark ``out_dir`` as a BIDS derivative dataset, if nothing has already.
-
-        ``tvbo study init`` writes this for a scaffolded study; a run given ``-o`` somewhere else still needs its results directory to declare what it is, so a reader of the bare directory knows what they have.
-        """
-        import os
-
-        from tvbo.adapters.bids import DatasetDescription
-
-        dd = os.path.join(out_dir, "dataset_description.json")
-        if os.path.exists(dd):
-            return []
-        exp = self.source
-        desc = DatasetDescription(
-            Name=str(getattr(exp, "label", None) or getattr(exp, "id", None) or "tvbo results"),
-            DatasetType="derivative",
-            GeneratedBy=[{"Name": "tvbo", "Description": "TVB-Ontology simulation result"}],
-        )
-        with open(dd, "w", encoding="utf-8") as fh:
-            fh.write(desc.to_json())
-        return [dd]
 
     def plot(self, **kwargs):
         """Dispatch plot to the most relevant sub-result."""

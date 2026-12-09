@@ -60,7 +60,7 @@ def test_unsanctioned_entries_state_their_expiry(record):
 def test_bidsignore_lists_exactly_the_entries_bids_does_not_know(record):
     """A hidden directory and a nested dataset need no line; everything unknown does."""
     lines = [line for line in layout_rules.bidsignore_lines(record, REPLICATION, "S") if not line.startswith("#")]
-    assert lines == ["LICENSES/", "spec/", "/AGENTS.md", "/REUSE.toml", "/S.yaml"]
+    assert lines == ["LICENSES/", "spec/", "derivatives/tvbo/constants/", "/AGENTS.md", "/REUSE.toml", "/S.yaml"]
 
 
 def test_gitignore_is_the_copyright_gate(record):

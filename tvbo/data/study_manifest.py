@@ -199,10 +199,10 @@ def emit_manifest(inv: Any, results_root: Path | None, out_path: Path) -> tuple[
 # --------------------------------------------------------------------------- verify
 
 
-def _analysis_fingerprint(analysis: Any, cohorts: Any = None, networks: Any = None) -> str:
+def _analysis_fingerprint(analysis: Any, cohorts: Any = None, sources: Any = None) -> str:
     """A stable digest of the one analysis, over the fields that change its numbers.
 
-    *cohorts* (:func:`tvbo.data.analysis_io.used_cohorts`) are the cohorts it reads with their members, and *networks* (:func:`tvbo.data.analysis_io.network_digests`) the networks it reads a layer of, each by a digest of its declaration and its arrays. Both change its numbers as surely as its own declaration does. An analysis that reads neither digests exactly as its declaration alone.
+    *cohorts* (:func:`tvbo.data.analysis_io.used_cohorts`) are the cohorts it reads with their members, and *sources* (:func:`tvbo.data.analysis_io.source_digests`) what it reads from outside the study's containers, each by a digest: a network it reads a layer of, over its declaration and its arrays, the file its ``table`` converts, over its bytes, and a file or folder its command takes as a path, over what it holds. Both change its numbers as surely as its own declaration does. An analysis that reads neither digests exactly as its declaration alone.
     """
     import hashlib
     import json
@@ -220,17 +220,17 @@ def _analysis_fingerprint(analysis: Any, cohorts: Any = None, networks: Any = No
     blob = json.dumps(plain(analysis), sort_keys=True, default=str)
     if cohorts:
         blob += json.dumps(plain(cohorts), sort_keys=True, default=str)
-    if networks:
-        blob += json.dumps(plain(networks), sort_keys=True, default=str)
+    if sources:
+        blob += json.dumps(plain(sources), sort_keys=True, default=str)
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 
-def _stale_or_missing_analyses(inv: Any, results_root: Path, source_file: Path | None) -> list[str]:
-    """Analyses whose container is missing, or written from a different declaration.
+def stale_or_missing_analyses(inv: Any, results_root: Path, source_file: Path | None, *, missing: bool = True) -> list[str]:
+    """Analyses whose container is missing, or written from a different declaration; with *missing* False, only the second, so a study that has not run everything yet is still checked for what it has. The containers a study's ``targets:`` write are checked alike (:func:`tvbo.analysis.targets.stale`).
 
     Staleness is per analysis, keyed on a digest of THAT analysis's own declaration, not on the spec file's mtime. Comparing against the file made every unrelated edit — a caption, a new figure, a typo in a description — mark every analysis as needing a re-run, so a one-word change failed the build and demanded hours of recomputation it could not affect.
 
-    The digest is recorded in the container's sidecar when it is written. A container whose sidecar carries none is accepted rather than failed, so a hand-placed container is usable.
+    The digest is recorded in the container's sidecar when it is written, beside the digest of each source the analysis reads from outside the study's containers (:func:`tvbo.data.analysis_io.source_digests`), so a container whose declaration still matches and whose source changed names that source; a source whose digest is ``None``, an image named by a tag alone, is reported as such, never as unchanged. A container whose sidecar carries no digest is accepted rather than failed, so a hand-placed container is usable.
     """
     import yaml
 
@@ -239,7 +239,7 @@ def _stale_or_missing_analyses(inv: Any, results_root: Path, source_file: Path |
         analysis_name,
         container_path,
         is_persisted,
-        network_digests,
+        source_digests,
         study_analyses,
         used_cohorts,
     )
@@ -253,21 +253,39 @@ def _stale_or_missing_analyses(inv: Any, results_root: Path, source_file: Path |
         name = analysis_name(analysis)
         path = container_path(name, results_root)
         if not path.exists():
-            problems.append(f"{name}: analysis container missing (never run): {path}")
+            if missing:
+                problems.append(f"{name}: analysis container missing (never run): {path}")
             continue
         sidecar = _dataref.sidecar_path(path)
-        recorded = (yaml.safe_load(sidecar.read_text()) or {}).get("declaration_digest") if sidecar.is_file() else None
+        written = (yaml.safe_load(sidecar.read_text()) or {}) if sidecar.is_file() else {}
+        recorded = written.get("declaration_digest")
         if not recorded:
             continue
         try:
             cohorts = used_cohorts(analysis, datasets, source_dir)
-            networks = network_digests(analysis, source_dir)
+            sources = source_digests(analysis, source_dir)
         except (LookupError, ValueError, OSError) as error:
             problems.append(f"{name}: {error}")
             continue
-        if recorded != _analysis_fingerprint(analysis, cohorts, networks):
+        unpinned = sorted(key for key, digest in sources.items() if digest is None)
+        if unpinned:
+            problems.append(
+                f"{name}: its source {', '.join(unpinned)} is named by a tag, not pinned to its content (`@sha256:`), so whether it changed cannot be told"
+            )
+            continue
+        if recorded == _analysis_fingerprint(analysis, cohorts, sources):
+            continue
+        read = written.get("source_digests") or {}
+        changed = sorted(key for key in {*sources, *read} if sources.get(key) != read.get(key))
+        if changed and recorded == _analysis_fingerprint(analysis, cohorts, read):
+            problems.append(
+                f"{name}: its source {', '.join(changed)} changed since its container was written (not re-run since)"
+            )
+        else:
             problems.append(f"{name}: analysis declaration changed since its container was written (edited but not re-run)")
-    return problems
+    from tvbo.analysis.targets import stale
+
+    return problems + stale(inv, results_root, missing=missing)
 
 
 def _read_manifest_keys(path: Path) -> set[str]:
@@ -361,7 +379,7 @@ def verify(
             )
     else:
         available = declared
-        problems += _stale_or_missing_analyses(inv, results_root, source_file)
+        problems += stale_or_missing_analyses(inv, results_root, source_file)
         _, _, resolve_problems = resolve_results(inv, results_root)
         problems += resolve_problems
 

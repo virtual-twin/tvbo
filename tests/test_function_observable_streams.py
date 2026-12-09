@@ -38,10 +38,10 @@ functions:
     arguments:
       data: {description: "The observation's values."}
   scaled:
-    source_code: "data * alpha"
+    source_code: "data * jnp.asarray(alpha)"
     arguments:
       data: {description: "The observation's values."}
-      alpha: {description: "A literal factor."}
+      alpha: {description: "A literal factor, a number or a list."}
 observations:
 {observations}
 explorations:
@@ -111,7 +111,13 @@ def test_a_scoring_argument_is_a_literal_an_output_or_a_runtime_input():
 
     extra = "".join(
         f"\n        {name}: {spec}"
-        for name, spec in {"a": "{value: 0.5}", "b": "{value: 5}", "c": "{value: fc}", "d": "{}"}.items()
+        for name, spec in {
+            "a": "{value: 0.5}",
+            "b": "{value: 5}",
+            "c": "{value: fc}",
+            "d": "{}",
+            "e": "{value: [0.5, 2.0]}",
+        }.items()
     )
     arguments = _experiment("mean", extra=extra).explorations["sweep"].observable.arguments
     assert parse_observable_args(arguments) == [
@@ -120,14 +126,16 @@ def test_a_scoring_argument_is_a_literal_an_output_or_a_runtime_input():
         {"name": "b", "literal": 5},
         {"name": "c", "obs": "fc", "key": "data"},
         {"name": "d", "obs": None, "key": None},
+        {"name": "e", "literal": [0.5, 2.0]},
     ]
 
 
+@pytest.mark.parametrize("alpha", ["0.5", "[0.5, 0.5]"], ids=["number", "list"])
 @pytest.mark.parametrize("folded", [True, False])
-def test_a_numeric_argument_reaches_the_function_as_written(folded):
-    """`alpha: {value: 0.5}` reaches the function as 0.5, not as output `5` of an observation named `0`."""
+def test_a_literal_argument_reaches_the_function_as_written(folded, alpha):
+    """`alpha: {value: 0.5}` reaches the function as 0.5, not as output `5` of an observation named `0`, and `[0.5, 0.5]` as that list (G15)."""
 
     def scores(function, extra=""):
         return _experiment("mean", function, folded, extra).run("tvboptim").explorations["sweep"].as_grid()
 
-    xr.testing.assert_allclose(scores("scaled", "\n        alpha: {value: 0.5}"), 0.5 * scores("same"), rtol=1e-12)
+    xr.testing.assert_allclose(scores("scaled", f"\n        alpha: {{value: {alpha}}}"), 0.5 * scores("same"), rtol=1e-12)

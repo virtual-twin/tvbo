@@ -73,6 +73,11 @@ def run(
         "redrawn — follow with `tvbo figure render`. Local engine only, and not "
         "combinable with any flag that selects or reshapes simulation work.",
     ),
+    targets: bool = typer.Option(
+        False,
+        "--targets",
+        help="When SPEC is a Study, score its `targets:` from the containers already on disk and write the replication pairs and the scorecard; runs no experiment or analysis. A whole-study run and an --analysis run score them on their own.",
+    ),
     duration: float = typer.Option(None, "--duration", help="Override integration.duration (ms)."),
     engine: str = typer.Option(
         "local",
@@ -241,6 +246,17 @@ def run(
         )
         if v is not None
     ]
+
+    if targets:
+        if kind != "study" or analysis is not None or _sim_flags:
+            _common.die(
+                "--targets scores a study's targets from the containers on disk and runs nothing else; pass it alone with a study SPEC."
+            )
+        if not getattr(obj, "targets", None):
+            _common.die(f"{spec} declares no `targets:`.")
+        with _common.fatal():
+            _study_run.write_targets(obj, spec, out_dir)
+        return
 
     if _study_run.has_nested(obj) and analysis is None:
         # A study-of-studies runs every nested study end to end with the recipe's own settings, so any of these would be silently dropped — turning a one-container request into the whole tree, or reporting success for a --save-all that saved record-only.

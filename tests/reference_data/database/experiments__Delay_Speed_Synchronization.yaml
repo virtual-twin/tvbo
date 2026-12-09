@@ -166,6 +166,7 @@ explorations:
     n_trials: 1
     sweep_seeding: independent
     sweep_direction: up
+    each_cell: simulation
 execution:
   n_workers: 8
   n_threads: -1

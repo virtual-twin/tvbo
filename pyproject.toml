@@ -18,6 +18,8 @@ dependencies = [
     "scipy>=1.15.0",
     "numpy>=2.0.0",
     "pandas>=2.2.3",
+    # Reads the `.xlsx` workbook an analysis's `table` converts, through pandas (`tvbo.data.array_formats.SpreadsheetStore`).
+    "openpyxl>=3.1.0",
     "xarray>=2025.0",
     # Backs `tvbo validate schema` against the shipped JSON Schema; declared explicitly because we import it directly.
     "jsonschema>=4.0.0",

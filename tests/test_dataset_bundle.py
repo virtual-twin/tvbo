@@ -29,7 +29,9 @@ def _write_subject(root: Path, subject: str, atlas: str) -> Path:
 
 def _stub(dataset, observations, source_file=None):
     """A duck-typed experiment binding the REAL dataset methods, so the test exercises the shipping code paths without constructing a full SimulationExperiment."""
-    stub = SimpleNamespace(dataset=dataset, observations=observations, _source_file=source_file)
+    stub = SimpleNamespace(
+        dataset=dataset, observations=observations, _source_file=source_file, RESOLVED_WHERE_READ=_SE.RESOLVED_WHERE_READ
+    )
     stub.dataset_observation_targets = _SE.dataset_observation_targets.fget(stub)
     for name in (
         "_dataset_bids_root",
@@ -39,6 +41,8 @@ def _stub(dataset, observations, source_file=None):
         "_reference_datasets",
         "_reference_context",
         "declared_references",
+        "held_references",
+        "bound_arguments",
         "_referenced",
         "referenced_cohorts",
         "per_subject_cohorts",

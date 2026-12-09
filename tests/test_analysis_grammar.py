@@ -1,0 +1,661 @@
+"""The analysis grammar a study needs to drop its own code: stacked references (``Argument.stack``), label joins (``Argument.join``), multi-output procedures (``Analysis.procedure``), per-entry calls of a callable (``apply_on_dimension`` on ``inprocess``) and sweeps over arguments and over curated functions (``Analysis.space``).
+
+The fixtures take the shapes of the Pille2026 replication: repeated fits of one reading stacked beside another, benchmark cells keyed by model and backend with unequal pass counts, published values beside a run, the panels of a multimodal fit, a density on bin midpoints joined to a published one, and the searches over a resolution, a window and the definition of an FCD loss.
+"""
+
+import sys
+import types
+
+import numpy as np
+import pytest
+import xarray as xr
+import yaml
+
+from tvbo.data import analysis_io, dataref
+from tvbo.datamodel import Analysis, AnalysisArgument, Argument
+
+NODES = ["L.A", "L.B", "R.A", "R.B"]
+
+
+@pytest.fixture
+def calls(monkeypatch):
+    """A throwaway module of analysis callables, importable by bare name."""
+    mod = types.ModuleType("_test_grammar_calls")
+
+    def ks(y=None, published=None):
+        a, b = np.sort(np.ravel(y)), np.sort(np.ravel(published))
+        grid = np.concatenate([a, b])
+        return {
+            "score": float(
+                np.abs(np.searchsorted(a, grid, side="right") / a.size - np.searchsorted(b, grid, side="right") / b.size).max()
+            ),
+            "n": int(a.size),
+        }
+
+    def square(x=None):
+        return x**2
+
+    def off_grid(x=None, r=None):
+        return float(np.abs(x - np.floor(x / r + 0.5) * r).max())
+
+    def scaled(x=None, gain=None, offset=0.0):
+        return {"y": x * gain + offset}
+
+    def ones(window=None):
+        return np.ones(int(window))
+
+    class Running:
+        def __init__(self):
+            self.seen = 0.0
+
+        def __call__(self, x=None):
+            self.seen += float(np.sum(x))
+            return {"total": self.seen}
+
+    class Doubler:
+        def __call__(self, x=None):
+            return x * 2
+
+    mod.ks, mod.square, mod.off_grid, mod.scaled, mod.ones, mod.Running, mod.Doubler = (
+        ks,
+        square,
+        off_grid,
+        scaled,
+        ones,
+        Running,
+        Doubler,
+    )
+    monkeypatch.setitem(sys.modules, "_test_grammar_calls", mod)
+    return mod
+
+
+def _call(name, fn, arguments=None, **kw):
+    return Analysis(name=name, callable={"name": fn, "module": "_test_grammar_calls"}, arguments=arguments or {}, **kw)
+
+
+def _seed_analysis(root, name, array):
+    path = analysis_io.container_path(name, root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    xr.Dataset({f"observation__{name}": array}).to_netcdf(path, engine="h5netcdf")
+
+
+def _seed_run(root, exp, **outputs):
+    root.mkdir(parents=True, exist_ok=True)
+    xr.Dataset(outputs).to_netcdf(root / f"exp-{exp}_model-Test_result.h5", engine="h5netcdf")
+
+
+def _stored(name, root):
+    with xr.open_dataset(analysis_io.container_path(name, root), engine="h5netcdf") as ds:
+        return ds.load()
+
+
+def _matrix(rng):
+    return xr.DataArray(rng.standard_normal((4, 4)), dims=["node", "node_j"], coords={"node": NODES, "node_j": NODES})
+
+
+def _stack(dims, items):
+    return {"stack": {"dims": dims, "entries": [{"labels": labels, "used": used} for labels, used in items]}}
+
+
+def _read(declared, results_root):
+    """One declared analysis argument, built as a recipe builds it and read as an analysis reads it."""
+    return analysis_io.argument_value(
+        AnalysisArgument(name="arg", **declared), "arg", results_root=results_root, reconcile=False
+    )
+
+
+# ------------------------------------------------------------------ C2 stacked references
+
+
+@pytest.fixture
+def fits(tmp_path):
+    """The fitted matrix of two readings repeated twice each (Exps 40, 41 and 4010, 4011), as twins of Fig. 4f declare them."""
+    rng = np.random.default_rng(0)
+    runs = {exp: _matrix(rng) for exp in (40, 41, 4010, 4011)}
+    for exp, matrix in runs.items():
+        _seed_run(tmp_path, exp, wLRE=matrix, final_loss=xr.DataArray(float(exp)))
+    return runs
+
+
+FIT_ITEMS = [
+    ({"reading": "notebook", "repetition": 0}, {"experiment": 40, "output": "wLRE"}),
+    ({"reading": "notebook", "repetition": 1}, {"experiment": 41, "output": "wLRE"}),
+    ({"reading": "manuscript", "repetition": 0}, {"experiment": 4010, "output": "wLRE"}),
+    ({"reading": "manuscript", "repetition": 1}, {"experiment": 4011, "output": "wLRE"}),
+]
+
+
+def test_a_stack_reads_every_item_onto_its_labels_whatever_order_they_are_listed_in(tmp_path, fits):
+    """Each stacked dimension takes its labels sorted, so reversing the items gives the same array, and every entry is the run its labels name."""
+    stacked = _read(_stack(["reading", "repetition"], FIT_ITEMS), tmp_path)
+    reversed_ = _read(_stack(["reading", "repetition"], FIT_ITEMS[::-1]), tmp_path)
+
+    assert stacked.dims == ("reading", "repetition", "node", "node_j")
+    assert stacked["reading"].values.tolist() == ["manuscript", "notebook"]
+    assert stacked["node"].values.tolist() == NODES
+    xr.testing.assert_identical(stacked, reversed_)
+    np.testing.assert_array_equal(stacked.sel(reading="manuscript", repetition=1).values, fits[4011].values)
+
+
+def test_every_stacked_item_is_a_dependency_of_the_analysis(calls):
+    """The planner runs each item's source first, a stack's as a ``used``'s."""
+    analysis = _call(
+        "twins",
+        "ks",
+        {"y": _stack(["reading", "repetition"], FIT_ITEMS), "published": {"used": {"analysis": "sheet_4f", "output": "w"}}},
+    )
+    deps = analysis_io.dependencies(analysis)
+    assert {"40", "41", "4010", "4011"} <= deps["experiments"] and deps["analyses"] == {"sheet_4f"}
+    assert [r.experiment for r in analysis_io.analysis_refs(analysis)][:4] == [40, 41, 4010, 4011]
+
+
+def test_benchmark_cells_with_unequal_passes_and_a_missing_cell_are_padded_with_nan(tmp_path):
+    """Cells keyed by model and backend: a backend timed fewer passes is padded along the unlabelled `pass` axis, and a model run on one backend only is NaN on the other."""
+    _seed_run(tmp_path, 60100, timing__wall_time=xr.DataArray([1.0, 1.1], dims=["pass"]))
+    _seed_run(tmp_path, 60101, timing__wall_time=xr.DataArray([4.0, 4.2, 4.4], dims=["pass"]))
+    _seed_run(tmp_path, 60200, timing__wall_time=xr.DataArray([2.0, 2.2, 2.4], dims=["pass"]))
+    cells = _stack(
+        ["model", "backend"],
+        [
+            ({"model": "Kuramoto", "backend": "tvboptim"}, {"experiment": 60100, "output": "timing__wall_time"}),
+            ({"model": "Kuramoto", "backend": "tvb"}, {"experiment": 60101, "output": "timing__wall_time"}),
+            ({"model": "GenericLinear", "backend": "tvboptim"}, {"experiment": 60200, "output": "timing__wall_time"}),
+        ],
+    )
+    stacked = _read(cells, tmp_path)
+
+    assert stacked.dims == ("model", "backend", "pass") and stacked.shape == (2, 2, 3) and stacked.dtype == float
+    np.testing.assert_array_equal(stacked.sel(model="Kuramoto", backend="tvboptim").values, [1.0, 1.1, np.nan])
+    assert np.isnan(stacked.sel(model="GenericLinear", backend="tvb").values).all()
+
+
+def test_published_values_stack_beside_a_run_aligned_by_label(tmp_path):
+    """A heterogeneous stack along `side`: the published container and the run carry the nodes in different orders and are matched by label, a node only one side holds is NaN on the other."""
+    _seed_analysis(
+        tmp_path, "published_5b", xr.DataArray([3.0, 2.0, 1.0], dims=["node"], coords={"node": ["R.A", "L.B", "L.A"]})
+    )
+    _seed_run(tmp_path, 4, peak=xr.DataArray([1.5, 2.5, 3.5, 4.5], dims=["node"], coords={"node": NODES}))
+    sides = _stack(
+        ["side"],
+        [
+            ({"side": "published"}, {"analysis": "published_5b", "output": "published_5b"}),
+            ({"side": "ours"}, {"experiment": 4, "output": "peak"}),
+        ],
+    )
+    stacked = _read(sides, tmp_path)
+
+    assert stacked["side"].values.tolist() == ["ours", "published"]
+    assert stacked.sel(side="published", node="L.A").item() == 1.0 and stacked.sel(side="ours", node="L.A").item() == 1.5
+    assert np.isnan(stacked.sel(side="published", node="R.B").item())
+
+
+def test_finite_flags_with_a_missing_pass_are_stacked_as_floats(tmp_path):
+    """A boolean record with a gap becomes 1.0, 0.0 and NaN rather than an object array no container can hold."""
+    _seed_run(tmp_path, 1, timing__finite=xr.DataArray([True, False], dims=["pass"]))
+    _seed_run(tmp_path, 2, timing__finite=xr.DataArray([True, True, True], dims=["pass"]))
+    flags = _read(
+        _stack(
+            ["backend"],
+            [
+                ({"backend": "tvboptim"}, {"experiment": 1, "output": "timing__finite"}),
+                ({"backend": "tvb"}, {"experiment": 2, "output": "timing__finite"}),
+            ],
+        ),
+        tmp_path,
+    )
+    np.testing.assert_array_equal(flags.sel(backend="tvboptim").values, [1.0, 0.0, np.nan])
+    assert (
+        _read(_stack(["backend"], [({"backend": "tvb"}, {"experiment": 2, "output": "timing__finite"})]), tmp_path).dtype
+        == bool
+    )
+
+
+@pytest.mark.parametrize(
+    "items, message",
+    [
+        (FIT_ITEMS[:1] + FIT_ITEMS[:1], "repeat the labels"),
+        ([({"reading": "notebook"}, {"experiment": 40, "output": "wLRE"})], "one label per stacked dimension"),
+        (
+            [({"reading": "a", "repetition": 0, "seed": 1}, {"experiment": 40, "output": "wLRE"})],
+            "one label per stacked dimension",
+        ),
+        (
+            [
+                ({"reading": "a", "repetition": 0}, {"experiment": 40, "output": "wLRE"}),
+                ({"reading": "b", "repetition": 0}, {"experiment": 40, "output": "final_loss"}),
+            ],
+            "carry different dimensions",
+        ),
+        (
+            [
+                ({"reading": "a", "repetition": 0}, {"experiment": 40, "output": "wLRE"}),
+                ({"reading": 1, "repetition": 0}, {"experiment": 41, "output": "wLRE"}),
+            ],
+            "mix numbers and strings",
+        ),
+    ],
+)
+def test_a_stack_that_is_not_keyed_one_to_one_is_refused(tmp_path, fits, items, message):
+    with pytest.raises(ValueError, match=message):
+        _read(_stack(["reading", "repetition"], items), tmp_path)
+
+
+def test_an_item_carrying_a_stacked_dimension_is_refused(tmp_path, fits):
+    with pytest.raises(ValueError, match="carries the stacked dimension"):
+        _read(_stack(["node"], [({"node": "x"}, {"experiment": 40, "output": "wLRE"})]), tmp_path)
+
+
+def test_a_stack_beside_a_value_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="`stack` and `value` are mutually exclusive"):
+        _read({"value": 1.0, **_stack(["side"], [({"side": "a"}, {"analysis": "x"})])}, tmp_path)
+
+
+def test_a_twin_set_is_scored_per_reading_from_one_stacked_argument(tmp_path, fits, calls):
+    """Fig. 4f's twin set: the stacked readings, each scored against the published matrix by one call per reading, stored on `reading`, the stack and the mapped axis in the sidecar."""
+    _seed_analysis(tmp_path, "sheet_4f", _matrix(np.random.default_rng(9)))
+    twins = _call(
+        "twins_fig4f",
+        "ks",
+        {
+            "y": _stack(["reading", "repetition"], FIT_ITEMS),
+            "published": {"used": {"analysis": "sheet_4f", "output": "sheet_4f"}},
+        },
+        apply_on_dimension="reading",
+    )
+    path = analysis_io.run_analysis(twins, tmp_path)
+
+    stored = _stored("twins_fig4f", tmp_path)
+    published = _stored("sheet_4f", tmp_path)["observation__sheet_4f"]
+    for reading, exps in (("notebook", (40, 41)), ("manuscript", (4010, 4011))):
+        want = calls.ks(np.stack([fits[e].values for e in exps]), published.values)
+        assert stored["observation__score"].sel(reading=reading).item() == pytest.approx(want["score"])
+    assert stored["observation__n"].values.tolist() == [32, 32]
+    record = yaml.safe_load(dataref.sidecar_path(path).read_text())
+    assert record["arguments"]["y"]["stack"]["entries"][0] == {
+        "labels": {"reading": "notebook", "repetition": 0},
+        "used": {"experiment": 40, "output": "wLRE"},
+    }
+
+
+# ------------------------------------------------------------------ C3 per-entry calls, joins, procedures
+
+
+def test_a_callable_mapped_inprocess_equals_the_equation_vmapped_by_tvboptim(calls):
+    """One entry at a time on `inprocess` and one vmap on `tvboptim` give the same array on the same labelled axes."""
+    x = xr.DataArray(np.arange(12.0).reshape(3, 4), dims=["seed", "node"], coords={"seed": [7, 8, 9], "node": NODES})
+    by_entry = analysis_io._render(_call("sq", "square", apply_on_dimension="seed"), {"x": x})
+    by_vmap = analysis_io._render(
+        Analysis(
+            name="sq",
+            equation={"rhs": "x**2"},
+            apply_on_dimension="seed",
+            execution={"backend": "tvboptim", "precision": "float64"},
+        ),
+        {"x": x},
+    )
+
+    xr.testing.assert_allclose(by_entry["sq"], by_vmap)
+    assert by_entry["sq"].dims == ("seed", "node") and by_entry["sq"]["seed"].values.tolist() == [7, 8, 9]
+
+
+def test_a_mapped_callable_refuses_arguments_whose_labels_differ_along_the_axis(calls):
+    a = xr.DataArray([1.0, 2.0], dims=["node"], coords={"node": ["L.A", "L.B"]})
+    b = xr.DataArray([1.0, 2.0], dims=["node"], coords={"node": ["L.B", "L.A"]})
+    with pytest.raises(ValueError, match="with `join` first"):
+        analysis_io._render(_call("s", "scaled", apply_on_dimension="node"), {"x": a, "gain": b})
+
+
+def test_a_join_lays_an_argument_out_on_the_other_arguments_labels(calls):
+    """Without a tolerance labels are matched as written: the published density, listed in another order, is paired with ours by bin."""
+    ours = xr.DataArray([0.1, 0.2, 0.3], dims=["r"], coords={"r": [-0.5, 0.0, 0.5]})
+    published = xr.DataArray([3.0, 1.0, 2.0], dims=["r"], coords={"r": [0.5, -0.5, 0.0]})
+    analysis = _call("diff", "scaled", {"x": {"value": 0.0}, "gain": {"value": 0.0, "join": {"dim": "r", "to": "x"}}})
+    joined = analysis_io._joined(analysis, {"x": ours, "gain": published})
+    assert joined["gain"]["r"].values.tolist() == [-0.5, 0.0, 0.5] and joined["gain"].values.tolist() == [1.0, 2.0, 3.0]
+
+
+def test_a_join_with_a_tolerance_matches_bin_midpoints_computed_two_ways(calls):
+    """Fig. 9b's density: midpoints from the bundled edges against the published ones, equal to rounding, one to one within the tolerance and labelled as the reference."""
+    edges = np.linspace(-1.0, 1.0, 6)
+    ours = xr.DataArray(np.arange(5.0), dims=["r"], coords={"r": (edges[:-1] + edges[1:]) / 2})
+    published = xr.DataArray(np.arange(5.0)[::-1], dims=["r"], coords={"r": np.round(ours["r"].values, 9)[::-1] + 1e-12})
+    analysis = _call(
+        "diff", "scaled", {"x": {"value": 0.0}, "gain": {"value": 0.0, "join": {"dim": "r", "to": "x", "tolerance": 1e-9}}}
+    )
+    joined = analysis_io._joined(analysis, {"x": ours, "gain": published})
+    np.testing.assert_array_equal(joined["gain"]["r"].values, ours["r"].values)
+    np.testing.assert_array_equal(joined["gain"].values, np.arange(5.0))
+
+
+@pytest.mark.parametrize(
+    "theirs, join, message",
+    [
+        ([0.0, 1.0, 3.0], {"dim": "r", "to": "x"}, "carried by one of"),
+        ([0.0, 1.0, 2.1], {"dim": "r", "to": "x", "tolerance": 1e-3}, "one to one within"),
+        ([0.0, 1.0], {"dim": "r", "to": "x", "tolerance": 1e-3}, "one to one within"),
+        ([0.0, 1.0, 2.0], {"dim": "r", "to": "nowhere"}, "names no other argument"),
+        ([0.0, 1.0, 2.0], {"dim": "bin", "to": "x"}, "carries no 'bin' axis"),
+    ],
+)
+def test_a_join_that_cannot_pair_every_label_is_refused(calls, theirs, join, message):
+    ours = xr.DataArray([1.0, 2.0, 3.0], dims=["r"], coords={"r": [0.0, 1.0, 2.0]})
+    other = xr.DataArray(np.ones(len(theirs)), dims=["r"], coords={"r": theirs})
+    analysis = _call("diff", "scaled", {"x": {"value": 0.0}, "gain": {"value": 0.0, "join": join}})
+    with pytest.raises(ValueError, match=message):
+        analysis_io._joined(analysis, {"x": ours, "gain": other})
+
+
+@pytest.fixture
+def fig5(tmp_path):
+    """Exp 4's recorded spectrogram, BOLD and peak frequencies, the inputs of Fig. 5a to c."""
+    rng = np.random.default_rng(5)
+    _seed_run(
+        tmp_path,
+        4,
+        spectrogram=xr.DataArray(
+            rng.random((3, 5, 4)),
+            dims=["frequency", "segment_time", "node"],
+            coords={"frequency": [0.0, 0.78125, 1.5625], "node": NODES},
+        ),
+        bold=xr.DataArray(rng.random((6, 4)), dims=["time", "node"], coords={"node": NODES}),
+        peak_frequency=xr.DataArray(rng.random(4), dims=["node"], coords={"node": NODES}),
+        target_frequency=xr.DataArray(rng.random(4), dims=["node"], coords={"node": NODES}),
+    )
+    return tmp_path
+
+
+def test_a_procedure_stores_one_named_output_per_equation(fig5):
+    """Fig. 5's panels as one analysis: a step every later expression reads, outputs over the arguments and that step, each stored under its key with the labels its inputs carry."""
+    panels = Analysis(
+        name="panels_fig5",
+        execution={"backend": "tvboptim", "precision": "float64"},
+        arguments={
+            "spectrogram": {"used": {"experiment": 4, "output": "spectrogram", "sel": {"node": "L.B"}}},
+            "fitted": {"used": {"experiment": 4, "output": "peak_frequency"}},
+            "target": {"used": {"experiment": 4, "output": "target_frequency"}},
+        },
+        procedure={
+            "steps": {"error": {"equation": {"rhs": "fitted - target"}}},
+            "output": {
+                "highlighted_spectrogram": {"equation": {"rhs": "spectrogram"}},
+                "rho_p": {"equation": {"rhs": "pearson(fitted, target)"}},
+                "squared_error": {"equation": {"rhs": "error**2"}},
+            },
+        },
+    )
+    path = analysis_io.run_analysis(panels, fig5)
+
+    stored = _stored("panels_fig5", fig5)
+    assert set(stored.data_vars) == {
+        "observation__highlighted_spectrogram",
+        "observation__rho_p",
+        "observation__squared_error",
+    }
+    run = xr.open_dataset(next(fig5.glob("exp-4_*.h5")), engine="h5netcdf").load()
+    fitted, target = run["peak_frequency"], run["target_frequency"]
+    xr.testing.assert_allclose(stored["observation__squared_error"], (fitted - target) ** 2)
+    assert stored["observation__rho_p"].item() == pytest.approx(np.corrcoef(fitted, target)[0, 1])
+    assert stored["observation__highlighted_spectrogram"].dims == ("frequency", "segment_time")
+    record = yaml.safe_load(dataref.sidecar_path(path).read_text())
+    assert record["procedure"] == {
+        "steps": {"error": "fitted - target"},
+        "output": {"highlighted_spectrogram": "spectrogram", "rho_p": "pearson(fitted, target)", "squared_error": "error**2"},
+    }
+
+
+@pytest.mark.parametrize(
+    "extra, procedure, message",
+    [
+        ({"equation": {"rhs": "x"}}, {"output": {"y": {"equation": {"rhs": "x"}}}}, "beside `equation`"),
+        ({"apply_on_dimension": "node"}, {"output": {"y": {"equation": {"rhs": "x"}}}}, "beside `apply_on_dimension`"),
+        ({}, {"output": {"y": {"type": "normalize", "of": "x"}}}, "type `normalize`"),
+        (
+            {},
+            {"steps": {"x": {"equation": {"rhs": "2*x"}}}, "output": {"y": {"equation": {"rhs": "x"}}}},
+            "named like an argument",
+        ),
+    ],
+)
+def test_a_procedure_that_is_not_a_plain_sequence_of_equations_is_refused(extra, procedure, message):
+    analysis = Analysis(name="p", execution={"backend": "tvboptim"}, procedure=procedure, **extra)
+    with pytest.raises(ValueError, match=message):
+        analysis_io._render(analysis, {"x": xr.DataArray([1.0, 2.0], dims=["node"])})
+
+
+def test_a_procedure_is_refused_by_the_inprocess_renderer():
+    analysis = Analysis(name="p", procedure={"output": {"y": {"equation": {"rhs": "x"}}}})
+    with pytest.raises(ValueError, match="only `procedure:`"):
+        analysis_io._render(analysis, {"x": 1.0})
+
+
+# ------------------------------------------------------------------ C5 sweeps over arguments
+
+
+def test_a_space_evaluates_the_analysis_per_cell_on_one_dimension_per_axis(tmp_path, calls):
+    """A grid over two arguments: each cell is the direct call, each axis a dimension labelled by its values, and the sidecar keeps the space."""
+    _seed_analysis(tmp_path, "signal", xr.DataArray([1.0, -2.0, 3.0], dims=["time"]))
+    sweep = _call(
+        "gains",
+        "scaled",
+        {"x": {"used": {"analysis": "signal", "output": "signal"}}},
+        space={"gain": {"explored_values": [1.0, 2.0, 3.0]}, "offset": {"explored_values": [0.0, 10.0]}},
+    )
+    path = analysis_io.run_analysis(sweep, tmp_path)
+
+    y = _stored("gains", tmp_path)["observation__y"]
+    assert y.dims == ("gain", "offset", "time") and y["offset"].values.tolist() == [0.0, 10.0]
+    np.testing.assert_array_equal(y.sel(gain=2.0, offset=10.0).values, [12.0, 6.0, 16.0])
+    assert yaml.safe_load(dataref.sidecar_path(path).read_text())["space"] == {"gain": [1.0, 2.0, 3.0], "offset": [0.0, 10.0]}
+
+
+def test_a_resolution_search_sweeps_an_equation_on_tvboptim_and_a_callable_inprocess_alike(calls):
+    """Figs. 3 and 5's frequency resolution: the residual of the peak frequencies off each candidate grid, the same on both renderers."""
+    x = xr.DataArray([0.25, 0.5, 1.125, 2.0], dims=["node"])
+    space = {"r": {"explored_values": [0.0125, 0.125, 0.2]}}
+    on_jax = analysis_io._render(
+        Analysis(
+            name="res",
+            equation={"rhs": "max(abs(x - floor(x / r + 1/2) * r))"},
+            space=space,
+            execution={"backend": "tvboptim", "precision": "float64"},
+        ),
+        {"x": x},
+    )
+    on_host = analysis_io._render(_call("res", "off_grid", space=space), {"x": x})
+
+    xr.testing.assert_allclose(on_jax["res"], on_host["res"])
+    np.testing.assert_allclose(on_host["res"].values, [calls.off_grid(x.values, r) for r in (0.0125, 0.125, 0.2)])
+
+
+def test_a_categorical_space_over_curated_functions_invokes_each_in_its_cell():
+    """The FCD loss search: one cell per curated definition, each the function its `iri` names applied to the same two densities."""
+    grid = np.linspace(-1, 1, 50)
+    p = xr.DataArray(np.exp(-((grid - 0.3) ** 2) / 0.05), dims=["r"])
+    q = xr.DataArray(np.exp(-((grid - 0.1) ** 2) / 0.08), dims=["r"])
+    iris = ["tvbo:functions/CDFDistance", "tvbo:functions/KolmogorovSmirnovDistance"]
+    search = Analysis(
+        name="loss", space={"iri": {"explored_values": iris}}, execution={"backend": "tvboptim", "precision": "float64"}
+    )
+    out = analysis_io._render(search, {"p": p, "q": q})["loss"]
+
+    gap = np.abs(np.cumsum(p) / p.sum() - np.cumsum(q) / q.sum()).values
+    assert out.dims == ("iri",) and out["iri"].values.tolist() == iris
+    np.testing.assert_allclose(out.values, [gap.mean(), gap.max()])
+
+
+def test_a_swept_argument_declared_among_the_arguments_too_is_refused(calls):
+    analysis = _call("g", "scaled", {"x": {"value": 1.0}, "gain": {"value": 2.0}}, space={"gain": {"explored_values": [1.0]}})
+    with pytest.raises(ValueError, match="declares it among its arguments too"):
+        analysis_io._render(analysis, {"x": 1.0, "gain": 2.0})
+
+
+def test_an_iri_axis_on_an_analysis_with_its_own_invocation_is_refused(calls):
+    analysis = _call("g", "scaled", space={"iri": {"explored_values": ["tvbo:functions/CDFDistance"]}})
+    with pytest.raises(ValueError, match="sweeps `iri` in `space` and declares `callable`"):
+        analysis_io._render(analysis, {})
+
+
+def test_an_analysis_without_the_new_slots_renders_as_before(tmp_path, calls):
+    """No stack, join, procedure, space or mapping: the container is the direct call's, keyed as it always was."""
+    _seed_analysis(tmp_path, "signal", xr.DataArray([1.0, 2.0], dims=["time"]))
+    analysis_io.run_analysis(
+        _call("plain", "scaled", {"x": {"used": {"analysis": "signal", "output": "signal"}}, "gain": {"value": 3.0}}), tmp_path
+    )
+    np.testing.assert_array_equal(_stored("plain", tmp_path)["observation__y"].values, [3.0, 6.0])
+
+
+# ------------------------------------------------------------------ review round
+
+
+@pytest.mark.parametrize(
+    "form",
+    [
+        {"callable": {"name": "square", "module": "_test_grammar_calls"}},
+        {"class_call": {"name": "Doubler", "module": "_test_grammar_calls"}},
+    ],
+)
+def test_a_procedure_beside_another_invocation_is_refused_on_the_default_renderer(calls, form):
+    """The clash is refused before dispatch, so the inprocess renderer cannot run the callable and drop the procedure."""
+    analysis = Analysis(name="both", procedure={"output": {"z": {"equation": {"rhs": "x + 100"}}}}, **form)
+    with pytest.raises(ValueError, match="declares `procedure:` beside"):
+        analysis_io._render(analysis, {"x": xr.DataArray([1.0, 2.0], dims=["i"])})
+
+
+def test_an_iri_axis_beside_a_procedure_is_refused(calls):
+    analysis = Analysis(
+        name="p",
+        procedure={"output": {"z": {"equation": {"rhs": "p"}}}},
+        space={"iri": {"explored_values": ["tvbo:functions/CDFDistance"]}},
+        execution={"backend": "tvboptim"},
+    )
+    with pytest.raises(ValueError, match="declares `procedure`"):
+        analysis_io._render(analysis, {"p": xr.DataArray([1.0, 2.0], dims=["r"]), "q": xr.DataArray([1.0, 2.0], dims=["r"])})
+
+
+def test_stack_and_join_are_refused_on_an_argument_outside_a_study_analysis():
+    """A producer's, a pipeline step's or a builder's `Argument` has no reader for them, so the schema refuses them there rather than dropping them."""
+    entry = {"labels": {"side": "a"}, "used": {"experiment": 1, "output": "w"}}
+    with pytest.raises(ValueError, match="no key 'stack'"):
+        Argument(name="y", stack={"dims": ["side"], "entries": [entry]})
+    with pytest.raises(ValueError, match="no key 'join'"):
+        Argument(name="y", value=1.0, join={"dim": "r", "to": "x"})
+    assert Analysis(
+        name="a", callable={"name": "ks", "module": "m"}, arguments={"y": {"stack": {"dims": ["side"], "entries": [entry]}}}
+    ).arguments["y"].stack.dims == ["side"]
+
+
+def test_a_class_call_mapped_over_an_axis_builds_one_instance_per_entry(calls):
+    """Entries are independent calls: an instance that keeps state between calls must not carry it from one entry to the next."""
+    x = xr.DataArray(np.ones((3, 2)), dims=["seed", "node"], coords={"seed": [0, 1, 2]})
+    out = analysis_io._render(
+        Analysis(name="r", class_call={"name": "Running", "module": "_test_grammar_calls"}, apply_on_dimension="seed"),
+        {"x": x},
+    )
+    assert out["total"].values.tolist() == [2.0, 2.0, 2.0]
+
+
+def test_a_sweep_whose_output_length_follows_the_swept_value_is_padded_with_nan(calls):
+    out = analysis_io._render(_call("fcd", "ones", space={"window": {"explored_values": [3, 5]}}), {})["fcd"]
+    assert out.dims == ("window", "fcd_d0") and out.shape == (2, 5)
+    np.testing.assert_array_equal(out.sel(window=3).values, [1.0, 1.0, 1.0, np.nan, np.nan])
+
+
+def test_the_axes_of_a_space_lead_in_the_order_of_their_keys(calls):
+    """Two spellings of one space, its keys written in either order, give the same array."""
+    a = analysis_io._render(
+        _call(
+            "s",
+            "scaled",
+            {"x": {"value": 1.0}},
+            space={"offset": {"explored_values": [0.0, 1.0]}, "gain": {"explored_values": [2.0]}},
+        ),
+        {"x": 1.0},
+    )
+    b = analysis_io._render(
+        _call(
+            "s",
+            "scaled",
+            {"x": {"value": 1.0}},
+            space={"gain": {"explored_values": [2.0]}, "offset": {"explored_values": [0.0, 1.0]}},
+        ),
+        {"x": 1.0},
+    )
+    assert a["y"].dims == ("gain", "offset")
+    xr.testing.assert_identical(a, b)
+
+
+# ------------------------------------------------------------------ unread arguments
+
+
+DENSITIES = {
+    "p": xr.DataArray(np.exp(-((np.linspace(-1, 1, 50) - 0.3) ** 2) / 0.05), dims=["r"]),
+    "q": xr.DataArray(np.exp(-((np.linspace(-1, 1, 50) - 0.1) ** 2) / 0.08), dims=["r"]),
+}
+
+
+@pytest.mark.parametrize(
+    "declared, space",
+    [
+        ({"a": 1.0, "b": 2.0, "bb": 3.0}, None),
+        ({"a": 1.0, "b": 2.0}, {"c": {"explored_values": [1.0, 2.0]}}),
+    ],
+)
+def test_an_equation_argument_its_expression_never_reads_is_refused(declared, space):
+    """A misspelt argument name is refused, not passed to an expression that never reads it."""
+    analysis = Analysis(name="e", equation={"rhs": "a + b"}, execution={"backend": "tvboptim"}, space=space or {})
+    with pytest.raises(ValueError, match="reads no argument named"):
+        analysis_io._render(analysis, declared)
+
+
+@pytest.fixture
+def grid_distance(monkeypatch):
+    """A curated function that reads a grid spacing the other distances do not, as `tvbo:functions/Wasserstein1D` does."""
+    from tvbo.datamodel import dialect
+
+    iri, expand = "tvbo:functions/TestGridDistance", dialect.expand_iri
+    record = {
+        "arguments": {"p": {}, "q": {}, "dx": {}},
+        "equation": {"rhs": "sum(abs(cumsum(p) / sum(p) - cumsum(q) / sum(q))) * dx"},
+    }
+    monkeypatch.setattr(dialect, "expand_iri", lambda cls, data: record if data.get("iri") == iri else expand(cls, data))
+    return iri
+
+
+def test_an_argument_one_cell_of_an_iri_sweep_reads_is_accepted_and_handed_only_to_the_cells_that_read_it(grid_distance):
+    """The FCD loss search shares `p, q, dx` across its cells: `dx` is read by one of them and reaches only that one."""
+    iris = ["tvbo:functions/CDFDistance", grid_distance]
+    search = Analysis(
+        name="loss", space={"iri": {"explored_values": iris}}, execution={"backend": "tvboptim", "precision": "float64"}
+    )
+    out = analysis_io._render(search, {**DENSITIES, "dx": 0.04})["loss"]
+
+    p, q = DENSITIES["p"], DENSITIES["q"]
+    gap = np.abs(np.cumsum(p) / p.sum() - np.cumsum(q) / q.sum()).values
+    assert out.dims == ("iri",)
+    np.testing.assert_allclose(out.values, [gap.mean(), gap.sum() * 0.04])
+
+
+def test_an_argument_no_cell_of_an_iri_sweep_reads_is_refused():
+    iris = ["tvbo:functions/CDFDistance", "tvbo:functions/KolmogorovSmirnovDistance"]
+    search = Analysis(name="loss", space={"iri": {"explored_values": iris}}, execution={"backend": "tvboptim"})
+    with pytest.raises(ValueError, match="reads no argument named `dx`"):
+        analysis_io._render(search, {**DENSITIES, "dx": 0.04})
+
+
+@pytest.mark.parametrize(
+    "procedure, message",
+    [
+        ({"output": {"y": {"equation": {"rhs": "a"}}}}, "reads no argument named `b`"),
+        (
+            {
+                "steps": {"s": {"equation": {"rhs": "a + b"}}, "t": {"equation": {"rhs": "a * b"}}},
+                "output": {"y": {"equation": {"rhs": "s"}}},
+            },
+            "step `t`, which no later step or output reads",
+        ),
+    ],
+)
+def test_a_procedure_argument_or_step_nothing_reads_is_refused(procedure, message):
+    analysis = Analysis(name="p", execution={"backend": "tvboptim"}, procedure=procedure)
+    with pytest.raises(ValueError, match=message):
+        analysis_io._render(analysis, {"a": 1.0, "b": 2.0})

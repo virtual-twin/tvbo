@@ -1,0 +1,8 @@
+name: FCMatrix
+label: Functional connectivity matrix
+description: The functional connectivity of a monitor series (time, variable, node), the Pearson correlation of every two nodes' series of its first variable after its first skip_t samples, with the diagonal set to 0, as tvboptim's compute_fc(timeseries, skip_t) computes it with its default s_var=0 and under the same argument names. Leaving out the leading samples drops the part of a simulated BOLD signal the haemodynamic response is still rising over. A node whose series is constant has no correlation, and its row and column are NaN off the diagonal; over fewer than two samples no pair has one, and every entry off the diagonal is NaN. Inside a tuning loop's sliding window it is streamed by the windowed_fc reducer, as compute_fc is.
+arguments:
+  timeseries: {description: 'The series, time on the leading axis, then the variables, then one column per node.'}
+  skip_t: {description: 'Number of leading samples left out, an integer.'}
+equation:
+  rhs: fill_diagonal(corrcoef(transpose(squeeze(slice_axis(slice_from(timeseries, 0, skip_t), 1, 0, 1), 1))), 0)

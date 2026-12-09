@@ -282,21 +282,16 @@ observations:
         period_samples:
           name: period_samples
           value: 1
-    - callable:
-        name: fftconvolve
-        module: jax.scipy.signal
+    - name: bold_convolve
+      equation:
+        rhs: convolve(X, kernel)
+        latex: false
+      input: downsampled_data
       output: bold_convolve
-      apply_on_dimension: node
       arguments:
-        in1:
-          name: in1
-          value: downsampled_data
-        in2:
-          name: in2
+        kernel:
+          name: kernel
           value: hrf_kernel
-        mode:
-          name: mode
-          value: valid
     - function: volterra_transform
       arguments:
         data:
@@ -318,15 +313,31 @@ observations:
     history_join: per_segment
     reconcile: by_label
     pipeline:
-    - callable:
-        name: compute_fc
-        module: tvboptim.observations.observation
+    - label: Functional connectivity matrix
+      equation:
+        rhs: fill_diagonal(corrcoef(transpose(squeeze(slice_axis(slice_from(timeseries,
+          0, skip_t), 1, 0, 1), 1))), 0)
+        latex: false
+      description: The functional connectivity of a monitor series (time, variable,
+        node), the Pearson correlation of every two nodes' series of its first variable
+        after its first skip_t samples, with the diagonal set to 0, as tvboptim's
+        compute_fc(timeseries, skip_t) computes it with its default s_var=0 and under
+        the same argument names. Leaving out the leading samples drops the part of
+        a simulated BOLD signal the haemodynamic response is still rising over. A
+        node whose series is constant has no correlation, and its row and column are
+        NaN off the diagonal; over fewer than two samples no pair has one, and every
+        entry off the diagonal is NaN. Inside a tuning loop's sliding window it is
+        streamed by the windowed_fc reducer, as compute_fc is.
+      iri: tvbo:functions/FCMatrix
       arguments:
         timeseries:
           name: timeseries
+          description: The series, time on the leading axis, then the variables, then
+            one column per node.
           value: bold
         skip_t:
           name: skip_t
+          description: Number of leading samples left out, an integer.
           value: 20
   fc_corr_val:
     name: fc_corr_val
@@ -336,9 +347,7 @@ observations:
     history_join: per_segment
     reconcile: by_label
     pipeline:
-    - callable:
-        name: fc_corr
-        module: tvboptim.observations.observation
+    - function: fc_corr_fn
       output: fc_corr_val
       arguments:
         fc1:
@@ -419,21 +428,38 @@ observations:
 functions:
   welch_psd:
     name: welch_psd
-    description: Per-node Welch PSD of the subsampled x trajectory (returns Pxx only).
+    equation:
+      rhs: transpose(welch(squeeze(slice_axis(subsample(data, 0, step), 1, 0, 1),
+        1), hann(Min(512, shape(squeeze(slice_axis(subsample(data, 0, step), 1, 0,
+        1), 1), 0))), fs_obs, floor(Min(512, shape(squeeze(slice_axis(subsample(data,
+        0, step), 1, 0, 1), 1), 0)) / 2), 2048, 1))
+      latex: false
+    description: Per-node Welch PSD of the subsampled x trajectory (returns Pxx only),
+      over Hann segments of 512 samples, or of the whole subsampled series where it
+      is shorter, overlapping by half and zero-padded to 2048 points, as jax.scipy.signal.welch(x,
+      fs, nperseg=512, nfft=2048) computes it.
     arguments:
       data:
         name: data
         description: Raw trajectory (time, states, nodes).
-      subsample:
-        name: subsample
+      step:
+        name: step
+        description: Every step-th sample of the trajectory is kept.
         value: 10
       fs_obs:
         name: fs_obs
         value: 100.0
-    source_code: jax.scipy.signal.welch(data[::subsample, 0, :].T, fs=fs_obs, nperseg=512,
-      nfft=2048)[1]
   soft_peak_freqs:
     name: soft_peak_freqs
+    equation:
+      rhs: matmul(slice_from(rfftfreq(2 * (shape(data, 1) - 1), 1 / fs_obs), 0, transient),
+        exp(beta * (transpose(slice_from(data, 1, transient)) / (max(transpose(slice_from(data,
+        1, transient)), 0) + 1e-12)) - max(beta * (transpose(slice_from(data, 1, transient))
+        / (max(transpose(slice_from(data, 1, transient)), 0) + 1e-12)), 0)) / sum(exp(beta
+        * (transpose(slice_from(data, 1, transient)) / (max(transpose(slice_from(data,
+        1, transient)), 0) + 1e-12)) - max(beta * (transpose(slice_from(data, 1, transient))
+        / (max(transpose(slice_from(data, 1, transient)), 0) + 1e-12)), 0)), 0))
+      latex: false
     description: Soft-argmax peak frequency per node over the Welch PSD (transient=3,
       beta=150).
     arguments:
@@ -449,11 +475,11 @@ functions:
       fs_obs:
         name: fs_obs
         value: 100.0
-    source_code: jnp.sum(jax.nn.softmax(beta * (data[:, transient:] / (jnp.max(data[:,
-      transient:], axis=1, keepdims=True) + 1e-12)), axis=1) * jnp.linspace(0.0, fs_obs
-      / 2.0, data.shape[1])[transient:][None, :], axis=1)
   psd_mae_fn:
     name: psd_mae_fn
+    equation:
+      rhs: mean(abs(data - target))
+      latex: false
     description: Mean absolute error of per-node peak frequencies to a uniform 9 Hz
       target.
     arguments:
@@ -462,9 +488,11 @@ functions:
       target:
         name: target
         value: 9.0
-    source_code: jnp.mean(jnp.abs(data - target))
   freq_grad_corr_fn:
     name: freq_grad_corr_fn
+    equation:
+      rhs: pearson(data, target)
+      latex: false
     description: Pearson correlation of fitted peak frequencies to the spatial target
       gradient.
     arguments:
@@ -557,9 +585,11 @@ functions:
         - 8.927214495236772
         - 8.891844045317685
         - 7.978681030676393
-    source_code: jnp.corrcoef(data, jnp.asarray(target))[0, 1]
   select_voi:
     name: select_voi
+    equation:
+      rhs: slice_axis(data, 1, voi, voi + 1)
+      latex: false
     description: Select the variable-of-interest slice (keepdim) from (time, vars,
       nodes).
     arguments:
@@ -568,9 +598,11 @@ functions:
       voi:
         name: voi
         value: 0
-    source_code: data[:, voi:voi + 1, :]
   temporal_average:
     name: temporal_average
+    equation:
+      rhs: complete_window_mean(data, period_samples)
+      latex: false
     description: Downsample by the mean of each complete window of `period_samples`
       samples, counted from the first sample, as tvboptim's TemporalAverage averages
       them.
@@ -580,8 +612,6 @@ functions:
       period_samples:
         name: period_samples
         value: 1
-    source_code: 'jnp.mean(data[: (data.shape[0] // period_samples) * period_samples].reshape((-1,
-      period_samples) + data.shape[1:]), axis=1)'
   hrf_kernel:
     name: hrf_kernel
     equation:
@@ -624,6 +654,9 @@ functions:
         name: data
   subsample_bold:
     name: subsample_bold
+    equation:
+      rhs: subsample(data, step, step)
+      latex: false
     description: Sample convolved signal at each BOLD TR (step = round(TR/downsample_period)).
     arguments:
       data:
@@ -631,15 +664,23 @@ functions:
       step:
         name: step
         value: 1000
-    source_code: data[step::step]
   fc_corr_fn:
     name: fc_corr_fn
-    description: Upper-triangle Pearson correlation between two FC matrices.
-    callable:
-      name: fc_corr
-      module: tvboptim.observations.observation
+    equation:
+      rhs: pearson(fc1, fc2)
+      latex: false
+    description: Pearson correlation of two FC matrices over all their entries, as
+      tvboptim's fc_corr computes it.
+    arguments:
+      fc1:
+        name: fc1
+      fc2:
+        name: fc2
   one_minus_fc_fn:
     name: one_minus_fc_fn
+    equation:
+      rhs: 1.0 - pearson(fc, empirical_fc)
+      latex: false
     description: 1 - FC correlation (lower-is-better FC objective; fc_corr = upper-tri
       corrcoef).
     arguments:
@@ -647,16 +688,17 @@ functions:
         name: fc
       empirical_fc:
         name: empirical_fc
-    source_code: 1.0 - jnp.corrcoef(fc.flatten(), empirical_fc.flatten())[0, 1]
   combined_loss_fn:
     name: combined_loss_fn
+    equation:
+      rhs: -fc_corr_val - freq_grad_corr
+      latex: false
     description: 'Competing-objective loss: -rho_FC - rho_freq-grad (lower is better).'
     arguments:
       fc_corr_val:
         name: fc_corr_val
       freq_grad_corr:
         name: freq_grad_corr
-    source_code: -fc_corr_val - freq_grad_corr
 optimizations:
   refine:
     name: refine
@@ -740,6 +782,7 @@ explorations:
     n_trials: 1
     sweep_seeding: independent
     sweep_direction: up
+    each_cell: simulation
 execution:
   n_workers: 2
   n_threads: -1

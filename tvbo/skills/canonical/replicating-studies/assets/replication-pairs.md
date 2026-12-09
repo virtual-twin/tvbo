@@ -4,40 +4,35 @@ Read this when a study must state its published-vs-reproduced numbers, or when a
 
 A study states its findings as **pairs**: a number the paper published beside the number this study reproduced. One analysis, one schema, portfolio-wide — so a consumer joins on numbers and never parses prose or per-study naming. Before the contract every study invented its own layout and every consumer carried a per-study adapter; that adapter is the thing this removes.
 
-## The two artifacts
+## Declared in the spec: `targets:`
 
-1. **`docs/analysis/published-values.md`** — the one transcription of the numbers the paper printed, each row carrying where in the paper it came from. Published values are read from here and **never typed in code**. A value typed into a Python literal is a value no reviewer can trace and no gate can check.
-2. **A `replication_pairs` analysis** declared in the study spec, joining that transcription against this study's own containers, built with `tvbo.analysis.replication.pairs_payload`.
+A study declares its targets in the spec, and tvbo writes the pairs container from them. Each `ReplicationTarget` is one claim of the paper: its `id`, `label`, `locus`, `figures`, `kind`, the `divergences` register rows it rests on, the `quantities` it pairs and the `criteria` it is scored by. A quantity has a `published` side and a `reproduced` side:
 
-```python
-from tvbo.analysis.replication import pairs_payload
+- `published` is either a literal the paper prints, `{value, provenance, locus}`, or a `used:` DataRef into the container of the converted published data, `{used, provenance, locus}`. It is never a spreadsheet read and never a Python literal.
+- `reproduced` is a `used:` DataRef into this study's own containers. A reading that holds more than one value declares a `reduce` (`max`, `min`, `mean`, `median`, `std`, `iqr`).
 
-
-def replication_pairs() -> dict:
-    """This study's pairs in the portfolio-wide contract, one row per joined target."""
-    return pairs_payload(
-        {
-            "quantity": key,
-            "published": pub,
-            "reproduced": ours,
-            "kind": ...,
-            "published_provenance": ...,
-            "join_sound": ...,
-            "units": ...,
-            "published_source": ...,
-            "reproduced_from": ...,
-        }
-        for key in targets
-    )
-```
+A criterion is `{label, value, op, bound}`. `value` and `bound` are a number or an expression over quantity names (any target's). A bare name reads the side under evaluation, and `published(q)` reads q's published side. A criterion whose names all have a published side and that pins none is evaluated on both sides. A label may name a reading through a format field, `"Exp {g_winner:.0f}"`. A variants-register row is a target of `kind: configured` whose criterion reads the twin set's best reading.
 
 ```yaml
-  - name: replication_pairs
-    label: "Replication pairs: every published <Study> number beside the reproduced one"
-    description: >-
-      ... what is joined to what, and from which transcription ...
-    callable: {name: replication_pairs, module: <study>_analysis}
+targets:
+  - id: T22
+    label: Multi-GPU speed-up
+    locus: Fig. 6d
+    figures: [6d]
+    quantities:
+      - name: speedup_4gpu
+        unit: x
+        published: {value: 3.02, provenance: printed, locus: Fig. 6 caption}
+        reproduced:
+          used: {analysis: parallel_fig6d, output: gpu4_speedup_geomean_64, sel: {parallel_fig6d_row: ours}}
+    criteria:
+      - {label: 1-GPU over 4-GPU time, lower bound, value: speedup_4gpu, op: gt, bound: 2}
+      - {label: 1-GPU over 4-GPU time, upper bound, value: speedup_4gpu, op: lt, bound: 4}
 ```
+
+`tvbo run <spec> --targets` writes `ana-replicationpairs_result.h5` (the pairs, with the quantities still `pending` because their container is not written yet, and the `unsourced` ones without a reproduced side, beside them) and `ana-targetscores_result.h5` (one row per target: `status`, `value`, `n_checks`, `detail`, and `published_status` / `published_detail` for the published side). A whole `tvbo run <spec>` writes both after its analyses. `tvbo.utils.report.Scorecard.from_study(study, results_root)` and `published_values_table(study, results_root)` are the tables a report embeds. A study that declares `targets:` declares no analysis named `replication_pairs` or `target_scores`.
+
+The recipes below write the pairs from a study's own code through `pairs_payload`; a study that declares `targets:` needs none of them.
 
 ## The schema
 
@@ -122,7 +117,7 @@ return {
 }
 ```
 
-**4. No pairs container at all** — the published side lives in a Python module. This is the largest case and the most worth fixing: add the `replication_pairs` analysis to the spec and have it read the transcription, so the paper's numbers leave executable source and become a tracked artifact.
+**4. No pairs container at all** — the published side lives in a Python module. This is the largest case and the most worth fixing: declare the targets in the spec (`targets:`, above), so tvbo writes the pairs and the paper's numbers leave executable source for a tracked declaration. No recipe of this section is needed then.
 
 ## Traps
 
@@ -135,10 +130,10 @@ return {
 
 1. `tvbo run <spec> --analysis __probe__` — confirm the spec loads. If it names a rejected keyword, fix that first; nothing else can run.
 2. Locate the row producer: `grep -rn join_sound <study>/code/`.
-3. Confirm `docs/analysis/published-values.md` exists and holds the paper's numbers. If the published side is in Python literals, move it there first.
-4. Route the rows through `pairs_payload` using the recipe matching the shape you found.
+3. Declare the paper's numbers as `targets:` in the spec, each with its provenance and locus. If the published side is in Python literals or a transcription table, move it there first.
+4. Point each quantity's `reproduced` at the container key the row producer reads, so the rows come from the spec and the producer can be retired.
 5. Check the field-name collisions above, especially `deviation`.
-6. Re-run: `tvbo run <spec> --analysis replication_pairs`, or the module directly where the study writes its container that way.
+6. Re-run: `tvbo run <spec> --targets`.
 7. `conforms(container)` must return `[]`.
 8. Prove it lossless: the pairs a consumer reads before and after must be identical in count and in every value. A migration that changes a number is a bug, not an improvement.
 

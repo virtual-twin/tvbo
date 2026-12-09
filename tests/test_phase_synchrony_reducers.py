@@ -113,6 +113,6 @@ def test_the_whole_run_emit_equals_the_curated_function(function, block_len, rng
 def test_a_run_recipe_is_not_a_windowed_reducer():
     """A recipe read out once over the run has no window, so the tuning loop's sliding window and the degenerate-window guard leave its callable alone, while compute_fc keeps both."""
     for name in RECIPES.values():
-        assert lookup_streaming_reducer("tvboptim", "tvbo.analysis.statistics", name).emit_kind == "run"
-        assert not is_windowed_reducer("tvbo.analysis.statistics", name)
-    assert is_windowed_reducer("tvboptim.observations.observation", "compute_fc")
+        assert lookup_streaming_reducer("tvboptim", f"tvbo.analysis.statistics.{name}").emit_kind == "run"
+        assert not is_windowed_reducer(f"tvbo.analysis.statistics.{name}")
+    assert is_windowed_reducer("tvboptim.observations.observation.compute_fc")

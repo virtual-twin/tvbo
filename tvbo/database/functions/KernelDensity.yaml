@@ -1,0 +1,10 @@
+name: KernelDensity
+label: Gaussian kernel density of samples on a shared axis
+description: The Gaussian kernel density of the finite values along one dimension, one per element of every other dimension, all evaluated on one shared axis, such as the densities of the final losses of several fitting strategies drawn on one loss axis. Each density is scipy's gaussian_kde of its own sample with the bandwidth rule bandwidth as that class reads it (scott, silverman or a number), and has unit area. The axis has n_points equally spaced values and reaches cut times the widest kernel's standard deviation beyond the smallest and the largest value of any sample, so samples of different spread and size, ragged ones padded with NaN, share it. A sample of fewer than two distinct finite values has no kernel estimate and is refused. Scott's rule is the bandwidth `tvbo:functions/FCDDistribution` uses on its fixed grid. It returns the densities on the other dimensions of values and a last dimension `grid`, whose coordinate holds the axis values.
+arguments:
+  values: {description: 'The samples, along `dim` with any further dimensions, NaN where a sample has no draw.'}
+  dim: {description: 'Name of the dimension the draws of a sample run along.'}
+  n_points: {description: 'Number of points of the shared axis, an integer of at least 2.'}
+  cut: {description: 'How far the axis reaches beyond the samples, in standard deviations of the widest kernel.'}
+  bandwidth: {value: scott, description: '`scott`, `silverman` or a number, as scipy.stats.gaussian_kde reads its `bw_method`.'}
+callable: {name: kernel_density, module: tvbo.analysis.statistics}

@@ -462,7 +462,7 @@ def test_an_unrelated_spec_edit_does_not_mark_an_analysis_stale(tmp_path):
     spec = tmp_path / "spec.yaml"
     spec.write_text("title: later than the container\n", encoding="utf-8")
     inv = SimpleNamespace(analyses=[analysis])
-    assert I._stale_or_missing_analyses(inv, root, spec) == []
+    assert I.stale_or_missing_analyses(inv, root, spec) == []
 
 
 def test_editing_the_analysis_itself_does_mark_it_stale(tmp_path):
@@ -470,7 +470,7 @@ def test_editing_the_analysis_itself_does_mark_it_stale(tmp_path):
     _write_container(root, "tally", "n_errors", 3)
     _write_digest(root, "tally", _analysis(rhs="the previous body"))
     inv = SimpleNamespace(analyses=[_analysis()])
-    problems = I._stale_or_missing_analyses(inv, root, tmp_path / "spec.yaml")
+    problems = I.stale_or_missing_analyses(inv, root, tmp_path / "spec.yaml")
     assert problems and "edited but not re-run" in problems[0]
 
 
@@ -479,12 +479,12 @@ def test_a_container_without_a_fingerprint_is_accepted(tmp_path):
     root = tmp_path / "output"
     _write_container(root, "tally", "n_errors", 3)
     inv = SimpleNamespace(analyses=[_analysis()])
-    assert I._stale_or_missing_analyses(inv, root, tmp_path / "spec.yaml") == []
+    assert I.stale_or_missing_analyses(inv, root, tmp_path / "spec.yaml") == []
 
 
 def test_a_missing_container_is_still_reported(tmp_path):
     inv = SimpleNamespace(analyses=[_analysis()])
-    problems = I._stale_or_missing_analyses(inv, tmp_path / "output", tmp_path / "spec.yaml")
+    problems = I.stale_or_missing_analyses(inv, tmp_path / "output", tmp_path / "spec.yaml")
     assert problems and "never run" in problems[0]
 
 

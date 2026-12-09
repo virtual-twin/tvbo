@@ -1,0 +1,9 @@
+name: TwoSampleKS
+label: Two-sample Kolmogorov-Smirnov test
+description: The two-sample Kolmogorov-Smirnov test of whether two samples are drawn from one distribution, such as the final losses of repeated fits under unpublished seeds beside the published ones. Every finite entry of an input is one draw, whatever its dimensions. The statistic is the largest distance between the two empirical distribution functions and the p value is the two-sided one scipy's ks_2samp computes at its defaults, exact for small samples. The critical value is the asymptotic one, sqrt(-ln(alpha / 2) / 2) sqrt((n + m) / (n m)) for samples of n and m draws, which a statistic above rejects the hypothesis at level alpha, treating the draws of a sample as independent. It works on samples, where `tvbo:functions/KolmogorovSmirnovDistance` works on two distributions given on one grid. It returns statistic, p, critical, and the sample sizes n and m.
+outputs: [statistic, p, critical, n, m]
+arguments:
+  x: {description: 'One sample, of any shape.'}
+  y: {description: 'The other sample, of any shape.'}
+  alpha: {value: 0.05, description: 'Level of the test the critical value is given for.'}
+callable: {name: two_sample_ks, module: tvbo.analysis.statistics}

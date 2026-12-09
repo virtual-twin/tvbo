@@ -414,7 +414,7 @@ for f in ["tvbo_bif.f90", "c.ivp"]:
             c2_res._fp2_name = fp2_name
             c2_res._ics_name = fp_name
             c2_res._source_type = source_type
-            c2_res._cont_name = c2_name
+            c2_res.name = self.codim2_curve_name(branch, sp_label)
             results.append(c2_res)
 
         return results

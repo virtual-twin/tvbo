@@ -17,7 +17,7 @@ from tvbo.codegen.streaming_reducers import lookup_streaming_reducer
 
 
 def _lowered():
-    spec = lookup_streaming_reducer("tvboptim", "tvboptim.observations.observation", "compute_fc")
+    spec = lookup_streaming_reducer("tvboptim", "tvboptim.observations.observation.compute_fc")
     if spec is None:
         pytest.skip("windowed_fc streaming reducer disabled (TVBO_STREAMING_REDUCERS=0)")
     return spec, resolve_streaming_reducer(spec, "jax")

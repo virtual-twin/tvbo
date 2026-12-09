@@ -178,6 +178,9 @@ def expand_iri(cls_name: str, data: dict) -> dict:
 INVOCATION_FORMS = ("equation", "callable", "class_call", "function")
 """The slots through which an invocation says what it runs; a record states one of them."""
 
+ANALYSIS_FORMS = ("table", "procedure", *INVOCATION_FORMS)
+"""The slots through which a study-level ``Analysis`` says what computes its container: an invocation, a ``procedure`` of equations, or a ``table`` it converts; it states one of them."""
+
 
 def _listed(slots, joiner: str = "and", article: bool = True) -> str:
     """Slot names as backticked text in a sentence, the last joined by *joiner* and each with its article unless *article* is off."""
