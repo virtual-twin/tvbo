@@ -183,6 +183,34 @@ def test_one_cell_reads_its_inputs_from_one_root_and_writes_to_another(tmp_path)
     np.testing.assert_allclose(y, [0.5, 1.0, 1.5])
 
 
+PEAK = """  - name: peak
+    callable: {module: peaks, name: peak}
+    arguments:
+      y: {used: {analysis: lines, output: y}}
+"""
+
+
+def test_a_reader_of_a_swept_analysis_reads_its_one_container_keyed_by_value(tmp_path):
+    """The sweep's one container is what a reader opens, whatever cells were run on their own below the same results: a cell is never a candidate, so reading a swept analysis is never ambiguous."""
+    (tmp_path / "code").mkdir()
+    (tmp_path / "code" / "lines.py").write_text(LINES, encoding="utf-8")
+    (tmp_path / "code" / "peaks.py").write_text('def peak(y):\n    return {"peak": y.max("y_d0")}\n', encoding="utf-8")
+    spec = tmp_path / "Lines.yaml"
+    spec.write_text(STUDY + PEAK, encoding="utf-8")
+    results = tmp_path / "results"
+    root = str(results)
+    cell = ["--pin", "arguments.scale=0.5", "--results-root", root, "-o", f"{root}/cells/scale-0.5"]
+
+    runner = CliRunner()
+    for args in (["base,lines", "-o", root], ["lines", *cell], ["peak", "-o", root]):
+        ran = runner.invoke(app, ["run", str(spec), "--analysis", *args])
+        assert ran.exit_code == 0, ran.output
+
+    peak = _read(results / "ana-peak_result.h5")["observation__peak"]
+    assert peak.dims == ("scale",)
+    np.testing.assert_allclose(peak.sel(scale=[2.0, 0.5]), [6.0, 1.5])
+
+
 def test_a_pin_names_one_analysis(tmp_path):
     (tmp_path / "code").mkdir()
     (tmp_path / "code" / "lines.py").write_text(LINES, encoding="utf-8")

@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import re
 import shutil
+import sys
+import types
 from pathlib import Path
 
 import numpy as np
@@ -14,8 +16,10 @@ import pytest
 from typer.testing import CliRunner
 
 from tvbo.cli import app
+from tvbo.data import analysis_io
 from tvbo.data.dataref import AmbiguousContainerError, locate_exp_container
 from tvbo.data.types import reassemble_experiment_results
+from tvbo.datamodel import Analysis
 
 xr = pytest.importorskip("xarray")
 pytest.importorskip("tvboptim")
@@ -142,6 +146,29 @@ def test_a_reference_reads_the_gathered_container_and_refuses_ungathered_cells(s
         locate_exp_container(cells, 200)
     _tvbo("workflow", "finalize", cells, "-o", cells, "--stem", STEM, "--spec", recipe)
     assert locate_exp_container(cells, 200) == cells / f"{STEM}.h5"
+
+
+def test_an_analysis_of_the_fanned_experiment_reads_the_gathered_grid(sweep, tmp_path, monkeypatch):
+    """An analysis reading the experiment gets the whole grid keyed by value, the same as from a run of the whole sweep, once its cells are gathered. Each analysis writes to a directory of its own, so the module's shared sweep is left as it was."""
+    calls = types.ModuleType("_test_gather_calls")
+    calls.final = lambda x: {"final": x.isel(time=-1)}
+    monkeypatch.setitem(sys.modules, "_test_gather_calls", calls)
+    recipe, whole, _ = sweep
+    cells = _cells_copy(sweep, tmp_path)
+    _tvbo("workflow", "finalize", cells, "-o", cells, "--stem", STEM, "--spec", recipe)
+
+    def final(root, out):
+        analysis = Analysis(
+            name="final",
+            callable={"name": "final", "module": "_test_gather_calls"},
+            arguments={"x": {"used": {"experiment": 200, "output": "results"}}},
+        )
+        with xr.open_dataset(analysis_io.run_analysis(analysis, root, write_root=out), engine="h5netcdf") as ds:
+            return ds["observation__final"].load()
+
+    gathered = final(cells, tmp_path / "of-gathered")
+    assert {"Kuramoto.omega", "Kuramoto.gain"} <= set(gathered.dims)
+    xr.testing.assert_allclose(gathered, final(whole.parent, tmp_path / "of-whole"))
 
 
 def test_a_run_archived_below_another_is_still_refused_as_a_second_run(sweep, tmp_path):

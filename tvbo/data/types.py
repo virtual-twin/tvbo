@@ -797,7 +797,7 @@ def reassemble_experiment_results(
         axes: gives each exploration axis's declared values by parameter, which pinned cells are placed on; called only for pinned cells, since shards carry their own points.
 
     Returns:
-        List of written paths (``<stem>.h5`` first, then ``<stem>.yaml``).
+        List of written paths: ``<stem>.h5``, then ``<stem>.yaml`` when *recipe* is given. What *recipe* writes beside it, such as the frozen network, is not listed.
 
     Raises:
         FileNotFoundError: No part matches *pattern*, or a part named does not exist.
