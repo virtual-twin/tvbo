@@ -154,6 +154,12 @@ def test_undeclared_observations_keep_the_positional_fallback():
     assert da.dims == ("model.c", "time", "variable")
 
 
+def test_an_undeclared_payload_without_a_time_vector_is_named_positionally():
+    """A length is not evidence of what an axis is: with no declaration and no matching time vector, a one-node trace's time axis must not come back named `variable`."""
+    da = _stacked((len(C_VALS), 40, 3))
+    assert da.dims == ("model.c", "obs_d0", "obs_d1")
+
+
 def test_declared_dims_apply_on_the_sharded_point_path():
     da = _stacked((2, 1338, 200), dims=("time", "node"), cell_coords={"model.c": np.array([0.1, 0.3])})
     assert da.dims == ("point", "time", "node")

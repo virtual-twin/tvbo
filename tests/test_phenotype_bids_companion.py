@@ -1,6 +1,6 @@
 """A ``Phenotype`` whose ``data_file`` ends in ``.tsv`` writes and reads the BIDS phenotype pair.
 
-The table is what a BIDS tool reads (``participant_id`` as ``sub-<id>``, one column per measure, ``n/a`` for a missing value) and the ``.json`` column sidecar is the ``measure_specs`` one to one: ``Description``, ``Units`` as the curated unit's UCUM code (the unit as written when QUDT has none) and ``TermURL`` as the ``iri`` expanded to a URL. The h5 companion is untouched by the choice.
+The table is what a BIDS tool reads (``participant_id`` as ``sub-<id>``, one column per measure, ``n/a`` for a missing value) and the ``.json`` column sidecar is the ``measure_specs`` one to one: ``Description``, ``Units`` as the curated unit's UCUM code (the unit as written when it has none) and ``TermURL`` as the ``iri`` expanded to a URL. The h5 companion is untouched by the choice.
 """
 
 import json
@@ -34,13 +34,14 @@ def test_tsv_companion_round_trips_and_is_bids(tmp_path):
     sidecar = json.loads((tmp_path / "cohort.json").read_text())
     assert sidecar == {
         "age": {"Description": "Age at scan", "Units": "a", "TermURL": "http://loinc.org/rdf/30525-0"},
-        "iq": {"Units": "dimensionless", "TermURL": "https://www.cognitiveatlas.org/concept/id/trm_521ef89ce5e84"},
+        "iq": {"Units": "1", "TermURL": "https://www.cognitiveatlas.org/concept/id/trm_521ef89ce5e84"},
     }
 
     back = Phenotype.from_file(tmp_path / "cohort.yaml")
     np.testing.assert_array_equal(back.get("age"), scores["age"])
     np.testing.assert_array_equal(back.get("iq"), scores["iq"])
     assert back.measure_spec("age").iri == "loinc:30525-0"
+    assert (back.measure_spec("age").unit, back.measure_spec("iq").unit) == ("year", "dimensionless")
 
 
 def test_h5_companion_is_unchanged(tmp_path):

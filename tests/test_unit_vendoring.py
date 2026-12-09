@@ -62,9 +62,10 @@ def test_a_curated_unit_states_its_dimensions_and_scale(unit: str):
 
 
 def test_a_ucum_code_reads_back_to_the_unit_that_states_it():
-    """Every curated unit but the two QUDT gives no code states a UCUM code, and no two units share one."""
+    """Every curated unit states a UCUM code, the unitless two the codes UCUM gives them, and no two units share one."""
     coded = {unit: unit_to_ucum(unit) for unit in CURATED if unit_to_ucum(unit)}
-    assert sorted(set(CURATED) - set(coded)) == ["arbitrary_unit", "dimensionless"]
+    assert set(coded) == set(CURATED)
+    assert (coded["dimensionless"], coded["arbitrary_unit"]) == ("1", "[arb'U]")
     assert {unit: unit_from_ucum(code) for unit, code in coded.items()} == {unit: unit for unit in coded}
 
 
