@@ -235,6 +235,35 @@ The command reports, as build-failing problems rather than warnings:
 
 `tvbo study layout` prints any of these references on demand — `tree`, `gitignore`, `bidsignore` — and `tvbo study layout --sync <file>` rewrites the generated regions of a document in place, which is how this page and the study README stay current without either restating the record.
 
+## Writing a BEP034 dataset
+
+BEP034, the BIDS extension proposal for computational models, is under revision. The revised text names a simulation experiment with the entity `sim-<label>`, stores its description as `spec/sim-<label>_experiment.json` in the format `dataset_description.json` declares (`ModelFormat`, `ModelFormatVersion`), and gives a `_result.h5` container a JSON sidecar that describes each of its arrays. `tvbo study bep034` writes finished results in that layout:
+
+```bash
+tvbo study bep034 derivatives/tvbo bep034-dataset
+```
+
+```
+bep034-dataset/
+├── dataset_description.json     ModelFormat: TVBO
+├── spec/
+│   └── sim-3_experiment.json    the frozen recipe, as JSON
+├── sim-3_result.h5
+├── sim-3_result.json            Description, Units and Dimensions of each array
+├── sim-3_network.h5             the connectome companion, listed in .bidsignore
+└── sim-3_network.yaml
+```
+
+`exp-<id>` becomes `sim-<id>`, and `model-<name>` is dropped because the description states the model. Results of one experiment for several subjects share the description in the top-level `spec/`, and `sub-<label>/spec/` states only the values that differ for that subject. The description addresses the connectome by BIDS URI (`bids::sim-3_network.h5`). An analysis result (`ana-`) and an ungathered shard (`split-`) have no place in the layout, and the command lists each as skipped.
+
+```python
+from tvbo.adapters.bep034 import load_experiment
+
+experiment = load_experiment("bep034-dataset", "3")
+```
+
+The dataset is a copy for exchange: `derivatives/tvbo/` stays the layout a run writes, and the proposal can still change.
+
 ## Reading BIDS data
 
 ```python
@@ -245,7 +274,7 @@ net = Network.from_bids("sub-01/connectome")
 
 `Network.to_bep017` writes a connectome back out as BEP017 per-measure files, one `<stem>_meas-<label>_relmat.dense.tsv` plus JSON sidecar per edge measure, `<stem>` being the network's own BIDS name (`tpl-…` or `sub-…`, as `Network.bids_filename` spells it) and `<label>` the letters and digits of the edge's name (`sc_binary` is `meas-scbinary`), which the sidecar's `RelationshipMeasure` keeps as it is. Each value is written to 17 significant digits, so a connectome built in tvbo or loaded from a curated record round-trips, value for value, into the form other tooling reads.
 
-There is one export layout. A run writes `derivatives/tvbo/` as described above, and that is what the rest of TVBO resolves against. An earlier exporter wrote a parallel tree of `net/`, `ts/`, `eq/`, `coord/` and `map/` directories taken from a draft no current BEP034 artifact defines; it has been removed rather than left to imply a second answer.
+A run writes one layout, `derivatives/tvbo/` as described above, and that is what the rest of TVBO resolves against. An earlier exporter wrote a parallel tree of `net/`, `ts/`, `eq/`, `coord/` and `map/` directories taken from a draft no current BEP034 artifact defines; it has been removed rather than left to imply a second answer.
 
 ## See Also
 

@@ -1,9 +1,11 @@
 """``tvbo study`` — scaffold and inspect a study dataset.
 
-Two subcommands, both reading the one layout record (``schema/study_layout.yaml``, see :mod:`tvbo.utils.study_layout`):
+Two subcommands read the one layout record (``schema/study_layout.yaml``, see :mod:`tvbo.utils.study_layout`):
 
 * ``tvbo study init <Name>`` creates a BIDS study dataset: the directories, the two ignore files derived from the record, ``dataset_description.json`` for the study and its derivative, and a seed for every file the record gives a template. ``-t <variant>`` adds the entries that variant declares, and swaps in any seed it names in place of the general one, so a replication gets a report about reproducing a paper and every other study does not.
 * ``tvbo study layout`` prints the tree or either ignore file, and ``--sync`` rewrites the layout region of a document in place so no document retypes the tree.
+
+A third, ``tvbo study bep034``, writes finished results as a BIDS dataset in the layout the revised BEP034 proposes (:mod:`tvbo.adapters.bep034`).
 """
 
 from __future__ import annotations
@@ -277,3 +279,24 @@ def show_layout(
         typer.echo("\n".join(layout_rules.bidsignore_lines(record, templates, study)))
     else:
         raise typer.BadParameter(f"Unknown view {what!r}. Choose tree, gitignore or bidsignore.")
+
+
+@app.command("bep034")
+def bep034(
+    source: Path = typer.Argument(..., help="Directory of results as a run left them, such as a study's `derivatives/tvbo`."),
+    out: Path = typer.Argument(..., help="Dataset directory to write; absent or empty."),
+) -> None:
+    """Write finished results as a BIDS dataset in the layout the revised BEP034 proposes.
+
+    Each result becomes `sim-<id>_result.h5` with a JSON sidecar that describes its arrays, and its frozen recipe becomes `spec/sim-<id>_experiment.json`. Nothing in ``source`` is changed.
+    """
+    from tvbo.adapters.bep034 import export_results
+
+    try:
+        export = export_results(source, out)
+    except (FileExistsError, FileNotFoundError, ValueError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    for path in export.written:
+        typer.echo(f"  write    {path.relative_to(out)}")
+    for path, reason in export.skipped.items():
+        typer.echo(f"  skip     {path.name} ({reason})")
