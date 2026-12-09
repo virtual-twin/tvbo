@@ -29,11 +29,13 @@
 % endfor
 </%def>\
 <%
+import importlib.util as _importlib_util
 from tvbo.codegen import render_expression
-from tvbo.classes.optimization import fitted_parameters as _fitted_parameters
+from tvbo.classes.optimization import fitted_parameters as _fitted_parameters, optax_optimizer, seed_name
 from tvbo.codegen.dims import dynamics_sizes as _dynamics_sizes, shape_code as _shape_code
 from tvbo.templates.base.utils import docstring_text
 from tvbo.templates.tvboptim.utils import (
+    step_identity, equation_stage_bindings,
     safe_name, iter_parameter_values, as_list, get_attr, is_network_observation, obs_has_all_args,
     get_observation_refs, parse_loss_function,
     parse_exploration, normalize_n_parallel, get_param_info, get_node_param_overrides,
@@ -48,7 +50,8 @@ from tvbo.templates.tvboptim.utils import (
     analysis_settings, set_literal, forward_traced_observations, functions_by_name,
     resolve_distribution, distribution_family, draw_expression, initial_condition_draw, initial_state_distribution,
     stochastic_moments, resolve_parameter_starts, refuse_axis_on_parameter_start, refuse_initial_value_on_parameter_start, free_parameter_ref,
-    refuse_seed_outside_key_range, refuse_trial_starts_under_algorithms,
+    refuse_seed_outside_key_range, refuse_trial_starts_under_algorithms, resolve_optimization_starts, is_simple_callable,
+    kwargs_code, literal_code, spells_literal,
 )
 from tvbo.templates.base.utils import samples_over_time
 import numpy as np
@@ -209,7 +212,7 @@ time_si_factor = unit_to_si_factor(time_unit)
 
 # Differentiation strategy -> native-solver kwargs, resolved in the tvboptim Python
 # layer (shared with the solver template) rather than duplicated across mako blocks.
-from tvbo.templates.tvboptim.utils import resolve_solver_kwargs, resolve_optimizer_mode, render_analysis_observations, render_recorded_observable, render_inference, render_adiabatic_signal, resolve_reductions, streaming_block_size, streaming_post_eval_plan, edge_label, edge_const, node_label, node_const
+from tvbo.templates.tvboptim.utils import resolve_solver_kwargs, resolve_optimizer_mode, render_analysis_observations, render_recorded_observable, render_inference, render_adiabatic_signal, resolve_reductions, streaming_block_size, streaming_post_eval_plan, edge_label, edge_const, node_label, node_const, used_const
 solver_kwargs_str = resolve_solver_kwargs(integration, dt)
 # A forward scan honours coupling_evaluation but not the gradient kwargs, so only this one is passed.
 _ce = getattr(integration, 'coupling_evaluation', None) if integration else None
@@ -290,6 +293,10 @@ from tvbo.templates.tvboptim.utils import jax_platform as _jax_platform_of
 jax_platform = _jax_platform_of(accelerator)
 enable_x64 = precision == 'float64'
 settle_seed = getattr(getattr(integration, 'noise', None), 'settle_seed', None)
+# execution.timing: a timed part is evaluated through the run's record (`tvbo.run.timing.RunTiming`), warmup + repeats times; unset, its call is emitted as it is.
+timing = getattr(exec_config, 'timing', None)
+def timed(part, call, read=''):
+    return f"_TIMING.run({part!r}, lambda: {call}{read})" if timing else call
 
 # experiment.observations minus the ones with their own path: `analysis` diagnostics and cross-trial `reduce: trials` reductions are not raw/network monitors.
 observations_dict = {n: o for n, o in experiment.observations.items()
@@ -479,6 +486,9 @@ for opt in optim_list:
             'warmup_from': str(warmup_from) if warmup_from else None,
             'free_parameters': [],
             'hyperparameters': {},
+            'gradient_clip': float(stage.gradient_clip) if stage.gradient_clip is not None else None,
+            'wall_time_budget': float(stage.wall_time_budget) if stage.wall_time_budget is not None else None,
+            'save_every': int(stage.save_every) if stage.save_every is not None else None,
         }
 
         stage_info['free_parameters'] = _fitted_parameters(stage, experiment, all_couplings)
@@ -492,8 +502,16 @@ for opt in optim_list:
                 continue
             if hp_name and hp_value is not None:
                 stage_info['hyperparameters'][str(hp_name)] = float(hp_value)
+        # What the stage hands `optax_optimizer` beside its name and learning rate: its hyperparameters, then `gradient_clip` when set.
+        stage_info['optimizer_kwargs'] = {**stage_info['hyperparameters'], **({'gradient_clip': stage_info['gradient_clip']} if stage_info['gradient_clip'] is not None else {})}
+        if _importlib_util.find_spec('optax') is not None:  # without optax the generated script's own call is the check
+            try:
+                optax_optimizer(stage_info['algorithm'], stage_info['learning_rate'], **stage_info['optimizer_kwargs'])
+            except ValueError as _error:
+                raise ValueError(f"optimization stage {stage_info['name']!r}: {_error}") from None
 
         optimization_stages.append(stage_info)
+any_gradient_clip = any(st['gradient_clip'] is not None for st in optimization_stages)
 refuse_initial_value_on_parameter_start(optimization_stages, parameter_start_groups, _parameter_keypath)
 
 # A fitted conduction speed can step below the build speed, and fitted tract lengths or delays above the built ones, so the static history buffer is sized from the slowest speed and the longest tract or delay their domains allow.
@@ -1066,6 +1084,7 @@ for expl in exploration_list:
     exp_info['sweep_direction'] = str(getattr(expl, 'sweep_direction', None) or 'up')
     if exp_info['strategy'] == 'nsga2':
         assert exp_info['objectives'], f"nsga2 exploration '{exp_info['name']}' requires objectives"
+        assert 'hypervolume' not in exp_info['objectives'], f"nsga2 exploration '{exp_info['name']}' stores the hypervolume of each generation as `hypervolume`, so no objective can take that name"
         # Resolve each decision axis to a tvboptim state path (+ optional log10 decode).
         _nsga_axes = []
         for _axis in axes_list:
@@ -1074,7 +1093,7 @@ for expl in exploration_list:
                 f"nsga2 axis '{_axis.parameter}' requires domain lo/hi"
             _apath = _parameter_keypath(_axis.parameter)
             _nsga_axes.append({
-                'path': _apath, 'lo': float(_adom.lo), 'hi': float(_adom.hi),
+                'path': _apath, 'label': str(_axis.parameter), 'lo': float(_adom.lo), 'hi': float(_adom.hi),
                 'transform': str(getattr(_axis, 'transform', None) or 'none'),
             })
         exp_info['nsga2_axes'] = _nsga_axes
@@ -1186,9 +1205,8 @@ import math as _math
 refine_infos = {}
 _expl_by_name = {e['name']: e for e in explorations}
 for _opt in optim_list:
-    _do = getattr(_opt, 'depends_on', None)
-    _do_name = safe_name(str(_do)) if _do else None
-    _expl = _expl_by_name.get(_do_name) if _do_name else None
+    _do_name = seed_name(_opt)
+    _expl = _expl_by_name.get(safe_name(_do_name)) if _do_name else None
     if not _expl or _expl.get('strategy') != 'nsga2':
         continue
     _seed_axes = [{'path': ax['path'], 'transform': ax['transform'], 'col': _i}
@@ -1220,10 +1238,11 @@ for _opt in optim_list:
         'name': safe_name(_opt.name), 'exploration': _expl['name'],
         'seed_axes': _seed_axes, 'free_params': _fps, 'objectives': list(_expl['objectives']),
         'optimizer': optimization_stages[0]['algorithm'] if optimization_stages else 'adam',
+        'optimizer_kwargs': optimization_stages[0]['optimizer_kwargs'] if optimization_stages else {},
         'learning_rate': optimization_stages[0]['learning_rate'] if optimization_stages else 0.001,
         'max_steps': optimization_stages[0]['max_iterations'] if optimization_stages else 200,
         'opt_mode': opt_mode, 'n_nodes': n_nodes, 'n_workers': n_workers,
-        'fc_obs': _fc_obs, 'freq_obs': _freq_obs,
+        'fc_obs': _fc_obs, 'freq_obs': _freq_obs, 'state_names': state_names,
     }
 # Search-family codegen flags. `has_nsga2` gates the pymoo import + the nsga2 partial;
 # a refine optimization (depends_on an Exploration front) replaces the standard
@@ -1232,6 +1251,14 @@ has_nsga2 = any(e.get('strategy') == 'nsga2' for e in explorations)
 has_warmstart = any(e.get('sweep_seeding') == 'from_previous' for e in explorations)
 has_refine = len(refine_infos) > 0
 refine_info = list(refine_infos.values())[0] if refine_infos else None
+if timing:
+    from tvbo.templates.tvboptim.utils import refuse_untimed_parts
+    refuse_untimed_parts(explorations, forward_run=not has_algorithms)
+
+# A multi-start fit (Optimization.starts), the experiment's one optimization, resolved or refused here; the run emits it in place of the single fit.
+starts_info = None
+if optim_list and getattr(optim_list[0], 'starts', None) is not None:
+    starts_info = resolve_optimization_starts(optim_list[0], optimization_stages[0], _expl_by_name, _parameter_keypath, has_noise)
 
 has_observations = len(observations) > 0
 
@@ -1333,7 +1360,14 @@ import optax
 from tvboptim.types import Parameter, BoundedParameter
 from tvboptim.optim.optax import OptaxOptimizer
 from tvboptim.optim.callbacks import MultiCallback, SavingLossCallback, SavingParametersCallback
-from tvbo.templates.tvboptim.callbacks import LoggingProgressCallback
+from tvbo.classes.optimization import optax_optimizer
+from tvbo.templates.tvboptim.callbacks import LoggingProgressCallback, WallTimeCallback
+% if starts_info:
+from tvbo.templates.tvboptim.fitting import fit_lanes, lane_state, select_lane, starts_result, uniform_starts
+% endif
+% if has_refine:
+from tvbo.templates.tvboptim.fitting import seeded_fits_result
+% endif
 % endif
 % if trajectory_observations:
 from tvbo.templates.tvboptim.callbacks import resolve_exploration_n_vmap   # saved iterates → vmap width within the memory budget
@@ -1349,6 +1383,7 @@ from tvbo.templates.tvboptim.callbacks import resolve_cohort_batch_size   # data
 % if has_nsga2:
 # Multi-objective search (Exploration.strategy == 'nsga2') + Pareto-seeded refinement.
 import numpy as _np
+import xarray as xr
 from pymoo.core.problem import Problem as _Problem
 from pymoo.algorithms.moo.nsga2 import NSGA2 as _NSGA2
 from pymoo.optimize import minimize as _pymoo_minimize
@@ -1365,6 +1400,9 @@ import ${mod}
 
 # Result classes from tvbo
 from tvbo.data.types import SimulationResult, AlgorithmResult, OptimizationResult, ExplorationResult
+% if timing:
+from tvbo.run.timing import RunTiming
+% endif
 % if has_inference:
 from tvbo.data.types import InferenceResult
 import numpyro
@@ -1372,6 +1410,15 @@ import numpyro.distributions as dist
 % endif
 % if has_explorations:
 from tvbo.data.types import _stacked_to_dataarray as _stacked_to_dataarray
+% endif
+<% _staged_arrays = getattr(experiment, 'staged_arrays', list)() %>\
+% if _staged_arrays:
+from tvbo.data.matrix_io import read_staged
+
+# Arrays bound with `used:`, each read from the file it is staged in.
+% for _staged in _staged_arrays:
+${_staged.name} = read_staged(${repr(_staged.path)}, ${repr(_staged.key)})
+% endfor
 % endif
 
 % if stochastic_param_info:
@@ -2103,6 +2150,12 @@ _OBSERVATION_DIMS = ${repr(_obs_dims)}
 _N_TRANSIENT = ${n_transient}
 
 
+% if timing:
+# The run's timing record (execution.timing): each timed part is evaluated ${int(timing.warmup)} time(s) off the clock and ${int(timing.repeats)} on it.
+_TIMING = RunTiming(warmup=${int(timing.warmup)}, repeats=${int(timing.repeats)})
+
+
+% endif
 def _run_compiled(fn, state):
     """Execute a prepared solve under ``jax.jit``.
 
@@ -2249,7 +2302,7 @@ def run_simulation(
             t0=t0, t1=t0 + t1, dt=dt,
             reduce=_stream_reduction(${repr(_base_stream_names)}, dt, settle=_settle_rows(result_transient)),
         )
-        _stream_vals = dict(zip(${repr(_base_stream_names)}, _run_compiled(_stream_fn, state)))
+        _stream_vals = dict(zip(${repr(_base_stream_names)}, ${timed('integration', '_run_compiled(_stream_fn, state)')}))
         observations = Bunch(**_stream_vals)
         _all_obs = compute_all_observations(
             None, state, only=${repr(sorted(derived_observation_names))}, precomputed=_stream_vals)
@@ -2262,7 +2315,7 @@ def run_simulation(
 % endif
 % endfor
 % else:
-        result = _run_compiled(model_fn, state)
+        result = ${timed('integration', '_run_compiled(model_fn, state)')}
         % if _state_only_aux:
         result = _realign_state_auxiliaries(result, network.params.dynamics)
         % endif
@@ -2306,25 +2359,6 @@ exp_funcs = dict(experiment.functions) if experiment.functions else {}
 # Collect all function names for user_functions mapping
 all_func_names = {str(fname): str(fname) for fname in exp_funcs.keys()}
 
-def is_simple_callable(fdef, fname):
-    """Check if function is a simple callable (just import, no wrapper needed).
-
-    Simple = has callable + no apply_on_dimension + no equation + no source_code.
-    Argument defaults in YAML are just documentation, not code to generate.
-    """
-    if not fdef.callable:
-        return False
-    # No apply_on_dimension (needs vmap wrapper)
-    if fdef.apply_on_dimension:
-        return False
-    # No equation (hybrid callable+equation not supported as simple)
-    if fdef.equation:
-        return False
-    # No source_code
-    if fdef.source_code:
-        return False
-    return True
-
 # Classify callables: simple (just import) vs complex (need wrapper)
 simple_callable_imports = {}  # {(module, cname): fname} - direct import
 complex_callable_imports = {}  # {(module, cname): _callable_cname} - prefixed import
@@ -2337,7 +2371,7 @@ for fname, fdef in exp_funcs.items():
         module = c.module
         cname = c.name or c.qualname
         if module and cname:
-            if is_simple_callable(fdef, fname):
+            if is_simple_callable(fdef):
                 # Just import directly as the function name
                 simple_callable_imports[(module, cname)] = fname
             else:
@@ -2444,7 +2478,7 @@ else:
 # with the derived-variable/parameter dependency graph — the template only calls it.
 # toposort_observations emits any observation that lists another as a `source` AFTER
 # that source; independents keep their input order.
-from tvbo.templates.tvboptim.utils import toposort_observations, derived_equation_sample_period
+from tvbo.templates.tvboptim.utils import toposort_observations, derived_equation_sample_period, per_node_equation_stage, refuse_unbound_equation_names, refuse_argument_expression, SOURCE_ARG_NAMES
 
 sorted_observation_names = list(observation_names)
 sorted_derived_obs_names = toposort_observations(sorted(derived_observation_names), derived_observations_dict, _all_observations)
@@ -2688,33 +2722,42 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
     from tvbo.codegen.streaming_reducers import is_windowed_reducer
     pipeline_equation = None       # equation-based derived obs (rhs over other observations)
     pipeline_equation_params = {}  # local equation constants
+    pipeline_equation_locals = {}  # a name the equation reads -> the source observation it is bound to
+    pipeline_equation_per_node = False
+    pipeline_equation_windowed = False  # a windowed correlation, guarded as the callable it streams like is
     pipeline_lines = []            # [(lhs, expr)] emitted in order
     _stage_locals = {}             # declared stage output name -> the local holding it
     _local = f"_d_{dobs_name}"
+    _observed = {*src_obs_list, *observation_names, *derived_observation_names}
+
+    def _known():
+        """The names `_bind` resolves to a local: an earlier stage's output or an observation."""
+        return set(_stage_locals) | _observed
 
     def _binds_input(stage):
-        """Whether this stage's declared arguments already name its input, rather than only its hyperparameters.
+        """Whether this stage's declared arguments already give its input, rather than only its hyperparameters: one names an observation or an earlier stage's output, or one keyed by a conventional input name (`SOURCE_ARG_NAMES`) binds the callable's first parameter, whatever its value.
 
-        The names are exactly the ones `_bind` resolves to an observation or an earlier stage's output, so the two cannot disagree: a narrower set here passes the input positionally as well and the call then carries it twice.
+        The names are exactly the ones `_bind` resolves to a local, so the two cannot disagree: a narrower set here passes the input positionally as well and the call then carries it twice.
         """
-        known = set(_stage_locals) | set(src_obs_list) | set(observation_names) | set(derived_observation_names)
-        for arg in (getattr(stage, 'arguments', None) or {}).values():
+        for arg_name, arg in (getattr(stage, 'arguments', None) or {}).items():
             val = getattr(arg, 'value', None)
-            if val is not None and str(_canonical_observation_ref(val, _all_observations)).partition('.')[0] in known:
+            if val is None and getattr(arg, 'used', None) is None:
+                continue
+            if str(arg_name) in SOURCE_ARG_NAMES or str(_canonical_observation_ref(val, _all_observations)).partition('.')[0] in _known():
                 return True
         return False
 
-    def _bind(arg_name, arg_value, first):
+    def _bind(arg_name, arg_value):
         """One argument of one stage, resolved against prior stage outputs then observations."""
+        if spells_literal(arg_value):
+            return f"{arg_name}={literal_code(arg_value)}"
         val_str = str(_canonical_observation_ref(arg_value, _all_observations))
         if val_str in _stage_locals:
             # An earlier stage's declared output; this is what the single-stage emit could not see.
             return f"{arg_name}={_stage_locals[val_str]}"
-        if val_str in src_obs_list or val_str in observation_names or val_str in derived_observation_names:
+        if val_str in _observed:
             # Bound by name, since `arguments:` is keyed by the callable's parameter; `.data` unwraps the stored monitor result, while a dotted reference keeps its named output.
             return f"{arg_name}=_obs_data(obs.{val_str})"
-        if val_str.replace('.', '').replace('-', '').isdigit():
-            return f"{arg_name}={val_str}"
         if val_str.startswith('network.') and (_edge_lab := edge_label(val_str)):
             # The embedded connectome constant rather than a string literal, keeping a derived observation consistent with the non-derived source path.
             return f"{arg_name}={edge_const(_edge_lab)}"
@@ -2725,10 +2768,10 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
             prefix, _, rest = val_str.partition('.')
             if prefix in _stage_locals:
                 return f"{arg_name}={_stage_locals[prefix]}.{rest}"
-            if prefix in (src_obs_list + list(observation_names) + list(derived_observation_names)):
+            if prefix in _observed:
                 return f"{arg_name}=obs.{val_str}"
-            return f"{arg_name}='{val_str}'"
-        return f"{arg_name}='{val_str}'" if isinstance(arg_value, str) else f"{arg_name}={val_str}"
+        refuse_argument_expression(f"Observation {dobs_name!r}", arg_name, val_str, _known())
+        return f"{arg_name}='{val_str}'"
 
     for _si, stage in enumerate(dobs.pipeline or []):
         _first = _si == 0
@@ -2746,6 +2789,7 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
             _fn = getattr(stage, 'function', None)
             if _fn is not None:
                 call = str(_fn) if not hasattr(_fn, 'name') else str(_fn.name)
+        _per_node = per_node_equation_stage(dobs_name, stage, src_node_arrays, call)
         if call is None:
             # An `equation` over other observations rather than a callable, rendered inline with each source bound to a local. Only a sole stage is expressed this way.
             _eq = getattr(stage, 'equation', None)
@@ -2756,11 +2800,13 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
                     f"without a word. Split it into two observations, the second sourcing the first."
                 )
             if _eq is not None and _first:
-                pipeline_equation = getattr(_eq, 'rhs', None)
-                pipeline_equation_params = dict(iter_parameter_values(getattr(_eq, 'parameters', None)))
                 _sample_dt = derived_equation_sample_period(dobs, _all_observations, dt)
-                if _sample_dt is not None and 'dt' not in pipeline_equation_params:
-                    pipeline_equation_params['dt'] = _sample_dt
+                pipeline_equation, pipeline_equation_params, pipeline_equation_locals = equation_stage_bindings(
+                    dobs_name, stage, src_obs_list, lambda value: str(_canonical_observation_ref(value, _all_observations)),
+                    {} if _sample_dt is None else {'dt': _sample_dt},
+                )
+                pipeline_equation_per_node = _per_node
+                pipeline_equation_windowed = is_windowed_reducer(step_identity(stage))
             break
 
         _args_list = []
@@ -2769,15 +2815,16 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
                 arg_value = getattr(arg, 'value', None)
                 # Only include arguments that have explicit values (not just names/descriptions)
                 if arg_name and arg_value is not None:
-                    _args_list.append(_bind(arg_name, arg_value, _first))
+                    _args_list.append(_bind(arg_name, arg_value))
+                elif arg_name and getattr(arg, 'used', None) is not None:
+                    _args_list.append(f"{arg_name}={used_const(arg.used)}")
         if not _binds_input(stage):
             # Nothing declared names the input, so it is passed positionally ahead of whatever hyperparameters were declared: the opening stage takes its sources, a later one takes what the stage before it produced.
             _args_list = ([f"_obs_data(obs.{s})" for s in src_obs_list] if _first
                           else [pipeline_lines[-1][0]]) + _args_list
         _args = ', '.join(_args_list)
         # A windowed correlation is undefined over a window under two samples, so route it through _windowed_corr to return NaN rather than crash; the family comes from the reducer registry, not a hand-kept list.
-        _rmod, _, _rname = call.rpartition('.')
-        _expr = (f"_windowed_corr({call}, {_args})" if is_windowed_reducer(_rmod or None, _rname)
+        _expr = (f"_windowed_corr({call}, {_args})" if is_windowed_reducer(step_identity(stage))
                  else f"{call}({_args})")
 
         # `output:` names what the stage produces, so a later stage can refer to it; a comma-separated list unpacks.
@@ -2811,13 +2858,35 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
 % for _sym, _const in sorted(src_node_arrays.items()):
         ${_sym} = ${_const}    # per-node array carried by the network
 % endfor
+% for _name, _src in pipeline_equation_locals.items():
+        ${_name} = ${_src}
+% endfor
 <%
     try:
-        _derived_code = jaxcode(pipeline_equation, pipeline_equation_params, dims={s: _obs_dims.get(s) for s in src_obs_list})
+        _src_dims = {s: _obs_dims.get(s) for s in src_obs_list}
+        refuse_unbound_equation_names(
+            pipeline_equation, {*src_obs_list, *src_node_arrays, *pipeline_equation_params, *pipeline_equation_locals}, user_functions
+        )
+        _derived_code = jaxcode(
+            pipeline_equation, pipeline_equation_params, dims={**_src_dims, **{n: _src_dims[s] for n, s in pipeline_equation_locals.items()}}
+        )
     except ValueError as _error:
         raise ValueError(f"Observation {dobs_name!r}: {_error}") from None
+    _eq_names = sorted({*src_obs_list, *pipeline_equation_locals})
 %>\
+% if pipeline_equation_per_node:
+        _per_cell = (${', '.join(_eq_names)},)
+        if not any(jnp.ndim(_a) == 3 for _a in _per_cell):
+            raise ValueError(f"Observation ${repr(dobs_name)}: an equation stage applied per node needs an input with (leading, variable, node) axes, and its inputs ${_eq_names} have the shapes {[jnp.shape(_a) for _a in _per_cell]}.")
+        obs.${dobs_name} = jax.vmap(
+            jax.vmap(lambda ${', '.join(_eq_names)}: ${_derived_code}, in_axes=tuple(1 if jnp.ndim(_a) == 3 else None for _a in _per_cell), out_axes=-1),
+            in_axes=tuple(2 if jnp.ndim(_a) == 3 else None for _a in _per_cell), out_axes=-1,
+        )(*_per_cell)    # one evaluation per (variable, node) of every (leading, variable, node) input; a lower-rank input is shared
+% elif pipeline_equation_windowed:
+        obs.${dobs_name} = _windowed_corr(lambda ${', '.join(_eq_names)}, skip_t: ${_derived_code}, ${', '.join(_eq_names)}, skip_t=${pipeline_equation_params.get('skip_t', 0)})
+% else:
         obs.${dobs_name} = ${_derived_code}
+% endif
 % endif
 % endfor
 % if analysis_observations_dict:
@@ -2860,7 +2929,7 @@ def compute_analysis_observations(state, network, settle=None):
             }
             break
 %>
-${render_analysis_observations(analysis_observations_dict, coupling_keys, t1_default, dt, solver_kwargs_str, model=model, time_si_factor=time_si_factor, events=(dict(experiment.events) if experiment.events else {}), op_constraint=_op_constraint, external_keys=external_input_keys)}
+${render_analysis_observations(analysis_observations_dict, coupling_keys, t1_default, dt, solver_kwargs_str, model=model, time_si_factor=time_si_factor, events=(dict(experiment.events) if experiment.events else {}), op_constraint=_op_constraint, external_keys=external_input_keys, has_noise=has_noise)}
     return obs
 % endif
 
@@ -2950,6 +3019,15 @@ def run_stage_${stage_name}(
         optimizer="${stage_algorithm}",
         learning_rate=learning_rate,
         max_steps=max_steps,
+% if stage['gradient_clip'] is not None:
+        gradient_clip=${stage['gradient_clip']},
+% endif
+% if stage['wall_time_budget'] is not None:
+        wall_time_budget=${stage['wall_time_budget']},
+% endif
+% if stage['save_every'] is not None:
+        save_every=${stage['save_every']},
+% endif
         **opt_kwargs
     )
     fitted_params, fitting_data = opt.run(marked_state, max_steps=max_steps, mode="${opt_mode}")
@@ -2971,18 +3049,13 @@ def create_optimizer(
     callback = None,
     print_every: int = None,
     save_every: int = None,
+    wall_time_budget: float = None,
+% if any_gradient_clip:
+    gradient_clip: float = None,
+% endif
     **opt_kwargs,
 ):
-    """Create configured optax optimizer."""
-    optimizers = {
-        "adam": optax.adam,
-        "adamw": optax.adamw,
-        "adamax": optax.adamax,
-        "adamaxw": optax.adamaxw,
-        "sgd": optax.sgd,
-    }
-    opt_fn = optimizers.get(optimizer, optax.adamaxw)
-
+    """Create configured optax optimizer: the optax optimizer named *optimizer* (`optax_optimizer`), stopped once *wall_time_budget* seconds are used up, after *callback* when the caller hands one."""
     # Build optimizer kwargs (hyperparameters like b1, b2)
     optimizer_kwargs = {**opt_kwargs}
 % if optimizer_hyperparams:
@@ -2998,15 +3071,18 @@ def create_optimizer(
     if save_every is None:
         save_every = _smart_interval(max_steps)
 
-    # Default callback: log progress + save loss + save state at smart intervals
+    # Default callback: log progress, save loss and state at smart intervals, and their wall time
     if callback is None:
+        _savers = (SavingLossCallback(every=save_every), SavingParametersCallback(every=save_every))
         callback = MultiCallback([
             LoggingProgressCallback(every=print_every, total=max_steps),
-            SavingLossCallback(every=save_every),
-            SavingParametersCallback(every=save_every),
+            *_savers,
+            WallTimeCallback(save_every, budget=wall_time_budget, savers=_savers),
         ])
+    elif wall_time_budget is not None:
+        callback = MultiCallback([callback, WallTimeCallback(save_every, budget=wall_time_budget)])
 
-    return OptaxOptimizer(loss_fn, opt_fn(learning_rate, **optimizer_kwargs), callback=callback, has_aux=False)
+    return OptaxOptimizer(loss_fn, optax_optimizer(optimizer, learning_rate, ${'gradient_clip=gradient_clip, ' if any_gradient_clip else ''}**optimizer_kwargs), callback=callback, has_aux=False)
 
 
 def run_optimization(
@@ -3107,6 +3183,8 @@ def run_optimization(
     )
     _use_stream = obs_type != 'function_call' and not obs_name and _all_recorded_streaming and _cells_can_stream   # a recorded list that streams whole needs no materialised observation beside it
     _stream_names = _rec_stream
+    # A cell that settles under its own values and records an analysis observation hands on the state its window opened from, which is where that observation is taken.
+    _cell_hands_opening = has_transient and not _use_stream and any(r in analysis_observation_names for r in expl['record'])
     _stream_bs = streaming_block_size([_reductions.get(r) for r in _rec_stream], declared=expl.get('block_size'))
     # A sweep bundling every declared observation, or scoring a function of them, streams the base run's set whenever the base run does, so each cell's values are the ones the base run reports.
     _bundle_fully_stream = bundles_observations and _base_stream and not stochastic_param_info and not _element_axes_present and not analysis_observation_names
@@ -3386,7 +3464,12 @@ ${sweep.warmstart_sweep_body(expl, dt, warmstart_solver_kwargs)}\
         grid = grid[_cells]
 % endif
 
-% if has_transient:
+% if _cell_hands_opening:
+    def _expl_cell(s):
+        """A cell's measured window, the settle that ran before it and the settled state the window opened from."""
+        _opened, _settle = _own(s)
+        return _expl_model_fn(_opened), _settle, _opened
+% elif has_transient:
     # A cell's measured window and the settle that ran before it.
     _expl_cell = _settled_first(_own, _expl_model_fn)
 % else:
@@ -3429,7 +3512,7 @@ ${folded_cells(_stream_names, _stream_bs)}
     @jax.jit
 % endif
     def observable_fn(s):
-${render_recorded_observable(expl['record'], derived_observation_names, network_observation_names, list(analysis_observations_dict.keys()), only_obs=_only_list, recorded_var_names=_recorded_var_names)}
+${render_recorded_observable(expl['record'], derived_observation_names, network_observation_names, list(analysis_observations_dict.keys()), only_obs=_only_list, recorded_var_names=_recorded_var_names, hands_opening=_cell_hands_opening)}
 % elif obs_type == 'function_call':
 <%
     # Collect unique observations used - categorize by type
@@ -3912,7 +3995,7 @@ ${map_trials(_pmode, _pbatch, _trial_indices + ['_trial_ics'])}\
 % if has_host_pipeline_obs or _rec_host:
     # A host pipeline callable cannot trace, so the grid runs cell by cell with each tuning scan still jitted.
     exec_runner = SequentialExecution(progress_ticker(grid.N, label="grid cell")(_algo_point_fn), grid)
-    _grid_cells = exec_runner.run()
+    _grid_cells = ${timed(expl['name'], 'exec_runner.run()', ', read=lambda _cells: _cells.results')}
 % else:
     # The tuning core is a jitted lax.scan, so the grid runs through the same mapped path a plain sweep uses rather than a host loop that re-enters JAX per cell. The win is compiling once for the whole grid, not the batch width: on CPU each cell's scan already spreads over several cores, so a wide vmap costs more intra-op parallelism than it gains. Measured on a 100-node network, four cells: host loop 228 s, mapped at width 1 107 s, mapped at width 4 182 s.  `n_parallel` sets the width, and `auto` resolves it against the memory budget.
     _n_vmap = resolve_exploration_n_vmap(${repr(expl['n_parallel'])}, grid.N, _algo_point_fn, _expl_state)
@@ -3923,17 +4006,17 @@ ${map_trials(_pmode, _pbatch, _trial_indices + ['_trial_ics'])}\
         progress_ticker(_n_batches, label="grid batch")(_algo_point_fn),
         grid, n_pmap=_n_pmap, n_vmap=_n_vmap,
     )
-    _grid_cells = exec_runner.run()
+    _grid_cells = ${timed(expl['name'], 'exec_runner.run()', ', read=lambda _cells: _cells.results')}
 % endif
 % else:
-    _grid_cells = [_algo_point_fn(_expl_state)]
+    _grid_cells = ${timed(expl['name'], '[_algo_point_fn(_expl_state)]')}
 % endif
 % else:
 % if has_axes:
 % if has_host_pipeline_obs or _rec_host:
     # A host pipeline callable cannot trace under jit, so grid cells run sequentially with each solve still jitted.
     exec_runner = SequentialExecution(progress_ticker(grid.N, label="grid cell")(observable_fn), grid)
-    _grid_cells = exec_runner.run()
+    _grid_cells = ${timed(expl['name'], 'exec_runner.run()', ', read=lambda _cells: _cells.results')}
 % else:
     _n_vmap = resolve_exploration_n_vmap(${repr(expl['n_parallel'])}, grid.N, observable_fn, _expl_state)
     _n_pmap = resolve_exploration_n_pmap(grid.N, _n_vmap)
@@ -3944,11 +4027,11 @@ ${map_trials(_pmode, _pbatch, _trial_indices + ['_trial_ics'])}\
         progress_ticker(_n_batches, label="grid batch")(observable_fn),
         grid, n_pmap=_n_pmap, n_vmap=_n_vmap,
     )
-    _grid_cells = exec_runner.run()
+    _grid_cells = ${timed(expl['name'], 'exec_runner.run()', ', read=lambda _cells: _cells.results')}
 % endif
 % else:
     # Trial-only exploration — no parameter grid
-    _grid_cells = [observable_fn(_expl_state)]
+    _grid_cells = ${timed(expl['name'], '[observable_fn(_expl_state)]')}
 % endif
 % endif
     # Tree-aware stack, for array and pytree returns alike; a parallel run is already stacked on device, so this reshapes it rather than gathering cell by cell.
@@ -4189,6 +4272,9 @@ def run_experiment(
 % endif
     # ``quiet=True`` silences this call whatever the configured level; otherwise the tvbo logger level decides.
     _quiet = kwargs.pop("quiet", False)
+% if timing:
+    _TIMING.parts.clear()
+% endif
 
     _run_t0 = time.perf_counter()
 
@@ -4590,6 +4676,10 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
     # Multi-stage schedule (Algorithm.stages): per-stage n_iterations and hyperparameter values, a stage's own arguments over the algorithm's.
     stage_defs = stage_definitions(algo, hyperparams_dict)
     has_stages = len(stage_defs) > 0
+    # Algorithm.save_every: the declared history interval, the default of the run-time keyword of the same name.
+    algo_save_every = getattr(algo, 'save_every', None)
+    # Algorithm.history: all_stages joins the records of every stage run; absent or last_stage the history is the last stage's.
+    algo_all_stages = getattr(algo, 'history', None) == 'all_stages'
     # Algorithm.evaluate: False keeps only the tuned state, skipping a full-duration post-fold.
     _ev = getattr(algo, 'evaluate', None)
     algo_evaluate = True if _ev is None else bool(_ev)
@@ -4663,6 +4753,9 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
                     """*_monitors* with every history dropped (`cold`, which a monitor with memory defines), so the loop reopens each on its cold start as it opens a monitor of its own."""
                     return None if _monitors is None else {_k: _mon.cold() if hasattr(_mon, 'cold') else _mon for _k, _mon in _monitors.items()}
 % endif
+% if getattr(algo, 'wall_time_budget', None) is not None:
+                _${algo_name}_clock.start()   # the tuning loop reads the seconds since here
+% endif
 % if use_cohort:
                 # One vectorised ${algo_name} fit over the whole target batch instead of a workflow job per subject, the host unstacking it after run().
                 algo_result = Bunch(
@@ -4717,6 +4810,9 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
 % if algo_clock_on:
                 _stage_clock = None   # periods the trajectory has run when a stage opens; None starts the clock
                 _stage_window_valid = None   # rows of the handed buffers that hold samples, as the stage before returns it
+% endif
+% if algo_all_stages:
+                _stage_records = []   # each stage's history, iteration numbers and iteration count, joined after the loop
 % endif
                 _stage_post_fc = []   # per-stage post-tuning FC matrices (r-trajectory)
                 _stage_conv = []      # per-stage convergence Bunch (working-point trajectory)
@@ -4777,12 +4873,21 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
                         restore_best=${'True' if algo_sel_per_stage else '(_si == len(_stage_defs) - 1)'},
 % endif
                         run_post_tuning=${algo_evaluate} and (_si == len(_stage_defs) - 1),   # Algorithm.evaluate, folded once after the last stage rather than per stage
+% if getattr(algo, 'wall_time_budget', None) is not None:
+                        evaluate_on_stop=${algo_evaluate},   # a budget stop makes this stage the last one run
+% endif
+% if algo_save_every is not None:
+                        save_every=kwargs.get('${algo_name}_save_every', kwargs.get('save_every', ${algo_save_every})),
+% endif
 % if observation_ref:
                         observation_monitor=observations.${observation_ref},
 % endif
                         verbose=algo_verbose,
                     )
                     _stage_state = algo_result.state
+% if algo_all_stages:
+                    _stage_records.append(Bunch(history=algo_result.history, iterations=algo_result.get('iterations'), n_iterations=algo_result.n_iterations))
+% endif
 % if algo_needs_buffers:
 % for src_obs in algo_source_obs_needed:
                     _stage_${src_obs}_buffer = algo_result.get('${src_obs}_buffer', _stage_${src_obs}_buffer)
@@ -4804,9 +4909,16 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
                         _stage_conv.append(dict(algo_result.convergence))
                     except Exception:
                         _stage_conv.append(None)
+% if getattr(algo, 'wall_time_budget', None) is not None:
+                    if algo_result.get('stopped_at') is not None:
+                        break   # the wall-time budget is used up: no later stage runs
+% endif
                 if algo_result is not None:
                     algo_result._extras['stage_post_fc'] = _stage_post_fc
                     algo_result._extras['stage_conv'] = _stage_conv
+% if algo_all_stages:
+                    algo_result.join_stages(_stage_records)
+% endif
 % else:
                 algo_result = run_${algo_name}(
                     state=algo_state,
@@ -4814,7 +4926,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
                     key=algo_key,
                     n_iterations=kwargs.get('${algo_name}_n_iterations', kwargs.get('n_iterations', ${n_iterations})),
                     print_every=kwargs.get('${algo_name}_print_every', kwargs.get('print_every', None)),
-                    save_every=kwargs.get('${algo_name}_save_every', kwargs.get('save_every', None)),
+                    save_every=kwargs.get('${algo_name}_save_every', kwargs.get('save_every', ${repr(algo_save_every)})),
 % for hp_name, hp_val in hyperparams_dict.items():
 <%
     if hp_val is None:
@@ -5103,6 +5215,61 @@ stage_lr = stage['learning_rate']
         for _stage_name, _stage_result in stage_results.items():
             results[_stage_name] = _stage_result
 
+% elif starts_info:
+<%
+    _si = starts_info
+    _s0 = optimization_stages[0]
+    _paths = [fp['path'] for fp in _si['free_parameters']]
+%>
+            # Multi-start fit (Optimization.starts): every start and repetition fitted in one batched loop; the fit with the lowest final loss is simulated after.
+            init_state = mark_parameters_${_s0['name']}(current_state)
+% if _si['source'] == 'exploration':
+            if '${_si['exploration']}' not in (results.get('explorations') or {}):
+                raise ValueError("optimization '${_si['name']}' starts from the best cells of exploration '${_si['exploration']}', which this run did not compute; run the explorations too (mode='all').")
+            _seed_exploration = results['explorations']['${_si['exploration']}']
+            _cells = _seed_exploration.best_cells(${'_seed_exploration.observable' if _si['ranks_observable'] else repr(_si['criterion'])}, mode=${repr(_si['mode'])}, count=${repr(_si['count'])}, fraction=${repr(_si['fraction'])})
+            _start_values = {${', '.join('%r: _cells[%r]' % (fp['path'], fp['axis']) for fp in _si['free_parameters'] if fp['axis'])}}
+% elif _si['source'] == 'uniform':
+            _start_values = uniform_starts(${random_seed} if kwargs.get('random_seed') is None else kwargs['random_seed'], ${_si['count']}, {
+% for fp in _si['free_parameters']:
+                ${repr(fp['path'])}: (${repr(fp['lo'])}, ${repr(fp['hi'])}, jnp.shape(init_state.${fp['path']}.value)),
+% endfor
+            })
+% else:
+            _start_values = {}
+% endif
+            _lanes = lane_state(init_state, ${repr(_paths)}, _start_values, ${_si['repetitions']})
+% if has_noise:
+            _n_lanes = (len(next(iter(_start_values.values()))) if _start_values else 1) * ${_si['repetitions']}
+            _lane_keys = jax.vmap(lambda _r: jax.random.fold_in(init_state.noise.key, _r))(jnp.arange(_n_lanes) % ${_si['repetitions']})   # repetition r integrates with fold_in(run key, r)
+% else:
+            _lane_keys = None
+% endif
+            _max_steps = kwargs.get('max_steps', ${max_steps})
+            _learning_rate = kwargs.get('learning_rate', ${learning_rate})
+            _optimizer = kwargs.get('optimizer', '${optimizer_name}')
+            _fitted_lanes, _lane_record = fit_lanes(
+                loss_fn, _lanes, optax_optimizer(_optimizer, _learning_rate${kwargs_code(_s0['optimizer_kwargs'])}),
+                keys=_lane_keys, max_steps=_max_steps, save_every=${'_smart_interval(_max_steps)' if _s0['save_every'] is None else _s0['save_every']},
+                n_parallel=${repr(_si['n_parallel'])}, mode="${opt_mode}", wall_time_budget=${repr(_s0['wall_time_budget'])},
+            )
+            _starts = starts_result(_fitted_lanes, _lane_record, ${repr(_paths)}, _start_values, ${_si['repetitions']})
+            fitted_params = select_lane(_fitted_lanes, ${repr(_paths)}, _starts.selected_lane${', key=_lane_keys[_starts.selected_lane]' if has_noise else ''})   # simulated under the noise its fit integrated with
+            post_optimization = _run_compiled(model_fn, fitted_params)
+            post_optimization_observations = compute_all_observations(post_optimization, fitted_params)
+            _opt_name = '${loss_functions[0]["opt_name"] if loss_functions else "optimization"}'
+            _opt_result = OptimizationResult(
+                name=_opt_name,
+                state=fitted_params,
+                history=Bunch(wall_time=np.asarray(_lane_record['wall_time']), stopped_at=_lane_record['stopped_at']),
+                simulation=SimulationResult(result=post_optimization, observations=post_optimization_observations, state_names=${state_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS),
+                n_steps=_max_steps,
+                hyperparameters=Bunch(learning_rate=_learning_rate, optimizer=_optimizer, max_steps=_max_steps),
+                starts=_starts,
+            )
+            results['optimizations'] = Bunch(**{_opt_name: _opt_result})
+            results[_opt_name] = _opt_result
+            _log(f"  Multi-start optimization complete: lowest final loss {float(_starts.final_loss[_starts.selected]):.6g} at start {int(_starts.selected[0])}, repetition {int(_starts.selected[1])}.")
 % else:
             # Single-stage optimization
 % if optimization_stages:
@@ -5117,6 +5284,15 @@ stage_lr = stage['learning_rate']
                 max_steps=kwargs.get('max_steps', ${max_steps}),
                 learning_rate=kwargs.get('learning_rate', ${learning_rate}),
                 optimizer=kwargs.get('optimizer', '${optimizer_name}'),
+% if optimization_stages and optimization_stages[0]['gradient_clip'] is not None:
+                gradient_clip=${optimization_stages[0]['gradient_clip']},
+% endif
+% if optimization_stages and optimization_stages[0]['wall_time_budget'] is not None:
+                wall_time_budget=${optimization_stages[0]['wall_time_budget']},
+% endif
+% if optimization_stages and optimization_stages[0]['save_every'] is not None:
+                save_every=${optimization_stages[0]['save_every']},
+% endif
             )
 
             # Run final simulation with fitted parameters
@@ -5170,6 +5346,11 @@ ${render_inference(_inf, coupling_keys, external_input_keys, set(derived_observa
         _log(f"  Inference complete. Posteriors: {list(results.get('inferences', Bunch()).keys())}")
     % endif
 
+% if timing:
+    # Read last, so the peak memory covers everything the run did.
+    results.timing = _TIMING.record()
+
+% endif
     _log("Experiment complete.")
 
     return results

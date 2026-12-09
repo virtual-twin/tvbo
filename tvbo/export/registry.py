@@ -15,6 +15,7 @@ Adding a new backend = importing this module and calling :func:`register` once. 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -61,6 +62,8 @@ class ExportFormat:
     events: str = "dropped"
     # Whether this backend applies the affect of an event a model declares, such as a spike's reset (`refuse_unapplied_model_events`).
     model_events: bool = False
+    # Whether a run on this backend writes the timing record an experiment declares under `execution.timing` (`refuse_unhonoured_timing`).
+    timing: bool = False
 
     def to_public_dict(self) -> dict[str, Any]:
         """Serialisable view (without the renderer callable)."""
@@ -200,11 +203,46 @@ def refuse_unapplied_model_events(experiment, key: str) -> None:
         )
 
 
+#: The collections of an experiment whose members carry an `execution` of their own.
+EXECUTION_OWNERS = ("explorations", "optimizations", "algorithms", "inferences", "continuations")
+
+
+def refuse_unhonoured_timing(experiment, key: str) -> None:
+    """Raise where *experiment* declares a timing record (``execution.timing``) the backend *key* would not write, or declares one on the ``execution`` of one of its parts, which no backend reads: the one check `render` and the run path share.
+
+    A key no format registers times nothing, and a format whose ``parameter_starts`` is None integrates nothing and is not checked.
+    """
+    from tvbo.utils import keyed_items
+
+    fmt = _REGISTRY.get(key.lower())
+    if fmt is not None and fmt.parameter_starts is None:
+        return
+    nested = [
+        f"{owner}.{name}"
+        for owner in EXECUTION_OWNERS
+        for name, member in keyed_items(getattr(experiment, owner, None), owner)
+        if getattr(getattr(member, "execution", None), "timing", None) is not None
+    ]
+    if nested:
+        raise NotImplementedError(
+            f"`execution.timing` is declared on {', '.join(nested)}, and a timing record is the run's: no backend times one part of an experiment by its own setting. "
+            "Declare it under the experiment's own `execution`."
+        )
+    if getattr(getattr(experiment, "execution", None), "timing", None) is not None and not (fmt is not None and fmt.timing):
+        timing = ", ".join(sorted(f.key for f in list_formats() if f.timing))
+        raise NotImplementedError(
+            f"the {key if fmt is None else fmt.key} backend does not time a run, so it would accept `execution.timing` and store no timing record. "
+            f"Run the experiment on a backend that writes one ({timing}), or remove `execution.timing`."
+        )
+
+
 def render(experiment, fmt_key: str, **kwargs) -> str:
-    """Resolve *fmt_key*, lower *experiment* (:func:`tvbo.multiscale.lower`) for a format that integrates and refuse a transform aimed at a layer its network lacks (`Network.refuse_transforms_without_a_layer`), invoke its renderer, prune its dead imports, and format it.
+    """Resolve *fmt_key*, lower *experiment* (:func:`tvbo.multiscale.lower`) for a format that integrates and refuse a transform aimed at a layer its network lacks (`Network.refuse_transforms_without_a_layer`), invoke its renderer with every bound argument holding its value (`SimulationExperiment.arguments_bound`), refuse a render that does not read a bound array into its module constant, prune its dead imports, and format it.
 
     All three happen here rather than in each renderer so that every backend — including the ones that render through an adapter and never touch the template helpers — is held to the same house style. Pruning precedes formatting because it edits statements and black only edits layout. See :mod:`tvbo.codegen.prune` and :mod:`tvbo.codegen.style`.
     """
+    from tvbo.run.cells import refuse_unexpanded_run_cells
+
     fmt = resolve(fmt_key)
     if fmt.renderer is None:
         raise ValueError(f"Export format {fmt.key!r} is import-only; it has no renderer.")
@@ -215,10 +253,19 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     refuse_unlowered_parameter_starts(experiment, fmt.key)
     refuse_undeclared_events(experiment, fmt.key)
     refuse_unapplied_model_events(experiment, fmt.key)
+    refuse_unhonoured_timing(experiment, fmt.key)
+    refuse_unexpanded_run_cells(experiment)
     network = getattr(experiment, "network", None)
     if fmt.parameter_starts is not None and hasattr(network, "refuse_transforms_without_a_layer"):
         network.refuse_transforms_without_a_layer()
-    rendered = fmt.renderer(experiment, **kwargs)
+    bind = getattr(experiment, "arguments_bound", None) if fmt.parameter_starts is not None else None
+    with bind() if bind is not None else nullcontext():
+        rendered = fmt.renderer(experiment, **kwargs)
+        unread = [array.name for array in experiment.staged_arrays() if f"{array.name} = " not in rendered] if bind else []
+    if unread:
+        raise ValueError(
+            f"Export format {fmt.key!r} does not read an array bound with `used:` ({', '.join(unread)}); render the experiment for a backend that does, such as tvboptim, or bind a scalar."
+        )
     if not fmt.language:
         return rendered
     if fmt.language == "python":

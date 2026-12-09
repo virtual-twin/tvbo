@@ -86,7 +86,7 @@ def test_a_codim2_point_whose_bisection_did_not_converge_is_not_reported():
     unconverged = "unlocated = findall(sp -> sp.status != :converged, br.specialpoint)"
     assert _in_order(report, [unconverged, "whose bisection did not converge", "deleteat!(br.specialpoint, unlocated)"])
     for block in _codim2_blocks(_render(JANSENRIT)).values():
-        assert _in_order(block, ["local _br_c2 = continuation(", "push!(codim2_results, _report_codim2_points!(_br_c2, :p, "])
+        assert _in_order(block, ["local _br_c2 = continuation(", "branch = _report_codim2_points!(_br_c2, :p, "])
 
 
 def test_on_a_curve_that_records_the_hopf_frequency_a_bogdanov_takens_point_is_read_from_that_frequency():
@@ -122,3 +122,16 @@ def test_the_jansenrit_curves_bisect_to_the_tenth_sign_inversion():
     blocks = _codim2_blocks(_render(JANSENRIT))
     assert set(blocks) == {"fold_p_C", "hopf_p_C"}
     assert all("n_inversion = 10, max_bisection_steps = 60" in block for block in blocks.values())
+
+
+def test_each_codim2_curve_is_kept_with_the_name_of_its_branch(tmp_path):
+    """A failed source point is skipped, so a curve's place in `codim2_results` says nothing about its branch; each is kept beside its name, the branch's own where it continues one point, else suffixed with the ordinal of the point among its kind."""
+    blocks = _codim2_blocks(_render(JANSENRIT))
+    assert 'push!(codim2_results, (name = "fold_p_C", branch = _report_codim2_points!(' in blocks["fold_p_C"]
+    assert 'push!(codim2_results, (name = "hopf_p_C", branch = _report_codim2_points!(' in blocks["hopf_p_C"]
+    spec = yaml.safe_load(JANSENRIT.read_text())
+    spec["continuations"]["eq_in_p"]["branches"]["fold_p_C"]["source_point"] = "fold:all"
+    path = tmp_path / "variant.yaml"
+    path.write_text(yaml.safe_dump(spec, sort_keys=False))
+    fold = _codim2_blocks(_render(path))["fold_p_C"]
+    assert _in_order(fold, ["for (_k, _bif_idx) in enumerate(_bif_indices)", '(name = "fold_p_C_LP$_k", branch = '])

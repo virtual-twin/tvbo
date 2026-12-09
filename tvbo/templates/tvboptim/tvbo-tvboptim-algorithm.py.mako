@@ -7,9 +7,10 @@ from tvbo.templates.tvboptim.utils import (
     safe_name, as_list, get_attr, is_network_observation, is_external_observation,
     get_include_info, get_all_observations_from_algo, get_all_hyperparams,
     streaming_post_eval_plan, selection_settings, monitor_class_name, coupling_param_keys, set_literal,
-    streaming_recipe, coupling_input_wiring,
+    streaming_recipe, coupling_input_wiring, step_identity, equation_stage_bindings, refuse_unbound_equation_names, pipeline_step_name,
     stage_clock_settings, periods_ending_before, stage_definitions, first_full_window, monitor_computed,
 )
+from tvbo.codegen.templater import canonical_observation_ref as _canonical_observation_ref
 
 # Shared with the experiment template, so the two sides cannot drift: non-empty `names` means post_model_fn returns streamed values rather than a trajectory.
 _pp = stream_plan if stream_plan is not None else streaming_post_eval_plan(experiment)
@@ -274,6 +275,10 @@ def update_gate(src_algo, period, clock=False):
     return ' & '.join(_terms) or None
 %>
 % if has_algorithms:
+% if any(getattr(_a, 'wall_time_budget', None) is not None for _a in algorithms_list):
+from jax.experimental import io_callback
+from tvbo.templates.tvboptim.callbacks import WallClock
+% endif
 % if any(str(getattr(_a, 'window_fill', None)) == 'in_stage' for _a in algorithms_list):
 from tvbo.templates.tvboptim.utils import first_full_window
 
@@ -331,6 +336,10 @@ from tvbo.templates.tvboptim.utils import first_full_window
     # Best-iterate selection (Algorithm.selection): ranks iterations by the per-iteration mean of an algorithm function or observation, and snapshots every target the iteration tunes, nested inner loops included.
     _sel = selection_settings(algo)
     sel_on = _sel is not None
+    wall_time_budget = float(algo.wall_time_budget) if getattr(algo, 'wall_time_budget', None) is not None else None
+    # An algorithm that declares its history interval (Algorithm.save_every) hands on the iteration each record was taken at.
+    keeps_iterations = getattr(algo, 'save_every', None) is not None
+    _wall_probe = state_param_accessor(get_target_name(all_update_rules_with_source[0][0])) if all_update_rules_with_source else '_i'
     if sel_on:
         sel_criterion, sel_cmp, sel_from, sel_per_stage = _sel['criterion'], _sel['cmp'], _sel['from_iteration'], _sel['per_stage']
         sel_elig = '_i' if sel_per_stage else '_sel_gi'
@@ -373,15 +382,23 @@ from tvbo.templates.tvboptim.utils import first_full_window
     use_sliding_window = has_window_size and len(source_observations_needed) > 0
 
     def window_call(obs):
-        """How a windowed observation is computed from its source's buffer, as ``(callable path, argument suffix)``: its first pipeline step, called on the buffer with that step's numeric arguments, which the suffix appends to the buffer as ``, name=value``. ``(None, "")`` for an observation with no source observation or no pipeline."""
+        """How a windowed observation is computed from its source's buffer, as ``(call, argument suffix)``: its first pipeline step called on the buffer. A ``callable`` is called with the step's numeric arguments, which the suffix appends to the buffer as ``, name=value``. An ``equation``, the step's own or that of the curated function its ``iri`` names, is rendered inline as the experiment template renders an equation stage (:func:`equation_stage_bindings`), a function of the buffer with no suffix. ``(None, "")`` for an observation with no source observation or no pipeline."""
         obs_def = derived_observations_dict.get(obs) or observations_dict.get(obs)
         src_obs = (dependent_observations.get(obs) or [None])[0]
         if not (src_obs and obs_def and obs_def.pipeline):
             return None, ""
         first_step = obs_def.pipeline[0]
         step_callable = first_step.callable
+        step_name = pipeline_step_name(first_step, 0)
+        if not step_callable and first_step.equation is not None:
+            rhs, params, names = equation_stage_bindings(obs, first_step, [src_obs], lambda value: str(_canonical_observation_ref(value, _all_observations)))
+            refuse_unbound_equation_names(rhs, {src_obs, *names, *params}, _user_functions)
+            code = jaxcode(rhs, params)
+            if names:
+                code = f"(lambda {', '.join(names)}: {code})({', '.join(names.values())})"
+            return f"(lambda {src_obs}: {code})", ""
         if not step_callable:
-            raise ValueError(f"Derived observation '{obs}' has source_observations but pipeline step lacks callable")
+            raise ValueError(f"Derived observation '{obs}' is computed over a sliding window, and its first pipeline step {step_name!r} is neither a callable nor an equation, its own or a curated function's named by `iri`, so nothing can be called on the window buffer.")
         if not step_callable.name:
             raise ValueError(f"Derived observation '{obs}' pipeline has callable without name attribute")
         if not step_callable.module:
@@ -405,14 +422,11 @@ from tvbo.templates.tvboptim.utils import first_full_window
 
     # A registered streaming form replaces the O(window*N^2)/step recompute with an O(N^2)/step incremental reducer; without one the recompute path stands.
     def _pipeline_reducer_ref(dobs_def):
-        """(module, name, skip_t, s_var) of a derived obs's FIRST pipeline step, else None."""
+        """(first pipeline step, skip_t, s_var) of a derived obs, else None."""
         pipeline = getattr(dobs_def, 'pipeline', None)
         if not pipeline:
             return None
         step = pipeline[0]
-        call = getattr(step, 'callable', None)
-        if not call or not getattr(call, 'name', None) or not getattr(call, 'module', None):
-            return None
         skip_t, s_var = 0, 0
         for aname, arg in (getattr(step, 'arguments', None) or {}).items():
             val = getattr(arg, 'value', None)
@@ -422,7 +436,7 @@ from tvbo.templates.tvboptim.utils import first_full_window
                 skip_t = int(val)
             elif str(aname) == 's_var':
                 s_var = int(val)
-        return (str(call.module), str(call.name), skip_t, s_var)
+        return (step, skip_t, s_var)
 
     streaming_map = {}  # derived_obs_name -> {src_obs, spec, skip_t, s_var}
     if use_sliding_window:
@@ -433,8 +447,8 @@ from tvbo.templates.tvboptim.utils import first_full_window
             _ref = _pipeline_reducer_ref(_dobs_def)
             if not _ref:
                 continue
-            _mod, _name, _skip_t, _s_var = _ref
-            _spec = streaming_recipe(_mod, _name, 'window')
+            _step, _skip_t, _s_var = _ref
+            _spec = streaming_recipe(_step, 'window')
             if _spec is not None and _src_list[0] in source_observations_needed:
                 streaming_map[_dobs_name] = dict(
                     src_obs=_src_list[0], spec=_spec,
@@ -519,6 +533,9 @@ def run_${algo_name}(
     post_model_fn: Callable = None,
     post_state: Any = None,
     run_post_tuning: bool = True,  # set False when called as a nested inner loop
+% if wall_time_budget is not None:
+    evaluate_on_stop: bool = False,  # evaluate the tuned model when the budget stops this call, as a staged caller asks of every stage
+% endif
     raw: bool = False,  # vmap-safe: skip pre_tuning sim + AlgorithmResult wrapping, return a Bunch of raw JAX arrays (for jax.vmap over a subject cohort)
 % if sel_on:
     selection: dict = None,  # best-iterate carry from the previous stage; None starts fresh
@@ -872,6 +889,10 @@ def run_${algo_name}(
 % endif
     )
     state = _ls_final['state']
+% if wall_time_budget is not None:
+    _halted_at = int(_ls_final['_halted_at'])
+    _stopped_at = _halted_at if _halted_at >= 0 else None  # the recorded iteration the budget halted the loop at
+% endif
 % if sel_on:
     _selection = dict(_ls_final['sel'])
     _selection['offset'] = _selection['offset'] + n_iterations  # the next stage's iterations count on from here
@@ -884,8 +905,8 @@ def run_${algo_name}(
     _selected_iteration = _selection['iteration']
     _selected_value = _selection['value']
 % endif
-    if restore_best:
-        # The best iterate replaces the final one; -1 (no eligible iteration) keeps the final iterate.
+    if restore_best${' or _stopped_at is not None' if wall_time_budget is not None else ''}:
+        # The best iterate replaces the final one${', after the last stage or the stage the budget stopped' if wall_time_budget is not None else ''}; -1 (no eligible iteration) keeps the final iterate.
         _sel_hit = _selection['iteration'] >= 0
 % for _tn, _path in sel_targets:
         state = eqx.tree_at(lambda s: s.${_path}, state, jnp.where(_sel_hit, _selection['p__${_tn}'], state.${_path}))
@@ -929,9 +950,24 @@ def run_${algo_name}(
         ${_tn}=_ls_final['${_tn}__rec'],
 % endfor
     )
+% if keeps_iterations:
+    _iterations = np.asarray(_rec_positions)  # the iteration each record was taken at, counted within this call
+% endif
+% if wall_time_budget is not None:
+    result_history['wall_time'] = _ys_all[${len(simulated_observations) + len(algo_functions) + len(collectible_observations)}][_rec_idx]
+    # The budget halts the loop at a recorded iteration; the history and the collected samples end with it.
+    if _stopped_at is not None:
+        _n_kept = sum(_p <= _stopped_at for _p in _rec_positions)
+        result_history = Bunch({_k: _v[:_n_kept] for _k, _v in result_history.items()})
+% if keeps_iterations:
+        _iterations = _iterations[:_n_kept]
+% endif
+        if verbose:
+            logger.info(f"  ${algo_name}: wall-time budget of ${wall_time_budget} s used up at iteration {_stopped_at}")
+% endif
 
     # The evaluation is the experiment at the tuned values: post_state opens at the experiment's own opening and post_model_fn runs any declared settle under them, where the loop's last mid-trajectory state lands a different attractor in a multistable model.
-    if run_post_tuning:
+    if run_post_tuning${' or (evaluate_on_stop and _stopped_at is not None)' if wall_time_budget is not None else ''}:
 % if _pp_names:
         # ${', '.join(_pp_names)} fold into the integrator carry, so ${', '.join(_pp_deliverables)} come from the streamed value alone and no fit-scale trajectory is materialised.
         if post_model_fn is not None and post_state is not None:
@@ -991,7 +1027,7 @@ def run_${algo_name}(
 %>
 % for _ci, obs in enumerate(collectible_observations):
     # Collectible samples were emitted as scan ys (index after obs-means + functions).
-    _${obs}_buffer_out = _ys_all[${_nso_c + _nf_c + _ci}]
+    _${obs}_buffer_out = _ys_all[${_nso_c + _nf_c + _ci}]${'' if wall_time_budget is None else '[:_stopped_at + 1] if _stopped_at is not None else _ys_all[%d]' % (_nso_c + _nf_c + _ci)}
 % endfor
 
     # Collect monitors for passing to next algorithm (hemodynamic continuity)
@@ -1015,6 +1051,9 @@ def run_${algo_name}(
             history=result_history,
             post_tuning_observations=post_tuning_observations,
             monitors=_monitors_out,
+% if wall_time_budget is not None:
+            stopped_at=_stopped_at,
+% endif
 % if sel_on:
             selection=_selection,
             selected_iteration=_selected_iteration,
@@ -1086,6 +1125,12 @@ def run_${algo_name}(
         state_names=${state_names},
         # Additional fields for algorithm chaining
         monitors=_monitors_out,
+% if keeps_iterations:
+        iterations=_iterations,
+% endif
+% if wall_time_budget is not None:
+        stopped_at=_stopped_at,
+% endif
 % if window_observations:
         last_window=_last_window,
 % endif
@@ -1110,6 +1155,11 @@ def run_${algo_name}(
     )
 
 
+% if wall_time_budget is not None:
+_${algo_name}_clock = WallClock()  # started by the run before the algorithm's first stage
+
+
+% endif
 <%
     _core_statics = ["model_fn", "n_iterations", "print_every", "save_every", "verbose"]
     if use_maxwin:
@@ -1289,6 +1339,9 @@ def _${algo_name}_tuning_core_impl(
     _rec_positions = [_ri for _ri in range(n_iterations) if (_ri + 1) % save_every == 0 or _ri == 0]
     _rec_idx = jnp.asarray(_rec_positions)
     _n_records = len(_rec_positions)
+% if wall_time_budget is not None:
+    _wall_dtype = jnp.result_type(float)
+% endif
 % for rule, rule_source, arg_overrides in all_update_rules_with_source:
 <%
     _tn = str(rule.target_parameter.name) if hasattr(rule.target_parameter, 'name') else str(rule.target_parameter)
@@ -1461,7 +1514,7 @@ def _${algo_name}_tuning_core_impl(
     direct_call, direct_call_kwargs = window_call(obs)
 %>
 % if obs in streaming_map:
-        # emit() equals ${direct_call}(buffer) up to float rounding, at O(N^2)/step rather than O(window*N^2)/step.
+        # emit() equals ${step_identity(effective_obs_def.pipeline[0])}(buffer) up to float rounding, at O(N^2)/step rather than O(window*N^2)/step.
         ${obs} = _${obs}_reducer.emit(_${obs}_acc)
 % elif src_obs_for_this:
         # ${obs} is ${direct_call}(buffer${direct_call_kwargs}) over the accumulated buffer of ${src_obs_for_this}
@@ -1718,7 +1771,14 @@ def _${algo_name}_tuning_core_impl(
                 return 0
             jax.lax.cond((_i + 1) % print_every == 0, _do_log, lambda: 0)
 % endif
-        # Per-step ys: obs-mean/function scalars (subsampled after) + collectible raw samples (kept in full for chaining).
+% if wall_time_budget is not None:
+        # The seconds since the algorithm began, read on the host at a recorded iteration once its update has been computed.
+        _wall = jax.lax.cond(
+            _do_rec,
+            lambda: io_callback(lambda *_probe: np.asarray(_${algo_name}_clock.elapsed(), _wall_dtype), jax.ShapeDtypeStruct((), _wall_dtype), ${_wall_probe}, ordered=True),
+            lambda: jnp.asarray(jnp.nan, _wall_dtype))
+% endif
+        # Per-step ys: obs-mean/function scalars (subsampled after) + collectible raw samples (kept in full for chaining)${' + the wall time' if wall_time_budget is not None else ''}.
         _ys = (
 % for obs in simulated_observations:
             ${recorded_mean(obs)},
@@ -1729,6 +1789,9 @@ def _${algo_name}_tuning_core_impl(
 % for cobs in collectible_observations:
             _${cobs}_collect,
 % endfor
+% if wall_time_budget is not None:
+            _wall,
+% endif
         )
         _ls_out = {
             'state': state, 'key': key,
@@ -1763,6 +1826,9 @@ def _${algo_name}_tuning_core_impl(
 % endif
 % if sel_on:
             'sel': _sel,
+% endif
+% if wall_time_budget is not None:
+            '_halted_at': jnp.where(_do_rec & (_wall >= ${wall_time_budget}), _i, -1),
 % endif
         }
         return _ls_out, _ys
@@ -1804,8 +1870,21 @@ def _${algo_name}_tuning_core_impl(
 % if sel_on:
         'sel': _sel_in,
 % endif
+% if wall_time_budget is not None:
+        '_halted_at': jnp.asarray(-1),
+% endif
     }
+% if wall_time_budget is not None:
+    _halted_ys = jax.tree_util.tree_map(lambda _s: jnp.full(_s.shape, jnp.nan, _s.dtype), jax.eval_shape(_tuning_step, _ls_init, jnp.asarray(0))[1])
+
+    def _budgeted_step(_ls, _i):
+        """The tuning step until the wall-time budget is used up, then the carry unchanged: no later iteration simulates or updates."""
+        return jax.lax.cond(_ls['_halted_at'] >= 0, lambda: (_ls, _halted_ys), lambda: _tuning_step(_ls, _i))
+
+    _ls_final, _ys_all = jax.lax.scan(_budgeted_step, _ls_init, jnp.arange(n_iterations))
+% else:
     _ls_final, _ys_all = jax.lax.scan(_tuning_step, _ls_init, jnp.arange(n_iterations))
+% endif
     return _ls_final, _ys_all
 
 

@@ -1,0 +1,593 @@
+"""Replication targets: what a study declares under ``targets:``, scored into the replication pairs and the scorecard.
+
+A :class:`~tvbo.datamodel.ReplicationTarget` holds the paper's claim, its named quantities (a published side, a reproduced side, or both) and its pass criteria. :func:`write` reads every quantity from the containers the run produced and writes two containers beside the analyses':
+
+* the replication pairs (:data:`tvbo.analysis.replication.ANALYSIS_NAME`): one row per quantity with both sides, in the portfolio contract of :mod:`tvbo.analysis.replication`, checked with :func:`~tvbo.analysis.replication.conforms` before it is written, with the quantities whose containers are missing listed as ``pending``, those with no reproduced side as ``unsourced`` and those a reading cannot be taken of as ``unreadable``, with the reason;
+* the scorecard (:data:`SCORECARD_NAME`): one row per target with its status, the first criterion's value, the number of criteria and a detail line, plus the same evaluated on the published side.
+
+A criterion's ``value`` and ``bound`` are read in a fixed grammar (:data:`FUNCTIONS`, arithmetic, ``published(<name>)``) by walking their Python syntax tree, so no text of a declaration reaches an evaluator that could run it. A quantity whose container has not been produced reads as missing, never as an error, so a study part-way through its runs scores what exists. A reading that cannot be read as one number (a container that lacks the output it names, a selection of no value, text) makes its target ``short`` with the reason as its detail, and leaves every other target's verdict standing.
+"""
+
+from __future__ import annotations
+
+import ast
+import keyword
+import operator
+import re
+import warnings
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from tvbo.analysis.replication import ANALYSIS_NAME, conforms, pairs_payload
+from tvbo.utils import as_list
+
+SCORECARD_NAME = "target_scores"
+"""The name the scorecard container is written under (``ana-targetscores_result.h5``)."""
+
+CONTAINERS = (ANALYSIS_NAME, SCORECARD_NAME)
+"""The two containers the targets write, which no analysis may take the name of."""
+
+NOT_RUN = "not run"
+"""The scored status of a target a missing container or a missing criterion leaves undecided."""
+
+PUBLISHED = "published"
+"""The call that reads a quantity's published side in a criterion: ``published(<name>)``."""
+
+FUNCTIONS = {
+    "abs": np.abs,
+    "min": lambda *values: np.min(values),
+    "max": lambda *values: np.max(values),
+    "sqrt": np.sqrt,
+    "log": np.log,
+    "log10": np.log10,
+    "exp": np.exp,
+}
+"""The functions a criterion may call, each on numbers; ``min`` and ``max`` take two or more."""
+
+_BINARY = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.Pow: operator.pow,
+    ast.Mod: operator.mod,
+}
+_UNARY = {ast.USub: operator.neg, ast.UAdd: operator.pos}
+_GRAMMAR = f"numbers, quantity names, + - * / ** %, unary minus, {PUBLISHED}(<name>) and {', '.join(FUNCTIONS)}"
+
+_OPERATORS = {"lt": np.less, "le": np.less_equal, "gt": np.greater, "ge": np.greater_equal, "eq": np.equal}
+
+_REDUCTIONS = {
+    "max": np.nanmax,
+    "min": np.nanmin,
+    "mean": np.nanmean,
+    "median": np.nanmedian,
+    "std": lambda a: np.nanstd(a, ddof=1),
+    "iqr": lambda a: np.subtract(*np.nanpercentile(a, [75, 25])),
+}
+
+_FIELD = re.compile(r"\{([A-Za-z_]\w*)(?::([^{}]*))?\}")
+
+MAX_EXPRESSION = 2000
+"""The longest criterion expression, in characters, that is read; a longer one is refused before it is parsed."""
+
+MAX_DEPTH = 200
+"""The deepest a criterion expression's syntax tree may nest; a deeper one is refused before its names are read, whatever recursion limit the interpreter runs under."""
+
+
+def _text(value) -> str | None:
+    """An enum member or a plain value as its string, None for None."""
+    return None if value is None else str(getattr(value, "value", value))
+
+
+def _is_number(value) -> bool:
+    return isinstance(value, (int, float, np.number)) and not isinstance(value, bool)
+
+
+def quantities(study) -> dict[str, tuple[Any, Any]]:
+    """Every quantity of the study by name, as ``(target, quantity)``, in declaration order."""
+    return {str(q.name): (t, q) for t in as_list(study.targets) for q in as_list(t.quantities)}
+
+
+def references(study) -> list:
+    """Every DataRef the study's targets read, published and reproduced sides alike, in declaration order."""
+    return [
+        side.used
+        for _, q in quantities(study).values()
+        for side in (q.published, q.reproduced)
+        if side is not None and side.used is not None
+    ]
+
+
+def _parse(expression) -> ast.AST:
+    """*expression* as the syntax tree of the criterion grammar: a number as a constant, text through :func:`ast.parse`, every node checked by :func:`_names`.
+
+    Raises:
+        ValueError: The text is longer than :data:`MAX_EXPRESSION`, is no Python expression, nests deeper than :data:`MAX_DEPTH` or too deeply to be parsed, or holds a construct outside the grammar.
+    """
+    if _is_number(expression):
+        return ast.Constant(float(expression))
+    text = str(expression).strip()
+    if len(text) > MAX_EXPRESSION:
+        raise ValueError(f"an expression of {len(text)} characters is longer than the {MAX_EXPRESSION} a criterion may hold")
+    try:
+        tree = ast.parse(text, mode="eval").body
+    except SyntaxError as error:
+        raise ValueError(f"{expression!r} is not an expression ({error.msg}); the criterion grammar is {_GRAMMAR}") from None
+    except (RecursionError, MemoryError):
+        raise ValueError(f"{text[:40]!r}... nests too deeply to be read") from None
+    if _depth(tree) > MAX_DEPTH:
+        raise ValueError(
+            f"{text[:40]!r}... nests too deeply to be read: deeper than the {MAX_DEPTH} levels a criterion may hold"
+        )
+    _names(tree)
+    return tree
+
+
+def _depth(tree: ast.AST) -> int:
+    """How many levels *tree*'s nodes nest, counted without recursion."""
+    deepest, stack = 0, [(tree, 1)]
+    while stack:
+        node, level = stack.pop()
+        deepest = max(deepest, level)
+        stack.extend((child, level + 1) for child in ast.iter_child_nodes(node))
+    return deepest
+
+
+def _names(node: ast.AST) -> tuple[set[str], set[str]]:
+    """The quantity names *node* reads on the side it is evaluated on, and those it pins to their published side.
+
+    Raises:
+        ValueError: *node* holds a construct outside the grammar.
+    """
+    if isinstance(node, ast.Constant) and _is_number(node.value):
+        return set(), set()
+    if isinstance(node, ast.Name):
+        return {node.id}, set()
+    if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY:
+        return _names(node.operand)
+    parts = []
+    if isinstance(node, ast.BinOp) and type(node.op) in _BINARY:
+        parts = [node.left, node.right]
+    elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and not node.keywords and node.args:
+        if node.func.id == PUBLISHED and len(node.args) == 1 and isinstance(node.args[0], ast.Name):
+            return set(), {node.args[0].id}
+        if node.func.id in FUNCTIONS:
+            parts = node.args
+    if not parts:
+        raise ValueError(f"{ast.unparse(node)!r} is outside the criterion grammar: {_GRAMMAR}")
+    bare, pinned = set(), set()
+    for part in parts:
+        b, p = _names(part)
+        bare |= b
+        pinned |= p
+    return bare, pinned
+
+
+def _evaluate(node: ast.AST, value) -> float:
+    """The number *node* states, with ``value(name, pinned)`` giving each quantity it names; *node* is a tree :func:`_parse` returned."""
+    if isinstance(node, ast.Constant):
+        return np.float64(node.value)
+    if isinstance(node, ast.Name):
+        return np.float64(value(node.id, False))
+    if isinstance(node, ast.UnaryOp):
+        return _UNARY[type(node.op)](_evaluate(node.operand, value))
+    if isinstance(node, ast.BinOp):
+        return _BINARY[type(node.op)](_evaluate(node.left, value), _evaluate(node.right, value))
+    if node.func.id == PUBLISHED:
+        return np.float64(value(node.args[0].id, True))
+    return FUNCTIONS[node.func.id](*(_evaluate(a, value) for a in node.args))
+
+
+def _label_names(criterion, declared) -> set[str]:
+    """The quantity names a criterion's label fills in (``{name}`` or ``{name:.0f}``); braces around anything else are text."""
+    return {m.group(1) for m in _FIELD.finditer(str(criterion.label or "")) if m.group(1) in declared}
+
+
+def _label_problems(criterion, declared) -> list[str]:
+    """The fields of a criterion's label whose format spec cannot format a number, which every reading is."""
+    problems = []
+    for match in _FIELD.finditer(str(criterion.label or "")):
+        if match.group(1) in declared and match.group(2):
+            try:
+                format(0.0, match.group(2))
+            except ValueError as error:
+                problems.append(f"label field {match.group(0)} does not format a number ({error})")
+    return problems
+
+
+def _reads(criterion, declared) -> tuple[set[str], set[str]]:
+    """Every quantity name *criterion* reads on the side it is evaluated on (its value, its bound and its label), and every name it pins to the published side."""
+    bare, pinned = _label_names(criterion, declared), set()
+    for expression in (criterion.value, criterion.bound):
+        b, p = _names(_parse(expression))
+        bare |= b
+        pinned |= p
+    return bare, pinned
+
+
+def _reference_problems(study, quantity) -> list[str]:
+    """Why a quantity's references cannot be read from the study's results: an analysis or an experiment it does not declare, or an analysis that keeps no container."""
+    from tvbo.data.analysis_io import analysis_name, is_persisted, study_analyses
+    from tvbo.utils.study_checks import undeclared_source
+
+    analyses = {analysis_name(a): a for a in study_analyses(study)}
+    problems = []
+    for side in (quantity.published, quantity.reproduced):
+        used = getattr(side, "used", None)
+        if used is None:
+            continue
+        found = undeclared_source(study, used)
+        if found is None and used.analysis is not None and not is_persisted(analyses[str(used.analysis)]):
+            found = f"reads analysis {str(used.analysis)!r}, which keeps no container (`persist: false`)"
+        if found is not None:
+            problems.append(f"quantity {quantity.name}: {found}")
+    return problems
+
+
+def check(study) -> None:
+    """Refuse a malformed ``targets:`` block before anything runs.
+
+    Target ids and quantity names must be unique within the study, and a quantity name must be an identifier that is not a Python keyword. A published side states a literal ``value`` or a reading (``used``) but not both, every reproduced side names its ``used``, and every reference names an analysis that keeps its container or an experiment the study declares. A declared ``status`` carries its ``reason``. Every criterion is in the criterion grammar and no longer than :data:`MAX_EXPRESSION`, every name it reads (in its value, its bound or its label) is a quantity with the side it is read on, every format spec of its label formats a number, and an ``eq`` has an integral literal bound. No analysis takes the name of a container the targets write.
+
+    Raises:
+        ValueError: Naming every defect found.
+    """
+    targets = as_list(study.targets)
+    problems: list[str] = []
+    ids = [str(t.id) for t in targets]
+    problems += [f"target id {i!r} is declared more than once" for i in sorted({i for i in ids if ids.count(i) > 1})]
+    names = [str(q.name) for t in targets for q in as_list(t.quantities)]
+    problems += [f"quantity {n!r} is declared more than once" for n in sorted({n for n in names if names.count(n) > 1})]
+    problems += [
+        f"quantity {n!r} is a Python keyword; rename it" if keyword.iskeyword(n) else f"quantity {n!r} is not an identifier"
+        for n in names
+        if keyword.iskeyword(n) or not n.isidentifier()
+    ]
+    declared = {str(q.name): q for t in targets for q in as_list(t.quantities)}
+    for target in targets:
+        if target.status is not None and not target.reason:
+            problems.append(f"target {target.id}: a declared status needs a `reason`")
+        for q in as_list(target.quantities):
+            published = q.published
+            if published is not None and (published.value is None) == (published.used is None):
+                problems.append(f"quantity {q.name}: `published` states either a `value` or a `used` reading")
+            if q.reproduced is not None and q.reproduced.used is None:
+                problems.append(f"quantity {q.name}: `reproduced` needs `used`")
+            problems += _reference_problems(study, q)
+        for c in as_list(target.criteria):
+            which = f"target {target.id}, criterion {c.label or c.value!r}"
+            try:
+                bare, pinned = _reads(c, declared)
+            except ValueError as error:
+                problems.append(f"{which}: {error}")
+                continue
+            problems += [f"{which}: {p}" for p in _label_problems(c, declared)]
+            unknown = sorted((bare | pinned) - set(declared))
+            problems += [f"{which}: {n!r} is no quantity of the study" for n in unknown]
+            problems += [
+                f"{which}: quantity {n!r} has no reproduced side to read"
+                for n in sorted(bare & set(declared))
+                if declared[n].reproduced is None
+            ]
+            problems += [
+                f"{which}: quantity {n!r} has no published side to pin"
+                for n in sorted(pinned & set(declared))
+                if declared[n].published is None
+            ]
+            if _text(c.op) == "eq" and _is_number(c.bound) and not float(c.bound).is_integer():
+                problems.append(f"{which}: `eq` compares counts and flags, and {c.bound} is not integral")
+    taken = {str(getattr(a, "name", "")) for a in as_list(getattr(study, "analyses", None))} & set(CONTAINERS)
+    problems += [f"analysis {n!r} would be overwritten by the container the targets write; drop it" for n in sorted(taken)]
+    if problems:
+        raise ValueError("`targets:` is malformed:\n  - " + "\n  - ".join(problems))
+
+
+def source_name(ref) -> str:
+    """How a reference names its container in a detail line: ``ana-<name>``, ``exp-<id>`` or its ``iri``."""
+    from tvbo.data.dataref import _source_id_int
+
+    if getattr(ref, "analysis", None) is not None:
+        return f"ana-{ref.analysis}"
+    if getattr(ref, "experiment", None) is not None:
+        return f"exp-{_source_id_int(ref.experiment)}"
+    return str(getattr(ref, "iri", None) or getattr(ref, "cohort", None))
+
+
+def read(reading, results_root, source_dir=None) -> float | None:
+    """The one number *reading* states, or None when the container it reads has not been produced.
+
+    The reference resolves as every kept-result reader resolves it (:func:`tvbo.data.dataref.resolve_dataref`), and ``reduce`` collapses the array, ignoring NaN, so a reading whose every value is NaN is NaN; without ``reduce`` the array must hold exactly one value.
+
+    Raises:
+        ValueError: The container lacks what the reading names, or the reading selects no value, holds text, or holds several values and declares no ``reduce``.
+    """
+    from tvbo.data.dataref import resolve_dataref
+
+    where = f"{source_name(reading.used)}:{reading.used.output}"
+    try:
+        da = resolve_dataref(reading.used, results_root=results_root, source_dir=source_dir, transient=False)
+    except FileNotFoundError:
+        return None
+    except LookupError as error:
+        raise ValueError(f"{where}: {error}") from None
+    values = np.asarray(getattr(da, "values", da))
+    if values.size == 0:
+        raise ValueError(f"{where} selects no value")
+    if values.dtype.kind in "OSUV":
+        raise ValueError(f"{where} holds text ({values.dtype}); a target reads numbers")
+    reduce = _text(reading.reduce)
+    if reduce is not None:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            return float(_REDUCTIONS[reduce](values.astype(float)))
+    if values.size != 1:
+        raise ValueError(f"{where} holds {values.size} values; declare a `reduce`")
+    return float(values.reshape(()))
+
+
+class _Readings:
+    """Every quantity's two sides, each read once on first use; a side a quantity does not declare is absent, one whose container is missing is None."""
+
+    def __init__(self, study, results_root, source_dir=None):
+        self.quantities = quantities(study)
+        self.results_root, self.source_dir = results_root, source_dir
+        self._cache: dict[tuple[str, str], float | None] = {}
+
+    def has(self, name: str, side: str) -> bool:
+        return getattr(self.quantities[name][1], side) is not None
+
+    def get(self, name: str, side: str) -> float | None:
+        key = (name, side)
+        if key not in self._cache:
+            side_of = getattr(self.quantities[name][1], side)
+            literal = getattr(side_of, "value", None) if side == PUBLISHED else None
+            self._cache[key] = float(literal) if literal is not None else read(side_of, self.results_root, self.source_dir)
+        return self._cache[key]
+
+    def source(self, name: str, side: str) -> str:
+        return source_name(getattr(self.quantities[name][1], side).used)
+
+
+def _evaluate_side(criteria, readings: _Readings, side: str):
+    """``(values, bounds, missing)`` of *criteria* on *side*: each criterion's value and bound, None where a reading they or the label need is missing, and the containers missing, those of the values first."""
+    values, bounds, missing_values, missing_bounds = [], [], [], []
+    for c in criteria:
+        for expression, extra, out, missing in (
+            (c.value, _label_names(c, readings.quantities), values, missing_values),
+            (c.bound, set(), bounds, missing_bounds),
+        ):
+            tree = _parse(expression)
+            bare, pinned = _names(tree)
+            needed = [(n, side) for n in sorted(bare | extra)] + [(n, PUBLISHED) for n in sorted(pinned)]
+            gone = [readings.source(n, s) for n, s in needed if readings.get(n, s) is None]
+            missing += gone
+            with np.errstate(all="ignore"):
+                out.append(None if gone else _evaluate(tree, lambda n, pin: readings.get(n, PUBLISHED if pin else side)))
+    return values, bounds, list(dict.fromkeys(missing_values + missing_bounds))
+
+
+def _label(criterion, readings: _Readings, side: str) -> str:
+    """A criterion's label, with every ``{name}`` of a quantity filled in by its value on *side*, so a label can name the reading a selection chose."""
+
+    def fill(match):
+        name, spec = match.group(1), match.group(2) or ""
+        return format(readings.get(name, side), spec) if name in readings.quantities else match.group(0)
+
+    return _FIELD.sub(fill, str(criterion.label or criterion.value))
+
+
+def _finite(value, bound) -> bool:
+    return bool(np.isfinite(value) and np.isfinite(bound))
+
+
+def _held(criterion, value, bound) -> bool:
+    """Whether *value* stands in the criterion's relation to *bound*; a NaN or an infinity on either side never holds.
+
+    Raises:
+        ValueError: ``eq`` on a side that is not integral.
+    """
+    op = _text(criterion.op)
+    if not _finite(value, bound):
+        return False
+    if op == "eq" and not (float(value).is_integer() and float(bound).is_integer()):
+        raise ValueError(
+            f"criterion {criterion.label or criterion.value!r}: `eq` compares counts and flags, and {value} = {bound} is asked"
+        )
+    return bool(_OPERATORS[op](value, bound))
+
+
+def _verdict(criteria, readings: _Readings, side: str) -> tuple[str, float, str]:
+    """``(status, value, detail)`` of *criteria* on *side*; ``short``, with the reason as its detail, when a reading or a criterion cannot be evaluated, so one target's defect leaves the others' verdicts standing."""
+    try:
+        values, bounds, missing = _evaluate_side(criteria, readings, side)
+        first = values[0] if values and values[0] is not None else np.nan
+        if missing:
+            return NOT_RUN, first, "no container: " + ", ".join(missing)
+        held = [_held(c, v, b) for c, v, b in zip(criteria, values, bounds, strict=True)]
+        detail = "; ".join(
+            f"{_label(c, readings, side)} = {v:.4g} ({_text(c.op)} {b:.4g}: "
+            + ("holds" if ok else "fails" if _finite(v, b) else "non-finite reading")
+            + ")"
+            for c, v, b, ok in zip(criteria, values, bounds, held, strict=True)
+        )
+    except ValueError as error:
+        return "short", np.nan, f"cannot be scored: {error}"
+    return ("met" if all(held) else "short"), first, detail
+
+
+def _two_sided(criterion, readings: _Readings) -> bool:
+    """Whether *criterion* is also evaluated on the published side: it pins no name to a side and every name it reads has a published side."""
+    bare, pinned = _reads(criterion, readings.quantities)
+    return bool(bare) and not pinned and all(readings.has(n, PUBLISHED) for n in bare)
+
+
+def _score(study, readings: _Readings) -> list[dict]:
+    rows = []
+    for target in as_list(study.targets):
+        criteria = as_list(target.criteria)
+        if target.status is not None:
+            status, value, detail = _text(target.status), np.nan, str(target.reason)
+        elif not criteria:
+            status, value, detail = NOT_RUN, np.nan, "no check declared"
+        else:
+            status, value, detail = _verdict(criteria, readings, "reproduced")
+        sided = [c for c in criteria if _two_sided(c, readings)]
+        published_status, _, published_detail = _verdict(sided, readings, PUBLISHED) if sided else ("", np.nan, "")
+        rows.append(
+            {
+                "target": str(target.id),
+                "status": status,
+                "value": float(value),
+                "n_checks": len(criteria),
+                "detail": detail,
+                "published_status": published_status,
+                "published_detail": published_detail,
+            }
+        )
+    return rows
+
+
+def score(study, results_root, source_dir=None) -> list[dict]:
+    """The scorecard: one row per target, in declaration order.
+
+    ``status`` is the declared one where a target declares it, else ``met`` when every criterion holds on the reproduced side, ``short`` when one fails, reads NaN or an infinity, or cannot be evaluated (a reading that cannot be read as one number, an ``eq`` on a value that is not integral), and ``not run`` while a container a criterion reads is missing or when none is declared. ``value`` is the first criterion's value and ``detail`` states every criterion with its value, bound and verdict. ``published_status`` and ``published_detail`` are the same over the criteria that are evaluated on the published side too, empty where none is.
+    """
+    check(study)
+    return _score(study, _Readings(study, results_root, source_dir))
+
+
+def _pairs(readings: _Readings) -> tuple[list[dict], list[str], list[str], dict[str, str]]:
+    rows, pending, unsourced, unreadable = [], [], [], {}
+    for name, (target, q) in readings.quantities.items():
+        if q.published is None:
+            continue
+        if q.reproduced is None:
+            unsourced.append(name)
+            continue
+        try:
+            published, reproduced = readings.get(name, PUBLISHED), readings.get(name, "reproduced")
+        except ValueError as error:
+            unreadable[name] = str(error)
+            continue
+        if published is None or reproduced is None:
+            pending.append(name)
+            continue
+        rows.append(
+            {
+                "quantity": name,
+                "published": published,
+                "reproduced": reproduced,
+                "kind": _text(target.kind) or "measured",
+                "published_provenance": _text(q.published.provenance),
+                "join_sound": q.join_sound is not False,
+                "units": q.unit or "",
+                "published_source": q.published.locus or "",
+                "reproduced_from": f"{readings.source(name, 'reproduced')}:{q.reproduced.used.output}",
+            }
+        )
+    return rows, pending, unsourced, unreadable
+
+
+def pairs(study, results_root, source_dir=None) -> tuple[list[dict], list[str], list[str], dict[str, str]]:
+    """``(rows, pending, unsourced, unreadable)`` over every quantity with a published side, in declaration order.
+
+    A quantity with both sides read is a row of the replication pairs (:func:`tvbo.analysis.replication.pairs_payload`), taking its target's ``kind``; one whose container on either side is missing is pending; one with no reproduced side is unsourced; one whose side cannot be read as one number (:func:`read`) is unreadable, with the reason. The four partition the published quantities.
+    """
+    check(study)
+    return _pairs(_Readings(study, results_root, source_dir))
+
+
+def declaration_digest(study) -> str:
+    """The digest of the ``targets:`` declaration, recorded in each target container's sidecar and compared by :func:`stale`."""
+    from tvbo.data.study_manifest import _analysis_fingerprint
+
+    return _analysis_fingerprint(as_list(study.targets))
+
+
+def stale(study, results_root, *, missing: bool = True) -> list[str]:
+    """The target containers written from another ``targets:`` declaration than the study holds now, by the digest each sidecar records, and with *missing* those not written; nothing for a study that declares no targets."""
+    import yaml
+
+    from tvbo.data.dataref import analysis_container_path, sidecar_path
+
+    if not as_list(getattr(study, "targets", None)):
+        return []
+    digest, problems = declaration_digest(study), []
+    for name in CONTAINERS:
+        path = analysis_container_path(results_root, name)
+        if not path.exists():
+            if missing:
+                problems.append(f"{name}: target container missing (not scored, or its last scoring failed): {path}")
+            continue
+        sidecar = sidecar_path(path)
+        recorded = (yaml.safe_load(sidecar.read_text()) or {}).get("declaration_digest") if sidecar.is_file() else None
+        if recorded and recorded != digest:
+            problems.append(f"{name}: `targets:` changed since its container was written (edited but not re-scored)")
+    return problems
+
+
+def reads_any(study, *, experiments=(), analyses=()) -> bool:
+    """Whether a reference of the study's targets reads one of *experiments*, in any spelling, through its ``experiment`` or its ``iri`` (:func:`tvbo.run.workflow.reference_experiment`), or one of *analyses* (names)."""
+    from tvbo.data.dataref import experiment_id
+    from tvbo.run.workflow import reference_experiment
+
+    wanted = {spelling for e in experiments for spelling in (str(e), experiment_id(e)) if spelling is not None}
+    return any(
+        (ref.analysis is not None and str(ref.analysis) in set(analyses)) or reference_experiment(ref) in wanted
+        for ref in references(study)
+    )
+
+
+def write(study, results_root, source_dir=None, *, compress: bool = True) -> list[Path]:
+    """Score *study*'s targets from the containers under *results_root* and write the replication pairs and the scorecard there; returns the two paths.
+
+    Every quantity is read once for both. Each container's sidecar records, as an analysis sidecar does, its name, its outputs, the references it read and the digest of the ``targets:`` declaration (:func:`stale`). The containers a previous scoring wrote are removed first, so a scoring that fails leaves none for a report to read as current, and :func:`stale` names them missing.
+
+    Raises:
+        ValueError: ``targets:`` is malformed (:func:`check`), or the pairs container would not conform to the contract.
+    """
+    import xarray as xr
+    import yaml
+
+    from tvbo.data.analysis_io import _ref_record
+    from tvbo.data.dataref import analysis_container_path, sidecar_path
+    from tvbo.data.experiment_result_io import write_container
+
+    for name in CONTAINERS:
+        path = analysis_container_path(results_root, name)
+        path.unlink(missing_ok=True)
+        sidecar_path(path).unlink(missing_ok=True)
+    check(study)
+    readings = _Readings(study, results_root, source_dir)
+    rows, pending, unsourced, unreadable = _pairs(readings)
+    payload = {k: xr.DataArray(v, dims=["pair"]) for k, v in pairs_payload(rows).items()}
+    for key, names in (
+        ("pending", pending),
+        ("unsourced", unsourced),
+        ("unreadable", [f"{n}: {r}" for n, r in unreadable.items()]),
+    ):
+        payload[key] = xr.DataArray(np.array(names, dtype=str), dims=[f"{key}_quantity"])
+    lacking = conforms(payload)
+    if lacking:
+        raise ValueError(f"the replication pairs lack {lacking}")
+    scores = _score(study, readings)
+    row_dim = f"{SCORECARD_NAME}_row"
+    table = {key: xr.DataArray(np.array([r[key] for r in scores]), dims=[row_dim]) for key in scores[0]} if scores else {}
+    used = list({yaml.safe_dump(r, sort_keys=True): r for r in map(_ref_record, references(study))}.values())
+    record = {"written_from": "targets", "used": used, "declaration_digest": declaration_digest(study)}
+    written = []
+    for name, data, coords in (
+        (ANALYSIS_NAME, payload, None),
+        (SCORECARD_NAME, table, {row_dim: [r["target"] for r in scores]}),
+    ):
+        ds = xr.Dataset({f"observation__{k}": v for k, v in data.items()}, coords=coords)
+        path = analysis_container_path(results_root, name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_container(ds, path, compress)
+        sidecar = {"name": name, "outputs": sorted(data), **record}
+        sidecar_path(path).write_text(yaml.safe_dump(sidecar, sort_keys=False))
+        written.append(path)
+    return written

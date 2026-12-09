@@ -151,6 +151,21 @@ def test_a_provenance_record_is_not_a_declaration():
     assert _packages(network) == []
 
 
+def test_an_analysis_run_in_an_interpreter_of_its_own_asks_this_one_for_none_of_its_packages():
+    """An environment that names its own interpreter holds the packages it lists, so neither the kit nor the up-front check asks this interpreter for them."""
+    from tvbo.run.workflow import unmet_requirements
+
+    interpreter = {
+        "name": "r-env",
+        "environment_type": "conda",
+        "dataLocation": "/opt/r-env",
+        "requirements": [{"name": "tvbo-test-absent-package"}],
+    }
+    study = tvbo.SimulationStudy(key="Needs", analyses=[{"name": "fit", "environment": interpreter}])
+    assert _packages(study) == []
+    assert unmet_requirements(study) == []
+
+
 def test_a_function_built_from_a_callable_declares_its_package_and_reimports_it_from_its_source():
     from scipy.signal import welch
 

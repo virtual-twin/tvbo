@@ -103,3 +103,15 @@ def test_a_loss_naming_a_function_nothing_defines_is_refused(loss):
         match=r"optimization 'fit': its loss calls 'fc_corr_loss', which no `functions:` entry declares and no `callable: \{module: \.\.\.\}` imports",
     ):
         _experiment(loss, DECLARED)
+
+
+def test_a_list_argument_reaches_the_loss_as_a_list():
+    """`w: {value: [1.0]}` reaches the loss as that list, not as output `0]` of an observation named `[1` (G15)."""
+    weighted = 'functions:\n  squared_mean: {source_code: "jnp.mean((x * jnp.asarray(w)) ** 2)", arguments: {x: {}, w: {}}}'
+    spec = SPEC.replace("x: {value: observations.mean_x.data}", "x: {value: observations.mean_x.data}, w: {value: [1.0]}")
+    experiment = SimulationExperiment.from_string(
+        spec.replace("FUNCTIONS", weighted).replace("LOSS", "function: squared_mean")
+    )
+    np.testing.assert_allclose(
+        _loss_history(experiment), _loss_history(_experiment("function: squared_mean", DECLARED)), rtol=1e-12, atol=0
+    )

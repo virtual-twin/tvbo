@@ -386,6 +386,47 @@ def test_shards_keep_the_first_shard_s_base_run_once(tmp_path):
     assert base.dims == ("time_base",) and np.array_equal(base.values, np.arange(4.0))
 
 
+def _timed_on(h5: Path, host: str, cpu: str) -> None:
+    """Give the part at *h5* a timing record of the machine *cpu* on *host*, as a timed run writes one."""
+    ds = xr.load_dataset(h5, engine="h5netcdf")
+    wall = xr.DataArray(np.ones(2), dims=["pass"], attrs={"host": host, "cpu_model": cpu})
+    ds.assign(timing__wall_time=wall).to_netcdf(h5, engine="h5netcdf", mode="w")
+
+
+def test_cells_timed_on_different_machine_classes_are_refused_rather_than_stamped_with_one(sweep, tmp_path):
+    """One gathered variable carries one machine, so cells whose timing records name different CPU or GPU models are refused by name instead of keeping the first cell's machine or none."""
+    cells = _cells_copy(sweep, tmp_path)
+    for h5, cpu in zip(sorted(cells.glob("*/*_result.h5")), ["Xeon", "EPYC", "Xeon"], strict=True):
+        _timed_on(h5, "node", cpu)
+    with pytest.raises(
+        ValueError, match=r"timing records of different machines, cell .* from (Xeon|EPYC) and cell"
+    ) as refused:
+        reassemble_experiment_results(cells, tmp_path / "out", stem=STEM, axes=lambda: AXES)
+    assert "job1" in str(refused.value) and "EPYC" in str(refused.value)
+
+
+def test_cells_timed_on_one_machine_class_keep_it(sweep, tmp_path):
+    """Cells timed on several nodes of one machine class gather with that machine as the record's attributes."""
+    cells = _cells_copy(sweep, tmp_path)
+    for node, h5 in enumerate(sorted(cells.glob("*/*_result.h5"))):
+        _timed_on(h5, f"node-{node}", "Xeon")
+    reassemble_experiment_results(cells, tmp_path / "out", stem=STEM, axes=lambda: AXES)
+    gathered = xr.load_dataset(tmp_path / "out" / f"{STEM}.h5", engine="h5netcdf")["timing__wall_time"]
+    assert gathered.attrs["cpu_model"] == "Xeon"
+
+
+def test_shards_timed_on_different_machine_classes_are_refused_rather_than_stamped_with_one(tmp_path):
+    """A shard's timing record is not concatenated, so shards timed on different machine classes are refused by name instead of keeping the first shard's."""
+    recipe = tmp_path / "chunked.yaml"
+    recipe.write_text(CHUNKED)
+    for shard in range(2):
+        _tvbo("run", recipe, f"--shard={shard:04d}/2", "-o", tmp_path / "shards")
+    for h5, cpu in zip(sorted((tmp_path / "shards").glob("*_result.h5")), ["Xeon", "EPYC"], strict=True):
+        _timed_on(h5, "node", cpu)
+    with pytest.raises(ValueError, match=r"shard .* from Xeon and shard .* from EPYC"):
+        reassemble_experiment_results(tmp_path / "shards", tmp_path / "out", stem=STEM)
+
+
 def test_a_cell_pinned_on_a_parameter_no_axis_sweeps_is_refused_by_name(sweep, tmp_path):
     cells = _cells_copy(sweep, tmp_path)
     for h5 in sorted(cells.glob("*/*_result.h5")):

@@ -1,0 +1,8 @@
+name: RootMeanSquareDistance
+label: Root mean square difference of two arrays
+description: The square root of the mean over the entries of the squared difference of two arrays of one shape, such as two densities on the same grid. On n entries it is the square root of `tvbo:functions/SquaredDistance` divided by n, and the rms output of `tvbo:functions/ArrayDifference` on two arrays without a non-finite entry. For two densities of unit area on n grid points of spacing dx it is at most sqrt(2 / n) / dx.
+arguments:
+  p: {description: 'One array, such as a density on a grid.'}
+  q: {description: 'The array it is compared with, of the same shape.'}
+equation:
+  rhs: sqrt(mean((p - q)**2))

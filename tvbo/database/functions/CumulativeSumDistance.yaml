@@ -1,0 +1,8 @@
+name: CumulativeSumDistance
+label: Mean absolute difference of two running sums
+description: The mean over the grid points of the absolute difference of the running sums of two densities on the same grid, the sums not divided by their totals, so the distance carries the densities' scale. For two densities of unit area on a grid of spacing dx each running sum ends at 1 / dx, so the distance is `tvbo:functions/CDFDistance` divided by dx and at most 1 / dx.
+arguments:
+  p: {description: 'A density on a grid.'}
+  q: {description: 'The density it is compared with, on the same grid.'}
+equation:
+  rhs: mean(abs(cumsum(p) - cumsum(q)))

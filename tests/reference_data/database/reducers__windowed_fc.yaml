@@ -5,6 +5,7 @@ description: 'Windowed Pearson-correlation functional connectivity as a mean-cen
   including on a large DC baseline where a naive one-pass co-moment loses precision.'
 replaces:
 - tvboptim.observations.observation.compute_fc
+- tvbo:functions/FCMatrix
 backends:
 - tvboptim
 emit_kind: window

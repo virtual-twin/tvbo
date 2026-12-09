@@ -39,8 +39,8 @@ State a negative result in **Results** (with the evidence) and interpret it in *
 
 **When a result lands or changes, re-check these places, in this order.** The list is the whole update. A place that is not on it should not need touching, and if it does, the report holds a second copy of something.
 
-1. `docs/analysis/targets.md`: the target's status (`met` / `short` / `not attempted` / `out` / `blocked`) and, where it is not met, its row in the reasons table.
-2. The binding: the container or scorecard key the report reads the value from, and `published-values.md` if a value of the paper's was added.
+1. The study's `targets:` (replication only): the target's criteria and quantities, and a declared `status` with its `reason` where it is not attempted. tvbo scores the rest; a study on the legacy `docs/analysis/targets.md` updates the target's status and its row in the reasons table there.
+2. The binding: the container or scorecard key the report reads the value from, and the target's `published` side if a value of the paper's was added.
 3. The result's own chapter: every sentence around a recomputed slot, read at the new value and at zero.
 4. The Results summary chapter, the Summary and the Discussion: every sentence whose subject is a count, a level or what a cell's outcome shows.
 5. The departures table in Methods and the supplement chapter, if the result is a variant of a setting, and the call to that chapter from the main text.
@@ -73,7 +73,7 @@ EXP = STUDY.get_experiment(<base_exp_id>)
 # read derivatives/tvbo/exp-*_result.h5 containers, reduce to M[...] once, reference via inline `{python}`
 ```
 
-**Give the paper's numbers ONE home too: `docs/analysis/published-values.md`.** The literals you are allowed to type are still literals scattered through prose, and scattered literals drift — the same correlation gets quoted twice with different rounding, a table and a paragraph disagree, and nobody can audit which values came from the manuscript at all. Transcribe every published number ONCE into a markdown table in that file, with the version of record named at the top, and have the report `read_md_tables` it. Three things follow that are worth the file on their own:
+**Give the paper's numbers ONE home too: the `published` side of the study's `targets:`.** The literals you are allowed to type are still literals scattered through prose, and scattered literals drift — the same correlation gets quoted twice with different rounding, a table and a paragraph disagree, and nobody can audit which values came from the manuscript at all. Declare every published number ONCE as a target quantity, with its provenance and where it is printed, and have the report print `published_values_table(study, results_root)`. A study whose `docs/analysis/published-values.md` holds its published numbers reads that table with `read_md_tables`; that is the legacy route. Three things follow that are worth the one home on their own:
 
 - a reader can diff the paper against your transcription in one place, so the transcription itself is reviewable;
 - the report can *join* on it — every results table becomes "published | ours" side by side rather than a bare column of yours with a sentence claiming agreement;
@@ -117,7 +117,7 @@ A report says what is true now. The reader is deciding whether to trust a result
 - **Meta-commentary on the writing.** "This is the kind of entry a register has to be willing to close." The preceding sentence already made the point.
 - **Self-references to prior builds.** "An earlier build of this report had this inverted, which traced to …" is unauditable: the reader holds one build, cannot see the earlier one, and cannot follow the trace — the sentence documents a mistake in an artifact that no longer exists instead of stating the result that does. This trap is strongest right after FIXING something, when the flip feels like the news; in the report the news is the correct value. The same discipline applies to the word "regression" for an upstream defect: it asserts a history ("this worked before") the reader cannot verify — name the *current* defect and its consequence ("a stimulus-targeting defect in the current backend means X is computed host-side").
 
-  **Where the flip goes, and the loophole to avoid.** It does NOT go in `docs/analysis/`. In a replication that directory is a *shipped deliverable* — `targets.md`, `methods-vs-code.md` and `figures.md` are read by the same reader who reads the report — so "put it in the analysis notes" has repeatedly become a `## Corrections to earlier claims (do not re-introduce)` heading in a document people read, which is the banned sentence with a different filename. Put it in the study's local notes (the layout's `notes` role) if you want the anecdote at all. Better: **make the assertion the artifact.** The durable form of "do not re-introduce" is a harness check that FAILS if someone does, because an assertion survives a rewrite and a paragraph asking politely is deleted by the next person tidying the section. A `(ours)` row in the divergence register is still right for a fault of yours that changed a reported number — but write it as what is true ("the iteration budget is ours, sized on measurement: worst case 163 steps, the probe arrived in 102"), never as what you used to think.
+  **Where the flip goes, and the loophole to avoid.** It does NOT go in `docs/analysis/`. In a replication that directory is a *shipped deliverable* — `methods-vs-code.md` and `figures.md` are read by the same reader who reads the report — so "put it in the analysis notes" has repeatedly become a `## Corrections to earlier claims (do not re-introduce)` heading in a document people read, which is the banned sentence with a different filename. Put it in the study's local notes (the layout's `notes` role) if you want the anecdote at all. Better: **make the assertion the artifact.** The durable form of "do not re-introduce" is a harness check that FAILS if someone does, because an assertion survives a rewrite and a paragraph asking politely is deleted by the next person tidying the section. A `(ours)` row in the divergence register is still right for a fault of yours that changed a reported number — but write it as what is true ("the iteration budget is ours, sized on measurement: worst case 163 steps, the probe arrived in 102"), never as what you used to think.
 
   **Guard it mechanically**, because this recurs every time a study corrects itself under time pressure and it is invisible to every other check. Fail the harness on any reader-facing document matching `earlier version`, `previously (argued|claimed|said)`, `we (first|initially|originally)`, `an earlier claim`, `withdrawn`, `do not re-introduce`, `now corrected`, or `regression`.
 
@@ -145,14 +145,14 @@ bad = report.unrendered_equations("report.qmd")
 assert not bad, f"hand-written equations: {bad}"
 ```
 
-**Guard the transcribed notes the same way, by naming the files allowed to hold literals.** The equation guard works because it is mechanical; the typed-result rule stays manual and therefore rots. Make it mechanical too: list the analysis files that legitimately own external numbers — `published-values.md`, and whatever holds a reference implementation's output — and assert that every *other* file the report reads carries none. It is a crude check and that is the point; a decimal appearing in a note nobody renders is exactly the thing no reviewer will catch.
+**Guard the transcribed notes the same way, by naming the files allowed to hold literals.** The equation guard works because it is mechanical; the typed-result rule stays manual and therefore rots. Make it mechanical too: list the analysis files that legitimately own external numbers — whatever holds a reference implementation's output, and, on the legacy route, `published-values.md` and `targets.md` — and assert that every *other* file the report reads carries none. It is a crude check and that is the point; a decimal appearing in a note nobody renders is exactly the thing no reviewer will catch.
 
 Do NOT do this with a blanket "no decimals" scan. Most notes legitimately carry the paper's criteria and parameters, so it fires on all of them — ours reported 36, 74, 177 and 59 hits across four files that were entirely correct. The reviewable act is classifying each note ONCE by whose numbers it holds; the mechanical part is refusing to transcribe one nobody has classified:
 
 ```python
 NUMBER_OWNERS = {
-    "published-values.md": "paper",
-    "targets.md": "paper",
+    "published-values.md": "paper",  # legacy route only
+    "targets.md": "paper",  # legacy route only
     "methods-vs-code.md": "both",
     "verification.md": "reference-run",
 }
@@ -216,7 +216,7 @@ A replication report is mostly the *same* report ten times over. Everything shar
 | Result container | `open_result`, `result_sidecar`, `sidecar_value` | globbing the results dir inline |
 | Declared analysis | `analysis_dataset`, `analysis_output`, `analysis_scalar` | recomputing what the recipe computed |
 | Recipe value | `recipe_param`, `value_of` | reaching into `.parameters` by hand |
-| Scorecard | `Scorecard(targets_md)` | a tally loop and a verdict dict per study |
+| Scorecard | `Scorecard.from_study(study, results_root)`, `published_values_table`; `Scorecard(targets_md)` on the legacy file | a tally loop and a verdict dict per study |
 | Captioned table | `crossref_div("tbl-…", table, caption)` | an uncaptioned printed table |
 
 What stays in the report: the study's metric functions (each reads a container and returns a number), the `M` dict, the prose, and the credit line. That is the whole of it.
@@ -246,7 +246,7 @@ An uncaptioned table is a wall of numbers the reader has to reverse-engineer. Ca
 - **A panel that shows individual participants' data follows the terms of the data.** It is drawn from individual participants only where the terms of the data permit publishing an individual's data and the study says so in `sourcedata/README.md`, under the heading "Personal data" (**replicating-studies**, Phase 2, says what that section holds). Otherwise it is drawn as an aggregate, and the caption says so. **Replication only:** where the terms do not permit it and the published panel shows one mark per participant, or one participant's recording, ours shows a density with the statistic and the number of participants, scored against the printed values, or the simulated trace alone.
 - **Tables with a computed caption**: the `tbl-cap` cell option takes a *literal* string, so a caption holding a computed value must use Quarto's **cross-reference div** — the div's last paragraph is the caption and is ordinary markdown. `crossref_div("tbl-x", table, caption)` emits it.
 - **Hand-written markdown tables**: put `: Caption text {#tbl-x}` on the line after the table.
-- A caption **defines its terms**. If a column says `core`/`extended` or `mech`/`dec`, the caption says what those mean; the reader should not have to find `targets.md`.
+- A caption **defines its terms**. If a column says `core`/`extended` or `mech`/`dec`, the caption says what those mean; the reader should not have to find the study's targets.
 
 **Print each figure as a numbered float whose caption is its sidecar.** Do it from an **`#| output: asis`** cell, as a cross-reference div. The caption is the sidecar's text without its front matter, which holds the structural metadata, and without its bold label lead, which the numbered float replaces. `FIGS` is the layout's figure directory from the setup cell, and `staged` is the path `report_figure` returned for this figure ("The A/B pair is composed by tvbo"):
 
@@ -282,9 +282,9 @@ A replication report is mostly tables, and they are the first thing to go wrong.
 - **A table whose cells are sentences is not a table.** Four columns where two hold prose does not become readable by tuning widths — the prose columns starve the short ones and every row wraps to four lines. Write it as prose (see "Prose, not bullets" below). Reserve tables for short cells — IDs, numbers, verdicts, a clause — which is exactly what a scorecard is.
 - **A column filled by a tenth of the rows belongs outside the grid.** It widens the table for every row to serve a few. Lift it into prose under the table, keyed by the row it describes. Measure before deciding: per-column fill is one pass over the rendered rows. Two under-half columns answering the *same* question merge into one that is mostly full — Schirner2023's observation table had `Sampling` at 44 % and `Pipeline` at 47 %, and merging them into `Reduction` took the grid from 34 % empty to 6 %.
 - **A value every row repeats says nothing.** State it once in the caption and drop the column. `time_scale` defaults to `ms` in the schema, so `scale=ms` was printed on all 34 rows of one observation table and all 29 of another — a default nobody chose, on every line.
-- **A verdict column needs its reason somewhere the reader reaches.** "T14 … out" beside the criterion it *would* have been judged against reads as a non-sequitur — the criterion explains a *failure*, never a *choice not to attempt* (see the four kinds below). Keep a `Why it falls short` register in `targets.md` with one row per non-`met` target, and join it by ID. Same rule inside the document: a scorecard row and its justification must not live in different files.
+- **A verdict column needs its reason somewhere the reader reaches.** "T14 … out" beside the criterion it *would* have been judged against reads as a non-sequitur — the criterion explains a *failure*, never a *choice not to attempt* (see the four kinds below). A study with `targets:` gets that reason from the scored detail and the target's `description`; a legacy `targets.md` keeps a `Why it falls short` register with one row per non-`met` target, joined by ID. Same rule inside the document: a scorecard row and its justification must not live in different files.
 - **Give short columns a floor.** `md_table` sizes each column's separator to its content so pandoc allocates page width proportionally — with a floor, because a 3-character `ID` column beside two prose columns would otherwise get ~6 % of the text block, less than the width of the word `T14`, and its cells collide with the next column. If you build a table by hand, size its separator row the same way.
-- **Spell verdicts out.** A bare status word in a narrow column is cryptic and unwrappable, so `Scorecard` prints each status under a display label: `out` reads "out of scope" and `not attempted` reads as itself. `targets.md` holds the status word and the table a reader sees holds the label, which also earns the column enough width to typeset it.
+- **Spell verdicts out.** A bare status word in a narrow column is cryptic and unwrappable, so `Scorecard` prints each status under a display label: `out` reads "out of scope" and `not attempted` reads as itself. The target holds the status word and the table a reader sees holds the label, which also earns the column enough width to typeset it.
 
 ## Replication only — a target that is not met is one of four kinds, never one bucket
 
@@ -345,7 +345,7 @@ Embed the path `report_figure` returns through `crossref_div`, which gives the f
 
 A list of `(stem, paper_image, caption)` tuples in the report is three things that drift from the `figures:` block. Place each figure in the chapter of the result it supports and take everything about it from the metadata: its place among the chapter's figures from `figures_in_paper_order`, its original from `reference_image_for` (the declared `reference_image:`), its caption from the sidecar. A figure renamed or re-captioned in the recipe then changes in the report with nothing typed.
 
-Derive each chapter's outcome sentence the same way: give `targets.md` a `Result` column naming the result of the original study each target belongs to, and build the sentence from the scorecard rows whose `Result` is the chapter's, so the sentence under a chapter heading and the tally in the summary cannot disagree. `figure_targets(fig, TARGET_ROWS)` joins on the `Fig(s)` column where a figure needs the targets it supports.
+Derive each chapter's outcome sentence the same way: give each target the `locus` naming the result of the original study it belongs to (the `Result` column of the scorecard), and build the sentence from the scorecard rows whose `Result` is the chapter's, so the sentence under a chapter heading and the tally in the summary cannot disagree. `figure_targets(fig, TARGET_ROWS)` joins on the `Fig(s)` column where a figure needs the targets it supports.
 
 ## Render with LaTeX, and keep long tables out of callouts
 

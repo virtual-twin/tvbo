@@ -1,0 +1,18 @@
+name: FullMatrixFCCorrelation
+label: Functional connectivity agreement over the full matrix
+equation:
+  rhs: pearson(zero_diagonal(fc1), zero_diagonal(fc2))
+  latex: false
+description: The Pearson correlation between two functional connectivity matrices
+  over all their entries, each with its diagonal set to 0, the FC agreement of Pille
+  et al. (2026), which tvboptim computes as fc_corr on the output of compute_fc (tvboptim.observations.observation).
+  The zeroed diagonals enter as a pair of zeros per node and both mirrored halves
+  are counted, so the coefficient differs from `tvbo:functions/FCCorrelation`, which
+  correlates the off-diagonal upper triangles alone.
+arguments:
+  fc1:
+    name: fc1
+    description: A functional connectivity matrix, nodes by nodes.
+  fc2:
+    name: fc2
+    description: The matrix it is compared with, over the same nodes in the same order.

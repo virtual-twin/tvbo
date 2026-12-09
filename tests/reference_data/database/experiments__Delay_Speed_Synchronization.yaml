@@ -32,6 +32,7 @@ explorations:
     n_trials: 1
     sweep_seeding: independent
     sweep_direction: up
+    each_cell: simulation
 description: 'Coupled Kuramoto phase oscillators on the Desikan-Killiany connectome.
   A sweep over the conduction speed varies the transmission delays (delays = tract
   length / speed) and measures the Kuramoto order parameter, reproducing the non-monotonic

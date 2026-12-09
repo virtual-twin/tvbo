@@ -1,0 +1,8 @@
+name: KolmogorovSmirnovDistance
+label: Kolmogorov-Smirnov distance between two distributions
+description: The Kolmogorov-Smirnov statistic of two distributions given on the same grid, the largest absolute difference of their cumulative distributions over the grid points, each the cumulative sum of its values divided by their total, so densities and unnormalised histograms give the same result and the distance lies between 0 and 1. It is the supremum where `tvbo:functions/CDFDistance` takes the mean, and tvboptim's ks_distance (tvboptim.observations.observation).
+arguments:
+  p: {description: 'A density or histogram on a grid.'}
+  q: {description: 'The density or histogram it is compared with, on the same grid.'}
+equation:
+  rhs: max(abs(cumsum(p) / sum(p) - cumsum(q) / sum(q)))

@@ -14,6 +14,8 @@ monolithic experiment template and inserted only when the strategy is present:
 Resolution (axis→state-path, log10 decode, free-param bounds, metric observations) is done in the experiment template's context blocks (`exp_info['nsga2_axes']`, `refine_infos`); these defs only lay out the code from that clean metadata. The heavy imports (`_np`, `_Problem`, `_NSGA2`, `_pymoo_minimize`, `_HV`) and `device_split` live at the top of the generated module gated by `has_nsga2`; `DataAxis`/`Space`/`ParallelExecution` (has_explorations) and `Parameter`/`BoundedParameter` (has_optimization) are reused. Each `ParallelExecution` takes its pmap and vmap widths from `device_split` at run time, so a declared width runs on the devices that process has.
 </%doc>
 <%!
+from tvbo.templates.tvboptim.utils import kwargs_code
+
 def obs_acc(oa, name):
     """Emit a `.data`-unwrapping access of observation `name` off a results Bunch `oa`."""
     return ("(getattr(%s, '%s').data if hasattr(getattr(%s, '%s', None), 'data') "
@@ -70,7 +72,15 @@ def axis_value(expr, transform, col):
             _hv = float('nan')
         _hv_log.append(_hv)
     _res = _pymoo_minimize(_MOOProblem(), _NSGA2(pop_size=${int(ga['population_size'])}), ('n_gen', ${int(ga['num_generations'])}), callback=_hv_cb, seed=${int(ga['seed'])}, verbose=False)
-    return ExplorationResult(name='${expl['name']}', pareto_X=_np.atleast_2d(_np.asarray(_res.X)), pareto_F=_np.atleast_2d(_np.asarray(_res.F)), pareto_objectives=list(_obj_names), hv_per_gen=_np.asarray(_hv_log), all_evals=_all_evals, strategy='nsga2')
+    _front_X, _front_F = _np.atleast_2d(_np.asarray(_res.X)), _np.atleast_2d(_np.asarray(_res.F))
+    # The front is labelled as an exploration's cells are: each objective on a `point` dimension, each decision parameter's value a coordinate of it.
+    _front = {_n: _front_F[:, _j] for _j, _n in enumerate(_obj_names)}
+    _front['hypervolume'] = xr.DataArray(_np.asarray(_hv_log), dims=['generation'], coords={'generation': _np.arange(len(_hv_log))})
+    return ExplorationResult(
+        name='${expl['name']}', strategy='nsga2', observations=_front,
+        cell_coords={${', '.join('%r: %s' % (ax['label'], axis_value('_front_X', ax['transform'], i)) for i, ax in enumerate(axes))}},
+        pareto_X=_front_X, pareto_F=_front_F, pareto_objectives=list(_obj_names), hv_per_gen=_np.asarray(_hv_log), all_evals=_all_evals,
+    )
 </%def>\
 ##
 <%def name="refine_body(refine)">\
@@ -82,6 +92,9 @@ def axis_value(expr, transform, col):
     # Final values of the upstream exploration's objectives (e.g. psd_mae, one_minus_fc).
     rets += ['final_%s=%s' % (o, obs_acc('_oa', o)) for o in refine.get('objectives', [])]
     rets += ['%s_final=jnp.asarray(_final.%s)' % (fp['name'], fp['path']) for fp in refine['free_params']]
+    fitted_fields = {fp['path']: '%s_final' % fp['name'] for fp in refine['free_params']}
+    final_fields = {refine['fc_obs']: 'final_fc_corr', refine['freq_obs']: 'final_freq_corr', **{o: 'final_%s' % o for o in refine.get('objectives', [])}}
+    seed_values = ', '.join('%r: %s' % (ax['path'], axis_value('_pareto_X', ax['transform'], ax['col'])) for ax in refine['seed_axes'])
 %>\
             # ── Parallel gradient refinement from every Pareto seed (${refine['exploration']}) ──
             # One full gradient optimization per non-dominated solution, run in parallel;
@@ -89,10 +102,8 @@ def axis_value(expr, transform, col):
             # transform), then the free parameters are marked before OptaxOptimizer.run.
             _pareto = results['explorations']['${refine['exploration']}']
             _pareto_X = _np.atleast_2d(_np.asarray(_pareto.pareto_X))
-            # Bare optimizer (no print/save callbacks — they format the loss, which is a
-            # BatchTracer under the per-seed ParallelExecution). Matches the reference's
-            # OptaxOptimizer(loss, optax.adam(LR)).
-            _refine_opt = OptaxOptimizer(loss_fn, optax.${refine['optimizer']}(${refine['learning_rate']}))
+            # The stage's optimizer without callbacks, which cannot run under the per-seed ParallelExecution trace.
+            _refine_opt = OptaxOptimizer(loss_fn, optax_optimizer(${repr(refine['optimizer'])}, ${refine['learning_rate']}${kwargs_code(refine['optimizer_kwargs'])}))
             _seed = copy.deepcopy(state)
 % for ax in refine['seed_axes']:
             _seed.${ax['path']} = DataAxis(jnp.asarray(${axis_value('_pareto_X', ax['transform'], ax['col'])}))
@@ -118,5 +129,25 @@ def axis_value(expr, transform, col):
                 return Bunch(${', '.join(rets)})
             _n_pmap, _n_vmap = device_split(${refine['n_workers']}, len(_pareto_X))
             _refine_rows = list(ParallelExecution(_optimize_from_seed, Space(_seed, mode='zip'), n_pmap=_n_pmap, n_vmap=_n_vmap).run())
-            stage_results['${refine['name']}'] = Bunch(seeds=_refine_rows, pareto=_pareto, pareto_X=_pareto_X)
+            _starts = seeded_fits_result(_refine_rows, fitted=${repr(fitted_fields)}, final=${repr(final_fields)}, starts={${seed_values}})
+            # The fit with the lowest final loss is simulated after, with what it fitted and what its seed decided.
+            fitted_params = copy.deepcopy(state)
+% for ax in refine['seed_axes']:
+% if ax['path'] not in fitted_fields:
+            fitted_params.${ax['path']} = jnp.asarray(_starts.start[${repr(ax['path'])}][_starts.selected_lane])
+% endif
+% endfor
+% for fp in refine['free_params']:
+            fitted_params.${fp['path']} = jnp.asarray(_refine_rows[_starts.selected_lane].${fp['name']}_final)
+% endfor
+            post_optimization = _run_compiled(model_fn, fitted_params)
+            post_optimization_observations = compute_all_observations(post_optimization, fitted_params)
+            stage_results['${refine['name']}'] = OptimizationResult(
+                name='${refine['name']}',
+                state=fitted_params,
+                simulation=SimulationResult(result=post_optimization, observations=post_optimization_observations, state_names=${refine['state_names']}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS),
+                n_steps=${refine['max_steps']},
+                hyperparameters=Bunch(learning_rate=${refine['learning_rate']}, optimizer=${repr(refine['optimizer'])}, max_steps=${refine['max_steps']}),
+                starts=_starts, seeds=_refine_rows, pareto=_pareto, pareto_X=_pareto_X,
+            )
 </%def>\

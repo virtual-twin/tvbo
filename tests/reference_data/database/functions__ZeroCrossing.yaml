@@ -1,0 +1,27 @@
+name: ZeroCrossing
+label: Where a curve first rises through zero
+description: Where y first rises from below zero to zero or above as x grows, interpolated
+  linearly between the two points that bracket the change, on x itself (linear) or
+  on its logarithm (log), such as the parameter count at which one differentiation
+  mode stops using less memory than another, with y the difference of the two. The
+  points are taken in ascending order of x and a point with a non-finite coordinate
+  is left out. The crossing is NaN where y never reaches zero, and where it is already
+  at zero or above at the smallest x, which leaves no rise to locate. It returns crossing
+  and n, the number of points.
+outputs:
+- crossing
+- n
+arguments:
+  x:
+    name: x
+    description: The abscissae, positive under `log`.
+  y:
+    name: y
+    description: The curve, one value per abscissa.
+  scale:
+    name: scale
+    description: '`linear` to interpolate on x, or `log` to interpolate on its logarithm.'
+    value: linear
+callable:
+  name: zero_crossing
+  module: tvbo.analysis.curves

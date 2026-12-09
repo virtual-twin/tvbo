@@ -29,7 +29,7 @@ from tests.test_cohort_references import (  # noqa: E402
 from tvbo import Network  # noqa: E402
 from tvbo.data import analysis_io, dataref, network_io  # noqa: E402
 from tvbo.data.study_manifest import _analysis_fingerprint  # noqa: E402
-from tvbo.datamodel import Analysis, DataRef, Dataset  # noqa: E402
+from tvbo.datamodel import Analysis, DataRef, Dataset, Parameter  # noqa: E402
 
 root, results = cohort_case.root, cohort_case.results  # the cohort on disk and its two aggregate containers
 CURATED = "tvbo:tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-Lobar_desc-SC_relmat"
@@ -188,10 +188,36 @@ def test_a_network_reading_cohorts_with_different_members_has_no_one_set_of_subj
 
 
 def test_a_reference_to_a_network_needs_the_array_it_takes(root):
-    with pytest.raises(ValueError, match="needs `output:`"):
+    with pytest.raises(
+        ValueError, match="needs `output:`, the edge layer, per-node quantity or network array to take from it"
+    ):
         dataref.resolve_dataref(DataRef(iri=str(_member_file(root))))
-    with pytest.raises(KeyError, match="neither an edge matrix nor a per-node quantity named 'tracts'"):
+    with pytest.raises(KeyError, match="no edge matrix, per-node quantity or network array named 'tracts'"):
         dataref.resolve_dataref(DataRef(iri=str(_member_file(root)), output="tracts"))
+
+
+def _with_network_array(tmp_path, held: bool):
+    """A network on disk whose network parameter ``hist`` declares the array at ``fcd/hist``, held in its companion or not."""
+    net = Network.from_matrix(weights=_raw("01")[0], lengths=_raw("01")[1], labels=LABELS)
+    net.parameters["hist"] = Parameter(name="hist", measure="fcd/hist")
+    if held:
+        net.set_array("fcd/hist", np.arange(5.0))
+    path = tmp_path / "declared.yaml"
+    net.save(path)
+    return path
+
+
+def test_a_reference_reads_a_network_array_as_stored(tmp_path):
+    da = dataref.resolve_dataref(DataRef(iri=str(_with_network_array(tmp_path, held=True)), output="hist"))
+    np.testing.assert_array_equal(da.values, np.arange(5.0))
+
+
+def test_a_network_array_the_companion_does_not_hold_is_refused_naming_where_it_is_declared(tmp_path):
+    ref = DataRef(iri=str(_with_network_array(tmp_path, held=False)), output="hist")
+    with pytest.raises(
+        KeyError, match="network parameter `hist` declares its array at fcd/hist, and the companion holds nothing there"
+    ):
+        dataref.resolve_dataref(ref)
 
 
 def test_a_spec_fragment_is_read_as_the_study_that_includes_it_reads_it(root, tmp_path, monkeypatch):

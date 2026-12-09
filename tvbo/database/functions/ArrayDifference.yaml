@@ -1,0 +1,8 @@
+name: ArrayDifference
+label: Difference between two arrays
+description: How far the entries of a reproduced array lie from those of a reference, as the largest absolute difference, the root mean square difference, and the largest absolute difference of the two sets of values each sorted. Two labelled arrays are aligned by dimension name, every label carried by both and in the same order, and broadcast over the dimensions only one of them has, so repetitions in front of the reference's axes are each set beside it; two labelled arrays that share no dimension are refused. Bare arrays are paired by position after numpy's broadcasting. A pair enters where both entries are finite. The sorted difference compares the values without their positions, so a permuted node order shows as a large positional difference and a zero sorted one. It returns max_abs, rms, max_abs_sorted and n, the number of pairs.
+outputs: [max_abs, rms, max_abs_sorted, n]
+arguments:
+  a: {description: 'The reproduced array.'}
+  b: {description: 'The reference array, on the same dimensions or a subset of them.'}
+callable: {name: array_difference, module: tvbo.analysis.statistics}

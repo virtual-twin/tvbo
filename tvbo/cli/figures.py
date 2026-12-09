@@ -118,15 +118,15 @@ def render(
 
 
 def _select(figures, name: str | None, spec_path: Path) -> list:
-    """The ``--name`` subset of *figures*, or all of them."""
+    """The ``--name`` subset of *figures*, or all of them; a name no figure has is refused rather than dropped."""
     if not name:
         return figures
     wanted = [n.strip() for n in name.split(",") if n.strip()]
-    available = [getattr(f, "name", None) for f in figures]
-    chosen = [f for f in figures if getattr(f, "name", None) in wanted]
-    if not chosen:
-        _common.die(f"{spec_path.name}: no figure named {wanted!r} (available: {[n for n in available if n]}).")
-    return chosen
+    available = [n for n in (getattr(f, "name", None) for f in figures) if n]
+    unknown = [n for n in wanted if n not in available]
+    if unknown:
+        _common.die(f"{spec_path.name}: no figure named {unknown!r} (available: {available}).")
+    return [f for f in figures if getattr(f, "name", None) in wanted]
 
 
 @app.command("caption", help="Compose figure captions from the spec (no rendering) into .caption.qmd partials.")
@@ -266,6 +266,104 @@ def compare(
         encoding="utf-8",
     )
     _common.info(f"wrote {doc}")
+
+
+@app.command("ab", help="Compose every figure that names a published original beside it: published left, ours right.")
+def ab(
+    spec: str = typer.Argument(..., help="Path to a SimulationStudy YAML with a figures: list."),
+    figure: str = typer.Option(
+        None, "--figure", "-n", help="Compose only the figure(s) with this name (comma-separated). Default: every figure."
+    ),
+    figures_dir: Path = typer.Option(
+        None,
+        "-f",
+        "--figures",
+        help="Directory holding the rendered figures (default: the study's figures directory from the layout record).",
+    ),
+    out: Path = typer.Option(
+        None,
+        "-o",
+        "--out",
+        help="Directory for the composites (default: the layout's restricted figure directory, inside the original-study material it embeds).",
+    ),
+) -> None:
+    """Stage one A/B composite per figure whose ``reference_image:`` names the published figure it reproduces.
+
+    Each composite is :func:`tvbo.utils.report.report_figure`'s, the one the internal report embeds, written as ``<figure>_ab.png`` into the layout's ``figures_restricted`` directory. That directory sits inside the original-study material, so the rule that keeps the publisher's figures out of the repository covers every composite made from them; it is the ground the internal build stands on too. The composites are drawn on matplotlib's own defaults, so the style sheets a figure render loads into the process never change them. The credit over the original is the figure's ``provenance.how_to_acknowledge`` (with its ``license``), else the study's own authors and year.
+
+    An animated figure is composed from the still it declares. A figure without a reference image is listed as having no published counterpart, and naming one with ``--figure``, or naming a figure the study does not have, is refused. A declared reference image that is not on disk, a figure that has not been rendered, and a render that cannot be composed (a vector format, a movie without a still) are each reported on their own line and fail the command after the summary.
+    """
+    import os
+    from unittest import mock
+
+    import matplotlib
+
+    import tvbo
+    from tvbo.utils.report import report_figure
+    from tvbo.utils.study_layout import study_path
+
+    spec_path = Path(spec).expanduser()
+    if not spec_path.is_file():
+        _common.die(f"No such spec file: {spec_path}")
+    study = tvbo.SimulationStudy.from_file(str(spec_path))
+    base = _study_run.spec_dir(spec)
+    figures = _select(list(study.figures or []), figure, spec_path)
+    origins = figure_origins(spec_path)
+    rendered = figures_dir.expanduser().resolve() if figures_dir else study_path("figures", root=base)
+    stage = out.expanduser().resolve() if out else None
+
+    pairs, own, failed = [], [], []
+    for fig in figures:
+        theirs = reference_image_for(fig, origins.get(fig.name, base))
+        if theirs is None:
+            own.append(fig)
+            continue
+        try:
+            image = _study_run.figure_outputs(fig, rendered)[1]
+            pairs.append((fig, theirs, _study_run.figure_still(fig, image) or image))
+        except Exception as error:  # noqa: BLE001 — one figure's fault is its line in the summary
+            failed.append(f"{fig.name}: {type(error).__name__}: {error}")
+    if figure and own:
+        _common.die(
+            f"{', '.join(f.name for f in own)} declares no `reference_image:`: there is no published figure to compose it with."
+        )
+    if not pairs and not failed:
+        _common.die(f"{spec_path.name}: no figure declares a `reference_image:`; there is nothing to compose.")
+
+    staged = []
+    with mock.patch.dict(os.environ, {"QUARTO_DOCUMENT_FILE": "report_internal.qmd"}), matplotlib.rc_context():
+        matplotlib.rcdefaults()  # after the lookups above, which load bsplot's style sheet into the process
+        for fig, theirs, ours in pairs:
+            if not theirs.is_file():
+                failed.append(f"{fig.name}: reference_image {theirs} does not exist")
+            elif not ours.is_file():
+                failed.append(f"{fig.name}: not rendered ({ours}); run `tvbo figure render` first")
+            else:
+                try:
+                    staged.append(report_figure(ours, theirs, stage=stage, credit=_credit(fig, study)))
+                except Exception as error:  # noqa: BLE001 — one figure's fault is its line in the summary
+                    failed.append(f"{fig.name}: {ours.name} cannot be composed ({type(error).__name__}: {error})")
+    for path in staged:
+        _common.info(f"wrote {path}")
+    for fig in own:
+        _common.info(f"no published counterpart: {fig.name}")
+    for line in failed:
+        typer.echo(f"FAILED {line}", err=True)
+    _common.info(f"{len(staged)} composite(s) staged, {len(own)} without a published counterpart, {len(failed)} failed.")
+    if failed:
+        raise typer.Exit(code=1)
+
+
+def _credit(figure, study) -> str:
+    """The attribution printed over a published original: the figure's own ``provenance.how_to_acknowledge`` and ``license`` where it states them, else the reproduced study's first author (``et al.`` for several) and year, else its citation key."""
+    provenance = getattr(figure, "provenance", None)
+    stated = [str(text) for text in getattr(provenance, "how_to_acknowledge", None) or []]
+    if stated:
+        license = getattr(provenance, "license", None)
+        return "; ".join(stated) + (f", {license}" if license else "")
+    authors = [str(a) for a in study.authors or []]
+    who = authors[0] + (" et al." if len(authors) > 1 else "") if authors else study.citekey or "the authors"
+    return f"{who} {study.year} (c)" if authors and study.year else f"{who} (c)"
 
 
 def reference_image_for(figure, root: Path) -> Path | None:

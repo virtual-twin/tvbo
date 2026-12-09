@@ -118,6 +118,11 @@ def _bep017_stem(network) -> str:
     return f"atlas-{entities['atlas']}" if entities["atlas"] else ""
 
 
+def write_dense_relmat(path, matrix) -> None:
+    """Write *matrix*, dense or scipy sparse, to the BEP017 ``.dense.tsv`` file *path*, tab-separated with no header, each value at 17 significant digits, which read every float64 back as itself."""
+    np.savetxt(path, matrix.toarray() if sp.issparse(matrix) else matrix, delimiter="\t", fmt="%.17g")
+
+
 def to_bep017(network, output_dir):
     """Export a tvbo Network to BEP017-compatible per-measure files.
 
@@ -157,9 +162,7 @@ def to_bep017(network, output_dir):
         labelled[key] = name
 
         tsv_name = "_".join(filter(None, [stem, f"meas-{label}_relmat.dense.tsv"]))
-        matrix = arrays[name]
-        # 17 significant digits read every float64 back as itself.
-        np.savetxt(out / tsv_name, matrix.toarray() if sp.issparse(matrix) else matrix, delimiter="\t", fmt="%.17g")
+        write_dense_relmat(out / tsv_name, arrays[name])
 
         # JSON sidecar (tvbo fields → BEP017 field names)
         sidecar = {

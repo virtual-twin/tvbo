@@ -12,7 +12,7 @@ description: >-
   on a large DC baseline where a naive one-pass co-moment loses precision.
 
 # Which post-scan pipeline reducer this streams, and for which codegen backends.
-replaces: [tvboptim.observations.observation.compute_fc]
+replaces: [tvboptim.observations.observation.compute_fc, "tvbo:functions/FCMatrix"]
 backends: [tvboptim]
 emit_kind: window   # emit the reduced value every step (vs `stride` for dFC/FCD)
 

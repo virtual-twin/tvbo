@@ -1,23 +1,25 @@
 #!/usr/bin/env python
-"""Import tvboptim dk_average SC/FC data into the tvbo database.
+"""Import tvboptim's dk_average SC, FC and FCD data into the tvbo database.
 
-Creates BIDS-named network files in tvbo/database/networks/:
-  dk_average SC+FC → tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat
+Writes the network ``tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat`` in tvbo/database/networks/.
 
-tvboptim dk_average contains average structural and functional connectivity matrices across the subjects of the HCP Young Adult S900 release, using the 84-node Desikan-Killiany parcellation (FreeSurfer aparc, excluding brain-stem and ventral-DC bilaterally).
+tvboptim dk_average contains average structural and functional connectivity matrices across the subjects of the HCP Young Adult S900 release, using the 84-node Desikan-Killiany parcellation (FreeSurfer aparc, excluding brain-stem and ventral-DC bilaterally), and an empirical FCD-value histogram. Every array is written at the float64 values tvboptim ships, to the network's companion and to the BEP017 folder ``networks/bids/dk_average``.
 
 Coordinates are sourced from the existing 87-node dTOR DK network via abbreviation → FreeSurfer label mapping.
 """
 
+from importlib.resources import files
 from pathlib import Path
 
 import numpy as np
 
 from tvbo import Network, database_path
+from tvbo.data.converters import write_dense_relmat
 from tvbo.datamodel import tvbo_datamodel
 
-TVBOPTIM_DATA = Path("/Users/leonmartin_bih/work_data/toolboxes/tvboptim/src/tvboptim/data")
+TVBOPTIM_DATA = Path(str(files("tvboptim.data")))
 NETWORK_DIR = database_path / "networks"
+BIDS_DIR = NETWORK_DIR / "bids" / "dk_average"
 
 EDGE_DEFS = {
     "weight": {
@@ -46,6 +48,23 @@ EDGE_DEFS = {
     },
 }
 """Edge properties to import, keyed by edge attribute: the source NPZ file, the key within that file, and the metadata attributes written to the YAML sidecar."""
+
+BIDS_MEASURES = {"weight": "streamlineCount", "length": "tractLength", "fc": "BoldCorrelation"}
+"""The BEP017 measure each edge property is written under in ``networks/bids/dk_average``, whose JSON sidecars are curated by hand and left as they are."""
+
+FCD_SOURCE = "functional/dk_average/data.npz"
+FCD_PROVENANCE = "tvboptim describes it as a typical empirical FCD value-distribution shape on DK-84, intended as a qualitative reference for testing and examples rather than a calibrated benchmark, and states that the sliding-window parameters used to build it are not recorded, so the window and step of a simulated FCD compared with it are the study's choice."
+NETWORK_ARRAYS = {
+    "fcd_edges": {
+        "measure": "fcd/edges",
+        "description": f"Edges of the bins of the empirical FCD-value histogram `fcd_hist`, from -1 to 1: tvboptim's `fcd_edges` in `src/tvboptim/data/{FCD_SOURCE}`.",
+    },
+    "fcd_hist": {
+        "measure": "fcd/hist",
+        "description": f"The empirical FCD-value histogram tvboptim ships with dk_average, one value per bin of `fcd_edges`: tvboptim's `fcd_hist` in `src/tvboptim/data/{FCD_SOURCE}`. `tvboptim.data.load_fcd_distribution` divides it by its sum and the bin width to give the density on the bin midpoints that Pille et al. (2026) fit the FCD to. {FCD_PROVENANCE}",
+    },
+}
+"""The network arrays imported from tvboptim's FCD data, keyed by the network parameter that declares each and by the NPZ key it is read from: its path in the companion and its description."""
 
 ABBREV_TO_FREESURFER = {
     # Left cortical
@@ -139,7 +158,7 @@ ABBREV_TO_FREESURFER = {
 }
 """Label mapping from the tvboptim abbreviations to the FreeSurfer aparc names used by the dTOR DK network."""
 
-DESCRIPTION = "Group-average connectome of the HCP Young Adult S900 release on 84 Desikan-Killiany regions, 34 cortical, 7 subcortical and the cerebellar cortex per hemisphere: normalised streamline counts (`weight`) and mean tract lengths (`length`) from diffusion MRI, and the Pearson correlation of resting-state BOLD (`fc`). The arrays are tvboptim's `dk_average` (`src/tvboptim/data/connectivity/dk_average/data.npz` and `functional/dk_average/data.npz`), cast to float32 by `scripts/import_tvboptim_networks.py` (commit 2f6c965c6); `networks/bids/dk_average/dataset_description.json` lists Schirner, Deco and Ritter (2023) under `SourceDatasets`."
+DESCRIPTION = "Group-average connectome of the HCP Young Adult S900 release on 84 Desikan-Killiany regions, 34 cortical, 7 subcortical and the cerebellar cortex per hemisphere: normalised streamline counts (`weight`) and mean tract lengths (`length`) from diffusion MRI, the Pearson correlation of resting-state BOLD (`fc`), and an empirical histogram of FCD values (the network arrays `fcd_edges` and `fcd_hist`). The arrays are tvboptim's `dk_average` (`src/tvboptim/data/connectivity/dk_average/data.npz` and `functional/dk_average/data.npz`) at the float64 values tvboptim ships, imported by `scripts/import_tvboptim_networks.py`; `networks/bids/dk_average/dataset_description.json` lists Schirner, Deco and Ritter (2023) under `SourceDatasets`."
 """The network's description: what the arrays measure, on which regions, and where they come from."""
 
 PROVENANCE = {
@@ -180,11 +199,7 @@ def import_dk_average():
     sc_data = np.load(TVBOPTIM_DATA / EDGE_DEFS["weight"]["source"], allow_pickle=True)
     labels = [str(lbl) for lbl in sc_data["region_labels"]]
 
-    # Load all edge matrices from declarative definitions
-    matrices = {}
-    for name, edef in EDGE_DEFS.items():
-        data = np.load(TVBOPTIM_DATA / edef["source"], allow_pickle=True)
-        matrices[name] = data[edef["key"]].astype(np.float32)
+    matrices = {name: np.load(TVBOPTIM_DATA / edef["source"])[edef["key"]] for name, edef in EDGE_DEFS.items()}
 
     # Build network from weight + length, then add remaining matrices
     net = Network.from_matrix(matrices["weight"], matrices["length"], labels=labels)
@@ -209,9 +224,13 @@ def import_dk_average():
     net.description = DESCRIPTION
     net.descriptor = "SCFC"
     net.number_of_nodes = len(labels)
-    net.number_of_regions = len(labels)
     net.time_unit = "ms"
     net.provenance = PROVENANCE
+
+    fcd = np.load(TVBOPTIM_DATA / FCD_SOURCE)
+    for name, declared in NETWORK_ARRAYS.items():
+        net.parameters[name] = tvbo_datamodel.Parameter(name=name, **declared)
+        net.set_array(declared["measure"], fcd[name])
 
     # BIDS metadata
     net.bids = tvbo_datamodel.BidsEntities(
@@ -242,6 +261,9 @@ def import_dk_average():
     out_path = (NETWORK_DIR / net.bids_filename).with_suffix(".yaml")
     net.save(out_path)
     print(f"Saved: {out_path.name}")
+    for name, measure in BIDS_MEASURES.items():
+        write_dense_relmat(BIDS_DIR / f"atlas-DesikanKilliany_meas-{measure}_relmat.dense.tsv", matrices[name])
+    print(f"Saved: the {', '.join(BIDS_MEASURES.values())} relmats in {BIDS_DIR.relative_to(NETWORK_DIR)}")
     print(f"  {len(labels)} nodes, {len(EDGE_DEFS)} matrices ({', '.join(EDGE_DEFS)})")
     print(f"  Coordinates matched: {matched}/{len(labels)}")
 

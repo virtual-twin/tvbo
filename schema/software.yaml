@@ -582,6 +582,7 @@ classes:
                 slot_uri: dcterms:description
             dataLocation:
                 range: string
+                description: "Where the environment is: the prefix of a venv or conda environment, the folder holding its interpreter under `bin/`."
             version:
                 range: string
                 description: "Environment definition version (not a package version)."

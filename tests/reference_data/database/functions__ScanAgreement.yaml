@@ -1,0 +1,38 @@
+name: ScanAgreement
+label: Agreement of an up-and-down scan with a reference scan
+description: An adiabatic up-and-down scan set beside a reference scan of the same
+  parameter, point by point on each leg and by where each leg jumps. Each scan is
+  split into its legs as `tvbo:functions/HysteresisScan` splits it, x and ref_x defaulting
+  to the coordinate of y and ref_y. The points are matched on (leg, scanned value),
+  and only values both scans visit enter. jump_up_steps and jump_down_steps count
+  the reference's mean grid steps from its jump to this scan's, rounded to the nearest
+  whole step and positive where this scan jumps at a larger value; hysteresis_overlap
+  says whether the two intervals where the legs are apart share a value; roughness_ratio
+  is this scan's roughness over the reference's, 1 where both are 0, as for two noise-free
+  scans, and infinite where only the reference's is. It returns rms and max_abs of
+  the differences over the matched points, n, their number, jump_up_steps, jump_down_steps,
+  hysteresis_overlap and roughness_ratio.
+outputs:
+- rms
+- max_abs
+- n
+- jump_up_steps
+- jump_down_steps
+- hysteresis_overlap
+- roughness_ratio
+arguments:
+  y:
+    name: y
+    description: The scan, one value per point in the order it ran.
+  ref_y:
+    name: ref_y
+    description: The reference scan.
+  x:
+    name: x
+    description: The scanned parameter at each point of `y`; by default its coordinate.
+  ref_x:
+    name: ref_x
+    description: The scanned parameter at each point of `ref_y`; by default its coordinate.
+callable:
+  name: scan_agreement
+  module: tvbo.analysis.curves
