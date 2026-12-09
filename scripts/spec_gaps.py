@@ -28,6 +28,7 @@ CORE = frozenset(
         "adapters/bsplot",
         "adapters/bsplot_distributions",
         "adapters/colormaps",
+        "adapters/fhir",
         "adapters/figure_workflow",
         "adapters/observation_sampling",
         "adapters/openminds",

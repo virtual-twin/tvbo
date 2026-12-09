@@ -466,6 +466,7 @@ def _run_kwargs(**over):
         smoke=False,
         set_=[],
         pin=[],
+        code_module=[],
         container=None,
         datalad=False,
         out_dir=None,

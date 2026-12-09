@@ -2399,6 +2399,11 @@ TRAJECTORY_DIMS = ("time", "variable", "node")
 """The axes of the trajectory window a monitor reads, ``data[:, voi, :]``: a mode-coupled model's modes are folded into the variable axis, so the rank is three whatever the model."""
 
 
+def _source_names(obs: Any) -> list[str]:
+    """The names *obs* declares in its ``source``, in order."""
+    return [str(get_attr(s, "name", s)) for s in as_list(get_attr(obs, "source"))]
+
+
 def reads_trajectory(obs: Any, obs_by_name: Mapping[str, Any]) -> bool:
     """True when *obs*'s pipeline (or its bare monitor) reads the model trajectory itself: its sources are model variables only (no other observation, no dotted reference) and nothing but its pipeline transforms them — no ``aggregation``, ``reduce``, ``dynamics`` or ``class_reference``, and no ``dims:`` of its own."""
     if (
@@ -2409,18 +2414,26 @@ def reads_trajectory(obs: Any, obs_by_name: Mapping[str, Any]) -> bool:
         or as_list(get_attr(obs, "dims"))
     ):
         return False
-    sources = [str(get_attr(s, "name", s)) for s in as_list(get_attr(obs, "source"))]
+    sources = _source_names(obs)
     return bool(sources) and not any(s in obs_by_name or "." in s for s in sources)
 
 
-def trajectory_dims(obs: Any, obs_by_name: Mapping[str, Any]) -> tuple:
-    """:data:`TRAJECTORY_DIMS` for a plain materialised observation, one that :func:`reads_trajectory` and has no pipeline, else ``()``.
+def trajectory_dims(obs: Any, obs_by_name: Mapping[str, Any]) -> tuple | None:
+    """The axes an observation that :func:`reads_trajectory` leaves on the :data:`TRAJECTORY_DIMS` window it reads, else None.
 
-    These axes are what a derived observation's equation reads, so they are followed by name from here; the plain observation itself stays undeclared and the container names it positionally, as it always did.
+    Its pipeline is followed step by step (:func:`_derived_dims`); without one, its own ``equation`` is followed by name (:func:`equation_dims`), and a bare monitor is the window itself. None also where a step or the equation leaves the axes unknown.
     """
-    if as_list(get_attr(obs, "pipeline")) or not reads_trajectory(obs, obs_by_name):
-        return ()
-    return TRAJECTORY_DIMS
+    if not reads_trajectory(obs, obs_by_name):
+        return None
+    if as_list(get_attr(obs, "pipeline")):
+        return _derived_dims(obs, TRAJECTORY_DIMS)
+    rhs = get_attr(get_attr(obs, "equation"), "rhs")
+    if not rhs:
+        return TRAJECTORY_DIMS
+    try:
+        return equation_dims(rhs, TRAJECTORY_DIMS, _source_names(obs))
+    except ValueError as error:
+        raise ValueError(f"Observation {get_attr(obs, 'name', '?')!r}: {error}") from None
 
 
 def _derived_dims(obs: Any, src_dims: tuple) -> tuple | None:
@@ -2429,7 +2442,7 @@ def _derived_dims(obs: Any, src_dims: tuple) -> tuple | None:
     A step carrying its OWN ``equation`` has the axes :func:`equation_dims` follows through the expression by name; every other step is a named operation whose reduction kind is looked up in :data:`_PIPELINE_STEP_KINDS` and whose axes then come from :func:`reduction_dims`. A step neither can name makes the whole derived observation unknown, and its author declares ``dims:``.
     """
     dims: tuple | None = src_dims
-    sources = [str(get_attr(s, "name", s)) for s in as_list(get_attr(obs, "source"))]
+    sources = _source_names(obs)
     for step in as_list(get_attr(obs, "pipeline")):
         equation = get_attr(step, "equation")
         if equation is not None:
@@ -2485,7 +2498,7 @@ def _aggregation_dims(obs: Any, obs_by_name: dict[str, Any]) -> tuple:
         or get_attr(obs, "class_reference") is not None
     ):
         return ()
-    sources = [str(get_attr(s, "name", s)) for s in as_list(get_attr(obs, "source"))]
+    sources = _source_names(obs)
     if not sources or any(s in obs_by_name or "." in s for s in sources):
         return ()
     return ("variable", "node")
@@ -2494,9 +2507,9 @@ def _aggregation_dims(obs: Any, obs_by_name: dict[str, Any]) -> tuple:
 def observation_dims(experiment: Any, reductions: dict[str, Any] | None = None) -> dict[str, tuple]:
     """Every observation's declared axis names, keyed by observation name.
 
-    An observation's own ``dims:`` wins wherever it is declared: a ``pipeline`` of user functions has an output shape only its author knows, and nothing here may infer one from a length. Otherwise :func:`reduction_dims` names the axes of ONE reduction, asked of the observation's own, and :func:`_aggregation_dims` those of a post-scan aggregation. A monitor pipeline over the model trajectory (:func:`reads_trajectory`) is then followed step by step from :data:`TRAJECTORY_DIMS` exactly as a derived observation's is (:func:`_derived_dims`), so a reshaping equation step declares the axes it leaves.
+    An observation's own ``dims:`` wins wherever it is declared: a ``pipeline`` of user functions has an output shape only its author knows, and nothing here may infer one from a length. Otherwise :func:`reduction_dims` names the axes of ONE reduction, asked of the observation's own, and :func:`_aggregation_dims` those of a post-scan aggregation. An observation over the model trajectory (:func:`reads_trajectory`) then has the axes :func:`trajectory_dims` follows from :data:`TRAJECTORY_DIMS` through its pipeline or its own equation, so a bare monitor is ``(time, variable, node)`` and a reshaping equation step declares the axes it leaves.
 
-    Derived observations are then given the axes their pipeline leaves on the observations they source (:func:`_derived_dims`): followed by name through an ``equation`` step, re-declared by a named step that reshapes (:data:`_PIPELINE_STEP_KINDS`). A plain materialised source lends its trajectory axes (:func:`trajectory_dims`) to that derivation without being declared itself. Sources that disagree, sources that are not observations, and steps nothing here can name leave the derived observation absent, for its author to declare.
+    Derived observations are then given the axes their pipeline leaves on the observations they source (:func:`_derived_dims`): followed by name through an ``equation`` step, re-declared by a named step that reshapes (:data:`_PIPELINE_STEP_KINDS`). Sources that disagree, sources that are not observations, and steps nothing here can name leave the derived observation absent, for its author to declare.
 
     *reductions* is :func:`resolve_reductions` of the same experiment, for a caller that already holds it; without it each undeclared observation's reduction is resolved here.
     """
@@ -2507,11 +2520,11 @@ def observation_dims(experiment: Any, reductions: dict[str, Any] | None = None) 
         if declared:
             d = tuple(str(x) for x in declared)
         else:
-            d = reduction_dims(
-                reductions.get(n) if reductions is not None else resolve_reduction(o, experiment)
-            ) or _aggregation_dims(o, obs_by_name)
-            if not d and as_list(get_attr(o, "pipeline")) and reads_trajectory(o, obs_by_name):
-                d = _derived_dims(o, TRAJECTORY_DIMS)
+            d = (
+                reduction_dims(reductions.get(n) if reductions is not None else resolve_reduction(o, experiment))
+                or _aggregation_dims(o, obs_by_name)
+                or trajectory_dims(o, obs_by_name)
+            )
         if d:
             dims[str(n)] = d
     changed = True
@@ -2521,11 +2534,11 @@ def observation_dims(experiment: Any, reductions: dict[str, Any] | None = None) 
             n = str(n)
             if n in dims:
                 continue
-            srcs = [str(get_attr(s, "name", s)) for s in as_list(get_attr(o, "source"))]
+            srcs = _source_names(o)
             obs_srcs = [s for s in srcs if s in obs_by_name]
             if not obs_srcs or len(obs_srcs) != len(srcs):
                 continue
-            src_dims = {dims.get(s) or trajectory_dims(obs_by_name[s], obs_by_name) or None for s in obs_srcs}
+            src_dims = {dims.get(s) for s in obs_srcs}
             if len(src_dims) == 1 and None not in src_dims:
                 d = _derived_dims(o, src_dims.pop())
                 if d:
@@ -3147,16 +3160,13 @@ def streaming_post_eval_plan(experiment: Any, reductions: dict[str, Any] | None 
     if reductions is None:
         reductions = resolve_reductions(experiment)
 
-    def _obs_sources(o):
-        return [str(get_attr(s, "name", s)) for s in as_list(get_attr(o, "source"))]
-
     streaming = {}
     for n, o in obs_by_name.items():
         r = reductions.get(n)
         # Fold in-carry reducers: a reduce: streaming observation (BOLD / stat stream) OR a `partition` grouped reduction (kind 'wave'), which writes per-group metrics into a sample-indexed carry the same way — so the base/post-eval run never materialises the trajectory to vmap every frame at once. A plain dynamics observer stays materialised. An observation whose every source is another observation or a static network/dataset reference is never a fold, whatever it declares: only the raw trajectory has reducers, so such an observation is served by the deliverables closure below, computed from the streamed values it sources.
         if r is None or r.get("windowed") or not (is_streaming(o) or r.get("kind") == "wave"):
             continue
-        srcs = _obs_sources(o)
+        srcs = _source_names(o)
         if srcs and all(s in obs_by_name or s.startswith("network.") or s.startswith("dataset.") for s in srcs):
             continue
         streaming[str(n)] = r
@@ -3178,7 +3188,7 @@ def streaming_post_eval_plan(experiment: Any, reductions: dict[str, Any] | None 
             n = str(n)
             if n in available:
                 continue
-            srcs = _obs_sources(o)
+            srcs = _source_names(o)
             obs_srcs = [s for s in srcs if s in obs_by_name]
             # Trajectory-free only when EVERY source is an available observation or a static network/dataset ref; a bare state/column source needs the trajectory.
             if obs_srcs and all(s in available or s.startswith("network.") or s.startswith("dataset.") for s in srcs):

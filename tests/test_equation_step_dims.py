@@ -182,13 +182,23 @@ def test_a_derived_observation_declares_the_axes_its_equation_leaves():
     assert dims["x_sq"] == TVN
 
 
-def test_a_plain_source_lends_its_trajectory_axes_without_being_declared():
-    """The plain observation stays positional in the container; only what is derived from it is declared."""
+def test_a_plain_observation_declares_the_trajectory_axes_it_reads():
+    """A bare monitor is the (time, variable, node) window itself and its own equation is followed from there, so the container never names a plain observation's time axis from its shape."""
     exp = _experiment(
         x_tail=_observation("x_tail", source=["x"]),
-        x_sq=_observation("x_sq", source=["x_tail"], pipeline=[_equation_step("x_tail ** 2")]),
+        x_diff=_observation("x_diff", source=["x", "y"], equation=SimpleNamespace(rhs="x - y")),
+        x_total=_observation("x_total", source=["x"], equation=SimpleNamespace(rhs="sum_axis(x, node)")),
     )
-    assert "x_tail" not in observation_dims(exp)
+    dims = observation_dims(exp)
+    assert dims["x_tail"] == TVN
+    assert dims["x_diff"] == TVN
+    assert dims["x_total"] == ("time", "variable")
+
+
+def test_a_wrong_axis_name_in_an_observation_equation_is_refused_naming_it():
+    exp = _experiment(bad=_observation("bad", source=["x"], equation=SimpleNamespace(rhs="sum_axis(x, mode)")))
+    with pytest.raises(ValueError, match=r"Observation 'bad': sum_axis\(x, axis\): axis 'mode' is not an axis"):
+        observation_dims(exp)
 
 
 def test_a_step_whose_axes_cannot_be_followed_leaves_the_observation_undeclared():
@@ -284,6 +294,7 @@ def test_a_tvboptim_run_keys_a_reshaped_derived_observation_by_name():
     assert "obs.x_t = jnp.sum(x_tail, axis=1).T" in code
     assert "_t = jnp.sum(_data, axis=1).T" in code
     res = exp.run("tvboptim")
+    assert res.observations["x_tail"].data.dims == TVN
     x_tail = np.asarray(res.observations["x_tail"].data)
     summed, transposed = res.observations["x_summed"], res.observations["x_t"]
     assert summed.dims == ("time", "variable")

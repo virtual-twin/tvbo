@@ -145,6 +145,12 @@
     
 
 
+    <!-- http://www.w3.org/2004/02/skos/core#closeMatch -->
+
+    <owl:AnnotationProperty rdf:about="http://www.w3.org/2004/02/skos/core#closeMatch"/>
+    
+
+
     <!-- http://www.w3.org/2004/02/skos/core#definition -->
 
     <owl:AnnotationProperty rdf:about="http://www.w3.org/2004/02/skos/core#definition"/>
@@ -154,6 +160,12 @@
     <!-- http://www.w3.org/2004/02/skos/core#exactMatch -->
 
     <owl:AnnotationProperty rdf:about="http://www.w3.org/2004/02/skos/core#exactMatch"/>
+    
+
+
+    <!-- http://www.w3.org/2004/02/skos/core#narrowMatch -->
+
+    <owl:AnnotationProperty rdf:about="http://www.w3.org/2004/02/skos/core#narrowMatch"/>
     
 
 
@@ -172,6 +184,12 @@
     <!-- http://www.w3.org/2004/02/skos/core#prefLabel -->
 
     <owl:AnnotationProperty rdf:about="http://www.w3.org/2004/02/skos/core#prefLabel"/>
+    
+
+
+    <!-- http://www.w3.org/2004/02/skos/core#relatedMatch -->
+
+    <owl:AnnotationProperty rdf:about="http://www.w3.org/2004/02/skos/core#relatedMatch"/>
     
 
 
@@ -1335,6 +1353,7 @@ For a function, it contains its equation in pythonic form.</skos:definition>
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/clinical/usesNodeDynamics">
         <rdfs:domain rdf:resource="https://w3id.org/tvbo/clinical/ClinicalApplicationStudy"/>
         <rdfs:range rdf:resource="https://w3id.org/tvbo/clinical/NodeDynamicsModel"/>
+        <rdfs:label>uses node dynamical model</rdfs:label>
     </owl:ObjectProperty>
     
 
@@ -6215,8 +6234,8 @@ For a function, it contains its equation in pythonic form.</skos:definition>
         <skos:definition>Maximum amplitude of IPSP [mV]. Also called average synaptic gain.</skos:definition>
         <skos:definition>Maximum amplitude of the inhibitory post-synaptic potential (IPSP; or average synaptic gain).</skos:definition>
         <category>Parameter</category>
-        <defaultValue>22.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">22</defaultValue>
+        <defaultValue>22.0</defaultValue>
         <identifier>000079</identifier>
         <range>lo=17.6, hi=110.0, step=0.2</range>
         <references>Jansen BH, Zouridakis G, and Brandt M. A neurophysiologically-based mathematical model of flash visual evoked potentials. Biol. Cybern. 68, 275:283, 1993. https://doi.org/10.1007/BF00224863
@@ -7792,8 +7811,8 @@ Coupling functions can all be defined as a combination of a pre-&quot;synaptic&q
         <rdfs:label>Delta_GSKSF</rdfs:label>
         <skos:definition>Half-width of heterogeneous noise distribution</skos:definition>
         <category>Parameter</category>
-        <defaultValue>2.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">2.0</defaultValue>
+        <defaultValue>2.0</defaultValue>
         <identifier>000153</identifier>
         <range>lo=0.0, hi=10.0, step=0.01</range>
         <symbol>Delta</symbol>
@@ -8465,8 +8484,8 @@ Coupling functions can all be defined as a combination of a pre-&quot;synaptic&q
         <rdfs:label>E_L_i_ZAFO</rdfs:label>
         <skos:definition>leak reversal potential for inhibitory [mV]</skos:definition>
         <category>Parameter</category>
-        <defaultValue>-65.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">-65.0</defaultValue>
+        <defaultValue>-65.0</defaultValue>
         <identifier>000178</identifier>
         <range>lo=-90.0, hi=-60.0, step=0.1</range>
         <range>lo=-90.0, hi=-60.0, step=0.1)</range>
@@ -11807,8 +11826,8 @@ Note:
 ------
 I_G2D also serves as entry point for the global and local connections to embed the G2D in a BNM.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">0</defaultValue>
+        <defaultValue>0.0</defaultValue>
         <identifier>000549</identifier>
         <range>lo=-5.0, hi=5.0, step=0.01</range>
         <subcategory>Input Current</subcategory>
@@ -11832,8 +11851,8 @@ I_G2D also serves as entry point for the global and local connections to embed t
         <rdfs:label>I_GSKSD</rdfs:label>
         <skos:definition>External homogeneous current</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.0</defaultValue>
+        <defaultValue>0.0</defaultValue>
         <identifier>000550</identifier>
         <range>lo=-10.0, hi=10.0, step=0.01</range>
         <symbol>I</symbol>
@@ -12201,8 +12220,8 @@ I_G2D also serves as entry point for the global and local connections to embed t
         <skos:altLabel>I_LB</skos:altLabel>
         <skos:definition>Subcortical input current. Represents a non-specific excitation or thalamic inputs.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.3</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.3</defaultValue>
+        <defaultValue>0.3</defaultValue>
         <identifier>000554</identifier>
         <identifier>000579</identifier>
         <range>lo=0.165, hi=0.3, step=0.005</range>
@@ -12383,8 +12402,8 @@ Note:
 In TVB, the default value is set to 0.33 (instead of 0.30 as in Deco et al. (2013)) for setting the system is bistability (see Hansen et al., 2015).</skos:definition>
         <skos:definition>[nA] Effective external input</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.33</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.33</defaultValue>
+        <defaultValue>0.33</defaultValue>
         <dynamicsExploration>Phase-flow between the NMDA current-related variable S and its time-derivative dS/dt is plotted for different values of the local excitability I0 (Fig. S4; Hansen et al., 2015).</dynamicsExploration>
         <identifier>000565</identifier>
         <range>lo=0.0, hi=1.0, step=0.01</range>
@@ -12440,8 +12459,8 @@ https://doi.org/10.1016/j.neuroimage.2014.11.001</references>
         <skos:definition>Effective external input parameter to the excitatory E and inhibitory I population (Deco et al., 2014).</skos:definition>
         <skos:definition>[nA]. Effective external input</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.382</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.382</defaultValue>
+        <defaultValue>0.382</defaultValue>
         <identifier>000566</identifier>
         <range>lo=0.0, hi=1.0, step=0.001</range>
         <references>Deco G, Ponce-Alvarez A, Hagmann P, Romani GL, Mantini D, Corbetta M. How local excitation–inhibition ratio impacts the whole-brain dynamics. J Neurosci, 2014 34(23): 7886-7898.</references>
@@ -12506,7 +12525,6 @@ https://doi.org/10.1016/j.neuroimage.2014.11.001</references>
         <skos:definition>External input current to the third population (x_rs, y_rs).</skos:definition>
         <category>Parameter</category>
         <defaultValue>0.0</defaultValue>
-        <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.0</defaultValue>
         <identifier>000568</identifier>
         <range>lo=-5.0, hi=5.0, step=0.01</range>
         <symbol>I_rs</symbol>
@@ -12856,8 +12874,8 @@ https://doi.org/10.1016/j.neuroimage.2014.11.001</references>
         <rdfs:label>Iext_ERS</rdfs:label>
         <skos:definition>External input current to the first population (x1, y1).</skos:definition>
         <category>Parameter</category>
-        <defaultValue>3.1</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">3.1</defaultValue>
+        <defaultValue>3.1</defaultValue>
         <identifier>000578</identifier>
         <range>lo=1.5, hi=5.0, step=0.1</range>
         <symbol>I_{ext}</symbol>
@@ -13375,8 +13393,8 @@ R. Mannella and V. Palleschi, Fast and precise algorithm for computer simulation
         <rdfs:label>J_GSKSD</rdfs:label>
         <skos:definition>Synaptic weight</skos:definition>
         <category>Parameter</category>
-        <defaultValue>21.2132</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">21.2132</defaultValue>
+        <defaultValue>21.2132</defaultValue>
         <identifier>000593</identifier>
         <range>lo=-25.0, hi=25.0, step=0.01</range>
         <symbol>J</symbol>
@@ -13515,8 +13533,8 @@ R. Mannella and V. Palleschi, Fast and precise algorithm for computer simulation
         <rdfs:label>J_JR</rdfs:label>
         <skos:definition>Average number of synapses between three neuronal populations of the model. It accounts for synaptic phenomena such as neurotransmitter depletion.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>135.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">135</defaultValue>
+        <defaultValue>135.0</defaultValue>
         <identifier>000597</identifier>
         <range>lo=65.0, hi=1350.0, step=1.0</range>
         <references>Jansen BH, Zouridakis G, and Brandt M. A neurophysiologically-based mathematical model of flash visual evoked potentials. Biol. Cybern. 68, 275:283, 1993. https://doi.org/10.1007/BF00224863
@@ -13893,8 +13911,8 @@ Jansen BH and Rit VG. Electroencephalogram and visual evoked potential generatio
         <skos:definition>Local feedback inhibitory synaptic coupling to the excitatory population firing rate IE (Deco et al., 2014).</skos:definition>
         <skos:definition>[nA] Local inhibitory current</skos:definition>
         <category>Parameter</category>
-        <defaultValue>1.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</defaultValue>
+        <defaultValue>1.0</defaultValue>
         <dynamicsExploration>J is 1 for each brain area i in the no-FIC case, and for the FIC case it is adjusted independently, by the algorithm described in DPA_2014.</dynamicsExploration>
         <identifier>000605</identifier>
         <range>lo=0.001, hi=2.0, step=0.001</range>
@@ -14597,8 +14615,8 @@ The model is derived as the mathematical limit of an infinite number of all-to-a
         <rdfs:label>K_ext_e_ZAFO</rdfs:label>
         <skos:definition>Number of excitatory connexions from external population</skos:definition>
         <category>Parameter</category>
-        <defaultValue>400</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">400</defaultValue>
+        <defaultValue>400</defaultValue>
         <identifier>000625</identifier>
         <range>lo=0, hi=10000, step=1</range>
         <symbol>K_ext</symbol>
@@ -14921,8 +14939,8 @@ The model is derived as the mathematical limit of an infinite number of all-to-a
         <skos:altLabel>Ks_E3D</skos:altLabel>
         <skos:definition>Slow permittivity coupling strength, the default is no coupling</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.0</defaultValue>
+        <defaultValue>0.0</defaultValue>
         <identifier>000640</identifier>
         <range>None</range>
         <symbol>K_s</symbol>
@@ -16039,8 +16057,8 @@ Monitors record significant values from the simulation. In their simplest form t
         <skos:altLabel>N_E3D</skos:altLabel>
         <skos:definition>The branch of the resting state, default is 1</skos:definition>
         <category>Parameter</category>
-        <defaultValue>1</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</defaultValue>
+        <defaultValue>1</defaultValue>
         <identifier>000680</identifier>
         <range>None</range>
         <symbol>N</symbol>
@@ -16062,8 +16080,8 @@ Monitors record significant values from the simulation. In their simplest form t
         <rdfs:label>N_E3DSM</rdfs:label>
         <skos:definition>The branch of the resting state, default is 1</skos:definition>
         <category>Parameter</category>
-        <defaultValue>1</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</defaultValue>
+        <defaultValue>1</defaultValue>
         <identifier>000681</identifier>
         <range>None</range>
         <symbol>N</symbol>
@@ -16134,8 +16152,8 @@ Monitors record significant values from the simulation. In their simplest form t
         <rdfs:label>N_tot_ZAFO</rdfs:label>
         <skos:definition>cell number</skos:definition>
         <category>Parameter</category>
-        <defaultValue>10000</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">10000</defaultValue>
+        <defaultValue>10000</defaultValue>
         <identifier>000685</identifier>
         <range>lo=1000, hi=50000, step=1000</range>
         <symbol>N_tot</symbol>
@@ -17526,8 +17544,8 @@ A lead field matrix (gain matrix) represents the linear relation between source 
         <skos:definition>Maximum firing rate to the interneurons population [ms^-1].
         (External stimulus. Constant intensity.Entry point for coupling.)</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.12</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.12</defaultValue>
+        <defaultValue>0.12</defaultValue>
         <identifier>000750</identifier>
         <range>lo=0.0, hi=0.35, step=0.01</range>
         <range>lo=0.0, hi=0.350, step=0.01</range>
@@ -17651,8 +17669,8 @@ A lead field matrix (gain matrix) represents the linear relation between source 
         <skos:altLabel>QZ_max_LB</skos:altLabel>
         <skos:definition>Maximal firing rate for inhibitory population.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>1.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">1.0</defaultValue>
+        <defaultValue>1.0</defaultValue>
         <identifier>000746</identifier>
         <identifier>000752</identifier>
         <range>lo=0.1, hi=1., step=0.001</range>
@@ -20089,8 +20107,8 @@ Deco, G., Kringelbach, M.L., Jirsa, V.K., Ritter, P. *The dynamics of resting fl
         <skos:definition>Time scale of describing network activity</skos:definition>
         <skos:definition>time scale of describing network activity</skos:definition>
         <category>Parameter</category>
-        <defaultValue>20.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">20</defaultValue>
+        <defaultValue>20.0</defaultValue>
         <identifier>000832</identifier>
         <range>lo=1., hi=20.0, step=0.1</range>
         <range>lo=1.0, hi=20.0, step=0.1</range>
@@ -20575,8 +20593,8 @@ where</equation>
         (External stimulus. Constant intensity.Entry point for coupling.)</skos:definition>
         <skos:definition>Maximum firing rate to the stellate population [ms^-1]. (External stimulus. Constant intensity.Entry point for coupling.)</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.12</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.12</defaultValue>
+        <defaultValue>0.12</defaultValue>
         <identifier>000860</identifier>
         <range>lo=0.0, hi=0.35, step=0.01</range>
         <range>lo=0.0, hi=0.350, step=0.01</range>
@@ -21183,8 +21201,8 @@ where</equation>
         <skos:definition>K Nernst potential.</skos:definition>
         <skos:definition>Potassium Nernst potential.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>-0.7</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">-0.7</defaultValue>
+        <defaultValue>-0.7</defaultValue>
         <identifier>000883</identifier>
         <range>lo=-0.8, hi=1., step=0.1</range>
         <range>lo=-0.8, hi=1.0, step=0.1</range>
@@ -22802,8 +22820,8 @@ W_G2D is a more slower changing variable than V_G2D (the parameter introducing t
         <skos:definition>Excitatory population external input scaling weight</skos:definition>
         <skos:definition>Excitatoty scaling parameter of the effective external input (Deco et al., 2014).</skos:definition>
         <category>Parameter</category>
-        <defaultValue>1.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</defaultValue>
+        <defaultValue>1.0</defaultValue>
         <identifier>000919</identifier>
         <range>lo=0.0, hi=2.0, step=0.01</range>
         <references>(Deco et al., 2014) Deco G, Ponce-Alvarez A, Hagmann P, Romani GL, Mantini D, Corbetta M. How local excitation–inhibition ratio impacts the whole-brain dynamics. J Neurosci, 2014 34(23): 7886-7898.</references>
@@ -22930,8 +22948,8 @@ W_G2D is a more slower changing variable than V_G2D (the parameter introducing t
         <skos:definition>Inhibitory population external input scaling weight</skos:definition>
         <skos:definition>Inhibitory scaling parameter of the effective external input (Deco et al., 2014).</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.7</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.7</defaultValue>
+        <defaultValue>0.7</defaultValue>
         <identifier>000924</identifier>
         <range>lo=0.0, hi=1.0, step=0.01</range>
         <references>(Deco et al., 2014) Deco G, Ponce-Alvarez A, Hagmann P, Romani GL, Mantini D, Corbetta M. How local excitation–inhibition ratio impacts the whole-brain dynamics. J Neurosci, 2014 34(23): 7886-7898.</references>
@@ -24837,8 +24855,8 @@ Describes the mean potential of the inhibitory population.</skos:definition>
         <skos:altLabel>alpha1</skos:altLabel>
         <skos:definition>Average probability constant of the number of synapses made by the pyramidal cells to the dendrites of the excitatory interneurons  (feedback excitatory loop). It characterizes the connectivity between the PCs and EINs.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>1.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</defaultValue>
+        <defaultValue>1.0</defaultValue>
         <identifier>000953</identifier>
         <range>lo=0.5, hi=1.5, step=0.1</range>
         <shortName>P-E coupling</shortName>
@@ -25097,8 +25115,8 @@ Describes the mean potential of the inhibitory population.</skos:definition>
         <rdfs:label>a_ERS</rdfs:label>
         <skos:definition>Coefficient of the cubic term in the first state-variable x1.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>1.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">1.0</defaultValue>
+        <defaultValue>1.0</defaultValue>
         <identifier>000960</identifier>
         <range>None</range>
         <symbol>a</symbol>
@@ -25125,8 +25143,8 @@ Describes the mean potential of the inhibitory population.</skos:definition>
 
 This constant shifts the configurable W_G2D nullclines in the phase-plane with respect to the x-axis, allowing to scale the damping of the oscillations.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>-2.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</defaultValue>
+        <defaultValue>-2.0</defaultValue>
         <identifier>000961</identifier>
         <range>lo=-5.0, hi=5.0, step=0.01</range>
         <symbol>a</symbol>
@@ -25274,8 +25292,8 @@ Note:
 In the original publication, the parameter &apos;a&apos; is set in (nC)^-1 (i.e., equivalent to  (nA.s)^-1).  In TVB, the parameter has been converted in (pC)^-1 for setting the system in millisecond.</skos:definition>
         <skos:definition>[n/C]. Input gain parameter, chosen to fit numerical solutions.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.27</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.27</defaultValue>
+        <defaultValue>0.27</defaultValue>
         <identifier>000963</identifier>
         <range>lo=0.0, hi=0.27, step=0.01</range>
         <range>lo=0.0, hi=0.270, step=0.01</range>
@@ -25515,8 +25533,8 @@ When &apos;a=0&apos;, the SUPH has a supercritical bifurcation. So for &apos;a &
         <skos:definition>Slope (or gain) parameter of the sigmoid function HE_RWW_EI (Deco et al., 2014).</skos:definition>
         <skos:definition>[n/C]. Excitatory population input gain parameter, chosen to fit numerical solutions.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>310.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">310</defaultValue>
+        <defaultValue>310.0</defaultValue>
         <identifier>000974</identifier>
         <range>lo=0., hi=500., step=1.</range>
         <range>lo=0.0, hi=500.0, step=1.0</range>
@@ -25751,8 +25769,8 @@ When &apos;a=0&apos;, the SUPH has a supercritical bifurcation. So for &apos;a &
         <skos:definition>Slope (or gain) parameter of the sigmoid function HI_RWW_EI of the inhibitory population (Deco et al., 2014).</skos:definition>
         <skos:definition>[n/C]. Inhibitory population input gain parameter, chosen to fit numerical solutions.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>615.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">615</defaultValue>
+        <defaultValue>615.0</defaultValue>
         <identifier>000979</identifier>
         <range>lo=0, hi=1000, step=1</range>
         <range>lo=0.0, hi=1000.0, step=1.0</range>
@@ -26098,8 +26116,8 @@ When &apos;a=0&apos;, the SUPH has a supercritical bifurcation. So for &apos;a &
         <rdfs:label>aa_ERS</rdfs:label>
         <skos:definition>Linear coefficient in the fifth state-variable y2.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>6.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">6.0</defaultValue>
+        <defaultValue>6.0</defaultValue>
         <identifier>000988</identifier>
         <range>None</range>
         <symbol>aa</symbol>
@@ -26179,8 +26197,8 @@ When &apos;a=0&apos;, the SUPH has a supercritical bifurcation. So for &apos;a &
         <rdfs:label>alpha_GSKSD</rdfs:label>
         <skos:definition>adaptation rate</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.5</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.5</defaultValue>
+        <defaultValue>0.5</defaultValue>
         <identifier>000994</identifier>
         <range>lo=0.0, hi=1.0, step=0.1</range>
         <symbol>\alpha</symbol>
@@ -26208,8 +26226,8 @@ When &apos;a=0&apos;, the SUPH has a supercritical bifurcation. So for &apos;a &
         <rdfs:label>alpha_GSKSF</rdfs:label>
         <skos:definition>adaptation rate</skos:definition>
         <category>Parameter</category>
-        <defaultValue>10.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">10.0</defaultValue>
+        <defaultValue>10.0</defaultValue>
         <identifier>000995</identifier>
         <range>lo=0.0, hi=1.0, step=0.1</range>
         <symbol>\alpha</symbol>
@@ -26724,8 +26742,8 @@ When &apos;a=0&apos;, the SUPH has a supercritical bifurcation. So for &apos;a &
         <skos:altLabel>B_E3D</skos:altLabel>
         <skos:definition>Unfolding type of the degenerate Takens-Bogdanov bifurcation, default is a focus type</skos:definition>
         <category>Parameter</category>
-        <defaultValue>1.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</defaultValue>
+        <defaultValue>1.0</defaultValue>
         <identifier>001009</identifier>
         <range>None</range>
         <symbol>B3D</symbol>
@@ -26783,8 +26801,8 @@ When &apos;a=0&apos;, the SUPH has a supercritical bifurcation. So for &apos;a &
         <rdfs:label>b_E3DSM</rdfs:label>
         <skos:definition>Unfolding type of the degenerate Takens-Bogdanov bifurcation, default is a focus type</skos:definition>
         <category>Parameter</category>
-        <defaultValue>1.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">1.0</defaultValue>
+        <defaultValue>1.0</defaultValue>
         <identifier>001012</identifier>
         <range>None</range>
         <symbol>b</symbol>
@@ -26850,8 +26868,8 @@ When &apos;a=0&apos;, the SUPH has a supercritical bifurcation. So for &apos;a &
         <rdfs:label>b_ERS</rdfs:label>
         <skos:definition>Coefficient of the squared term in the first state-variable x1.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>3.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">3.0</defaultValue>
+        <defaultValue>3.0</defaultValue>
         <identifier>001014</identifier>
         <range>None</range>
         <symbol>b</symbol>
@@ -26896,8 +26914,8 @@ When &apos;a=0&apos;, the SUPH has a supercritical bifurcation. So for &apos;a &
 
 This coefficient rotates the configurable linear (i.e., for c_G2D = 0) W_G2D-nullcline in the phase-plane or shifts the configurable quadratic W_G2D-nullcline, otherwise.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>-10.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-10</defaultValue>
+        <defaultValue>-10.0</defaultValue>
         <identifier>001015</identifier>
         <range>lo=-20.0, hi=15.0, step=0.01</range>
         <symbol>b</symbol>
@@ -26945,8 +26963,8 @@ This coefficient rotates the configurable linear (i.e., for c_G2D = 0) W_G2D-nul
         <skos:definition>Rate constant of the inhibitory post-synaptic potential (IPSP). It is interpreted as being the lumped representation of the sum of the reciprocal of the time constant of passive membrane and all other spatially distributed delays, including temporal dispersion in the afferent tract, synaptic diffusion, and resistive-capacitive delay in the dendritic network (Freeman 1975).</skos:definition>
         <skos:definition>Reciprocal of the time constant of passive membrane and all other spatially distributed delays in the dendritic network [ms^-1]. Also called average synaptic time constant.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.05</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.05</defaultValue>
+        <defaultValue>0.05</defaultValue>
         <dynamicsExploration>Exploration of the dynamics using p, y0 and b (1/taui) as control parameters.
 
 https://www.frontiersin.org/files/Articles/463671/fncom-13-00054-HTML/image_m/fncom-13-00054-g006.jpg
@@ -27170,8 +27188,8 @@ In the original publication, the parameter &apos;b&apos; is set in Hz. In TVB, t
         <skos:definition>Shift parameter of the sigmoid function HE_RWW_EI of the excitatory population (Deco et al., 2014).</skos:definition>
         <skos:definition>[Hz]. Excitatory population input shift parameter chosen to fit numerical solutions.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>125.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">125</defaultValue>
+        <defaultValue>125.0</defaultValue>
         <identifier>001023</identifier>
         <range>lo=0, hi=200, step=1</range>
         <range>lo=0.0, hi=200.0, step=1.0</range>
@@ -27248,8 +27266,8 @@ In the original publication, the parameter &apos;b&apos; is set in Hz. In TVB, t
         <rdfs:label>b_e_ZAFO</rdfs:label>
         <skos:definition>Excitatory adaptation current increment [pA]</skos:definition>
         <category>Parameter</category>
-        <defaultValue>60.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">60.0</defaultValue>
+        <defaultValue>60.0</defaultValue>
         <identifier>001025</identifier>
         <range>lo=0.0, hi=150.0, step=1.0</range>
         <symbol>b_e</symbol>
@@ -27286,8 +27304,8 @@ In the original publication, the parameter &apos;b&apos; is set in Hz. In TVB, t
         <skos:definition>Shift parameter of the sigmoid function HI_RWW_EI of the inhibitory population (Deco et al., 2014).</skos:definition>
         <skos:definition>[Hz]. Inhibitory population input shift parameter chosen to fit numerical solutions.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>177.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">177</defaultValue>
+        <defaultValue>177.0</defaultValue>
         <identifier>001026</identifier>
         <range>lo=0.0, hi=200.0, step=1.0</range>
         <references>(Deco et al., 2014) Deco G, Ponce-Alvarez A, Hagmann P, Romani GL, Mantini D, Corbetta M. How local excitation–inhibition ratio impacts the whole-brain dynamics. J Neurosci, 2014 34(23): 7886-7898.</references>
@@ -27458,8 +27476,8 @@ In the original publication, the parameter &apos;b&apos; is set in Hz. In TVB, t
         <skos:definition>Linear coefficient of lowpass excitatory coupling in the fourth         state-variable x2.</skos:definition>
         <skos:definition>Linear coefficient of lowpass excitatory coupling in the fourth   state-variable x2.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>2.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">2.0</defaultValue>
+        <defaultValue>2.0</defaultValue>
         <identifier>001032</identifier>
         <range>None</range>
         <symbol>bb</symbol>
@@ -27495,8 +27513,8 @@ This coefficient rotates the configurable linear W_G2D nullcline or shifts the c
 
 Constant parameter to scale the rate of feedback from the low variable to itself</skos:definition>
         <category>Parameter</category>
-        <defaultValue>1.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</defaultValue>
+        <defaultValue>1.0</defaultValue>
         <identifier>001033</identifier>
         <range>lo=-5.0, hi=5.0, step=0.0001</range>
         <symbol>\beta</symbol>
@@ -27671,8 +27689,8 @@ Constant parameter to scale the rate of feedback from the low variable to itself
         <skos:definition>Constant parameter to scale the rate of feedback from the         slow variable y_rs to itself.</skos:definition>
         <skos:definition>Constant parameter to scale the rate of feedback from the slow variable y_rs to itself.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>1.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">1.0</defaultValue>
+        <defaultValue>1.0</defaultValue>
         <identifier>001038</identifier>
         <range>lo=-5.0, hi=5.0, step=0.0001</range>
         <symbol>\beta_{rs}</symbol>
@@ -27815,8 +27833,8 @@ Constant parameter to scale the rate of feedback from the low variable to itself
         <rdfs:label>cB_E3DSM</rdfs:label>
         <skos:definition>Speed of the ultra-slow transition of the final point</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.00012</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.00012</defaultValue>
+        <defaultValue>0.00012</defaultValue>
         <identifier>001043</identifier>
         <range>lo=0.0, hi=0.001)</range>
         <range>lo=0.0, hi=0.001, step=0.001</range>
@@ -27987,8 +28005,8 @@ Constant parameter to scale the rate of feedback from the low variable to itself
         <skos:definition>Additive coefficient for the second state-variable y1, \
         called :math:&apos;y_{0}&apos; in Jirsa et al. (2014).</skos:definition>
         <category>Parameter</category>
-        <defaultValue>1.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">1.0</defaultValue>
+        <defaultValue>1.0</defaultValue>
         <identifier>001054</identifier>
         <range>None</range>
         <symbol>c</symbol>
@@ -28021,8 +28039,8 @@ Constant parameter to scale the rate of feedback from the low variable to itself
 
 This coefficient scales the configurable quadratic W_G2D-nullcline in the phase-plane.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">0</defaultValue>
+        <defaultValue>0.0</defaultValue>
         <identifier>001055</identifier>
         <range>lo=-10.0, hi=10.0, step=0.01</range>
         <symbol>c</symbol>
@@ -28966,8 +28984,8 @@ This coefficient scales the configurable quadratic W_G2D-nullcline in the phase-
         <rdfs:label>cr_GSKSF</rdfs:label>
         <skos:definition>It is the weight on Coupling through variable r.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>1.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">1.0</defaultValue>
+        <defaultValue>1.0</defaultValue>
         <identifier>001079</identifier>
         <range>lo=0., hi=1, step=0.1</range>
         <range>lo=0.0, hi=1, step=0.1</range>
@@ -29034,8 +29052,8 @@ This coefficient scales the configurable quadratic W_G2D-nullcline in the phase-
         <rdfs:label>cv_GSKSF</rdfs:label>
         <skos:definition>It is the weight on Coupling through variable V.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.0</defaultValue>
+        <defaultValue>0.0</defaultValue>
         <identifier>001083</identifier>
         <range>lo=0., hi=1, step=0.1</range>
         <range>lo=0.0, hi=1, step=0.1</range>
@@ -29205,8 +29223,8 @@ This coefficient scales the configurable quadratic W_G2D-nullcline in the phase-
 
 This scaling sets the intrinsic frequency of the oscillations.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.02</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.02</defaultValue>
+        <defaultValue>0.02</defaultValue>
         <identifier>001090</identifier>
         <range>lo=0.0001, hi=1.0, step=0.0001</range>
         <symbol>d</symbol>
@@ -29247,8 +29265,8 @@ Note:
 In the original publication, the parameter &apos;d&apos; is set in second. In TVB, the parameter has been converted in millisecond for setting the system in millisecond.</skos:definition>
         <skos:definition>[ms]. Parameter chosen to fit numerical solutions.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>154.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">154</defaultValue>
+        <defaultValue>154.0</defaultValue>
         <identifier>001094</identifier>
         <range>lo=0.0, hi=200.0, step=0.01</range>
         <references>Deco G, Ponce-Alvarez A, Mantini D, Romani GL, Hagmann P, Corbetta M (2013) Resting-State Functional Connectivity Emerges from Structurally and Dynamically Shaped Slow Linear Fluctuations. J Neurosci 33 (27) 11239-52. https://doi.org/10.1523/JNEUROSCI.1091-13.2013</references>
@@ -29304,8 +29322,8 @@ In the original publication, the parameter &apos;d&apos; is set in second. In TV
         <skos:definition>Scaling parameter of the sigmoid function HE_RWW_EI of the excitatory population (Deco et al., 2014).</skos:definition>
         <skos:definition>[s]. Excitatory population input scaling parameter chosen to fit numerical solutions.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.16</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.16</defaultValue>
+        <defaultValue>0.16</defaultValue>
         <identifier>001098</identifier>
         <range>lo=0.0, hi=0.2, step=0.001</range>
         <references>(Deco et al., 2014) Deco G, Ponce-Alvarez A, Hagmann P, Romani GL, Mantini D, Corbetta M. How local excitation–inhibition ratio impacts the whole-brain dynamics. J Neurosci, 2014 34(23): 7886-7898.</references>
@@ -29347,7 +29365,6 @@ In the original publication, the parameter &apos;d&apos; is set in second. In TV
         <skos:definition>[s]. Inhibitory population input scaling parameter chosen to fit numerical solutions.</skos:definition>
         <category>Parameter</category>
         <defaultValue>0.087</defaultValue>
-        <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.087</defaultValue>
         <identifier>001099</identifier>
         <range>lo=0.0, hi=0.2, step=0.001</range>
         <references>(Deco et al., 2014) Deco G, Ponce-Alvarez A, Hagmann P, Romani GL, Mantini D, Corbetta M. How local excitation–inhibition ratio impacts the whole-brain dynamics. J Neurosci, 2014 34(23): 7886-7898.</references>
@@ -29460,8 +29477,8 @@ In the original publication, the parameter &apos;d&apos; is set in second. In TV
         <skos:altLabel>d_Ca_LB</skos:altLabel>
         <skos:definition>Variance of Calcium channel threshold. Defines the steepness of the sigmoid $m_{Ca}$.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.15</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.15</defaultValue>
+        <defaultValue>0.15</defaultValue>
         <identifier>001085</identifier>
         <range>lo=0.1, hi=0.2, step=0.05</range>
         <shortName>Ca threshold variance</shortName>
@@ -29561,8 +29578,8 @@ In the original publication, the parameter &apos;d&apos; is set in second. In TV
         <skos:altLabel>d_Na_LB</skos:altLabel>
         <skos:definition>Variance of sodium channel threshold. Defines the steepness of the sigmoid $m_{Na}$.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.15</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.15</defaultValue>
+        <defaultValue>0.15</defaultValue>
         <identifier>001093</identifier>
         <range>lo=0.1, hi=0.2, step=0.05</range>
         <shortName>Na threshold variance</shortName>
@@ -29624,8 +29641,8 @@ In the original publication, the parameter &apos;d&apos; is set in second. In TV
         <skos:altLabel>d_V_LB</skos:altLabel>
         <skos:definition>Variance of excitatory threshold. Defines the steepness of sigmoid $Q_V$.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.65</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.65</defaultValue>
+        <defaultValue>0.65</defaultValue>
         <dynamicsExploration>Breakspear et al. 2003b:
 
 Dynamics exploration of local uncoupled columns (C_LB = 0) and coupled columns (C_LB &gt; 0) using delta_V_LB as control parameter.
@@ -29722,8 +29739,8 @@ Chaotic attractors for delta_V_LB &gt; 0.59</dynamicsExploration>
         <rdfs:label>dstar_E3DSM</rdfs:label>
         <skos:definition>Threshold for the inversion of the slow variable</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.3</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.3</defaultValue>
+        <defaultValue>0.3</defaultValue>
         <identifier>001109</identifier>
         <range>lo=-0.1, hi=0.5</range>
         <range>lo=-0.1, hi=0.5, step=0.6</range>
@@ -30000,8 +30017,8 @@ This coefficient shifts the N-shaped cubic V_G2D-nullcline in the phase-plane wi
             firing rate variable to itself</skos:definition>
         <skos:definition>Constant parameter to scale the rate of feedback from the firing rate variable to itself</skos:definition>
         <category>Parameter</category>
-        <defaultValue>2.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">2.0</defaultValue>
+        <defaultValue>2.0</defaultValue>
         <identifier>001119</identifier>
         <range>lo=-10.0, hi=10.0, step=0.0001</range>
         <symbol>\eta</symbol>
@@ -30208,8 +30225,8 @@ This coefficient shifts the N-shaped cubic V_G2D-nullcline in the phase-plane wi
         <rdfs:label>eta_e_DG</rdfs:label>
         <skos:definition>Mean heterogeneous current on excitatory population</skos:definition>
         <category>Parameter</category>
-        <defaultValue>-5.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">-5.0</defaultValue>
+        <defaultValue>-5.0</defaultValue>
         <identifier>001126</identifier>
         <range>lo=-10.0, hi=10.0, step=0.0001</range>
         <symbol>\eta_e</symbol>
@@ -30424,8 +30441,8 @@ This coefficient shifts the N-shaped cubic V_G2D-nullcline in the phase-plane wi
         <rdfs:label>external_input_in_ex_ZAFO</rdfs:label>
         <skos:definition>external drive</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.0</defaultValue>
+        <defaultValue>0.0</defaultValue>
         <identifier>001134</identifier>
         <range>lo=0.0, hi=0.1, step=0.001</range>
         <range>lo=0.00, hi=0.1, step=0.001</range>
@@ -30442,8 +30459,8 @@ This coefficient shifts the N-shaped cubic V_G2D-nullcline in the phase-plane wi
         <rdfs:label>external_input_in_in_ZAFO</rdfs:label>
         <skos:definition>external drive</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.0</defaultValue>
+        <defaultValue>0.0</defaultValue>
         <identifier>001135</identifier>
         <range>lo=0.0, hi=0.1, step=0.001</range>
         <range>lo=0.00, hi=0.1, step=0.001</range>
@@ -30667,8 +30684,8 @@ f_{2}(x_{2}) =
 
 This coefficient affects the steepness of the N-shaped cubic V_G2D-nullcline in the phase-plane. When f_G2D is small, the cubic is steeper, and when f_G2D is large, it is flatter. While, when &apos;f_G2D &lt; 0&apos;, the cubic is inverted.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>1.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</defaultValue>
+        <defaultValue>1.0</defaultValue>
         <identifier>001139</identifier>
         <range>lo=-5.0, hi=5.0, step=0.0001</range>
         <symbol>f</symbol>
@@ -31118,8 +31135,8 @@ This coefficient affects the steepness of the N-shaped cubic V_G2D-nullcline in 
         <skos:altLabel>gCa_LB</skos:altLabel>
         <skos:definition>Conductance of population of calcium (Ca++) channels. Describes the maximal conductance if all channels are open.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>1.1</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">1.1</defaultValue>
+        <defaultValue>1.1</defaultValue>
         <identifier>001149</identifier>
         <range>lo=0.9, hi=1.5, step=0.1</range>
         <shortName>Ca conductance</shortName>
@@ -31250,8 +31267,8 @@ This coupling function has been introduced in the uncoupled model (i.e., zero co
 
 This coefficient rotates the N-shaped cubic V_G2D-nullcline in the phase-plane.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">0</defaultValue>
+        <defaultValue>0.0</defaultValue>
         <identifier>001158</identifier>
         <range>lo=-5.0, hi=5.0, step=0.5</range>
         <symbol>g</symbol>
@@ -31314,8 +31331,8 @@ This coefficient rotates the N-shaped cubic V_G2D-nullcline in the phase-plane.<
         <skos:altLabel>gK_LB</skos:altLabel>
         <skos:definition>Conductance of population of potassium (K) channels. Describes the maximal conductance if all channels are open.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>2.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">2.0</defaultValue>
+        <defaultValue>2.0</defaultValue>
         <identifier>001150</identifier>
         <identifier>001160</identifier>
         <range>lo=1.95, hi=2.05, step=0.025</range>
@@ -31466,8 +31483,8 @@ This coefficient rotates the N-shaped cubic V_G2D-nullcline in the phase-plane.<
         <skos:definition>Conductance of population of Na channels.</skos:definition>
         <skos:definition>Conductance of population of sodium channels.. Describes the maximal conductance if all channels are open.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>6.7</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">6.7</defaultValue>
+        <defaultValue>6.7</defaultValue>
         <identifier>001152</identifier>
         <identifier>001166</identifier>
         <range>lo=0.0, hi=10.0, step=0.1</range>
@@ -31662,8 +31679,8 @@ This coefficient rotates the N-shaped cubic V_G2D-nullcline in the phase-plane.<
         <skos:definition>Coupling factor from the extrinisic input to the inhibitory population.</skos:definition>
         <skos:definition>Coupling factor from the extrinisic input to the pyramidal population.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>1.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">1.0</defaultValue>
+        <defaultValue>1.0</defaultValue>
         <identifier>001173</identifier>
         <range>lo=0.0, hi=1000.0, step=5.0</range>
         <symbol>\gamma_{3T}</symbol>
@@ -31737,8 +31754,8 @@ This coefficient rotates the N-shaped cubic V_G2D-nullcline in the phase-plane.<
         <rdfs:label>gamma_4_ZJ</rdfs:label>
         <skos:definition>Connectivity constant (interneurons to pyramidal)</skos:definition>
         <category>Parameter</category>
-        <defaultValue>33.75</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">33.75</defaultValue>
+        <defaultValue>33.75</defaultValue>
         <identifier>001175</identifier>
         <range>lo=0.0, hi=200, step=10.0</range>
         <symbol>\gamma_4</symbol>
@@ -31917,8 +31934,8 @@ Note:
 -----
 In the original publication, &apos;gamma_RWW&apos; is divided by 1000 for expressing the whole system in millisecond. In TVB, the variables set in second have been directly converted in millisecond.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.641</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.641</defaultValue>
+        <defaultValue>0.641</defaultValue>
         <identifier>001181</identifier>
         <range>lo=0.0, hi=1.0, step=0.01</range>
         <references>Deco G, Ponce-Alvarez A, Mantini D, Romani GL, Hagmann P, Corbetta M (2013) Resting-State Functional Connectivity Emerges from Structurally and Dynamically Shaped Slow Linear Fluctuations. J Neurosci 33 (27) 11239-52. https://doi.org/10.1523/JNEUROSCI.1091-13.2013</references>
@@ -32036,8 +32053,8 @@ Note:
         <rdfs:label>gamma_i_RWW_EI</rdfs:label>
         <skos:definition>Inhibitory population kinetic parameter</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.001</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.001</defaultValue>
+        <defaultValue>0.001</defaultValue>
         <identifier>001184</identifier>
         <range>lo=0.0, hi=0.002, step=0.00001</range>
         <range>lo=0.0, hi=0.002, step=1e-05</range>
@@ -32812,8 +32829,8 @@ if modification:
 Note:
 - In the case of FFI, the proportion of excitatory–inhibitory long-range connections and excitatory–excitatory long-range connections is the same.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">0</defaultValue>
+        <defaultValue>0.0</defaultValue>
         <identifier>001209</identifier>
         <range>lo=0.0, hi=1.0, step=0.01</range>
         <references>(Deco et al., 2014) Deco G, Ponce-Alvarez A, Hagmann P, Romani GL, Mantini D, Corbetta M. How local excitation–inhibition ratio impacts the whole-brain dynamics. J Neurosci, 2014 34(23): 7886-7898.</references>
@@ -33646,8 +33663,8 @@ Describes relationship between membrane voltage and channel conductance.</skos:d
         <skos:definition>When modification is True, then use the modification to stabilise the system for negative values of dstar. If modification is False, then don&apos;t use the modification. The default value is True</skos:definition>
         <skos:definition>When modification is True, then use the modification to stabilise the system for negative values of dstar. If modification is False, then don&apos;t use the modification. The default value is True </skos:definition>
         <category>Parameter</category>
-        <defaultValue>True</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#boolean">true</defaultValue>
+        <defaultValue>True</defaultValue>
         <identifier>001233</identifier>
         <range>None</range>
         <symbol>Modification3D</symbol>
@@ -33700,8 +33717,8 @@ Describes relationship between membrane voltage and channel conductance.</skos:d
         <skos:definition>When modification is True, then use the modification to stabilise the system for negative values of dstar. If modification is False, then don&apos;t use the modification. The default value is True</skos:definition>
         <skos:definition>When modification is True, then use the modification to stabilise the system for negative values of dstar. If modification is False, then don&apos;t use the modification. The default value is True </skos:definition>
         <category>Parameter</category>
-        <defaultValue>True</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</defaultValue>
+        <defaultValue>True</defaultValue>
         <identifier>001235</identifier>
         <range>None</range>
         <symbol>modification</symbol>
@@ -33775,8 +33792,8 @@ Describes relationship between membrane voltage and channel conductance.</skos:d
         <rdfs:label>mu1_Ain_E3DSM</rdfs:label>
         <skos:definition>The bifurcation parameter mu1 at the initial point at bursting offset.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.05494</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.05494</defaultValue>
+        <defaultValue>0.05494</defaultValue>
         <identifier>001238</identifier>
         <range>lo=-1.0, hi=1.0</range>
         <range>lo=-1.0, hi=1.0, step=1.0</range>
@@ -33898,8 +33915,8 @@ Describes relationship between membrane voltage and channel conductance.</skos:d
         <skos:altLabel>mu1_start_E3D</skos:altLabel>
         <skos:definition>The bifurcation parameter mu1 at the offset point for the given class, default for class c2s (Saddle-Node at onset and Saddle-Homoclinic at offset)</skos:definition>
         <category>Parameter</category>
-        <defaultValue>-0.02285</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">-0.02285</defaultValue>
+        <defaultValue>-0.02285</defaultValue>
         <identifier>001243</identifier>
         <range>lo=-1.0, hi=1.0</range>
         <range>lo=-1.0, hi=1.0, step=1.0</range>
@@ -33970,8 +33987,8 @@ Describes relationship between membrane voltage and channel conductance.</skos:d
         <rdfs:label>mu2_Bend_E3DSM</rdfs:label>
         <skos:definition>The bifurcation parameter mu2 at the initial point at bursting onset.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>-0.02792</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">-0.02792</defaultValue>
+        <defaultValue>-0.02792</defaultValue>
         <identifier>001247</identifier>
         <range>lo=-1.0, hi=1.0</range>
         <range>lo=-1.0, hi=1.0, step=1.0</range>
@@ -33989,8 +34006,8 @@ Describes relationship between membrane voltage and channel conductance.</skos:d
         <skos:altLabel>The bifurcation parameter mu2 at the initial point at bursting onset.</skos:altLabel>
         <skos:definition>The bifurcation parameter mu2 at the initial point at bursting onset.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.243</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.243</defaultValue>
+        <defaultValue>0.243</defaultValue>
         <identifier>001248</identifier>
         <range>lo=-1.0, hi=1.0</range>
         <range>lo=-1.0, hi=1.0, step=1.0</range>
@@ -34078,8 +34095,8 @@ Describes relationship between membrane voltage and channel conductance.</skos:d
         <skos:altLabel>mu2_start_E3D</skos:altLabel>
         <skos:definition>The bifurcation mu2 parameter at the offset point for the given class, default for class c2s (Saddle-Node at onset and Saddle-Homoclinic at offset)</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.3448</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.3448</defaultValue>
+        <defaultValue>0.3448</defaultValue>
         <identifier>001251</identifier>
         <range>lo=-1.0, hi=1.0</range>
         <range>lo=-1.0, hi=1.0, step=1.0</range>
@@ -34372,8 +34389,8 @@ Describes relationship between membrane voltage and channel conductance.</skos:d
         <skos:note>In the case of a white noise input, it will have an amplitude varying between 120 and 320 pulses per second.</skos:note>
         <skos:note>In the original publications, this input can be any arbitrary function, including white noise,</skos:note>
         <category>Parameter</category>
-        <defaultValue>0.22</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.22</defaultValue>
+        <defaultValue>0.22</defaultValue>
         <dynamicsExploration>Exploration of the dynamics using p_JR, y0_JR and b_JR as control parameters.
 
 https://www.frontiersin.org/files/Articles/463671/fncom-13-00054-HTML/image_m/fncom-13-00054-g006.jpg
@@ -34704,8 +34721,8 @@ Stefanovski L, Triebkorn P, Spiegler A, Diaz-Cortes MA, Solodkin A, Jirsa VK, Mc
         <rdfs:label>nu_Aend_E3DSM</rdfs:label>
         <skos:definition>The bifurcation parameter nu at the initial point at bursting offset.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>-0.3878</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">-0.3878</defaultValue>
+        <defaultValue>-0.3878</defaultValue>
         <identifier>001280</identifier>
         <range>lo=-1.0, hi=1.0</range>
         <range>lo=-1.0, hi=1.0, step=1.0</range>
@@ -34724,8 +34741,8 @@ Stefanovski L, Triebkorn P, Spiegler A, Diaz-Cortes MA, Solodkin A, Jirsa VK, Mc
         <category>Parameter</category>
         <defaultValue>0.287</defaultValue>
         <identifier>001281</identifier>
-        <range>lo=-1.0, hi=1.0, step=1.0</range>
         <range rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.287</range>
+        <range>lo=-1.0, hi=1.0, step=1.0</range>
         <symbol>nu_Ain</symbol>
     </owl:Class>
     
@@ -35230,8 +35247,8 @@ Stefanovski L, Triebkorn P, Spiegler A, Diaz-Cortes MA, Solodkin A, Jirsa VK, Mc
         <rdfs:label>p_ERS</rdfs:label>
         <skos:definition>Linear coefficient.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.0</defaultValue>
+        <defaultValue>0.0</defaultValue>
         <identifier>001301</identifier>
         <range>lo=-1.0, hi=1.0, step=0.1</range>
         <symbol>p</symbol>
@@ -35797,8 +35814,8 @@ Stefanovski L, Triebkorn P, Spiegler A, Diaz-Cortes MA, Solodkin A, Jirsa VK, Mc
         <skos:definition>Temporal scaling in the third state-variable z, \
         called :math:&apos;1/\tau_{0}&apos; in Jirsa et al. (2014).</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.00035</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.00035</defaultValue>
+        <defaultValue>0.00035</defaultValue>
         <identifier>001329</identifier>
         <range>lo=0.0, hi=0.001, step=0.00005</range>
         <range>lo=0.0, hi=0.001, step=5e-05</range>
@@ -35970,8 +35987,8 @@ Stefanovski L, Triebkorn P, Spiegler A, Diaz-Cortes MA, Solodkin A, Jirsa VK, Mc
         <skos:definition>Steepness (or gain) parameter of the sigmoid function Sigm_JR.</skos:definition>
         <skos:definition>Steepness of the sigmoidal transformation [mV^-1].</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.56</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.56</defaultValue>
+        <defaultValue>0.56</defaultValue>
         <identifier>001336</identifier>
         <range>lo=0.28, hi=0.84, step=0.01</range>
         <references>Jansen BH, Zouridakis G, and Brandt M. A neurophysiologically-based mathematical model of flash visual evoked potentials. Biol. Cybern. 68, 275:283, 1993. https://doi.org/10.1007/BF00224863
@@ -38439,8 +38456,8 @@ into an average firing rate to the PCs.</skos:definition>
         <rdfs:label>slope_ERS</rdfs:label>
         <skos:definition>Linear coefficient in the first state-variable x1.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>0.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.0</defaultValue>
+        <defaultValue>0.0</defaultValue>
         <identifier>001417</identifier>
         <range>lo=-16.0, hi=6.0, step=0.1</range>
         <symbol>slope</symbol>
@@ -39182,8 +39199,8 @@ In TVB, by default tau_G2D is set to 1., which means no time scale separation be
         <skos:definition>Kinetic parameter  that represents the decay times for NMDA synapses (Deco et al., 2014). Excitatory population NMDA decay time constant.</skos:definition>
         <skos:definition>[ms]. Excitatory population NMDA decay time constant.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>100.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">100</defaultValue>
+        <defaultValue>100.0</defaultValue>
         <identifier>001448</identifier>
         <range>lo=50, hi=150, step=1</range>
         <range>lo=50.0, hi=150.0, step=1.0</range>
@@ -39297,8 +39314,8 @@ In TVB, by default tau_G2D is set to 1., which means no time scale separation be
         <rdfs:label>tau_i_DG</rdfs:label>
         <skos:definition>Characteristic time of inhibitory population</skos:definition>
         <category>Parameter</category>
-        <defaultValue>10.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">10.0</defaultValue>
+        <defaultValue>10.0</defaultValue>
         <identifier>001451</identifier>
         <range>lo=0., hi=15.0, step=0.01</range>
         <range>lo=0.0, hi=15.0, step=0.01</range>
@@ -39335,8 +39352,8 @@ In TVB, by default tau_G2D is set to 1., which means no time scale separation be
         <skos:definition>Kinetic parameter that represents the decay times for inhibitory GABA synapses (Deco et al., 2014).</skos:definition>
         <skos:definition>[ms]. Inhibitory population NMDA decay time constant.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>10.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">10</defaultValue>
+        <defaultValue>10.0</defaultValue>
         <identifier>001452</identifier>
         <range>lo=5.0, hi=100.0, step=1.0</range>
         <references>(Deco et al., 2014) Deco G, Ponce-Alvarez A, Hagmann P, Romani GL, Mantini D, Corbetta M. How local excitation–inhibition ratio impacts the whole-brain dynamics. J Neurosci, 2014 34(23): 7886-7898.</references>
@@ -39572,8 +39589,8 @@ In TVB, by default tau_G2D is set to 1., which means no time scale separation be
         <skos:definition>Kinetic parameter. Decay time constant for the NMDA synapses of the neurons population (Deco et al., 2013).</skos:definition>
         <skos:definition>Kinetic parameter. NMDA decay time constant.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>100.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">100</defaultValue>
+        <defaultValue>100.0</defaultValue>
         <identifier>001462</identifier>
         <range>lo=50.0, hi=150.0, step=1.0</range>
         <references>Deco G, Ponce-Alvarez A, Mantini D, Romani GL, Hagmann P, Corbetta M (2013) Resting-State Functional Connectivity Emerges from Structurally and Dynamically Shaped Slow Linear Fluctuations. J Neurosci 33 (27) 11239-52. https://doi.org/10.1523/JNEUROSCI.1091-13.2013</references>
@@ -39605,8 +39622,8 @@ In TVB, by default tau_G2D is set to 1., which means no time scale separation be
         <rdfs:label>tau_w_e_ZAFO</rdfs:label>
         <skos:definition>Adaptation time constant of excitatory neurons [ms]</skos:definition>
         <category>Parameter</category>
-        <defaultValue>500.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">500.0</defaultValue>
+        <defaultValue>500.0</defaultValue>
         <identifier>001463</identifier>
         <range>lo=1.0, hi=1000.0, step=1.0</range>
         <symbol>\tau_{we}</symbol>
@@ -40357,8 +40374,8 @@ Note:
 - The usual value for this parameter is 6.0 (Jansen et al., 1993; Jansen &amp; Rit, 1995).</skos:definition>
         <skos:definition>Firing threshold (PSP) for which a 50% firing rate is achieved. In other words, it is the value of the average membrane potential corresponding to the inflection point of the sigmoid [mV]. The usual value for this parameter is 6.0.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>5.52</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">5.52</defaultValue>
+        <defaultValue>5.52</defaultValue>
         <identifier>001484</identifier>
         <range>lo=3.12, hi=6.0, step=0.02</range>
         <references>Jansen BH, Zouridakis G, and Brandt M. A neurophysiologically-based mathematical model of flash visual evoked potentials. Biol. Cybern. 68, 275:283, 1993. https://doi.org/10.1007/BF00224863
@@ -40824,8 +40841,8 @@ Note:
         <rdfs:label>v_syn_CB</rdfs:label>
         <skos:definition>QIF membrane reversal potential</skos:definition>
         <category>Parameter</category>
-        <defaultValue>-10.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">-10.0</defaultValue>
+        <defaultValue>-10.0</defaultValue>
         <identifier>001499</identifier>
         <range>lo=-20.0, hi=0.0, step=0.01</range>
         <symbol>v_syn</symbol>
@@ -40853,8 +40870,8 @@ Note:
         <rdfs:label>v_syn_CB2D</rdfs:label>
         <skos:definition>QIF membrane reversal potential</skos:definition>
         <category>Parameter</category>
-        <defaultValue>-4.0</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">-4.0</defaultValue>
+        <defaultValue>-4.0</defaultValue>
         <identifier>001500</identifier>
         <range>lo=-20.0, hi=0.0, step=0.01</range>
         <symbol>v_syn</symbol>
@@ -41017,8 +41034,8 @@ Note:
         <skos:definition>weight noise</skos:definition>
         <skos:definition>weight_noise</skos:definition>
         <category>Parameter</category>
-        <defaultValue>10.5</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">10.5</defaultValue>
+        <defaultValue>10.5</defaultValue>
         <identifier>001507</identifier>
         <range>lo=0., hi=50.0, step=1.0</range>
         <range>lo=0.0, hi=50.0, step=1.0</range>
@@ -41130,8 +41147,8 @@ if x0 is smaller than a critical value, x0,critic = 2.91, can trigger seizures a
         <rdfs:label>x0_ERS</rdfs:label>
         <skos:definition>Epileptogenicity parameter.</skos:definition>
         <category>Parameter</category>
-        <defaultValue>-1.6</defaultValue>
         <defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">-1.6</defaultValue>
+        <defaultValue>-1.6</defaultValue>
         <identifier>001510</identifier>
         <range>lo=-3.0, hi=-1.0, step=0.1</range>
         <symbol>x0</symbol>
@@ -49146,7 +49163,7 @@ cluster’s seed vertex.</skos:definition>
         <skos:exactMatch rdf:resource="http://purl.bioontology.org/ontology/MESH/D000544"/>
         <skos:notation>8A20</skos:notation>
         <skos:prefLabel xml:lang="en">Alzheimer disease &amp; dementia</skos:prefLabel>
-        <skos:scopeNote>11 verified dynamical-model application(s) in TVB-O survey 2026</skos:scopeNote>
+        <skos:scopeNote>12 verified dynamical-model application(s) in TVB-O survey 2026</skos:scopeNote>
         <clinical:icd11Code>8A20</clinical:icd11Code>
     </owl:NamedIndividual>
     
@@ -49352,6 +49369,7 @@ cluster’s seed vertex.</skos:definition>
         <rdf:type rdf:resource="https://w3id.org/tvbo/clinical/NodeDynamicsModel"/>
         <rdfs:label xml:lang="en">Basal-ganglia circuit model</rdfs:label>
         <skos:prefLabel xml:lang="en">Basal-ganglia circuit model</skos:prefLabel>
+        <skos:relatedMatch rdf:resource="https://w3id.org/tvbo/models/MaithBasalGangliaNeuron"/>
     </owl:NamedIndividual>
     
 
@@ -49361,6 +49379,7 @@ cluster’s seed vertex.</skos:definition>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/clinical/model-DodyNextGen">
         <rdf:type rdf:resource="https://w3id.org/tvbo/clinical/NodeDynamicsModel"/>
         <rdfs:label xml:lang="en">next-generation NMM (Montbrió/Dody, aQIF-derived)</rdfs:label>
+        <skos:closeMatch rdf:resource="https://w3id.org/tvbo/models/MontbrioPazoRoxin"/>
         <skos:prefLabel xml:lang="en">next-generation NMM (Montbrió/Dody, aQIF-derived)</skos:prefLabel>
     </owl:NamedIndividual>
     
@@ -49371,6 +49390,7 @@ cluster’s seed vertex.</skos:definition>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/clinical/model-DynamicCausalModel">
         <rdf:type rdf:resource="https://w3id.org/tvbo/clinical/NodeDynamicsModel"/>
         <rdfs:label xml:lang="en">DCM canonical microcircuit</rdfs:label>
+        <skos:exactMatch rdf:resource="https://w3id.org/tvbo/models/CanonicalMicrocircuit"/>
         <skos:prefLabel xml:lang="en">DCM canonical microcircuit</skos:prefLabel>
     </owl:NamedIndividual>
     
@@ -49381,6 +49401,9 @@ cluster’s seed vertex.</skos:definition>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/clinical/model-Epileptor">
         <rdf:type rdf:resource="https://w3id.org/tvbo/clinical/NodeDynamicsModel"/>
         <rdfs:label xml:lang="en">Epileptor</rdfs:label>
+        <skos:narrowMatch rdf:resource="https://w3id.org/tvbo/models/Epileptor"/>
+        <skos:narrowMatch rdf:resource="https://w3id.org/tvbo/models/Epileptor2D"/>
+        <skos:narrowMatch rdf:resource="https://w3id.org/tvbo/models/Epileptor5D"/>
         <skos:prefLabel xml:lang="en">Epileptor</skos:prefLabel>
     </owl:NamedIndividual>
     
@@ -49391,6 +49414,7 @@ cluster’s seed vertex.</skos:definition>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/clinical/model-Hopf">
         <rdf:type rdf:resource="https://w3id.org/tvbo/clinical/NodeDynamicsModel"/>
         <rdfs:label xml:lang="en">Hopf / Stuart-Landau oscillator</rdfs:label>
+        <skos:closeMatch rdf:resource="https://w3id.org/tvbo/models/SupHopf"/>
         <skos:prefLabel xml:lang="en">Hopf / Stuart-Landau oscillator</skos:prefLabel>
     </owl:NamedIndividual>
     
@@ -49401,7 +49425,9 @@ cluster’s seed vertex.</skos:definition>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/clinical/model-JansenRit">
         <rdf:type rdf:resource="https://w3id.org/tvbo/clinical/NodeDynamicsModel"/>
         <rdfs:label xml:lang="en">Jansen-Rit</rdfs:label>
+        <skos:narrowMatch rdf:resource="https://w3id.org/tvbo/models/JansenRit"/>
         <skos:prefLabel xml:lang="en">Jansen-Rit</skos:prefLabel>
+        <skos:scopeNote xml:lang="en">Jansen-Rit as published, and the modified Jansen-Rit of the dynamic causal model for ERPs that Penny et al. (2018) used.</skos:scopeNote>
     </owl:NamedIndividual>
     
 
@@ -49411,6 +49437,9 @@ cluster’s seed vertex.</skos:definition>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/clinical/model-ReducedWongWang">
         <rdf:type rdf:resource="https://w3id.org/tvbo/clinical/NodeDynamicsModel"/>
         <rdfs:label xml:lang="en">Reduced Wong-Wang / dynamic mean-field (Deco)</rdfs:label>
+        <skos:narrowMatch rdf:resource="https://w3id.org/tvbo/models/DecoBalancedExcInh"/>
+        <skos:narrowMatch rdf:resource="https://w3id.org/tvbo/models/ReducedWongWang"/>
+        <skos:narrowMatch rdf:resource="https://w3id.org/tvbo/models/ReducedWongWangExcInh"/>
         <skos:prefLabel xml:lang="en">Reduced Wong-Wang / dynamic mean-field (Deco)</skos:prefLabel>
     </owl:NamedIndividual>
     
@@ -49422,6 +49451,7 @@ cluster’s seed vertex.</skos:definition>
         <rdf:type rdf:resource="https://w3id.org/tvbo/clinical/NodeDynamicsModel"/>
         <rdfs:label xml:lang="en">Spiking E/I network (LIF)</rdfs:label>
         <skos:prefLabel xml:lang="en">Spiking E/I network (LIF)</skos:prefLabel>
+        <skos:relatedMatch rdf:resource="https://w3id.org/tvbo/models/CavallariConductanceLIF"/>
     </owl:NamedIndividual>
     
 
@@ -49431,6 +49461,7 @@ cluster’s seed vertex.</skos:definition>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/clinical/model-StefanescuJirsa3D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/clinical/NodeDynamicsModel"/>
         <rdfs:label xml:lang="en">Stefánescu-Jirsa 3D</rdfs:label>
+        <skos:exactMatch rdf:resource="https://w3id.org/tvbo/models/StefanescuJirsa3D"/>
         <skos:prefLabel xml:lang="en">Stefánescu-Jirsa 3D</skos:prefLabel>
     </owl:NamedIndividual>
     
@@ -49441,6 +49472,7 @@ cluster’s seed vertex.</skos:definition>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/clinical/model-Wendling">
         <rdf:type rdf:resource="https://w3id.org/tvbo/clinical/NodeDynamicsModel"/>
         <rdfs:label xml:lang="en">Wendling (Jansen-Rit-derived)</rdfs:label>
+        <skos:exactMatch rdf:resource="https://w3id.org/tvbo/models/Wendling"/>
         <skos:prefLabel xml:lang="en">Wendling (Jansen-Rit-derived)</skos:prefLabel>
     </owl:NamedIndividual>
     
@@ -49602,6 +49634,22 @@ cluster’s seed vertex.</skos:definition>
         <bibo:doi>10.1162/netn_a_00371</bibo:doi>
         <fabio:hasPubMedId>39355432</fabio:hasPubMedId>
         <rdfs:label>Azilinon2024</rdfs:label>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/clinical/study-CabreraAlvarez2024 -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/clinical/study-CabreraAlvarez2024">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/clinical/ClinicalApplicationStudy"/>
+        <clinical:appliesToClinicalDomain rdf:resource="https://w3id.org/tvbo/clinical/domain-Alzheimer"/>
+        <clinical:usesNodeDynamics rdf:resource="https://w3id.org/tvbo/clinical/model-JansenRit"/>
+        <clinical:studyKind>patient-application</clinical:studyKind>
+        <terms:date rdf:datatype="http://www.w3.org/2001/XMLSchema#gYear">2024</terms:date>
+        <terms:title>A Multiscale Closed-Loop Neurotoxicity Model of Alzheimer’s Disease Progression Explains Functional Connectivity Alterations</terms:title>
+        <bibo:doi>10.1523/eneuro.0345-23.2023</bibo:doi>
+        <fabio:hasPubMedId>38565295</fabio:hasPubMedId>
+        <rdfs:label>CabreraAlvarez2024</rdfs:label>
     </owl:NamedIndividual>
     
 
@@ -49820,13 +49868,13 @@ cluster’s seed vertex.</skos:definition>
         <rdf:type rdf:resource="https://w3id.org/tvbo/clinical/ClinicalApplicationStudy"/>
         <clinical:appliesToClinicalDomain rdf:resource="https://w3id.org/tvbo/clinical/domain-Schizophrenia"/>
         <clinical:usesNodeDynamics rdf:resource="https://w3id.org/tvbo/clinical/model-Hopf"/>
+        <clinical:usesNodeDynamics rdf:resource="https://w3id.org/tvbo/models/SupHopf"/>
         <clinical:studyKind>patient-application</clinical:studyKind>
         <terms:date rdf:datatype="http://www.w3.org/2001/XMLSchema#gYear">2023</terms:date>
         <terms:title>Using in silico perturbational approach to identify critical areas in schizophrenia</terms:title>
         <bibo:doi>10.1093/cercor/bhad067</bibo:doi>
         <fabio:hasPubMedId>36929009</fabio:hasPubMedId>
         <rdfs:label>Mana2023</rdfs:label>
-        <clinical:usesNodeDynamics rdf:resource="https://w3id.org/tvbo/SupHopf"/>
     </owl:NamedIndividual>
     
 
@@ -49868,7 +49916,8 @@ cluster’s seed vertex.</skos:definition>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/clinical/study-Meier2022">
         <rdf:type rdf:resource="https://w3id.org/tvbo/clinical/ClinicalApplicationStudy"/>
         <clinical:appliesToClinicalDomain rdf:resource="https://w3id.org/tvbo/clinical/domain-Parkinson"/>
-        <clinical:usesNodeDynamics rdf:resource="https://w3id.org/tvbo/clinical/model-SpikingEI"/>
+        <clinical:usesNodeDynamics rdf:resource="https://w3id.org/tvbo/clinical/model-BasalGanglia"/>
+        <clinical:usesNodeDynamics rdf:resource="https://w3id.org/tvbo/models/MaithBasalGangliaNeuron"/>
         <clinical:studyKind>model-development</clinical:studyKind>
         <terms:date rdf:datatype="http://www.w3.org/2001/XMLSchema#gYear">2022</terms:date>
         <terms:title>Virtual deep brain stimulation: Multiscale co-simulation of a spiking basal ganglia model and a whole-brain mean-field model with The Virtual Brain</terms:title>
@@ -49948,7 +49997,7 @@ cluster’s seed vertex.</skos:definition>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/clinical/study-Penny2018">
         <rdf:type rdf:resource="https://w3id.org/tvbo/clinical/ClinicalApplicationStudy"/>
         <clinical:appliesToClinicalDomain rdf:resource="https://w3id.org/tvbo/clinical/domain-Alzheimer"/>
-        <clinical:usesNodeDynamics rdf:resource="https://w3id.org/tvbo/clinical/model-DynamicCausalModel"/>
+        <clinical:usesNodeDynamics rdf:resource="https://w3id.org/tvbo/clinical/model-JansenRit"/>
         <clinical:studyKind>patient-application</clinical:studyKind>
         <terms:date rdf:datatype="http://www.w3.org/2001/XMLSchema#gYear">2018</terms:date>
         <terms:title>Dynamic Causal Modeling of Preclinical Autosomal-Dominant Alzheimer&apos;s Disease.</terms:title>
@@ -49997,6 +50046,7 @@ cluster’s seed vertex.</skos:definition>
         <rdf:type rdf:resource="https://w3id.org/tvbo/clinical/ClinicalApplicationStudy"/>
         <clinical:appliesToClinicalDomain rdf:resource="https://w3id.org/tvbo/clinical/domain-Alzheimer"/>
         <clinical:usesNodeDynamics rdf:resource="https://w3id.org/tvbo/clinical/model-JansenRit"/>
+        <clinical:usesNodeDynamics rdf:resource="https://w3id.org/tvbo/models/JansenRit"/>
         <clinical:studyKind>patient-application</clinical:studyKind>
         <terms:date rdf:datatype="http://www.w3.org/2001/XMLSchema#gYear">2019</terms:date>
         <terms:title>Linking Molecular Pathways and Large-Scale Computational Modeling to Assess Candidate Disease Mechanisms and Pharmacodynamics in Alzheimer’s Disease</terms:title>
@@ -50061,13 +50111,13 @@ cluster’s seed vertex.</skos:definition>
         <rdf:type rdf:resource="https://w3id.org/tvbo/clinical/ClinicalApplicationStudy"/>
         <clinical:appliesToClinicalDomain rdf:resource="https://w3id.org/tvbo/clinical/domain-Schizophrenia"/>
         <clinical:usesNodeDynamics rdf:resource="https://w3id.org/tvbo/clinical/model-ReducedWongWang"/>
+        <clinical:usesNodeDynamics rdf:resource="https://w3id.org/tvbo/models/ReducedWongWang"/>
         <clinical:studyKind>patient-application</clinical:studyKind>
         <terms:date rdf:datatype="http://www.w3.org/2001/XMLSchema#gYear">2015</terms:date>
         <terms:title>Functional hierarchy underlies preferential connectivity disturbances in schizophrenia</terms:title>
         <bibo:doi>10.1073/pnas.1508436113</bibo:doi>
         <fabio:hasPubMedId>26699491</fabio:hasPubMedId>
         <rdfs:label>Yang2015</rdfs:label>
-        <clinical:usesNodeDynamics rdf:resource="https://w3id.org/tvbo/ReducedWongWang"/>
     </owl:NamedIndividual>
     
 
@@ -50085,11 +50135,35 @@ cluster’s seed vertex.</skos:definition>
         <fabio:hasPubMedId>30035018</fabio:hasPubMedId>
         <rdfs:label>Zimmermann2018a</rdfs:label>
     </owl:NamedIndividual>
-    <rdf:Description>
-        <owl:cardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</owl:cardinality>
-    </rdf:Description>
+    
+
+
+    <!-- https://w3id.org/tvbo/models/JansenRit -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/JansenRit"/>
+    
+
+
+    <!-- https://w3id.org/tvbo/models/MaithBasalGangliaNeuron -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/MaithBasalGangliaNeuron"/>
+    
+
+
+    <!-- https://w3id.org/tvbo/models/ReducedWongWang -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/ReducedWongWang"/>
+    
+
+
+    <!-- https://w3id.org/tvbo/models/SupHopf -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/SupHopf"/>
     <rdf:Description>
         <owl:cardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">2</owl:cardinality>
+    </rdf:Description>
+    <rdf:Description>
+        <owl:cardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</owl:cardinality>
     </rdf:Description>
     <rdf:Description>
         <owl:cardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</owl:cardinality>
@@ -50150,9 +50224,6 @@ cluster’s seed vertex.</skos:definition>
     </rdf:Description>
     <rdf:Description rdf:about="http://www.semanticweb.org/iyappan/ontologies/2014/10/Ontology1415717742677.owl#OWLAnnotationPropertyImpl_e50a9d01_d804_4e12_afbc_6360c39ff665">
         <rdfs:label xml:lang="de">synonym</rdfs:label>
-    </rdf:Description>
-    <rdf:Description rdf:about="https://w3id.org/tvbo/clinical/usesNodeDynamics">
-        <rdfs:label>uses node dynamical model</rdfs:label>
     </rdf:Description>
     <rdf:Description rdf:about="wptmp:entity#a_G2D_SanzLeon2013">
         <rdfs:label>a_G2D_SanzLeon2013</rdfs:label>
