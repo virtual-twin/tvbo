@@ -109,10 +109,7 @@ def bids(
     path: Path = typer.Argument(..., exists=True, file_okay=False, dir_okay=True, readable=True, help="BIDS dataset root."),
 ) -> None:
     """Validate a BIDS dataset directory using the `bids_validator` package."""
-    try:
-        from bids_validator import BIDSValidator  # type: ignore
-    except ImportError:
-        _common.die("bids_validator not installed. Install with: uv pip install bids-validator")
+    from bids_validator import BIDSValidator  # type: ignore
 
     v = BIDSValidator()
     bad: list[str] = []

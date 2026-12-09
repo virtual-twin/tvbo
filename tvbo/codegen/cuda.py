@@ -38,7 +38,7 @@ def compile_cuda(experiment: SimulationExperiment) -> tuple[Any, Any]:
         from pycuda.compiler import SourceModule
     except ImportError as exc:
         raise ImportError(
-            "PyCUDA not installed. Install with: pip install pycuda\nNote: Requires NVIDIA GPU and CUDA toolkit."
+            "PyCUDA not installed. Install with: pip install 'tvbo[pycuda]'\nNote: Requires NVIDIA GPU and CUDA toolkit."
         ) from exc
 
     cuda_source = experiment.render_code("cuda")
