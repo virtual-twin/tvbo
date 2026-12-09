@@ -13,6 +13,7 @@ Output:
 - Noise getter function
 </%doc>
 <%
+from tvbo.templates.tvboptim.utils import one_noise_sigma
 from tvbo.utils import noise_sigma, noise_targets
 
 # Every amplitude is read by tvbo.utils.noise_sigma and every target by tvbo.utils.noise_targets, through the experiment where one is given.
@@ -20,11 +21,11 @@ if 'experiment' in context.keys():
     model = experiment.dynamics
     noise_config = experiment.run_noise
     driven = {name: float(s) for name, s in zip(model.state_variables, experiment.noise_sigma_array) if s > 0}
-    sigma_values, apply_to = list(driven.values()), list(driven)
+    sigma_value, apply_to = one_noise_sigma(driven), list(driven)
 else:
     model = context.get('model', None)
     noise_config = getattr(context.get('integration', None), 'noise', None)
-    sigma_values = [noise_sigma(noise_config) or 0.0]
+    sigma_value = noise_sigma(noise_config) or 0.0
     apply_to = noise_targets(noise_config, model.state_variables if model is not None else ()) or None
 
 has_noise = noise_config is not None
@@ -43,9 +44,9 @@ def get_noise(key=None, sigma=None, apply_to=None, **kwargs):
     if key is None:
         key = jax.random.PRNGKey(0)
 
-% if has_noise and sigma_values and any(s != 0 for s in sigma_values):
+% if has_noise and sigma_value:
     if sigma is None:
-        sigma = ${sigma_values[0] if len(set(sigma_values)) == 1 else sigma_values}
+        sigma = ${sigma_value}
     if apply_to is None:
         apply_to = ${repr(apply_to)}
 

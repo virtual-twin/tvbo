@@ -212,7 +212,7 @@ time_si_factor = unit_to_si_factor(time_unit)
 
 # Differentiation strategy -> native-solver kwargs, resolved in the tvboptim Python
 # layer (shared with the solver template) rather than duplicated across mako blocks.
-from tvbo.templates.tvboptim.utils import resolve_solver_kwargs, resolve_optimizer_mode, render_analysis_observations, render_recorded_observable, render_inference, render_adiabatic_signal, resolve_reductions, streaming_block_size, streaming_post_eval_plan, edge_label, edge_const, node_label, node_const, used_const
+from tvbo.templates.tvboptim.utils import resolve_solver_kwargs, resolve_optimizer_mode, render_analysis_observations, render_recorded_observable, render_inference, render_adiabatic_signal, resolve_reductions, streaming_block_size, streaming_post_eval_plan, edge_label, edge_const, node_label, node_const, used_const, one_noise_sigma
 solver_kwargs_str = resolve_solver_kwargs(integration, dt)
 # A forward scan honours coupling_evaluation but not the gradient kwargs, so only this one is passed.
 _ce = getattr(integration, 'coupling_evaluation', None) if integration else None
@@ -221,21 +221,16 @@ opt_mode = resolve_optimizer_mode(integration)
 
 # The standard deviation of each state's per-step Wiener increment, from the experiment's one reader of amplitudes and targets; the driven states are those with a positive one.
 noise_sigma_per_state = [float(s) for s in experiment.noise_sigma_array]
-noise_targets = [name for name, s in zip(model.state_variables, noise_sigma_per_state) if s > 0]
-noise_sigma_targeted = [s for s in noise_sigma_per_state if s > 0]
-has_noise = bool(noise_targets)
-noise_sigma_value = noise_sigma_targeted[0] if noise_sigma_targeted else 0.0
+noise_driven = {name: s for name, s in zip(model.state_variables, noise_sigma_per_state) if s > 0}
+noise_targets = list(noise_driven)
+noise_sigma_targeted = list(noise_driven.values())
+has_noise = bool(noise_driven)
 
 # Over the state axis the amplitude varies along the mixed axis, where `L diag(sigma)` is not the declared `diag(sigma) C diag(sigma)`, so fold the amplitudes in and drive every state at unit amplitude.
 noise_cov_fold = bool(noise_cov) and str(noise_cov['axis']) == 'state'
+noise_sigma_value = 1.0 if noise_cov_fold else one_noise_sigma(noise_driven)
 if noise_cov_fold:
-    noise_sigma_value = 1.0
     noise_targets = list(model.state_variables.keys())
-elif len(set(noise_sigma_targeted)) > 1:
-    raise ValueError(
-        f"The noise drives {dict(zip(noise_targets, noise_sigma_targeted))} at different amplitudes, and tvboptim's AdditiveNoise takes one sigma for every state it drives. "
-        "Declare one sigma shared by the driven state variables, or run the experiment on a backend that takes a per-state amplitude (tvb, jax)."
-    )
 
 # Network metadata
 n_nodes = N_nodes = getattr(network, 'number_of_nodes', None) or getattr(network, 'number_of_regions', 1)

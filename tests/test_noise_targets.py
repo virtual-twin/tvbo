@@ -1,6 +1,6 @@
 """An integration-level noise drives the state variables its ``targets`` names, and those alone, on every backend that takes noise.
 
-No backend read ``Noise.targets``: a Jansen-Rit column declaring ``targets: [y4]`` was driven on all six state variables, which put noise straight into ``y0`` and changed the rhythm the column settles into. `tvbo.utils.noise_targets` is now the one reader of the slot, `SimulationExperiment.noise_sigma_array` gives the integration's amplitude to the targeted state variables only, and every backend takes its per-state amplitudes from that array.
+A Jansen-Rit column declaring ``targets: [y4]`` is driven on ``y4`` alone, so no noise enters ``y0``. `tvbo.utils.noise_targets` is the one reader of the slot, `SimulationExperiment.noise_sigma_array` gives the integration's amplitude to the targeted state variables only, and every backend takes its per-state amplitudes from that array.
 """
 
 from __future__ import annotations
@@ -131,9 +131,35 @@ def test_a_noise_rendered_without_its_model_refuses_a_target():
         Noise(parameters={"sigma": {"value": SIGMA}}, targets=["y4"]).render_code("tvb")
 
 
+@pytest.mark.parametrize("targets", [["y4"], None], ids=["targets-y4", "no-targets"])
+def test_modelingtoolkit_refuses_the_noise_by_name(targets):
+    """The ModelingToolkit.jl template builds a deterministic ODEProblem, so it refuses a noise, naming the state variables the noise drives and the backends that draw it, rather than write a script that drops it."""
+    driven = ", ".join(name for name in STATES if targets is None or name in targets)
+    with pytest.raises(
+        NotImplementedError,
+        match=rf"noise .* on {driven} would be dropped.*\(tvboptim, tvb, jax, cuda, julia, networkdynamics\)",
+    ):
+        _column(targets).render_code("modelingtoolkit")
+
+
 def test_the_report_states_the_targets():
     """The experiment's report names the state variables the noise drives."""
     assert "targets=y4" in _column(["y4"]).report()
+
+
+def _driven(backend, targets) -> set[str]:
+    """The state variables a run of the column on *backend* drives: those whose recorded Euler steps depart from the deterministic drift.
+
+    The residual ``x[k+1] - x[k] - dt * f(x[k])`` of a recorded step, with the drift ``f`` evaluated by the column's TVB model, is rounding error where a state variable is undriven and of the order of ``sigma * sqrt(dt)`` where it is driven.
+    """
+    experiment = _column(targets)
+    data = experiment.run(backend).integration.data
+    x = np.stack([np.asarray(data.sel(variable=name)).ravel() for name in STATES])
+    model = experiment.dynamics.execute("tvb")
+    drift = model.dfun(x[:, :-1, None], np.zeros((len(model.cvar), x.shape[1] - 1, 1)))[..., 0]
+    residual = dict(zip(STATES, np.abs(x[:, 1:] - x[:, :-1] - DT * drift).max(axis=1), strict=True))
+    assert all(r < 1e-9 or r > 0.1 * SIGMA * math.sqrt(DT) for r in residual.values()), residual
+    return {name for name, r in residual.items() if r > 1e-9}
 
 
 @pytest.mark.parametrize(
@@ -144,16 +170,7 @@ def test_the_report_states_the_targets():
         pytest.param("jax", marks=pytest.mark.backend_jax),
     ],
 )
-def test_a_run_targeting_y4_leaves_y0_undriven(backend):
-    """With the noise on ``y4``, each Euler step of ``y0`` is its drift ``y3 * dt`` alone; noise naming no target puts its draw into ``y0`` as well.
-
-    ``y0' = y3`` in Jansen-Rit, so the residual ``y0[k+1] - y0[k] - dt * y3[k]`` of a recorded Euler step is rounding error where ``y0`` is undriven and of the order of ``sigma * sqrt(dt)`` where it is driven.
-    """
-
-    def residual(targets):
-        data = _column(targets).run(backend).integration.data
-        y0, y3 = (np.asarray(data.sel(variable=name)).ravel() for name in ("y0", "y3"))
-        return np.abs(y0[1:] - y0[:-1] - DT * y3[:-1]).max()
-
-    assert residual(["y4"]) < 1e-12
-    assert residual(None) > 0.1 * SIGMA * math.sqrt(DT)
+def test_a_run_drives_the_targeted_state_variables_alone(backend):
+    """With the noise on ``y4``, ``y4`` alone departs from its drift and ``y0`` follows ``y3`` exactly; noise naming no target drives every state variable."""
+    assert _driven(backend, ["y4"]) == {"y4"}
+    assert _driven(backend, None) == set(STATES)
