@@ -953,7 +953,7 @@ _UNSET = object()
 
 def _shard_stem(experiment) -> str:
     """The result stem ``tvbo run --shard 0/N`` writes for *experiment*, the pattern every shard's file name follows."""
-    held = experiment.__dict__.get("_active_split", _UNSET)
+    held = getattr(experiment, "_active_split", _UNSET)
     experiment._active_split = 0
     try:
         return _result_stem(experiment)

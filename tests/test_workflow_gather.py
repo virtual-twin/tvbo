@@ -534,7 +534,7 @@ def test_working_out_the_shard_stem_leaves_the_split_an_experiment_holds():
     assert "split-0000" in _shard_stem(experiment) and experiment._active_split == 1
     del experiment._active_split
     _shard_stem(experiment)
-    assert "_active_split" not in experiment.__dict__
+    assert not hasattr(experiment, "_active_split")
 
 
 def test_a_part_named_that_does_not_exist_is_refused_by_name(sweep, tmp_path):
