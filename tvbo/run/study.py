@@ -902,18 +902,28 @@ def _study_analysis_stages(study, source_dir=None) -> tuple[list, list]:
     return schedule(analyses, source_dir) if analyses else ([], [])
 
 
-def _import_figure_code_modules(study) -> None:
-    """Import a study's figure ``code_modules`` so their registered transforms/panels are available before its experiments run.
+def import_code_modules(names: Iterable[str]) -> None:
+    """Import each module in *names*, so the transforms and panels it registers are available to the run; one that does not import is warned about by name and skipped.
 
-    A figure ``Layer.transform`` and a builder/parameter ``used:`` transform name the same ``bsplot.register_transform`` registry, but the latter is resolved during the experiment run, before any figure renders. Importing the declared modules up front (the study loader has already put ``code/`` on the path) fires their ``register_*`` decorators once, study-wide. Import errors are swallowed here — a genuinely broken module is reported with full context when a figure that needs it renders; this pass only pre-populates the registry.
+    This pass only fills the registries. A module that fails here is reported in full where something it registers is needed: a figure that draws its panel fails to render, and a ``used:`` transform it would have registered fails with the registry's error naming the transform.
     """
     import importlib
 
-    for m in figure_code_modules(getattr(study, "figures", None)):
+    for name in names:
         try:
-            importlib.import_module(m)
-        except Exception:
-            pass
+            importlib.import_module(name)
+        except Exception as e:
+            logger.warning(
+                f"code module {name!r} was not imported ({type(e).__name__}: {e}); what it registers is unavailable to this run."
+            )
+
+
+def _import_figure_code_modules(study) -> None:
+    """Import a study's figure ``code_modules`` (:func:`import_code_modules`) so their registered transforms/panels are available before its experiments run.
+
+    A figure ``Layer.transform`` and a builder/parameter ``used:`` transform name the same ``bsplot.register_transform`` registry, but the latter is resolved during the experiment run, before any figure renders. Importing the declared modules up front (the study loader has already put ``code/`` on the path) fires their ``register_*`` decorators once, study-wide.
+    """
+    import_code_modules(figure_code_modules(getattr(study, "figures", None)))
 
 
 def warn_stale_analyses(
