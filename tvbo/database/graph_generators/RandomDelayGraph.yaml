@@ -1,0 +1,19 @@
+name: RandomDelayGraph
+description: >-
+  Random graph with a transmission delay on every edge, as TVB-Optim's DenseDelayGraph.random draws it: a connection mask at the given density without self-connections, log-normal weights and delays uniform on [0, max_delay], each made symmetric for an undirected graph. The delays are returned as the lengths, so a network that declares a conduction speed of 1 reads them back as the delays. The library draws in single precision from jax.random.key(seed), so a graph of one size and seed is the same in every process.
+iri: tvbo:graph_generators/RandomDelayGraph
+
+# Neither size nor seed is declared here: `n_nodes` always comes from Network.number_of_nodes and the PRNG seed from the generator's own `seed:` slot; a parameter left out takes random_delay_graph's default, named in its description.
+parameters:
+  density:          { datatype: float,   description: "Fraction of the possible edges present; 1.0 by default" }
+  symmetric:        { datatype: boolean, description: "Whether the edges, their weights and their delays are undirected; true by default" }
+  weight_dist:      { datatype: string,  description: "Weight distribution: lognormal (the default), uniform or binary" }
+  max_delay:        { datatype: float,   description: "Largest delay, or the one delay of a constant distribution, in the network's time unit; 50.0 by default" }
+  delay_dist:       { datatype: string,  description: "Delay distribution: uniform on [0, max_delay] (the default), or constant" }
+  allow_self_loops: { datatype: boolean, description: "Whether a node may connect to itself; false by default" }
+
+# A library wrapper: the draws are TVB-Optim's own, which no backend-independent procedure reproduces bit for bit.
+bindings:
+  python:
+    library: tvbo.graph_generators
+    callable: random_delay_graph

@@ -1877,7 +1877,7 @@ MAIN_BLOCK_EXPERIMENT = {"jax": "ThreeNode_JansenRit1995_Parity", "tvb": "ThreeN
 def test_python_experiment_script_has_main_block(fmt):
     """All Python backends that emit a full experiment script must be runnable.
 
-    The workflow kit (`tvbo workflow ...`) freezes the rendered script and invokes it via `python scripts/<exp>.py`, so the script itself must define an `if __name__ == "__main__":` block. jax and tvb render an experiment whose every observation they can compute: JR_MEG's pipeline steps read arguments jax is never given, and its observations include several no tvb monitor computes, which each backend refuses by name, tvb all of them in one refusal.
+    The workflow kit (`tvbo workflow ...`) freezes the rendered script and invokes it via `python scripts/<exp>.py`, so the script itself must define an `if __name__ == "__main__":` block. jax and tvb render an experiment whose every observation they can compute: JR_MEG's target spectrum calls `cauchy_pdf` with its two series arguments given at the call, which jax binds both to the incoming samples, and its observations include several no tvb monitor computes, which each backend refuses by name, tvb all of them in one refusal.
     """
     from tvbo import SimulationExperiment
 
@@ -1886,7 +1886,8 @@ def test_python_experiment_script_has_main_block(fmt):
     assert 'if __name__ == "__main__":' in code, f"backend {fmt!r} renders a script without a __main__ entry point"
     if fmt == "jax":
         with pytest.raises(
-            ValueError, match=r"jax: the pipeline step '\w+': \[[^]]+\] would all be bound to the incoming samples"
+            ValueError,
+            match=r"jax: the pipeline step 'cauchy_pdf': \['x', 'x0'\] would all be bound to the incoming samples",
         ):
             SimulationExperiment.from_db("JR_MEG_FrequencyGradient_Optimization").render("jax")
     if fmt == "tvb":

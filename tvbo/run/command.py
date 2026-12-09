@@ -1,0 +1,320 @@
+"""Run a study analysis's ``callable.command`` as a process, the renderer ``execution.backend: command`` names (:data:`tvbo.data.analysis_io.RENDERERS`).
+
+A comparator is another framework's released code: a binary, a container image, a package built for its own interpreter. ``Command`` declares how to start it, with the analysis's arguments filled into its argument list, and which arrays it writes. Its passes are timed through the same :class:`~tvbo.run.timing.RunTiming` an experiment's are, so a comparator's ``timing__*`` record reads like a run's.
+"""
+
+from __future__ import annotations
+
+import itertools
+import os
+import re
+import shutil
+import string
+import subprocess
+import tempfile
+from collections.abc import Mapping
+from pathlib import Path
+
+import numpy as np
+
+from tvbo.data.analysis_io import _arg_items, _slot, analysis_name, cell_value, swept_axes
+from tvbo.data.dataref import file_iri
+from tvbo.utils import as_list
+
+WORKDIR = "workdir"
+"""The placeholder every template may use for the pass's working directory."""
+
+CONTAINER_RUNTIMES = ("apptainer", "singularity")
+"""The runtimes a ``container`` is run through, the first one installed."""
+
+PART = "command"
+"""The label of a command's one timed part on the record's ``part`` dimension."""
+
+CODE_FLAGS = {
+    **dict.fromkeys(("python", "pypy"), ("-c",)),
+    **dict.fromkeys(("sh", "bash", "zsh", "dash", "ksh", "fish"), ("-c", "--command")),
+    **dict.fromkeys(("node", "nodejs", "bun"), ("-e", "-p", "--eval", "--print")),
+    "perl": ("-e", "-E"),
+    "ruby": ("-e",),
+    **dict.fromkeys(("Rscript", "R"), ("-e",)),
+    "julia": ("-e", "-E", "--eval", "--print"),
+    "lua": ("-e",),
+    "php": ("-r",),
+}
+"""The code interpreters a command can run, by program name less any version suffix (``python3.12`` is ``python``), and the flags after which each takes code written into the declaration."""
+
+
+def placeholders(command) -> set[str]:
+    """Every name a ``{name}`` of the command's templates reads: ``argv``, ``container``, ``binds`` and each output's ``file``."""
+    return {field for text in _templates(command, whole=True) for _, field, _, _ in _parse(text) if field is not None}
+
+
+def render_command(analysis, kwargs: dict) -> dict:
+    """The arrays the analysis's command writes, keyed by output name, and under ``execution.timing`` its timing record as ``timing__<name>``.
+
+    The command runs as ``Command`` states: placeholders filled from *kwargs*, in a working directory emptied before each pass, inside its ``container`` when it declares one. Its outputs are read once the last pass has ended. The record's ``peak_memory`` is the largest peak of one pass's process, as the kernel reports it for that process once reaped (:func:`os.wait4`), start-up included. A declared ``null_argv`` is timed first, the same way, as the part :data:`~tvbo.run.timing.NULL_PART`, and its largest peak is the record's ``baseline_memory``; without one the record has no baseline.
+    """
+    call = _slot(analysis, "callable")
+    command = _slot(call, "command")
+    where = f"analysis {analysis_name(analysis)!r}"
+    if command is None or _slot(call, "module"):
+        raise ValueError(
+            f"{where}: `execution.backend: command` runs a `callable.command`, declared with no `module` beside it."
+        )
+    if WORKDIR in kwargs:
+        raise ValueError(f"{where}: declares an argument named `{WORKDIR}`, the placeholder of the pass's working directory.")
+    if _slot(command, "binds") and not _slot(command, "container"):
+        raise ValueError(f"{where}: declares `binds` and no `container`; a bind mount is a container's.")
+    with tempfile.TemporaryDirectory(prefix="tvbo-command-") as scratch:
+        workdir, log = Path(scratch) / WORKDIR, Path(scratch) / "output.log"
+        values, paths = _values(where, kwargs, Path(scratch) / "inputs")
+        values[WORKDIR] = str(workdir)
+        argv = _process_argv(where, command, values, paths + [str(workdir)])
+        produced: dict = {}
+
+        def fresh() -> None:
+            shutil.rmtree(workdir, ignore_errors=True)
+            workdir.mkdir()
+
+        def read(_=None) -> dict:
+            produced.update(_outputs(where, command, values, workdir))
+            return produced
+
+        if _slot(_slot(analysis, "execution"), "timing") is None:
+            fresh()
+            _run(where, argv, workdir, log)
+            return read()
+        from tvbo.run.timing import NULL_PART, RunTiming, maxrss_bytes
+
+        timing, peaks = RunTiming.declared(analysis), {PART: [], NULL_PART: []}
+
+        def passes(part: str, process: list[str], result) -> None:
+            timing.run(part, lambda _: peaks[part].append(maxrss_bytes(_run(where, process, workdir, log))), fresh, result)
+
+        if _slot(command, "null_argv"):
+            passes(NULL_PART, _process_argv(where, command, values, paths + [str(workdir)], "null_argv"), lambda _: {})
+        passes(PART, argv, read)
+    return produced | {
+        f"timing__{key}": value for key, value in timing.record(max(peaks[PART]), max(peaks[NULL_PART], default=None)).items()
+    }
+
+
+def study_code(analysis, root: Path) -> list[str]:
+    """What of the analysis's command is the study's own code rather than a released program, one line each, empty for an analysis that runs no command.
+
+    Two kinds: code written into the declaration for a code interpreter (:func:`inline_code`), and a program or path that resolves inside the study *root* but outside its ``sourcedata/``, links kept. Every value an argument can take is judged: its literal ``value``, or for a swept argument each value its axis in the analysis's ``explorations`` takes (:func:`tvbo.data.analysis_io.swept_axes`), and the path a ``used:`` file reference names, which counts wherever it points, while a relative literal counts only where it names something under *root*. A released package run by module, a binary on ``PATH``, an environment outside the study or staged under ``sourcedata/``, and an image's own entry point are none of the study's code.
+    """
+    command = _slot(_slot(analysis, "callable"), "command")
+    if command is None:
+        return []
+    root = Path(os.path.abspath(root))
+    arguments = dict(_arg_items(_slot(analysis, "arguments")))
+    choices = {}
+    for key, arg in arguments.items():
+        iri, value = file_iri(_slot(arg, "used")), _slot(arg, "value")
+        if iri is not None:
+            choices[key] = [os.path.abspath(root / iri)]
+        elif isinstance(value, (str, int, float, bool)):
+            choices[key] = [str(value)]
+    for axis in swept_axes(analysis):
+        key = axis.parameter.partition(".")[2]
+        declared = _slot(arguments[key], "value")
+        choices[key] = [str(cell_value(declared, v)) for v in axis.values]
+    templates = _templates(command)
+    argv, null_argv = ([str(t) for t in as_list(_slot(command, slot))] for slot in ("argv", "null_argv"))
+    fields = sorted({field for template in templates for _, field, _, _ in _parse(template) if field is not None})
+    found = []
+    for cell in itertools.product(*(choices.get(field, [""]) for field in fields)):
+        values = dict(zip(fields, cell, strict=True))
+        for process in (argv, null_argv):
+            flag = inline_code([_filled(template, values) for template in process], root)
+            if flag is not None:
+                found.append(f"runs inline code after {flag!r}")
+        for word in (_filled(template, values) for template in templates):
+            for text in filter(None, {word, word.rpartition("=")[2]}):
+                own = named_study_file(text, root)
+                if own is not None:
+                    found.append(f"runs the study file {own}")
+    return list(dict.fromkeys(found))
+
+
+def named_study_file(text: str, root: Path) -> str | None:
+    """The study file (:func:`study_file`) a word names, as an absolute path or one that exists relative to the study *root*, else ``None``."""
+    named = Path(text).is_absolute() or os.path.lexists(root / text)
+    return study_file(root / text, root) if named else None
+
+
+def study_file(path, root: Path) -> str | None:
+    """*path* relative to the study *root* when it lies inside the study but outside its ``sourcedata/``, links kept, else ``None``: the test by which a program, a path or a module is the study's own code rather than a released program's."""
+    from tvbo.utils.study_layout import study_path
+
+    root = Path(os.path.abspath(root))
+    path = Path(os.path.abspath(path))
+    staged = Path(os.path.abspath(study_path("sourcedata", root)))
+    inside = path != root and path.is_relative_to(root) and not path.is_relative_to(staged)
+    return str(path.relative_to(root)) if inside else None
+
+
+def inline_code(argv: list[str], root: Path) -> str | None:
+    """The word of a filled argument list after which its program, a code interpreter of :data:`CODE_FLAGS`, takes code written into the declaration, else ``None``.
+
+    The program is the first word named as a code interpreter, so one a launcher starts (``env``, ``timeout 10``, ``uv run``, ``conda run -n e``, ``apptainer exec image``) is judged as one run directly. Its words are read up to ``--``, ``-m`` or the first that names an existing file, where the interpreter's own options end and a script's begin. A code flag counts as the word itself (``-c``, ``--eval``), the last of a cluster of short flags (``bash -lc``, ``perl -ne``), with the code attached (``python -cprint(1)``, ``node --eval=…``), and is followed by its code; code that is a number or names an existing file, relative to *root* or absolute, is no code.
+    """
+
+    def exists(text: str) -> bool:
+        return bool(text) and os.path.lexists(Path(root) / text)
+
+    names = [re.sub(r"[\d.]+$", "", Path(word).name) for word in argv]
+    start = next((at for at, name in enumerate(names) if name in CODE_FLAGS), None)
+    words = list(argv[start:]) if start is not None else []
+    flags = CODE_FLAGS[names[start]] if start is not None else None
+    for word, following in zip(words[1:], [*words[2:], None], strict=True) if flags else ():
+        if word in ("--", "-m") or exists(word):
+            return None
+        name, equals, attached = word.partition("=")
+        if word in flags or (re.fullmatch(r"-[A-Za-z]+", word) and f"-{word[-1]}" in flags):
+            code = following
+        elif name.startswith("--") and equals and name in flags:
+            code = attached
+        elif not word.startswith("--") and word[:2] in flags and len(word) > 2:
+            code = word[2:]
+        else:
+            continue
+        if code is not None and not exists(code) and not _number(code):
+            return word
+    return None
+
+
+def _number(text: str) -> bool:
+    """Whether *text* reads as a number."""
+    try:
+        float(text)
+    except ValueError:
+        return False
+    return True
+
+
+def _filled(template: str, values: Mapping[str, str]) -> str:
+    """*template* with each placeholder replaced by its value in *values*, an empty text where it has none."""
+    return "".join(text + (values.get(field, "") if field is not None else "") for text, field, _, _ in _parse(template))
+
+
+def _templates(command, whole: bool = False) -> list[str]:
+    """The command's templates that start a process: each ``argv`` and ``null_argv`` entry, the ``container`` and the host side of each of ``binds``; with *whole*, each of ``binds`` whole and each output's ``file`` besides."""
+    binds = [str(b) if whole else str(b).partition(":")[0] for b in as_list(_slot(command, "binds"))]
+    files = [_slot(output, "file") for _, output in _arg_items(_slot(command, "outputs"), "outputs")] if whole else []
+    argvs = [*as_list(_slot(command, "argv")), *as_list(_slot(command, "null_argv"))]
+    return [str(t) for t in [*argvs, _slot(command, "container"), *binds, *files] if t]
+
+
+def _parse(template: str):
+    """``(literal_text, field, format_spec, conversion)`` for each piece of *template*, as :class:`string.Formatter` reads it."""
+    return string.Formatter().parse(template)
+
+
+def _fill(where: str, template: str, values: Mapping[str, str]) -> str:
+    """*template* with every placeholder replaced by its value; a placeholder naming no argument, reaching into one, or formatting its value is refused."""
+    for _, field, spec, conversion in _parse(template):
+        if field is not None and (spec or conversion):
+            raise ValueError(
+                f"{where}: the command template {template!r} gives `{{{field}}}` a conversion or format spec; a placeholder takes its argument's text as it is."
+            )
+        if field is not None and field not in values:
+            raise ValueError(
+                f"{where}: the command template {template!r} reads `{{{field}}}`, which names no argument of the analysis (have {sorted(values)})."
+            )
+    return template.format_map(values)
+
+
+def _values(where: str, kwargs: dict, inputs: Path) -> tuple[dict[str, str], list[str]]:
+    """Each argument as the text a placeholder takes (``Command``), and the paths among them, which a container binds."""
+    import xarray as xr
+
+    values, paths = {}, []
+    for key, value in kwargs.items():
+        if isinstance(value, Path):
+            values[key] = str(value)
+            paths.append(str(value))
+        elif isinstance(value, (xr.DataArray, np.ndarray)) and np.ndim(value) == 0:
+            values[key] = str(np.asarray(value).item())
+        elif isinstance(value, (xr.DataArray, np.ndarray)):
+            inputs.mkdir(exist_ok=True)
+            path = inputs / f"{key}.npy"
+            np.save(path, np.asarray(value))
+            values[key] = str(path)
+            paths.append(str(path))
+        elif isinstance(value, (str, int, float, bool, np.generic)):
+            values[key] = str(value)
+        else:
+            raise ValueError(
+                f"{where}, argument {key!r}: a command takes a scalar, a path or an array for each placeholder, and this argument is a {type(value).__name__}; sweep a list of values with the analysis's `explorations`."
+            )
+    return values, paths
+
+
+def _process_argv(where: str, command, values: dict, paths: list[str], slot: str = "argv") -> list[str]:
+    """The process's argument list: the filled ``argv``, or the filled *slot* (``null_argv``), run inside the filled ``container`` when one is declared, the first runtime of :data:`CONTAINER_RUNTIMES` installed, with each of *paths* the filled ``argv`` names mounted at its own path and the declared ``binds`` beside them."""
+    argv = [_fill(where, str(part), values) for part in as_list(_slot(command, slot))]
+    image = _slot(command, "container")
+    if not argv:
+        raise ValueError(f"{where}: the command's `{slot}` is empty; its first entry is the program.")
+    if image is None:
+        return [_program(where, argv[0]), *argv[1:]]
+    binds = [_fill(where, str(bind), values) for bind in as_list(_slot(command, "binds"))]
+    return container_argv(where, _fill(where, str(image), values), argv, paths, binds)
+
+
+def container_argv(where: str, image: str, argv: list[str], paths: list[str], binds: list[str] = ()) -> list[str]:
+    """The argument list that runs *argv* inside *image*, an image file or a ``scheme://`` reference such as ``docker://``, through the first runtime of :data:`CONTAINER_RUNTIMES` installed, with each of *paths* that *argv* names mounted at its own path and *binds* beside them; an image file or a runtime that is not there is refused."""
+    if "://" not in image and not Path(image).is_file():
+        raise FileNotFoundError(f"{where}: the container image {image} is not on this machine.")
+    runtime = next((found for found in map(shutil.which, CONTAINER_RUNTIMES) if found), None)
+    if runtime is None:
+        raise FileNotFoundError(
+            f"{where}: runs in the container {image}, and none of {', '.join(CONTAINER_RUNTIMES)} is installed here."
+        )
+    mounts = [f"{path}:{path}" for path in dict.fromkeys(paths) if any(path in part for part in argv)] + list(binds)
+    return [runtime, "exec", *(flag for bind in mounts for flag in ("--bind", bind)), image, *argv]
+
+
+def _program(where: str, program: str) -> str:
+    """The program a command runs: a path that exists, or a name found on ``PATH``."""
+    found = (program if Path(program).is_file() else None) if "/" in program else shutil.which(program)
+    if found is None:
+        raise FileNotFoundError(f"{where}: the command's program {program} is not on this machine.")
+    return found
+
+
+def _run(where: str, argv: list[str], workdir: Path, log: Path, failure: str | None = None):
+    """One pass: the process run to its exit in *workdir*, what it prints kept in *log*, and the resource usage the kernel reports for it once reaped (:func:`os.wait4`); refused with the end of what it printed when its status is not zero, as the command's exit or, given *failure*, as that failing."""
+    with open(log, "w+b") as out:
+        process = subprocess.Popen(argv, cwd=workdir, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
+        try:
+            _, status, usage = os.wait4(process.pid, 0)
+        except BaseException:
+            process.kill()
+            process.wait()
+            raise
+        process.returncode = os.waitstatus_to_exitcode(status)
+        if process.returncode:
+            out.seek(0)
+            tail = "\n".join(out.read().decode(errors="replace").strip().splitlines()[-20:])
+            said = f"{failure} failed" if failure else f"the command {argv[0]} exited"
+            raise RuntimeError(f"{where}: {said} with status {process.returncode}:\n{tail}")
+    return usage
+
+
+def _outputs(where: str, command, values: dict, workdir: Path) -> dict:
+    """Each declared output read from the file the last pass wrote in *workdir*, under its declared dims."""
+    from tvbo.data.array_formats import read_array
+
+    out = {}
+    for key, output in _arg_items(_slot(command, "outputs"), "outputs"):
+        path = (workdir / _fill(where, str(_slot(output, "file")), values)).resolve()
+        if not path.is_relative_to(workdir.resolve()):
+            raise ValueError(f"{where}, output {key!r}: its file {path} is outside the pass's working directory.")
+        if not path.is_file():
+            wrote = sorted(str(p.relative_to(workdir)) for p in workdir.rglob("*") if p.is_file())
+            raise FileNotFoundError(f"{where}, output {key!r}: the command wrote no {path.name} (it wrote {wrote}).")
+        out[key] = read_array(path, _slot(output, "key"), dims=tuple(as_list(_slot(output, "dims"))))
+    return out

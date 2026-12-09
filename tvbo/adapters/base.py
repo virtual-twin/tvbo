@@ -1465,6 +1465,14 @@ class ContinuationAdapter(BaseAdapter):
         return cls.parse_source_point(branch, declared)
 
     @classmethod
+    def codim2_curve_name(cls, branch, point: str) -> str:
+        """The name a codim-2 curve of *branch* is kept and stored under, *point* the special point it starts from as its kind's canonical code and 1-based ordinal (``LP2``).
+
+        The branch's own name where its `source_point` selects one point, else that name suffixed ``_<point>``. A source point the backend cannot continue from is warned about and skipped, so a curve is told apart by this name, never by its position among the curves.
+        """
+        return str(branch.name) if cls.codim2_source(branch)[1] is not None else f"{branch.name}_{point}"
+
+    @classmethod
     def parse_source_point(cls, branch, text) -> tuple[str, int | None]:
         """*text*, the `source_point` of *branch*, as ``(kind, index)``.
 

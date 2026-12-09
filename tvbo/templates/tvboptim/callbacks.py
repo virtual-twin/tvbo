@@ -9,8 +9,11 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 
 from tvboptim.optim.callbacks import AbstractCallback
+
+from tvbo.run.timing import usable_cpu_count
 
 logger = logging.getLogger("tvbo.run")
 
@@ -74,21 +77,6 @@ def _devices():
         return tuple(jax.devices())
     except Exception:
         return ()
-
-
-def usable_cpu_count() -> int:
-    """Cores this process may actually run on, which is not always the machine's core count.
-
-    A container or Slurm cpuset gives the process a subset of the host's CPUs, and sizing work by the host count there oversubscribes the allocation. Prefers the affinity-aware counts and degrades to :func:`os.cpu_count`, then 1.
-    """
-    for probe in (getattr(os, "process_cpu_count", None), lambda: len(os.sched_getaffinity(0)), os.cpu_count):
-        try:
-            n = probe() if probe is not None else None
-        except (AttributeError, OSError, NotImplementedError):
-            n = None
-        if n:
-            return int(n)
-    return 1
 
 
 def _all_cpu(devices) -> bool:
@@ -298,6 +286,65 @@ class LoggingProgressCallback(AbstractCallback):
             where = f"{i}/{self.total}" if self.total else str(i)
             logger.info("  step %s: loss=%.6g", where, float(loss_value))
         return False, diff_state, static_state
+
+
+class WallTimeCallback(AbstractCallback):
+    """Record a fit's wall-clock seconds at its saved steps, and stop the fit once a budget is used up.
+
+    Called after every step, it times the step by `WallClock.timed_step`. A saved step's seconds are appended to ``fitting_data["wall_time"]``, in the step/save frame tvboptim's saving callbacks write beside it. The step a *budget* stops the fit at is recorded as ``fitting_data["stopped_at"]``, and where it falls between saved steps *savers*, the fit's saving callbacks, save it too, so the history ends with the step the fit stopped at. Its clock starts when it is built, so it is built immediately before the run, and it goes after the savers in a ``MultiCallback``, which stops at the first callback that asks.
+    """
+
+    def __init__(self, save_every: int = 1, budget: float | None = None, savers=()) -> None:
+        super().__init__(1)
+        self.save_every = int(save_every)
+        self.budget = budget
+        self.savers = tuple(savers)
+        self.clock = WallClock()
+
+    def do(self, i, diff_state, static_state, fitting_data, aux_data, loss_value, grads):
+        """Record the step's seconds where it is saved or stops the fit; stop past the budget, saving the stopping step."""
+        import pandas as pd
+
+        elapsed, saved, stop = self.clock.timed_step(i, self.save_every, self.budget, diff_state)
+        if stop and not saved:
+            for saver in self.savers:
+                saver.do(i, diff_state, static_state, fitting_data, aux_data, loss_value, grads)
+        if saved or stop:
+            frame = fitting_data.setdefault("wall_time", pd.DataFrame(columns=["step", "save"]))
+            frame.loc[len(frame)] = [i, elapsed]
+        if stop:
+            fitting_data["stopped_at"] = i
+            logger.info("  wall-time budget of %.6g s used up after step %d (%.6g s)", self.budget, i, elapsed)
+        return stop, diff_state, static_state
+
+
+class WallClock:
+    """Seconds since it was built or last restarted (:meth:`start`), read by a fit's loop after a step (:meth:`timed_step`) and by a compiled loop on the host, through an ordered ``io_callback`` once the iteration it depends on has been computed."""
+
+    def __init__(self) -> None:
+        self.start()
+
+    def start(self) -> None:
+        """Restart the count from now."""
+        self.t0 = time.perf_counter()
+
+    def elapsed(self) -> float:
+        """Seconds since the last :meth:`start`."""
+        return time.perf_counter() - self.t0
+
+    def timed_step(self, i: int, save_every: int, budget: float | None, result) -> tuple[float | None, bool, bool]:
+        """The one rule for timing step *i* of a fit: its seconds, whether it is saved, and whether it stops the fit.
+
+        A step is saved when its index is a multiple of *save_every*. It is timed when it is saved or a *budget* is set, once *result*, the arrays the step computed, are ready; any other step is not waited for and has no seconds (None). The fit stops after the first step that ends at or past *budget* seconds, and a step is recorded when it is saved or stops the fit.
+        """
+        saved = i % save_every == 0
+        if not saved and budget is None:
+            return None, False, False
+        import jax
+
+        jax.block_until_ready(result)
+        elapsed = self.elapsed()
+        return elapsed, saved, budget is not None and elapsed >= budget
 
 
 def progress_ticker(total: int, *, every: int | None = None, label: str = "batch"):

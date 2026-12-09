@@ -23,11 +23,7 @@ def get_parameters(func, pipeline_outputs, obs_period=None, dt=None, sampling_ov
     ``obs_period`` and ``dt`` are used to derive windowing arguments
     (window_size, window) when the YAML omits an explicit value.
 
-    ``sampling_overrides`` maps ``arg_name -> resolved integer`` for temporal
-    sampling steps (interim window / subsample count). These are resolved once,
-    backend-independently, by :func:`tvbo.adapters.observation_sampling.
-    resolve_observation_sampling` (injected via the render adapter) and take
-    precedence over any YAML literal so the template only emits resolved values.
+    ``sampling_overrides`` maps ``arg_name -> resolved integer`` for the temporal sampling arguments (interim window / subsample count) a step leaves undeclared, resolved once, backend-independently, by :func:`tvbo.adapters.observation_sampling.resolve_observation_sampling` (injected via the render adapter).
     """
     _WINDOW_ARGS = ('window_size', 'window')
     sampling_overrides = sampling_overrides or {}
@@ -38,7 +34,7 @@ def get_parameters(func, pipeline_outputs, obs_period=None, dt=None, sampling_ov
     if hasattr(args, 'values'):
         args = args.values()
     for arg in args:
-        # Backend-shared resolved sampling counts win over the YAML literal.
+        # A sampling argument left undeclared takes the backend-shared resolved count.
         if arg.name in sampling_overrides:
             params[arg.name] = str(int(sampling_overrides[arg.name]))
             continue
@@ -73,13 +69,17 @@ def _sampling_arg_names(func):
     return [n for n in names if n in _SAMPLING_ARG_NAMES]
 
 
+def _declared_values(func):
+    """``{argument: value}`` for each argument of *func* declared with a ``value``."""
+    args = getattr(func, 'arguments', None) or {}
+    args = args.values() if hasattr(args, 'values') else args
+    return {a.name: a.value for a in args if getattr(a, 'value', None) is not None}
+
+
 def build_sampling_overrides(resolved_pipeline, sampling):
     """Resolve sampling-step arguments to integer step counts.
 
-    Uses the backend-shared :class:`ObservationSampling` (``sampling``) so the
-    jax pipeline downsamples by exactly the same counts as tvboptim/tvb. The
-    mapping from stage to count is derived from the pipeline structure, not from
-    any raw-grid YAML literal:
+    Uses the backend-shared :class:`ObservationSampling` (``sampling``) so the jax pipeline downsamples by exactly the same counts as tvboptim/tvb. Only the sampling arguments a step leaves undeclared are resolved; a stride declared with a ``value`` is applied as declared, as tvboptim applies it. The mapping from stage to count is derived from the pipeline structure:
 
       * two-stage (interim ``window_mean`` then ``subsample``, e.g. BOLD):
         window -> ``interim_istep``, subsample -> ``output_interim_count``
@@ -104,23 +104,24 @@ def build_sampling_overrides(resolved_pipeline, sampling):
             count = sampling.interim_istep if kind == 'window' else sampling.output_interim_count
         else:
             count = sampling.output_istep
-        sampling_args = _sampling_arg_names(func)
-        if sampling_args and int(count) <= 0:
+        declared = _declared_values(func)
+        resolved = [name for name in _sampling_arg_names(func) if name not in declared]
+        if resolved and int(count) <= 0:
             # Without this the pipeline emits `X[::0]`, which fails far from the missing declaration.
             raise ValueError(
                 f"observation pipeline step {getattr(func, 'name', func)!r} needs a "
                 f"sampling stride, but the observation declares no output period. "
                 f"Add `period: <ms>` (or a `TR` parameter) to the observation so the "
-                f"stride resolves from the integration step size."
+                f"stride resolves from the integration step size, or declare the stride's `value`."
             )
-        arg_map = {name: int(count) for name in sampling_args}
-        # TVB emits the first subsample at step % istep == 0 (1-indexed), i.e.
-        # array index istep - 1. Honour an explicit ``start`` argument so the jax
-        # subsample aligns with tvboptim/tvb instead of starting at index 0.
+        # A stride declared with a `value` is the stride applied, as tvboptim applies it; one left undeclared is resolved from the period.
+        arg_map = {name: int(count) for name in resolved}
+        # TVB emits the first subsample at step % istep == 0 (1-indexed), i.e. array index stride - 1; an undeclared ``start`` takes that index of the stride applied, so the jax subsample aligns with tvboptim/tvb.
         arg_names = getattr(func, 'arguments', None) or {}
         arg_names = list(arg_names.keys()) if hasattr(arg_names, 'keys') else [getattr(a, 'name', None) for a in arg_names]
-        if kind == 'subsample' and 'start' in arg_names:
-            arg_map['start'] = int(count) - 1
+        if kind == 'subsample' and 'start' in arg_names and 'start' not in declared:
+            stride = next((int(declared[name]) for name in _sampling_arg_names(func) if name in declared), int(count))
+            arg_map['start'] = stride - 1
         if arg_map:
             overrides[id(func)] = arg_map
     return overrides
@@ -213,9 +214,9 @@ from ${jax_module} import ${name} as ${name}
             "tvboptim backend, which folds an observer into the integrator carry."
         )
 
-    func_name_to_output = {get_func_name(func): func.output for func in resolved_pipeline if get_func_name(func)}
     # `output:` is optional; an unnamed step needs a name anyway (`None = f(...)` is not Python).
     step_names = [pipeline_local(f.output) or f"_step{i}" for i, f in enumerate(resolved_pipeline)]
+    function_locals = {get_func_name(func): local for func, local in zip(resolved_pipeline, step_names) if get_func_name(func)}
     # Resolve temporal-sampling step counts once, backend-independently.
     sampling_overrides_map = build_sampling_overrides(resolved_pipeline, obs_sampling)
     # Resolved once for both the definition and the call: a name here is a signature parameter, one absent is bound from the TimeSeries.
@@ -280,11 +281,9 @@ def ${observation.name}(ts: TimeSeries, state=${_state_default}):
         if _func_input in pipeline_outputs:
             # Direct reference to an output variable name.
             input_name = pipeline_local(_func_input)
-        elif _func_input in func_name_to_output:
-            # Reference to a *function* name — resolve to its output variable.
-            # e.g. YAML says  input: temporal_average_interim
-            #       → should use  interim_averaged  (that function's output var)
-            input_name = pipeline_local(func_name_to_output[_func_input])
+        elif _func_input in function_locals:
+            # A step named by its function reads the local that step's result is bound to.
+            input_name = function_locals[_func_input]
         # Check if input matches the observation's source_observation (cross-observation dependency)
         elif hasattr(observation, 'source_observation') and _func_input == observation.source_observation:
             # Need to call the source observation function

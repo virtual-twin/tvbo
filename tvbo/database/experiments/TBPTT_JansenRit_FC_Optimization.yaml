@@ -136,7 +136,8 @@ functions:
       duration: {value: 20000.0}
   temporal_average:
     description: "Downsample by the mean of each complete window of `period_samples` samples, counted from the first sample, as tvboptim's TemporalAverage averages them."
-    source_code: "jnp.mean(data[: (data.shape[0] // period_samples) * period_samples].reshape((-1, period_samples) + data.shape[1:]), axis=1)"
+    equation:
+      rhs: "complete_window_mean(data, period_samples)"
     arguments:
       data: {}
       period_samples: {value: 4}
@@ -151,7 +152,8 @@ functions:
       data: {}
   subsample_bold:
     description: "Sample at end of each BOLD TR (anchored, uncapped)"
-    source_code: "data[step::step]"
+    equation:
+      rhs: "subsample(data, step, step)"
     arguments:
       data: {}
       step: {value: 180}
@@ -178,13 +180,12 @@ observations:
         arguments:
           data: {value: integration.result}
           period_samples: {value: 4}
-      - output: bold_convolve
-        callable: {module: jax.scipy.signal, name: fftconvolve}
-        apply_on_dimension: node
+      - name: bold_convolve
+        output: bold_convolve
+        input: downsampled_data
+        equation: {rhs: "convolve(X, kernel)"}
         arguments:
-          in1: {value: downsampled_data}
-          in2: {value: hrf_kernel}
-          mode: {value: valid}
+          kernel: {value: hrf_kernel}
       - function: volterra_transform
         arguments:
           data: {value: bold_convolve}
@@ -195,7 +196,7 @@ observations:
     label: "Simulated Functional Connectivity"
     source: [bold]
     pipeline:
-      - callable: {name: compute_fc, module: tvboptim.observations.observation}
+      - iri: tvbo:functions/FCMatrix
         arguments:
           timeseries: {value: bold}
           skip_t: {value: 25}

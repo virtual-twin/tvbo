@@ -9,12 +9,13 @@ from tvbo.templates.tvboptim.utils import (
     adapt_class_reference_for_tvboptim, resolve_reduction, iter_parameter_values, resolve_tail_samples,
     equation_constants, equation_step_code, observation_scalars as _observation_scalars,
     equation_dims as _equation_dims, observation_dims as _observation_dims,
-    reduction_dims as _reduction_dims, _PIPELINE_STEP_KINDS,
+    reduction_dims as _reduction_dims, step_kind as _step_kind,
     edge_label as _edge_label, edge_const as _edge_const, collect_network_edge_arrays,
     node_label as _node_label, node_const as _node_const, collect_network_node_arrays,
+    used_const as _used_const, collect_used_argument_arrays,
     functions_by_name as _functions_by_name, reduction_has_memory, pipeline_step_name, kernel_support_steps as _kernel_support_steps, kernel_sample_count as _kernel_sample_count,
     _assert_transient_on_sample_grid, assert_measured_window_is_stable, streaming_time_periods,
-    monitor_class_name, kernel_arguments,
+    monitor_class_name, kernel_arguments, render_jax_default,
 )
 
 model = experiment.dynamics
@@ -133,7 +134,7 @@ functions_by_name = _functions_by_name(experiment)
 # User-defined function names for expression rendering
 user_functions = {name: name for name in functions_by_name.keys()}
 from tvbo.codegen.templater import canonical_observation_ref as _canonical_observation_ref, is_derived as _is_derived
-from tvbo.templates.base.utils import docstring_text
+from tvbo.templates.base.utils import docstring_text, renders_equation
 _obs_raw = get_attr(experiment, 'observations', {})
 if hasattr(_obs_raw, 'items'):
     _all_observations = dict(_obs_raw.items())
@@ -160,8 +161,10 @@ def parse_step(func, step_name):
         'equation_params': {},  # Local equation constants, not function args
         'source_code': get_attr(func, 'source_code'),
         'arguments': {},
+        'used': {},  # argument name -> the module constant holding the array its `used:` reads
         'arg_names': [],
         'apply_on_dimension': None,
+        'kind': _step_kind(func),  # the reduction kind a named step declares, which sets its axes
     }
 
     # Parse apply_on_dimension (for vmap generation)
@@ -381,14 +384,14 @@ for obs_name, obs in observations.items():
         info['source'] = get_attr(src, 'name', str(src)) if hasattr(src, 'name') else str(src)
 
     # Parse pipeline - handle FunctionCall objects
-    for func_call in (get_attr(obs, 'pipeline') or []):
+    for step_index, func_call in enumerate(get_attr(obs, 'pipeline') or []):
         # FunctionCall can have:
         # 1. function: reference to a defined Function
         # 2. callable: inline callable specification (no function reference needed)
 
         func_ref = get_attr(func_call, 'function')
         inline_callable = get_attr(func_call, 'callable')
-        step_name = pipeline_step_name(func_call)
+        step_name = pipeline_step_name(func_call, step_index)
 
         if func_ref:
             # Look up the actual Function definition
@@ -410,6 +413,8 @@ for obs_name, obs in observations.items():
                 step['arguments'][str(name)] = val
                 if str(name) not in step['arg_names']:
                     step['arg_names'].append(str(name))
+            elif name and get_attr(arg, 'used') is not None:
+                step['used'][str(name)] = _used_const(arg.used)
 
         info['pipeline'].append(step)
 
@@ -443,6 +448,9 @@ network_edge_arrays = collect_network_edge_arrays(experiment)
 
 # The node-level analogue of the connectome matrices above.
 network_node_arrays = collect_network_node_arrays(experiment)
+
+# The arrays pipeline arguments read through `used:`, resolved here and embedded like the connectome matrices.
+used_argument_arrays = collect_used_argument_arrays(experiment)
 
 # Get BIDS directory from experiment network (resolve to absolute path)
 bids_dir = None
@@ -867,7 +875,11 @@ ${render_observer_states(red['states'], _vc, ' ' * 8)}\
             _st = jax.lax.scan(_step, _st, block[_n_full * _period:])[0]
         return (*_st, _out, _count + _n_full)
     def _finalize(acc):
+% if red.get('variable_axis'):
+        return acc[-2][skip // _every:][:, None, :]   # the samples past the transient
+% else:
         return acc[-2][skip // _every:]   # the sample buffer, past the transient
+% endif
     return (_init, _update, _finalize)
 % else:
 <% _counters = "jnp.array(0), jnp.array(0)" + (", jnp.maximum(jnp.array(n_steps) - %d, 0)" % tail if tail else "") %>\
@@ -1146,6 +1158,13 @@ ${_node_const(_label)} = ${'jnp' if _numeric else 'np'}.array(${repr(network_nod
 % endfor
 % endif
 
+% if used_argument_arrays:
+# Read through `used:` by pipeline arguments, embedded when the code was generated.
+% for _const in sorted(used_argument_arrays):
+${_const} = jnp.array(${repr(used_argument_arrays[_const])})
+% endfor
+% endif
+
 % for module in sorted(callable_imports.keys()):
 % if module not in ('jax', 'numpy', 'np', 'jnp', 'equinox', 'eqx'):
 import ${module}
@@ -1381,7 +1400,7 @@ class ${class_name}(AbstractMonitor):
 <% _ts_code = time_stamps_code(obs, obs_name) %>\
 % if _ts_code:
         # A declared time axis makes the readout a solution laid out [time, variable, node], the readout its one variable.
-        _final = _finalize(_acc)[:, None, :]
+        _final = _finalize(_acc)${'' if _red.get('variable_axis') else '[:, None, :]'}
         _time = result.time[_skip:] if getattr(result, "time", None) is not None else None
         _n_out = _final.shape[0]
         _ts = ${_ts_code}
@@ -1759,7 +1778,7 @@ class ${class_name}(AbstractMonitor):
         input_var = f"_{prev_parts[-1]}"
     if not step.get('equation'):
         # A named step's axes are those of its reduction kind, if it declares one; an equation step sets its own below, once rendered.
-        _kind = _PIPELINE_STEP_KINDS.get(str((step_callable or {}).get('name') or step_name).lower())
+        _kind = step['kind']
         _step_dims = (_reduction_dims({'kind': _kind}) or None) if _kind else None
 %>
 % if is_static:
@@ -1823,6 +1842,7 @@ class ${class_name}(AbstractMonitor):
                 call_parts.append(f"{arg_name}='{arg_val}'")
         else:
             call_parts.append(f"{arg_name}={repr(arg_val)}")
+    call_parts += [f"{_a}={_c}" for _a, _c in step['used'].items()]
 
     # Handle vmap for node dimension
     # For 3D data (time, state, node), use double vmap: outer over states, inner over nodes
@@ -1852,8 +1872,9 @@ class ${class_name}(AbstractMonitor):
         ${prefixed_output} = ${callable_code}
 % elif step_name in functions_by_name:
 <%
-    # User-defined function call
+    # User-defined function call; an equation computes on its arguments as arrays, so a list value is handed to it as one.
     args = step.get('arguments', {})
+    _literal = render_jax_default if renders_equation(functions_by_name[step_name]) else repr
     call_parts = []
     for arg_name, arg_val in args.items():
         if isinstance(arg_val, str):
@@ -1895,7 +1916,8 @@ class ${class_name}(AbstractMonitor):
                 # String literal
                 call_parts.append(f"{arg_name}='{arg_val}'")
         else:
-            call_parts.append(f"{arg_name}={repr(arg_val)}")
+            call_parts.append(f"{arg_name}={_literal(arg_val)}")
+    call_parts += [f"{_a}={_c}" for _a, _c in step['used'].items()]
     if not call_parts:
         call_parts.append(input_var)
 %>
@@ -1907,7 +1929,7 @@ class ${class_name}(AbstractMonitor):
     _emitted = equation_step_code(
         step['equation'], input_var, {**obs['agg_params'], **(step.get('equation_params') or {})}, step.get('equation_derived'),
         observation_scalars(obs), f"Observation {obs_name!r} step {step_name!r}", user_functions, _step_dims,
-        bound={_a: f"_{_v}" for _a, _v in (step.get('arguments') or {}).items() if isinstance(_v, str) and _v in step_names},
+        bound={**{_a: f"_{_v}" for _a, _v in (step.get('arguments') or {}).items() if isinstance(_v, str) and _v in step_names}, **step['used']},
     )
     _step_dims = _equation_dims(step['equation'], _step_dims)
 %>\

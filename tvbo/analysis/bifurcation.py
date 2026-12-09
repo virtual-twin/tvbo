@@ -744,19 +744,21 @@ class BifurcationResult:
     def to_dataset(self):
         """Return the continuation branch as a native, self-describing xarray ``Dataset``.
 
-        The branch is a labelled table indexed by continuation ``step`` (counted from 0 here, whatever the backend's own step numbers); the continuation parameter (``ICS``, e.g. ``G``) is a coordinate along it and every recorded observable / stability flag becomes a data variable. This is the same labelled container the rest of tvbo uses (``ExperimentResult`` holds it under ``continuations``), so continuation results persist through the standard result format instead of any ad-hoc per-figure array dump.
+        The branch is a labelled table indexed by continuation ``step`` (counted from 0 here, whatever the backend's own step numbers); the continuation parameter (``ICS``, e.g. ``G``) is a coordinate along it, and so is a codim-2 curve's second parameter (``param2``) under its own name (``_fp2_name``, e.g. ``w``), and every recorded observable / stability flag becomes a data variable. This is the same labelled container the rest of tvbo uses (``ExperimentResult`` holds it under ``continuations``), so continuation results persist through the standard result format instead of any ad-hoc per-figure array dump.
         """
         branch = self.branch
         if not n_steps(branch):
             return xr.Dataset()
         pname = str(getattr(self, "ICS", None) or "param")
+        parameters = {"param": pname, "param2": str(getattr(self, "_fp2_name", None) or "param2")}
         coords = {STEP: np.arange(n_steps(branch))}
-        if _has(branch, "param"):
-            coords[pname] = (STEP, _values(branch, "param").astype(float))
+        for column, label in parameters.items():
+            if _has(branch, column):
+                coords[label] = (STEP, _values(branch, column).astype(float))
         data_vars = {}
         for name, da in branch.data_vars.items():
-            # param → coord; step → the dimension; the AUTO extractor also keeps the free parameter under its own name, which is the same variable as the coordinate. Only per-step scalars travel: the labels as text, the rest as numbers.
-            if name in ("param", STEP) or (name == pname and pname in coords) or da.dims != (STEP,):
+            # A parameter column → its coordinate; step → the dimension; an extractor that also keeps a parameter under its own name holds the same variable as the coordinate. Only per-step scalars travel: the labels as text, the rest as numbers.
+            if name in parameters or name in coords or da.dims != (STEP,):
                 continue
             arr = np.asarray(da.values)
             if name in LABEL_VARS or arr.dtype == bool or np.issubdtype(arr.dtype, np.number):
@@ -880,7 +882,7 @@ class BifurcationResult:
                 model=model,
                 ICS=c2_fp1,
                 state_var_index={n: i for i, n in enumerate(sv_names)},
-                cont_name=c2_name,
+                name=c2_name,
                 continuation=continuation,
                 workdir=workdir,
             )

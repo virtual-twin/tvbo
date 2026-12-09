@@ -476,11 +476,12 @@ def _column_labels(net, spellings: set) -> list[str] | None:
 def network_array(net, output: str, name: str):
     """*output* of the network *net* as a labelled ``DataArray``, as the network delivers it; *name* is how an error names the network.
 
-    An edge layer comes back on ``(node_i, node_j)`` with the transforms the network declares on it applied, a per-node quantity on ``node``, and ``positions`` on ``node`` and ``coordinate`` (``x``, ``y``, ``z``). ``nodes.<name>`` names a per-node quantity, never an edge layer of that name. Each carries the network's own node labels, so whatever consumes the array aligns by name; a layer that routes to another network carries that network's labels on ``node_j``, as the layer's ``dimension_labels`` state them.
+    An edge layer comes back on ``(node_i, node_j)`` with the transforms the network declares on it applied, a per-node quantity on ``node``, and ``positions`` on ``node`` and ``coordinate`` (``x``, ``y``, ``z``). ``nodes.<name>`` names a per-node quantity, never an edge layer of that name. Each carries the network's own node labels, so whatever consumes the array aligns by name; a layer that routes to another network carries that network's labels on ``node_j``, as the layer's ``dimension_labels`` state them. A network array, the array a network parameter of that name declares by its ``measure`` (:func:`~tvbo.data.matrix_io.declared_arrays`), runs over no nodes and comes back as stored, on xarray's unnamed dimensions, and one the companion does not hold is refused, naming where the parameter declares it.
     """
     import numpy as np
     import xarray as xr
 
+    from tvbo.data.matrix_io import declared_arrays
     from tvbo.data.param_io import _NODE_MEASURES, resolve_network_node
 
     labels = [str(lbl) for lbl in net.node_labels]
@@ -503,12 +504,20 @@ def network_array(net, output: str, name: str):
             dims=("node_i", "node_j"),
             coords={"node_i": labels, "node_j": _column_labels(net, spellings) or labels},
         )
+    network_arrays = {param.name: path for path, (scope, param) in declared_arrays(net).items() if scope == "network"}
+    if output in network_arrays:
+        held_array = net.array(network_arrays[output])
+        if held_array is None:
+            raise KeyError(
+                f"{name}: its network parameter `{output}` declares its array at {network_arrays[output]}, and the companion holds nothing there."
+            )
+        return xr.DataArray(np.asarray(held_array))
     attribute = output.removeprefix("nodes.")
     vector = resolve_network_node(net, attribute)
     if vector is None:
         carried = sorted({str(key) for node in net.nodes or [] for key in normalize_params(getattr(node, "parameters", None))})
         raise KeyError(
-            f"{name} holds neither an edge matrix nor a per-node quantity named {output!r} (edge matrices: {list(net.matrix_names)}; per-node quantities: {[*_NODE_MEASURES, *carried]})."
+            f"{name} holds no edge matrix, per-node quantity or network array named {output!r} (edge matrices: {list(net.matrix_names)}; per-node quantities: {[*_NODE_MEASURES, *carried]}; network arrays: {sorted(network_arrays)})."
         )
     if attribute == "positions":
         return xr.DataArray(
@@ -549,7 +558,7 @@ def read_network(ref, path, *, subject=None, datasets=None, results_root=None, s
     output = _slot(ref, "output")
     if not output:
         raise ValueError(
-            f"a reference to the network {path.name} needs `output:`, the edge layer or per-node quantity to take from it."
+            f"a reference to the network {path.name} needs `output:`, the edge layer, per-node quantity or network array to take from it."
         )
     net = load_declared_network(path)
     pinned = pinned_members(ref)

@@ -159,6 +159,64 @@ def select_experiments(study: Any, ids: str | None = None) -> list:
     return records
 
 
+def experiment_owner(records: list):
+    """A lookup from an identifier an experiment of *records* answers to (:func:`experiment_ids`) to its position, ``None`` for one none of them answers to. An experiment's own ``id`` wins over another's ``key``, ``name`` or ``label`` spelling the same, and an identifier no experiment spells exactly is read as the bare id it spells (``exp-3`` as ``3``)."""
+    from tvbo.data.dataref import experiment_id
+
+    owners: dict[str, int] = {}
+    ids = [{str(getattr(record, "id", ""))} - {""} for record in records]
+    ids = [own | {experiment_id(s) for s in own} - {None} for own in ids]
+    for index, record in enumerate(records):
+        owners.update(dict.fromkeys(experiment_ids(record) - ids[index], index))
+    for index, own in enumerate(ids):
+        owners.update(dict.fromkeys(own, index))
+    return lambda spelling: owners.get(str(spelling), owners.get(experiment_id(spelling)))
+
+
+def in_dependency_order(records: list, source_file=None) -> list:
+    """*records* with each after every other one among them whose result it reads (:func:`tvbo.run.workflow.result_dependencies`, the study being the one *source_file* belongs to), and otherwise in declared order: of the experiments free to run next, the one declared first runs.
+
+    Raises:
+        StudyRunError: The records read each other's results in a ring, so none can run first.
+    """
+    import heapq
+    from graphlib import CycleError, TopologicalSorter
+
+    from tvbo.run.workflow import result_dependencies
+
+    owner = experiment_owner(records)
+    sorter = TopologicalSorter()
+    for index, record in enumerate(records):
+        sorter.add(index, *{owner(d) for d in result_dependencies(record, source_file)} - {None, index})
+    try:
+        sorter.prepare()
+    except CycleError as exc:
+        raise StudyRunError(
+            f"Experiments {[getattr(records[i], 'id', i) for i in exc.args[1]]} read each other's results, so none of them can run first."
+        ) from exc
+    ready: list[int] = []
+    order: list[int] = []
+    while sorter.is_active():
+        for index in sorter.get_ready():
+            heapq.heappush(ready, index)
+        order.append(heapq.heappop(ready))
+        sorter.done(order[-1])
+    return [records[i] for i in order]
+
+
+def _refuse_reads_of_later_analyses(records: list, after: list) -> None:
+    """Raise before a whole run where an experiment of *records* reads an analysis that runs after the experiments, one that reads an experiment's result itself: the experiment would read that analysis's container from an earlier run, or none."""
+    from tvbo.data.analysis_io import analysis_name
+
+    later = {analysis_name(a) for a in after}
+    for record in records:
+        read = [name for name in record.referenced_analyses() if name in later]
+        if read:
+            raise StudyRunError(
+                f"Experiment {getattr(record, 'id', None)!r} reads analysis {read[0]!r}, which reads an experiment's result and so runs after the experiments in a whole-study run. Produce it first (`tvbo run <study> --analysis {read[0]}`), then run the experiment with `--experiment`."
+            )
+
+
 def runtime_experiment(study: Any, record: Any) -> Any:
     """*record* materialised through ``study.get_experiment``, which is keyed on its ``id``; a `StudyRunError` names what usually stops one from loading. An experiment that is not one of the study's own records is already materialised and is returned as it is."""
     from tvbo.utils import as_list
@@ -264,11 +322,10 @@ def _analysis_inputs(analysis, root, ctx: dict | None):
     """
     if analysis is None or ctx is None:
         return ()
+    from tvbo.data.analysis_io import analysis_refs
     from tvbo.data.provenance import input_containers
-    from tvbo.utils import as_list
 
-    refs = [getattr(arg, "used", None) for arg in as_list(getattr(analysis, "arguments", None))]
-    return input_containers(refs, results_root=root, study_root=ctx["study_root"])
+    return input_containers(analysis_refs(analysis), results_root=root, study_root=ctx["study_root"])
 
 
 def _container_vars(path: Path) -> list[str]:
@@ -456,17 +513,17 @@ def pin_analysis_cell(analysis, pins: Iterable[tuple[str, Any]]) -> None:
     """Hold each axis *pins* names at its value for THIS run, so *analysis* computes one cell of its sweep: the swept argument's literal ``value`` is set, in the type it declares (:func:`tvbo.data.analysis_io.cell_value`), and the axis dropped (:func:`_drop_exploration_axis`), as :func:`apply_axis_pins` does for an experiment's cell.
 
     Raises:
-        StudyRunError: A pin names no axis the analysis sweeps (:func:`tvbo.data.analysis_io.swept_axes`).
+        StudyRunError: A pin names no argument the analysis sweeps (:func:`tvbo.data.analysis_io.swept_axes`); its axis over curated functions is no argument and is not pinned.
     """
-    from tvbo.data.analysis_io import analysis_name, cell_value, swept_axes
+    from tvbo.data.analysis_io import CURATED_AXIS, analysis_name, cell_value, swept_axes
     from tvbo.utils import keyed_items
 
-    swept = {axis.parameter for axis in swept_axes(analysis)}
+    swept = {axis.parameter for axis in swept_axes(analysis)} - {CURATED_AXIS}
     arguments = dict(keyed_items(analysis.arguments))
     for parameter, value in pins:
         if parameter not in swept:
             raise StudyRunError(
-                f"--pin {parameter}: analysis {analysis_name(analysis)!r} sweeps {', '.join(sorted(swept)) or 'no axis'}, and a pin holds one of its axes."
+                f"--pin {parameter}: analysis {analysis_name(analysis)!r} sweeps {', '.join(sorted(swept)) or 'no argument'}, and a pin holds one of its swept arguments."
             )
         argument = arguments[parameter.partition(".")[2]]
         argument.value = cell_value(argument.value, value)
@@ -689,8 +746,13 @@ def run_experiment(
 def _run_one(experiment, backend: str, out_dir: Path, options: RunOptions, prov_ctx: dict | None) -> None:
     """Run *experiment* whole, or the slice of its sweep that ``options.shard`` or ``options.limit`` selects.
 
-    The backend that builds the sweep slices it (:func:`tvbo.templates.tvboptim.callbacks.sweep_slice`) and counts its cells, so an axis expanded per element or sized by a builder at run time is counted as what it runs; the counts are logged from the result. A shard past the last cell of a sweep sized at run time runs none of it and writes no container, so every array task of a kit succeeds whatever the sweep's size and the gather job reassembles the shards that hold cells. A backend that does not vectorise a swept axis refuses the slice by name: it runs a sweep only through a workflow kit, whose tasks run one cell each.
+    The backend that builds the sweep slices it (:func:`tvbo.templates.tvboptim.callbacks.sweep_slice`) and counts its cells, so an axis expanded per element or sized by a builder at run time is counted as what it runs; the counts are logged from the result. A shard past the last cell of a sweep sized at run time runs none of it and writes no container, so every array task of a kit succeeds whatever the sweep's size and the gather job reassembles the shards that hold cells. A backend that does not vectorise a swept axis refuses the slice by name: it runs a sweep only through a workflow kit, whose tasks run one cell each. An experiment with an exploration whose every cell is a whole run runs its cells through :func:`_run_cells`.
     """
+    from tvbo.run.cells import run_explorations
+
+    if run_explorations(experiment):
+        _run_cells(experiment, backend, out_dir, options, prov_ctx)
+        return
     shard, limit = options.shard, options.limit
     if shard is None and limit is None:
         _exec_one(experiment, backend, out_dir, options, prov_ctx)
@@ -721,6 +783,53 @@ def _run_one(experiment, backend: str, out_dir: Path, options: RunOptions, prov_
         # Names this task's slice `split-<i>`, so N tasks writing one directory cannot overwrite each other.
         experiment._active_split = shard[0]
     _exec_one(experiment, backend, out_dir, options, prov_ctx, shard=shard, limit=None if shard is not None else limit)
+
+
+def _run_cells(experiment, backend: str, out_dir: Path, options: RunOptions, prov_ctx: dict | None) -> None:
+    """Run each cell of *experiment*'s explorations whose every cell is a whole run (:func:`tvbo.run.cells.run_cells`) as its own run of the experiment pinned at the cell (:func:`apply_axis_pins`), one after another, and gather the cells' containers into the experiment's one container in *out_dir* by the gather a kit runs (:func:`tvbo.data.types.reassemble_experiment_results`), beside the recipe of the whole experiment and the ``dataset_description.json`` a run writes.
+
+    The cells' own containers are written to a temporary directory and removed once gathered, so the results directory holds the one container a reference to the experiment reads.
+
+    Raises:
+        ValueError: An exploration declares what only a sweep evaluated in one program reads (:func:`tvbo.run.cells.refuse_run_cell_slots`).
+        StudyRunError: ``--shard`` or ``--limit`` asks for a slice of a sweep a backend vectorises, or ``--rendered`` for one script, which every cell would run in place of its own.
+    """
+    import copy
+    import tempfile
+
+    from tvbo.data.types import reassemble_experiment_results, write_dataset_description
+    from tvbo.run.cells import refuse_run_cell_slots, run_cells
+    from tvbo.run.workflow import gathered_axes
+
+    refuse_run_cell_slots(experiment)
+    asked = {"--shard": options.shard, "--limit": options.limit, "--rendered": options.rendered_code}
+    refused = [flag for flag, value in asked.items() if value is not None]
+    if refused:
+        raise StudyRunError(
+            f"{refused[0]} does not apply to experiment {getattr(experiment, 'id', None)!r}, which runs every cell of its exploration as a whole run (`each_cell: run`), each rendering its own code: run one cell with --pin, or fan the cells out with `tvbo workflow snakemake`."
+        )
+    axes, whole_run = gathered_axes(experiment)
+    stem = experiment.get_result_stem()
+    with tempfile.TemporaryDirectory(prefix="tvbo-cells-") as tmp:
+        parts = []
+        for i, cell in enumerate(run_cells(experiment)):
+            logger.info(f"cell {i + 1}: {', '.join(f'{k} = {v!r}' for k, v in cell.items())}")
+            run = copy.deepcopy(experiment)
+            apply_axis_pins(run, cell.items())
+            _exec_one(run, backend, Path(tmp) / str(i), options, None)
+            parts.append(str(Path(tmp) / str(i) / f"{run.get_result_stem()}.h5"))
+        written = reassemble_experiment_results(
+            parts,
+            str(out_dir),
+            stem=stem,
+            recipe=lambda where: experiment.freeze_yaml(where, network_stem=experiment.get_network_stem()),
+            compress=options.compress,
+            axes=lambda: axes,
+            whole_run=whole_run,
+        )
+    written += write_dataset_description(str(out_dir), experiment)
+    logger.info(f"gathered {len(parts)} cells into {written[0]}")
+    _record_run(prov_ctx, experiment, written[:1])
 
 
 def _empty_share(result, shard) -> bool:
@@ -807,25 +916,37 @@ def _import_figure_code_modules(study) -> None:
             pass
 
 
-def warn_stale_analyses(analyses, spec: str, out_dir: Path | None, *, experiments=(), recomputed=()) -> None:
+def warn_stale_analyses(
+    analyses, spec: str, out_dir: Path | None, *, experiments=(), recomputed=(), study=None, records=()
+) -> None:
     """Name the containers a partial run just invalidated but did not recompute.
 
     Both partial modes need this and they need it identically. ``--experiment`` re-runs a simulation, ``--analysis`` re-derives a container, and in each case everything downstream keeps the PREVIOUS numbers while the thing it reads is fresh. Nothing raises, so a figure or report built next mixes the two.
 
-    ``recomputed`` names what this run actually produced, which both seeds the walk and drops out of its result. A transient analysis (``persist: false``) among them is recomputed by every run that reads it and seeds nothing: its other consumers go stale only through a persisted change upstream of it, which the walk reaches on its own. It is the CLOSURE, not what was asked for on the command line: a named analysis pulls a never-produced upstream in with it, and seeding on the request would miss every dependent of that upstream.
+    ``recomputed`` names what this run actually produced, which both seeds the walk and drops out of its result. A transient analysis (``persist: false``) among them is recomputed by every run that reads it and seeds nothing: its other consumers go stale only through a persisted change upstream of it, which the walk reaches on its own. It is the CLOSURE, not what was asked for on the command line: a named analysis pulls a never-produced upstream in with it, and seeding on the request would miss every dependent of that upstream. The replication pairs and the scorecard *study* writes from its ``targets:`` are named too when they read anything this run produced or left stale, and so are the experiments of *records* that did not run whose saved result read a result this run re-computed or one of those analyses through a ``used:`` they declare (:meth:`SimulationExperiment.declared_references`), a bound argument or a parameter's value alike.
     """
+    from tvbo.analysis.targets import CONTAINERS, reads_any
     from tvbo.data.analysis_io import analysis_name, container_path, dependents_of, is_persisted
 
-    if not analyses:
-        return
     root = results_root(spec, out_dir)
     produced = set(recomputed)
     changed = {analysis_name(a) for a in analyses if analysis_name(a) in produced and is_persisted(a)}
-    stale = [
-        n
-        for n in dependents_of(analyses, experiments=experiments, changed_analyses=changed, source_dir=spec_base(spec))
-        if n not in produced and container_path(n, root).exists()
-    ]
+    stale = (
+        [
+            n
+            for n in dependents_of(analyses, experiments=experiments, changed_analyses=changed, source_dir=spec_base(spec))
+            if n not in produced and container_path(n, root).exists()
+        ]
+        if analyses
+        else []
+    )
+    scored = [n for n in CONTAINERS if container_path(n, root).exists()]
+    if study is not None and scored and reads_any(study, experiments=experiments, analyses=produced | set(stale)):
+        logger.warning(
+            f"{', '.join(scored)} read something this run re-computed or left stale and were NOT re-scored. "
+            f"Re-score them with `tvbo run {spec} --targets` once the analyses are fresh."
+        )
+    _warn_stale_experiments(records, spec, root, set(experiments), set(stale) | produced)
     if not stale:
         return
     logger.warning(
@@ -835,6 +956,31 @@ def warn_stale_analyses(analyses, spec: str, out_dir: Path | None, *, experiment
         f"`tvbo run {spec} --analysis {','.join(stale)}`, or a whole-study "
         f"`tvbo run {spec}`, or delete them under {root / 'results'} first."
     )
+
+
+def _warn_stale_experiments(records, spec: str, root: Path, ran: set[str], analyses: set[str]) -> None:
+    """Name the experiments of *records* that did not run, whose saved result under *root* read the result of an experiment that ran (*ran*, in any spelling) or one of *analyses*."""
+    from tvbo.data.dataref import AmbiguousContainerError, locate_exp_container
+    from tvbo.run.workflow import reference_experiment
+
+    def has_result(record) -> bool:
+        try:
+            return locate_exp_container(root, record.id) is not None
+        except (FileNotFoundError, AmbiguousContainerError):
+            return False
+
+    def reads_a_change(record) -> bool:
+        return any(
+            reference_experiment(ref, spec) in ran or getattr(ref, "analysis", None) in analyses
+            for ref in record.declared_references()
+        )
+
+    stale = [str(r.id) for r in records if not experiment_ids(r) & ran and reads_a_change(r) and has_result(r)]
+    if stale:
+        logger.warning(
+            f"{len(stale)} experiment(s) read a result this run re-computed and were NOT re-run: {', '.join(stale)}. "
+            f"Their saved results took a value from the earlier one. Re-run them with `tvbo run {spec} --experiment {','.join(stale)}`."
+        )
 
 
 def _run_study_analyses(
@@ -925,7 +1071,7 @@ def run_named_analyses(
     """Run only the named ``analyses:`` (comma-separated *wanted*), plus whatever they read, in dependency order.
 
     The counterpart to ``--experiment`` on the derivation side. It exists because an analysis container is content-addressed on its INPUTS: editing the callable that produces it changes nothing a cache can see, so the only way to refresh one is to ask for it by name.
-    Its own upstream analyses are pulled in — a container that has never been produced cannot be read — while the experiments are left alone, which is the point.
+    Its own upstream analyses are pulled in — a container that has never been produced cannot be read — while the experiments are left alone, which is the point. The study's ``targets:`` are scored again afterwards, since they read what was refreshed.
 
     *reads* (``--results-root``) is where the containers it reads are, when that is not where it writes: a workflow rule reads what the rules before it wrote. There a persisted upstream is never produced on the side, since it would land where nothing reads it; a transient one is recomputed in this process as always. *pins* (``--pin``) hold axes of the one analysis named (:func:`pin_analysis_cell`), so a rule runs one cell of its sweep.
 
@@ -982,10 +1128,43 @@ def run_named_analyses(
     if len(ordered) > len(names):
         logger.info(f"also producing {len(ordered) - len(names)} upstream analysis container(s) that do not exist yet")
     _run_study_analyses(study, ordered, spec, read, stage="named", out_dir=out_dir, write_root=write)
-    warn_stale_analyses(analyses, spec, write, recomputed=needed)
+    _rescore(study, spec, out_dir)
+    warn_stale_analyses(analyses, spec, write, recomputed=needed, records=select_experiments(study))
     logger.info(
         f"figures were NOT re-rendered; run `tvbo figure render {spec}` to redraw them from the refreshed container(s)."
     )
+
+
+def write_targets(study, spec: str, out_dir: Path | None = None, *, base: Path | None = None) -> list[Path]:
+    """Score *study*'s ``targets:`` from the containers under its results directory and write the replication pairs and the scorecard there (:func:`tvbo.analysis.targets.write`), each recording its run and the containers it read as an analysis container does; nothing for a study that declares none."""
+    from tvbo.analysis import targets
+    from tvbo.data.provenance import input_containers
+    from tvbo.utils import as_list
+
+    if not as_list(getattr(study, "targets", None)):
+        return []
+    base = Path(base).resolve() if base is not None else spec_base(spec)
+    root = results_root(spec, out_dir, base=base)
+    ctx = provenance_ctx(spec, study, out_dir, base=base)
+    written = targets.write(study, root, source_dir=base)
+    inputs = input_containers(targets.references(study), results_root=root, study_root=ctx["study_root"])
+    for path, name in zip(written, targets.CONTAINERS, strict=True):
+        _emit_provenance(ctx, path, f"tvbo:ana/{ctx['study']}/{name}", _container_vars(path), inputs)
+        logger.info(f"  wrote {path.relative_to(base) if path.is_relative_to(base) else path}")
+    return written
+
+
+def _rescore(study, spec: str, out_dir: Path | None = None, *, base: Path | None = None) -> bool:
+    """:func:`write_targets` within a run, returning whether the targets were scored and reporting rather than raising when they were not: the run's containers stand, the target containers are gone (:func:`tvbo.analysis.targets.write`), and ``tvbo run <spec> --targets`` scores them again."""
+    try:
+        write_targets(study, spec, out_dir, base=base)
+    except Exception as e:  # noqa: BLE001 — a run's results stand whatever keeps its targets from being scored
+        logger.warning(
+            f"scoring the targets failed ({type(e).__name__}: {e}); the run's containers are saved and the target containers removed. "
+            f"Re-score them with `tvbo run {spec} --targets`."
+        )
+        return False
+    return True
 
 
 # A study's figures
@@ -1113,7 +1292,7 @@ def run_study(
     figures: bool = True,
     analyses: bool = True,
 ) -> bool:
-    """Run *study*: its before-analyses, its experiments, its after-analyses and its figures, each container recording the run that wrote it.
+    """Run *study*: its before-analyses, its experiments, each after those whose result it reads, its after-analyses, its targets and its figures, each container recording the run that wrote it.
 
     The one path every study run takes — `tvbo run <recipe>`, each study of a tree, and `SimulationStudy.run()` — so the flags a run honours and the provenance it records cannot depend on how it was launched.
 
@@ -1130,12 +1309,13 @@ def run_study(
         analyses: Run the study's analysis stages; false runs only the analyses its experiments read, and no figures.
 
     Returns:
-        Whether the after-experiment analysis stage held; figures are skipped when it did not.
+        Whether the after-experiment analysis stage held and the targets were scored; figures are skipped when the stage did not hold, and drawn when only the scoring failed.
 
     Raises:
-        StudyRunError: *experiment* matches nothing, a pre-rendered script is given for several experiments, or an experiment cannot be materialised, overridden or sharded as asked.
+        StudyRunError: *experiment* matches nothing, a pre-rendered script is given for several experiments, an experiment of a whole run reads an after-analysis, or an experiment cannot be materialised, overridden or sharded as asked.
     """
     from tvbo.data.analysis_io import analysis_name
+    from tvbo.utils import as_list
 
     options = options or RunOptions()
     base = Path(base).resolve() if base is not None else spec_base(spec)
@@ -1143,6 +1323,10 @@ def run_study(
     _import_figure_code_modules(study)
     before, after = _study_analysis_stages(study, base)
     whole = experiment is None and options.shard is None and analyses
+    if whole and as_list(getattr(study, "targets", None)):
+        from tvbo.analysis.targets import check
+
+        check(study)
     records = select_experiments(study, experiment)
     # A single frozen script belongs to a single experiment; each experiment renders its own code.
     if options.rendered_code is not None and len(records) > 1:
@@ -1150,6 +1334,9 @@ def run_study(
             f"--rendered is a single pre-rendered experiment script but {len(records)} "
             f"experiments matched; pass --experiment to select exactly one."
         )
+    records = in_dependency_order(records, spec)
+    if whole:
+        _refuse_reads_of_later_analyses(records, after)
     staged = before if whole else _transient_reads(study, before, records, base)
     produced = [analysis_name(a) for a in staged + (after if whole else [])]
     ran = [i for r in records for i in experiment_ids(r)]
@@ -1161,12 +1348,15 @@ def run_study(
         if not whole:
             if options.shard is None:
                 # Not per shard: an array task holds one slice of one sweep, so every task would repeat the warning and its "refresh now" remedy would run on a half-done grid.
-                warn_stale_analyses(before + after, spec, root, experiments=set(ran))
+                warn_stale_analyses(
+                    before + after, spec, root, experiments=set(ran), study=study, records=select_experiments(study)
+                )
             return True
         ok = _run_study_analyses(study, after, spec, root, stage="after", out_dir=out_dir, base=base)
+        scored = _rescore(study, spec, out_dir, base=base) if ok and options.sample is None else True
         if figures and ok:
             render_study_figures(study, spec, base=base, sample=root if options.sample is not None else None)
-    return ok
+    return ok and scored
 
 
 def _reading_sample(spec: str, out_dir: Path | None, base: Path | None, options: RunOptions, *, experiments, analyses):

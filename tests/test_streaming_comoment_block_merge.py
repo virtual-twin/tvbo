@@ -20,7 +20,7 @@ OBS_TEMPLATE = Template(filename="tvbo/templates/tvboptim/tvbo-tvboptim-observat
 
 
 def _reducer(skip_t):
-    spec = lookup_streaming_reducer("tvboptim", "tvboptim.observations.observation", "compute_fc")
+    spec = lookup_streaming_reducer("tvboptim", "tvboptim.observations.observation.compute_fc")
     if spec is None:
         pytest.skip("windowed_fc streaming reducer disabled (TVBO_STREAMING_REDUCERS=0)")
     lowered = resolve_streaming_reducer(spec, "jax")

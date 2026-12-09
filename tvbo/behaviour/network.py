@@ -1414,7 +1414,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
 
         * **Typed `procedure:` DAG** (preferred) — the curated entry's backend-independent steps, resolved to SymPy and rendered through the printer tables. No per-generator Python.
         * **Explicit `graph_generator.builder`** — a user-supplied inline Callable.
-        * **`bindings.python.callable`** — the library-wrapper / documented escape hatch for constructions the primitive set cannot express.
+        * **`bindings.python.callable`** — the library-wrapper / documented escape hatch for constructions the primitive set cannot express, handed the network's size as `n_nodes` when it takes that argument.
         * **`bindings.networkx`** — a library generator (Cycle, Watts–Strogatz, …), built by `tvbo.graph_generators.catalog.library_weights`, the construction every backend integrates.
 
         Each route yields a `Network`, a dict with a `weights` key and optionally `lengths`, `node_parameters`, `node_labels` and `node_positions`, or a tuple `(weights, lengths)` / `(weights, lengths, node_params)`.
@@ -1461,21 +1461,24 @@ class NetworkBehaviour(YamlDocument, Pytree):
                 )
             kwargs["seed"] = seed = trial_seed(kwargs["seed"], trial)
 
-        # Size is the network's, never the generator's: a generator parameter for it would be a second source of truth that can disagree with the network it builds. `_resolve` sets number_of_nodes before reaching here. `not` rather than `is None`: a declared 0 would otherwise fail deep inside the construction on an empty matrix, naming the step rather than the empty network that caused it.
-        if (procedure is not None or library) and not self.number_of_nodes:
-            raise ValueError(
-                f"GraphGenerator {gg.type!r} builds an n_nodes x n_nodes network, so "
-                f"`network.number_of_nodes` must be set to a positive count "
-                f"(got {self.number_of_nodes!r})."
-            )
+        def size() -> int:
+            # Size is the network's, never the generator's: a generator parameter for it would be a second source of truth that can disagree with the network it builds. `_resolve` sets number_of_nodes before reaching here. `not` rather than `is None`: a declared 0 would otherwise fail deep inside the construction on an empty matrix, naming the step rather than the empty network that caused it.
+            if not self.number_of_nodes:
+                raise ValueError(
+                    f"GraphGenerator {gg.type!r} builds an n_nodes x n_nodes network, so "
+                    f"`network.number_of_nodes` must be set to a positive count "
+                    f"(got {self.number_of_nodes!r})."
+                )
+            return int(self.number_of_nodes)
+
         if procedure is not None:
             # Preferred path: resolve the typed DAG (no per-generator Python).
             from tvbo.graph_generators.procedural import materialize
 
-            kwargs["n_nodes"] = int(self.number_of_nodes)
+            kwargs["n_nodes"] = size()
             result = materialize(procedure, kwargs, seed=seed)
         elif library:
-            result = {"weights": library_weights(gg, int(self.number_of_nodes))}
+            result = {"weights": library_weights(gg, size())}
         else:
             # Escape hatch: inline Callable or curated python binding.
             if cb is not None:
@@ -1506,11 +1509,14 @@ class NetworkBehaviour(YamlDocument, Pytree):
                 )
 
             import importlib
+            import inspect
 
             # Make the YAML source directory importable so builders can live next to the study YAML.
             with _source_dir_on_path(source_dir):
                 mod = importlib.import_module(module_name)
                 fn = getattr(mod, func_name)
+                if cb is None and "n_nodes" in inspect.signature(fn).parameters:
+                    kwargs["n_nodes"] = size()
                 result = fn(**self._callable_kwargs(fn, kwargs, defaults))
 
         # Accept a Network, a dict, or a (weights, lengths[, node_params]) tuple.

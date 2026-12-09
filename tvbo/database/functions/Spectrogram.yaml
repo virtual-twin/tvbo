@@ -1,0 +1,10 @@
+name: Spectrogram
+label: Spectrogram
+description: The power spectral density of consecutive segments of a signal along its leading (time) axis, as scipy.signal.spectrogram computes it at its defaults for the taper it is handed. Segments are as long as the taper and start every len(window) - noverlap samples, a trailing remainder dropped; each has its mean removed, is multiplied by the taper and transformed without padding; the result is one-sided and scaled as power per unit frequency. It is frequency (len(window) // 2 + 1 bins, at rfftfreq(len(window), 1 / fs)) by segment by the signal's trailing axes, and segment i is centred on sample i * (len(window) - noverlap) + len(window) / 2. scipy's default taper is tukey(nperseg, 0.25). noverlap and the taper's length are integers fixed when the code is generated, because they set the shape of the result.
+arguments:
+  x: {description: 'The signal, time on the leading axis.'}
+  window: {description: 'The taper, one weight per sample of a segment, e.g. tukey(128, 0.25).'}
+  fs: {description: 'Sampling rate of the signal; the density is per unit of this frequency.', unit: Hz}
+  noverlap: {description: 'Number of samples consecutive segments share, an integer.'}
+equation:
+  rhs: spectrogram(x, window, fs, noverlap, shape(window, 0), 1)

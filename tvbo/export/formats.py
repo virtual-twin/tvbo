@@ -136,9 +136,10 @@ def _render_jax(exp, **kw):
 def _render_tvboptim(exp, **kw):
     from tvbo.adapters.tvboptim import TvboptimAdapter
     from tvbo.classes.experiment import templates
-    from tvbo.templates.tvboptim.utils import refuse_unrenderable_declared_delays
+    from tvbo.templates.tvboptim.utils import refuse_misbound_arguments, refuse_unrenderable_declared_delays
 
     refuse_unrenderable_declared_delays(exp)
+    refuse_misbound_arguments(exp)
     template = templates.lookup.get_template("tvboptim/tvbo-tvboptim-experiment.py.mako")
     adapter = TvboptimAdapter(exp)
     # Which couplings this experiment has is the adapter's answer, not the template's.
@@ -305,7 +306,9 @@ _BUILTINS = [
         model_events=True,
     ),
     # code: python
-    ExportFormat("tvb", "TVB Python", ".py", "text/x-python", _render_tvb, language="python", events="integrated"),
+    ExportFormat(
+        "tvb", "TVB Python", ".py", "text/x-python", _render_tvb, language="python", events="integrated", timing=True
+    ),
     ExportFormat(
         "tvboptim",
         "tvboptim Python",
@@ -317,6 +320,7 @@ _BUILTINS = [
         parameter_starts=tuple(k for k in StartKind if k not in (StartKind.COUPLING_TIME, StartKind.EVENT_TIME)),
         events="integrated",
         model_events=True,
+        timing=True,
     ),
     ExportFormat(
         "jax",
@@ -442,6 +446,12 @@ def _import_bids(path, **kwargs):
     return Network.from_bids(path, **kwargs)
 
 
+def _import_table(path, variables=None):
+    from tvbo.data.array_formats import import_table
+
+    return import_table(path, variables)
+
+
 _IMPORTERS: list[ExportFormat] = [
     ExportFormat(
         "tvb-zip",
@@ -467,6 +477,15 @@ _IMPORTERS: list[ExportFormat] = [
         importer=_import_bids,
         aliases=("bep017",),
         description="A BIDS derivatives directory of BEP017 relationship matrices, read into a Network.",
+    ),
+    ExportFormat(
+        "table",
+        "Table with a header row",
+        ".xlsx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        importer=_import_table,
+        extensions=(".csv", ".tsv"),
+        description="An Excel workbook, or a delimited text file, read into named arrays by a declared mapping of its sheets and columns (`TableVariable`), the conversion an analysis's `table` runs.",
     ),
 ]
 

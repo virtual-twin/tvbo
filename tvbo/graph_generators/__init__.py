@@ -3,7 +3,7 @@
 A curated ``GraphGenerator`` under ``tvbo/database/graph_generators/`` is defined by its ``procedure:`` block: an ordered DAG of typed steps whose options are schema fields.
 :mod:`tvbo.graph_generators.procedural` resolves that DAG to SymPy and renders it through the printer tables in ``tvbo/codegen/code.py``, so eager construction at ``Network`` load time and emitted backend source are the same expressions rendered twice. There are no per-generator Python materialisers.
 
-Two kinds of generator sit outside the DAG, both through the standard ``bindings`` slot: library wrappers (Graphs.jl / NetworkX families) and the documented Callable exception below, for a construction the backend-independent primitive set genuinely cannot express.
+Two kinds of generator sit outside the DAG, both through the standard ``bindings`` slot: library wrappers (Graphs.jl / NetworkX families, TVB-Optim's random delay graph) and the documented Callable exception below, for a construction the backend-independent primitive set genuinely cannot express.
 
 The helper below is a *thin convenience wrapper* over the resolver (it holds no generation algorithm) for scripts and notebooks that want a matrix directly.
 """
@@ -64,4 +64,49 @@ def weight_shuffle(source: str, preserve: str = "binary_mask", seed: int | None 
     return {"weights": shuffled}
 
 
-__all__ = ["random_reservoir", "weight_shuffle", "library_weights", "load_matrix", "run_generator"]
+def random_delay_graph(
+    n_nodes: int,
+    density: float = 1.0,
+    symmetric: bool = True,
+    weight_dist: str = "lognormal",
+    max_delay: float = 50.0,
+    delay_dist: str = "uniform",
+    allow_self_loops: bool = False,
+    seed: int | None = None,
+) -> dict:
+    """Materialise a ``RandomDelayGraph``: TVB-Optim's ``DenseDelayGraph.random`` with these arguments and ``key=jax.random.key(seed)``.
+
+    The draws are the library's own, made in JAX's single precision, in which its documentation builds these graphs and on which the numbers drawn depend, so a graph of one size and seed is the same whatever precision the calling process has switched on. The delays are returned as the lengths, in the network's distance unit, which a network with a conduction speed of 1 reads back as the same delays.
+
+    Args:
+        n_nodes: Number of nodes, the network's ``number_of_nodes``.
+        density: Fraction of the possible edges present.
+        symmetric: Whether the edges, their weights and their delays are undirected.
+        weight_dist: ``lognormal``, ``uniform`` or ``binary``.
+        max_delay: Largest delay, or the one delay of a ``constant`` distribution.
+        delay_dist: ``uniform`` on [0, ``max_delay``] or ``constant``.
+        allow_self_loops: Whether a node may connect to itself.
+        seed: PRNG seed; ``None`` means 0, matching the generator's declared default.
+
+    Returns:
+        ``{"weights": ndarray, "lengths": ndarray}``, both ``n_nodes x n_nodes`` in float64.
+    """
+    import jax
+    import numpy as np
+    from tvboptim.experimental.network_dynamics.graph import DenseDelayGraph
+
+    with jax.enable_x64(False):
+        graph = DenseDelayGraph.random(
+            int(n_nodes),
+            density=float(density),
+            symmetric=bool(symmetric),
+            weight_dist=str(weight_dist),
+            max_delay=float(max_delay),
+            delay_dist=str(delay_dist),
+            allow_self_loops=bool(allow_self_loops),
+            key=jax.random.key(0 if seed is None else int(seed)),
+        )
+    return {"weights": np.asarray(graph.weights, dtype=float), "lengths": np.asarray(graph.delays, dtype=float)}
+
+
+__all__ = ["random_delay_graph", "random_reservoir", "weight_shuffle", "library_weights", "load_matrix", "run_generator"]

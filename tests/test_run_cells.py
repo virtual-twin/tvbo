@@ -1,0 +1,561 @@
+"""An exploration whose every cell is a whole run (`each_cell: run`).
+
+Each cell is the experiment run at the cell's point, exactly what a run pinned there computes: a fit keeps its own wall-time budget, history, timing record and stop in every cell. `tvbo run` runs the cells one after another and a Snakemake kit fans them out as jobs, and both gather the cells through the one gather of pinned cells (`reassemble_experiment_results`), padding what the runs wrote at different lengths. What only a sweep evaluated in one program reads is refused wherever the cells are planned, run or gathered, and the unpinned experiment is refused by every backend and by the renderer.
+"""
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+from typer.testing import CliRunner
+
+from tvbo.classes.experiment import SimulationExperiment
+from tvbo.cli import app
+from tvbo.data.types import reassemble_experiment_results
+from tvbo.datamodel import Exploration, ExplorationAxis, Timing
+from tvbo.run import study as study_run
+from tvbo.run.cells import run_cells
+from tvbo.run.workflow import gathered_axes, plan
+
+xr = pytest.importorskip("xarray")
+
+_EXP = "tvbo/database/experiments/RWW_BOLD_FC_Optimization.yaml"
+_SEED = "execution.random_seed"
+_W = "ReducedWongWang.w"
+_STEM = "exp-2_model-ReducedWongWang_result"
+runner = CliRunner()
+
+
+def _seeds(*values, **slots):
+    return Exploration(
+        name="seeds", each_cell="run", space={_SEED: {"parameter": _SEED, "explored_values": list(values)}}, **slots
+    )
+
+
+def _rww(*seeds, **slots):
+    """The curated RWW fit cut to three steps of its global stage on a minute of BOLD, its grid replaced by a whole-run exploration over *seeds*."""
+    exp = SimulationExperiment.from_file(_EXP)
+    opt = exp.optimizations["fc_fitting"]
+    stage = opt.stages[0]
+    stage.max_iterations = 3
+    stage.save_every = 1
+    opt.stages = [stage]
+    exp.integration.duration = 60000.0
+    exp.integration.transient_time = 0.0
+    exp.explorations = {"seeds": _seeds(*seeds, **slots)} if seeds else None
+    return exp
+
+
+def _cell_container(path: Path, n_steps: int, stopped: bool, seed: int) -> Path:
+    """A result container as a budgeted fit pinned at *seed* writes it: *n_steps* saved steps, an integer history on an axis without labels, a stop where *stopped*, the seed's own loss, and the pin as a scalar coordinate."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = {
+        "optimization__fit__loss_trajectory": ("step", np.linspace(1.0, 0.5, n_steps) + seed),
+        "optimization__fit__wall_time": ("step", np.arange(1, n_steps + 1, dtype=float)),
+        "algorithm__tune__selected_iteration": ((), float(seed)),
+        "estimate__w": ("node", np.full(3, float(seed))),
+        "algorithm__tune__history__count": ("iteration", np.arange(n_steps) + seed),
+    }
+    if stopped:
+        data["optimization__fit__stopped_at"] = ((), float(n_steps - 1))
+    coords = {"step": np.arange(n_steps), "node": ["a", "b", "c"], _SEED: seed}
+    xr.Dataset(data, coords=coords, attrs={"sidecar_file": "r.yaml"}).to_netcdf(path, engine="h5netcdf")
+    return path
+
+
+def _gather(tmp_path, *cells, axes=None):
+    """The whole-run cells ``(seed, n_steps, stopped)`` written under *tmp_path* and gathered into ``out/<_STEM>.h5`` as the axes of ``_rww(0, 3)`` place them."""
+    parts = [
+        _cell_container(tmp_path / str(i) / f"{_STEM}.h5", n, stopped, seed) for i, (seed, n, stopped) in enumerate(cells)
+    ]
+    declared, whole_run = axes or gathered_axes(_rww(0, 3))
+    return reassemble_experiment_results(
+        [str(p) for p in parts], str(tmp_path / "out"), stem=_STEM, compress=False, axes=lambda: declared, whole_run=whole_run
+    )[0]
+
+
+def test_a_cell_is_one_simulation_unless_declared_a_run():
+    assert Exploration(name="grid").each_cell == "simulation"
+    assert run_cells(SimulationExperiment.from_file(_EXP)) == []
+
+
+def test_the_cells_and_their_axes_do_not_depend_on_declaration_order():
+    def _two(order):
+        exp = _rww(0, 3)
+        axes = {_SEED: exp.explorations["seeds"].space[_SEED], _W: ExplorationAxis(parameter=_W, explored_values=[0.3, 0.5])}
+        exp.explorations["seeds"].space = {name: axes[name] for name in order}
+        return exp
+
+    forward, backward = _two([_SEED, _W]), _two([_W, _SEED])
+    assert (
+        run_cells(forward)
+        == run_cells(backward)
+        == [
+            {_W: 0.3, _SEED: 0},
+            {_W: 0.3, _SEED: 3},
+            {_W: 0.5, _SEED: 0},
+            {_W: 0.5, _SEED: 3},
+        ]
+    )
+    planned = [plan(study_key="s", experiment=e, backend="tvboptim", engine="snakemake") for e in (forward, backward)]
+    assert (
+        [ax.parameter for ax in planned[0].workflow_axes] == [ax.parameter for ax in planned[1].workflow_axes] == [_W, _SEED]
+    )
+    assert gathered_axes(forward) == gathered_axes(backward)
+
+
+def test_cells_are_labelled_in_the_type_of_their_slot_and_pinned_at_their_declared_values():
+    declared, whole_run = gathered_axes(_rww(0.0, 3.0))
+    assert declared == {_SEED: (0, 3)} and whole_run == {_SEED}
+    assert all(isinstance(v, int) for v in declared[_SEED])
+    exp = _rww()
+    exp.explorations = {
+        "g": Exploration(name="g", each_cell="run", space={_W: {"parameter": _W, "explored_values": [1.0, 2.0]}})
+    }
+    assert run_cells(exp) == [{_W: 1.0}, {_W: 2.0}] and all(isinstance(cell[_W], float) for cell in run_cells(exp))
+    labels = gathered_axes(exp)[0][_W]
+    assert labels == (1.0, 2.0) and all(isinstance(v, float) for v in labels)
+
+
+@pytest.mark.parametrize("values, said", [((0.5, 1), r"takes integers.*0.5"), ((float("nan"), 1), r"not finite.*nan")])
+def test_values_its_slot_cannot_take_are_refused_when_planned(values, said, tmp_path):
+    with pytest.raises(
+        ValueError, match=rf"exploration 'seeds' runs each cell as a whole run.*axis 'execution.random_seed'.*{said}"
+    ):
+        plan(study_key="s", experiment=_rww(*values), backend="tvboptim", engine="snakemake")
+    with pytest.raises(ValueError, match=rf"axis 'execution.random_seed'.*{said}"):
+        study_run.run_experiment(_rww(*values), "x.yaml", tmp_path)
+
+
+_REFUSED = [
+    ({"record": ["fc"]}, r"record"),
+    ({"observable": {"function": "rmse"}}, r"observable"),
+    ({"algorithms": ["fic"]}, r"algorithms"),
+    ({"n_trials": 3}, r"n_trials: 3"),
+    ({"strategy": "nsga2"}, r"strategy: nsga2"),
+    ({"mode": "zip"}, r"mode: zip"),
+    ({"sweep_seeding": "from_previous"}, r"sweep_seeding: from_previous"),
+    ({"n_parallel": 2}, r"n_parallel: 2"),
+]
+
+
+@pytest.mark.parametrize("slots, said", _REFUSED)
+def test_what_only_a_sweep_in_one_program_reads_is_refused_by_a_run(slots, said, tmp_path):
+    with pytest.raises(ValueError, match=rf"exploration 'seeds' runs each cell as a whole run.*{said}"):
+        study_run.run_experiment(_rww(0, 1, **slots), "x.yaml", tmp_path)
+
+
+@pytest.mark.parametrize("slots, said", _REFUSED)
+def test_what_only_a_sweep_in_one_program_reads_is_refused_by_a_plan(slots, said):
+    with pytest.raises(ValueError, match=rf"exploration 'seeds' runs each cell as a whole run.*{said}"):
+        plan(study_key="s", experiment=_rww(0, 1, **slots), backend="tvboptim", engine="snakemake")
+
+
+def test_an_axis_without_static_values_is_refused(tmp_path):
+    exp = _rww(0, 1)
+    exp.explorations["seeds"].space[_SEED].explored_values = []
+    with pytest.raises(ValueError, match=r"axis 'execution.random_seed' without `domain` or `explored_values`"):
+        study_run.run_experiment(exp, "x.yaml", tmp_path)
+
+
+def test_an_axis_repeating_a_value_is_refused():
+    with pytest.raises(ValueError, match=r"axis 'execution.random_seed' repeating a value of \[0.0, 1.0, 0.0\]"):
+        plan(study_key="s", experiment=_rww(0, 1, 0), backend="tvboptim", engine="snakemake")
+
+
+def test_an_axis_sized_at_run_time_is_refused_with_what_sizes_it_statically():
+    exp = _rww(0, 1)
+    exp.explorations["seeds"].space[_W] = ExplorationAxis(
+        parameter=_W, element_domains=[{"element": 0, "explored_values": [0.3, 0.5]}]
+    )
+    with pytest.raises(
+        ValueError,
+        match=r"axis 'ReducedWongWang.w', whose cells exist only at run time.*give it `explored_values` or a `domain`",
+    ):
+        plan(study_key="s", experiment=exp, backend="tvboptim", engine="snakemake")
+
+
+def test_an_optimization_starting_from_the_cells_is_refused(tmp_path):
+    exp = _rww(0, 1)
+    exp.optimizations["fc_fitting"].depends_on = "seeds"
+    with pytest.raises(ValueError, match=r"optimization 'fc_fitting' starting from it"):
+        study_run.run_experiment(exp, "x.yaml", tmp_path)
+
+
+def test_a_start_from_a_gathered_whole_run_source_is_refused_naming_it(tmp_path):
+    from tvbo.datamodel import InitialState
+
+    path = _gather(tmp_path, (0, 4, True), (3, 2, False))
+    exp = _rww()
+    with xr.open_dataset(path, engine="h5netcdf") as ds:
+        source = ds.load()
+    source["S_final"] = ((_SEED, "region"), np.ones((2, len(exp.network.nodes))))
+    source.to_netcdf(path, engine="h5netcdf")
+    exp.initial_state = InitialState(method="from_experiment", source_experiment="2")
+    with pytest.raises(ValueError, match=r"source experiment 2 holds whole-run cells on \['execution.random_seed'\]"):
+        exp._resolve_from_experiment_seed(results_root=tmp_path / "out")
+
+
+def test_the_unpinned_experiment_is_refused_by_the_renderer():
+    with pytest.raises(ValueError, match=r"exploration 'seeds' runs each cell as a run of its own.*--pin"):
+        _rww(0, 1).render_code("tvboptim")
+
+
+@pytest.mark.parametrize("seed", [0, 3])
+def test_a_pinned_cell_renders_the_code_of_the_run_it_stands_for(seed):
+    cell = _rww(0, 3)
+    study_run.apply_axis_pins(cell, [(_SEED, seed)])
+    member = _rww()
+    member.execution.random_seed = seed
+    assert not cell.explorations
+    assert cell.render_code("tvboptim") == member.render_code("tvboptim")
+
+
+def test_a_plan_fans_whole_run_cells_even_on_a_backend_that_vectorises_the_axis():
+    planned = plan(study_key="s", experiment=_rww(0, 1, 2), backend="tvboptim", engine="snakemake")
+    assert [ax.parameter for ax in planned.workflow_axes] == [_SEED] and not planned.vectorize_axes
+    assert planned.n_workflow_cells == 3
+
+
+@pytest.mark.parametrize("named", [_SEED, "random_seed"])
+def test_a_plan_refuses_to_vectorise_whole_run_cells(named):
+    with pytest.raises(ValueError, match=r"execution.random_seed is in distribute.vectorize.*no backend vectorises"):
+        plan(
+            study_key="s",
+            experiment=_rww(0, 1),
+            backend="tvboptim",
+            engine="snakemake",
+            workflow_spec={"distribute": {"vectorize": [named]}},
+        )
+
+
+def test_a_plan_refuses_a_sweep_fanned_beside_whole_run_cells():
+    exp = _rww(0, 1)
+    exp.explorations["grid"] = Exploration(name="grid", space={_W: {"parameter": _W, "explored_values": [0.3, 0.5]}})
+    with pytest.raises(
+        ValueError, match=r"fans ReducedWongWang.w out as jobs beside the whole-run cells of execution.random_seed"
+    ):
+        plan(
+            study_key="s",
+            experiment=exp,
+            backend="tvboptim",
+            engine="snakemake",
+            workflow_spec={"distribute": {"workflow": [_W]}},
+        )
+
+
+@pytest.mark.parametrize("engine", ["slurm", "nextflow"])
+def test_an_engine_without_a_gather_for_whole_run_cells_is_refused(engine):
+    with pytest.raises(ValueError, match=rf"the {engine} kit has no gather.*tvbo workflow snakemake"):
+        plan(study_key="s", experiment=_rww(0, 1), backend="tvboptim", engine=engine)
+
+
+@pytest.mark.parametrize(
+    "flag, options", [("--shard", {"shard": (0, 2)}), ("--limit", {"limit": 1}), ("--rendered", {"rendered_code": "run.py"})]
+)
+def test_a_run_refuses_what_applies_to_one_program(flag, options, tmp_path):
+    with pytest.raises(study_run.StudyRunError, match=rf"{flag} does not apply.*whole run"):
+        study_run.run_experiment(_rww(0, 1), "x.yaml", tmp_path, options=study_run.RunOptions(**options))
+
+
+def test_the_gather_stacks_every_cell_on_the_axis_and_pads_the_shorter_runs(tmp_path):
+    with xr.open_dataset(_gather(tmp_path, (3, 2, False), (0, 4, True)), engine="h5netcdf") as ds:
+        assert ds.attrs["gathered_parts"] == 2 and ds.attrs["sidecar_file"] == "r.yaml"
+        assert ds[_SEED].values.tolist() == [0, 3] and ds[_SEED].dtype.kind == "i"
+        assert ds["optimization__fit__loss_trajectory"].dims == (_SEED, "step")
+        np.testing.assert_allclose(ds["optimization__fit__loss_trajectory"].sel({_SEED: 3}).values[:2], [4.0, 3.5])
+        assert np.isnan(ds["optimization__fit__wall_time"].sel({_SEED: 3}).values[2:]).all()
+        assert np.isnan(ds["algorithm__tune__history__count"].sel({_SEED: 3}).values[2:]).all()
+        np.testing.assert_allclose(ds["optimization__fit__stopped_at"].values, [3.0, np.nan])
+        np.testing.assert_allclose(ds["algorithm__tune__selected_iteration"].values, [0.0, 3.0])
+        assert ds["estimate__w"].dims == (_SEED, "node") and list(ds["node"].values) == ["a", "b", "c"]
+
+
+def test_a_reference_to_one_cell_reads_back_what_the_cell_wrote(tmp_path):
+    from tvbo.data.dataref import resolve_dataref
+    from tvbo.datamodel import DataRef
+
+    _gather(tmp_path, (0, 4, True), (3, 2, False))
+    for i, seed in enumerate((0, 3)):
+        for output in ("optimization__fit__loss_trajectory", "algorithm__tune__history__count", "estimate__w"):
+            read = resolve_dataref(DataRef(experiment=2, output=output, sel={_SEED: seed}), results_root=tmp_path / "out")
+            with xr.open_dataset(tmp_path / str(i) / f"{_STEM}.h5", engine="h5netcdf") as ds:
+                xr.testing.assert_identical(read.drop_vars(_SEED), ds[output].load().drop_vars(_SEED))
+            assert "cell_dtype" not in read.attrs
+    shared = resolve_dataref(
+        DataRef(experiment=2, output="algorithm__tune__history__count", sel={"iteration": 1}), results_root=tmp_path / "out"
+    )
+    assert shared.dims == (_SEED,) and shared.values.tolist() == [1, 4] and shared.dtype.kind == "i"
+    assert "cell_dtype" not in shared.attrs and not [name for name in shared.coords if name.startswith("cell_holds__")]
+
+
+def test_a_whole_read_along_an_axis_the_cells_hold_at_different_extents_is_refused(tmp_path):
+    from tvbo.data.dataref import resolve_dataref
+    from tvbo.datamodel import DataRef
+
+    _gather(tmp_path, (0, 4, True), (3, 2, False))
+    with pytest.raises(
+        ValueError,
+        match=r"'iteration'.*execution.random_seed = 0: 4 labels \(0 to 3\).*execution.random_seed = 3: 2 labels \(0 to 1\).*every cell holds 2 labels \(0 to 1\).*sel",
+    ):
+        resolve_dataref(DataRef(experiment=2, output="algorithm__tune__history__count"), results_root=tmp_path / "out")
+    with pytest.raises(ValueError, match=r"'iteration'"):
+        resolve_dataref(
+            DataRef(experiment=2, output="algorithm__tune__history__count", sel={"iteration": 3}),
+            results_root=tmp_path / "out",
+        )
+
+
+def test_a_read_of_an_output_some_cells_never_wrote_is_refused_naming_them(tmp_path):
+    from tvbo.data.dataref import resolve_dataref
+    from tvbo.datamodel import DataRef
+
+    _gather(tmp_path, (0, 4, True), (3, 2, False))
+    out = tmp_path / "out"
+    for sel in (None, {_SEED: 3}):
+        with pytest.raises(
+            ValueError, match=r"'optimization__fit__stopped_at'.*never written by the cell at execution.random_seed = 3"
+        ):
+            resolve_dataref(DataRef(experiment=2, output="optimization__fit__stopped_at", sel=sel), results_root=out)
+    assert (
+        resolve_dataref(DataRef(experiment=2, output="optimization__fit__stopped_at", sel={_SEED: 0}), results_root=out).item()
+        == 3.0
+    )
+    assert resolve_dataref(DataRef(experiment=2, output="estimate__w"), results_root=out).dims == (_SEED, "node")
+
+
+def test_a_reference_to_a_cell_no_run_wrote_is_refused_rather_than_matched_to_the_nearest(tmp_path):
+    from tvbo.data.dataref import resolve_dataref
+    from tvbo.datamodel import DataRef
+
+    _gather(tmp_path, (0, 4, True), (3, 2, False))
+    with pytest.raises(KeyError, match=r"no cell at execution.random_seed = 2.*hold \[0, 3\]"):
+        resolve_dataref(DataRef(experiment=2, output="estimate__w", sel={_SEED: 2}), results_root=tmp_path / "out")
+
+
+def test_a_variable_on_different_axes_in_different_cells_is_not_gathered(tmp_path):
+    parts = []
+    for seed, dim in ((0, "step"), (3, "iteration")):
+        path = tmp_path / str(seed) / "r.h5"
+        path.parent.mkdir(parents=True)
+        xr.Dataset({"loss": (dim, np.ones(2))}, coords={_SEED: seed}).to_netcdf(path, engine="h5netcdf")
+        parts.append(str(path))
+    declared, whole_run = gathered_axes(_rww(0, 3))
+    with pytest.raises(ValueError, match=r"store 'loss' on the axes \('step',\) and \('iteration',\)"):
+        reassemble_experiment_results(parts, str(tmp_path / "out"), axes=lambda: declared, whole_run=whole_run)
+
+
+def test_cells_that_label_an_axis_and_cells_that_hold_it_by_position_are_not_gathered(tmp_path):
+    labelled = _cell_container(tmp_path / "0" / "r.h5", 2, stopped=False, seed=0)
+    bare = tmp_path / "3" / "r.h5"
+    bare.parent.mkdir()
+    xr.Dataset({"optimization__fit__wall_time": ("step", np.ones(3))}, coords={_SEED: 3}).to_netcdf(bare, engine="h5netcdf")
+    declared, whole_run = gathered_axes(_rww(0, 3))
+    with pytest.raises(ValueError, match=r"labels 'step' and cell .* holds it by position"):
+        reassemble_experiment_results(
+            [str(labelled), str(bare)], str(tmp_path / "out"), axes=lambda: declared, whole_run=whole_run
+        )
+
+
+def test_cells_pinned_on_other_axes_than_the_whole_run_ones_are_not_gathered(tmp_path):
+    exp = _rww(0, 3)
+    exp.explorations["grid"] = Exploration(name="grid", space={_W: {"parameter": _W, "explored_values": [0.3, 0.5]}})
+    declared, whole_run = gathered_axes(exp)
+    parts = []
+    for i, w in enumerate((0.3, 0.5)):
+        path = tmp_path / str(i) / "r.h5"
+        path.parent.mkdir(parents=True)
+        xr.Dataset({"loss": ((), 1.0)}, coords={_W: w}).to_netcdf(path, engine="h5netcdf")
+        parts.append(str(path))
+    with pytest.raises(ValueError, match=r"pinned on \['ReducedWongWang.w'\].*whole run are \['execution.random_seed'\]"):
+        reassemble_experiment_results(parts, str(tmp_path / "out"), axes=lambda: declared, whole_run=whole_run)
+
+
+def _kit(tmp_path, exp, *args) -> str:
+    spec = tmp_path / "exp.yaml"
+    spec.write_text(exp.freeze_yaml(tmp_path), encoding="utf-8")
+    result = runner.invoke(app, ["workflow", "snakemake", str(spec), *map(str, args)])
+    assert result.exit_code == 0, result.output
+    return result.output
+
+
+def test_a_snakemake_kit_fans_whole_run_cells_and_gathers_them_on_the_cluster(tmp_path):
+    said = _kit(tmp_path, _rww(3, 0), "-o", tmp_path / "kit")
+    assert "1 axis(es) of whole-run cells → spec-mode per cell" in said
+    smk = (tmp_path / "kit" / "Snakefile").read_text()
+    assert "EXP_EXP_2_RANDOM_SEED = [3.0, 0.0]" in smk
+    cell, gather = smk.split("rule exp_exp_2:", 1)[1].split("rule exp_exp_2_gather:", 1)
+    assert f'f"{{OUT_DIR}}/2/random_seed={{{{random_seed}}}}/{_STEM}.h5"' in cell
+    assert "--pin=execution.random_seed={wildcards.random_seed}" in cell and "scripts/" not in cell
+    assert "localrule" not in gather and "2048 + 12 * int(input.size_mb)" in gather
+    assert f"--stem {_STEM} --spec spec/2/experiment.yaml" in gather
+    assert smk.count("_gather:") == 1
+
+
+def test_a_kit_renders_no_script_for_whole_run_cells_on_a_noise_seed_axis(tmp_path):
+    """A noise seed is an axis kind a backend may vectorise, unlike a parameter; its whole-run cells still render each its own run, so no script of the unpinned experiment is attempted."""
+    exp = _rww(0, 3)
+    exp.explorations["seeds"].space = {
+        "integration.noise.seed": {"parameter": "integration.noise.seed", "explored_values": [0, 3]}
+    }
+    said = " ".join(_kit(tmp_path, exp, "-o", tmp_path / "kit").split())
+    assert "1 axis(es) of whole-run cells → spec-mode per cell" in said and "did not render" not in said
+    assert not (tmp_path / "kit" / "scripts").exists()
+
+
+def test_a_kit_printed_to_stdout_gathers_with_the_spec_its_cells_run(tmp_path):
+    smk = _kit(tmp_path, _rww(0, 3), "--stdout")
+    gather = smk[smk.index("rule exp_exp_2_gather:") :]
+    assert f"--spec {tmp_path / 'exp.yaml'}" in gather and "--experiment=2" in gather
+
+
+def test_finalize_gathers_the_cells_a_kit_wrote_and_refuses_a_missing_one(tmp_path):
+    spec = tmp_path / "experiment.yaml"
+    spec.write_text(_rww(0, 3).freeze_yaml(tmp_path), encoding="utf-8")
+    cells = tmp_path / "derivatives"
+    _cell_container(cells / "random_seed=0" / f"{_STEM}.h5", 4, stopped=True, seed=0)
+    out = ["workflow", "finalize", str(cells), "-o", str(tmp_path / "out"), "--spec", str(spec), "--stem", _STEM]
+    missing = runner.invoke(app, out)
+    assert missing.exit_code != 0 and "1 of 2 cells are missing, the first at {'execution.random_seed': 3}" in " ".join(
+        missing.output.split()
+    )
+    _cell_container(cells / "random_seed=3" / f"{_STEM}.h5", 2, stopped=False, seed=3)
+    assert runner.invoke(app, out).exit_code == 0
+    with xr.open_dataset(tmp_path / "out" / f"{_STEM}.h5", engine="h5netcdf") as ds:
+        np.testing.assert_allclose(ds["estimate__w"].sel(node="a").values, [0.0, 3.0])
+        assert np.isnan(ds["optimization__fit__wall_time"].sel({_SEED: 3}).values[2:]).all()
+        assert ds[_SEED].attrs["each_cell"] == "run"
+    assert (tmp_path / "out" / f"{_STEM}.yaml").is_file() and (tmp_path / "out" / "dataset_description.json").is_file()
+
+
+def test_finalize_refuses_cells_of_an_exploration_declaring_what_a_whole_run_has_no_place_for(tmp_path):
+    spec = tmp_path / "experiment.yaml"
+    spec.write_text(_rww(0, 3, record=["fc"]).freeze_yaml(tmp_path), encoding="utf-8")
+    for seed in (0, 3):
+        _cell_container(tmp_path / "cells" / str(seed) / f"{_STEM}.h5", 2, stopped=False, seed=seed)
+    result = runner.invoke(
+        app,
+        ["workflow", "finalize", str(tmp_path / "cells"), "-o", str(tmp_path / "out"), "--spec", str(spec), "--stem", _STEM],
+    )
+    assert result.exit_code != 0 and "runs each cell as a whole run" in " ".join(result.output.split())
+    assert not (tmp_path / "out" / f"{_STEM}.h5").exists()
+
+
+@pytest.mark.backend_tvboptim
+def test_tvbo_run_runs_each_cell_as_the_pinned_run_and_gathers_them(tmp_path):
+    pytest.importorskip("tvboptim")
+
+    def _fit(*seeds):
+        exp = _rww(*seeds)
+        exp.optimizations["fc_fitting"].stages[0].wall_time_budget = 1e-9
+        exp.execution.timing = Timing(repeats=1, warmup=0)
+        return exp
+
+    options = study_run.RunOptions(backend="tvboptim", compress=False)
+    study_run.run_experiment(_fit(0, 1), "x.yaml", tmp_path / "cells", options=options)
+    member = _fit()
+    member.execution.random_seed = 1
+    study_run.run_experiment(member, "x.yaml", tmp_path / "member", options=options)
+    (gathered,) = (tmp_path / "cells").glob("*_result.h5")
+    (single,) = (tmp_path / "member").glob("*_result.h5")
+    assert (tmp_path / "cells" / gathered.name.replace(".h5", ".yaml")).is_file()
+    assert (tmp_path / "cells" / "dataset_description.json").is_file()
+    with xr.open_dataset(gathered, engine="h5netcdf") as ds, xr.open_dataset(single, engine="h5netcdf") as one:
+        assert ds.attrs["gathered_parts"] == 2 and ds[_SEED].values.tolist() == [0, 1]
+        assert ds["optimization__fc_fitting__stopped_at"].dims == (_SEED,)
+        np.testing.assert_array_equal(ds["optimization__fc_fitting__stopped_at"].values, [0.0, 0.0])
+        assert ds["optimization__fc_fitting__wall_time"].dims == (_SEED, "step")
+        assert ds["timing__wall_time"].dims == (_SEED, "pass")
+        np.testing.assert_array_equal(
+            ds["optimization__fc_fitting__loss_trajectory"].sel({_SEED: 1}).values,
+            one["optimization__fc_fitting__loss_trajectory"].values,
+        )
+        assert not np.allclose(
+            ds["optimization__fc_fitting__loss_trajectory"].sel({_SEED: 0}).values,
+            ds["optimization__fc_fitting__loss_trajectory"].sel({_SEED: 1}).values,
+        )
+
+
+def _figure_on_cells(tmp_path, *, sel=None, transform=None):
+    """A one-panel figure drawing the loss of two whole-run seeds that stopped after 3 and 2 steps, gathered into the experiment's container under the study layout of *tmp_path*."""
+    import tvbo.datamodel.pydantic as P
+    from tvbo.utils.study_layout import study_path
+
+    results = study_path("results", root=tmp_path)
+    parts = []
+    for seed, loss in ((0, [1.0, 0.5, 0.2]), (1, [1.0, 0.7])):
+        part = tmp_path / "cells" / str(seed) / "exp-7_result.h5"
+        part.parent.mkdir(parents=True)
+        xr.Dataset({"loss": ("step", loss)}, coords={"step": np.arange(len(loss)), _SEED: seed}).to_netcdf(
+            part, engine="h5netcdf"
+        )
+        parts.append(str(part))
+    reassemble_experiment_results(
+        parts, str(results), stem="exp-7_result", compress=False, axes=lambda: {_SEED: (0, 1)}, whole_run=frozenset({_SEED})
+    )
+    used = P.DataRef(
+        iri="tvbo:exp/S/exp-7", output="loss", sel={k: P.Argument(name=k, value=v) for k, v in (sel or {}).items()} or None
+    )
+    layer = P.Layer(used=used, encoding=P.Encoding(x="step", y="loss"), transform=transform)
+    return P.Figure(name="f", layout="a", panels={"a": P.Panel(panel_key="a", kind="cartesian", layers=[layer])})
+
+
+@pytest.fixture
+def _seed_mean():
+    from tvbo.adapters import bsplot
+
+    bsplot.register_transform("_test_mean_over_seeds")(lambda da: da.mean(_SEED))
+    yield "_test_mean_over_seeds"
+    bsplot.TRANSFORMS.pop("_test_mean_over_seeds", None)
+
+
+def _drawn(tmp_path, figure):
+    """The y values the emitted script of *figure* draws on its one panel."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from tvbo.adapters import bsplot
+
+    namespace: dict = {}
+    exec(compile(bsplot.render_code(figure, base_dir=tmp_path), "<emitted>", "exec"), namespace)
+    fig, ax = plt.subplots()
+    try:
+        namespace["_panel_a"](fig, ax)
+        return [np.asarray(line.get_ydata()).tolist() for line in ax.lines], namespace
+    finally:
+        plt.close(fig)
+
+
+@pytest.mark.parametrize("sel, transform", [(None, None), (None, "mean"), ({"step": 2}, "mean")])
+def test_a_figure_layer_that_would_draw_padding_is_refused(sel, transform, tmp_path, _seed_mean):
+    from tvbo.adapters import bsplot
+
+    figure = _figure_on_cells(tmp_path, sel=sel, transform=_seed_mean if transform else None)
+    with pytest.raises(ValueError, match=r"'step'"):
+        _drawn(tmp_path, figure)
+    layer = {
+        "container": bsplot._container_path("tvbo:exp/S/exp-7", tmp_path),
+        "output": "loss",
+        "sel": sel,
+        "transform": _seed_mean if transform else None,
+    }
+    with pytest.raises(ValueError, match=r"'step'"):
+        bsplot.load_layer(layer)
+
+
+def test_a_figure_layer_within_the_extent_every_cell_holds_is_drawn(tmp_path, _seed_mean):
+    from tvbo.adapters import bsplot
+
+    figure = _figure_on_cells(tmp_path, sel={"step": 1}, transform=_seed_mean)
+    drawn, namespace = _drawn(tmp_path, figure)
+    assert drawn == [[pytest.approx(0.6)]] or np.allclose(np.ravel(drawn), [0.6])
+    layer = {
+        "container": bsplot._container_path("tvbo:exp/S/exp-7", tmp_path),
+        "output": "loss",
+        "sel": {"step": 1},
+        "transform": _seed_mean,
+    }
+    assert float(bsplot.load_layer(layer)) == pytest.approx(0.6)
+    assert namespace["_frame_positions"]([[layer["container"], "loss"]], "step", None) == [0, 1]

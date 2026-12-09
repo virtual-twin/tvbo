@@ -53,9 +53,9 @@ runs_tvboptim = pytest.mark.skipif(not importlib.util.find_spec("tvboptim"), rea
 
 @pytest.fixture
 def study_module(tmp_path, monkeypatch):
-    """A study-local loss module on ``sys.path``, as a recipe's ``code/`` puts one."""
+    """A study-local loss module on ``sys.path``, as a recipe's ``code/`` puts one; its loss takes a ``weights`` it ignores, so a loss argument of that name is a parameter of the function and reaches the run's refusal of a name the run passes itself."""
     (tmp_path / f"{MODULE}.py").write_text(
-        "import jax.numpy as jnp\n\n\ndef squared_error(x, target):\n    return jnp.mean((x - target) ** 2)\n"
+        "import jax.numpy as jnp\n\n\ndef squared_error(x, target, weights=None):\n    return jnp.mean((x - target) ** 2)\n"
     )
     monkeypatch.syspath_prepend(str(tmp_path))
     monkeypatch.delitem(sys.modules, MODULE, raising=False)

@@ -469,6 +469,7 @@ def _run_kwargs(**over):
         container=None,
         datalad=False,
         out_dir=None,
+        targets=False,
     )
     base.update(over)
     return base

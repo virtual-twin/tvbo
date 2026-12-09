@@ -39,10 +39,10 @@ The gradient the fit aims at is not an array passed in at run time. It is comput
 observations:
   target_peak_frequencies:
     pipeline:
-      - function: distance_from_seed        # seeds picked BY LABEL, never by index
+      - function: distance_from_seed        # mean(lengths, 0) over the seed rows
         arguments:
-          lengths: {value: network.edges.tractLength}
-          labels:  {value: network.nodes.labels}
+          lengths:                          # seeds picked BY LABEL, never by index
+            used: {output: network.tractLength, sel: {node_i: [L.LOG, R.LOG]}}
       - function: compute_target_frequencies
 
   target_psd:

@@ -21,6 +21,17 @@ Context Variables:
 - experiment: SimulationExperiment instance
 - derivative_notation: 'dot' or 'd' (default: 'dot')
 </%doc>
+<%def name="fit_controls(owner)">\
+% if getattr(owner, 'gradient_clip', None) is not None:
+| Gradient clip (global norm) | ${owner.gradient_clip} |
+% endif
+% if getattr(owner, 'wall_time_budget', None) is not None:
+| Wall-time budget | ${owner.wall_time_budget} s |
+% endif
+% if getattr(owner, 'save_every', None) is not None:
+| History interval | ${owner.save_every} steps |
+% endif
+</%def>\
 <%
 from pathlib import PurePath
 from sympy import latex, Eq, Symbol
@@ -1098,6 +1109,15 @@ Requires: ${', '.join([str(r) for r in requires])}
 % if apply_every:
 | Apply every | ${apply_every} steps |
 % endif
+% if _p(algo, 'wall_time_budget', None) is not None:
+| Wall-time budget | ${algo.wall_time_budget} s |
+% endif
+% if _p(algo, 'save_every', None) is not None:
+| History interval | ${algo.save_every} iterations |
+% endif
+% if _p(algo, 'history', None) is not None:
+| History | ${str(algo.history).replace('_', ' ')} |
+% endif
 
 % if hp_items:
 **Hyperparameters**
@@ -1158,6 +1178,7 @@ algorithm = _p(opt, 'algorithm', None)
 opt_lr = _p(opt, 'learning_rate', None)
 max_iter = _p(opt, 'max_iterations', None)
 opt_integ = _p(opt, 'integration', None)
+starts = _p(opt, 'starts', None)
 %>\
 
 *${opt_label}*
@@ -1202,6 +1223,25 @@ ${opt_desc.strip()}
 % if opt_integ:
 | Duration | ${_p(opt_integ, 'duration', '—')} ms |
 % endif
+${fit_controls(opt)}\
+% endif
+% if starts is not None:
+
+**Starts**
+
+| Setting | Value |
+|:--------|------:|
+% if starts.n is not None:
+| Starts | ${starts.n} |
+% endif
+% if starts.fraction is not None:
+| Share of the exploration's cells | ${starts.fraction} |
+% endif
+% if starts.criterion is not None:
+| Ranked by | ${starts.criterion} (${starts.mode}) |
+% endif
+| Repetitions | ${starts.repetitions} |
+| Fits in parallel | ${starts.n_parallel} |
 % endif
 
 % if stage_items:
@@ -1253,6 +1293,7 @@ Frozen: ${', '.join(['$' + latex(Symbol(str(p))) + '$' for p in s_freeze])}
 % if s_warmup:
 | Warm-up from | ${s_warmup} |
 % endif
+${fit_controls(stage)}\
 % for hp_name, hp in s_hp_items:
 | ${hp_name} | ${_p(hp, 'value', '—')} |
 % endfor

@@ -12,7 +12,7 @@ import numpy as np
 if TYPE_CHECKING:
     from tvbo.classes.experiment import SimulationExperiment
 
-from .bifurcation import BifurcationResult  # re-export
+    from .bifurcation import BifurcationResult
 
 __all__ = [
     "BifurcationResult",
@@ -20,6 +20,16 @@ __all__ = [
     "per_window_fc",
     "ttest_correlation_strength",
 ]
+
+
+def __getattr__(name):
+    """``BifurcationResult``, imported from :mod:`tvbo.analysis.bifurcation` on first access, so a script importing one of the package's light modules loads neither the equation parser nor SymPy's code printers."""
+    if name != "BifurcationResult":
+        raise AttributeError(f"module 'tvbo.analysis' has no attribute {name!r}")
+    from .bifurcation import BifurcationResult
+
+    globals()[name] = BifurcationResult
+    return BifurcationResult
 
 
 def per_window_fc(tv, xv, window=1e3):
