@@ -43,7 +43,7 @@ from tvbo.templates.tvboptim.utils import (
     get_all_observations_from_algo, get_transitive_observations_from_algo, get_include_info, get_all_hyperparams, network_axis_leaf, network_leaf_is_matrix,
     classify_network_obs_inputs, coupling_param_keys,
     initial_conditions_axis_sv, noise_axis_param,
-    graph_selection, observation_dims, trajectory_dims, parameter_keypath,
+    graph_selection, observation_dims, parameter_keypath,
     has_host_pipeline, pipeline_stage_is_host, observation_closure, data_source_arrays, selection_settings, stage_clock_settings, stage_definitions, monitor_class_name,
     analysis_settings, set_literal, forward_traced_observations, functions_by_name,
     resolve_distribution, distribution_family, draw_expression, initial_condition_draw, initial_state_distribution,
@@ -2798,7 +2798,7 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
 % endfor
 <%
     try:
-        _derived_code = jaxcode(pipeline_equation, pipeline_equation_params, dims={s: (_obs_dims.get(s) or trajectory_dims(_all_observations[s], _all_observations) or None) for s in src_obs_list})
+        _derived_code = jaxcode(pipeline_equation, pipeline_equation_params, dims={s: _obs_dims.get(s) for s in src_obs_list})
     except ValueError as _error:
         raise ValueError(f"Observation {dobs_name!r}: {_error}") from None
 %>\
