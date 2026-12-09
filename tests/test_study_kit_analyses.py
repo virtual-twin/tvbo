@@ -71,17 +71,21 @@ def twice(m):
 '''
 
 
+def _emit_kit(root: Path, key: str, study: str, stats: str) -> Path:
+    """The Snakemake kit of *study*, saved as ``<key>.yaml`` beside its ``code/stats.py``, emitted into ``root/kit``."""
+    (root / "code").mkdir()
+    (root / "code" / "stats.py").write_text(stats, encoding="utf-8")
+    (root / f"{key}.yaml").write_text(study, encoding="utf-8")
+    out = root / "kit"
+    made = CliRunner().invoke(app, ["workflow", "snakemake", str(root / f"{key}.yaml"), "--backend", "jax", "-o", str(out)])
+    assert made.exit_code == 0, made.output
+    return out
+
+
 @pytest.fixture(scope="module")
 def kit(tmp_path_factory) -> Path:
     """The Snakemake kit of the study, emitted once."""
-    root = tmp_path_factory.mktemp("study")
-    (root / "code").mkdir()
-    (root / "code" / "stats.py").write_text(STATS, encoding="utf-8")
-    (root / "KitLines.yaml").write_text(STUDY, encoding="utf-8")
-    out = root / "kit"
-    made = CliRunner().invoke(app, ["workflow", "snakemake", str(root / "KitLines.yaml"), "--backend", "jax", "-o", str(out)])
-    assert made.exit_code == 0, made.output
-    return out
+    return _emit_kit(tmp_path_factory.mktemp("study"), "KitLines", STUDY, STATS)
 
 
 def _rule(snakefile: str, name: str) -> str:
@@ -162,3 +166,67 @@ def test_an_analysis_of_another_study_with_the_same_name_is_not_the_kits(tmp_pat
     (context,) = fw.figure_contexts([_figure_over(iri="tvbo:ana/Other/mean")], base_dir=tmp_path, kit_analyses=KIT_MEAN)
     assert {"value": "rules.KitLines_ana_mean.output", "raw": True} not in context["inputs"]
     assert context["kit_satisfiable"] is False
+
+
+FANNED_STUDY = """tvbo_class: tvbo:SimulationStudy
+key: KitFan
+title: Analyses over fanned producers
+workflow:
+  distribute: {workflow: [Decay.k]}
+experiments:
+  - id: 1
+    dynamics:
+      name: Decay
+      state_variables:
+        x: {equation: {rhs: "-k * x + c"}}
+      parameters:
+        k: {value: 2.0}
+        c: {value: 0.0}
+    integration: {duration: 10.0, step_size: 0.1}
+    explorations:
+      grid:
+        space:
+          - {parameter: Decay.k, explored_values: [1.0, 2.0]}
+          - {parameter: Decay.c, explored_values: [0.0, 1.0]}
+analyses:
+  - name: mean
+    callable: {module: stats, name: mean}
+    arguments:
+      x: {used: {experiment: 1, output: integration}}
+  - name: scaled
+    callable: {module: stats, name: scale}
+    arguments:
+      m: {used: {analysis: mean, output: m}}
+      factor: {value: 1.0}
+    explorations:
+      factors:
+        space:
+          - {parameter: arguments.factor, explored_values: [0.5, 2.0]}
+  - name: report
+    callable: {module: stats, name: twice}
+    arguments:
+      m: {used: {analysis: scaled, output: s}}
+"""
+
+
+@pytest.fixture(scope="module")
+def fanned_snakefile(tmp_path_factory) -> str:
+    """The Snakefile of a study whose experiment is fanned over one of its two axes and whose analysis sweeps an argument."""
+    stats = STATS + '\n\ndef scale(m, factor):\n    return {"s": np.asarray(m) * factor}\n'
+    return (_emit_kit(tmp_path_factory.mktemp("fanned"), "KitFan", FANNED_STUDY, stats) / "Snakefile").read_text()
+
+
+def test_an_analysis_of_a_fanned_experiment_waits_for_its_gathered_result(fanned_snakefile):
+    """The experiment's cells are gathered into the one container a run of the whole sweep writes, so the analysis reads that container and never one cell."""
+    assert "rule KitFan_exp_1_gather:" in fanned_snakefile
+    mean = _rule(fanned_snakefile, "KitFan_ana_mean")
+    assert "rules.KitFan_exp_1_gather.output" in mean
+    assert "rules.KitFan_exp_1.output" not in mean
+
+
+def test_an_analysis_sweep_is_one_rule_writing_one_container_its_readers_wait_for(fanned_snakefile):
+    """An analysis sweeps its arguments inside its one rule, into one container keyed by value, so a reader of it waits for that container alone."""
+    assert re.findall(r"^rule (KitFan_ana_scaled\w*):", fanned_snakefile, re.M) == ["KitFan_ana_scaled"]
+    scaled, report = _rule(fanned_snakefile, "KitFan_ana_scaled"), _rule(fanned_snakefile, "KitFan_ana_report")
+    assert "{wildcards" not in scaled
+    assert 'f"{OUT_DIR}/ana-scaled_result.h5",' in report
