@@ -306,6 +306,66 @@ def test_a_subject_the_dataset_does_not_hold_is_refused(tmp_path):
         bep034.read_description(out, "7", "02")
 
 
+def test_a_session_of_a_subject_is_written_below_the_subject_and_read_last(tmp_path):
+    native, out = tmp_path / "native", tmp_path / "bids"
+    for session, a in (("pre", -0.02), ("post", 0.05)):
+        record = copy.deepcopy(RECORD)
+        record["dynamics"]["parameters"]["a"]["value"] = a
+        _native(native, f"sub-01_ses-{session}_exp-7_model-Hopf", record)
+    export = bep034.export_results(native, out)
+
+    assert export.skipped == {}
+    assert _files(out) == {
+        "dataset_description.json",
+        "spec/sim-7_experiment.json",
+        *(
+            f"sub-01/ses-{session}/{name}"
+            for session in ("pre", "post")
+            for name in (
+                f"sub-01_ses-{session}_sim-7_result.h5",
+                f"sub-01_ses-{session}_sim-7_result.json",
+                f"spec/sub-01_ses-{session}_sim-7_experiment.json",
+            )
+        ),
+    }
+    own = json.loads((out / "sub-01" / "ses-post" / "spec" / "sub-01_ses-post_sim-7_experiment.json").read_text())
+    assert own == {"dynamics": {"parameters": {"a": {"value": 0.05}}}}
+    assert bep034.read_description(out, "7", "01", "post")["dynamics"]["parameters"]["a"]["value"] == 0.05
+    assert bep034.load_experiment(out, "7", "01", "pre").dynamics.parameters["a"].value == -0.02
+
+    (out / "sub-01" / "spec").mkdir()
+    (out / "sub-01" / "spec" / "sub-01_sim-7_experiment.json").write_text(json.dumps({"id": 8, "dynamics": {"name": "Other"}}))
+    merged = bep034.read_description(out, "7", "01", "post")
+    assert merged["id"] == 8 and merged["dynamics"]["name"] == "Other"
+    assert merged["dynamics"]["parameters"]["a"]["value"] == 0.05
+
+    with pytest.raises(FileNotFoundError, match="no session sub-01/ses-rest"):
+        bep034.read_description(out, "7", "01", "rest")
+    with pytest.raises(ValueError, match="name the subject too"):
+        bep034.read_description(out, "7", session="post")
+
+
+def test_results_of_a_subject_with_and_without_a_session_are_refused(tmp_path):
+    """The description of the subject would be read into each of its sessions, which never ran with it."""
+    native = tmp_path / "native"
+    _native(native, "sub-01_exp-7_model-Hopf", RECORD)
+    _native(native, "sub-01_ses-pre_exp-7_model-Hopf", RECORD)
+    _native(native, "sub-02_ses-pre_exp-7_model-Hopf", RECORD)
+    with pytest.raises(ValueError, match="with and without a session for sub-01 in"):
+        bep034.export_results(native, tmp_path / "bids")
+
+
+def test_a_session_without_a_subject_has_no_place_in_the_layout(tmp_path):
+    native = tmp_path / "native"
+    _native(native, "exp-7_model-Hopf", RECORD)
+    _native(native, "ses-pre_exp-7_model-Hopf", RECORD)
+    export = bep034.export_results(native, tmp_path / "bids")
+
+    assert {path.name: reason for path, reason in export.skipped.items()} == {
+        "ses-pre_exp-7_model-Hopf_result.h5": "its session has no subject"
+    }
+
+
 def test_the_command_lists_what_it_wrote_and_skipped(tmp_path):
     native = tmp_path / "native"
     _native(native, "exp-7_model-Hopf", RECORD)

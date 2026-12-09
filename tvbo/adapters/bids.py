@@ -23,12 +23,13 @@ from tvbo.utils.study_layout import study_root
 
 # `suffix`/`extension` are value-constrained so an invalid combination fails fast; `model`, `desc` and `split` are optional. Two patterns because a result comes either from a run (`exp-`) or from a declared analysis (`ana-`), and one universal `_result` suffix names the kind of data for both — a BIDS suffix never encodes the shape of the array inside. Two extensions, because a container is `.h5` and its one metadata sidecar is the frozen `.yaml` spec that produced it.
 RESULT_PATTERNS = [
-    "[sub-{subject}_]exp-{experiment}[_model-{model}][_desc-{description}][_split-{split}]_{suffix<result>}{extension<.h5|.yaml>}",
+    "[sub-{subject}_][ses-{session}_]exp-{experiment}[_model-{model}][_desc-{description}][_split-{split}]_{suffix<result>}{extension<.h5|.yaml>}",
     "ana-{analysis}[_desc-{description}]_{suffix<result>}{extension<.h5|.yaml>}",
 ]
 
 RESULT_ENTITIES = {
     "sub": "The subject a per-subject shard ran, when a dataset fans out over a cohort. Absent for a single-network run.",
+    "ses": "The session of that subject the shard ran, when the subject's data has several. Never without `sub-`.",
     "exp": "The experiment id the run came from — the `name` of one entry under the study's `experiments:`.",
     "ana": "The name of a declared analysis, in place of `exp-`. A file carries one or the other, never both.",
     "model": "The dynamics the run integrated, so the one fact a reader most wants to filter on is queryable rather than buried in `desc-`.",
@@ -47,6 +48,11 @@ def entity_value(value) -> str:
     BIDS requires an entity value to be alphanumeric, because a hyphen or underscore inside one moves the key/value boundary and makes the file unqueryable. Every name tvbo puts in a filename goes through here, so a name the writer accepts is a name ``tvbo validate study`` accepts.
     """
     return "".join(c for c in str(value) if c.isalnum())
+
+
+def entity_label(key: str, value) -> str:
+    """The label of the entity *key* that *value* names, as a file name spells it: without the ``<key>-`` prefix a caller may have kept, its alphanumeric characters (:func:`entity_value`). ``entity_label("ses", "ses-6-month")`` is ``6month``."""
+    return entity_value(str(value).removeprefix(f"{key}-"))
 
 
 BIDS_URI = re.compile(r"bids:(?P<dataset>[0-9A-Za-z]*):(?P<path>\S+)")
@@ -94,10 +100,11 @@ def result_entities(experiment, extension: str = ".h5") -> dict:
     _alnum = entity_value
 
     entities = {"suffix": "result", "extension": extension}
-    # Per-subject shards (dataset fan-out) get a sub- entity so their results do not collide when reassembled.
-    active_subject = getattr(experiment, "_active_subject", None)
-    if active_subject:
-        entities["subject"] = _alnum(active_subject)
+    # A per-subject shard carries its subject, and the session of that subject it ran, so the results of a cohort do not collide.
+    if active_subject := getattr(experiment, "_active_subject", None):
+        entities["subject"] = entity_label("sub", active_subject)
+    if active_session := getattr(experiment, "_active_session", None):
+        entities["session"] = entity_label("ses", active_session)
     # One array task's slice of a sweep. In the NAME, so a kit's shards sit flat in one directory and the gather globs them without walking a per-job tree.
     active_split = getattr(experiment, "_active_split", None)
     if active_split is not None:

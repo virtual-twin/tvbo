@@ -5231,15 +5231,21 @@ class NetworkBehaviour(YamlDocument, Pytree):
             object.__setattr__(self, "_sourced_array_keys", set())
             return object.__getattribute__(self, "_sourced_array_keys")
 
-    def bind_references(self, *, subject=None, datasets=None, results_root=None, source_dir=None) -> "Network":
+    def bind_references(self, *, subject=None, session=None, datasets=None, results_root=None, source_dir=None) -> "Network":
         """State what this network's ``used:`` references resolve against, and drop what an earlier binding read.
 
-        A layer or a transform argument declared with ``used:`` names a cohort, an analysis or an experiment, and none of those can be found from the network alone: *datasets* are the study's (where a ``cohort`` is declared), *subject* is the run's own (the cohort member whose file a layer reads), *results_root* is where analysis and experiment containers lie, and *source_dir* resolves a relative ``bids_root``. Unset, the results directory is the one the study layout gives the study this network was loaded from. Binding a different subject re-reads every sourced layer, and recomputes every ``producer:`` layer since a producer may read one, so one network spec serves a whole cohort. Returns ``self``.
+        A layer or a transform argument declared with ``used:`` names a cohort, an analysis or an experiment, and none of those can be found from the network alone: *datasets* are the study's (where a ``cohort`` is declared), *subject* is the run's own (the cohort member whose file a layer reads) and *session* the session of that subject it runs, *results_root* is where analysis and experiment containers lie, and *source_dir* resolves a relative ``bids_root``. Unset, the results directory is the one the study layout gives the study this network was loaded from. Binding a different subject re-reads every sourced layer, and recomputes every ``producer:`` layer since a producer may read one, so one network spec serves a whole cohort. Returns ``self``.
         """
         object.__setattr__(
             self,
             "_reference_binding",
-            {"subject": subject, "datasets": datasets, "results_root": results_root, "source_dir": source_dir},
+            {
+                "subject": subject,
+                "session": session,
+                "datasets": datasets,
+                "results_root": results_root,
+                "source_dir": source_dir,
+            },
         )
         object.__setattr__(self, "_reference_cache", {})
         resident = self._resident()
@@ -5297,6 +5303,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
             ref,
             results_root=self.reference_results_root(),
             subject=binding.get("subject"),
+            session=binding.get("session"),
             datasets=binding.get("datasets"),
             source_dir=source_dir,
             alias_map=self.region_alias_map() if by_label else None,

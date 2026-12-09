@@ -43,6 +43,7 @@ class RunOptions:
         max_iterations: Cap on every algorithm's and stage's `n_iterations` (`--max-iterations`, `--smoke`).
         duration: `integration.duration` in ms (`--duration`).
         subject: Active subject of a per-subject dataset experiment (`--subject`).
+        session: Active session of that subject, for a subject whose data has several (`--session`).
         results_root: Where a `from_experiment` warm start looks for its source run, in place of this run's results directory (`--results-root`).
         rendered_code: A pre-rendered backend script run as-is in place of generated code, for a single experiment (`--rendered`).
         limit: Run at most this many cells of a sweep, a spread sample; ignored under `shard` (`--limit`).
@@ -57,6 +58,7 @@ class RunOptions:
     max_iterations: int | None = None
     duration: float | None = None
     subject: str | None = None
+    session: str | None = None
     results_root: Path | str | None = None
     rendered_code: str | None = None
     limit: int | None = None
@@ -76,6 +78,8 @@ class RunOptions:
             kwargs["duration"] = self.duration
         if self.subject is not None:
             kwargs["active_subject"] = self.subject
+        if self.session is not None:
+            kwargs["active_session"] = self.session
         if self.rendered_code is not None:
             kwargs["rendered_code"] = self.rendered_code
         return kwargs

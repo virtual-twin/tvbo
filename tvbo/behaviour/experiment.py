@@ -1020,11 +1020,16 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def _locate_source_result(self, results_root, source_id):
         """Path to the ``from_experiment`` source run's saved result HDF5.
 
-        Delegates to the shared cross-experiment container locator (:func:`tvbo.data.dataref.locate_exp_container`) — globs ``results_root`` (or cwd) by the ``exp-<id>_`` stem, skipping the network sidecar, and raises if the source hasn't been run yet. A per-subject source is read at this run's own active subject, so a per-subject experiment warm-starts from the same subject's shard. Shared by the seed / branch / parameter resolvers and by every ``DataRef`` consumer, so all locate one code path.
+        Delegates to the shared cross-experiment container locator (:func:`tvbo.data.dataref.locate_exp_container`) — globs ``results_root`` (or cwd) by the ``exp-<id>_`` stem, skipping the network sidecar, and raises if the source hasn't been run yet. A per-subject source is read at this run's own active subject and session, so a per-subject experiment warm-starts from the same subject's shard. Shared by the seed / branch / parameter resolvers and by every ``DataRef`` consumer, so all locate one code path.
         """
         from tvbo.data import dataref as _dref
 
-        return _dref.locate_exp_container(results_root, source_id, subject=getattr(self, "_active_subject", None))
+        return _dref.locate_exp_container(
+            results_root,
+            source_id,
+            subject=getattr(self, "_active_subject", None),
+            session=getattr(self, "_active_session", None),
+        )
 
     def _resolve_from_experiment_seed(self, results_root=None):
         """Load the operating point for ``initial_state.method == from_experiment``.
@@ -1305,10 +1310,11 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         _wf.refuse_per_subject_reads_on_device(self, per_subject)
 
     def _reference_context(self) -> dict:
-        """What a ``used:`` reference of this run resolves against besides its results directory: the run's subject, the datasets a ``cohort`` is declared in (:meth:`_reference_datasets`) and the directory a relative ``bids_root`` is read from, as keyword arguments of :func:`tvbo.data.dataref.resolve_dataref`."""
+        """What a ``used:`` reference of this run resolves against besides its results directory: the run's subject and the session of that subject it runs, the datasets a ``cohort`` is declared in (:meth:`_reference_datasets`) and the directory a relative ``bids_root`` is read from, as keyword arguments of :func:`tvbo.data.dataref.resolve_dataref`."""
         source_file = getattr(self, "_source_file", None)
         return {
             "subject": getattr(self, "_active_subject", None),
+            "session": getattr(self, "_active_session", None),
             "datasets": self._reference_datasets(),
             "source_dir": Path(source_file).parent if source_file else None,
         }
@@ -1567,7 +1573,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             initial_conditions: Optional history to seed the simulation (used by the JAX backend); defaults to conditions collected from the experiment.
             results_root: Directory under which sibling experiments' saved results are searched when this experiment's `initial_state.method == from_experiment` (see `_resolve_from_experiment_seed`). Defaults to the current directory; the CLI passes the run's output-directory parent.
             rendered_code: Optional pre-rendered backend script executed instead of generating code at run time (forwarded to `execute`). All orchestration around it — subject/dataset resolution, seeds, network observations, saving — is unchanged, so a frozen script and the from-spec render produce byte-identical results. `None` (default) keeps the render-at-runtime behaviour.
-            **kwargs: Backend-specific run options. A `duration` value is applied to the integration settings before running; other keys (e.g. `benchmark`, `mode`) are passed through to the backend runner.
+            **kwargs: Backend-specific run options. A `duration` value is applied to the integration settings before running, `active_subject` and `active_session` name the subject the run is of and the session of that subject (`_activate_subject`), and other keys (e.g. `benchmark`, `mode`) are passed through to the backend runner.
 
         Returns:
             An `ExperimentResult` holding the integrated time series and any observations, with `source` set to this experiment.
@@ -1577,6 +1583,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         """
         from tvbo.adapters.base import require_observations
 
+        self._activate_subject(kwargs)
         with self.arguments_bound(results_root) if rendered_code is None else nullcontext():
             result = self._run_backend(format, initial_conditions, results_root, rendered_code, **kwargs)
             require_observations(self, result, self._backend(format))
@@ -1585,6 +1592,26 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def _backend(self, format=None) -> str:
         """The backend a run uses: *format*, else the experiment's declared ``execution.backend``, else tvboptim."""
         return format or getattr(getattr(self, "execution", None), "backend", None) or "tvboptim"
+
+    def _activate_subject(self, kwargs: dict) -> None:
+        """Take the subject a run is of and the session of that subject out of its *kwargs*, so that every reference the run reads follows them and no backend runner receives either.
+
+        The subject is ``active_subject``, which the per-subject fan-out sets, else the dataset's own. The session is ``active_session`` as a result's file name spells it (:func:`tvbo.data.dataref.session_label`), so the name a run writes is the one a later run of the same session looks for.
+
+        Raises:
+            ValueError: A session is given and no subject.
+        """
+        from tvbo.data.dataref import session_label
+
+        active_subject = kwargs.pop("active_subject", None)
+        if active_subject is None:
+            active_subject = getattr(getattr(self, "dataset", None), "active_subject", None)
+        self._active_subject = str(active_subject) if active_subject is not None else None
+        self._active_session = session_label(kwargs.pop("active_session", None))
+        if self._active_session is not None and self._active_subject is None:
+            raise ValueError(
+                f"experiment {self.id} is run with the session {self._active_session!r} and no subject; a session is one of a subject's, so name the subject too (`tvbo run --subject <id> --session <label>`)."
+            )
 
     def _run_backend(self, format, initial_conditions, results_root, rendered_code, **kwargs):
         """The run on backend *format* that :meth:`run` documents, before its result is checked against the declared observations."""
@@ -1597,11 +1624,6 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         if "duration" in kwargs:
             self.integration.duration = kwargs.pop("duration")
 
-        # The active subject (set by the per-subject workflow fan-out) selects which per-subject empirical target this run resolves. Popped here so it never leaks into a backend runner's kwargs.
-        active_subject = kwargs.pop("active_subject", None)
-        if active_subject is None:
-            active_subject = getattr(getattr(self, "dataset", None), "active_subject", None)
-        self._active_subject = str(active_subject) if active_subject is not None else None
         if self._active_subject is None and self.dataset_on_device():
             self._refuse_per_subject_reads_on_device(results_root)
         self._bind_network_references(results_root)
@@ -2490,12 +2512,13 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def bound_observations(self) -> dict:
         """The value of each observation a run binds from data rather than simulates, by name.
 
-        The network's measures (:meth:`resolve_network_observations`) and, while a subject is active, that subject's dataset targets (:meth:`resolve_dataset_observations`) as arrays: what tvboptim's run hands its generated code as ``network_observations``.
+        The network's measures (:meth:`resolve_network_observations`) and, while a subject is active, that subject's dataset targets of the active session (:meth:`resolve_dataset_observations`) as arrays: what tvboptim's run hands its generated code as ``network_observations``.
         """
         bound = dict(self.resolve_network_observations())
         subject = getattr(self, "_active_subject", None)
         if subject:
-            bound.update({name: np.asarray(da.values) for name, da in self.resolve_dataset_observations(subject).items()})
+            targets = self.resolve_dataset_observations(subject, getattr(self, "_active_session", None))
+            bound.update({name: np.asarray(da.values) for name, da in targets.items()})
         return bound
 
     def connectome_observations(self) -> dict:
@@ -2621,15 +2644,14 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         """Yield (subject, path) for files whose parsed entities match *ents* + *suffix*."""
         return _cohort.match_subject_files(files, ents, suffix)
 
-    def _find_subject_file(self, root: Path, subject: str, query) -> Path:
-        """Resolve the single per-subject file under *root* matching *query*."""
-        ents, suffix = self._bids_query_dict(query)
-        return self._find_subject_file_by_entities(root, subject, ents, suffix)
+    def _find_subject_file(self, root: Path, subject: str, query, session=None) -> Path:
+        """Resolve the single per-subject file under *root* matching *query*, of the running *session* where the subject has several."""
+        return _cohort.subject_file(root, subject, *self._bids_query_dict(query), session=session)
 
     def _find_subject_file_by_entities(self, root: Path, subject: str, ents: dict, suffix: str | None) -> Path:
         """Resolve the single per-subject file under *root* matching *ents* + *suffix*.
 
-        The entity-level entry point behind :meth:`_find_subject_file`: callers that need to tighten or override the query entities (a kit bundling one atlas variant out of several) build the ``(ents, suffix)`` pair themselves.
+        The entity-level form of :meth:`_find_subject_file`, for a read that follows no running session: callers that need to tighten or override the query entities (a kit bundling one atlas variant out of several) build the ``(ents, suffix)`` pair themselves.
         """
         return _cohort.subject_file(root, subject, ents, suffix)
 
@@ -2675,10 +2697,10 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         mc = getattr(obs, "min_coverage", None)
         return 1.0 if mc is None else float(mc)
 
-    def resolve_dataset_observations(self, active_subject: str) -> dict:
+    def resolve_dataset_observations(self, active_subject: str, session=None) -> dict:
         """Resolve per-subject dataset-sourced targets for one subject.
 
-        For each observation whose ``source`` is ``dataset.subject.<measure>``: query ``dataset.bids_root`` for the subject's matching file, load it as a Network, read ``<measure>``, and reconcile its nodes to the model network. ``reconcile: by_label`` maps each target node to the model's canonical label (alias-aware — a divergent nomenclature such as ``THALAMUS_LEFT`` for ``L_Thalamus`` still matches via the atlas ``alternateName`` crosswalk), then selects the shared labels in the model's order. Alignment is by name on both the empirical target and the simulated observable — never by row index — so a differing node count or order (or a swapped hemisphere block) cannot silently misalign the comparison. The realised coverage is logged, and falls back to requiring full coverage unless the observation sets ``min_coverage``.
+        For each observation whose ``source`` is ``dataset.subject.<measure>``: query ``dataset.bids_root`` for the subject's matching file, of *session* where the subject has several (:func:`tvbo.data.cohort.subject_file`), load it as a Network, read ``<measure>``, and reconcile its nodes to the model network. ``reconcile: by_label`` maps each target node to the model's canonical label (alias-aware — a divergent nomenclature such as ``THALAMUS_LEFT`` for ``L_Thalamus`` still matches via the atlas ``alternateName`` crosswalk), then selects the shared labels in the model's order. Alignment is by name on both the empirical target and the simulated observable — never by row index — so a differing node count or order (or a swapped hemisphere block) cannot silently misalign the comparison. The realised coverage is logged, and falls back to requiring full coverage unless the observation sets ``min_coverage``.
 
         Returns ``{obs_name: xarray.DataArray}`` keyed by canonical node label on both axes, restricted to the labels shared with the model network. The model-side gather (which model nodes the shared labels are) is available via :meth:`dataset_reconcile_index` so the simulated observation selects the same sub-block.
         """
@@ -2691,7 +2713,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         resolved: dict = {}
         for name, measure in targets.items():
             obs = self.observations[name]
-            path = self._find_subject_file(root, active_subject, getattr(obs, "query", None))
+            path = self._find_subject_file(root, active_subject, getattr(obs, "query", None), session)
             target_net = _dm().Network.load(str(path))
             mat = np.asarray(target_net.matrix(measure, format="dense"))
             if mat.ndim != 2:
@@ -2795,7 +2817,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def dataset_reconcile_indices(self) -> dict:
         """Model-side gather index for each ``by_label`` dataset target (keyed).
 
-        For every observation sourced from ``dataset.subject.<measure>`` with ``reconcile: by_label``, returns the positions of the shared node labels within the model network's node order — derived from the labels, never from position. The shared label set is identical across the cohort, so it is resolved once from the first cohort subject (reading only its node labels, not its matrix). Codegen uses this to gather the simulated observable onto the same shared labels as the reconciled empirical target before comparing them. Returns ``{}`` (no gather) when nothing is dataset-sourced or the first subject's file is not there; every other error, a model network whose atlas the registry refuses among them, raises.
+        For every observation sourced from ``dataset.subject.<measure>`` with ``reconcile: by_label``, returns the positions of the shared node labels within the model network's node order — derived from the labels, never from position. The shared label set is identical across the cohort, so it is resolved once, reading only the node labels of one file and not its matrix: the running subject's, of the running session when there is one, and the first cohort subject's when no subject runs. Codegen uses this to gather the simulated observable onto the same shared labels as the reconciled empirical target before comparing them. Returns ``{}`` (no gather) when nothing is dataset-sourced or that file is not there; every other error, a model network whose atlas the registry refuses among them, raises.
         """
         targets = self.dataset_observation_targets
         subjects = self.dataset_subject_ids() if targets else []
@@ -2803,13 +2825,15 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             return {}
         root = self._dataset_bids_root()
         model_labels = self._resolve_model_node_labels()
+        session = getattr(self, "_active_session", None)
+        subject = getattr(self, "_active_subject", None) or subjects[0]
         out: dict = {}
         for name in targets:
             obs = self.observations[name]
             if self._reconcile_mode(obs) != "by_label":
                 continue
             try:
-                target = _dm().Network.load(str(self._find_subject_file(root, subjects[0], getattr(obs, "query", None))))
+                target = _dm().Network.load(str(self._find_subject_file(root, subject, getattr(obs, "query", None), session)))
             except FileNotFoundError:
                 return {}
             out[name] = self.dataset_reconcile_index(self._shared_labels(model_labels, target), model_labels).tolist()
