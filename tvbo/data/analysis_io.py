@@ -14,6 +14,7 @@ from __future__ import annotations
 import functools
 import importlib
 import logging
+import numbers
 import os
 import sys
 from collections.abc import Iterable, Mapping
@@ -372,8 +373,8 @@ A printer and the namespace its code runs in are one choice, not two: printing `
 """
 
 
-def _expression_fn(analysis, names, fmt="jax"):
-    """Compile the declared ``equation:`` into a function of *names*, for backend *fmt*.
+def _expression_fn(analysis, names, constants, fmt="jax"):
+    """Compile the declared ``equation:`` into a function of *names*, for backend *fmt*, with each ``(name, value)`` of *constants* bound in as its number.
 
     The RHS is parsed against the same vocabulary a streaming reducer uses — tvbo's array functions plus one symbol per declared argument — and printed by the *fmt* printer (:func:`_lowered`), so the one declaration lowers to whichever backend renders it. Nothing about the analysis is hard-coded here; the recipe is the data.
     """
@@ -387,22 +388,26 @@ def _expression_fn(analysis, names, fmt="jax"):
             f"(known: {sorted(_EXPRESSION_NAMESPACES)}). Register the printer's module "
             "bindings alongside it, or render the analysis on a backend that is."
         )
-    return _lowered(str(rhs), tuple(names), str(fmt))
+    return _lowered(str(rhs), tuple(names), str(fmt), tuple(constants))
 
 
 @functools.lru_cache(maxsize=256)
-def _lowered(rhs: str, names: tuple[str, ...], fmt: str):
-    """``(function, source)`` of the expression *rhs* over *names*, printed for *fmt*: one function object per expression, so ``jax.jit``, whose trace and compile cache is keyed on it, compiles an analysis on one device once however many cells of a sweep call it (:func:`_jitted`)."""
+def _lowered(rhs: str, names: tuple[str, ...], fmt: str, constants: tuple[tuple[str, int], ...]):
+    """``(function, source, expression)`` of the expression *rhs* over *names*, printed for *fmt*, with each ``(name, value)`` of *constants* bound in as its integer, as an observation step binds a literal argument.
+
+    One function object per expression and constants, so ``jax.jit``, whose trace and compile cache is keyed on it, compiles an analysis on one device once however many cells of a sweep call it with new values of its traced arguments (:func:`_jitted`); a new value of a constant is a new program.
+    """
     import sympy as sp
 
     from tvbo.codegen.code import get_printer
     from tvbo.parse.expression import ARRAY_FUNCTIONS, array_syntax
 
-    vocab = {**ARRAY_FUNCTIONS, "pi": sp.pi, **{n: sp.Symbol(n) for n in names}}
-    src = get_printer(fmt).doprint(sp.sympify(array_syntax(rhs), locals=vocab))
+    vocab = {**ARRAY_FUNCTIONS, "pi": sp.pi, **{n: sp.Symbol(n) for n in names}, **{n: sp.Integer(v) for n, v in constants}}
+    expr = sp.sympify(array_syntax(rhs), locals=vocab)
+    src = get_printer(fmt).doprint(expr)
     ns: dict = {}
     exec(f"def _analysis({', '.join(names)}):\n    return {src}\n", _EXPRESSION_NAMESPACES[fmt](), ns)
-    return ns["_analysis"], src
+    return ns["_analysis"], src, expr
 
 
 @functools.lru_cache(maxsize=256)
@@ -431,6 +436,27 @@ def _aligned(value, arg_dims, dims, mapped):
         idx = ((slice(None),) if is_mapped else ()) + tuple(slice(None) if d in rest else None for d in inner)
         arr = arr[idx]
     return arr, is_mapped
+
+
+def _is_integer(value) -> bool:
+    """Whether *value* is an integer literal, a ``bool`` not counting as one."""
+    return isinstance(value, numbers.Integral) and not isinstance(value, bool)
+
+
+def cell_value(declared, value):
+    """*value*, a cell's value as an exploration axis or a ``--pin`` gives it, as the argument declared with the literal *declared* takes it: a whole number as an integer where *declared* is one, since an axis reads every value as a float and an integer argument is bound into the program (:func:`render_tvboptim`), and anything else unchanged."""
+    if _is_integer(declared) and isinstance(value, numbers.Real) and float(value).is_integer():
+        return int(value)
+    return value
+
+
+def _lane_dims(value, lane) -> tuple | None:
+    """The axes *value* carries inside one lane of the map: the *lane* axes :func:`_aligned` lays a labelled argument out on, none for a scalar, and unknown for a bare array."""
+    import numpy as np
+
+    if _labelled(value)[0]:
+        return lane
+    return () if np.ndim(value) == 0 else None
 
 
 def _elementwise_dims(kwargs, mapped) -> tuple:
@@ -590,8 +616,9 @@ def render_tvboptim(analysis, kwargs):
 
     This is the metadata-native form: instead of pointing at arbitrary ``code/`` Python, the analysis states an expression over its named arguments and the axis to map it over, and tvbo emits the realization — so the framework, not the study, owns the parallelism. ``apply_on_dimension`` becomes a ``jax.vmap`` over that axis of every argument carrying it (arguments without it are broadcast, not copied per element), and ``aggregate`` reduces a named axis of the result.
 
-    The expression is ELEMENTWISE over the inputs' axes; ``aggregate`` is what reduces.
-    Output axes are derived from that contract — ``apply_on_dimension`` first, then the inputs' own axes minus ``aggregate.over`` — and cross-checked against the result's rank, never read off its shape. An expression that reshapes or reduces on its own (an outer product, a correlation) fails that check and must declare ``dims:``, which is honoured as written.
+    Output axes are followed by name through the expression (:func:`tvbo.codegen.dims.expression_dims`): ``apply_on_dimension`` first, then the axes the expression leaves, minus ``aggregate.over``, so a primitive that names what it keeps, as ``welch`` puts ``frequency`` in place of the leading axis, needs no help. An expression whose axes cannot be followed is read as ELEMENTWISE over the inputs' axes. Either is cross-checked against the result's rank, never read off its shape, and an expression that reshapes or reduces on its own (an outer product, a correlation) fails that check and must declare ``dims:``, which is honoured as written.
+
+    An integer literal argument is a compile-time constant, bound into the expression as its number as an observation step binds a literal, since it may set the shape of the result (``WelchPSD``'s segment and FFT lengths), which a traced value cannot. Every other argument is traced, so the cells of a sweep over a float share one compiled kernel.
 
     How that map is spread is declared too. By default it is one ``jit``-ed vmap on one device; ``execution.n_workers`` shards the mapped axis across devices and ``execution.batch_size`` bounds how many lanes are live per device, both through the same tvboptim machinery an experiment's grid uses (see :func:`_map_over`).
     ``execution.accelerator`` pins the platform when JAX has not yet initialised.
@@ -601,6 +628,8 @@ def render_tvboptim(analysis, kwargs):
     import numpy as np
     import xarray as xr
 
+    from tvbo.codegen.dims import expression_dims
+
     name = analysis_name(analysis)
     if _slot(analysis, "equation") is None:
         raise ValueError(
@@ -609,16 +638,20 @@ def render_tvboptim(analysis, kwargs):
             "renderer will not trace — declare an `equation:`, or render it `inprocess`."
         )
 
-    names = list(kwargs)
+    constants = {key: int(v) for key, v in kwargs.items() if _is_integer(v)}
+    names = [key for key in kwargs if key not in constants]
     _pin_accelerator(_slot(analysis, "execution"))
-    fn, src = _expression_fn(analysis, names)
+    fn, src, expr = _expression_fn(analysis, names, tuple(constants.items()))
     mapped = _slot(analysis, "apply_on_dimension")
     mapped = str(mapped) if mapped else None  # as the container names it: a swept parameter by its whole path
 
     agg = _slot(analysis, "aggregate")
     over = _slot(agg, "over")
     over = str(over).split(".")[-1] if over else None
-    dims = _elementwise_dims(kwargs, mapped)
+    frame = _elementwise_dims(kwargs, mapped)
+    lane = frame[1:] if mapped else frame
+    followed = expression_dims(expr, {key: _lane_dims(kwargs[key], lane) for key in names})
+    dims = frame if followed is None else ((mapped,) if mapped else ()) + followed
     if over and over not in dims:
         raise ValueError(
             f"analysis {name!r}: `aggregate.over: {over}` names an axis the "
@@ -636,7 +669,7 @@ def render_tvboptim(analysis, kwargs):
             in_axes.append(None)
             args.append(scalar)
             continue
-        arr, is_mapped = _aligned(kwargs[key], arg_dims, dims, mapped)
+        arr, is_mapped = _aligned(kwargs[key], arg_dims, frame, mapped)
         if precision is not None and arr.dtype.kind == "f":
             arr = arr.astype(precision, copy=False)
         in_axes.append(0 if is_mapped else None)
@@ -983,7 +1016,7 @@ def _evaluate(analysis, kwargs, node_coords):
 
 
 def _sweep(analysis, axes, kwargs, node_coords):
-    """*analysis* evaluated at every cell of its sweep *axes* (:func:`swept_axes`), each cell's arguments set to its point, laid out by value.
+    """*analysis* evaluated at every cell of its sweep *axes* (:func:`swept_axes`), each cell's arguments set to its point in the type each declares (:func:`cell_value`), laid out by value.
 
     The exploration's ``mode`` makes the cells: ``product`` the full grid, its dims the axes in declaration order, each holding its values in the order declared (:func:`tvbo.data.types.point_grid`, the layout of an experiment's grid); ``zip`` the paired values on one ``point`` dim with each axis's value as a coordinate on it.
     """
@@ -1015,7 +1048,9 @@ def _sweep(analysis, axes, kwargs, node_coords):
     arguments = [axis.parameter.partition(".")[2] for axis in axes]
     cells = []
     for point in points:
-        cell = _evaluate(analysis, {**kwargs, **dict(zip(arguments, point, strict=True))}, node_coords)
+        cell = _evaluate(
+            analysis, {**kwargs, **{a: cell_value(kwargs[a], v) for a, v in zip(arguments, point, strict=True)}}, node_coords
+        )
         clash = sorted({*dims, "point"} & set(map(str, cell.dims)))
         if clash:
             raise ValueError(

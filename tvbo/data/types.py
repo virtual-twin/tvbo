@@ -203,7 +203,7 @@ def _inner_dims(post_trial_shape, ts_arr, declared=None, name=None):
 
     A DECLARED shape wins outright, and a payload whose rank contradicts it raises, as :func:`_observation_dataarray` does for an unswept one. An observation's axes come from the reduction it declares — a stride keeps ``(time, node)``, a co-moment gives ``(node, node_j)``, a recurrence gives ``(node,)`` — and are known at codegen. Falling back to matching lengths against a positional ``(time, variable, node, mode)`` template is how a 1,338-frame time axis ends up named ``node``: silently, with every downstream selection then keyed on the wrong axis. A payload with no axes at all is not a contradiction: the reduction collapsed them.
 
-    The template remains the fallback for payloads that declare nothing (a raw swept trajectory, an observable a backend returns unlabelled).
+    A payload that declares nothing (a raw swept trajectory, an observable a backend returns unlabelled) is named by the template only behind a time vector that matches its leading axis, which makes that axis ``time``. Without one its axes are positional, ``<name>_d<i>``, as an unswept observation that declares nothing is written: a length is not evidence of what an axis is.
     """
     n = len(post_trial_shape)
     coords = {}
@@ -224,8 +224,7 @@ def _inner_dims(post_trial_shape, ts_arr, declared=None, name=None):
         dims = ["time"] + [template[i] if i < len(template) else f"dim_{i}" for i in range(n - 1)]
         coords["time"] = ts_arr
     else:
-        # Time-aggregated (or no time) — assume spatial layout, right-aligned.
-        dims = template[-n:] if n else []
+        dims = [f"{name}_d{i}" if name else f"dim_{i}" for i in range(n)]
     return dims, coords
 
 
@@ -356,7 +355,7 @@ def _stacked_to_dataarray(
 ):
     """Build an ``xr.DataArray`` from a parameter-grid-stacked array.
 
-    Outer dims correspond to exploration axes (parameter names with their explored values as coords). When ``n_trials > 1`` and the leading inner axis matches, a ``trial`` dim is inserted after the grid dims. Remaining inner dims follow the simulation convention ``(time, variable, node, mode)``; the leading ``time`` dim is included only when ``intrinsic_ts`` carries a multi-step time vector matching the leading remaining shape, so time-aggregated observations don't get a spurious ``time`` axis.
+    Outer dims correspond to exploration axes (parameter names with their explored values as coords). When ``n_trials > 1`` and the leading inner axis matches, a ``trial`` dim is inserted after the grid dims. Remaining inner dims are the declared ``dims``; undeclared ones follow the simulation convention ``(time, variable, node, mode)`` only when ``intrinsic_ts`` carries a multi-step time vector matching the leading remaining shape, and are otherwise positional (:func:`_inner_dims`).
 
     ``cell_coords`` (``{axis_name: per_cell_values}``) is each cell's actual parameter values read back from the grid, in the grid's OWN emission order. It keys results by value rather than by position, because a ``Space`` emits cells in pytree-leaf order, which is NOT the ``axes_info`` order whenever the swept axes live on different state sub-objects (dynamics/coupling/graph) — a plain positional reshape would then scramble the surface. Every keyed payload is first built flat, one ``point`` per cell with each axis's value hung on it as a coordinate. A flat subset (one HPC array task's shard) is returned in that form, self-describing, so it reassembles by parameter value across tasks. A full Cartesian product is additionally pivoted into the rectangular grid by ``set_index`` + ``unstack`` — the same idiom shard reassembly uses — after each cell coordinate is snapped onto the declared grid value it names (:func:`_axis_positions`), because a float that round-tripped through a file need not compare equal to the declared one and unstack places by coordinate identity. Cells whose snapped values collide cannot be a grid and raise.
 
@@ -797,7 +796,7 @@ def reassemble_experiment_results(
         axes: gives each exploration axis's declared values by parameter, which pinned cells are placed on; called only for pinned cells, since shards carry their own points.
 
     Returns:
-        List of written paths (``<stem>.h5`` first, then ``<stem>.yaml``).
+        List of written paths: ``<stem>.h5``, then ``<stem>.yaml`` when *recipe* is given. What *recipe* writes beside it, such as the frozen network, is not listed.
 
     Raises:
         FileNotFoundError: No part matches *pattern*, or a part named does not exist.

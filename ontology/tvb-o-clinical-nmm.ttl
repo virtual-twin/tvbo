@@ -6,8 +6,9 @@
 tvbc:study-Yang2015 tvbc:usesNodeDynamics <https://w3id.org/tvbo/models/ReducedWongWang> .
 tvbc:study-Mana2023 tvbc:usesNodeDynamics <https://w3id.org/tvbo/models/SupHopf> .
 tvbc:study-Stefanovski2019 tvbc:usesNodeDynamics <https://w3id.org/tvbo/models/JansenRit> .
+tvbc:study-Meier2022 tvbc:usesNodeDynamics <https://w3id.org/tvbo/models/MaithBasalGangliaNeuron> .
 
-tvbc:model-JansenRit skos:exactMatch <https://w3id.org/tvbo/models/JansenRit> .
+tvbc:model-JansenRit skos:narrowMatch <https://w3id.org/tvbo/models/JansenRit> .
 tvbc:model-ReducedWongWang skos:narrowMatch <https://w3id.org/tvbo/models/ReducedWongWang> , <https://w3id.org/tvbo/models/ReducedWongWangExcInh> , <https://w3id.org/tvbo/models/DecoBalancedExcInh> .
 tvbc:model-Epileptor skos:narrowMatch <https://w3id.org/tvbo/models/Epileptor> , <https://w3id.org/tvbo/models/Epileptor2D> , <https://w3id.org/tvbo/models/Epileptor5D> .
 tvbc:model-StefanescuJirsa3D skos:exactMatch <https://w3id.org/tvbo/models/StefanescuJirsa3D> .

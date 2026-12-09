@@ -453,12 +453,12 @@ def apply_axis_pins(experiment, pins: Iterable[tuple[str, Any]]) -> None:
 
 
 def pin_analysis_cell(analysis, pins: Iterable[tuple[str, Any]]) -> None:
-    """Hold each axis *pins* names at its value for THIS run, so *analysis* computes one cell of its sweep: the swept argument's literal ``value`` is set and the axis dropped (:func:`_drop_exploration_axis`), as :func:`apply_axis_pins` does for an experiment's cell.
+    """Hold each axis *pins* names at its value for THIS run, so *analysis* computes one cell of its sweep: the swept argument's literal ``value`` is set, in the type it declares (:func:`tvbo.data.analysis_io.cell_value`), and the axis dropped (:func:`_drop_exploration_axis`), as :func:`apply_axis_pins` does for an experiment's cell.
 
     Raises:
         StudyRunError: A pin names no axis the analysis sweeps (:func:`tvbo.data.analysis_io.swept_axes`).
     """
-    from tvbo.data.analysis_io import analysis_name, swept_axes
+    from tvbo.data.analysis_io import analysis_name, cell_value, swept_axes
     from tvbo.utils import keyed_items
 
     swept = {axis.parameter for axis in swept_axes(analysis)}
@@ -468,7 +468,8 @@ def pin_analysis_cell(analysis, pins: Iterable[tuple[str, Any]]) -> None:
             raise StudyRunError(
                 f"--pin {parameter}: analysis {analysis_name(analysis)!r} sweeps {', '.join(sorted(swept)) or 'no axis'}, and a pin holds one of its axes."
             )
-        arguments[parameter.partition(".")[2]].value = value
+        argument = arguments[parameter.partition(".")[2]]
+        argument.value = cell_value(argument.value, value)
         _drop_exploration_axis(analysis, parameter)
         logger.info(f"--pin {parameter} = {value!r}")
 
