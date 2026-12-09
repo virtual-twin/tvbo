@@ -1639,6 +1639,15 @@ def obs_source(obs: Any) -> str | None:
     return str(src[0]) if src else None
 
 
+def monitor_computed(obs: Any) -> bool:
+    """True when only *obs*'s generated monitor computes it: a ``pipeline``, an ``equation`` or a second ``source`` stands between its value and one recorded column, so no shortcut that reads that column may stand in for it."""
+    return bool(
+        as_list(get_attr(obs, "pipeline"))
+        or get_attr(get_attr(obs, "equation"), "rhs")
+        or len(as_list(get_attr(obs, "source"))) > 1
+    )
+
+
 def is_streaming(obs: Any) -> bool:
     """True when an observation opts into streaming with ``reduce: streaming``."""
     rm = get_attr(obs, "reduce")
@@ -4151,8 +4160,8 @@ def resolve_step_expression(
 
     with sp.evaluate(not preserve_order):
         expr = expr.subs(subs)
-        expr = expr.subs({sp.Symbol(n): sp.Symbol(str(input_var)) for n in SOURCE_ARG_NAMES})
         expr = expr.subs({sp.Symbol(n): sp.Symbol(v) for n, v in bound.items()})
+        expr = expr.subs({sp.Symbol(n): sp.Symbol(str(input_var)) for n in SOURCE_ARG_NAMES})
 
     unresolved = {str(s) for s in expr.free_symbols} - {str(input_var), *bound.values()} - axes
     if unresolved:

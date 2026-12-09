@@ -1,6 +1,7 @@
 <%!
 from tvbo.adapters.observation_sampling import sampling_kind
 from tvbo.codegen import render_expression
+from tvbo.utils import as_list
 
 def get_callable_info(func):
     return func.callable.module, func.callable.name
@@ -212,6 +213,11 @@ from ${jax_module} import ${name} as ${name}
             "Observation.dynamics observer or a bare class_reference; export it with the "
             "tvboptim backend, which folds an observer into the integrator carry."
         )
+    if getattr(getattr(observation, 'equation', None), 'rhs', None):
+        raise ValueError(
+            f"Observation {observation.name!r} declares an equation over its sources, which the jax "
+            "backend has no path to evaluate; export it with the tvboptim backend."
+        )
 
     func_name_to_output = {get_func_name(func): func.output for func in resolved_pipeline if get_func_name(func)}
     # `output:` is optional; an unnamed step needs a name anyway (`None = f(...)` is not Python).
@@ -257,14 +263,9 @@ ${jaxfunc.generate_function(func, get_func_name(func), supplied=params_map[id(fu
 % endfor
 
 <%
-    # ``source`` is multivalued; for raw observations there is one entry
-    # (a state-variable reference). Take the first scalar value.
-    _src = getattr(observation, 'source', None)
-    if isinstance(_src, (list, tuple)):
-        _src = _src[0] if _src else None
-    if _src is not None and hasattr(_src, 'name'):
-        _src = _src.name
-    _state_default = "'" + str(_src) + "'" if _src else 'None'
+    # Every source in the order listed: one state variable is selected by its label, several by the list of theirs.
+    _src = [str(getattr(s, 'name', None) or s) for s in as_list(getattr(observation, 'source', None))]
+    _state_default = repr(_src[0] if len(_src) == 1 else _src) if _src else 'None'
 %>
 # Compose functions into observation pipeline
 def ${observation.name}(ts: TimeSeries, state=${_state_default}):
