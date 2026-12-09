@@ -7,11 +7,12 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 import sympy as sp
 
 from tvbo.codegen import render_expression
-from tvbo.codegen.dims import AXIS_ARGUMENTS, axis_symbols, expression_dims, resolve_axis
+from tvbo.codegen.dims import AXIS_ARGUMENTS, axis_symbols, expression_coords, expression_dims, resolve_axis
 from tvbo.parse.expression import ARRAY_FUNCTIONS, parse_eq
 from tvbo.templates.tvboptim.utils import equation_dims, observation_dims, resolve_step_expression
 
@@ -69,6 +70,31 @@ def test_the_axes_of_an_expression_follow_its_operations(rhs, expected):
 def test_axes_nothing_can_name_are_unknown_not_guessed(rhs):
     """A primitive without a rule, an operand with unknown axes, or two operands whose axes disagree leave the value unknown, never a positional guess."""
     assert expression_dims(_expr(rhs, "x"), {"x": TVN}) is None
+
+
+WELCH = "welch(x, hann(128), fs, 64, 256, 1)"
+"""A Welch spectrum whose FFT length is a literal and whose sampling rate is the argument ``fs``."""
+
+
+def test_a_spectrum_lies_on_the_frequencies_its_fft_length_and_sampling_rate_place():
+    """`welch` lays its bins on `rfftfreq(nfft, 1 / fs)` and `rfftfreq` on itself, once their placing arguments are numbers."""
+    np.testing.assert_array_equal(
+        expression_coords(_expr(WELCH, "x", "fs"), {"fs": 100.0})["frequency"], np.fft.rfftfreq(256, 0.01)
+    )
+    np.testing.assert_array_equal(expression_coords(_expr("rfftfreq(8, 0.5)"), {})["frequency"], np.fft.rfftfreq(8, 0.5))
+
+
+@pytest.mark.parametrize(
+    "rhs,values",
+    [
+        (WELCH, {}),
+        (f"{WELCH} - welch(x, hann(128), 50.0, 64, 256, 1)", {"fs": 100.0}),
+    ],
+    ids=["traced-sampling-rate", "two-spectra-disagree"],
+)
+def test_frequencies_nothing_fixes_are_left_unplaced(rhs, values):
+    """A sampling rate that is not a number, or two spectra on different frequencies, places no values on the axis rather than a guess."""
+    assert expression_coords(_expr(rhs, "x", "fs"), values) == {}
 
 
 def test_every_axis_taking_primitive_has_a_rule_or_is_unknown():

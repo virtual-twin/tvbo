@@ -1,6 +1,6 @@
 """The axes an expression's value carries, followed by name through the expression tree.
 
-A result is keyed by its axis names wherever they are known, so a step that reshapes its input (``sum_axis``, indexing, ``welch``) must say which axes it keeps rather than leave the container to guess from a shape. This module is that statement for the array vocabulary of :mod:`tvbo.parse.expression`: :func:`expression_dims` propagates a mapping of symbol names to axis names through one expression, and :func:`resolve_axis` lets a reduction name the axis it drops (``sum_axis(x, node)``) as well as number it. Both are backend-neutral; the printers in :mod:`tvbo.codegen.code` call them at codegen and the tvboptim observation layer uses them to declare a derived observation's axes.
+A result is keyed by its axis names wherever they are known, so a step that reshapes its input (``sum_axis``, indexing, ``welch``) must say which axes it keeps rather than leave the container to guess from a shape. This module is that statement for the array vocabulary of :mod:`tvbo.parse.expression`: :func:`expression_dims` propagates a mapping of symbol names to axis names through one expression, :func:`resolve_axis` lets a reduction name the axis it drops (``sum_axis(x, node)``) as well as number it, and :func:`expression_coords` gives the values along an axis a primitive makes, the frequencies of a ``welch`` spectrum. All three are backend-neutral; the printers in :mod:`tvbo.codegen.code` call them at codegen and the tvboptim observation layer uses them to declare a derived observation's axes.
 
 It is also the one reader of a declared ``shape``: :func:`shape_terms` parses it, :func:`resolve_shape` sizes it, :func:`shape_code` writes it into generated code, :func:`dynamics_sizes` finds and checks the sizes a dynamics' shapes name, and :func:`per_node_dims` types a per-node equation by the element axes those shapes give its operands.
 """
@@ -141,6 +141,44 @@ _RULES: dict[str, Callable] = {
     "concatenate": _same,
 }
 """How each array primitive's axes follow from its operands'. A primitive of the vocabulary with no rule (``upper_triangle``, ``diag``, ``eigvals``, ``hann``, ``scatter_sum``, the samplers, the graph constructors) has axes no name describes, so its value is unknown here and an observation built on it declares its ``dims:``."""
+
+
+def _spectrum(n, d) -> dict:
+    """The frequencies of a real FFT of length *n* at sample spacing *d*, on :data:`FREQUENCY`."""
+    import numpy as np
+
+    return {FREQUENCY: np.fft.rfftfreq(int(n), d)}
+
+
+_COORDINATE_RULES: dict[str, tuple[tuple[int, ...], Callable]] = {
+    "welch": ((2, 4), lambda fs, nfft: _spectrum(nfft, 1 / fs)),
+    "rfftfreq": ((0, 1), _spectrum),
+}
+"""For each primitive that makes an axis of its own, the positions of the arguments that place it and the values along it computed from them: ``welch(x, window, fs, noverlap, nfft, detrend)`` lays its spectrum on ``rfftfreq(nfft, 1 / fs)``."""
+
+
+def expression_coords(expr, values: Mapping[str, float]) -> dict:
+    """The values along each axis a primitive of *expr* makes (:data:`_COORDINATE_RULES`), once each symbol *values* names is bound to its number.
+
+    A primitive whose placing arguments are not all numbers then (a traced array, a free symbol) places nothing, and an axis two primitives place differently is left without values, since the result's could be either.
+    """
+    import numpy as np
+
+    numbers = {sp.Symbol(k): v for k, v in values.items()}
+    found: dict = {}
+    clashes: set[str] = set()
+    for node in sp.preorder_traversal(expr):
+        entry = _COORDINATE_RULES.get(getattr(getattr(node, "func", None), "__name__", ""))
+        if entry is None or len(node.args) <= max(entry[0]):
+            continue
+        placing = [node.args[i].subs(numbers) for i in entry[0]]
+        if not all(a.is_Number for a in placing):
+            continue
+        for axis, coordinate in entry[1](*map(float, placing)).items():
+            if axis in found and not np.array_equal(found[axis], coordinate):
+                clashes.add(axis)
+            found.setdefault(axis, coordinate)
+    return {axis: coordinate for axis, coordinate in found.items() if axis not in clashes}
 
 
 def expression_dims(expr, env: Mapping[str, Dims | None]) -> Dims | None:

@@ -254,9 +254,13 @@ NPERSEG_SWEPT = {
 """An exploration sweeping WelchPSD's segment length."""
 
 
-def _computed(analysis, tmp_path):
-    """*analysis* run over :func:`_signal` seeded as the ``signal`` container: the spectrum its container holds."""
-    _seed_container(tmp_path, "signal", _signal())
+NFFT_SWEPT = {"lengths": {"space": {"arguments.nfft": {"parameter": "arguments.nfft", "explored_values": [256, 512]}}}}
+"""An exploration sweeping WelchPSD's FFT length, whose cells hold different frequencies."""
+
+
+def _computed(analysis, tmp_path, signal=None):
+    """*analysis* run over *signal*, :func:`_signal` unless given, seeded as the ``signal`` container: the spectrum its container holds."""
+    _seed_container(tmp_path, "signal", _signal() if signal is None else signal)
     with xr.open_dataset(run_analysis(analysis, tmp_path), engine="h5netcdf") as ds:
         return ds["observation__spectrum"].load()
 
@@ -275,9 +279,42 @@ def test_welch_psd_named_by_iri_is_scipys_welch_on_a_frequency_axis(tmp_path):
     np.testing.assert_allclose(got.values, _welch(**lengths), rtol=1e-10, atol=1e-14)
 
 
+def test_a_spectrum_lies_on_scipys_frequencies_and_peaks_at_each_tone(tmp_path):
+    """The `frequency` axis carries `rfftfreq(nfft, 1 / fs)`, the frequencies `scipy.signal.welch` returns, so the 9 Hz tone on L and the 21 Hz tone on R are found by value."""
+    lengths = {"nperseg": 512, "noverlap": 256, "nfft": 2048}
+    got = _computed(_spectrum(**lengths), tmp_path)
+    frequencies = scipy.signal.welch(_signal().values, fs=100.0, axis=0, **lengths)[0]
+    np.testing.assert_array_equal(got.coords["frequency"].values, frequencies)
+    np.testing.assert_allclose(got.idxmax("frequency").sel(node=["L", "R"]).values, [9.0, 21.0], atol=100.0 / 2048)
+
+
+def test_a_spectrum_of_a_network_signal_keeps_every_trailing_axis_with_its_labels(tmp_path):
+    """A signal on `(time, variable, node)`, as a network observation records it, gives `(frequency, variable, node)` with the frequencies, the variable names and the node labels all bound."""
+    signal = _signal()
+    network = xr.concat([signal, 2 * signal], dim=xr.DataArray(["y1", "y2"], dims="variable")).transpose(
+        "time", "variable", "node"
+    )
+    lengths = {"nperseg": 256, "noverlap": 128, "nfft": 512}
+    got = _computed(_spectrum(**lengths), tmp_path, network)
+    frequencies, power = scipy.signal.welch(network.values, fs=100.0, axis=0, **lengths)
+    assert got.dims == ("frequency", "variable", "node")
+    np.testing.assert_array_equal(got.coords["frequency"].values, frequencies)
+    assert list(got.coords["variable"].values) == ["y1", "y2"]
+    assert list(got.coords["node"].values) == ["L", "R"]
+    np.testing.assert_allclose(got.values, power, rtol=1e-10, atol=1e-14)
+
+
+def test_a_sweep_over_the_fft_length_is_refused_as_its_cells_lie_on_different_frequencies(tmp_path):
+    """Laid on one grid, cells of 129 and 257 frequencies would fill each other's missing bins with NaN, so the sweep is refused naming the axis."""
+    with pytest.raises(ValueError, match="'frequency' at different values.*cannot be laid on one grid"):
+        _computed(_spectrum(NFFT_SWEPT, nperseg=128, noverlap=64, nfft=256), tmp_path)
+
+
 def test_a_sweep_over_an_integer_argument_generates_each_cell_with_its_value(tmp_path):
+    """Every cell of a sweep over the segment length lies on the one FFT length's frequencies, which the grid carries."""
     got = _computed(_spectrum(NPERSEG_SWEPT, nperseg=128, noverlap=64, nfft=512), tmp_path)
     assert set(got.dims) == {"nperseg", "frequency", "node"}
+    np.testing.assert_array_equal(got.coords["frequency"].values, np.fft.rfftfreq(512, 1 / 100.0))
     for nperseg in (128, 256):
         cell = got.sel(nperseg=nperseg).transpose("frequency", "node")
         np.testing.assert_allclose(cell.values, _welch(nperseg=nperseg, noverlap=64, nfft=512), rtol=1e-10, atol=1e-14)
@@ -298,6 +335,7 @@ def test_welch_mapped_over_nodes_keeps_the_mapped_axis_first():
     analysis = _Analysis(rhs="welch(x, hann(nperseg), fs, noverlap, nfft, 1)", apply_on_dimension="node")
     out = render_tvboptim(analysis, {"x": _signal(), "fs": 100.0, **lengths})
     assert out.dims == ("node", "frequency")
+    np.testing.assert_array_equal(out.coords["frequency"].values, np.fft.rfftfreq(256, 1 / 100.0))
     np.testing.assert_allclose(out.values, _welch(**lengths).T, rtol=1e-4, atol=1e-7)
 
 

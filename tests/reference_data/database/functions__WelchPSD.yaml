@@ -8,10 +8,12 @@ description: Welch's estimate of the power spectral density of a signal along it
   Hann window and each segment's mean removed, which are the defaults of scipy.signal.welch.
   Segments of nperseg samples start every nperseg - noverlap samples, a trailing remainder
   is dropped, each segment is zero-padded to nfft samples, and the segments' periodograms
-  are averaged. The result has nfft // 2 + 1 rows, at the frequencies rfftfreq(nfft,
-  1 / fs), and the signal's trailing axes. nperseg, noverlap and nfft are integers
-  fixed when the code is generated, because they set the shape of the result; they
-  cannot be floats, traced values or the axes of a sweep.
+  are averaged. The result has nfft // 2 + 1 rows on a frequency axis whose coordinate
+  is rfftfreq(nfft, 1 / fs) wherever fs is a number, and the signal's trailing axes.
+  nperseg, noverlap and nfft are integers fixed when the code is generated, because
+  they set the shape of the result; they cannot be floats or traced values, each cell
+  of a sweep over nperseg is generated with its own value, and a sweep over nfft or
+  fs is refused, since its cells lie on different frequencies.
 arguments:
   x:
     name: x
