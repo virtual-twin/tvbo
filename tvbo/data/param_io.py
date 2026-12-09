@@ -372,7 +372,7 @@ def _reference_context(context: Any, ref: Any, where: str) -> dict:
         refs = context._reference_context()
     else:
         binding = net._binding() if is_network else {}
-        refs = {"subject": binding.get("subject"), "datasets": binding.get("datasets")}
+        refs = {key: binding.get(key) for key in ("subject", "session", "datasets")}
         refs["source_dir"] = binding.get("source_dir") or getattr(net, "_source_dir", None)
     if is_network:
         refs["results_root"] = net.reference_results_root(source_dir=refs["source_dir"])

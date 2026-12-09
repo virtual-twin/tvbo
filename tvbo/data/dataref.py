@@ -10,6 +10,7 @@ Every selection is keyed by label, never positional.
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -112,8 +113,8 @@ class AmbiguousContainerError(LookupError):
     """Several saved runs of one experiment answer a container lookup, so none can be chosen without guessing which run a reference meant."""
 
 
-_SUBJECT_PREFIX = r"^sub-([A-Za-z0-9]+)_"
-"""The BIDS ``sub-<label>_`` entity a per-subject shard's file name starts with."""
+_SHARD_PREFIX = re.compile(r"^sub-([A-Za-z0-9]+)_(?:ses-([A-Za-z0-9]+)_)?")
+"""The BIDS ``sub-<label>_[ses-<label>_]`` entities a per-subject shard's file name starts with: its subject, and the session of that subject it ran, if any."""
 
 SUBJECT_DIM = "subject"
 """The dimension a whole cohort is stacked along, its coordinate the members' identifiers."""
@@ -147,10 +148,8 @@ def _exp_candidates(results_root, source_id) -> tuple[list[Path], bool]:
 
     Globs by the ``exp-<id>_`` file stem, skipping the ``*network*`` sidecar; the ``_`` boundary is what keeps ``exp-1`` from matching ``exp-10``. Raises ``FileNotFoundError`` when nothing is found (the actionable "run experiment N first" error every consumer shares) and :class:`AmbiguousContainerError` when the matches are DIFFERENT RUNS of the same experiment, because no rule here can say which one a spec meant — two types, so a reader that treats a missing result as "not run yet" cannot swallow the ambiguity along with it.
 
-    A per-subject COHORT is not that case: the fan-out writes one ``sub-<id>_exp-<N>_…_result.h5`` shard per subject into a single directory, so the glob legitimately matches many files that differ only in their ``sub-`` entity. A cohort is recognised only when EVERY candidate carries a ``sub-`` entity, they collapse to one stem, and no name repeats: an aggregate container beside a shard collapses to that same stem while being a different run, and a repeated name is one shard copied into two directories.
+    A per-subject COHORT is not that case: the fan-out writes one ``sub-<id>_[ses-<id>_]exp-<N>_…_result.h5`` shard per subject, and per session of a subject run by session, into a single directory, so the glob legitimately matches many files that differ only in their ``sub-`` and ``ses-`` entities. A cohort is recognised only when EVERY candidate carries a ``sub-`` entity, they collapse to one stem, and no name repeats: an aggregate container beside a shard collapses to that same stem while being a different run, and a repeated name is one shard copied into two directories.
     """
-    import re
-
     results_root = _read_root(results_root, experiment=source_id)
     root = Path(results_root) if results_root else Path.cwd()
     from tvbo.utils.study_layout import is_network_companion
@@ -163,10 +162,9 @@ def _exp_candidates(results_root, source_id) -> tuple[list[Path], bool]:
             f"in {root} (looked for 'exp-{source_id}_*result.h5'). Run experiment "
             f"{source_id} first so its result is available."
         )
-    subject_prefix = re.compile(_SUBJECT_PREFIX)
-    stems = {subject_prefix.sub("", p.name) for p in cands}
+    stems = {_SHARD_PREFIX.sub("", p.name) for p in cands}
     is_cohort = (
-        all(subject_prefix.match(p.name) for p in cands) and len(stems) == 1 and len({p.name for p in cands}) == len(cands)
+        all(_SHARD_PREFIX.match(p.name) for p in cands) and len(stems) == 1 and len({p.name for p in cands}) == len(cands)
     )
     if len(cands) > 1 and not is_cohort:
         listed = "\n  ".join(str(p) for p in cands[:10])
@@ -182,27 +180,49 @@ def _exp_candidates(results_root, source_id) -> tuple[list[Path], bool]:
     return cands, is_cohort
 
 
-def locate_exp_container(results_root, source_id, subject=None) -> Path:
+def locate_exp_container(results_root, source_id, subject=None, session=None) -> Path:
     """Path to experiment ``source_id``'s saved result container in ``results_root``.
 
     The candidates and their ambiguity rules are :func:`_exp_candidates`. A single run is returned whatever ``subject`` says: a group source (one container, no ``sub-`` entity) is shared by every subject that reads it, which is how a per-subject fit warm-starts from the group fit.
 
     A per-subject cohort is answered per subject. With ``subject`` given, the shard carrying that ``sub-`` entity is returned, and its absence raises: a per-subject run reading another subject's shard is a plausible wrong answer that nothing downstream can detect. Without ``subject`` the first shard is returned, the whole-cohort read being :func:`cohort_shards`.
+
+    A subject run by session has one shard per session, and ``session`` (the reading run's own) names the one to read. A shard of the subject that carries no ``ses-`` entity is read for every session the subject has no shard of, since it is shared by the sessions of that subject as a group source is by every subject, and a subject's only shard is read by a reader that names no session. A session the subject has no shard for raises ``FileNotFoundError``, and several sessions with none named raise :class:`AmbiguousContainerError`, naming them.
     """
-    return _pick(*_exp_candidates(results_root, source_id), source_id, subject)
+    return _pick(*_exp_candidates(results_root, source_id), source_id, subject, session)
 
 
-def _pick(cands, is_cohort, source_id, subject=None) -> Path:
-    """The container a reader with *subject* takes out of :func:`_exp_candidates`' answer, by the rules :func:`locate_exp_container` states; a cohort's shards share one directory, which a missing shard's refusal names."""
-    if subject is not None and is_cohort:
-        wanted = f"sub-{str(subject).removeprefix('sub-')}_"
-        own = [p for p in cands if p.name.startswith(wanted)]
-        if not own:
-            raise FileNotFoundError(
-                f"cross-experiment sourcing: experiment {source_id} is a per-subject cohort ({len(cands)} shard(s) under {cands[0].parent}) with no shard for subject {str(subject)!r}. Run experiment {source_id} for this subject first; reading another subject's shard would silently mix subjects."
-            )
-        return own[0]
-    return cands[0]
+def session_label(session) -> str | None:
+    """*session* as a result's file name spells it: without a ``ses-`` prefix, its alphanumeric characters (:func:`tvbo.adapters.bids.entity_value`); ``None`` for none."""
+    from tvbo.adapters.bids import entity_value
+
+    return None if session is None else entity_value(str(session).removeprefix("ses-"))
+
+
+def _pick(cands, is_cohort, source_id, subject=None, session=None) -> Path:
+    """The container a reader with *subject* and *session* takes out of :func:`_exp_candidates`' answer, by the rules :func:`locate_exp_container` states; a cohort's shards share one directory, which a missing shard's refusal names."""
+    if subject is None or not is_cohort:
+        return cands[0]
+    sub = str(subject).removeprefix("sub-")
+    own = {m.group(2): p for p in cands if (m := _SHARD_PREFIX.match(p.name)).group(1) == sub}
+    if not own:
+        raise FileNotFoundError(
+            f"cross-experiment sourcing: experiment {source_id} is a per-subject cohort ({len(cands)} shard(s) under {cands[0].parent}) with no shard for subject {str(subject)!r}. Run experiment {source_id} for this subject first; reading another subject's shard would silently mix subjects."
+        )
+    wanted = session_label(session)
+    for held in (wanted, None):
+        if held in own:
+            return own[held]
+    if wanted is None and len(own) == 1:
+        return next(iter(own.values()))
+    held = ", ".join(f"ses-{s}" for s in sorted(s for s in own if s is not None))
+    if wanted is None:
+        raise AmbiguousContainerError(
+            f"cross-experiment sourcing: experiment {source_id} has {len(own)} shards for subject {sub!r} under {cands[0].parent}, one per session ({held}), and the reader names no session. Run the reader with the session it reads; picking one here would silently mix sessions."
+        )
+    raise FileNotFoundError(
+        f"cross-experiment sourcing: experiment {source_id} has no shard for session {str(session)!r} of subject {sub!r} under {cands[0].parent}; it has {held}. Run experiment {source_id} for this session first."
+    )
 
 
 def cohort_shards(results_root, source_id) -> dict[str, Path] | None:
@@ -214,22 +234,32 @@ def cohort_shards(results_root, source_id) -> dict[str, Path] | None:
 
 
 def saved_per_subject(results_root, source) -> bool:
-    """Whether the experiment *source* names, however a recipe spells it (:func:`experiment_id`), is saved under *results_root* as one shard per subject (:func:`cohort_shards`). One not run yet, or run more than once, is not: reading it reports either."""
+    """Whether the experiment *source* names, however a recipe spells it (:func:`experiment_id`), is saved under *results_root* as one shard per subject, or per session of a subject (:func:`_exp_candidates`). One not run yet, or run more than once, is not: reading it reports either."""
     eid = experiment_id(source)
     try:
-        return eid is not None and cohort_shards(results_root, eid) is not None
+        return eid is not None and _exp_candidates(results_root, eid)[1]
     except (FileNotFoundError, LookupError):
         return False
 
 
 def _shards_by_subject(cands, is_cohort) -> dict[str, Path] | None:
-    """:func:`_exp_candidates`' answer as ``{subject: shard}`` when it is a cohort, else ``None``."""
-    import re
+    """:func:`_exp_candidates`' answer as ``{subject: shard}`` when it is a cohort, else ``None``.
 
+    Raises:
+        AmbiguousContainerError: A subject has one shard per session. A cohort is stacked along ``subject`` alone, and stacking over subject and session is not supported.
+    """
     if not is_cohort:
         return None
-    subject_prefix = re.compile(_SUBJECT_PREFIX)
-    return {subject_prefix.match(p.name).group(1): p for p in cands}
+    shards: dict[str, list[Path]] = {}
+    for p in cands:
+        shards.setdefault(_SHARD_PREFIX.match(p.name).group(1), []).append(p)
+    several = {subject: [p.name for p in paths] for subject, paths in shards.items() if len(paths) > 1}
+    if several:
+        subject, names = next(iter(several.items()))
+        raise AmbiguousContainerError(
+            f"cross-experiment sourcing: {len(several)} subject(s) under {cands[0].parent} have one shard per session, for instance {subject!r}: {', '.join(names)}. A cohort is read stacked along `{SUBJECT_DIM}` alone; stacking over subject and session is not supported, so read these results from a run of one subject and session."
+        )
+    return {subject: paths[0] for subject, paths in shards.items()}
 
 
 def analysis_container_path(results_root, name) -> Path:
@@ -541,18 +571,18 @@ def network_reference_array(ref, network, where: str, **context):
     return _finish(select_labeled(da, sel), ref, None, None)
 
 
-def locate_container(ref, *, results_root=None, fallback_experiment=None, subject=None) -> Path:
+def locate_container(ref, *, results_root=None, fallback_experiment=None, subject=None, session=None) -> Path:
     """Resolve a ``DataRef``'s WHERE (:func:`_where`) to a result-container path.
 
-    ``subject`` is the reading run's own subject: against a per-subject cohort it selects that subject's shard (:func:`locate_exp_container`), and it is inert for every other kind of container. A transient analysis keeps no container, so a reference to one is refused here (:func:`locate_analysis_container`): a provenance record names only what is left on disk.
+    ``subject`` and ``session`` are the reading run's own: against a per-subject cohort they select that subject's shard, of that session where the subject has several (:func:`locate_exp_container`), and they are inert for every other kind of container. A transient analysis keeps no container, so a reference to one is refused here (:func:`locate_analysis_container`): a provenance record names only what is left on disk.
     """
-    return _container_at(_where(ref, results_root, fallback_experiment), subject)
+    return _container_at(_where(ref, results_root, fallback_experiment), subject, session=session)
 
 
-def _container_at(where, subject=None, candidates=None, *, transient: bool = False) -> Path:
+def _container_at(where, subject=None, candidates=None, *, session=None, transient: bool = False) -> Path:
     """The container a resolved WHERE (:func:`_where`) names; *candidates* reuses an experiment's :func:`_exp_candidates` answer already in hand, and *transient* lets an analysis resolve to a transient container of this process (:func:`locate_analysis_container`)."""
     if where[0] == "exp":
-        return _pick(*(candidates or _exp_candidates(where[1], where[2])), where[2], subject)
+        return _pick(*(candidates or _exp_candidates(where[1], where[2])), where[2], subject, session)
     if where[0] == "ana":
         return locate_analysis_container(where[1], where[2], transient=transient)
     return where[1]
@@ -984,6 +1014,7 @@ def resolve_dataref(
     alias_map: Mapping[str, str] | None = None,
     model_labels: Sequence[str] | None = None,
     subject=None,
+    session=None,
     datasets=None,
     source_dir=None,
     transient: bool = True,
@@ -995,7 +1026,7 @@ def resolve_dataref(
 
     An ``output`` naming a DataFrame-backed container as a whole returns the frame instead (:func:`as_table`). SLICE and RECONCILE do not apply to a table, so a reference that declares one of them against that shape raises rather than returning something the directive was never applied to.
 
-    A reference to a per-subject COHORT is read per subject. ``subject`` (the reading run's own, e.g. a per-subject experiment sourcing its fitted parameters) selects that subject's shard. Without one (a study analysis) the reference means the whole cohort: the selected array of every shard, stacked along a leading ``subject`` dimension whose coordinate is the ``sub-`` entity of each shard, so the reader never sees one subject posing as the cohort.
+    A reference to a per-subject COHORT is read per subject. ``subject`` (the reading run's own, e.g. a per-subject experiment sourcing its fitted parameters) selects that subject's shard. Without one (a study analysis) the reference means the whole cohort: the selected array of every shard, stacked along a leading ``subject`` dimension whose coordinate is the ``sub-`` entity of each shard, so the reader never sees one subject posing as the cohort. ``session`` is the reading run's own session of its subject: it selects that session's shard of a subject run by session, and that session's file of a cohort member the run follows. A cohort whose subjects were run by session is not stacked (:func:`_shards_by_subject`).
 
     A reference to a dataset ``cohort`` follows the same rule one level down, on the members' own files instead of result shards (:func:`tvbo.data.cohort.read_cohort`): *datasets* are the study's, where the cohort is declared, and *source_dir* resolves a relative ``bids_root``.
 
@@ -1017,7 +1048,7 @@ def resolve_dataref(
             raise ValueError(f"a reference names cohort {ref.cohort!r} and also `{clashing[0]}`; a reference has one WHERE.")
         sel = sel_dict(ref)
         sel.pop(SUBJECT_DIM, None)  # the members a `sel` names are the ones `read_cohort` reads
-        da = select_labeled(read_cohort(ref, datasets, subject=subject, source_dir=source_dir), sel)
+        da = select_labeled(read_cohort(ref, datasets, subject=subject, session=session, source_dir=source_dir), sel)
         return _finish(da, ref, alias_map, model_labels, reconcile)
 
     network = names_a_network(ref, source_dir)
@@ -1026,7 +1057,15 @@ def resolve_dataref(
 
         sel = sel_dict(ref)
         sel.pop(SUBJECT_DIM, None)  # the members a `sel` names are the ones `read_network` reads
-        da = read_network(ref, network, subject=subject, datasets=datasets, results_root=results_root, source_dir=source_dir)
+        da = read_network(
+            ref,
+            network,
+            subject=subject,
+            session=session,
+            datasets=datasets,
+            results_root=results_root,
+            source_dir=source_dir,
+        )
         return _finish(select_labeled(da, sel), ref, alias_map, model_labels, reconcile)
 
     where = _where(ref, results_root, fallback_experiment)
@@ -1038,7 +1077,7 @@ def resolve_dataref(
         da = da.assign_coords({SUBJECT_DIM: list(shards)})
         return _finish(da, ref, alias_map, model_labels, reconcile)
 
-    out = _read_one(xr, _container_at(where, subject, candidates, transient=transient), ref)
+    out = _read_one(xr, _container_at(where, subject, candidates, session=session, transient=transient), ref)
     if not isinstance(out, xr.DataArray):
         return out
     return _finish(out, ref, alias_map, model_labels, reconcile)

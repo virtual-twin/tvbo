@@ -1,0 +1,1 @@
+- A run given a subject (`tvbo run --subject`, `run(active_subject=...)`) reads an argument bound with `used:` to a value saved per subject from that subject's shard. The run took its subject only after it had read its bound arguments, so such an argument was refused as if no subject were running.
