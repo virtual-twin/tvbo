@@ -1,7 +1,7 @@
 ---
 title: "Interoperability"
 subtitle: "TVBO integrations with external tools and standards"
-description: "Bridges between TVBO and external tools and standards: TVB, PyRates, NeuroML, the Julia backends, BIDS and openMINDS."
+description: "Bridges between TVBO and external tools and standards: TVB, PyRates, NeuroML, the Julia backends, BIDS, openMINDS and HL7 FHIR."
 ---
 
 TVBO provides seamless interoperability with various neuroimaging tools, optimization frameworks, and metadata standards. This enables researchers to leverage specialized capabilities from different ecosystems while maintaining a unified model representation.
@@ -41,6 +41,7 @@ flowchart LR
     subgraph Standards["Standards & Schemas"]
         BIDS
         OpenMINDS
+        FHIR["HL7 FHIR"]
         LEMS["NeuroML / LEMS"]
     end
 
@@ -80,6 +81,7 @@ flowchart LR
 |-------------|-------|-----------|-------------|
 | [BIDS](BIDS/index.qmd) | SimulationExperiment | Export | Brain Imaging Data Structure [@Poldrack2024; @Schirner2021] |
 | [OpenMINDS](OpenMINDS.qmd) | SimulationExperiment | Bidirectional | EBRAINS Knowledge Graph metadata (JSON-LD) |
+| [HL7 FHIR](FHIR.qmd) | Dataset, Phenotype | Bidirectional | Clinical records in, coded model results out (FHIR R4 JSON) |
 | [NeuroML / LEMS](NeuroML/index.qmd) | Dynamics, SimulationExperiment | Export | LEMS ComponentType definitions + jNeuroML simulation [@Sinha2024] |
 
 ## Quick Start

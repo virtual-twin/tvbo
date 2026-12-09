@@ -154,6 +154,8 @@ website:
                     href: Interoperability/BIDS/BIDS_comp_modelling.md
                   - text: "openMINDS"
                     href: Interoperability/OpenMINDS.qmd
+                  - text: "HL7 FHIR"
+                    href: Interoperability/FHIR.qmd
               - text: "EXAMPLES & USE-CASES"
               - section: "Quick examples"
                 href: examples/index.qmd
