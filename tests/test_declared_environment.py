@@ -1,7 +1,8 @@
-"""A study, its analyses and its experiments each declare the packages their code needs in one ``environment`` slot, and every reader takes the union of all three."""
+"""A study, its analyses, its experiments and the functions and solvers they use each declare the packages their code needs in one ``environment`` slot; every reader takes the union of all of them, and `tvbo run` refuses to start without them."""
 
 from __future__ import annotations
 
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
@@ -123,3 +124,130 @@ def test_a_run_records_every_declared_package(recipe: Path):
 
     study = tvbo.SimulationStudy.from_file(str(recipe))
     assert set(provenance_ctx(str(recipe), study)["declared"]) == {"nibabel", "lapy", "scipy", "pandas"}
+
+
+def _packages(owner) -> list[str]:
+    from tvbo.run.workflow import declared_requirements
+
+    return [r["package"] for r in declared_requirements(owner)]
+
+
+def test_a_function_and_a_pde_solver_declare_their_packages_in_their_own_environment():
+    """The packages a curated function or a PDE solver needs travel with it and reach every reader of the experiment or PDE that uses it."""
+    from tvbo import datamodel
+
+    fooof = {"name": "spectral-fit", "requirements": [{"name": "fooof", "version_spec": "==1.1.1"}]}
+    experiment = tvbo.SimulationExperiment(id=1, functions={"aperiodic": {"name": "aperiodic", "environment": fooof}})
+    pde = datamodel.PDE(solver=datamodel.PDESolver(environment={"name": "fem", "requirements": [{"name": "scikit-fem"}]}))
+    assert _packages(experiment) == ["fooof"]
+    assert _packages(pde) == ["scikit-fem"]
+
+
+def test_a_provenance_record_is_not_a_declaration():
+    """A record lists the packages a run loaded, not the ones its code needs."""
+    from tvbo import datamodel
+
+    network = tvbo.Network(provenance=datamodel.Provenance(environment={"name": "ran", "requirements": [{"name": "nibabel"}]}))
+    assert _packages(network) == []
+
+
+def test_an_analysis_run_in_an_interpreter_of_its_own_asks_this_one_for_none_of_its_packages():
+    """An environment that names its own interpreter holds the packages it lists, so neither the kit nor the up-front check asks this interpreter for them."""
+    from tvbo.run.workflow import unmet_requirements
+
+    interpreter = {
+        "name": "r-env",
+        "environment_type": "conda",
+        "dataLocation": "/opt/r-env",
+        "requirements": [{"name": "tvbo-test-absent-package"}],
+    }
+    study = tvbo.SimulationStudy(key="Needs", analyses=[{"name": "fit", "environment": interpreter}])
+    assert _packages(study) == []
+    assert unmet_requirements(study) == []
+
+
+def test_a_function_built_from_a_callable_declares_its_package_and_reimports_it_from_its_source():
+    from scipy.signal import welch
+
+    from tvbo import datamodel
+
+    assert [r.name for r in datamodel.Function.from_python(welch).environment.requirements] == ["scipy"]
+    double = datamodel.Function(
+        name="double",
+        source_code="def double(x):\n    return numpy.asarray(x) * 2",
+        environment={"name": "double", "requirements": [{"name": "numpy"}]},
+    )
+    assert double.resolved_callable([1, 2]).tolist() == [2, 4]
+
+
+@pytest.mark.parametrize(
+    ("declared", "unmet"),
+    [
+        ({"name": "numpy"}, []),
+        ({"name": "numpy", "version_spec": ">=1"}, []),
+        ({"name": "numpy", "version_spec": "<1"}, [("numpy<1", f"{version('numpy')} installed")]),
+        ({"name": "tvbo-test-absent-package"}, [("tvbo-test-absent-package", "not installed")]),
+        ({"name": "tvbo-test-absent-package", "optional": True}, []),
+        ({"name": "tvbo-test-absent-package", "role": "dev"}, []),
+        ({"name": "numpy", "version_spec": "latest"}, [("numpylatest", "`latest` is not a version specifier")]),
+        ({"name": "BifurcationKit", "ecosystem": "julia_registry"}, []),
+    ],
+    ids=["installed", "version-met", "version-excluded", "absent", "optional", "dev-role", "not-a-specifier", "not-pip"],
+)
+def test_a_declared_pip_package_is_unmet_when_absent_or_at_an_excluded_version(declared: dict, unmet: list):
+    from tvbo.run.workflow import unmet_requirements
+
+    study = tvbo.SimulationStudy(key="Needs", environment={"name": "needs", "requirements": [declared]})
+    assert unmet_requirements(study) == unmet
+
+
+def test_an_experiment_workflow_block_replaces_the_declared_packages_for_its_run():
+    """A kit installs the requirements an experiment's ``workflow`` block sets in place of the declared ones, so the check asks for those."""
+    from tvbo.run.workflow import unmet_requirements
+
+    study = tvbo.SimulationStudy(
+        key="Needs",
+        environment={"name": "needs", "requirements": [{"name": "tvbo-test-absent-package"}]},
+        experiments=[{"id": 1, "workflow": {"requirements": [{"name": "numpy"}]}}],
+    )
+    assert unmet_requirements(study) == []
+
+
+def test_a_skipped_sub_study_asks_for_none_of_its_packages():
+    """A sub-study ``--skip`` drops runs nothing, so its packages are not asked for; those of the study it sits beside are."""
+    from tvbo.run.study import StudyRunError, require_declared
+
+    def needs(key, package):
+        return {"key": key, "environment": {"name": key, "requirements": [{"name": package}]}}
+
+    paper = tvbo.SimulationStudy(key="Paper", studies=[needs("Pang2023", "tvbo-test-absent-package"), needs("Kept", "numpy")])
+    with pytest.raises(StudyRunError, match="tvbo-test-absent-package"):
+        require_declared(paper)
+    require_declared(paper, ("Pang2023",))
+
+
+def test_a_local_function_rebuilt_from_its_record_is_read_from_its_source():
+    """A function local to another is not reachable by the name it records, so it is rebuilt from its source code."""
+    from tvbo import datamodel
+
+    def double(x):
+        return x * 2
+
+    assert datamodel.Function.from_python(double).resolved_callable(3) == 6
+
+
+def test_tvbo_run_refuses_a_spec_whose_packages_are_missing_before_it_runs(recipe: Path, tmp_path: Path):
+    """The analyses would fail on their first import after the experiments had run; the run refuses up front instead, naming each package and how to install it."""
+    recipe.write_text(
+        STUDY.replace("{name: pandas}", "{name: tvbo-test-absent-package}").replace(
+            "{name: scipy}", "{name: numpy, version_spec: '<1'}"
+        ),
+        encoding="utf-8",
+    )
+    result = CliRunner().invoke(app, ["run", str(recipe), "-o", str(tmp_path / "out")])
+    assert result.exit_code == 1, result.output
+    message = " ".join(result.output.split())
+    assert f"numpy<1 ({version('numpy')} installed)" in message
+    assert "tvbo-test-absent-package (not installed)" in message
+    assert "'numpy<1' tvbo-test-absent-package`" in message
+    assert not (tmp_path / "out").exists()

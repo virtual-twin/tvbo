@@ -1,0 +1,42 @@
+name: CurveDistance
+label: Distance of a reference curve from a sampled curve
+description: How far the points of a reference curve lie from a curve sampled as a
+  polyline, both in the plane of the same two quantities, such as a published fold
+  curve beside a continuation branch. The curve is the polyline through the points
+  (x, y) in their order and the reference is the point list (ref_x, ref_y); a point
+  with a non-finite coordinate is left out of either. Both axes are divided by the
+  reference's range on that axis, so neither dominates, and each reference point's
+  distance is its distance to the nearest point of the polyline. max_dx and max_dy
+  are the offsets of the farthest reference point from that nearest point, in the
+  axes' own units. chord_sag is the largest distance of a vertex of the polyline from
+  the chord joining its two neighbours, in the scaled plane, 0 for a polyline of one
+  segment, which measures how far the polyline bends between its samples. It bounds
+  how far the sampled curve strays from the polyline only where the samples are evenly
+  spaced along a curve of slowly varying curvature, since a long segment beside a
+  short one can hide a bulge far larger than the sag. A curve or reference of fewer
+  than two finite points is refused, and so is a reference that spans no range along
+  an axis, which leaves that axis no scale. It returns max_distance and rms of the
+  distances, max_dx, max_dy, n, the number of reference points, and chord_sag.
+outputs:
+- max_distance
+- rms
+- max_dx
+- max_dy
+- n
+- chord_sag
+arguments:
+  x:
+    name: x
+    description: The first coordinate of the curve's points, in order along it.
+  y:
+    name: y
+    description: The second coordinate of the curve's points.
+  ref_x:
+    name: ref_x
+    description: The first coordinate of the reference points.
+  ref_y:
+    name: ref_y
+    description: The second coordinate of the reference points.
+callable:
+  name: curve_distance
+  module: tvbo.analysis.curves

@@ -207,6 +207,11 @@ def as_list(obj) -> list:
         return [obj]
 
 
+def environment_requirements(node) -> list:
+    """The packages *node*'s own ``environment`` lists, none where it has no environment."""
+    return as_list(getattr(getattr(node, "environment", None), "requirements", None))
+
+
 def keyed_items(collection, kind: str = "collection") -> list:
     """A keyed collection's ``(key, member)`` pairs, whichever spelling holds it.
 

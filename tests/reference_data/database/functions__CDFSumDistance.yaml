@@ -1,0 +1,18 @@
+name: CDFSumDistance
+label: Summed absolute difference of two cumulative distributions
+equation:
+  rhs: sum(abs(cumsum(p) / sum(p) - cumsum(q) / sum(q)))
+  latex: false
+description: The distance between two distributions given on the same grid, the sum
+  over the grid points of the absolute difference of their cumulative distributions,
+  each the cumulative sum of its values divided by their total, so densities and unnormalised
+  histograms give the same result. On n grid points of spacing dx it is `tvbo:functions/CDFDistance`
+  (Eq. 11 of Pille et al. 2026) times n, and `tvbo:functions/Wasserstein1D` divided
+  by dx, and it is at most n.
+arguments:
+  p:
+    name: p
+    description: A density or histogram on a grid.
+  q:
+    name: q
+    description: The density or histogram it is compared with, on the same grid.

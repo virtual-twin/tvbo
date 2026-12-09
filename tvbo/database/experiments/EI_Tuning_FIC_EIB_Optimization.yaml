@@ -288,7 +288,8 @@ functions:
 
   temporal_average:
     description: "Downsample by the mean of each complete window of `period_samples` samples, counted from the first sample, as tvboptim's TemporalAverage averages them."
-    source_code: "jnp.mean(data[: (data.shape[0] // period_samples) * period_samples].reshape((-1, period_samples) + data.shape[1:]), axis=1)"
+    equation:
+      rhs: "complete_window_mean(data, period_samples)"
     arguments:
       data:
         description: "Input time series (time, nodes)"
@@ -319,7 +320,8 @@ functions:
     description: >
       Sample at the end of each BOLD TR: indices arange(s, N, s), anchored at the
       first full TR (index 0, the zero-padded warm-up, is skipped), uncapped.
-    source_code: "data[s::s]"
+    equation:
+      rhs: "subsample(data, s, s)"
     arguments:
       data:
         description: "Input time series (T x n)"
@@ -519,18 +521,14 @@ observations:
             value: integration.result
           period_samples:
             value: 1
-      - output: bold_convolve
-        callable:
-          module: jax.scipy.signal
-          name: fftconvolve
-        apply_on_dimension: node
+      - name: bold_convolve
+        output: bold_convolve
+        input: downsampled_data
+        equation:
+          rhs: "convolve(X, kernel)"
         arguments:
-          in1:
-            value: downsampled_data
-          in2:
+          kernel:
             value: hrf_kernel
-          mode:
-            value: valid
 
             # Volterra transform: k_1 * V_0 * (bold - 1.0)
       - function: volterra_transform
@@ -579,9 +577,7 @@ observations:
       - bold
     dims: [node_i, node_j]
     pipeline:
-      - callable:
-          name: compute_fc
-          module: tvboptim.observations.observation
+      - iri: tvbo:functions/FCMatrix
         arguments:
           timeseries:
             value: bold
@@ -596,9 +592,7 @@ observations:
       - bold
     dims: [node_i, node_j]
     pipeline:
-      - callable:
-          name: compute_fc
-          module: tvboptim.observations.observation
+      - iri: tvbo:functions/FCMatrix
         arguments:
           timeseries:
             value: bold
@@ -613,9 +607,7 @@ observations:
       - bold
     dims: [node_i, node_j]
     pipeline:
-      - callable:
-          name: compute_fc
-          module: tvboptim.observations.observation
+      - iri: tvbo:functions/FCMatrix
         arguments:
           timeseries:
             value: bold

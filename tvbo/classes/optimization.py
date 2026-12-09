@@ -1,19 +1,200 @@
 """What an optimization stage fits and what its loss calls, resolved once for every reader.
 
-A stage names the parameters it fits in ``free_parameters``. Each entry fits its parameter at the parameter's own layout, its declared ``shape`` or, with ``heterogeneous: true``, one value per node, and writes ``shape`` or ``heterogeneous`` only to change that layout; ``heterogeneous: false`` or ``shape: "()"`` narrows it to one scalar. An entry that writes the layout its parameter already declares is a restatement and is refused, so the layout has one home. :func:`fitted_parameters` resolves every entry of a stage to the parameter, its owner and the layout it is fitted at; the tvboptim stage marking reads it. :func:`loss_callee` names what an optimization's loss calls and the module it is imported from, which the generated loss and the check refusing a loss nothing defines both read.
+A stage names the parameters it fits in ``free_parameters``. Each entry fits its parameter at the parameter's own layout, its declared ``shape`` or, with ``heterogeneous: true``, one value per node, and writes ``shape`` or ``heterogeneous`` only to change that layout; ``heterogeneous: false`` or ``shape: "()"`` narrows it to one scalar. An entry that writes the layout its parameter already declares is a restatement and is refused, so the layout has one home. :func:`fitted_parameters` resolves every entry of a stage to the parameter, its owner and the layout it is fitted at; the tvboptim stage marking reads it. :func:`loss_callee` names what an optimization's loss calls and the module it is imported from, which the generated loss and the check refusing a loss nothing defines both read. :func:`optax_optimizer` builds the optax transformation a stage declares, at code generation to refuse what optax cannot build and in the generated script to run it, :func:`refuse_unhonoured_fit_controls` refuses at load a gradient clip, wall-time budget, history interval or multi-start declaration the fit would not honour, :func:`refuse_nonpositive_budget` a wall-time budget of no seconds, on a stage or an algorithm, :func:`refuse_budget_under_a_trace` a budget on an algorithm its caller traces, and :func:`refuse_unkept_history` a history interval or a stage history where the algorithm keeps no such history. :func:`seed_name` is the one reading of the name an optimization's ``depends_on`` points at.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
 
-from tvbo.codegen.dims import N_NODES, shape_terms, terms_code
 from tvbo.utils import network_couplings
 
 
 def optimization_stages(optimization: Any) -> list:
     """The stages of *optimization*; one written without stages is its own single stage."""
     return list(optimization.stages or []) or ([optimization] if optimization.free_parameters else [])
+
+
+def seed_name(optimization: Any) -> str | None:
+    """The name of the exploration or algorithm *optimization* declares in ``depends_on``, or None where it depends on neither."""
+    seed = getattr(optimization, "depends_on", None)
+    return None if seed is None else str(getattr(seed, "name", seed))
+
+
+def optax_optimizer(name: str, learning_rate: float, *, gradient_clip: float | None = None, **hyperparameters: Any) -> Any:
+    """The optax gradient transformation an optimization stage declares: the optimizer *name* built from *learning_rate* and *hyperparameters*, after a clip of the gradient to the global norm *gradient_clip* when one is given.
+
+    An optimizer is a top-level optax function that takes a ``learning_rate`` and returns a gradient transformation, so 'adam', 'adabelief' and 'rmsprop' resolve and a transform such as 'clip_by_global_norm' or a loss such as 'l2_loss' does not. The result takes the extra arguments (`value`, `grad`, `value_fn`) tvboptim's step hands every optimizer, whatever optax built. The code generator calls this once per stage, so a declaration it refuses never reaches a run.
+
+    Raises:
+        ValueError: Naming the optimizer, when optax has no optimizer of that name, when the optimizer takes no hyperparameter of a declared name, or when *gradient_clip* is not positive.
+    """
+    import inspect
+
+    import optax
+
+    build = None if str(name).startswith("_") else getattr(optax, str(name), None)
+    try:
+        signature = inspect.signature(build) if callable(build) else None
+    except (TypeError, ValueError):
+        signature = None
+    if signature is None or "learning_rate" not in signature.parameters:
+        raise ValueError(
+            f"optimizer {name!r}: optax has no optimizer of that name; an optimizer is a top-level optax function taking a `learning_rate`, such as 'adam', 'adabelief', 'rmsprop' or 'sgd'."
+        )
+    unknown = sorted(set(hyperparameters) - set(signature.parameters))
+    if unknown and not any(p.kind is inspect.Parameter.VAR_KEYWORD for p in signature.parameters.values()):
+        taken = [p for p in signature.parameters if p != "learning_rate"]
+        raise ValueError(
+            f"optimizer {name!r} takes no hyperparameter {', '.join(map(repr, unknown))}; it takes {', '.join(taken)}."
+        )
+    if gradient_clip is not None and not float(gradient_clip) > 0:
+        raise ValueError(
+            f"optimizer {name!r}: gradient_clip {gradient_clip!r} is no global-norm threshold; it must be positive."
+        )
+    transformation = build(learning_rate=learning_rate, **hyperparameters)
+    if not isinstance(transformation, optax.GradientTransformation):
+        raise ValueError(f"optimizer {name!r}: optax.{name} returns no gradient transformation, so it is no optimizer.")
+    if gradient_clip is not None:
+        transformation = optax.chain(optax.clip_by_global_norm(float(gradient_clip)), transformation)
+    return optax.with_extra_args_support(transformation)
+
+
+def refuse_nonpositive_budget(owner: str, budget: Any) -> None:
+    """Raise, naming *owner* (e.g. ``algorithm 'fic'``), where a declared wall-time *budget* is no positive number of seconds."""
+    if budget is not None and not float(budget) > 0:
+        raise ValueError(f"{owner}: wall_time_budget {budget!r} must be a positive number of seconds.")
+
+
+def _traced_algorithms(algorithms: dict, explorations: dict, cohort_on_device: bool) -> Iterator[tuple[str, str, str]]:
+    """Every algorithm its caller traces, as ``(algorithm, where it runs, what else to do)``.
+
+    An algorithm is traced by its caller when another algorithm includes it in ``nested`` mode, when an exploration names it in its ``algorithms`` and so runs it in every cell, and when the experiment tunes its cohort on device (*cohort_on_device*). Such a run hands back the tuned values alone: no clock can stop it and none of its history is kept. *algorithms* and *explorations* map the experiment's algorithm and exploration names to their records.
+    """
+    for outer, algorithm in algorithms.items():
+        for include in getattr(algorithm, "includes", None) or []:
+            if str(getattr(include, "mode", None) or "combined") == "nested":
+                where = f"runs as the nested inner loop of algorithm {outer!r}, inside its traced tuning loop"
+                yield str(getattr(include, "algorithm", include)), where, "include it in combined mode"
+    for outer, exploration in explorations.items():
+        for inner in map(str, getattr(exploration, "algorithms", None) or []):
+            where = f"runs in every cell of exploration {outer!r}, whose cells share one batched loop"
+            yield inner, where, "run the algorithm on its own"
+    if cohort_on_device:
+        for name in sorted(algorithms):
+            yield name, "tunes the cohort on device, whose subjects share one batched loop", "tune the subjects one by one"
+
+
+def refuse_budget_under_a_trace(algorithms: dict, explorations: dict, cohort_on_device: bool) -> None:
+    """Raise, naming the algorithm and its caller, where an algorithm that declares a ``wall_time_budget`` is called under a trace (`_traced_algorithms`), in which no clock can stop it."""
+    for name, where, instead in _traced_algorithms(algorithms, explorations, cohort_on_device):
+        if getattr(algorithms.get(name), "wall_time_budget", None) is not None:
+            raise ValueError(
+                f"algorithm {name!r} declares a wall_time_budget and {where}, where no clock can stop it; drop the budget or {instead}."
+            )
+
+
+def refuse_unkept_history(algorithms: dict, explorations: dict, cohort_on_device: bool) -> None:
+    """Raise, naming the algorithm, where it declares how its history is kept and keeps no such history.
+
+    ``history`` chooses among the stages of a schedule, so it is refused on an algorithm without ``stages``. ``save_every`` and ``history`` are refused on an algorithm called under a trace (`_traced_algorithms`), which keeps none of its history, naming the caller.
+    """
+    for name, algorithm in algorithms.items():
+        if getattr(algorithm, "history", None) is not None and not getattr(algorithm, "stages", None):
+            raise ValueError(
+                f"algorithm {name!r} declares history {str(algorithm.history)!r} and runs no stages, whose records it would choose among; drop history or declare stages."
+            )
+    for name, where, instead in _traced_algorithms(algorithms, explorations, cohort_on_device):
+        for slot in ("save_every", "history"):
+            if getattr(algorithms.get(name), slot, None) is not None:
+                raise ValueError(
+                    f"algorithm {name!r} declares {slot} and {where}, which keeps its tuned values and none of its history; drop {slot} or {instead}."
+                )
+
+
+def refuse_unhonoured_fit_controls(
+    name: str, optimization: Any, explorations: dict, algorithms: dict, n_optimizations: int
+) -> None:
+    """Raise where *optimization* declares a fit control that its fit would not honour.
+
+    A stage-level control (`gradient_clip`, `wall_time_budget`, `save_every`) written on an optimization that fits in `stages` would be ignored, since its stages carry their own; a non-positive budget is no budget; and a fit that refines the front of an nsga2 exploration cannot stop its traced per-seed fits on a budget and keeps no history to store at an interval. `starts` (`OptimizationStarts`) is held to its own rules: the one optimization of the experiment's *n_optimizations*; a single-stage fit without `trajectory_observations`; a `depends_on` naming an exploration or an algorithm of the experiment; a grid exploration in `depends_on` comes with `starts`, a `criterion` it computes (the name its observable calls, or a `record` entry) and either `n` or `fraction`, a fraction between 0 and 1; and `criterion` or `fraction` without a grid exploration, or `starts` from an nsga2 front, are refused. *explorations* and *algorithms* map the experiment's exploration and algorithm names to their records.
+    """
+    stages = optimization_stages(optimization)
+    for slot in ("gradient_clip", "wall_time_budget", "save_every"):
+        if getattr(optimization, "stages", None) and getattr(optimization, slot, None) is not None:
+            raise ValueError(
+                f"optimization {name!r} declares {slot} on itself and fits in stages, which carry their own; declare {slot} on each stage that uses it."
+            )
+    for stage in stages:
+        refuse_nonpositive_budget(f"optimization {name!r}", getattr(stage, "wall_time_budget", None))
+    starts = getattr(optimization, "starts", None)
+    seed = seed_name(optimization)
+    exploration = explorations.get(seed)
+    strategy = str(getattr(exploration, "strategy", None) or "grid") if exploration is not None else None
+    for slot, unhonoured in (
+        ("wall_time_budget", "where no step can stop on the clock"),
+        ("save_every", "which keeps no history"),
+    ):
+        if strategy == "nsga2" and any(getattr(stage, slot, None) is not None for stage in stages):
+            raise ValueError(
+                f"optimization {name!r} refines the front of exploration {seed!r}, one fit per seed inside one traced run, {unhonoured}; drop {slot}."
+            )
+    if starts is None:
+        if strategy == "grid":
+            raise ValueError(
+                f"optimization {name!r} depends on grid exploration {seed!r}, whose best cells start a multi-start fit; declare `starts` with a `criterion` and `n` or `fraction`, or drop `depends_on`."
+            )
+        return
+    where = f"optimization {name!r}: starts"
+    if n_optimizations > 1:
+        raise ValueError(
+            f"optimization {name!r} declares starts, and the experiment runs {n_optimizations} optimizations; a multi-start fit is the experiment's one optimization."
+        )
+    if seed is not None and seed not in explorations and seed not in algorithms:
+        raise ValueError(
+            f"{where}: depends_on {seed!r} names neither an exploration nor an algorithm of the experiment, so nothing supplies the starts it promises; name one, or drop `depends_on`."
+        )
+    if len(stages) != 1:
+        raise ValueError(
+            f"{where} run a single-stage fit from every start, and the optimization fits in {len(stages)} stages; fit in one stage or drop `starts`."
+        )
+    if getattr(optimization, "trajectory_observations", None):
+        raise ValueError(
+            f"{where}: trajectory_observations are observed at the saved iterates of one fit, and `starts` runs many; drop one of them."
+        )
+    if strategy not in (None, "grid"):
+        raise ValueError(
+            f"{where} come from a grid exploration, and {seed!r} searches by {strategy!r}, whose front the optimization refines without `starts`."
+        )
+    n, fraction, criterion = starts.n, starts.fraction, starts.criterion
+    if strategy != "grid":
+        for slot, value in (("fraction", fraction), ("criterion", criterion)):
+            if value is not None:
+                raise ValueError(
+                    f"{where}: `{slot}` ranks the cells of a grid exploration, so it is declared only with a grid exploration in `depends_on`."
+                )
+        return
+    if n is not None and fraction is not None:
+        raise ValueError(f"{where}: the best cells of {seed!r} are counted by `n` or `fraction`, not both.")
+    if n is None and fraction is None:
+        raise ValueError(
+            f"{where} from grid exploration {seed!r} needs `n` or `fraction`, the count of its best cells to start from."
+        )
+    if fraction is not None and not 0 < float(fraction) <= 1:
+        raise ValueError(f"{where}: `fraction` {fraction!r} is a share of the cells, between 0 and 1.")
+    if criterion is None:
+        raise ValueError(
+            f"{where} from grid exploration {seed!r} needs a `criterion`, the observation its cells are ranked by."
+        )
+    observable = getattr(getattr(exploration, "observable", None), "function", None)
+    computed = ([str(getattr(observable, "name", observable))] if observable is not None else []) + [
+        str(r) for r in (exploration.record or [])
+    ]
+    if str(criterion) not in computed:
+        raise ValueError(
+            f"{where}: criterion {str(criterion)!r} is not computed by exploration {seed!r}, which computes {', '.join(map(repr, computed)) or 'nothing by name'}."
+        )
 
 
 def loss_callee(loss: Any) -> tuple[str, str | None]:
@@ -32,6 +213,8 @@ def loss_callee(loss: Any) -> tuple[str, str | None]:
 
 def layout(parameter: Any) -> tuple:
     """The layout *parameter* declares, as shape terms: its ``shape``, else ``(n_nodes,)`` when it is heterogeneous, else a scalar."""
+    from tvbo.codegen.dims import N_NODES, shape_terms
+
     terms = shape_terms(getattr(parameter, "shape", None))
     if terms is not None:
         return terms
@@ -40,6 +223,8 @@ def layout(parameter: Any) -> tuple:
 
 def _written_layout(entry: dict) -> tuple | None:
     """The layout a parsed stage entry writes: its ``shape``, else ``(n_nodes,)`` for ``heterogeneous: true`` and a scalar for ``heterogeneous: false``, or None when it writes neither and inherits its parameter's."""
+    from tvbo.codegen.dims import N_NODES, shape_terms
+
     if entry.get("shape") is not None:
         return shape_terms(entry["shape"])
     if entry.get("heterogeneous") is None:
@@ -58,6 +243,7 @@ def fitted_parameters(stage: Any, experiment: Any, couplings: dict | None = None
 
     Each entry is parsed by :func:`tvbo.templates.tvboptim.utils.parse_free_param` against the experiment's dynamics and *couplings* (by default the network's), then given the layout it is fitted at: the one it writes, or else its parameter's own. ``heterogeneous`` and ``shape`` in the result state that layout. A written layout equal to the parameter's own is refused, naming the stage and the parameter.
     """
+    from tvbo.codegen.dims import shape_terms, terms_code
     from tvbo.templates.tvboptim.utils import parse_free_param
 
     couplings = network_couplings(experiment.network) if couplings is None else couplings

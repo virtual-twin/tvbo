@@ -35,6 +35,25 @@ def resolve_staged_path(path) -> Path:
     return p
 
 
+@dataclass(frozen=True, repr=False)
+class StagedArray:
+    """An array a generated module binds to the module constant *name*, read once from the file *path* holds it in under *key* (:func:`read_staged`). It spells itself as that name, so a template writes it where it writes a literal."""
+
+    name: str
+    path: str
+    key: str = "value"
+
+    def __repr__(self) -> str:
+        return self.name
+
+    __str__ = __repr__
+
+
+def read_staged(path, key: str) -> np.ndarray:
+    """The array *key* of the file *path*, looked up as a packed kit stages it when the author's path is absent (:func:`resolve_staged_path`): what a generated module reads a :class:`StagedArray` from."""
+    return np.asarray(LazyArrayStore(resolve_staged_path(path), {}).read_dataset(key))
+
+
 def _create_ds(grp, name, *, data, **kwargs):
     """Create a dataset in an HDF5 or a Zarr v3 group, with h5py's keywords: ``compression="gzip"`` becomes Zarr's :class:`~zarr.codecs.GzipCodec`, and any other compression raises ``KeyError`` naming it."""
     try:

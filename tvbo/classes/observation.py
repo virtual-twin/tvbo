@@ -3,9 +3,10 @@
 This module provides [`Function`](#tvbo.classes.observation.Function), a named symbolic transformation, and [`ObservationModel`](#tvbo.classes.observation.ObservationModel), a directed graph that chains such functions (e.g. BOLD HRF, filtering, functional connectivity) into an observation pipeline. Helper routines convert Python callables and curated ontology instances into the underlying datamodel shape.
 """
 
-import importlib
 import inspect
 import logging
+from importlib.metadata import packages_distributions
+from importlib.metadata import version as distribution_version
 from types import FunctionType
 from typing import Any
 
@@ -30,8 +31,7 @@ def expand_to_4d(array):
 def functioninstance2metadata(function_instance, **kwargs):
     """Normalize a function/ontology instance into datamodel kwargs.
 
-    - For Python callables: infer arguments/parameters, capture source code,
-      record callable path (module + qualname), and infer software requirements.
+    - For Python callables: infer arguments/parameters, capture source code, record the callable's module and qualified name, and list the installed distribution that provides its module, pinned to its installed version, in the function's ``environment``, unless that distribution is tvbo itself.
     - For ontology instances: map fields from the ontology to datamodel shape.
     """
     # Python callable path
@@ -62,36 +62,27 @@ def functioninstance2metadata(function_instance, **kwargs):
             source_code = None
         merged["source_code"] = source_code.strip() if isinstance(source_code, str) else None
 
-        # Callable path metadata (module + qualname)
-        qualname = getattr(function_instance, "__qualname__", getattr(function_instance, "__name__", None))
-        merged["callable"] = {
-            "module": getattr(function_instance, "__module__", None),
-            "qualname": qualname,
-            "name": getattr(function_instance, "__name__", None),
-        }
-
-        # Software requirements based on the callable's module
         module_name = getattr(function_instance, "__module__", None)
-        if module_name:
-            module = importlib.import_module(module_name)
-            base_module = module.__name__.split(".")[0]
-            # Skip local/interactive/builtins
-            if base_module not in ("__main__", "builtins"):
-                version = getattr(importlib.import_module(base_module), "__version__", None)
-                prefix = base_module + "."
-                submodule = module.__name__[len(prefix) :] if module.__name__.startswith(prefix) else ""
-
-                requirements = dict(kwargs.get("requirements", {}))
-                requirements.update(
-                    {
-                        base_module: tvbo_datamodel.SoftwareRequirement(
-                            name=base_module,
-                            version=version,
-                            modules=([submodule] if submodule else []),
-                        )
-                    }
-                )
-                merged["requirements"] = requirements
+        # The dotted name the callable resolves by, one part at a time
+        merged["callable"] = {"module": module_name, "name": getattr(function_instance, "__qualname__", merged["name"])}
+        distributions = set(packages_distributions().get(module_name.split(".")[0], [])) if module_name else set()
+        # None for stdlib, local and interactive modules; several for a namespace package
+        if len(distributions) == 1 and "tvbo" not in distributions:
+            (distribution,) = distributions
+            environment = kwargs.get("environment") or {}
+            environment = {
+                "name": merged["name"],
+                **(environment.model_dump(exclude_none=True) if hasattr(environment, "model_dump") else environment),
+            }
+            environment["requirements"] = [
+                *(environment.get("requirements") or []),
+                tvbo_datamodel.SoftwareRequirement(
+                    name=distribution,
+                    version_spec=f"=={distribution_version(distribution)}",
+                    modules=[module_name],
+                ),
+            ]
+            merged["environment"] = environment
 
         return merged
 

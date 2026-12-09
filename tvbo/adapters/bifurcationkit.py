@@ -457,7 +457,7 @@ class BifurcationKitAdapter(ContinuationAdapter):
         return out
 
     def _extract_codim2_results(self, model, ICS, **kwargs) -> list:
-        """Every codim-2 curve the Julia run left in ``codim2_results``, each carrying the primary *ICS* in ``param`` and the second parameter in ``param2``, as every continuation backend does.
+        """Every codim-2 curve the Julia run left in ``codim2_results``, each named as the Julia run kept it (`ContinuationAdapter.codim2_curve_name`) and carrying the primary *ICS* in ``param`` and the second parameter in ``param2``, as every continuation backend does.
 
         BifurcationKit continues a codim-2 curve in the second parameter, so its own ``param`` column holds that one; both parameters are also recorded under their names, which is where the two columns are read from.
 
@@ -470,8 +470,9 @@ class BifurcationKitAdapter(ContinuationAdapter):
 
         kinds = {"HopfCont": "hopf", "FoldCont": "fold"}
         results = []
-        for br_obj in eval_with_auto_install("codim2_results"):
-            res = BifurcationResult(br=br_obj, model=model, ICS=ICS, **kwargs)
+        for kept in eval_with_auto_install("codim2_results"):
+            br_obj = kept.branch
+            res = BifurcationResult(br=br_obj, model=model, ICS=ICS, name=str(kept.name), **kwargs)
             res._is_codim2 = True
             res._source_type = kinds.get(continuation_kind(br_obj), "fold")
             if res.n_steps:
@@ -537,6 +538,8 @@ class BifurcationKitAdapter(ContinuationAdapter):
 
         return {
             "name": str(br.name),
+            # A Julia string interpolating `_k`, the ordinal of the source point among the points of its kind.
+            "curve_name": BifurcationKitAdapter.codim2_curve_name(br, f"{kind}$_k"),
             "ICS2": ICS2,
             "p2_min": p2_min,
             "p2_max": p2_max,

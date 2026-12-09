@@ -85,8 +85,8 @@ def _dialect_tables(schema: Path) -> tuple[dict, dict, dict, dict, dict, dict]:
 
     shortcut_of: dict[str, str] = {}
     for cls_name in view.all_classes():
-        # The annotation must be declared ON this class: induced slots inherit, and a subclass that redefines what a bare scalar means (DerivedParameter, whose scalar is an `equation`, not Parameter's `value`) must not silently take the parent's.
-        for slot_name in view.class_slots(cls_name, direct=True):
+        # The annotation must be declared ON this class, in its own slots or its slot_usage: induced slots inherit, and a subclass that redefines what a bare scalar means (DerivedParameter, whose scalar is an `equation`, not Parameter's `value`) must not silently take the parent's.
+        for slot_name in dict.fromkeys([*view.class_slots(cls_name, direct=True), *view.get_class(cls_name).slot_usage]):
             slot = view.induced_slot(slot_name, cls_name)
             if slot.annotations and "simple_dict_value" in slot.annotations:
                 shortcut_of[cls_name] = slot.name

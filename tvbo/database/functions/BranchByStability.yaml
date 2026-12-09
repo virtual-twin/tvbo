@@ -1,0 +1,8 @@
+name: BranchByStability
+label: Continuation branch split by stability
+description: A continuation branch split by stability into the two rows a figure draws as a solid and a dashed line. x, y and stable run along the branch's steps, stable true or non-zero where the step is stable, zero where it is unstable and NaN where the backend reports neither. The stable row holds y at the stable steps and the unstable row at the unstable ones, each NaN elsewhere; the unstable row reaches one step into its stable neighbours, so the two lines meet. A step whose flag is NaN is in neither row. It returns y on `stability` (stable, unstable) and `step`, with x as the coordinate x along `step`.
+arguments:
+  x: {description: 'The continuation parameter at each step.'}
+  y: {description: 'The quantity drawn at each step.'}
+  stable: {description: 'Whether each step is stable: non-zero for stable, zero for unstable, NaN for neither.'}
+callable: {name: branch_by_stability, module: tvbo.analysis.curves}

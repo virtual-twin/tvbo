@@ -40,6 +40,7 @@ and installation.
   rewriting that comment, never appending a second one beside it. Document a
   function in its docstring, not a stack of leading `#` lines — `scripts/check_prose.py`
   gates this. See the `writing-code` and `writing-docstrings` skills.
+- **Changelog:** never edit `CHANGELOG.md`; describe a change in a fragment of its own, `changelog.d/<topic>.<section>.md` (`added`, `changed`, `deprecated`, `removed`, `fixed`, `security`), one entry per line starting `- `. `make release` assembles them, so no two pull requests conflict there. See `changelog.d/README.md`.
 - **Git:** the user owns all version control — agents must never run
   `git add` / `git commit` / `git push`. See the `git` skill.
 

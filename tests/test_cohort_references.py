@@ -184,14 +184,14 @@ def test_verify_names_an_analysis_whose_cohort_the_spec_no_longer_declares(root,
     """A cohort renamed after its container was written is one problem ``verify`` reports for that analysis, not a traceback."""
     from types import SimpleNamespace
 
-    from tvbo.data.study_manifest import _stale_or_missing_analyses
+    from tvbo.data.study_manifest import stale_or_missing_analyses
 
     results = tmp_path / "results"
     analyses = _analyses()[:1]
     analysis_io.run_analyses(analyses, results, datasets=[_dataset(root)])
     renamed = Dataset(dataset_id="toy_sc", bids_root=str(root), cohorts=[{"cohort_id": "renamed", "members": MEMBERS}])
 
-    problems = _stale_or_missing_analyses(
+    problems = stale_or_missing_analyses(
         SimpleNamespace(analyses=analyses, datasets=[renamed]), results, tmp_path / "spec.yaml"
     )
 

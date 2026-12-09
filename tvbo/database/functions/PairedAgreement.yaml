@@ -1,0 +1,9 @@
+name: PairedAgreement
+label: Agreement of values with a reference over the same units
+description: How well the values of x follow a reference y over the same units of one dimension, such as regions or the points of one axis, as their Spearman and Pearson correlations, the root mean square difference and the ratio of their summed magnitudes. y runs along the dimension alone; x may carry further dimensions, such as repetitions of a fit, and every slice of x is set beside y. The pooled numbers take the pairs of every slice together, and spearman_median and pearson_median are the medians over the slices of each slice's own correlation, a slice whose correlation is NaN left out and NaN only where every slice's is, equal to the pooled ones when x has no further dimension. Labelled inputs are paired on the labels of the dimension, which occur once each and which both carry; bare 1-D inputs are paired by position. A pair enters where both values are finite and the ranks are taken over the pairs that enter, tied values given the mean of the ranks they span, so Spearman's coefficient is scipy's spearmanr over those pairs; a correlation is NaN with fewer than three pairs or a constant side. It returns spearman, pearson, rms, magnitude_ratio (the summed absolute values of x over those of y) and n over the pooled pairs, and spearman_median and pearson_median.
+outputs: [spearman, pearson, spearman_median, pearson_median, rms, magnitude_ratio, n]
+arguments:
+  x: {description: 'The values, along `dim` and any further dimensions whose slices are each set beside the reference.'}
+  y: {description: 'The reference, one value per unit along `dim`.'}
+  dim: {description: 'Name of the dimension the units run along.'}
+callable: {name: paired_agreement, module: tvbo.analysis.statistics}
