@@ -1,6 +1,9 @@
 """The clinical layer of the shipped ontology counted as a study analysis: the arrays agree with each other and with the totals."""
 
+from pathlib import Path
+
 import pytest
+import rdflib
 
 from tvbo import Dynamics
 from tvbo.data.registry import NAMESPACE
@@ -56,3 +59,13 @@ def test_every_model_family_has_a_curated_record():
     assert families - records.keys() == set()
     curated = set(Dynamics.list_db())
     assert {r for rs in records.values() for r in rs} - curated == set()
+
+
+def test_the_clinical_sources_describe_only_clinical_subjects():
+    """`make gen-runtime-onto` replaces the clinical layer of `tvb-o.owl` by deleting every triple whose subject is in the clinical namespace before it merges the sources again (`ontology/clinical-premerge.ru`), so a triple the sources assert about any other subject would pile up on every rebuild."""
+    ontology = Path(__file__).parent.parent / "ontology"
+    graph = rdflib.Graph()
+    for name in ("tvb-o-clinical.ttl", "tvb-o-clinical-nmm.ttl"):
+        graph.parse(ontology / name)
+    foreign = {str(s) for s in graph.subjects() if not str(s).startswith(CLINICAL)}
+    assert not foreign, f"{sorted(foreign)} are described in the clinical sources but outside {CLINICAL}"
