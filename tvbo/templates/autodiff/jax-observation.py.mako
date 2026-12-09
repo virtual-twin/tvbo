@@ -1,7 +1,7 @@
 <%!
 from tvbo.adapters.observation_sampling import sampling_kind
 from tvbo.codegen import render_expression
-from tvbo.utils import as_list
+from tvbo.templates.tvboptim.utils import obs_equation, obs_sources
 
 def get_callable_info(func):
     return func.callable.module, func.callable.name
@@ -177,6 +177,9 @@ from ${jax_module} import ${name} as ${name}
 <%namespace name="jaxfunc" file="jax-function.py.mako"/>
 <%def name="create_observation_pipeline(observation, dt, functions=None, obs_sampling=None)" filter="trim">
 <%
+    if obs_equation(observation) is not None:
+        raise ValueError(f"Observation {observation.name!r} declares an equation over its sources, which the jax backend has no path to evaluate; export it with the tvboptim backend.")
+
     # Helper to get function name from FunctionCall or resolved Function
     def get_func_name(func):
         if hasattr(func, 'function') and func.function:
@@ -212,11 +215,6 @@ from ${jax_module} import ${name} as ${name}
             "renders observations as a post-scan pipeline and has no path for an "
             "Observation.dynamics observer or a bare class_reference; export it with the "
             "tvboptim backend, which folds an observer into the integrator carry."
-        )
-    if getattr(getattr(observation, 'equation', None), 'rhs', None):
-        raise ValueError(
-            f"Observation {observation.name!r} declares an equation over its sources, which the jax "
-            "backend has no path to evaluate; export it with the tvboptim backend."
         )
 
     func_name_to_output = {get_func_name(func): func.output for func in resolved_pipeline if get_func_name(func)}
@@ -264,7 +262,7 @@ ${jaxfunc.generate_function(func, get_func_name(func), supplied=params_map[id(fu
 
 <%
     # Every source in the order listed: one state variable is selected by its label, several by the list of theirs.
-    _src = [str(getattr(s, 'name', None) or s) for s in as_list(getattr(observation, 'source', None))]
+    _src = obs_sources(observation)
     _state_default = repr(_src[0] if len(_src) == 1 else _src) if _src else 'None'
 %>
 # Compose functions into observation pipeline

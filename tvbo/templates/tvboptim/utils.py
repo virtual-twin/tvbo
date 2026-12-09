@@ -1604,19 +1604,25 @@ def time_argument_ms(argument: Any, default: float) -> float:
     return value
 
 
+def obs_sources(obs: Any) -> list[str]:
+    """Every ``source`` entry of an observation as a string, in the order it lists them."""
+    return [str(s) for s in as_list(get_attr(obs, "source"))]
+
+
 def obs_source(obs: Any) -> str | None:
     """An observation's first ``source`` entry as a string, or None when it declares none."""
-    src = as_list(get_attr(obs, "source"))
-    return str(src[0]) if src else None
+    return next(iter(obs_sources(obs)), None)
+
+
+def obs_equation(obs: Any) -> Any:
+    """The ``equation`` an observation computes over its sources, or None when it declares none with a right-hand side."""
+    equation = get_attr(obs, "equation")
+    return equation if get_attr(equation, "rhs") else None
 
 
 def monitor_computed(obs: Any) -> bool:
     """True when only *obs*'s generated monitor computes it: a ``pipeline``, an ``equation`` or a second ``source`` stands between its value and one recorded column, so no shortcut that reads that column may stand in for it."""
-    return bool(
-        as_list(get_attr(obs, "pipeline"))
-        or get_attr(get_attr(obs, "equation"), "rhs")
-        or len(as_list(get_attr(obs, "source"))) > 1
-    )
+    return bool(as_list(get_attr(obs, "pipeline")) or obs_equation(obs) is not None or len(obs_sources(obs)) > 1)
 
 
 def is_streaming(obs: Any) -> bool:
@@ -4056,7 +4062,7 @@ def resolve_step_expression(
 
     A monitor states what it computes as an equation over its input, and this is what makes that statement generatable instead of decorative. The source binds to whichever local holds the previous step's output; the experiment's own scalars bind to their values; a constant declared with a ``value`` binds to it; and a constant declared as an EXPRESSION -- ``window_size = period / dt`` -- is evaluated here against the experiment's own scalars. That last case is the one that matters: without it the relationship can only be written as a number, correct for one integration grid and silently wrong on every other, or as a ``description`` no code reads, which is how these monitors came to need a Python class to stand in for their own declaration.
 
-    ``bound`` maps further symbols to the locals the monitor emits for them, as a time equation's ``t`` binds to the measured window's time stamps.
+    ``bound`` maps further symbols to the locals the monitor emits for them, as a time equation's ``t`` binds to the measured window's time stamps. An *input_var* of None binds no generic input name, for an equation over several sources each named on its own.
 
     Returns a backend-independent sympy expression. How ``window_mean`` is spelled is the printer's decision, not this one, which is what lets the same declaration emit for tvboptim, TVB or anything else. With ``preserve_order`` it is instead the equation's own Python-syntax text with every binding in place, for :func:`~tvbo.codegen.code.render_verbatim` to print in the authored operation order; the derived constants are still folded to numbers. An equation that is not plain Python arithmetic falls back to the sympy expression, parsed and bound unevaluated, as does one that names an axis (``sum_axis(X, node)``), since only the sympy expression carries an axis name to the printer.
     """
@@ -4098,6 +4104,8 @@ def resolve_step_expression(
         subs.setdefault(sp.Symbol(pname), value)
 
     bound = {str(k): str(v) for k, v in (bound or {}).items()}
+    generic = () if input_var is None else SOURCE_ARG_NAMES
+    resolved = {*bound.values(), *([] if input_var is None else [str(input_var)])}
 
     def unresolved_error(unresolved):
         return ValueError(
@@ -4112,19 +4120,19 @@ def resolve_step_expression(
         from tvbo.codegen.code import bind_names
 
         values = {str(k): (int(v) if v.is_Integer else float(v)) if isinstance(v, sp.Basic) else v for k, v in subs.items()}
-        bound_source = bind_names(str(rhs), {**dict.fromkeys(SOURCE_ARG_NAMES, str(input_var)), **values, **bound})
+        bound_source = bind_names(str(rhs), {**dict.fromkeys(generic, str(input_var)), **values, **bound})
         if bound_source is not None:
             text, free = bound_source
-            if free - {str(input_var), *bound.values()}:
-                raise unresolved_error(free - {str(input_var), *bound.values()})
+            if free - resolved:
+                raise unresolved_error(free - resolved)
             return text
 
     with sp.evaluate(not preserve_order):
         expr = expr.subs(subs)
         expr = expr.subs({sp.Symbol(n): sp.Symbol(v) for n, v in bound.items()})
-        expr = expr.subs({sp.Symbol(n): sp.Symbol(str(input_var)) for n in SOURCE_ARG_NAMES})
+        expr = expr.subs({sp.Symbol(n): sp.Symbol(str(input_var)) for n in generic})
 
-    unresolved = {str(s) for s in expr.free_symbols} - {str(input_var), *bound.values()} - axes
+    unresolved = {str(s) for s in expr.free_symbols} - resolved - axes
     if unresolved:
         raise unresolved_error(unresolved)
     return expr
