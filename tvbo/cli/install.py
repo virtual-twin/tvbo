@@ -4,8 +4,7 @@ Some extras have a half that is not distributed on PyPI. ``pip install tvbo[…]
 
 Currently one target:
 
-* ``tvbo install auto7p`` — the AUTO-07p bifurcation-continuation engine used
-  through :mod:`pycobi`. AUTO-07p is a Fortran program: this command locates an existing build (or builds one from source with ``--build``), then drops a ``.pth`` link to its ``python/`` front-end into the active environment's site-packages, so ``import auto`` resolves for every process using this venv.
+* ``tvbo install auto7p`` — the AUTO-07p bifurcation-continuation engine used through :mod:`pycobi`. AUTO-07p is a Fortran program: this command locates an existing build (or builds one from source with ``--build``), then drops a ``.pth`` link to its ``python/`` front-end into the active environment's site-packages, so ``import auto`` resolves for every process using this venv.
 """
 
 from __future__ import annotations

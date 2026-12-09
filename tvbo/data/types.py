@@ -154,8 +154,7 @@ def _declared_observation_dims(source) -> dict:
 
     The reduction an observation declares fixes its axes, so the container can name them instead of writing an unnamed placeholder dim that no reader can select on.
 
-    Labelling is a convenience over an already-finished compute, so it never costs a run:
-    any failure to resolve the declared reductions — the helper unavailable, an observation whose reduction the resolver rejects — yields no names and the caller falls back to its positional template, rather than throwing out of ``save()`` and discarding the result.
+    Labelling is a convenience over an already-finished compute, so it never costs a run: any failure to resolve the declared reductions — the helper unavailable, an observation whose reduction the resolver rejects — yields no names and the caller falls back to its positional template, rather than throwing out of ``save()`` and discarding the result.
     Logged rather than swallowed, so a spec that cannot be resolved is still visible.
     """
     try:
@@ -1125,8 +1124,7 @@ class SimulationResult:
         ax : matplotlib.axes.Axes, optional
             Axes to plot on (single-panel plots only).
         type : str
-            Plot type: 'timeseries' (default), 'phase'/'state-space',
-            'vector_field', 'eeg', 'power_spectrum', 'raster'.
+            Plot type: 'timeseries' (default), 'phase'/'state-space', 'vector_field', 'eeg', 'power_spectrum', 'raster'.
         **kwargs
             Forwarded to the underlying plot function in ``tvbo.plot``.
         """
@@ -1161,13 +1159,9 @@ class SimulationResult:
         ----------
         type : str or list of str, optional
             Single panel type:
-                'network' — nodes colored by state on graph layout.
-                'phase' — trailing trajectory in phase space.
-                'timeseries' — evolving time-series traces.
-                'pendulum' — dual-panel: pendulum bob + timeseries.
+                'network' — nodes colored by state on graph layout. 'phase' — trailing trajectory in phase space. 'timeseries' — evolving time-series traces. 'pendulum' — dual-panel: pendulum bob + timeseries.
                 A state variable name — selects that variable, then animates.
-            List of panel types for custom multi-panel layout:
-                e.g. ``['pendulum_bob', 'timeseries']``,
+            List of panel types for custom multi-panel layout: e.g. ``['pendulum_bob', 'timeseries']``,
                 ``['phase', 'timeseries']``
             If None, auto-selects based on available metadata.
         **kwargs
@@ -1767,11 +1761,9 @@ class InferenceResult:
     name : str
         Inference name (the ``inferences:`` key).
     posterior : dict
-        Posterior samples keyed by parameter dotted-name (the ``priors`` keys),
-        each an array of length ``num_samples`` (× ``num_chains``).
+        Posterior samples keyed by parameter dotted-name (the ``priors`` keys), each an array of length ``num_samples`` (× ``num_chains``).
     diagnostics : dict
-        Sampler diagnostics (per-parameter ``mean``/``std``/``r_hat``/``n_eff`` etc.,
-        as returned by ``numpyro.diagnostics.summary``).
+        Sampler diagnostics (per-parameter ``mean``/``std``/``r_hat``/``n_eff`` etc., as returned by ``numpyro.diagnostics.summary``).
     """
 
     def __init__(self, name=None, posterior=None, diagnostics=None, **kwargs):
@@ -1810,8 +1802,7 @@ class ExplorationResult(Bunch):
     Supports two result types:
     - **Scalar results**: Each grid point produces a scalar (e.g., loss function).
       Stored flat, reshaped via ``as_grid()``, with ``optimal`` point tracking.
-    - **Time series results**: Each grid point produces a time series (e.g., model
-      output). Stored as ``(n_grid, n_time, ...)``, with ``plot()`` support.
+    - **Time series results**: Each grid point produces a time series (e.g., model output). Stored as ``(n_grid, n_time, ...)``, with ``plot()`` support.
 
     Attributes:
     ----------
@@ -1820,13 +1811,8 @@ class ExplorationResult(Bunch):
     grid : Space
         Parameter grid specification (tvboptim Space object)
     results : xr.DataArray
-        Observable values at each grid point (flat for scalars, multi-dim for time
-        series), carrying named dims: the leading run axis (the swept parameter,
-        ``trial``, or ``point``) followed by the intrinsic dims (time, variable,
-        node, mode). The payload stays JAX-native — only the labels are
-        materialised — and the shape is unchanged from what the backend emitted, so
-        it is addressed by key rather than by position. ``as_grid()`` reshapes the
-        flat run axis into one dim per exploration axis.
+        Observable values at each grid point (flat for scalars, multi-dim for time series), carrying named dims: the leading run axis (the swept parameter,
+        ``trial``, or ``point``) followed by the intrinsic dims (time, variable, node, mode). The payload stays JAX-native — only the labels are materialised — and the shape is unchanged from what the backend emitted, so it is addressed by key rather than by position. ``as_grid()`` reshapes the flat run axis into one dim per exploration axis.
     axes : list
         List of axis info (Bunch with name, lo, hi, n, values)
     observable : str
@@ -3828,8 +3814,7 @@ class TimeSeries(Pytree):
         """Return the sampling interval.
 
         Returns:
-            The stored `dt` when available, otherwise the mean spacing between
-            successive time points.
+            The stored `dt` when available, otherwise the mean spacing between successive time points.
         """
         return np.mean(np.diff(self.time)) if self.dt is None else self.dt
 
@@ -3857,12 +3842,10 @@ class TimeSeries(Pytree):
         """Extract one or more state variables by label.
 
         Args:
-            sv_label: A single state-variable label, or a list/tuple/array of
-                labels to select several at once.
+            sv_label: A single state-variable label, or a list/tuple/array of labels to select several at once.
 
         Returns:
-            A new `TimeSeries` restricted to the selected state variable(s), with
-            its state-variable labels updated accordingly.
+            A new `TimeSeries` restricted to the selected state variable(s), with its state-variable labels updated accordingly.
         """
         if isinstance(sv_label, (list, tuple, np.ndarray)):
             indices = [self._get_index_of_state_variable(s) for s in sv_label]
@@ -3899,8 +3882,7 @@ class TimeSeries(Pytree):
             **kwargs: Additional keyword arguments forwarded to `duplicate`.
 
         Returns:
-            A new `TimeSeries` containing only the selected regions, with its
-            spatial labels updated accordingly.
+            A new `TimeSeries` containing only the selected regions, with its spatial labels updated accordingly.
 
         Raises:
             IndexError: If any index is outside the valid region range.
@@ -3920,8 +3902,7 @@ class TimeSeries(Pytree):
             list_of_labels: Region labels to keep.
 
         Returns:
-            A new `TimeSeries` containing only the regions matching the given
-            labels.
+            A new `TimeSeries` containing only the regions matching the given labels.
         """
         list_of_indices_for_labels = self._get_indices_for_labels(list_of_labels)
         return self.get_subspace_by_index(list_of_indices_for_labels)
@@ -4019,12 +4000,10 @@ class TimeSeries(Pytree):
         When `sv_label` is a list/tuple/array it behaves like `get_state`. When it is a string it is parsed as a symbolic expression whose free symbols are matched against existing state variables, allowing derived quantities such as `"E - I"` to be computed.
 
         Args:
-            sv_label: A state-variable label, a collection of labels, or a
-                symbolic expression string combining state-variable names.
+            sv_label: A state-variable label, a collection of labels, or a symbolic expression string combining state-variable names.
 
         Returns:
-            A new `TimeSeries` holding the evaluated state variable or
-            expression, labelled with `sv_label`.
+            A new `TimeSeries` holding the evaluated state variable or expression, labelled with `sv_label`.
         """
         if isinstance(sv_label, (list, tuple, np.ndarray)):
             return self.get_state(sv_label)
@@ -4052,13 +4031,11 @@ class TimeSeries(Pytree):
         By default each state variable is drawn against time. Passing `type="statespace"` (or an equivalent alias such as `"phase"` or `"trajectory"`) instead plots one state variable against another for a chosen region and mode.
 
         Args:
-            ax: Existing Matplotlib axes to draw on. When omitted, a new figure
-                and axes are created and the figure is returned.
+            ax: Existing Matplotlib axes to draw on. When omitted, a new figure and axes are created and the figure is returned.
             axis_labels: Whether to label the x-axis with the time unit.
             legend: Whether to draw a legend (ignored for single-variable plots).
             title: Optional axes title.
-            **kwargs: Additional options forwarded to Matplotlib's `plot`, plus
-                recognised keys such as `type`, `region`, `mode`,
+            **kwargs: Additional options forwarded to Matplotlib's `plot`, plus recognised keys such as `type`, `region`, `mode`,
                 `state_variables`, `labels`, and `label`.
 
         Returns:
@@ -4066,8 +4043,7 @@ class TimeSeries(Pytree):
             `None`.
 
         Raises:
-            ValueError: If a state-space plot is requested with fewer than two
-                state variables, or the data shape is unsupported.
+            ValueError: If a state-space plot is requested with fewer than two state variables, or the data shape is unsupported.
         """
         plot_type = kwargs.pop("type", "timeseries")
         if not ax:
@@ -4210,8 +4186,7 @@ class TimeSeries(Pytree):
         Returns:
         -------
         matplotlib.animation.FuncAnimation
-            The animation object (render with ``HTML(ani.to_jshtml())``
-            in Jupyter, or ``ani.save(...)``).
+            The animation object (render with ``HTML(ani.to_jshtml())`` in Jupyter, or ``ani.save(...)``).
         """
         graph = getattr(self, "graph", None)
         if graph is None:
@@ -4331,8 +4306,7 @@ class TimeSeries(Pytree):
         Parameters
         ----------
         VOI : str | None
-            Variable of interest to plot. If None and multiple variables exist,
-            the first one is used.
+            Variable of interest to plot. If None and multiple variables exist, the first one is used.
         mode : int
             Mode index to select.
         spacing : float | None
@@ -4485,8 +4459,7 @@ class TimeSeries(Pytree):
         """Return a copy with one region removed.
 
         Args:
-            region: The region to drop, given either as an integer index along
-                the spatial axis or as a region label.
+            region: The region to drop, given either as an integer index along the spatial axis or as a region label.
 
         Returns:
             A new `TimeSeries` without the specified region.
@@ -4686,12 +4659,10 @@ class TimeSeries(Pytree):
 
         Args:
             other: A NumPy array or another `TimeSeries` to compare against.
-            select_state_variable: Optional state-variable label (or expression)
-                to compare instead of the full data array.
+            select_state_variable: Optional state-variable label (or expression) to compare instead of the full data array.
 
         Returns:
-            `True` if the flattened values are element-wise close (`atol=1e-8`),
-            else `False`.
+            `True` if the flattened values are element-wise close (`atol=1e-8`), else `False`.
         """
         if isinstance(other, np.ndarray):
             data = other
@@ -4834,8 +4805,7 @@ class SimulationState(Pytree):
         """Resolve a state variable to its integer index.
 
         Args:
-            name_or_index: A state-variable name or an integer index. Integers
-                are returned unchanged; unknown names fall back to `0`.
+            name_or_index: A state-variable name or an integer index. Integers are returned unchanged; unknown names fall back to `0`.
 
         Returns:
             The integer index of the state variable.
@@ -4855,15 +4825,13 @@ class SimulationState(Pytree):
 
         Args:
             name_or_index: The state variable to target, by name or index.
-            value: A scalar sigma for the selected variable, or a list/tuple
-                giving sigma for every state variable at once.
+            value: A scalar sigma for the selected variable, or a list/tuple giving sigma for every state variable at once.
 
         Returns:
             `self`, to allow method chaining.
 
         Raises:
-            ValueError: If a list/tuple `value` does not match the number of
-                state variables.
+            ValueError: If a list/tuple `value` does not match the number of state variables.
         """
         import jax.numpy as jnp
 

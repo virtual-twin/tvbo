@@ -159,12 +159,10 @@ def get_class_relationships(class_iri: str | Any) -> list[tuple[Any, Any]]:
     """Return all direct predicate-object pairs for an ontology class.
 
     Args:
-        class_iri: Either the class IRI as a string, or an owlready2 entity
-            whose `iri` attribute is used.
+        class_iri: Either the class IRI as a string, or an owlready2 entity whose `iri` attribute is used.
 
     Returns:
-        A list of `(predicate, object)` rows for every triple whose subject is
-        the given class.
+        A list of `(predicate, object)` rows for every triple whose subject is the given class.
     """
     if not isinstance(class_iri, str):
         class_iri = class_iri.iri
@@ -191,13 +189,10 @@ def instance_class_relationship(subject_iri: str, predicate: str = "prov:used") 
 
     Args:
         subject_iri: IRI of the subject class or individual to inspect.
-        predicate: Prefixed property (e.g. `prov:used`) that the restriction
-            must be `owl:onProperty` of; an empty string removes this
-            constraint.
+        predicate: Prefixed property (e.g. `prov:used`) that the restriction must be `owl:onProperty` of; an empty string removes this constraint.
 
     Returns:
-        A list of `(predicate, object)` rows describing the restriction
-        property and the class it points to.
+        A list of `(predicate, object)` rows describing the restriction property and the class it points to.
     """
     predicate_restriction = f"?restriction owl:onProperty {predicate} ." if predicate else ""
 
@@ -342,14 +337,12 @@ def get_children(cl: Any, onto: Any = None) -> list[tuple[str, Any]]:
     Scans the triple store for triples whose object is `cl` and returns each predicate together with the subject entity, giving the class's immediate children in the relationship graph.
 
     Args:
-        cl: The target class as an owlready2 entity, a label string, or an
-            integer identifier (zero-padded to six digits and resolved by
+        cl: The target class as an owlready2 entity, a label string, or an integer identifier (zero-padded to six digits and resolved by
             `identifier`).
         onto: The ontology to query. Defaults to the global runtime ontology.
 
     Returns:
-        A list of `(predicate, entity)` tuples, with predicates abbreviated to
-        their prefixed form.
+        A list of `(predicate, entity)` tuples, with predicates abbreviated to their prefixed form.
     """
     onto = onto if onto is not None else ontology.onto
     world = onto.world
@@ -383,15 +376,12 @@ def get_parents(cl: Any, onto: Any = None) -> list[tuple[str, Any]]:
     Scans the triple store for triples whose subject is `cl` and returns each predicate together with the resolvable object entity, giving the class's immediate parents in the relationship graph.
 
     Args:
-        cl: The source class as an owlready2 entity, a label string, or an
-            integer identifier (zero-padded to six digits and resolved by
+        cl: The source class as an owlready2 entity, a label string, or an integer identifier (zero-padded to six digits and resolved by
             `identifier`).
         onto: The ontology to query. Defaults to the global runtime ontology.
 
     Returns:
-        A list of `(predicate, entity)` tuples, with predicates abbreviated to
-        their prefixed form; objects that do not resolve to an entity are
-        skipped.
+        A list of `(predicate, entity)` tuples, with predicates abbreviated to their prefixed form; objects that do not resolve to an entity are skipped.
     """
     onto = onto if onto is not None else ontology.onto
     world = onto.world

@@ -181,8 +181,7 @@ def read_md_tables(source) -> list[MarkdownTable]:
         source: A path to a markdown file, or the markdown text itself.
 
     Returns:
-        One `MarkdownTable` per table found, each row a `{header: cell}` dict and
-        each table tagged with the nearest preceding heading.
+        One `MarkdownTable` per table found, each row a `{header: cell}` dict and each table tagged with the nearest preceding heading.
     """
     text = source
     if isinstance(source, (str, Path)):
@@ -374,8 +373,7 @@ def crossref_div(identifier: str, content: str, caption: str) -> str:
     Quarto's `tbl-cap`/`fig-cap` cell options take a literal string, so a caption holding a computed value has to use the cross-reference div instead: the div's last paragraph is the caption, and it is ordinary markdown. This is what gives a printed table a real "Table N" number and a `@tbl-…` target rather than leaving it captionless in the flow.
 
     Args:
-        identifier: Reference id, e.g. ``"tbl-scorecard"``. Must carry a float prefix
-            (``tbl-``, ``fig-``, ``lst-``) or Quarto will not number it.
+        identifier: Reference id, e.g. ``"tbl-scorecard"``. Must carry a float prefix (``tbl-``, ``fig-``, ``lst-``) or Quarto will not number it.
         content: The table or figure markdown.
         caption: One sentence saying what the reader is looking at.
     """
@@ -569,20 +567,14 @@ def report_figure(
 
     Args:
         ours: Our rendered figure. A missing file returns None rather than a blank slot.
-        theirs: The published original — one path, or several stacked vertically when the
-            paper splits one quantity across scans. None embeds ours alone.
-        stage: Where to compose the A/B. Defaults to the layout's own place for it, which
-            sits under the original-study directory whose figure it embeds, so a composite is covered by the
-            rule that keeps the original out of the repository.
+        theirs: The published original — one path, or several stacked vertically when the paper splits one quantity across scans. None embeds ours alone.
+        stage: Where to compose the A/B. Defaults to the layout's own place for it, which sits under the original-study directory whose figure it embeds, so a composite is covered by the rule that keeps the original out of the repository.
         credit: Attribution over the original, e.g. ``"Pang et al. 2023 (c)"``.
         label: Qualifier after "TVBO replication", e.g. the parcellation or backend.
-        missing: Drawn in the original's pane when it cannot be found, so the A/B still shows
-            which side is absent instead of silently rendering as a single panel.
+        missing: Drawn in the original's pane when it cannot be found, so the A/B still shows which side is absent instead of silently rendering as a single panel.
         width: Composite width in inches — the report's text-block width.
         dpi: Raster resolution of the composite.
-        cleared: True only when the study holds documented copyright clearance for the
-            published figure. Without it, composing an original outside the INTERNAL build
-            raises rather than shipping it.
+        cleared: True only when the study holds documented copyright clearance for the published figure. Without it, composing an original outside the INTERNAL build raises rather than shipping it.
 
     Returns:
         The staged path to embed, or None when our figure has not been rendered.
@@ -1169,8 +1161,7 @@ def model_equation_groups(model, delta=None):
 
     Args:
         model: The `Dynamics` to read.
-        delta: Optional `model_delta` result; state and derived variables are narrowed to
-            the ones it reports as changed, so a derived model shows only its own additions.
+        delta: Optional `model_delta` result; state and derived variables are narrowed to the ones it reports as changed, so a derived model shows only its own additions.
     """
     groups = model.get_equations(format="dict")
     equations = {name: list(groups.get(key, [])) for name, key in EQUATION_GROUPS.items()}
@@ -1450,11 +1441,8 @@ def param_table(collection, name_header="Parameter", symbolic=True, flags=None, 
         collection: A name->obj map or a list of parameter-like objects.
         name_header: Title of the first (name) column, e.g. ``Term``.
         symbolic: Render the name as inline-LaTeX ``$symbol$`` when true, else plain.
-        flags: ``(attr, label)`` pairs for :func:`flag_text`; defaults to the
-            standard parameter flags.
-        derived: ``name -> unit`` the dimensional check *forced* rather than read,
-            from :func:`derived_units`. Such a unit renders parenthesised, so a
-            reader can tell what the model states from what its equations imply.
+        flags: ``(attr, label)`` pairs for :func:`flag_text`; defaults to the standard parameter flags.
+        derived: ``name -> unit`` the dimensional check *forced* rather than read, from :func:`derived_units`. Such a unit renders parenthesised, so a reader can tell what the model states from what its equations imply.
     """
 
     def _name(name, p):
@@ -1604,8 +1592,7 @@ def model_delta(model, baseline):
 
     Returns a :class:`~types.SimpleNamespace` with:
 
-    - ``eq_svars`` — state variables whose *equation* is new or changed (shown
-      in *State Equations*).
+    - ``eq_svars`` — state variables whose *equation* is new or changed (shown in *State Equations*).
     - ``new_svars`` — state variables absent from the baseline (shown in the
       *State Variables* table; a merely re-tuned equation is not a new variable).
     - ``dvars`` — derived variables that are new or redefined.
@@ -1657,8 +1644,7 @@ def experiment_models(experiment):
     def _resolve_standard_type(model):
         """A component whose equations live behind a standard `neuroml:` iri, made symbolic.
 
-        Such a component (an ``expOneSynapse`` AMPA/GABA receptor) declares parameters only;
-        rendered as-is its model card shows a symbol table with no mathematics. When the canonical LEMS dynamics of its type are indexed, return an enriched copy carrying them — state, current, spike affect — under the component's own name and parameters.
+        Such a component (an ``expOneSynapse`` AMPA/GABA receptor) declares parameters only; rendered as-is its model card shows a symbol table with no mathematics. When the canonical LEMS dynamics of its type are indexed, return an enriched copy carrying them — state, current, spike affect — under the component's own name and parameters.
         """
         iri = str(slot(model, "iri", "") or "")
         if not iri.startswith("neuroml:"):
@@ -2223,13 +2209,10 @@ def observation_table(experiments):
 
     Three things keep the grid dense, measured across the studies that have the widest ones (Deco2014's 29 observations, Schirner2023's 34):
 
-    - **Shared settings are lifted out.** A sampling setting every observation agrees on
-      is stated once instead of per row. The one that matters is ``time_unit``: a study declares its clock once, so the same value repeated on every one of those 63 rows said nothing that the line above the table could not.
-    - **Sampling and pipeline are one column.** Each was under half full and they are
-      complementary: both answer *how the raw state becomes the reported quantity*.
+    - **Shared settings are lifted out.** A sampling setting every observation agrees on is stated once instead of per row. The one that matters is ``time_unit``: a study declares its clock once, so the same value repeated on every one of those 63 rows said nothing that the line above the table could not.
+    - **Sampling and pipeline are one column.** Each was under half full and they are complementary: both answer *how the raw state becomes the reported quantity*.
       Apart they left a 34 %-empty grid; merged, ``Reduction`` fills 66–91 %.
-    - **Descriptions become prose.** They are paragraphs — the Balloon–Windkessel note
-      runs to four lines — in a column filled by 12 % of Schirner2023's rows. As a cell they widen the table for everyone; below it they read as text.
+    - **Descriptions become prose.** They are paragraphs — the Balloon–Windkessel note runs to four lines — in a column filled by 12 % of Schirner2023's rows. As a cell they widen the table for everyone; below it they read as text.
     """
     rows = {}
     for exp in experiments:
@@ -2275,10 +2258,8 @@ class Equations:
 
     ``style`` is the caller's choice, per the ``equations=`` argument:
 
-    - ``semantic`` — anchor from the model and the variable (``#eq-jansenrit-y3``), so a
-      reference survives an experiment being added or reordered ahead of it.
-    - ``sequential`` — anchor is the number (``#eq-4``); reads naturally in raw markdown
-      but silently repoints every reference when an equation is inserted before it.
+    - ``semantic`` — anchor from the model and the variable (``#eq-jansenrit-y3``), so a reference survives an experiment being added or reordered ahead of it.
+    - ``sequential`` — anchor is the number (``#eq-4``); reads naturally in raw markdown but silently repoints every reference when an equation is inserted before it.
     - ``none`` — no numbering at all.
 
     ``format`` picks the syntax: ``qmd`` emits Quarto's ``{#eq-...}``, everything else emits ``\\tag{n}`` inside the math, which MathJax and pandoc-to-LaTeX both honour.
@@ -2350,8 +2331,7 @@ def unrendered_equations(source):
         source: Path to a ``.qmd``/``.md`` file, or its text.
 
     Returns:
-        ``(line number, equation source)`` for each hand-written display equation, in
-        document order. Empty when the report renders all of its mathematics.
+        ``(line number, equation source)`` for each hand-written display equation, in document order. Empty when the report renders all of its mathematics.
     """
     text = Path(source).read_text(encoding="utf-8") if looks_like_path(source) else str(source)
     prose = _PYTHON_CELL.sub(lambda m: "\n" * m.group(0).count("\n"), text)

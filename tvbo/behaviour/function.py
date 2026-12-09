@@ -140,8 +140,7 @@ class FunctionBehaviour(Catalogued):
         A function that declares none has none: an empty collection reads as ``{}`` on one generated form and ``None`` on the other, so both are read through here.
 
         Args:
-            key_as_symbol: When `True`, use SymPy `Symbol` objects as keys
-                instead of plain parameter-name strings.
+            key_as_symbol: When `True`, use SymPy `Symbol` objects as keys instead of plain parameter-name strings.
 
         Returns:
             Mapping from each parameter name (or `Symbol`) to its value.
@@ -326,12 +325,9 @@ class FunctionBehaviour(Catalogued):
         Args:
             format: Target backend for `lambdify` (e.g. `"python"`/`"numpy"`,
                 `"jax"`); also selects the module used for numeric evaluation.
-            fill_in_parameters: When `True`, substitute the function's stored
-                parameter values into the expression before compiling.
-            parameters: Extra parameter values to substitute; entries whose
-                symbol is absent from the equation are ignored.
-            **kwargs: Backend options; for `format="jax"`, `jit=True` wraps the
-                result in `jax.jit` with `stepsize` treated as static.
+            fill_in_parameters: When `True`, substitute the function's stored parameter values into the expression before compiling.
+            parameters: Extra parameter values to substitute; entries whose symbol is absent from the equation are ignored.
+            **kwargs: Backend options; for `format="jax"`, `jit=True` wraps the result in `jax.jit` with `stepsize` treated as static.
 
         Returns:
             A callable evaluating the function over its arguments.
@@ -414,12 +410,10 @@ class FunctionBehaviour(Catalogued):
         Builds a directed graph linking the function node to its equation, software requirements and arguments, then renders it with a radial layout.
 
         Args:
-            ax: Matplotlib axes to draw into; a new figure is created and
-                returned when omitted.
+            ax: Matplotlib axes to draw into; a new figure is created and returned when omitted.
             node_kwargs: Keyword arguments forwarded to the node renderer.
             edge_kwargs: Keyword arguments reserved for edge styling.
-            edge_labels: When `True`, annotate edges with their relation
-                labels; otherwise fold the relation into the node labels.
+            edge_labels: When `True`, annotate edges with their relation labels; otherwise fold the relation into the node labels.
 
         Returns:
             The created figure when `ax` is not provided, otherwise `None`.
@@ -555,12 +549,7 @@ class LossFunctionBehaviour(FunctionBehaviour):
         Examples:
         --------
         >>> loss = LossFunction.from_string(loss_yaml)
-        >>> print(loss.render_code(inner_func_names=['correlation']))
-        def spectral_loss(sim, target):
-            def _per_element_loss(sim, target):
-                return 1 - correlation(sim, target)
-            per_element_losses = jax.vmap(_per_element_loss)(sim, target)
-            return jnp.mean(per_element_losses)
+        >>> print(loss.render_code(inner_func_names=['correlation'])) def spectral_loss(sim, target): def _per_element_loss(sim, target): return 1 - correlation(sim, target) per_element_losses = jax.vmap(_per_element_loss)(sim, target) return jnp.mean(per_element_losses)
         """
         # Lazy import to avoid circular dependency
         from tvbo.codegen.functions import generate_loss_function

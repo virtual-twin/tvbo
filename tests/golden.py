@@ -3,8 +3,7 @@
 A golden corpus freezes an artifact TVBO promises to produce — generated source, simulation output — and fails when it changes. Every corpus needs the same five behaviours, and this module owns them once so a new corpus is a storage format plus a comparison, not another copy of the harness:
 
 * resolving a case to its reference file,
-* re-baselining under ``--regenerate-golden``, including pruning references whose case no
-  longer exists,
+* re-baselining under ``--regenerate-golden``, including pruning references whose case no longer exists,
 * refusing to pass when a case has no reference at all,
 * refusing a reference that cannot discriminate, at write and at compare,
 * reporting a mismatch as a diagnostic rather than an opaque assertion,

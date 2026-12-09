@@ -4,17 +4,14 @@
 
 Every part of TVBO logs through the ``tvbo`` logger hierarchy:
 
-* in-package modules use ``logger = logging.getLogger(__name__)`` — their names
-  already sit under ``tvbo`` (e.g. ``tvbo.classes.experiment``);
-* generated backend scripts (tvboptim, …) use ``logging.getLogger("tvbo.run")``
-  so their progress output is controlled by the very same switch, regardless of which backend produced them or whether they run in-process or standalone.
+* in-package modules use ``logger = logging.getLogger(__name__)`` — their names already sit under ``tvbo`` (e.g. ``tvbo.classes.experiment``);
+* generated backend scripts (tvboptim, …) use ``logging.getLogger("tvbo.run")`` so their progress output is controlled by the very same switch, regardless of which backend produced them or whether they run in-process or standalone.
 
 Importing tvbo as a library stays silent: the package installs only a :class:`~logging.NullHandler`. Entry points that are meant to surface progress — ``tvbo run`` and :meth:`SimulationExperiment.run` — call :func:`configure_logging` (directly, or via :func:`ensure_configured`) to attach a stderr handler.
 
 One switch controls all of it, no matter the entry point:
 
-* the ``TVBO_LOG_LEVEL`` environment variable
-  (``DEBUG`` / ``INFO`` / ``WARNING`` / ``ERROR`` / ``CRITICAL`` / ``OFF``), or
+* the ``TVBO_LOG_LEVEL`` environment variable (``DEBUG`` / ``INFO`` / ``WARNING`` / ``ERROR`` / ``CRITICAL`` / ``OFF``), or
 * :func:`set_log_level` / :func:`silence` at runtime, or
 * an explicit ``configure_logging(level=...)``.
 
@@ -171,15 +168,13 @@ def ensure_configured(level: LevelLike = None) -> logging.Logger:
 
     Called from the run entry points (``tvbo run``, ``SimulationExperiment.run``) so that logging behaves the same however a run is launched:
 
-    * if the tvbo logger or the root logger already has a real handler (an app,
-      notebook, or a prior :func:`configure_logging` set things up), only the level is applied and the existing handlers keep emitting;
+    * if the tvbo logger or the root logger already has a real handler (an app, notebook, or a prior :func:`configure_logging` set things up), only the level is applied and the existing handlers keep emitting;
     * otherwise a default stderr handler is installed via :func:`configure_logging`.
 
     A level explicitly set earlier (``set_log_level`` / ``silence`` / a prior ``configure_logging``) is preserved: with no explicit *level* this only installs a default level the first time (while the logger is still at ``NOTSET``), so the central switch stays put across repeated ``.run()`` calls.
 
     Args:
-        level: Level to apply; ``None`` keeps any level already set, else falls
-            back to ``TVBO_LOG_LEVEL`` → :data:`DEFAULT_LEVEL` on first use.
+        level: Level to apply; ``None`` keeps any level already set, else falls back to ``TVBO_LOG_LEVEL`` → :data:`DEFAULT_LEVEL` on first use.
 
     Returns:
         The central ``tvbo`` logger.

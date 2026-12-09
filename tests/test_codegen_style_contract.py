@@ -2,12 +2,9 @@
 
 TVBO hands users generated code to read, review and attach to papers, so it is held to the same bar as the rest of the package. This module states that bar as an executable contract and checks every backend against it:
 
-* the source parses as the language its :class:`~tvbo.export.registry.ExportFormat`
-  declares — a formatter that cannot read our output means we emitted a broken program, and the user would have hit it later with a worse message;
-* generated Python is byte-identical to its ``black`` form, so formatting is
-  canonical rather than a matter of which template fragment wrote a line;
-* generated Python is clean under :data:`RUFF_RULES` — the blocking subset CI
-  already applies to TVBO's own source, plus ``F401``/``F841``.
+* the source parses as the language its :class:`~tvbo.export.registry.ExportFormat` declares — a formatter that cannot read our output means we emitted a broken program, and the user would have hit it later with a worse message;
+* generated Python is byte-identical to its ``black`` form, so formatting is canonical rather than a matter of which template fragment wrote a line;
+* generated Python is clean under :data:`RUFF_RULES` — the blocking subset CI already applies to TVBO's own source, plus ``F401``/``F841``.
 
 ``F401`` and ``F841`` are load-bearing rather than cosmetic. Statements with no effect reach generated code when a template emits something the spec did not ask for: a parameter unpack for a coupling that has no parameters, an import a partial carries whether or not its feature is used, a state binding the pre-expression never reads. Requiring the emitted module to be free of them forces the emission to be
 *gated* on what the spec needs, and keeps it gated.

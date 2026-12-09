@@ -71,8 +71,7 @@ class TestDeclaredVersusDerived:
     def test_a_derived_unit_is_parenthesised_not_stated(self):
         """`I` is forced by the millivolt beside it, not declared by the model.
 
-        Printed bare it would put a unit nobody wrote into the published record;
-        the parentheses are what separate the model's claim from an inference.
+        Printed bare it would put a unit nobody wrote into the published record; the parentheses are what separate the model's claim from an inference.
         """
         model = Dynamics(name="UnitProbe", label="UnitProbe")
         model.add_parameter(name="tau", value=10.0, unit="ms")

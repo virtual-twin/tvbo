@@ -10,15 +10,12 @@ The gate is deliberately a *parse* gate, not only a cosmetic one. Source that a 
 Languages divide by how much a formatter can safely change:
 
 ``python``
-    Reformatted with ``black``. Its output is canonical, so equality with it is a
-    testable contract (see ``tests/test_codegen_style_contract.py``).
+    Reformatted with ``black``. Its output is canonical, so equality with it is a testable contract (see ``tests/test_codegen_style_contract.py``).
 ``xml``, ``yaml``
     Checked for well-formedness, then normalised only. Pretty-printing is *not*
-    applied: ``ElementTree`` drops comments, and re-emitting YAML rewrites quoting
-    and key order. Both would change content to fix whitespace.
+    applied: ``ElementTree`` drops comments, and re-emitting YAML rewrites quoting and key order. Both would change content to fix whitespace.
 ``julia``, ``c``
-    Normalised only. Their real formatters (JuliaFormatter.jl, clang-format) are
-    not dependencies of tvbo and would make codegen require a foreign toolchain.
+    Normalised only. Their real formatters (JuliaFormatter.jl, clang-format) are not dependencies of tvbo and would make codegen require a foreign toolchain.
 """
 
 from __future__ import annotations

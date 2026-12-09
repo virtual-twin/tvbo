@@ -2,8 +2,7 @@
 
 :func:`~tvbo.data.mesh_io.read_mesh` turns a mesh file into vertices and faces; this turns those into the two matrices a field equation is discretised with — the mass matrix ``int(u v)`` and the stiffness matrix ``int(grad(u).grad(v))``. Together they are the whole of a P1 discretisation, so ``a*laplacian(u)`` assembles as ``-a*K`` and ``a*u`` as ``a*M``.
 
-The reason this exists rather than a call into a FEM library: a cortical surface is a 2-manifold embedded in 3-space, and the general-purpose libraries assemble on domains whose element dimension equals their coordinate dimension. Their affine mapping inverts a square Jacobian, which a triangle carrying three coordinates does not have — scikit-fem builds such a mesh and then fails inside the mapping. For P1 the manifold case needs no mapping at all:
-the basis gradients are tangential and are written in closed form below, which makes the brain-surface case exact rather than unsupported.
+The reason this exists rather than a call into a FEM library: a cortical surface is a 2-manifold embedded in 3-space, and the general-purpose libraries assemble on domains whose element dimension equals their coordinate dimension. Their affine mapping inverts a square Jacobian, which a triangle carrying three coordinates does not have — scikit-fem builds such a mesh and then fails inside the mapping. For P1 the manifold case needs no mapping at all: the basis gradients are tangential and are written in closed form below, which makes the brain-surface case exact rather than unsupported.
 
 Coefficients may vary per vertex, which is what lets a propagation scale differ across cortex. Both weighted forms are exact for a P1 coefficient, not a one-point approximation of one: a gradient product is constant on a triangle so the weighted stiffness needs only the coefficient's element mean, while the weighted mass integrates the full cubic.
 """
@@ -83,8 +82,7 @@ def p1_stiffness(vertices, faces, coefficient=None) -> sps.csr_matrix:
     Args:
         vertices: ``(V, 2)`` or ``(V, 3)`` coordinates. Three columns is a surface in space.
         faces: ``(F, 3)`` triangles.
-        coefficient: ``None``, a scalar, or a per-vertex array — a spatially varying
-            diffusivity, assembled as ``div(c grad(u))`` rather than ``c laplacian(u)``.
+        coefficient: ``None``, a scalar, or a per-vertex array — a spatially varying diffusivity, assembled as ``div(c grad(u))`` rather than ``c laplacian(u)``.
     """
     areas, edges = _opposite_edges(vertices, faces)
     faces = _as_faces(faces)

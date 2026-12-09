@@ -1,8 +1,12 @@
 name: FunctionalConnectivity
-description: Functional Connectivity (FC) observation model that computes pairwise
+description: 'Functional Connectivity (FC) observation model that computes pairwise
   Pearson correlation coefficients between regional time series. Commonly used to
   characterize the statistical dependencies between brain regions from fMRI or simulated
   neural activity.
+
+  Its source is defined by the study that uses it, typically a BOLD signal or a neural-activity
+  time series. References: Friston (1994) "Functional and effective connectivity in
+  neuroimaging"; Honey et al. (2009) "Predicting human resting-state functional connectivity".'
 parameters:
   TR:
     name: TR

@@ -1,14 +1,4 @@
-# Paste this `figures:` block into <Study>.yaml (a sibling of `experiments:`), one entry per
-# paper figure. `tvbo run <Study>.yaml` renders them after the experiments; iterate one with
-# `tvbo figure render <Study>.yaml`. Layout is METADATA here; bespoke panel code (only where the
-# grammar can't express a panel) is registered in a flat `code/<study>_figures.py`
-# (see figures.py.tmpl) and named per figure in `code_modules:`. That module imports with NO
-# config — loading the study puts `code/` on the path. (Only set a study-level `code_source` to
-# pull the code from a git repo or a shared dir instead — never a local `code/` subfolder.)
-#
-# `used.iri` binds a layer to an experiment result: `tvbo:exp/<Study>/exp-<id>` -> that run's
-# container (this binding IS the PROV `used` edge). `output` is a recorded state var or an
-# `observation__<name>`; `sel` is a label-keyed xarray selector (never positional).
+# Paste this `figures:` block into <Study>.yaml beside `experiments:`, one entry per paper figure; SKILL.md (Phase 5) and assets/figures.md state the rules.
 
 figures:
 

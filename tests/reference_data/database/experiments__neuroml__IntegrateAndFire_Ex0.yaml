@@ -4,6 +4,11 @@ description: 'Reproduces NeuroML2 LEMS canonical example 0, iafTauCell variant. 
   leaky integrate-and-fire cell with spike/reset event. No external input — fires
   rhythmically because leakReversal > thresh. Simulated for 300ms at 0.005ms step.
 
+  Reproduces LEMS_NML2_Ex0_IaF.xml and matches the iafTauCell ComponentType from Cells.xml:
+  dv/dt = (leakReversal - v) / tau; OnStart v = leakReversal; OnCondition v .gt. thresh
+  → v = reset, spike. Since leakReversal (-50mV) > thresh (-55mV), the cell spikes
+  on the first timestep, resets to -70mV, then integrates back up.
+
   '
 label: 'NeuroML Ex0: Integrate-and-Fire (tau variant)'
 dynamics:

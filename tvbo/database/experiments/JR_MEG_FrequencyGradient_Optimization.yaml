@@ -176,9 +176,8 @@ integration:
         value: 0.0001
 
 # =============================================================================
-# REUSABLE FUNCTIONS (DRY principle)
+# REUSABLE FUNCTIONS (DRY principle), by priority: equation > callable > source_code (last resort)
 # =============================================================================
-# Priority: equation > callable > source_code (last resort)
 functions:
   subsample:
     name: subsample
@@ -287,10 +286,7 @@ functions:
         description: "Target power spectrum for one region"
 
 # =============================================================================
-# OBSERVATIONS: Derived from simulation data
-# =============================================================================
-# These compute summaries from simulation output (state variables).
-# Dependencies inferred from argument references (observation.key syntax).
+# OBSERVATIONS: summaries of the simulation output (state variables), their dependencies inferred from argument references (observation.key syntax)
 # =============================================================================
 observations:
     # Root: Power Spectral Density from simulation state variable y0
@@ -393,7 +389,6 @@ observations:
             value: target_peak_frequencies
 
   # === Derived observations (computed from other observations) ===
-    # Derived: Average spectrum across regions
   avg_spectrum:
     dims: [variable, frequency]
     name: avg_spectrum
@@ -463,21 +458,15 @@ observations:
 optimizations:
   spectral_gradient_fit:
     label: "Spectral Gradient Fitting"
-    description: >
-      Fit region-specific a and b parameters to reproduce the MEG frequency
-      gradient. Target frequencies range from 11 Hz (visual cortex) to 7 Hz
-      (most distant regions from lateral occipital gyrus).
-
-      # Free parameters to optimize (references to dynamics.parameters by name)
+    description: Fit region-specific a and b parameters to reproduce the MEG frequency gradient. Target frequencies range from 11 Hz (visual cortex) to 7 Hz (most distant regions from lateral occipital gyrus).
+    # Free parameters to optimize (references to dynamics.parameters by name)
     free_parameters:
       - parameter: JansenRit.a
         heterogeneous: true
       - parameter: JansenRit.b
         heterogeneous: true
 
-      # Loss function: references spectral_loss from functions
-      # Aggregate specifies vmap (per-node) + reduction (mean)
-      # Arguments with 'value' reference observations; without 'value' = runtime input
+      # Loss: spectral_loss vmapped per node, then averaged; an argument with `value` reads an observation, one without is a runtime input
     loss:
       function: spectral_loss
       aggregate:

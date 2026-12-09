@@ -1,22 +1,18 @@
 """Population-schematic diagrams for neural-mass / mean-field / spiking models.
 
 Renders the excitatory/inhibitory **population circuit** of a model: population nodes plus
-**typed, signed** connections — synapse type (NMDA / AMPA / GABA / …) sets the line colour,
-biophysical sign sets the terminal (excitatory ``▶``, inhibitory ``●``) — within a population, between populations, as recurrent self-loops, and across ``n_areas`` coupled areas. It is the standing "what is this model" diagram every recipe wants (Deco 2014 Fig. 1a/2a, Jansen-Rit, …).
+**typed, signed** connections — synapse type (NMDA / AMPA / GABA / …) sets the line colour, biophysical sign sets the terminal (excitatory ``▶``, inhibitory ``●``) — within a population, between populations, as recurrent self-loops, and across ``n_areas`` coupled areas. It is the standing "what is this model" diagram every recipe wants (Deco 2014 Fig. 1a/2a, Jansen-Rit, …).
 
-**Rendering backend = graphviz layout + matplotlib draw.** graphviz (the ``dot`` engine) solves
-node placement and edge-spline routing — its strength — and matplotlib draws the result with full styling control: crisp custom arrowheads, endpoints snapped to node edges, small compact self-loops, neuron-dot population glyphs, and publication typography. This beats either alone (graphviz styling is rigid; hand-placed matplotlib arrows don't route cleanly).
+**Rendering backend = graphviz layout + matplotlib draw.** graphviz (the ``dot`` engine) solves node placement and edge-spline routing — its strength — and matplotlib draws the result with full styling control: crisp custom arrowheads, endpoints snapped to node edges, small compact self-loops, neuron-dot population glyphs, and publication typography. This beats either alone (graphviz styling is rigid; hand-placed matplotlib arrows don't route cleanly).
 
 Two entry points:
 
 * **Declarative** — build ``Population`` / ``Connection`` objects → ``PopulationSchematic``.
-* **Model-derived** — ``PopulationSchematic.from_dynamics(dynamics)`` reads a tvbo ``Dynamics``:
-  populations are its state variables (``S_E`` → ``E``); connections are recovered by expanding the derived variables into each state variable's dfun and classifying every cross-population term by the **sign** of its coefficient and the **synapse** named in the multiplying parameter.
+* **Model-derived** — ``PopulationSchematic.from_dynamics(dynamics)`` reads a tvbo ``Dynamics``: populations are its state variables (``S_E`` → ``E``); connections are recovered by expanding the derived variables into each state variable's dfun and classifying every cross-population term by the **sign** of its coefficient and the **synapse** named in the multiplying parameter.
 
 Flexible layout/style, all via ``plot(...)`` keywords:
 
-* ``layout``: ``"stacked"`` (E-row over I-row, the DMF look) · ``"mirror"`` (``[I E]…[E I]``, the
-  paired-area spiking look) · ``"row"`` (single rank).
+* ``layout``: ``"stacked"`` (E-row over I-row, the DMF look) · ``"mirror"`` (``[I E]…[E I]``, the paired-area spiking look) · ``"row"`` (single rank).
 * ``glyph``: ``"circle"`` · ``"neurons"`` (dotted population = spiking) · a callable.
 * ``self_loop``, ``coupling_blob``, ``ellipsis``, ``legend``/``legend_labels``, ``synapse_colors``,
   ``node_size``, ``ranksep``/``nodesep`` — all tunable.

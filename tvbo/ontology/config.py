@@ -79,10 +79,8 @@ class ModelConfiguration:
     Methods:
     -------
     apply_config(config_key)
-        Apply a new configuration based on the provided key.
-    get_report(format="latex", decimals=3, **kwargs)
-        Generate a report for the current configuration.
-    save_report(path=".", format="latex", **kwargs)
+        Apply a new configuration based on the provided key. get_report(format="latex", decimals=3, **kwargs)
+        Generate a report for the current configuration. save_report(path=".", format="latex", **kwargs)
         Save the generated report to a file.
     """
 
@@ -212,8 +210,7 @@ def get_param_config(config_key="default", model=None, return_NMM=False, use_cla
     >>> get_param_config("some_config_key")
     {'some_variable': {'category': 'State Variable', 'range': [0.5, 1.2]}}
 
-    >>> get_param_config("some_config_key", return_NMM=True)
-    ({'some_variable': {'category': 'State Variable', 'range': [0.5, 1.2]}}, 'NMM_instance')
+    >>> get_param_config("some_config_key", return_NMM=True) ({'some_variable': {'category': 'State Variable', 'range': [0.5, 1.2]}}, 'NMM_instance')
     """
     if config_key == "default":
         return ontology.get_default_values(model)
@@ -333,13 +330,10 @@ def get_coupling_parameters(CF):
     """Collect the default parameters of a coupling function.
 
     Args:
-        CF: The coupling function, either as an ontology coupling-function
-            object or as a string identifier that is resolved via the ontology.
+        CF: The coupling function, either as an ontology coupling-function object or as a string identifier that is resolved via the ontology.
 
     Returns:
-        A dictionary mapping each parameter name to its default value. The
-        coupling-function acronym suffix (`_<acronym>`) is stripped from each
-        parameter label, and parameters without a default value fall back to
+        A dictionary mapping each parameter name to its default value. The coupling-function acronym suffix (`_<acronym>`) is stripped from each parameter label, and parameters without a default value fall back to
         `1`.
     """
     if isinstance(CF, str):
@@ -355,12 +349,10 @@ def get_model_configurations(model):
     """List the configuration instances available for a model.
 
     Args:
-        model: The Neural Mass Model, either as an ontology model object or as
-            a string identifier that is resolved via the ontology.
+        model: The Neural Mass Model, either as an ontology model object or as a string identifier that is resolved via the ontology.
 
     Returns:
-        A list of unique `ModelConfiguration` instances that declare the given
-        model among their classes.
+        A list of unique `ModelConfiguration` instances that declare the given model among their classes.
     """
     if isinstance(model, str):
         model = ontology.get_model(model)

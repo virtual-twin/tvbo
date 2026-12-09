@@ -3,6 +3,8 @@ part: main
 description: 'Export the Wilson-Cowan model from the TVBO database as LEMS XML. Demonstrates
   derived variables and coupling inputs in LEMS.
 
+  The model has 2 state variables (E, I), 6 derived variables and coupling inputs.
+
   '
 label: TVBO WilsonCowan as LEMS
 dynamics:

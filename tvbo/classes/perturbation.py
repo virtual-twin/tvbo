@@ -36,12 +36,10 @@ def class2metadata(ontoclass):
     Reads the class's defining equation. The class name (identifier) and definition become the stimulus label and description, and every descendant `Parameter` is added with its default value and definition.
 
     Args:
-        ontoclass: An owlready2 stimulus class whose `value`, `definition` and
-            parameter descendants describe the perturbation.
+        ontoclass: An owlready2 stimulus class whose `value`, `definition` and parameter descendants describe the perturbation.
 
     Returns:
-        A datamodel `Stimulus` populated with the equation and parameters read
-        from the ontology class.
+        A datamodel `Stimulus` populated with the equation and parameters read from the ontology class.
     """
     onto_eq = ontoclass.value.first()
     metadata = tvbo_datamodel.Stimulus(label=ontoclass.name, description=ontoclass.definition.first())
@@ -70,16 +68,12 @@ def load_acoustic_stimulus_from_audiofile(file_path, sampling_rate=1000, duratio
     Loads the waveform, resamples it to `sampling_rate`, normalises it to the `[-1, 1]` range, optionally truncates it to `duration`, and fits a smoothing spline over time (in milliseconds).
 
     Args:
-        file_path: Path to the audio file to read (any format `librosa`
-            supports).
-        sampling_rate: Target sampling rate in Hz used for resampling and for
-            converting sample indices to milliseconds.
-        duration: `"full"` to keep the whole signal, or a length in
-            milliseconds to truncate it to.
+        file_path: Path to the audio file to read (any format `librosa` supports).
+        sampling_rate: Target sampling rate in Hz used for resampling and for converting sample indices to milliseconds.
+        duration: `"full"` to keep the whole signal, or a length in milliseconds to truncate it to.
 
     Returns:
-        A function of time (in milliseconds) that evaluates the interpolated,
-        normalised audio amplitude and returns 0 outside the signal's span.
+        A function of time (in milliseconds) that evaluates the interpolated, normalised audio amplitude and returns 0 outside the signal's span.
 
     Raises:
         ImportError: If the optional `librosa` dependency is not installed.

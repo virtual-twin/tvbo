@@ -1,30 +1,16 @@
 # BOLD (Balloon-Windkessel) — hemodynamic forward model as a co-integrated observer
-#
-# The other BOLD observations here convolve the neural signal with an HRF kernel, which
-# needs a ring buffer of past samples to stream. This one states the hemodynamics as what
-# they are — a four-variable ODE driven by the neural signal — so it carries only its own
-# state and never needs a trajectory. Declared as an `Observation.dynamics` observer: the
-# four states advance in step with the model inside the integrator carry, and `period`
-# emits the BOLD signal at the TR, so peak memory is O(nodes) rather than O(time x nodes).
-#
-# The recurrences are the explicit-Euler step (`equation_type: recurrence`) on the seconds
-# grid the reference implementations integrate on; `dt` is the model's step in ms, so
-# `dt_s` converts once. Every derivative is read from the state BEFORE the step, then all
-# four commit together, matching Friston (2000) and tvboptim's BalloonWindkesselBold.
-#
-# References:
-# - Friston et al. (2000) NeuroImage 12:466-477 (Balloon-Windkessel)
-# - Deco et al. (2014) J Neurosci 34:7886-7898 (parameterisation used here)
 
 name: BOLD_Balloon
 label: BOLD (Balloon-Windkessel)
 iri: tvbo:observation_models/bold_balloon
 description: >-
-    BOLD fMRI observation model using the Balloon-Windkessel hemodynamic ODE,
-    co-integrated with the model rather than applied to a stored trajectory.
-    Vasodilatory signal, blood inflow, blood volume and deoxyhaemoglobin advance
-    alongside the neural state, and the BOLD signal is emitted at each TR, so peak
-    memory is O(nodes) instead of O(time x nodes).
+  BOLD fMRI observation model using the Balloon-Windkessel hemodynamic ODE, co-integrated with the model rather than applied to a stored trajectory. Vasodilatory signal, blood inflow, blood volume and deoxyhaemoglobin advance alongside the neural state, and the BOLD signal is emitted at each TR, so peak memory is O(nodes) instead of O(time x nodes).
+
+  The other BOLD observations convolve the neural signal with an HRF kernel, which needs a ring buffer of past samples to stream. This one states the hemodynamics as what they are, a four-variable ODE driven by the neural signal, so it carries only its own state and never needs a trajectory. It is declared as an `Observation.dynamics` observer: the four states advance in step with the model inside the integrator carry, and `period` emits the BOLD signal at the TR.
+
+  The recurrences are the explicit-Euler step (`equation_type: recurrence`) on the seconds grid the reference implementations integrate on; `dt` is the model's step in ms, so `dt_s` converts once. Every derivative is read from the state before the step, then all four commit together, matching Friston (2000) and tvboptim's BalloonWindkesselBold.
+
+  References: Friston et al. (2000) NeuroImage 12:466-477 (Balloon-Windkessel); Deco et al. (2014) J Neurosci 34:7886-7898 (the parameterisation used here).
 
 imaging_modality: BOLD
 

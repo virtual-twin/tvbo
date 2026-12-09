@@ -379,6 +379,5 @@ Trust these instructions. Only search the codebase if information here is incomp
 <!-- mermaid-ai-skills:start -->
 ## Mermaid Diagrams
 
-When the user asks to create, edit, or visualize a diagram, follow the
-instructions in `.github/instructions/mermaid.instructions.md`.
+When the user asks to create, edit, or visualize a diagram, follow the instructions in `.github/instructions/mermaid.instructions.md`.
 <!-- mermaid-ai-skills:end -->

@@ -148,8 +148,7 @@ def inline_functions(expr, func_defs):
     >>> from sympy import symbols, Function, exp
     >>> A, x, y, e0, r, v0 = symbols('A x y e0 r v0')
     >>> func_defs = {'Sigm': (['v'], 2*e0/(1 + exp(r*(v0 - symbols('v')))))}
-    >>> inline_functions(A*Function('Sigm')(x - y), func_defs)
-    2*A*e0/(1 + exp(r*(v0 - x + y)))
+    >>> inline_functions(A*Function('Sigm')(x - y), func_defs) 2*A*e0/(1 + exp(r*(v0 - x + y)))
     """
     if not func_defs:
         return expr

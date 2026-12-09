@@ -58,8 +58,7 @@ class DynamicsBehaviour(DynamicsRuntime):
     def in_dependency_order(self, collection: str):
         """*collection* ordered so each member follows what it reads.
 
-        What every backend emitting straight-line code iterates, in place of the collection itself. See [`SymbolicSystem.in_dependency_order`](../parse/system.qmd#in_dependency_order):
-        the order is settled on the parsed equations, so rendering stays a query and a model does not have to be rewritten before it can be emitted.
+        What every backend emitting straight-line code iterates, in place of the collection itself. See [`SymbolicSystem.in_dependency_order`](../parse/system.qmd#in_dependency_order): the order is settled on the parsed equations, so rendering stays a query and a model does not have to be rewritten before it can be emitted.
         """
         return self.symbolic_system.in_dependency_order(collection)
 
@@ -72,9 +71,7 @@ class DynamicsBehaviour(DynamicsRuntime):
 
         Args:
             format: Shape of the result. `"dict"` groups equations by category;
-                `"state-equations"` returns only state equations keyed by variable name;
-                any other value (e.g. `"metadata"`) returns a single flat mapping of
-                variable name to `Eq`.
+                `"state-equations"` returns only state equations keyed by variable name; any other value (e.g. `"metadata"`) returns a single flat mapping of variable name to `Eq`.
             evaluate: If `True`, let SymPy evaluate/simplify parsed right-hand sides; if
                 `False`, preserve authored term order.
 
@@ -82,8 +79,7 @@ class DynamicsBehaviour(DynamicsRuntime):
             A mapping of equations whose structure depends on `format`.
 
         Raises:
-            ValueError: If an entry in `output` names neither a derived nor a state
-                variable.
+            ValueError: If an entry in `output` names neither a derived nor a state variable.
         """
         form = self._symbolic_form(notation="symbol", evaluate=evaluate)
 

@@ -8,8 +8,7 @@ Typical workflow
 1) Build and save network + metadata:
    python scripts/export_mne_standard1005_projection_network.py
 
-2) Replot from saved files only (no forward recomputation):
-   python scripts/export_mne_standard1005_projection_network.py --skip-export
+2) Replot from saved files only (no forward recomputation): python scripts/export_mne_standard1005_projection_network.py --skip-export
 """
 
 from __future__ import annotations
