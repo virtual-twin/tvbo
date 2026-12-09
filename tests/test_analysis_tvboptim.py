@@ -1,6 +1,6 @@
 """Tests for the declarative ``equation:`` analysis form and its tvboptim renderer.
 
-Locks in the contract that makes an analysis metadata-native rather than a pointer at arbitrary ``code/`` Python: the expression lowers to JAX, ``apply_on_dimension`` becomes a vmap over that axis, ``aggregate`` reduces a named one, and the output's axis names are DERIVED from that declaration and cross-checked against the result — never read off its shape. An expression that reshapes must say so with ``dims:``.
+Locks in the contract that makes an analysis metadata-native rather than a pointer at arbitrary ``code/`` Python: the expression lowers to JAX, ``apply_on_dimension`` becomes a vmap over that axis, ``aggregate`` reduces a named one, and the output's axis names are DERIVED from that declaration and cross-checked against the result — never read off its shape. An expression that reshapes through a primitive naming the axes it keeps (``welch``) is labelled by them; any other must say so with ``dims:``. An integer literal argument is bound into the program, since it may set the result's shape.
 
 The sharding tests read the device count from ``conftest`` rather than requesting their own. Appending a second ``--xla_force_host_platform_device_count`` here used to override it, but only when this module was imported before JAX — so the suite saw 4 devices alone and 8 alongside other tests, and an assertion that held at 4 failed at 8.
 """
@@ -11,9 +11,10 @@ import os
 
 import numpy as np
 import pytest
+import scipy.signal
 import xarray as xr
 
-from tvbo.data.analysis_io import RENDERERS, render_tvboptim
+from tvbo.data.analysis_io import RENDERERS, render_tvboptim, run_analysis
 from tvbo.datamodel import Analysis
 
 
@@ -221,8 +222,83 @@ def test_every_cell_of_a_sweep_runs_the_one_compiled_kernel():
     for scale in (0.5, 1.0, 2.0):
         out = render_tvboptim(analysis, {"a": a, "scale_swept_once": np.asarray(scale)})
         np.testing.assert_allclose(out.values, [scale, 2 * scale, 3 * scale])
-    fn, _ = analysis_io._lowered("a * scale_swept_once", ("a", "scale_swept_once"), "jax")
+    fn = analysis_io._lowered("a * scale_swept_once", ("a", "scale_swept_once"), "jax", ())[0]
     assert analysis_io._jitted(fn, None)._cache_size() == 1
+
+
+# ------------------------------------------- an integer literal is a constant of the program
+
+
+def _signal():
+    """A 9 Hz and a 21 Hz tone in noise on two labelled nodes, sampled at 100 Hz, the signal the curated WelchPSD is checked against scipy on."""
+    rng = np.random.default_rng(0)
+    t = np.arange(4000) / 100.0
+    x = np.stack([np.sin(2 * np.pi * 9 * t), np.cos(2 * np.pi * 21 * t)], axis=1) + 0.4 * rng.standard_normal((4000, 2))
+    return _da(x, ["time", "node"], {"time": 1000.0 * t, "node": ["L", "R"]})
+
+
+def _spectrum(explorations=None, **arguments):
+    """The curated WelchPSD as a study declares it, over the ``signal`` container sampled at 100 Hz."""
+    return Analysis(
+        name="spectrum",
+        iri="tvbo:functions/WelchPSD",
+        execution={"backend": "tvboptim"},
+        arguments={"x": {"used": {"analysis": "signal", "output": "signal"}}, "fs": 100.0, **arguments},
+        explorations=explorations,
+    )
+
+
+NPERSEG_SWEPT = {
+    "lengths": {"space": {"arguments.nperseg": {"parameter": "arguments.nperseg", "explored_values": [128, 256]}}}
+}
+"""An exploration sweeping WelchPSD's segment length."""
+
+
+def _computed(analysis, tmp_path):
+    """*analysis* run over :func:`_signal` seeded as the ``signal`` container: the spectrum its container holds."""
+    _seed_container(tmp_path, "signal", _signal())
+    with xr.open_dataset(run_analysis(analysis, tmp_path), engine="h5netcdf") as ds:
+        return ds["observation__spectrum"].load()
+
+
+def _welch(**arguments):
+    """The Welch spectrum `scipy.signal.welch` takes of :func:`_signal`."""
+    return scipy.signal.welch(_signal().values, fs=100.0, axis=0, **arguments)[1]
+
+
+def test_welch_psd_named_by_iri_is_scipys_welch_on_a_frequency_axis(tmp_path):
+    """The segment and FFT lengths set the shape of the result, so they are bound into the program rather than traced, and the spectrum lies on `frequency` in place of time, keeping the signal's node labels."""
+    lengths = {"nperseg": 512, "noverlap": 256, "nfft": 2048}
+    got = _computed(_spectrum(**lengths), tmp_path)
+    assert got.dims == ("frequency", "node")
+    assert list(got.coords["node"].values) == ["L", "R"]
+    np.testing.assert_allclose(got.values, _welch(**lengths), rtol=1e-10, atol=1e-14)
+
+
+def test_a_sweep_over_an_integer_argument_generates_each_cell_with_its_value(tmp_path):
+    got = _computed(_spectrum(NPERSEG_SWEPT, nperseg=128, noverlap=64, nfft=512), tmp_path)
+    assert set(got.dims) == {"nperseg", "frequency", "node"}
+    for nperseg in (128, 256):
+        cell = got.sel(nperseg=nperseg).transpose("frequency", "node")
+        np.testing.assert_allclose(cell.values, _welch(nperseg=nperseg, noverlap=64, nfft=512), rtol=1e-10, atol=1e-14)
+
+
+def test_a_cell_pinned_at_a_whole_float_binds_the_integer_argument_at_that_value(tmp_path):
+    """A workflow rule pins its cell at the axis's value as its job names it, `256.0`, and the argument declared as an integer is bound in at 256."""
+    from tvbo.run.study import pin_analysis_cell
+
+    analysis = _spectrum(NPERSEG_SWEPT, nperseg=128, noverlap=64, nfft=512)
+    pin_analysis_cell(analysis, [("arguments.nperseg", 256.0)])
+    got = _computed(analysis, tmp_path)
+    np.testing.assert_allclose(got.values, _welch(nperseg=256, noverlap=64, nfft=512), rtol=1e-10, atol=1e-14)
+
+
+def test_welch_mapped_over_nodes_keeps_the_mapped_axis_first():
+    lengths = {"nperseg": 128, "noverlap": 64, "nfft": 256}
+    analysis = _Analysis(rhs="welch(x, hann(nperseg), fs, noverlap, nfft, 1)", apply_on_dimension="node")
+    out = render_tvboptim(analysis, {"x": _signal(), "fs": 100.0, **lengths})
+    assert out.dims == ("node", "frequency")
+    np.testing.assert_allclose(out.values, _welch(**lengths).T, rtol=1e-4, atol=1e-7)
 
 
 # ------------------------------------------------------------ vmap is real parallelism
