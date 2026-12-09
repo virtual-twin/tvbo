@@ -1289,9 +1289,9 @@ for attr, label in (('input', 'input'), ('output', 'output'), ('apply_on_dimensi
         func_meta.append((label, _name_text(value)))
 if _p(func, 'callable', None):
     func_meta.append(('callable', _callable_text(func)))
-requirements = as_list(_p(func, 'requirements') or None)
+requirements = as_list(_p(_p(func, 'environment'), 'requirements') or None)
 if requirements:
-    func_meta.append(('requirements', ', '.join([str(item) for item in requirements])))
+    func_meta.append(('requirements', ', '.join([str(_p(item, 'name', item)) for item in requirements])))
 aggregate = _p(func, 'aggregate', None)
 if aggregate:
     func_meta.append(('aggregate', f"{_p(aggregate, 'type', 'mean')} over {_p(aggregate, 'over', '?')}"))

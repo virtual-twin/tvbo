@@ -25,6 +25,8 @@ dependencies = [
     "rdflib>=7.0",
     # 6.0.4 lets the later mapping of a `<<: [*a, *b]` merge win for every key Python has not interned (yaml/pyyaml#1013).
     "pyyaml>=6.0,!=6.0.4",
+    # Checks the version of each package a study declares against the installed one before `tvbo run` starts; declared because we import it directly.
+    "packaging>=24.0",
     "h5py>=3.12.1",
     "h5netcdf>=1.3",
 

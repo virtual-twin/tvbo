@@ -13,6 +13,8 @@ One declared function had two runtime classes — one in ``classes/function`` th
 from __future__ import annotations
 
 import importlib
+import importlib.util
+import sys
 from collections.abc import Callable
 
 import sympy
@@ -75,11 +77,20 @@ class FunctionBehaviour(Catalogued):
             if part == "<locals>":
                 # Skip '<locals>' artifacts from nested function names
                 continue
-            obj = getattr(obj, part)
+            obj = getattr(obj, part, None)
+            if obj is None:  # a function local to another is not reachable by name
+                return None
 
         if callable(obj):
             return obj
         return None
+
+    @property
+    def _requirements(self) -> list:
+        """The packages this function's own ``environment`` lists."""
+        from tvbo.utils import environment_requirements
+
+        return environment_requirements(self)
 
     def _reconstruct_function_from_source(self):
         """Reconstruct function from stored source code."""
@@ -87,26 +98,14 @@ class FunctionBehaviour(Catalogued):
         local_namespace = {}
         global_namespace = globals().copy()
 
-        # Import required modules into the namespace
-        if hasattr(self, "requirements") and self.requirements:
-            for module_name, req in self.requirements.items():
-                # Skip local/interactive modules
-                if module_name in ("__main__", "builtins"):
-                    continue
-                # Determine full module name safely
-                sub = None
-                if hasattr(req, "modules") and req.modules:
-                    first = req.modules[0]
-                    sub = first if first else None
-                full_module_name = f"{module_name}.{sub}" if sub else module_name
-
-                # Import the module and add to namespace
-                module = importlib.import_module(full_module_name)
-                global_namespace[module_name] = module
-
-                # Also import the alias of the last path segment for convenience
-                last_segment = full_module_name.split(".")[-1]
-                global_namespace[last_segment] = module
+        for req in self._requirements:
+            for name in req.modules or [req.name]:
+                top = name.split(".")[0]
+                if importlib.util.find_spec(top) is None:
+                    continue  # a distribution name no module is imported as, such as `scikit-learn`
+                module = importlib.import_module(name)
+                global_namespace[top] = sys.modules[top]
+                global_namespace[name.rpartition(".")[2]] = module
 
         # Execute the source code to define the function
         exec(self.source_code, global_namespace, local_namespace)
@@ -456,16 +455,16 @@ class FunctionBehaviour(Catalogued):
             )
             G.add_edge(func_name, "equation", label="equation")
 
-        for req, details in self.requirements.items():
-            label = f"${req}$\n{','.join(details.modules)}\n{details['version']}"
+        for req in self._requirements:
+            label = f"${req.name}$\n{','.join(req.modules or [])}\n{req.version or req.version_spec or ''}"
             if not edge_labels:
                 label = f"requires:\n{label}"
 
             G.add_node(
-                req,
+                req.name,
                 label=label,
             )
-            G.add_edge(func_name, req, label="requires")
+            G.add_edge(func_name, req.name, label="requires")
 
         for arg in self.argument_names:
             label = f"${arg}$"

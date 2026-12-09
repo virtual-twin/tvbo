@@ -10,6 +10,7 @@ from __future__ import annotations
 import difflib
 import logging
 import re
+import shlex
 from collections.abc import Iterable, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass
@@ -17,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from tvbo.run.backends import effective_backend, resolve_backend
-from tvbo.run.workflow import declared_requirements, dynamics_parameter, extract_axes, is_per_node
+from tvbo.run.workflow import declared_requirements, dynamics_parameter, extract_axes, is_per_node, unmet_requirements
 
 logger = logging.getLogger(__name__)
 
@@ -218,6 +219,25 @@ def study_id(owner: Any, spec: str) -> str:
 def analysis_iri(study: str, name: str) -> str:
     """The IRI the container of analysis *name* of *study* (:func:`study_id`) is recorded under."""
     return f"tvbo:ana/{study}/{name}"
+
+
+def require_declared(owner: Any, skip=()) -> None:
+    """Refuse, before anything runs, a run of *owner* whose study, analyses, experiments or the functions they use declare a ``pypi`` package this interpreter lacks or holds at a version they exclude, naming each and the command that installs them. A sub-study *skip* drops (`_tree_to_run`) runs nothing, so its packages are not asked for.
+
+    Raises:
+        StudyRunError: A declared package is missing or at an excluded version.
+    """
+    owners = [owner]
+    if skip and has_nested(owner):
+        kept, _ = _tree_to_run(owner, tuple(skip))
+        owners = [study.model_copy(update={"studies": []}) for study in (owner, *(nested for _, nested in kept))]
+    unmet = unmet_requirements(*owners)
+    if unmet:
+        listed = ", ".join(f"{spec} ({why})" for spec, why in unmet)
+        install = " ".join(shlex.quote(spec) for spec, _ in unmet)
+        raise StudyRunError(
+            f"this environment lacks packages the spec declares: {listed}. Install them with `pip install {install}`, or pass `--container` an image that holds them."
+        )
 
 
 def provenance_ctx(spec: str, owner: Any, out_dir: Path | None = None, *, base: Path | None = None) -> dict:
