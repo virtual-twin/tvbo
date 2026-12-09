@@ -46,6 +46,7 @@ MODULE_DISPLAY_NAMES: dict[str, str] = {
     "networkdynamics": "NetworkDynamics",
     "neuroml": "NeuroML",
     "openminds": "openMINDS",
+    "fhir": "FHIR",
     "bifurcationkit": "BifurcationKit",
     "numcont": "NumCont",
     "diffeq": "DiffEq",

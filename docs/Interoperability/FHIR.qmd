@@ -1,0 +1,110 @@
+---
+title: "HL7 FHIR"
+subtitle: "Clinical records in, coded model results out"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+jupyter: python3
+---
+
+`tvbo.adapters.fhir` connects TVBO to hospital systems through HL7 FHIR R4. `from_fhir` reads a FHIR `Bundle` of patients, diagnoses and measurements into a TVBO `Dataset` and `Phenotype`, so a clinical record can personalise a model. `to_fhir` writes a `Phenotype` of coded model results back as a transaction `Bundle` that a FHIR server accepts. The module reads and writes plain JSON and needs no extra dependency.
+
+TVBO is not a certified medical device. Every resource `to_fhir` writes has `status: preliminary` and carries the healthcare-research purpose-of-use label `HRESCH`, so a receiving system keeps model output apart from clinical findings.
+
+## How the two models map
+
+| FHIR | TVBO | Notes |
+|---|---|---|
+| `Patient` | `Subject` | Named by its pseudonym: the first identifier, or the one under `subject_system` when given. |
+| `Condition.code` | `Subject.diagnosis` | A coded term per diagnosis, such as `sct:49049000`. A refuted or entered-in-error `Condition` is skipped. |
+| `Observation` with a `valueQuantity` | one cell of a `Phenotype` | The code becomes the measure's `MeasureSpec.iri`, the UCUM unit its `unit`, the display or text its `description`. |
+| `Group` | `Cohort` | Written on export for a cohort-level table, with the cohort's `diagnosis` as its characteristic. |
+| `DiagnosticReport` | a rendered report | Written on export when a report file is given, for a table of one subject. |
+| `Provenance` | the phenotype's `provenance` | Written on export over every resource of the bundle. |
+
+## Code systems
+
+A measure or diagnosis is a CURIE under one of four prefixes the schema declares:
+
+| Prefix | Code system | FHIR `system` | Example |
+|---|---|---|---|
+| `loinc:` | LOINC | `http://loinc.org` | `loinc:30525-0` (age) |
+| `sct:` | SNOMED CT | `http://snomed.info/sct` | `sct:49049000` (Parkinson's disease) |
+| `icd10gm:` | ICD-10-GM | `http://fhir.de/CodeSystem/bfarm/icd-10-gm` | `icd10gm:2025/G20.1` |
+| `icd11:` | ICD-11 MMS | `http://id.who.int/icd/release/11/mms` | `icd11:8A00.0` |
+
+An ICD-10-GM code means something only within one yearly version, and the German base profiles require that version on every coding. Its term therefore names the version before the code, `icd10gm:2025/G20.1`, and the version travels as `Coding.version` in both directions. An ICD-11 code is stable across releases and carries no version.
+
+## Import a clinical record
+
+```{python}
+from tvbo.adapters.fhir import from_fhir
+
+PSEUDONYMS = "urn:example:pseudonym"
+bundle = {
+    "resourceType": "Bundle",
+    "type": "collection",
+    "entry": [
+        {"resource": {"resourceType": "Patient", "id": "p1", "identifier": [{"system": PSEUDONYMS, "value": "01"}]}},
+        {"resource": {"resourceType": "Patient", "id": "p2", "identifier": [{"system": PSEUDONYMS, "value": "02"}]}},
+        {
+            "resource": {
+                "resourceType": "Condition",
+                "subject": {"reference": "Patient/p1"},
+                "code": {"coding": [{"system": "http://fhir.de/CodeSystem/bfarm/icd-10-gm", "version": "2025", "code": "G20.1"}]},
+            }
+        },
+        *(
+            {
+                "resource": {
+                    "resourceType": "Observation",
+                    "status": "final",
+                    "subject": {"reference": patient},
+                    "code": {"coding": [{"system": "http://loinc.org", "code": "30525-0", "display": "Age"}]},
+                    "valueQuantity": {"value": age, "system": "http://unitsofmeasure.org", "code": "a"},
+                }
+            }
+            for patient, age in (("Patient/p1", 63), ("Patient/p2", 58))
+        ),
+    ],
+}
+
+dataset, phenotype = from_fhir(bundle, dataset_id="ward", subject_system=PSEUDONYMS)
+print(dataset.subjects["01"].diagnosis)
+print(phenotype.measure_spec("30525-0"))
+print(phenotype.get("30525-0"))
+```
+
+The UCUM code `a` is read back to TVBO's curated unit `year`, and in both directions `1` is `dimensionless` and `[arb'U]` is `arbitrary_unit`.The phenotype holds its values in memory; `phenotype.to_file("ward_phenotype.yaml")` writes them with a BIDS phenotype table, `ward_phenotype.tsv`, and its `.json` column sidecar, whose `TermURL`, `Units` and `Description` are the measure's `iri`, `unit` and `description`.
+
+An observation that was entered in error or cancelled is skipped, and so is one that is no plain quantity, such as a coded value or a bounded `< 5`, with a warning. A bundle that cannot be read without guessing is refused: two patients under one identifier, two values for one subject and code, a code under none of the four systems, or an ICD-10-GM coding without its version. No refusal repeats a pseudonym or a value.
+
+## Export model results
+
+```{python}
+from collections import Counter
+
+from tvbo.adapters.fhir import to_fhir
+from tvbo.classes.phenotype import Phenotype
+
+predicted = Phenotype.from_values(
+    {"brain_age": [61.2, 60.4]},
+    dataset_id="predicted",
+    data_file="predicted.tsv",
+    subjects=["01", "02"],
+    measures=["brain_age"],
+    measure_specs=[{"name": "brain_age", "iri": "loinc:30525-0", "unit": "year", "description": "Predicted brain age"}],
+    provenance={"date_created": "2026-11-07T10:00:00+01:00", "generated_by": "tvbo"},
+)
+out = to_fhir(predicted, subject_system=PSEUDONYMS)
+print(Counter(entry["resource"]["resourceType"] for entry in out["entry"]))
+observation = next(e["resource"] for e in out["entry"] if e["resource"]["resourceType"] == "Observation")
+print(observation["code"], observation["valueQuantity"])
+```
+
+With `subject_system`, each `Patient` is a conditional create on its pseudonym, so a server that already holds the patient links to it instead of creating a second one. A measure needs a `MeasureSpec` whose `iri` is a code under the four systems; without one there is no `Observation.code` to write, and the measure is refused by name. With `cohort=`, a one-row table is attributed to a `Group` of the cohort's members, and with `report=`, a rendered report file is embedded in a `DiagnosticReport`.
+
+## Limits
+
+The written bundles are checked against base FHIR R4. Validation against a target system's profiles, such as the German Medical Informatics Initiative core data set, and the mapping of DBS devices are not covered yet.

@@ -415,7 +415,7 @@
    "quantity_kinds": [],
    "qudt": null,
    "symbol": null,
-   "ucum_code": null
+   "ucum_code": "[arb'U]"
   },
   "cm": {
    "curated": true,
@@ -514,8 +514,10 @@
    ],
    "offset": null,
    "quantity_kinds": [
+    "AbsoluteActivity",
     "Absorptance",
     "ActivityCoefficient",
+    "AmountOfSubstanceFraction",
     "AtomScatteringFactor",
     "AverageLogarithmicEnergyDecrement",
     "BindingFraction",
@@ -539,6 +541,7 @@
     "Duv",
     "EinsteinTransitionProbability",
     "ElectricSusceptibility",
+    "ElectromagneticPermeabilityRatio",
     "Emissivity",
     "EquilibriumConstant",
     "EquilibriumConstantOnConcentrationBasis",
@@ -651,8 +654,8 @@
     "VolumeStrain"
    ],
    "qudt": "UNITLESS",
-   "symbol": "\u4e00",
-   "ucum_code": null
+   "symbol": "1",
+   "ucum_code": "1"
   },
   "h": {
    "curated": true,
@@ -723,7 +726,8 @@
    "offset": null,
    "quantity_kinds": [
     "CO2Equivalent",
-    "Mass"
+    "Mass",
+    "MassEquivalent"
    ],
    "qudt": "KiloGM",
    "symbol": "kg",
@@ -804,6 +808,7 @@
    ],
    "offset": null,
    "quantity_kinds": [
+    "GeopotentialHeight",
     "Length"
    ],
    "qudt": "KiloM",
@@ -864,6 +869,7 @@
    "offset": null,
    "quantity_kinds": [
     "ElevationRelativeToNAP",
+    "GeopotentialHeight",
     "Length"
    ],
    "qudt": "M",
@@ -1805,6 +1811,7 @@
    ],
    "offset": null,
    "quantity_kinds": [
+    "AmountOfSubstanceFraction",
     "BioconcentrationFactor",
     "CoefficientOfPerformance",
     "CompressibilityFactor",
@@ -1817,6 +1824,7 @@
     "FissionCoreRadiusToHeightRatio",
     "FrictionCoefficient",
     "Gain",
+    "Gradient",
     "HeatCapacityRatio",
     "IncidenceProportion",
     "LengthRatio",
