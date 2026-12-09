@@ -40,7 +40,6 @@ from tvbo.templates.base.utils import safe_name as _base_safe_name
 from tvbo.utils import (  # noqa: F401  re-exported for the mako templates
     _NETWORK_EDGE_ALIASES,
     as_list,
-    delay_declaration,
     edge_label,
     is_array_valued,
     keyed_items,
@@ -832,39 +831,18 @@ def _shape_ndim(shape_str) -> int:
 
 
 def graph_selection(network, has_delay: bool) -> tuple[bool, bool]:
-    """Pick the tvboptim graph type for a (possibly delayed) network.
+    """Pick the tvboptim graph type for a (possibly delayed) network, by the source `Network.delay_source` names for its delays.
 
     Returns ``(use_length_graph, use_delay_graph)``:
 
-    - **delays the network declares** (`Network.declares_delays`: a stored ``delay`` layer, or a transform on ``delay``) → a delay graph over `Network.integrated_delays`, whatever else the network measures → ``(False, True)``.
-    - **tract lengths present** → ``DenseLengthGraph`` (delays = lengths / conduction_speed, so the conduction speed is a live, sweepable and differentiable graph leaf) → ``(True, False)``.
-    - **only explicit per-edge ``delay`` attributes** (no lengths) → ``DenseDelayGraph`` over those delays → ``(False, True)``.
+    - **delays the network states** (`Network.states_delays`: a ``delay`` layer, a transform on ``delay``, or a delay on its explicit edges) → a delay graph over `Network.integrated_delays`, whatever else the network measures → ``(False, True)``.
+    - **otherwise** → ``DenseLengthGraph`` (delays = lengths / conduction_speed, so the conduction speed is a live, sweepable and differentiable graph leaf) → ``(True, False)``.
     - **no delays** (``has_delay`` False) → ``DenseGraph`` → ``(False, False)``.
-
-    Lengths win over edge delays: a network that measures tract lengths derives its delays from the swept/optimised conduction speed.
     """
     if not has_delay:
         return False, False
-    if network_declares_delays(network):
-        return False, True
-    has_lengths = False
-    try:
-        lengths = network.matrix("length")
-        if lengths is not None:
-            has_lengths = bool(float(lengths.max()) > 0)
-    except Exception:
-        has_lengths = False
-    try:
-        has_edge_delays = network._delays_from_edges() is not None
-    except Exception:
-        has_edge_delays = False
-    use_delay_graph = has_edge_delays and not has_lengths
-    return (not use_delay_graph), use_delay_graph
-
-
-def network_declares_delays(network) -> bool:
-    """Whether *network* declares its delays (`Network.declares_delays`); false for an object that cannot be asked."""
-    return delay_declaration(network) is not None
+    use_delay_graph = network.states_delays()
+    return not use_delay_graph, use_delay_graph
 
 
 def refuse_interpolated_delay_function(network, every_coupling: bool = False) -> None:
@@ -893,10 +871,12 @@ def refuse_interpolated_delay_function(network, every_coupling: bool = False) ->
     )
 
 
-def _writers_of_graph_leaves(experiment, leaves: tuple) -> list[str]:
-    """The exploration axes and free parameters of *experiment* that write one of the graph *leaves* (``speed``, ``lengths``), each named for a message."""
+def _writers_of_graph_leaves(experiment, leaves: tuple, sweeps=lambda exploration: True) -> list[str]:
+    """The exploration axes and free parameters of *experiment* that write one of the graph *leaves* (``speed``, ``lengths``), each named for a message; the axes only of the explorations *sweeps* admits."""
     asked = []
     for name, exploration in keyed_items(get_attr(experiment, "explorations", None), "explorations"):
+        if not sweeps(exploration):
+            continue
         for key, axis in keyed_items(get_attr(exploration, "space", None), "space"):
             ref = get_attr(axis, "parameter", None) or key
             if network_axis_leaf(str(ref)) in leaves:
@@ -911,52 +891,101 @@ def _writers_of_graph_leaves(experiment, leaves: tuple) -> list[str]:
 
 
 def length_clock_factor(experiment) -> float:
-    """The factor the emitted code scales tract lengths by, so that length over conduction speed is a delay on the integration's clock (`SimulationExperiment.derived_delay_clock_factor`).
+    """The factor that brings tract lengths onto the integration's clock, so that length over conduction speed is a delay on it (`SimulationExperiment.derived_delay_clock_factor`).
 
-    The graph's ``lengths`` leaf then holds the scaled lengths and its ``speed`` leaf the speed as declared, so a swept or fitted conduction speed stays in its own unit. Where the factor is not 1, a write to the ``lengths`` leaf that does not pass through `create_network` would enter unscaled and is refused: an exploration axis or free parameter on the tract lengths, and a network realised per trial. With such a writer the units alone decide the factor (`Network.length_over_speed_factor`), since the lengths the run integrates are not the ones the network holds when it is rendered.
+    The graph's ``lengths`` leaf holds lengths on that clock and its ``speed`` leaf the speed as declared, so a swept or fitted conduction speed stays in its own unit. Every writer of the ``lengths`` leaf scales by this factor: `create_network`, a grid exploration axis on the tract lengths, and each trial's realisation of a network built anew per trial; a writer that does not (`_unscaled_writers`) is refused where the factor is not 1. With such a writer the units alone decide the factor (`Network.length_over_speed_factor`), since the lengths the run integrates are not the ones the network holds when it is rendered.
     """
     from tvbo.classes.network import realised_per_trial
 
     network = get_attr(experiment, "network", None)
-    asked = _writers_of_graph_leaves(experiment, ("lengths",))
-    if realised_per_trial(network):
-        asked.append("`realisation: trial`")
-    factor = network.length_over_speed_factor(experiment._clock()) if asked else experiment.derived_delay_clock_factor()
-    if asked and factor != 1.0:
-        raise NotImplementedError(
-            f"{', '.join(asked)}: the units of {network} state tract length over conduction speed in a time unit that is {factor:g} units of the integration's clock, and tvboptim scales the tract lengths it is built with onto that clock, which these write past. "
-            "State the conduction speed in distance per unit of the integration's clock, or integrate in the unit length over speed gives."
-        )
+    if not (realised_per_trial(network) or _writers_of_graph_leaves(experiment, ("lengths",))):
+        return experiment.derived_delay_clock_factor()
+    factor = network.length_over_speed_factor(experiment._clock())
+    _refuse_unscaled(
+        experiment,
+        "lengths",
+        factor,
+        f"the units of {network} state tract length over conduction speed",
+        "Sweep the tract lengths on a grid, state the conduction speed in distance per unit of the integration's clock, or integrate in the unit length over speed gives.",
+    )
     return factor
 
 
-def refuse_unrenderable_declared_delays(experiment) -> None:
-    """Raise where *experiment* runs a network that declares its delays (`Network.declares_delays`) and the declaration cannot be read, or leaves no room for something else the experiment asks.
+def edge_delay_clock_factor(experiment) -> float:
+    """The factor that brings a delay stated on an edge, in the network's time unit, onto the integration's clock (`Network.edge_delay_clock_factor`), which the graph's ``delays`` leaf is on; a grid exploration axis on ``network.edges.delay`` is scaled by it, and a writer that does not scale (`_unscaled_writers`) is refused where it is not 1."""
+    network = experiment.network
+    factor = network.edge_delay_clock_factor(experiment._clock())
+    _refuse_unscaled(
+        experiment,
+        "delays",
+        factor,
+        f"{network} states its delays",
+        "Sweep the delays on a grid, or integrate in the network's time unit.",
+    )
+    return factor
 
-    The emitted graph of such a network holds the declared delays themselves, computed once before it is built, so they are read here once as the experiment integrates them (`SimulationExperiment.network_delays`): a ``delay`` layer in a unit that is no time, or one without values, is refused where the code is rendered and not met as an undelayed run. A layer read through a ``used:`` reference has no values until a run binds it and is read then. A network built anew for each trial (``realisation: trial``) is refused, because every trial would integrate the delays read from the first realisation. A `network.conduction_speed` or tract-length exploration axis, or a fitted conduction speed, would write a graph leaf that does not exist and move nothing. And a transform on ``delay`` under `interpolate_delays` is refused by `refuse_interpolated_delay_function`. A network that declares no delay is not asked anything, and neither is one none of whose couplings is delayed, since nothing then reads a delay.
+
+def _refuse_unscaled(experiment, leaf: str, factor: float, stated: str, remedy: str) -> None:
+    """Raise, naming each, where the graph's *leaf* has writers that do not scale it (`_unscaled_writers`) and *factor* is not 1; *stated* says what states the unit, *remedy* what to do instead."""
+    if factor != 1.0 and (unscaled := _unscaled_writers(experiment, leaf)):
+        raise NotImplementedError(
+            f"{', '.join(unscaled)}: {stated} in a time unit that is {factor:g} units of the integration's clock, and these would set or report the {leaf} on that clock rather than in the unit the network states, as a grid axis is scaled. {remedy}"
+        )
+
+
+def restarts_over_a_branch(experiment) -> bool:
+    """Whether *experiment* restarts over another experiment's recorded branch (``initial_state: {method: from_experiment, source_point: branch}``), so that each exploration cell is seeded from one branch point."""
+    initial = get_attr(experiment, "initial_state", None)
+    return (
+        str(get_attr(initial, "method", None) or "") == "from_experiment"
+        and str(get_attr(initial, "source_point", None) or "") == "branch"
+    )
+
+
+def bypasses_grid(experiment, exploration) -> bool:
+    """Whether *exploration* runs a body that never reaches the grid binding: a strategy other than ``grid`` (``nsga2``, ``adiabatic_scan``), a sequential scan (``sweep_seeding: from_previous``), or a restart over a recorded branch (`restarts_over_a_branch`)."""
+    return (
+        restarts_over_a_branch(experiment)
+        or str(get_attr(exploration, "strategy", None) or "grid") != "grid"
+        or str(get_attr(exploration, "sweep_seeding", None) or "") == "from_previous"
+    )
+
+
+def _unscaled_writers(experiment, leaf: str) -> list[str]:
+    """The writers of the graph's per-edge *leaf* (``lengths`` or ``delays``) that do not keep its values in the unit the network states, each named for a message: an axis of an exploration that bypasses the grid binding (`bypasses_grid`), which sets the leaf as stated, and a free parameter on the leaf, whose fitted values and history the result reports as the leaf holds them."""
+    return _writers_of_graph_leaves(experiment, (leaf,), sweeps=lambda exploration: bypasses_grid(experiment, exploration))
+
+
+def refuse_unrenderable_declared_delays(experiment) -> None:
+    """Raise where *experiment* runs a network that states its delays (`Network.states_delays`) and the statement cannot be read, or leaves no room for something else the experiment asks.
+
+    The emitted graph of such a network holds the stated delays themselves, computed once before it is built. A declared delay (`Network.declares_delays`) is read here once as the experiment integrates it (`SimulationExperiment.network_delays`): a ``delay`` layer in a unit that is no time, or one without values, is refused where the code is rendered and not met as an undelayed run. A layer read through a ``used:`` reference has no values until a run binds it and is read then. A network that declares its delays and is built anew for each trial (``realisation: trial``) is refused, because every trial would integrate the delays read from the first realisation. A `network.conduction_speed` or tract-length exploration axis, or a fitted conduction speed or tract length, would write a graph leaf that does not exist and move nothing, whether the delays are declared or stated on the edges. And a transform on ``delay`` under `interpolate_delays` is refused by `refuse_interpolated_delay_function`. A network that states no delay is not asked anything, and neither is one none of whose couplings is delayed, since nothing then reads a delay.
     """
     from tvbo.classes.network import realised_per_trial
     from tvbo.utils import network_couplings
 
     network = get_attr(experiment, "network", None)
-    if not network_declares_delays(network):
+    states_delays = get_attr(network, "states_delays", None)
+    if not (callable(states_delays) and states_delays()):
         return
     if not any(get_attr(coupling, "delayed", False) for coupling in network_couplings(network).values()):
         return
     declared = network.delay_declaration()
-    if realised_per_trial(network):
-        raise NotImplementedError(
-            f"{network} declares its delays itself, by {declared}, and `realisation: trial`: the declared delays are read once before the graph is built, so every trial would integrate those of the first realisation. "
-            "Drop `realisation: trial`, or drop the declaration to derive each trial's delays as length over conduction_speed."
-        )
-    if not network.delays_await_binding():
-        experiment.network_delays()
+    if declared is not None:
+        if realised_per_trial(network):
+            raise NotImplementedError(
+                f"{network} declares its delays itself, by {declared}, and `realisation: trial`: the declared delays are read once before the graph is built, so every trial would integrate those of the first realisation. "
+                "Drop `realisation: trial`, or drop the declaration to derive each trial's delays as length over conduction_speed."
+            )
+        if not network.delays_await_binding():
+            experiment.network_delays()
 
+    stated = " and ".join(s for s in ("a delay on its edges" if network.delay_source() == "edges" else None, declared) if s)
     asked = _writers_of_graph_leaves(experiment, ("speed", "lengths"))
     if asked:
         raise NotImplementedError(
-            f"{', '.join(asked)}: {network} declares its delays itself, by {declared}, so they do not follow the conduction_speed or the tract lengths while a run is under way. "
-            "Sweep or fit the delays themselves (network.edges.delay), or drop the declaration to derive them as length over conduction_speed."
+            f"{', '.join(asked)}: {network} states its delays itself, by {stated}, so they do not follow the conduction_speed or the tract lengths while a run is under way. "
+            f"Sweep or fit the delays themselves (network.edges.delay), or drop {stated} to derive them as length over conduction_speed."
         )
     refuse_interpolated_delay_function(network)
 

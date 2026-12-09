@@ -170,3 +170,38 @@ def test_a_fit_below_the_build_speed_reads_the_right_history(tmp_path):
     assert slow is not None and fast is not None, "the fit recorded no loss the result could read"
     assert np.isfinite(slow), slow
     np.testing.assert_allclose(fast, slow, rtol=0, atol=1e-9)
+
+
+def _fitted_lengths(tmp_path, clock="", domain="domain: {lo: 10.0, hi: 40.0}"):
+    """The recipe with its fit freeing the tract lengths, started at 20 mm, on the clock *clock* replaces the millisecond one with."""
+    spec = tmp_path / "fitted_lengths.yaml"
+    text = _FITTED_SPEED_SPEC.replace(
+        "parameter: network.conduction_speed\n        initial_value: 1.2",
+        "parameter: network.edges.length\n        initial_value: 20.0",
+    )
+    if clock:
+        text = text.replace("duration: 200.0\n  step_size: 1.0", clock)
+    assert "network.edges.length" in text
+    spec.write_text(text.replace("BUILD_SPEED", "3.0").replace("DOMAIN", domain))
+    return SimulationExperiment.from_file(str(spec))
+
+
+def test_fitted_tract_lengths_size_the_buffer_from_their_upper_bound(tmp_path):
+    """The buffer holds the longest tract the fit's domain allows, the 40 mm of its `hi`, over the build speed."""
+    code = "".join(_fitted_lengths(tmp_path).render_code("tvboptim").split())
+    assert "max_delay=max(float(jnp.max(distances)),40.0)/3.0*(1.0+1e-4)" in _network_builds(code)[0]
+
+
+@pytest.mark.parametrize("hi", ["", "hi: .inf"])
+def test_fitted_tract_lengths_without_a_finite_upper_bound_are_refused(tmp_path, hi):
+    with pytest.raises(Exception, match="finite `hi`"):
+        _fitted_lengths(tmp_path, domain=f"domain: {{lo: 10.0{', ' + hi if hi else ''}}}").render_code("tvboptim")
+
+
+def test_fitted_tract_lengths_on_another_clock_are_refused_by_name(tmp_path):
+    """The fit would start, bound and report the tract lengths on the integration's clock, a thousandth of the mm the network states them in."""
+    seconds = _fitted_lengths(tmp_path, clock="duration: 0.2\n  step_size: 0.001\n  time_unit: s")
+    with pytest.raises(
+        NotImplementedError, match="the free parameter network.edges.length of fit.*0.001 units of the integration's clock"
+    ):
+        seconds.render_code("tvboptim")

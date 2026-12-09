@@ -518,17 +518,13 @@ def _delay_experiment(net):
     )
 
 
-def test_a_network_that_measures_tract_lengths_is_reported_by_its_speed():
-    """The comparison table says what the backend integrates, and lengths win over edge delays.
-
-    `graph_selection` lowers a network carrying both onto a length graph, whose delays are lengths / conduction_speed; reporting the edge delay there prints a number no cell ever runs with.
-    """
+def test_a_delay_stated_on_an_edge_is_reported_beside_a_distance():
+    """The comparison table says what the backend integrates: a delay an edge states is the one every backend runs (`Network.delay_source`), whatever distance the edge states beside it."""
     from tvbo.utils.report import experiment_facts
 
     speed = SimpleNamespace(value=3.0, unit="mm_per_ms")
     on_edges = _delay_experiment(SimpleNamespace(number_of_nodes=2, edges=[_edge(delay=2.0)], conduction_speed=speed))
-    on_lengths = _delay_experiment(
+    beside = _delay_experiment(
         SimpleNamespace(number_of_nodes=2, edges=[_edge(delay=2.0, distance=30.0)], conduction_speed=speed)
     )
-    assert experiment_facts(on_edges)["Delays"] == "2 ms"
-    assert experiment_facts(on_lengths)["Delays"] == "3 mm/ms"
+    assert experiment_facts(on_edges)["Delays"] == experiment_facts(beside)["Delays"] == "2 ms"
