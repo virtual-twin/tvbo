@@ -224,6 +224,9 @@ def run(
         return
 
     kind, obj = _common.resolve_spec(spec)
+    if not (dry_run or manifest_only):
+        with _common.fatal():
+            _study_run.require_declared(obj, skip)
 
     # Flags that select or reshape SIMULATION work.
     _sim_flags = [
