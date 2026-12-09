@@ -76,7 +76,7 @@ print(phenotype.measure_spec("30525-0"))
 print(phenotype.get("30525-0"))
 ```
 
-The UCUM code `a` is read back to TVBO's curated unit `year`. The phenotype holds its values in memory; `phenotype.to_file("ward_phenotype.yaml")` writes them with a BIDS phenotype table, `ward_phenotype.tsv`, and its `.json` column sidecar, whose `TermURL`, `Units` and `Description` are the measure's `iri`, `unit` and `description`.
+The UCUM code `a` is read back to TVBO's curated unit `year`, and in both directions `1` is `dimensionless` and `[arb'U]` is `arbitrary_unit`.The phenotype holds its values in memory; `phenotype.to_file("ward_phenotype.yaml")` writes them with a BIDS phenotype table, `ward_phenotype.tsv`, and its `.json` column sidecar, whose `TermURL`, `Units` and `Description` are the measure's `iri`, `unit` and `description`.
 
 An observation that was entered in error or cancelled is skipped, and so is one that is no plain quantity, such as a coded value or a bounded `< 5`, with a warning. A bundle that cannot be read without guessing is refused: two patients under one identifier, two values for one subject and code, a code under none of the four systems, or an ICD-10-GM coding without its version. No refusal repeats a pseudonym or a value.
 

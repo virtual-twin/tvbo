@@ -1,9 +1,11 @@
 ## Unreleased
 
 ### Added
+- **A documentation page for the FHIR adapter.** `docs/Interoperability/FHIR.qmd` shows how FHIR resources map onto TVBO records, lists the four code systems with the ICD-10-GM version rule, and runs an import of a clinical `Bundle` and an export of model results. The API reference names the module "FHIR".
 - **An optimization loss argument may source its array with `used:`.** The run resolves the reference (an analysis container, another experiment's output, a curated entity) into the runtime input the generated loss reads, and the reference counts among the experiment's declared references, so a workflow kit stages the container it reads.
 
 ### Changed
+- **The unitless units state their UCUM codes.** `dimensionless` is UCUM `1` and `arbitrary_unit` is `[arb'U]`, the codes UCUM defines; QUDT gives neither, so `scripts/ontology/gen_units.py` authors them in `UCUM_CODES`. `to_fhir` writes them as `valueQuantity.code`, the BIDS phenotype sidecar as `Units` (it wrote the unit name before), and both readers map them back. The regenerated unit records also carry QUDT's current quantity kinds and `dimensionless`'s symbol `1`.
 - **`reassemble_experiment_results` takes `recipe`, `compress` and `axes` by keyword only.** Its `sidecar=` keyword, which copied a spec file, is removed; `recipe` takes its place and writes the recipe from the experiment itself. A caller passing `sidecar=` or a positional `compress` raises `TypeError`.
 
 ### Fixed

@@ -766,7 +766,7 @@ _DISPLAY_SYMBOLS = {
 
 
 def unit_to_ucum(unit):
-    """The UCUM code of a curated unit, as its vendored QUDT record states it, or ``None`` when the unit is uncurated or QUDT gives it none.
+    """The UCUM code of a curated unit, as its vendored record states it (``1`` for ``dimensionless``, ``[arb'U]`` for ``arbitrary_unit``), or ``None`` when the unit is uncurated.
 
     >>> unit_to_ucum("ms")
     'ms'
