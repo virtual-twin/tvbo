@@ -1,4 +1,4 @@
-"""The fixed arrays a travelling-wave detector on a triangulated mesh reads: the operators of the mesh, per group of its vertices, and the resampling tables of its two tests, the implementations behind the curated ``tvbo:functions/MeshOperators``, ``tvbo:functions/NodePermutations`` and ``tvbo:functions/SpinPermutations``.
+"""The fixed arrays a travelling-wave detector on a triangulated mesh reads: the operators of the mesh, per group of its vertices, and the resampling tables of its two tests, the implementations behind the curated ``tvbo:functions/MeshOperators``, ``tvbo:functions/NodePermutations`` and ``tvbo:functions/SpinPermutations``; and the gradient of a node field on a mesh at each vertex, behind ``tvbo:functions/MeshGradient``, the field a flow potential is drawn with.
 
 They follow the detector of Koller et al. (2024, doi:10.1038/s41467-024-47860-x), which compares each face's phase gradient with the ideal divergent field around every vertex and takes the curl-free Helmholtz-Hodge potential of the unit gradient field. Each operator is laid out in gather form, a table indexed by face, corner or vertex, so that a frame's chain is a few takes and sums and one matrix product, and every group (a hemisphere) is padded to the largest, so that one chain runs over all of them. libigl and potpourri3d build them once, where the producer runs, and come with the optional extra ``tvbo[mesh]``.
 
@@ -125,6 +125,66 @@ def mesh_operators(
     bundle["kring_count"] = np.maximum(bundle["kring_mask"].sum(axis=-1), 1.0)
     bundle["group"] = np.array(labels, dtype=h5py.string_dtype())
     return bundle
+
+
+def mesh_gradient(vertices, faces, values) -> dict:
+    """The gradient of a node field on a triangulated mesh at each vertex, in the surface's tangent plane there: the curated ``tvbo:functions/MeshGradient``.
+
+    On each face the field is the linear interpolation of its corners' values, whose gradient is constant on the face and lies in its plane, the gradient ``igl.grad`` gives. A vertex takes the mean of the gradients of the faces around it weighted by their areas, less its component along the vertex normal, the area-weighted mean of those faces' unit normals. The values are placed on the vertices by the ``node`` labels both carry, never by position. A face with a corner the values hold no number for is left out of its corners' means, and a vertex left with no face gets NaN.
+
+    Args:
+        vertices: Positions (n, 3), labelled on ``node`` and in the length unit the gradient is wanted per.
+        faces: Triangles (m, 3) indexing the rows of *vertices*.
+        values: One number per node, labelled on ``node``; a vertex whose label it lacks has none.
+
+    Returns:
+        ``gradient``, one vector per vertex on the dimensions and coordinates of *vertices*, in units of *values* per unit of length.
+
+    Raises:
+        ValueError: Vertices that are not labelled (n, 3) positions, faces that are not triangles of them or that enclose no area, and values that are not one number per labelled node, that name a node twice or that name a node no vertex has.
+    """
+    import xarray as xr
+
+    if not _is_labelled(vertices) or not _is_labelled(values):
+        raise ValueError("vertices and values must both be labelled on `node`, so the values meet the vertices by label.")
+    vertices = vertices.transpose("node", ...)
+    positions = np.asarray(vertices.values, dtype=float)
+    if positions.ndim != 2 or positions.shape[1] != 3:
+        raise ValueError(f"vertices must be positions of shape (n, 3), got {positions.shape}.")
+    faces = np.asarray(faces, dtype=np.int64)
+    if faces.ndim != 2 or faces.shape[1] != 3 or not len(faces) or faces.min() < 0 or faces.max() >= len(positions):
+        raise ValueError(
+            f"faces must be triangles of shape (m, 3) indexing the {len(positions)} vertices, got shape {faces.shape}."
+        )
+    if values.dims != ("node",):
+        raise ValueError(f"values must hold one number per node, on `node` alone; got dimensions {values.dims}.")
+    index = _label_index(vertices["node"].values, "vertices")
+    field = np.full(len(positions), np.nan)
+    for label, value in zip(
+        _label_index(values["node"].values, "values"), np.asarray(values.values, dtype=float), strict=True
+    ):
+        if label not in index:
+            raise ValueError(f"values name the node {label!r}, which no vertex has.")
+        field[index[label]] = value
+
+    corners = positions[faces]
+    normal = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    double_area = np.linalg.norm(normal, axis=1)
+    if not (double_area > 0).all():
+        raise ValueError(f"{int((double_area <= 0).sum())} face(s) enclose no area, so the field has no gradient on them.")
+    unit = normal / double_area[:, None]
+    opposite = np.roll(corners, 1, axis=1) - np.roll(corners, -1, axis=1)  # the edge facing each corner, wound with the face
+    face_gradient = np.einsum("fk,fkd->fd", field[faces], np.cross(unit[:, None], opposite)) / double_area[:, None]
+    weight = np.where(np.isfinite(face_gradient).all(axis=1), double_area, 0.0)
+    total, area, vertex_normal = np.zeros_like(positions), np.zeros(len(positions)), np.zeros_like(positions)
+    np.add.at(total, faces, (weight[:, None] * np.nan_to_num(face_gradient))[:, None])
+    np.add.at(area, faces, weight[:, None])
+    np.add.at(vertex_normal, faces, normal[:, None])
+    with np.errstate(invalid="ignore", divide="ignore"):
+        vertex_normal /= np.linalg.norm(vertex_normal, axis=1, keepdims=True)
+        gradient = total / area[:, None]
+    gradient -= np.einsum("vd,vd->v", gradient, vertex_normal)[:, None] * vertex_normal
+    return {"gradient": xr.DataArray(gradient, dims=vertices.dims, coords=vertices.coords)}
 
 
 def _plane_coordinates(positions: np.ndarray, label: str) -> np.ndarray:

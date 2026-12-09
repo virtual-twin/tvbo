@@ -312,14 +312,14 @@ def _one_map(da):
     return values
 
 
-def _labelled_vertex_values(da, vertex_labels):
-    """A layer's values on a mesh whose vertices are named, each placed on the vertex of its own name.
+def _labelled_vertex_values(values, da, vertex_labels):
+    """A layer's *values*, one row per label of its DataArray *da* (a number, or a vector of an ``arrow`` layer), on a mesh whose vertices are named, each placed on the vertex of its own name.
 
     A derived mesh's vertices can be regions — a parcel mesh has one vertex per parcel — and a layer over those regions may be stored in any order, so position says nothing about which vertex a value belongs to. A vertex the layer holds no value for stays NaN and is drawn as missing, which is how a layer over fewer regions than the mesh is placed; a value whose name is no vertex has nowhere to go and is refused.
     """
     import numpy as _np
 
-    values, names = _one_map(da), _region_labels(da)
+    names = _region_labels(da)
     if names is None:
         raise ValueError(
             "surface panel: the mesh's vertices are named, but the layer carries no region-label coordinate to place its values by."
@@ -331,7 +331,7 @@ def _labelled_vertex_values(da, vertex_labels):
             f"surface panel: {len(unknown)} of the layer's {len(names)} labels name no vertex of the mesh: {unknown[:5]}"
             f"{' …' if len(unknown) > 5 else ''}."
         )
-    full = _np.full(len(vertex_labels), _np.nan)
+    full = _np.full((len(vertex_labels), *_np.shape(values)[1:]), _np.nan)
     full[[index[name] for name in names]] = values
     return full
 
@@ -375,7 +375,7 @@ def surface_panel(fig, ax, ctx):
 
     A spec declares all of this as ``surface:`` — the `Surface` class names and documents every attribute, and ``_KIND_RENAMES`` says where one reaches this callable under a different word. What is only true here:
 
-    ``symmetric`` defaults to TRUE, because a cortical map is usually signed deviations and reading those on an off-centre scale is misleading in a way no axis label catches. ``percentile`` defaults to 100. Geometry comes from whichever of ``connectome`` / ``used`` / ``mesh`` / ``template`` is given (see :func:`_surface_mesh`); on a mesh whose vertices are named, which a ``used`` result can carry, the layer's values are placed on them by label. With no layer the panel draws the bare mesh; with ``geometry: true`` the layer supplies (V, 3) vertex COORDINATES, so what it shows is the surface a reconstruction rebuilt rather than a field living on a fixed one; with ``markers: true`` the layer is a dot at each vertex over the flat mesh (see :func:`_vertex_markers`); with ``shading: smooth`` each face is split into 16 before it is drawn, so a coarse mesh blends its colours and light across faces (see :func:`_smooth_mesh`).
+    ``symmetric`` defaults to TRUE, because a cortical map is usually signed deviations and reading those on an off-centre scale is misleading in a way no axis label catches. ``percentile`` defaults to 100. Geometry comes from whichever of ``connectome`` / ``used`` / ``mesh`` / ``template`` is given (see :func:`_surface_mesh`); on a mesh whose vertices are named, which a ``used`` result can carry, the layer's values are placed on them by label. With no layer the panel draws the bare mesh; with ``geometry: true`` the layer supplies (V, 3) vertex COORDINATES, so what it shows is the surface a reconstruction rebuilt rather than a field living on a fixed one; with ``markers: true`` the layer is a dot at each vertex over the flat mesh (see :func:`_vertex_markers`); with ``shading: smooth`` each face is split into 16 before it is drawn, so a coarse mesh blends its colours and light across faces (see :func:`_smooth_mesh`). A layer with ``mark: arrow`` is not painted but drawn over the rest as one arrow per vertex (see :func:`_vertex_arrows`).
     """
     import bsplot
     import numpy as _np
@@ -385,7 +385,10 @@ def surface_panel(fig, ax, ctx):
     opts, base = ctx.get("opts", {}), ctx.get("base_dir")
     verts, faces = _surface_mesh(ctx)
     vertex_labels = _result_mesh(str(opts["mesh_result"]))[2] if opts.get("mesh_result") else None
-    layers = ctx.get("layers") or []
+    layers, arrow_layers = [], []
+    for layer in ctx.get("layers") or []:
+        (arrow_layers if layer.get("mark") == "arrow" else layers).append(layer)
+    arrows = _vertex_arrows(arrow_layers, vertex_labels)
     geometry = bool(opts.get("geometry", False))
     if opts.get("markers") and (geometry or not layers):
         raise ValueError("surface panel: `markers` draws a layer's values as dots, so it needs a layer of values.")
@@ -401,7 +404,7 @@ def surface_panel(fig, ax, ctx):
     if not layers and not (opts.get("color") or opts.get("edgecolor")):
         raise ValueError(
             "surface panel: needs a layer supplying the per-vertex values, or a `color:` / "
-            "`edgecolor:` to draw the bare geometry."
+            "`edgecolor:` to draw the bare geometry; an `arrow` layer is drawn over either, not in place of them."
         )
 
     values, grey = None, None
@@ -452,7 +455,8 @@ def surface_panel(fig, ax, ctx):
                 f"({labels[:5]}{' …' if len(labels) > 5 else ''}). The panel would draw an empty mesh."
             )
     elif layers and vertex_labels is not None:
-        values = _labelled_vertex_values(load_layer(layers[0]), vertex_labels)
+        da = load_layer(layers[0])
+        values = _labelled_vertex_values(_one_map(da), da, vertex_labels)
         if opts.get("missing_color"):
             grey = _np.isnan(values)
     elif layers:
@@ -495,7 +499,12 @@ def surface_panel(fig, ax, ctx):
 
     vmin, vmax = _colour_limits(_limits_source(layers, values), opts, True)
     if smooth:
+        n_mesh = len(verts)
         verts, faces, values, grey = _smooth_mesh(verts, faces, values, grey)
+        if arrows:
+            arrows["arrows"] = _np.vstack(
+                [arrows["arrows"], _np.full((len(verts) - n_mesh, 3), _np.nan)]
+            )  # the split adds vertices after the mesh's own, which carry no arrow
 
     edges = (
         {"edgecolor": str(opts["edgecolor"]), "linewidth": float(opts.get("edge_linewidth", 0.08))}
@@ -527,11 +536,56 @@ def surface_panel(fig, ax, ctx):
         faces_kwargs=edges,
         **painted,
         **(parcels or {}),
+        **arrows,
     )
     ax.set_aspect("equal")  # a surface's frame is anatomy, not a coordinate system
     ax.axis("off")
     if opts.get("title"):
         ax.set_title(str(opts["title"]))
+
+
+_ARROW_STYLE = {"color": "arrow_colours", "size": "arrow_size", "width": "arrow_width", "head": "arrow_head"}
+"""What an ``arrow`` layer's style may state, and the ``bsplot.plot_surf`` keyword each one sets."""
+
+
+def _vertex_arrows(layers: list, vertex_labels) -> dict:
+    """The ``bsplot.plot_surf`` keywords that draw a surface panel's ``arrow`` layer, or none without one.
+
+    The layer holds one 3-D vector per vertex on ``node`` and a second dimension of three, read in ``x``, ``y``, ``z`` order by label when that dimension carries them, and each vector is placed on the vertex of its own label, which it names once, so the mesh must name its vertices; a vertex the layer holds no vector for gets no arrow. The style states the colour (unset the theme's ink) and ``size``, ``width`` and ``head`` (``_ARROW_STYLE``); any other key, and a second arrow layer, is refused rather than dropped.
+    """
+    import numpy as _np
+
+    if not layers:
+        return {}
+    if len(layers) > 1:
+        raise ValueError(f"surface panel: {len(layers)} `arrow` layers; a panel draws one vector field.")
+    if vertex_labels is None:
+        raise ValueError(
+            "surface panel: an `arrow` layer is placed on the vertices by label, and this mesh does not name its vertices; bind one through `surface.used` whose vertices carry a `node` coordinate."
+        )
+    style = dict(layers[0]["style"])
+    unknown = sorted(set(style) - set(_ARROW_STYLE))
+    if unknown:
+        raise ValueError(
+            f"surface panel: an `arrow` layer's style states {unknown}, which an arrow does not take; it takes {sorted(_ARROW_STYLE)}."
+        )
+    da = load_layer(layers[0])
+    if "node" not in da.dims or da.ndim != 2 or da.sizes[next(d for d in da.dims if d != "node")] != 3:
+        raise ValueError(
+            f"surface panel: an `arrow` layer holds one 3-D vector per node, on `node` and an axis of three; {layers[0]['output']!r} has dimensions {dict(da.sizes)}."
+        )
+    axis = next(d for d in da.dims if d != "node")
+    if axis in da.coords and set(map(str, da[axis].values)) == {"x", "y", "z"}:
+        da = da.sel({axis: ["x", "y", "z"]})
+    names = _region_labels(da) or []
+    if len(set(names)) != len(names):
+        raise ValueError("surface panel: the `arrow` layer names a vertex more than once; one vector belongs to each vertex.")
+    vectors = _labelled_vertex_values(_np.asarray(da.transpose("node", ...).values, dtype=float), da, vertex_labels)
+    return {
+        "arrows": vectors,
+        "arrow_colours": style.pop("color", None) or resolve_color("ink"),
+        **{_ARROW_STYLE[key]: float(value) for key, value in style.items()},
+    }
 
 
 def _vertex_markers(vertices, faces, values, missing, cmap, vmin, vmax, size=None) -> dict:
@@ -1918,6 +1972,7 @@ _THEME_RCPARAM_VALUES = {
         "sci": {"axes.formatter.limits": [-2, 3], "axes.formatter.use_mathtext": True},
         "plain": {"axes.formatter.limits": [-99, 99], "axes.formatter.useoffset": False},
         "shortest": {},
+        "repr": {},
     },
     "spines": {
         "box": {f"axes.spines.{side}": True for side in ("top", "right", "left", "bottom")},
@@ -3111,6 +3166,19 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
         raise ValueError(
             f"box layer reading {used.output!r}: a box is drawn per category along the dimension `x` names, and this layer names none."
         )
+    if mark == "arrow" and panel_kind != "surface":
+        raise ValueError(
+            f"arrow layer reading {used.output!r}: an arrow is drawn on a mesh's vertices, so only a `surface` panel takes one; this panel is {panel_kind!r}."
+        )
+    arrow_extras = [
+        slot
+        for slot, stated in (("label", label), ("style.colormap", getattr(style, "colormap", None)), ("encoding.color", color))
+        if stated
+    ]
+    if mark == "arrow" and arrow_extras:
+        raise ValueError(
+            f"arrow layer reading {used.output!r}: {arrow_extras} would be dropped, since every arrow of a layer is drawn in the one `style.color` and a surface panel keys no artist by a label."
+        )
     outline = _plain(getattr(layer, "outline", None))
     if outline is not None and mark != "heatmap":
         raise ValueError(
@@ -3738,7 +3806,7 @@ _SCATTER_EDGE_ALIASES = {"linewidth": "linewidths", "lw": "linewidths", "edgecol
 def _theme_reach(drawables, theme: dict) -> None:
     """Carry the theme's declared line weights and tick direction to the marks matplotlib does not take them from, in place, across panels, insets and grid cells.
 
-    ``axis_width`` frames every colour bar and ``tick_direction`` ticks a standalone one, ``line_width`` draws every panel rule that states no width of its own, and ``marker_edge_width`` and ``marker_edge_color`` outline every scatter point whose layer states no ``linewidths`` or ``edgecolors`` of its own; a scatter takes neither from the rcParams, and its layer's colour would otherwise colour the edge too. ``tick_format: shortest``, which no rcParam states, becomes the tick format of every cartesian and heatmap axis that declares none of its own. A slot the theme leaves unset changes nothing, so each mark keeps what it is drawn with without a theme.
+    ``axis_width`` frames every colour bar and ``tick_direction`` ticks a standalone one, ``line_width`` draws every panel rule that states no width of its own, and ``marker_edge_width`` and ``marker_edge_color`` outline every scatter point whose layer states no ``linewidths`` or ``edgecolors`` of its own; a scatter takes neither from the rcParams, and its layer's colour would otherwise colour the edge too. ``tick_format: shortest`` or ``repr``, which no rcParam states, becomes the tick format of every cartesian and heatmap axis that declares none of its own. A slot the theme leaves unset changes nothing, so each mark keeps what it is drawn with without a theme.
     """
     bar = {slot: theme[slot] for slot in ("axis_width", "tick_direction") if theme.get(slot) is not None}
     rule_width = theme.get("line_width")
@@ -3748,10 +3816,10 @@ def _theme_reach(drawables, theme: dict) -> None:
     if theme.get("marker_edge_color") is not None:
         edges["edgecolors"] = resolve_color(theme["marker_edge_color"])
     for drawable in drawables:
-        if theme.get("tick_format") == "shortest" and drawable["kind"] in ("cartesian", "heatmap"):
+        if theme.get("tick_format") in ("shortest", "repr") and drawable["kind"] in ("cartesian", "heatmap"):
             for opts in (drawable["axopts"], *([drawable["post_axopts"]] if not drawable.get("placeholder_only") else [])):
-                opts.setdefault("xtick_format", "shortest")
-                opts.setdefault("ytick_format", "shortest")
+                opts.setdefault("xtick_format", theme["tick_format"])
+                opts.setdefault("ytick_format", theme["tick_format"])
         if "axis_width" in bar:
             drawable["colorbar_outline_width"] = float(bar["axis_width"])
         if bar and drawable["kind"] == "colorbar" and drawable["ctx"] is not None:

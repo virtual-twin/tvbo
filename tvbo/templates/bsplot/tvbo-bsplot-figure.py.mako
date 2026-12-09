@@ -427,7 +427,7 @@ def _apply_tick_texts(ax, o):
 
 
 def _apply_tick_format(ax, o):
-    """Tick notation: 'sci' factors a shared exponent out to the axis corner, 'plain' writes every tick in full, with no exponent and no offset, as the theme's `plain` does, and 'shortest' writes each tick in the fewest digits that state it (:func:`_shortest`).
+    """Tick notation: 'sci' factors a shared exponent out to the axis corner, 'plain' writes every tick in full, with no exponent and no offset, as the theme's `plain` does, and 'shortest' writes each tick in the fewest digits that state it (:func:`_shortest`), and 'repr' writes it as Python prints the float, `1e-05`, `0.01`, `10.0`.
 
     A row of small panels whose values span 1e-5 cannot print its ticks in full without the neighbours running together, which is why the published figure carries the magnitude once at the corner. A theme states the same choice for every axis at once (``tick_format``); this is the one panel that differs. A notation writes numbers, so it reaches only an axis whose labels are numbers, one printed by a scalar or log formatter; an axis printing categories, node names or labels a drawer set keeps them.
     """
@@ -436,8 +436,8 @@ def _apply_tick_format(ax, o):
         _mode = o.get(_key)
         if _mode is None or not isinstance(_axis.get_major_formatter(), (ScalarFormatter, LogFormatter)):
             continue
-        if str(_mode) == "shortest":
-            _axis.set_major_formatter(FuncFormatter(_shortest))
+        if str(_mode) in ("shortest", "repr"):
+            _axis.set_major_formatter(FuncFormatter(_shortest if str(_mode) == "shortest" else lambda v, pos=None: str(float(f"{v:.12g}"))))
             continue
         _fmt = ScalarFormatter(useOffset=str(_mode) == "sci", useMathText=_EXPONENT_AS_POWER)
         _fmt.set_scientific(str(_mode) == "sci")
