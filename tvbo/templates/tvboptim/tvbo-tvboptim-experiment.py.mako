@@ -171,12 +171,22 @@ interpolate_delays = any(bool(getattr(c, 'interpolate_delays', False)) for c in 
 from tvbo.templates.tvboptim.utils import emitted_graph as _emitted_graph
 use_length_graph, use_delay_graph, _representation = _emitted_graph(network, has_delay)
 use_sparse = _representation == "sparse"
-# Where the delays are handed in and none stand in, the emitted code refuses to build its graph without them.
-from tvbo.templates.tvboptim.utils import network_declares_delays as _network_declares_delays
-delays_handed = use_delay_graph and _network_declares_delays(network)
 # Tract length over conduction speed is brought onto the integration's clock where the emitted code divides the two itself.
 from tvbo.templates.tvboptim.utils import length_clock_factor as _length_clock_factor
 delay_clock_factor = _length_clock_factor(experiment) if use_length_graph else 1.0
+# A delay an axis states for the edges is in the network's time unit and is brought onto the clock the delay graph holds.
+from tvbo.templates.tvboptim.utils import edge_delay_clock_factor as _edge_delay_clock_factor
+_leaf_clock_factor = {'lengths': delay_clock_factor, 'delays': _edge_delay_clock_factor(experiment) if use_delay_graph else 1.0}
+
+
+def _max_of(terms):
+    """The emitted expression for the largest of *terms*, each an emitted expression: the one term itself, or ``max(...)`` over several."""
+    return f"max({', '.join(terms)})" if len(terms) > 1 else terms[0]
+
+
+def _times(factor):
+    """The emitted suffix that scales a value by *factor*, empty at 1."""
+    return "" if factor == 1.0 else f" * {factor!r}"
 
 # Collect all coupling parameters (for optimization)
 all_coupling_params = {}  # (coupling_key, param_name) -> param_obj
@@ -347,11 +357,8 @@ if _ini is not None and str(getattr(_ini, 'method', '') or '') == 'from_working_
     }
 
 # The source run's whole recorded branch becomes a per-cell seed, so an analysis restarts at every branch point in parallel and shards, unlike the sequential scan that produced it.
-from_experiment_branch = (
-    _ini is not None
-    and str(getattr(_ini, 'method', '') or '') == 'from_experiment'
-    and str(getattr(_ini, 'source_point', '') or 'endpoint') == 'branch'
-)
+from tvbo.templates.tvboptim.utils import bypasses_grid as _bypasses_grid_of, restarts_over_a_branch as _restarts_over_a_branch
+from_experiment_branch = _restarts_over_a_branch(experiment)
 
 # Detect parameters with distribution.axis == 'time' — these are stochastic
 # time-varying inputs pre-generated as arrays and indexed per integration step.
@@ -507,17 +514,29 @@ for opt in optim_list:
 any_gradient_clip = any(st['gradient_clip'] is not None for st in optimization_stages)
 refuse_initial_value_on_parameter_start(optimization_stages, parameter_start_groups, _parameter_keypath)
 
-# A fitted conduction speed can step below the build speed, so the static history buffer is sized from the slowest speed its domain allows.
-_fitted_speeds = [fp for st in optimization_stages for fp in st['free_parameters'] if _parameter_keypath(free_parameter_ref(fp)) == 'graph.speed']
-for _fp in _fitted_speeds:
+# A fitted conduction speed can step below the build speed, and fitted tract lengths or delays above the built ones, so the static history buffer is sized from the slowest speed and the longest tract or delay their domains allow.
+_fitted = {_leaf: [fp for st in optimization_stages for fp in st['free_parameters'] if _parameter_keypath(free_parameter_ref(fp)) == f'graph.{_leaf}'] for _leaf in ('speed', 'lengths', 'delays')}
+for _fp in _fitted['speed']:
     if not (_fp.get('lower_bound') or 0) > 0:
         raise ValueError(
             "free parameter 'network.conduction_speed' needs a domain with a positive `lo`: the history buffer is static and holds the longest delay, "
             "the longest tract over the slowest speed the fit can reach, and without a positive lower bound there is none to size it from."
         )
-_speed_floor = min([_cs_value, *(_fp['lower_bound'] for _fp in _fitted_speeds)])
-_on_clock = "" if delay_clock_factor == 1.0 else f" * {delay_clock_factor!r}"
-fitted_max_delay_arg = f"max_delay=float(jnp.max(distances)){_on_clock} / {_speed_floor!r} * (1.0 + 1e-4), " if _fitted_speeds else ""
+for _fp in _fitted['lengths'] + _fitted['delays']:
+    if _fp.get('upper_bound') in (None, float('inf')):
+        raise ValueError(
+            f"free parameter {free_parameter_ref(_fp)!r} needs a domain with a finite `hi`: the history buffer is static and holds the longest delay "
+            "the fit can reach, and without an upper bound there is none to size it from."
+        )
+_speed_floor = min([_cs_value, *(_fp['lower_bound'] for _fp in _fitted['speed'])])
+
+def _fitted_bound(base, leaf):
+    """The emitted longest value of the graph's *leaf* the fit can reach: the built *base* or a fitted parameter's upper bound."""
+    return _max_of([base, *(repr(_fp['upper_bound']) for _fp in _fitted[leaf])])
+
+
+fitted_max_delay_arg = f"max_delay={_fitted_bound('float(jnp.max(distances))', 'lengths')}{_times(delay_clock_factor)} / {_speed_floor!r} * (1.0 + 1e-4), " if _fitted['speed'] or _fitted['lengths'] else ""
+fitted_delay_max_arg = f"max_delay={_fitted_bound('float(jnp.nanmax(delays))', 'delays')} * (1.0 + 1e-4), " if _fitted['delays'] else ""
 
 # For single-stage or default case, extract settings from first stage
 optimizer_name = optimization_stages[0]['algorithm'] if optimization_stages else 'adam'
@@ -852,21 +871,15 @@ for expl in exploration_list:
         # Each cell reseeds the solver's PRNG key, so a random-seed sweep is a real per-trial noise ensemble rather than a no-op parameter.
         if source_key == 'execution' and pname == 'random_seed':
             # With no noise, or a strategy whose body never reaches the grid binding, every cell comes out identical under a genuine-looking ensemble dimension, so fail rather than ship a fake one.
-            _expl_strategy = str(getattr(expl, 'strategy', None) or 'grid')
-            _seeding = str(getattr(expl, 'sweep_seeding', None) or '')
-            _bypasses_grid = (
-                _expl_strategy != 'grid'
-                or _seeding == 'from_previous'
-                or bool(getattr(expl, 'branch_seed', None))
-            )
+            _bypasses_grid = _bypasses_grid_of(experiment, expl)
             # A parameter drawn under the run's seed is a consumer too: every cell draws its own start.
             _seed_unread = not has_noise and not seeded_parameter_starts
             if _seed_unread or _bypasses_grid:
                 _why = (
                     "this experiment's integration declares no noise (every state's "
                     "sigma is 0)" if _seed_unread else
-                    "this exploration's strategy (%r) never reaches the per-cell grid "
-                    "binding that applies the seed" % _expl_strategy
+                    "this exploration's body (strategy %r) never reaches the per-cell grid "
+                    "binding that applies the seed" % str(getattr(expl, 'strategy', None) or 'grid')
                 )
                 raise ValueError(
                     "exploration axis 'execution.random_seed' has no consumer in "
@@ -1604,10 +1617,11 @@ _HANDED_NETWORK = "this script's weight transform reads the network; run it thro
 """Why the script stops without the tvbo Network its weight transform callable takes: it cannot rebuild that network itself."""
 
 % endif
-% if delays_handed:
+% if use_delay_graph:
 
-_HANDED_DELAYS = "this script's network declares its delays itself, and the network the script loads on its own holds weights and tract lengths only; run it through `tvbo run`, which hands the delays over, or call run_experiment(weights, delays=...)"
-"""Why the script stops without the delays its network declares: nothing stands in for them."""
+_HANDED_DELAYS = "this script's network states its delays itself, and the network the script loads on its own holds weights and tract lengths only; run it through `tvbo run`, which hands the delays over, or call run_experiment(weights, delays=...)"
+_PASS_DELAYS = "this network states its delays itself, so the graph is built from the delay matrix it gives (Network.integrated_delays with the integration step and its unit) and nothing stands in for it; pass delays="
+"""Why the script stops without the delays its network states: nothing stands in for them."""
 
 % endif
 
@@ -1655,9 +1669,9 @@ def create_network(
 % endfor
 % endif
 
-    % if delays_handed:
+    % if use_delay_graph:
     if delays is None:
-        raise ValueError("create_network: this network states its delays itself, so the graph is built from the delay matrix it gives (Network.integrated_delays with the integration step and its unit) and nothing stands in for it; pass delays=")
+        raise ValueError(f"create_network: {_PASS_DELAYS}")
     % endif
     % if use_length_graph:
     # Recomputed each forward pass so speed stays a live graph leaf, with max_delay_bound sizing the static history buffer.
@@ -1672,14 +1686,10 @@ def create_network(
     graph = DenseLengthGraph(weights, distances, speed=_speed, region_labels=region_labels, max_delay_bound=_max_delay_bound)
     % elif use_delay_graph and use_sparse:
     # Weights and delays share one sparsity pattern so the gather runs per edge; non-edge entries arrive as NaN and are zero-filled first.
-    if delays is None:
-        delays = jnp.zeros_like(weights)
     delays = jnp.nan_to_num(delays)
     graph = SparseDelayGraph(weights, delays, region_labels=region_labels, max_delay_bound=max_delay)
     % elif use_delay_graph:
     # Per-edge delays used directly; non-edge entries arrive as NaN, so zero-fill first.
-    if delays is None:
-        delays = jnp.zeros_like(weights)
     delays = jnp.nan_to_num(delays)
     graph = DenseDelayGraph(weights, delays, region_labels=region_labels, max_delay_bound=max_delay)
     % elif use_sparse:
@@ -2004,7 +2014,12 @@ def _trial_network_lanes(n_trials, exploration):
             f"{exploration}: the network is built anew for each of its {n_trials} trials, which Experiment.run builds on the host and passes as "
             "run_experiment(network_realisations={'weights': (n_trials, n, n), 'lengths': (n_trials, n, n) or None})."
         )
-    return {_leaf: jnp.asarray(_NETWORK_REALISATIONS[_leaf][:n_trials]) for _leaf in _TRIAL_LEAVES if _NETWORK_REALISATIONS.get(_leaf) is not None}
+    lanes = {_leaf: jnp.asarray(_NETWORK_REALISATIONS[_leaf][:n_trials]) for _leaf in _TRIAL_LEAVES if _NETWORK_REALISATIONS.get(_leaf) is not None}
+% if delay_clock_factor != 1.0:
+    if "lengths" in lanes:
+        lanes["lengths"] = lanes["lengths"] * ${repr(delay_clock_factor)}  # length over speed on the integration's clock, as create_network scales the network's own
+% endif
+    return lanes
 
 
 def _union_graph(graph, lanes):
@@ -3183,18 +3198,17 @@ def run_optimization(
     # Every trial of the ensemble integrates its own realisation of the network.
     _trial_cell_network = trial_network and expl.get('n_trials', 1) > 1
 
-    def _swept_bound(axes, base):
-        """Largest value a per-edge leaf reaches over the sweep, as the emitted expression.
+    def _swept_bound(axes, base, scale=1.0):
+        """Largest value a per-edge leaf reaches over the sweep, as the emitted expression, the axes' values times *scale*, the factor the leaf holds them by.
 
-        A leaf's points are scalars written across the graph's edges, so their extreme is known
-        here; only a builder's may be whole matrices, and only those need a runtime max. The
-        base graph's own leaf is always in the running, since an axis may sweep below it.
+        A leaf's points are scalars written across the graph's edges, so their extreme is known here; only a builder's may be whole matrices, and only those need a runtime max. The base graph's own leaf is always in the running, since an axis may sweep below it.
         """
+        on_leaf = _times(scale)
         terms = [f"float(jnp.max({base}))"]
-        terms += [repr(max(ax['values']) if 'values' in ax else float(ax['hi']))
+        terms += [repr(max(ax['values']) if 'values' in ax else float(ax['hi'])) + on_leaf
                   for ax in axes if not ax.get('builder_expr')]
-        terms += [f"float(jnp.max(_axisvals_{ax['name']}))" for ax in axes if ax.get('builder_expr')]
-        return f"max({', '.join(terms)})" if len(terms) > 1 else terms[0]
+        terms += [f"float(jnp.max(_axisvals_{ax['name']})){on_leaf}" for ax in axes if ax.get('builder_expr')]
+        return _max_of(terms)
 
     _v_min = min([v for ax in _speed_axes for v in (ax['values'] if 'values' in ax else [ax['lo']])], default=None)
     _v_bound = f"min(_v_build, {_v_min})" if _v_min is not None else "_v_build"
@@ -3249,7 +3263,7 @@ def ${expl['name']}(state, model_fn, settle=None${', opening=None' if has_transi
             _network.graph.weights, _lengths, speed=_v_build,
             region_labels=_network.graph.region_labels,
             # A hair of headroom, so a float32 ULP never lands the buffer under the graph's own max(delay).
-            max_delay_bound=${_swept_bound(_length_axes, '_lengths')} / ${_v_bound} * (1.0 + 1e-4),
+            max_delay_bound=${_swept_bound(_length_axes, '_lengths', delay_clock_factor)} / ${_v_bound} * (1.0 + 1e-4),
         )
         _network = _rebuilt_on(_network, _length_graph)
 % endif
@@ -3263,7 +3277,7 @@ def ${expl['name']}(state, model_fn, settle=None${', opening=None' if has_transi
         _delays = _network.graph.delays
         _delay_graph = DenseDelayGraph(
             _network.graph.weights, _delays, region_labels=_network.graph.region_labels,
-            max_delay_bound=${_swept_bound(_delay_axes, '_delays')} * (1.0 + 1e-4),
+            max_delay_bound=${_swept_bound(_delay_axes, '_delays', _leaf_clock_factor['delays'])} * (1.0 + 1e-4),
         )
         _network = _rebuilt_on(_network, _delay_graph)
 % endif
@@ -3333,12 +3347,25 @@ ${sweep.warmstart_sweep_body(expl, dt, warmstart_solver_kwargs)}\
 <%
     _matrix_axes = [ax for ax in expl['axes']
                     if ax.get('is_network') and network_leaf_is_matrix(ax.get('graph_leaf'))]
+    _scaled_leaves = sorted(leaf for leaf, axes in (('lengths', _length_axes), ('delays', _delay_axes)) if axes and _leaf_clock_factor[leaf] != 1.0)
+
+    def _edge_wraps(ax):
+        """The wraps of a per-edge axis: for a scalar point, written across the edges, and for a whole matrix."""
+        leaf = ax.get('graph_leaf')
+        if leaf in _scaled_leaves:
+            return f'_{leaf}_across_edges', f'_{leaf}_on_clock'
+        return '_across_edges', 'None'
 %>\
     % if _matrix_axes:
     # The graph's own topology, read once before any axis is bound so a second per-edge axis cannot see the first one's DataAxis in place of the weights.
     _edge_pattern = jnp.asarray(grid_state.graph.weights) != 0
     _across_edges = lambda _v: jnp.where(_edge_pattern, _v, 0.0)
     % endif
+    % for _leaf in _scaled_leaves:
+    # A swept ${_leaf} value enters the leaf on the integration's clock, as the network's own does; the axis keeps the value as declared.
+    _${_leaf}_on_clock = lambda _v: _v * ${repr(_leaf_clock_factor[_leaf])}
+    _${_leaf}_across_edges = lambda _v: _across_edges(_${_leaf}_on_clock(_v))
+    % endfor
     % for ax in expl['axes']:
 <% _lbl = ax.get('label', ax['name']) + (f"[{ax['element_idx']}]" if ax.get('element_idx') is not None else '') %>\
     % if ax.get('builder_expr'):
@@ -3357,7 +3384,7 @@ ${sweep.warmstart_sweep_body(expl, dt, warmstart_solver_kwargs)}\
     # A builder may hand over one scalar per point or whole per-edge matrices; only the former is written across the edges.
     grid_state.graph.${ax['graph_leaf']} = _ax('${_lbl}', DataAxis(
         _axisvals_${ax['name']}, group=_grp_${ax['name']},
-        wrap=_across_edges if _axisvals_${ax['name']}.ndim == 1 else None))
+        wrap=${_edge_wraps(ax)[0]} if _axisvals_${ax['name']}.ndim == 1 else ${_edge_wraps(ax)[1]}))
     % else:
     grid_state.graph.${ax['graph_leaf']} = _ax('${_lbl}', DataAxis(_axisvals_${ax['name']}, group=_grp_${ax['name']}))
     % endif
@@ -3408,9 +3435,9 @@ ${sweep.warmstart_sweep_body(expl, dt, warmstart_solver_kwargs)}\
     ## Sweeps the graph's live `${ax['graph_leaf']}` leaf directly, so every dependent quantity is recomputed each pass and the leaf stays differentiable; a swept scalar on a per-edge leaf is written across the edges as a wrap, leaving the axis 1-D.
     % if network_leaf_is_matrix(ax.get('graph_leaf')):
     % if 'values' in ax:
-    grid_state.graph.${ax['graph_leaf']} = _ax('${_lbl}', DataAxis(jnp.asarray(${ax['values']}, dtype=float), wrap=_across_edges))
+    grid_state.graph.${ax['graph_leaf']} = _ax('${_lbl}', DataAxis(jnp.asarray(${ax['values']}, dtype=float), wrap=${_edge_wraps(ax)[0]}))
     % else:
-    grid_state.graph.${ax['graph_leaf']} = _ax('${_lbl}', GridAxis(low=${ax['lo']}, high=${ax['hi']}, n=kwargs.get('n_${ax['name']}', ${ax['n']}), wrap=_across_edges))
+    grid_state.graph.${ax['graph_leaf']} = _ax('${_lbl}', GridAxis(low=${ax['lo']}, high=${ax['hi']}, n=kwargs.get('n_${ax['name']}', ${ax['n']}), wrap=${_edge_wraps(ax)[0]}))
     % endif
     % elif 'values' in ax:
     grid_state.graph.${ax['graph_leaf']} = _ax('${_lbl}', DataAxis(${ax['values']}))
@@ -4266,18 +4293,11 @@ def run_experiment(
     # tract lengths → DenseLengthGraph derives delays = lengths / conduction_speed.
     network = create_network(weights, distances=distances, ${weight_transform_network_arg}${start_seed_arg}${fitted_max_delay_arg}region_labels=region_labels, noise_sigma=${noise_sigma_value})
     % elif use_delay_graph:
-    # explicit per-edge delays → DenseDelayGraph over the delay matrix directly.
-    % if delays_handed:
+    # The delays the network states → a delay graph over the delay matrix directly.
     if delays is None:
-        raise ValueError("run_experiment: this network states its delays itself, so the graph is built from the delay matrix it gives (Network.integrated_delays with the integration step and its unit) and nothing stands in for it; pass delays=")
+        raise ValueError(f"run_experiment: {_PASS_DELAYS}")
     delays = jnp.array(delays)
-    % else:
-    if delays is None:
-        delays = jnp.array(distances) / ${conduction_speed} if (distances is not None and ${conduction_speed} > 0) else jnp.zeros_like(weights)
-    else:
-        delays = jnp.array(delays)
-    % endif
-    network = create_network(weights, ${weight_transform_distances_arg}${weight_transform_network_arg}delays=delays, ${start_seed_arg}region_labels=region_labels, noise_sigma=${noise_sigma_value})
+    network = create_network(weights, ${weight_transform_distances_arg}${weight_transform_network_arg}delays=delays, ${start_seed_arg}${fitted_delay_max_arg}region_labels=region_labels, noise_sigma=${noise_sigma_value})
     % else:
     network = create_network(weights, ${weight_transform_distances_arg}${weight_transform_network_arg}${start_seed_arg}region_labels=region_labels, noise_sigma=${noise_sigma_value})
     % endif
@@ -5040,7 +5060,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
             % if use_length_graph:
             opt_network = create_network(weights, distances=distances, ${weight_transform_network_arg}${start_seed_arg}${fitted_max_delay_arg}region_labels=region_labels, noise_sigma=${getattr(network, 'noise_sigma', 0.01) or 0.01})
             % elif use_delay_graph:
-            opt_network = create_network(weights, ${weight_transform_distances_arg}${weight_transform_network_arg}delays=delays, ${start_seed_arg}region_labels=region_labels, noise_sigma=${getattr(network, 'noise_sigma', 0.01) or 0.01})
+            opt_network = create_network(weights, ${weight_transform_distances_arg}${weight_transform_network_arg}delays=delays, ${start_seed_arg}${fitted_delay_max_arg}region_labels=region_labels, noise_sigma=${getattr(network, 'noise_sigma', 0.01) or 0.01})
             % else:
             opt_network = create_network(weights, ${weight_transform_distances_arg}${weight_transform_network_arg}${start_seed_arg}region_labels=region_labels, noise_sigma=${getattr(network, 'noise_sigma', 0.01) or 0.01})
             % endif
@@ -5360,7 +5380,7 @@ if __name__ == "__main__":
 % if weight_transform_needs_network:
     raise SystemExit(_HANDED_NETWORK)
 % endif
-% if delays_handed:
+% if use_delay_graph:
     raise SystemExit(_HANDED_DELAYS)
 % endif
     import pickle

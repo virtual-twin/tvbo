@@ -479,7 +479,8 @@ Applied after the members are keyed, so a fold sees each collection under the na
 
 
 _ACTED_ON = "name the parameter where it is acted on: a fit's `free_parameters`, an update rule's `target_parameter`, a continuation's `free_parameters` or `held_parameters`, or an exploration's `space`"
-_IN_ENVIRONMENT = "list each package in the `environment` of the study, analysis, experiment or continuation that runs the code: `environment: {requirements: [{name: <package>, version_spec: <spec>}]}`"
+_ENVIRONMENT_FORM = "`environment: {requirements: [{name: <package>, version_spec: <spec>}]}`"
+_IN_ENVIRONMENT = f"list each package in the `environment` of the study, analysis, experiment or continuation that runs the code: {_ENVIRONMENT_FORM}"
 
 RETIRED_SLOTS: dict[str, dict[str, str]] = {
     "Coupling": {
@@ -492,6 +493,12 @@ RETIRED_SLOTS: dict[str, dict[str, str]] = {
     **dict.fromkeys(("Parameter", "DerivedParameter"), {"free": _ACTED_ON}),
     "SimulationStudy": {"requires": _IN_ENVIRONMENT},
     **dict.fromkeys(("SimulationExperiment", "Callable", "Continuation"), {"software": _IN_ENVIRONMENT}),
+    **dict.fromkeys(
+        ("Function", "LossFunction", "PDESolver"), {"requirements": f"list each package in its own {_ENVIRONMENT_FORM}"}
+    ),
+    "TimeSeries": {
+        "software_environment": "the sidecar of the container holding the data records the environment that generated it, as `provenance.environment`"
+    },
 }
 """Slots a class no longer has, each with where its meaning is written now. None maps one to one onto a slot of its own class, so a record that still carries one is refused at load rather than renamed or dropped."""
 

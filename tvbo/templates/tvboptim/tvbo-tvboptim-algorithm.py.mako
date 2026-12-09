@@ -8,7 +8,7 @@ from tvbo.templates.tvboptim.utils import (
     get_include_info, get_all_observations_from_algo, get_all_hyperparams,
     streaming_post_eval_plan, selection_settings, monitor_class_name, coupling_param_keys, set_literal,
     streaming_recipe, coupling_input_wiring, step_identity, equation_stage_bindings, refuse_unbound_equation_names, pipeline_step_name,
-    stage_clock_settings, periods_ending_before, stage_definitions, first_full_window,
+    stage_clock_settings, periods_ending_before, stage_definitions, first_full_window, monitor_computed,
 )
 from tvbo.codegen.templater import canonical_observation_ref as _canonical_observation_ref
 
@@ -505,7 +505,7 @@ from tvbo.templates.tvboptim.utils import first_full_window
     tail_rings = {}  # obs -> the number of simulation periods its mean spans
     for _obs in simulated_observations:
         _od = observations_dict.get(_obs)
-        if _od is None or _obs in derived_observations_dict or getattr(_od, 'pipeline', None) or str(getattr(_od, 'aggregation', None)) != 'mean':
+        if _od is None or _obs in derived_observations_dict or monitor_computed(_od) or str(getattr(_od, 'aggregation', None)) != 'mean':
             continue
         _k = obs_tail_periods(_od, simulation_period)
         _src = as_list(_od.source)
@@ -605,7 +605,7 @@ def run_${algo_name}(
     collectible_observations = []
     for obs in simulated_observations:
         obs_def = observations_dict.get(obs)
-        if obs_def and hasattr(obs_def, 'pipeline') and obs_def.pipeline:
+        if obs_def and monitor_computed(obs_def):
             # Skip if this is a source observation (already has a sliding window buffer)
             if obs not in source_observations_needed:
                 collectible_observations.append(obs)
@@ -622,7 +622,7 @@ def run_${algo_name}(
     pipeline_observations = []
     for obs in simulated_observations:
         obs_def = observations_dict.get(obs)
-        if obs_def and hasattr(obs_def, 'pipeline') and obs_def.pipeline:
+        if obs_def and monitor_computed(obs_def):
             obs_class = monitor_class_name(obs)
             pipeline_observations.append((obs, obs_class))
 
@@ -1492,10 +1492,9 @@ def _${algo_name}_tuning_core_impl(
 
     # Use derived_obs_def for derived observations
     effective_obs_def = derived_obs_def if derived_obs_def else obs_def
-    has_pipeline = effective_obs_def and effective_obs_def.pipeline
+    by_monitor = bool(effective_obs_def) and monitor_computed(effective_obs_def)
     obs_source = obs_def.source if obs_def else None  # Only regular obs have source
-    # `source` is multivalued; for raw observations there is exactly one
-    # entry (a state-variable reference). Take it.
+    # The mean shortcut below reads the one source of an observation its monitor need not compute.
     if isinstance(obs_source, (list, tuple)):
         obs_source = obs_source[0] if obs_source else None
     if obs_source is not None and hasattr(obs_source, 'name'):
@@ -1503,7 +1502,7 @@ def _${algo_name}_tuning_core_impl(
     obs_aggregation = obs_def.aggregation if obs_def else None
     agg_str = str(obs_aggregation) if obs_aggregation else None
 
-    if obs_def and obs_source and agg_str == 'mean' and not has_pipeline:
+    if obs_def and obs_source and agg_str == 'mean' and not by_monitor:
         # Source must be a recorded variable (state or auxiliary in VOI).
         if str(obs_source) in var_names:
             state_idx = var_names.index(str(obs_source))
@@ -1522,7 +1521,7 @@ def _${algo_name}_tuning_core_impl(
         ${obs} = ${direct_call}(_${src_obs_for_this}_buffer${direct_call_kwargs})
 % elif obs_def and obs_source and state_idx is not None:
         ${obs_mean_lines(obs, obs_def, state_idx, tail_rings.get(obs))}
-% elif has_pipeline and obs not in source_observations_needed:
+% elif by_monitor and obs not in source_observations_needed:
         # Use observation monitor for pipeline (squeeze to remove state dimension)
         _${obs}_result = _${obs}_monitor(result)
         ${obs} = _${obs}_result.data if hasattr(_${obs}_result, 'data') else _${obs}_result
@@ -1540,11 +1539,11 @@ def _${algo_name}_tuning_core_impl(
 <%
     # Check if observable is defined in observations section
     obs_def = observations_dict.get(obs)
-    has_pipeline = obs_def and obs_def.pipeline
+    by_monitor = bool(obs_def) and monitor_computed(obs_def)
     if obs_def:
         # Observable defined in observations - check source and aggregation
         obs_source = obs_def.source
-        # `source` is multivalued; for raw observations there is one entry.
+        # The mean shortcut below reads the one source of an observation its monitor need not compute.
         if isinstance(obs_source, (list, tuple)):
             obs_source = obs_source[0] if obs_source else None
         if obs_source is not None and hasattr(obs_source, 'name'):
@@ -1552,7 +1551,7 @@ def _${algo_name}_tuning_core_impl(
         obs_aggregation = obs_def.aggregation
         # Convert enum to string for comparison
         agg_str = str(obs_aggregation) if obs_aggregation else None
-        if obs_source and agg_str == 'mean' and not has_pipeline:
+        if obs_source and agg_str == 'mean' and not by_monitor:
             # Simple aggregation case: source must be a recorded variable.
             if str(obs_source) in var_names:
                 state_idx = var_names.index(str(obs_source))
@@ -1564,14 +1563,14 @@ def _${algo_name}_tuning_core_impl(
         state_idx = None
         obs_source = None
         agg_str = None
-        has_pipeline = False
+        by_monitor = False
 
     # Generate Python class name for pipeline-based observations
     obs_class_name = monitor_class_name(obs)
 %>
 % if obs_def and obs_source and state_idx is not None:
         ${obs_mean_lines(obs, obs_def, state_idx, tail_rings.get(obs))}
-% elif has_pipeline:
+% elif by_monitor:
         # Use observation monitor for pipeline (squeeze to remove state dimension)
         _${obs}_result = _${obs}_monitor(result)
         ${obs} = _${obs}_result.data if hasattr(_${obs}_result, 'data') else _${obs}_result

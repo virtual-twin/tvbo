@@ -237,19 +237,8 @@ class WorkflowPlan:
 
     @property
     def pip_specs(self) -> list[str]:
-        """The ``pypi`` requirements as pip-installable strings (``pkg>=x`` or a source URL); a package of another ecosystem is not pip's to install."""
-        out: list[str] = []
-        for r in self.requirements:
-            if r.get("ecosystem", "pypi") != "pypi":
-                continue
-            url = r.get("source_url")
-            if url:
-                out.append(str(url))
-                continue
-            pkg = r.get("package")
-            if pkg:
-                out.append(f"{pkg}{r.get('version_spec') or ''}")
-        return out
+        """The ``pypi`` requirements as pip-installable strings (:func:`pip_spec`)."""
+        return [spec for spec in map(pip_spec, self.requirements) if spec]
 
     @property
     def needs_env_layer(self) -> bool:
@@ -515,19 +504,6 @@ def _norm_requirement(item) -> dict[str, Any]:
     }
 
 
-_DECLARING_MEMBERS = (
-    "studies",
-    "analyses",
-    "experiments",
-    "observations",
-    "analysis",
-    "continuations",
-    "branches",
-    "continuation",
-)
-"""The members whose own ``environment`` the requirements a study or an experiment declares include, walked to any depth: nested studies, analyses, experiments, an observation's analysis, continuations and the continuations their branch switches start."""
-
-
 def _normalised(items) -> list[dict[str, Any]]:
     """Each of *items* normalised by :func:`_norm_requirement` and listed once, dropping any that names neither a package nor a source."""
     found: dict[tuple, dict[str, Any]] = {}
@@ -537,19 +513,110 @@ def _normalised(items) -> list[dict[str, Any]]:
     return list(found.values())
 
 
-def _declared(owner) -> Iterable:
-    """The requirements *owner*'s own ``environment`` lists, then those of each member in :data:`_DECLARING_MEMBERS`, recursively."""
-    from tvbo.utils import as_list
+def _declared(node) -> Iterable:
+    """The requirements every ``environment`` in *node*'s tree lists, at any depth: a study's, its analyses', experiments', observations' and continuations', and those of each function and PDE solver they use.
 
-    yield from as_list(getattr(getattr(owner, "environment", None), "requirements", None))
-    for member in _DECLARING_MEMBERS:
-        for child in as_list(getattr(owner, member, None)):
-            yield from _declared(child)
+    A ``Provenance`` records the packages a run loaded rather than those its code needs, so no record is read, and an environment that names an interpreter of its own (:func:`tvbo.data.analysis_io.interpreter_environment`) holds its packages there, so this interpreter and its kit are not asked for them.
+    """
+    from pydantic import BaseModel
+
+    from tvbo.data.analysis_io import interpreter_environment
+    from tvbo.datamodel.pydantic import Provenance
+    from tvbo.utils import environment_requirements
+
+    containers = (BaseModel, dict, list, tuple)
+
+    def walk(node) -> Iterable:
+        if isinstance(node, Provenance):
+            return
+        if isinstance(node, BaseModel):
+            if interpreter_environment(node) is None:
+                yield from environment_requirements(node)
+            items = (getattr(node, name) for name in type(node).model_fields if name != "environment")
+        elif isinstance(node, dict):
+            items = node.values()
+        elif node and isinstance(node[0], containers):  # a list of numbers, such as a matrix row, holds no environment
+            items = node
+        else:
+            return
+        for item in items:
+            if isinstance(item, containers):
+                yield from walk(item)
+
+    if isinstance(node, containers):
+        yield from walk(node)
 
 
 def declared_requirements(owner) -> list[dict[str, Any]]:
-    """Every package *owner* (a study or an experiment) and its members declare under ``environment``, normalised (:func:`_normalised`), so the kit's requirements, the provenance record and anything else that asks what a study's code needs read one answer."""
+    """Every package *owner* (a study or an experiment) and everything below it declare under ``environment``, normalised (:func:`_normalised`), so the kit's requirements, the provenance record and anything else that asks what a study's code needs read one answer."""
     return _normalised(_declared(owner))
+
+
+def pip_spec(requirement: dict[str, Any]) -> str | None:
+    """A normalised requirement (:func:`_norm_requirement`) as pip installs it, ``pkg>=x`` or its source URL; None for a package of another ecosystem, which is not pip's to install."""
+    if requirement.get("ecosystem", "pypi") != "pypi":
+        return None
+    if requirement.get("source_url"):
+        return str(requirement["source_url"])
+    package = requirement.get("package")
+    return f"{package}{requirement.get('version_spec') or ''}" if package else None
+
+
+def required(owner, workflow_spec: dict[str, Any], declared: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """What a run of *owner* needs installed: the ``requirements`` of its *workflow_spec* where that block sets them, which replace the declared ones, else :func:`declared_requirements`, or *declared* where the caller already read them."""
+    from tvbo.utils import as_list
+
+    if workflow_spec.get("requirements"):
+        return _normalised(as_list(workflow_spec["requirements"]))
+    return declared if declared is not None else declared_requirements(owner)
+
+
+def unmet_requirements(*owners) -> list[tuple[str, str]]:
+    """Each ``pypi`` package a run of *owners* needs that this interpreter lacks or holds at a version its ``version_spec`` excludes, as its pip spec and why.
+
+    What a run needs is what a kit of each owner installs: :func:`required` under each experiment's ``workflow`` block merged onto the study's, or under the owner's own block when it holds no experiments. A package declared only as ``optional``, or only in the ``optional`` or ``dev`` role, is not needed.
+    """
+    from importlib.metadata import PackageNotFoundError, version
+
+    from packaging.specifiers import InvalidSpecifier, SpecifierSet
+    from packaging.version import InvalidVersion
+
+    from tvbo.utils import as_list
+
+    needs, optional, needed = [], set(), set()
+    for owner in owners:
+        declared = list(_declared(owner))
+        for requirement in declared:
+            role = getattr(requirement.role, "value", requirement.role)
+            (optional if requirement.optional or role in ("optional", "dev") else needed).add(
+                _norm_requirement(requirement).get("package")
+            )
+        own = _normalised(declared)
+        blocks = [merge_workflow_spec(owner, e) for e in as_list(getattr(owner, "experiments", None))] or [
+            merge_workflow_spec(owner)
+        ]
+        needs += [r for block in blocks for r in required(owner, block, own)]
+    optional -= needed
+    unmet = []
+    for requirement in _normalised(needs):
+        spec, package, version_spec = pip_spec(requirement), requirement.get("package"), requirement.get("version_spec")
+        if spec is None or package is None or package in optional:
+            continue
+        try:
+            installed = version(package)
+        except PackageNotFoundError:
+            unmet.append((spec, "not installed"))
+            continue
+        if not version_spec:
+            continue
+        try:
+            if not SpecifierSet(version_spec).contains(installed, prereleases=True):
+                unmet.append((spec, f"{installed} installed"))
+        except InvalidSpecifier:
+            unmet.append((spec, f"`{version_spec}` is not a version specifier"))
+        except InvalidVersion:
+            unmet.append((spec, f"{installed} installed, which is not a PEP 440 version"))
+    return unmet
 
 
 def kit_requirements(plans) -> list[dict[str, Any]]:
@@ -1101,12 +1168,7 @@ def plan(
     if _accel == "gpu" and engine in ("slurm", "snakemake"):
         engine_block.setdefault("gres", "gpu:1")
 
-    # The workflow block's `requirements` replace what the study and the experiment declare.
-    _reqs = (
-        _normalised(as_list(spec["requirements"]))
-        if spec.get("requirements")
-        else declared_requirements(study if study is not None else experiment)
-    )
+    _reqs = required(study if study is not None else experiment, spec)
 
     exp_key = experiment_key(experiment)
     # Results land in the kit's own ``derivatives/tvbo/`` by default — the same role the study's layout gives them, so a kit that travels comes back holding a derivative dataset rather than a bare ``results/``. An explicit out_dir (relative or absolute) overrides it; the {study}/{experiment} placeholders still resolve for custom templates.

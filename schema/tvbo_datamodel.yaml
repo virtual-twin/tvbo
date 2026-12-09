@@ -71,16 +71,13 @@ slots:
         range: SoftwareEnvironment
         inlined: true
         description: >-
-            The packages this element's own code needs beyond tvbo, each with the version it was run against. A study, each of its analyses and each of its experiments, observations and continuations declare their own, and every reader (the workflow kit's requirements, the provenance record) takes the union of all of them.
+            The packages this element's own code needs beyond tvbo, each with the version it was run against. A study, its analyses, experiments, observations and continuations, and the functions and PDE solvers they use each declare their own, and every reader (the workflow kit's requirements, the provenance record, the check `tvbo run` makes before it starts) takes the union of all of them.
     explorations:
         multivalued: true
         range: Exploration
         inlined: true
         description: >-
             The sweeps this element runs: each exploration's `space` axes, combined by its `mode`, are the cells. An experiment sweeps its model, network, seed and initial conditions; an analysis sweeps its own arguments (`arguments.<name>`) and the curated functions it invokes (`iri`, ``AnalysisExplorationAxis``). An analysis evaluates every cell in one process and writes one container keyed by value; `tvbo run --analysis <name> --pin arguments.<name>=<value>` runs one cell on its own.
-    requirements:
-        multivalued: true
-        range: SoftwareRequirement
     duration:
         range: float
         ifabsent: float(1000)
@@ -2795,7 +2792,7 @@ classes:
             - equation
             - definition
             - description
-            - requirements
+            - environment
         attributes:
             # Input specification (within pipeline context)
             input:
@@ -5221,9 +5218,6 @@ classes:
             generated_at:
                 range: datetime
                 description: "Timestamp when this TimeSeries was generated."
-            software_environment:
-                range: SoftwareEnvironment
-                description: "Software environment used to generate this data."
             # BIDS metadata fields
             task_name:
                 range: string
@@ -5445,7 +5439,6 @@ classes:
         slots:
             - label
             - description
-            - requirements
             - environment
 
     PDE:
