@@ -83,7 +83,7 @@ def test_the_colour_channel_fills_each_box_as_a_fan_colours_its_lines(study):
     """``color`` naming the categorical dimension fills each box in its entry's palette hue, the same hues a line fan over that dimension takes."""
     fig = bsplot.render(_figure({"x": "method", "color": "method"}), str(study), str(study / "out.png"))
     expected = [to_rgba(c) for c in bsplot.fan_colors(3)]
-    assert [b.get_facecolor() for b in _boxes(fig)] == pytest.approx(expected)
+    np.testing.assert_allclose([b.get_facecolor() for b in _boxes(fig)], expected)
 
 
 def test_a_layer_colour_fills_every_box(study):

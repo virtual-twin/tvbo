@@ -84,12 +84,12 @@ def render_command(analysis, kwargs: dict) -> dict:
             fresh()
             _run(where, argv, workdir, log)
             return read()
-        from tvbo.run.timing import NULL_PART, RunTiming, maxrss_bytes
+        from tvbo.run.timing import NULL_PART, RunTiming
 
         timing, peaks = RunTiming.declared(analysis), {PART: [], NULL_PART: []}
 
         def passes(part: str, process: list[str], result) -> None:
-            timing.run(part, lambda _: peaks[part].append(maxrss_bytes(_run(where, process, workdir, log))), fresh, result)
+            timing.run(part, lambda _: peaks[part].append(_run(where, process, workdir, log)), fresh, result)
 
         if _slot(command, "null_argv"):
             passes(NULL_PART, _process_argv(where, command, values, paths + [str(workdir)], "null_argv"), lambda _: {})
@@ -285,23 +285,28 @@ def _program(where: str, program: str) -> str:
     return found
 
 
-def _run(where: str, argv: list[str], workdir: Path, log: Path, failure: str | None = None):
-    """One pass: the process run to its exit in *workdir*, what it prints kept in *log*, and the resource usage the kernel reports for it once reaped (:func:`os.wait4`); refused with the end of what it printed when its status is not zero, as the command's exit or, given *failure*, as that failing."""
+def _run(where: str, argv: list[str], workdir: Path, log: Path, failure: str | None = None) -> int:
+    """One pass: the process run to its exit in *workdir*, what it prints kept in *log*, and the peak resident set size of its largest process in bytes (:class:`tvbo.run.timing.ProcessPeak`); refused with the end of what it printed when its status is not zero, as the command's exit or, given *failure*, as that failing."""
     with open(log, "w+b") as out:
+        from tvbo.run.timing import ProcessPeak
+
         process = subprocess.Popen(argv, cwd=workdir, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
+        peak = ProcessPeak(process.pid)
         try:
             _, status, usage = os.wait4(process.pid, 0)
         except BaseException:
             process.kill()
             process.wait()
             raise
+        finally:
+            peak.stop()
         process.returncode = os.waitstatus_to_exitcode(status)
         if process.returncode:
             out.seek(0)
             tail = "\n".join(out.read().decode(errors="replace").strip().splitlines()[-20:])
             said = f"{failure} failed" if failure else f"the command {argv[0]} exited"
             raise RuntimeError(f"{where}: {said} with status {process.returncode}:\n{tail}")
-    return usage
+    return peak.bytes(usage)
 
 
 def _outputs(where: str, command, values: dict, workdir: Path) -> dict:

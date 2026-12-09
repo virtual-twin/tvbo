@@ -50,10 +50,11 @@ def test_the_segments_shorten_to_a_shorter_signal_as_scipy_shortens_them(fmt, le
 
 @pytest.mark.parametrize("length", LENGTHS)
 def test_on_jax_the_spectrum_is_jax_s_welch(length):
+    """The generated code runs jitted, so it is compared with jax's welch jitted too: under jit XLA may fold a division by a constant into a multiplication by its reciprocal, which moves the last bit."""
     x = np.random.default_rng(length).standard_normal((length, 1, 3))
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
-        freqs, want = jax.scipy.signal.welch(jnp.transpose(x), fs=100.0, nperseg=256)
+        freqs, want = jax.jit(lambda signal: jax.scipy.signal.welch(signal, fs=100.0, nperseg=256))(jnp.transpose(x))
     np.testing.assert_array_equal(np.asarray(_function(FREQS, "jax")(x)), np.asarray(freqs))
     np.testing.assert_allclose(np.asarray(_function(PSD, "jax")(x)).T, np.asarray(want), rtol=1e-12, atol=0)
 

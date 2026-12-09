@@ -1297,7 +1297,7 @@ def render_environment(analysis, kwargs):
     Refused, naming the analysis: an equation step, which the driver does not lower, and an analysis with neither a procedure nor a library ``callable``.
     """
     from tvbo.run.environment import run_in_environment
-    from tvbo.run.timing import RunTiming, all_finite, maxrss_bytes
+    from tvbo.run.timing import RunTiming, all_finite
 
     name, where = analysis_name(analysis), f"analysis {analysis_name(analysis)!r}"
     call = _slot(analysis, "callable")
@@ -1323,7 +1323,7 @@ def render_environment(analysis, kwargs):
     timing = RunTiming.declared(analysis)
     passes = 1 if timing is None else timing.warmup + timing.repeats
     environment = _slot(analysis, "environment")
-    returned, timed, usage = run_in_environment(where, environment, steps, list(outputs) or [name], kwargs, passes)
+    returned, timed, peak = run_in_environment(where, environment, steps, list(outputs) or [name], kwargs, passes)
     if outputs:
         produced = {key: _call_output(at, step, returned[key]) for key, (at, step) in outputs.items()}
     else:
@@ -1333,7 +1333,7 @@ def render_environment(analysis, kwargs):
     finite = all_finite(produced)
     for part, seconds in timed["seconds"].items():
         timing.add(part, seconds, finite)
-    record = timing.record(maxrss_bytes(usage), timed["baseline_memory"])
+    record = timing.record(peak, timed["baseline_memory"])
     return produced | {f"timing__{key}": value for key, value in record.items()}
 
 

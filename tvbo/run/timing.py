@@ -39,16 +39,81 @@ def usable_cpu_count() -> int:
     return 1
 
 
+SAMPLE_SECONDS = 0.02
+"""How often :class:`ProcessPeak` reads the memory of the processes it follows."""
+
+
 def maxrss_bytes(usage) -> int:
     """The peak resident set size a ``resource.struct_rusage`` states, in bytes, which the kernel reports in bytes on macOS and in kilobytes elsewhere."""
     return usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024)
 
 
+def high_water_bytes(pid: int | str = "self") -> int | None:
+    """The high-water mark of the resident memory of process *pid* since it last called ``exec``, in bytes (``VmHWM`` of ``/proc/<pid>/status``), or ``None`` where there is no such file or line, as off Linux or once the process has exited."""
+    try:
+        with open(f"/proc/{pid}/status") as status:
+            for line in status:
+                if line.startswith("VmHWM:"):
+                    return int(line.split()[1]) * 1024
+    except (OSError, ValueError):
+        return None
+    return None
+
+
 def peak_memory() -> int:
-    """Peak resident set size of this process in bytes."""
+    """Peak resident set size of this process in bytes: its own high-water mark on Linux (:func:`high_water_bytes`), where the kernel's ``ru_maxrss`` also counts what the process that started it held, else ``ru_maxrss``."""
     import resource  # absent on Windows, so imported where a run is timed and not where this module is
 
-    return maxrss_bytes(resource.getrusage(resource.RUSAGE_SELF))
+    own = high_water_bytes()
+    return own if own is not None else maxrss_bytes(resource.getrusage(resource.RUSAGE_SELF))
+
+
+class ProcessPeak:
+    """The peak resident set size of the largest process of the tree rooted at *pid*, read while it runs.
+
+    On Linux the ``ru_maxrss`` the kernel reports for a child starts from its parent's resident size at the fork and is kept across ``exec``, so a command started from a large process reports that size whatever it used. There the high-water mark of each process's own memory (:func:`high_water_bytes`) is read for the root and every descendant (``/proc/<pid>/task/<tid>/children``) every :data:`SAMPLE_SECONDS` until :meth:`stop`, which misses only what a process allocates within its last interval. Elsewhere the root's ``ru_maxrss`` is its own and is taken as given (:meth:`bytes`).
+    """
+
+    def __init__(self, pid: int):
+        import threading
+
+        self.pid, self.peak = pid, 0
+        self._stopped = threading.Event()
+        self._sampler = threading.Thread(target=self._sample, daemon=True) if sys.platform.startswith("linux") else None
+        if self._sampler is not None:
+            self._sampler.start()
+
+    def _tree(self) -> list[int]:
+        pids, at = [self.pid], 0
+        while at < len(pids):
+            try:
+                tasks = os.listdir(f"/proc/{pids[at]}/task")
+            except OSError:
+                tasks = []
+            for task in tasks:
+                try:
+                    with open(f"/proc/{pids[at]}/task/{task}/children") as children:
+                        pids += [int(child) for child in children.read().split()]
+                except (OSError, ValueError):
+                    pass
+            at += 1
+        return pids
+
+    def _sample(self) -> None:
+        while True:
+            self.peak = max([self.peak, *(m for m in map(high_water_bytes, self._tree()) if m is not None)])
+            if self._stopped.wait(SAMPLE_SECONDS):
+                return
+
+    def stop(self) -> None:
+        """Stop reading, once the root has exited."""
+        self._stopped.set()
+        if self._sampler is not None:
+            self._sampler.join()
+
+    def bytes(self, usage) -> int:
+        """The peak in bytes: the largest high-water mark read on Linux, else the ``ru_maxrss`` of *usage*, the root's resource usage once reaped."""
+        return self.peak if self._sampler is not None else maxrss_bytes(usage)
 
 
 @functools.cache

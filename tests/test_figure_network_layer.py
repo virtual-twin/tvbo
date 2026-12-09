@@ -75,5 +75,5 @@ def test_a_network_reference_is_no_container_for_the_render_rule(study):
     from tvbo.adapters import figure_workflow
 
     fig = _figure({"iri": CURATED, "output": "weight"})
-    assert figure_workflow._figure_inputs(fig, study, {}) == []
-    assert not figure_workflow._has_unresolved_used(fig, study, {})
+    assert figure_workflow._figure_inputs(fig, study, {}, {}) == []
+    assert not figure_workflow._has_unresolved_used(fig, study, {}, {})

@@ -62,9 +62,16 @@ def locate(modules) -> dict:
 
 
 def peak_memory() -> int:
-    """Peak resident set size of this process in bytes, which the kernel reports in bytes on macOS and in kilobytes elsewhere, as :func:`tvbo.run.timing.maxrss_bytes` reads it; restated because the driver imports nothing of tvbo."""
+    """Peak resident set size of this process in bytes, as :func:`tvbo.run.timing.peak_memory` reads it, restated because the driver imports nothing of tvbo: on Linux its own high-water mark (``VmHWM`` of ``/proc/self/status``), since the kernel's ``ru_maxrss`` also counts what the process that started it held, else ``ru_maxrss``, which the kernel reports in bytes on macOS and in kilobytes elsewhere."""
     import resource
 
+    try:
+        with open("/proc/self/status") as status:
+            for line in status:
+                if line.startswith("VmHWM:"):
+                    return int(line.split()[1]) * 1024
+    except (OSError, ValueError):
+        pass
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
 
 
