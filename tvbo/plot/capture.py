@@ -102,7 +102,7 @@ def capture(source: str, path, spec=None, *, base_dir=None, force: bool = False)
         from playwright.sync_api import sync_playwright
     except ImportError as exc:
         raise RuntimeError(
-            "an `image` panel with a `capture:` recipe needs playwright: pip install playwright, then playwright install chromium"
+            "an `image` panel with a `capture:` recipe needs playwright: pip install 'tvbo[capture]', then playwright install chromium"
         ) from exc
 
     with sync_playwright() as pw:

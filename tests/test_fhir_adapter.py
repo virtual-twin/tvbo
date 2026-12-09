@@ -238,6 +238,7 @@ def test_phenotype_becomes_a_valid_bundle_and_round_trips():
         "a",
         "http://unitsofmeasure.org",
     )
+    assert (observations[2].valueQuantity.unit, observations[2].valueQuantity.code) == ("dimensionless", "1")
     assert age.method.text == "tvbo:exp/predicted/exp-1"
     assert age.subject.reference == bundle["entry"][0]["fullUrl"]
     assert bundle["entry"][0]["request"]["ifNoneExist"] == "identifier=urn:example:pseudonym|01"
@@ -250,7 +251,8 @@ def test_phenotype_becomes_a_valid_bundle_and_round_trips():
     assert list(dataset.subjects) == ["01", "ctrl03"]
     np.testing.assert_array_equal(back.get("30525-0"), [31.0, 45.0])
     np.testing.assert_array_equal(back.get("273249006"), [np.nan, 2.5])
-    assert (back.measure_spec("30525-0").unit, back.measure_spec("273249006").iri) == ("year", "sct:273249006")
+    assert (back.measure_spec("30525-0").unit, back.measure_spec("273249006").unit) == ("year", "dimensionless")
+    assert back.measure_spec("273249006").iri == "sct:273249006"
     assert back.measure_spec("30525-0").description == "Predicted age"
 
 

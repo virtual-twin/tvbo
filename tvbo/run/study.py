@@ -453,12 +453,12 @@ def apply_axis_pins(experiment, pins: Iterable[tuple[str, Any]]) -> None:
 
 
 def pin_analysis_cell(analysis, pins: Iterable[tuple[str, Any]]) -> None:
-    """Hold each axis *pins* names at its value for THIS run, so *analysis* computes one cell of its sweep: the swept argument's literal ``value`` is set and the axis dropped (:func:`_drop_exploration_axis`), as :func:`apply_axis_pins` does for an experiment's cell.
+    """Hold each axis *pins* names at its value for THIS run, so *analysis* computes one cell of its sweep: the swept argument's literal ``value`` is set, in the type it declares (:func:`tvbo.data.analysis_io.cell_value`), and the axis dropped (:func:`_drop_exploration_axis`), as :func:`apply_axis_pins` does for an experiment's cell.
 
     Raises:
         StudyRunError: A pin names no axis the analysis sweeps (:func:`tvbo.data.analysis_io.swept_axes`).
     """
-    from tvbo.data.analysis_io import analysis_name, swept_axes
+    from tvbo.data.analysis_io import analysis_name, cell_value, swept_axes
     from tvbo.utils import keyed_items
 
     swept = {axis.parameter for axis in swept_axes(analysis)}
@@ -468,7 +468,8 @@ def pin_analysis_cell(analysis, pins: Iterable[tuple[str, Any]]) -> None:
             raise StudyRunError(
                 f"--pin {parameter}: analysis {analysis_name(analysis)!r} sweeps {', '.join(sorted(swept)) or 'no axis'}, and a pin holds one of its axes."
             )
-        arguments[parameter.partition(".")[2]].value = value
+        argument = arguments[parameter.partition(".")[2]]
+        argument.value = cell_value(argument.value, value)
         _drop_exploration_axis(analysis, parameter)
         logger.info(f"--pin {parameter} = {value!r}")
 
@@ -792,18 +793,28 @@ def _study_analysis_stages(study, source_dir=None) -> tuple[list, list]:
     return schedule(analyses, source_dir) if analyses else ([], [])
 
 
-def _import_figure_code_modules(study) -> None:
-    """Import a study's figure ``code_modules`` so their registered transforms/panels are available before its experiments run.
+def import_code_modules(names: Iterable[str]) -> None:
+    """Import each module in *names*, so the transforms and panels it registers are available to the run; one that does not import is warned about by name and skipped.
 
-    A figure ``Layer.transform`` and a builder/parameter ``used:`` transform name the same ``bsplot.register_transform`` registry, but the latter is resolved during the experiment run, before any figure renders. Importing the declared modules up front (the study loader has already put ``code/`` on the path) fires their ``register_*`` decorators once, study-wide. Import errors are swallowed here — a genuinely broken module is reported with full context when a figure that needs it renders; this pass only pre-populates the registry.
+    This pass only fills the registries. A module that fails here is reported in full where something it registers is needed: a figure that draws its panel fails to render, and a ``used:`` transform it would have registered fails with the registry's error naming the transform.
     """
     import importlib
 
-    for m in figure_code_modules(getattr(study, "figures", None)):
+    for name in names:
         try:
-            importlib.import_module(m)
-        except Exception:
-            pass
+            importlib.import_module(name)
+        except Exception as e:
+            logger.warning(
+                f"code module {name!r} was not imported ({type(e).__name__}: {e}); what it registers is unavailable to this run."
+            )
+
+
+def _import_figure_code_modules(study) -> None:
+    """Import a study's figure ``code_modules`` (:func:`import_code_modules`) so their registered transforms/panels are available before its experiments run.
+
+    A figure ``Layer.transform`` and a builder/parameter ``used:`` transform name the same ``bsplot.register_transform`` registry, but the latter is resolved during the experiment run, before any figure renders. Importing the declared modules up front (the study loader has already put ``code/`` on the path) fires their ``register_*`` decorators once, study-wide.
+    """
+    import_code_modules(figure_code_modules(getattr(study, "figures", None)))
 
 
 def warn_stale_analyses(analyses, spec: str, out_dir: Path | None, *, experiments=(), recomputed=()) -> None:

@@ -27,7 +27,7 @@ Models, connectomes, coupling functions and published studies ship with the pack
 | `Dynamics` | 112 |
 | `Network` | 56 |
 | `Coupling` | 9 |
-| `SimulationStudy` | 133 |
+| `SimulationStudy` | 135 |
 
 | Record | Description |
 |---|---|

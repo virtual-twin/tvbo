@@ -186,13 +186,11 @@ gen-merged: gen-owl gen-abox
 	@cp $(MERGED_OUT) $(RUNTIME_GEN)
 	@echo "✓ Merged ontology written to $(MERGED_OUT) and packaged to $(RUNTIME_GEN)"
 
-# Layer the clinical addon into the ontology artifact that the runtime actually loads
-# (tvbo/ontology/owl.py loads RUNTIME_ONTO, not MERGED_OUT). Idempotent: re-merging the
-# same triples is a no-op and the label INSERTs are guarded.
+# Replace the clinical layer of the ontology artifact tvbo/ontology/owl.py loads with the current clinical sources.
 gen-runtime-onto:
-	@echo "Merging clinical addon into the runtime ontology artifact ($(RUNTIME_ONTO))..."
-	@$(ROBOT) merge \
-		--input $(RUNTIME_ONTO) \
+	@echo "Replacing the clinical layer of the runtime ontology artifact ($(RUNTIME_ONTO))..."
+	@$(ROBOT) query --input $(RUNTIME_ONTO) --update ontology/clinical-premerge.ru \
+		merge \
 		--input $(CLINICAL_TTL) \
 		--input $(CLINICAL_NMM) \
 		query --update ontology/clinical-postmerge.ru \
