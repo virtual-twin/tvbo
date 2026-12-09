@@ -271,19 +271,13 @@ def _welch(**arguments):
 
 
 def test_welch_psd_named_by_iri_is_scipys_welch_on_a_frequency_axis(tmp_path):
-    """The segment and FFT lengths set the shape of the result, so they are bound into the program rather than traced, and the spectrum lies on `frequency` in place of time, keeping the signal's node labels."""
+    """The segment and FFT lengths set the shape of the result, so they are bound into the program rather than traced, and the spectrum lies on `frequency` in place of time, keeping the signal's node labels. The `frequency` axis carries `rfftfreq(nfft, 1 / fs)`, the frequencies `scipy.signal.welch` returns, so the 9 Hz tone on L and the 21 Hz tone on R are found by value."""
     lengths = {"nperseg": 512, "noverlap": 256, "nfft": 2048}
     got = _computed(_spectrum(**lengths), tmp_path)
+    frequencies, power = scipy.signal.welch(_signal().values, fs=100.0, axis=0, **lengths)
     assert got.dims == ("frequency", "node")
     assert list(got.coords["node"].values) == ["L", "R"]
-    np.testing.assert_allclose(got.values, _welch(**lengths), rtol=1e-10, atol=1e-14)
-
-
-def test_a_spectrum_lies_on_scipys_frequencies_and_peaks_at_each_tone(tmp_path):
-    """The `frequency` axis carries `rfftfreq(nfft, 1 / fs)`, the frequencies `scipy.signal.welch` returns, so the 9 Hz tone on L and the 21 Hz tone on R are found by value."""
-    lengths = {"nperseg": 512, "noverlap": 256, "nfft": 2048}
-    got = _computed(_spectrum(**lengths), tmp_path)
-    frequencies = scipy.signal.welch(_signal().values, fs=100.0, axis=0, **lengths)[0]
+    np.testing.assert_allclose(got.values, power, rtol=1e-10, atol=1e-14)
     np.testing.assert_array_equal(got.coords["frequency"].values, frequencies)
     np.testing.assert_allclose(got.idxmax("frequency").sel(node=["L", "R"]).values, [9.0, 21.0], atol=100.0 / 2048)
 
@@ -306,7 +300,7 @@ def test_a_spectrum_of_a_network_signal_keeps_every_trailing_axis_with_its_label
 
 def test_a_sweep_over_the_fft_length_is_refused_as_its_cells_lie_on_different_frequencies(tmp_path):
     """Laid on one grid, cells of 129 and 257 frequencies would fill each other's missing bins with NaN, so the sweep is refused naming the axis."""
-    with pytest.raises(ValueError, match="'frequency' at different values.*cannot be laid on one grid"):
+    with pytest.raises(ValueError, match="sweep over 'nfft' cannot be laid on one grid.*'frequency'"):
         _computed(_spectrum(NFFT_SWEPT, nperseg=128, noverlap=64, nfft=256), tmp_path)
 
 
@@ -337,6 +331,13 @@ def test_welch_mapped_over_nodes_keeps_the_mapped_axis_first():
     assert out.dims == ("node", "frequency")
     np.testing.assert_array_equal(out.coords["frequency"].values, np.fft.rfftfreq(256, 1 / 100.0))
     np.testing.assert_allclose(out.values, _welch(**lengths).T, rtol=1e-4, atol=1e-7)
+
+
+def test_a_sampling_rate_given_as_a_zero_dimensional_array_places_the_frequencies():
+    """A sourced parameter arrives as a 0-d `DataArray` rather than a float, and is read as the number it holds."""
+    analysis = _Analysis(rhs="welch(x, hann(128), fs, 64, 256, 1)")
+    out = render_tvboptim(analysis, {"x": _signal(), "fs": xr.DataArray(100.0, name="fs")})
+    np.testing.assert_array_equal(out.coords["frequency"].values, np.fft.rfftfreq(256, 1 / 100.0))
 
 
 # ------------------------------------------------------------ vmap is real parallelism

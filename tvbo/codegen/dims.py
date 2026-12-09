@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 from collections.abc import Callable, Mapping
 
+import numpy as np
 import sympy as sp
 
 Dims = tuple[str, ...]
@@ -145,16 +146,14 @@ _RULES: dict[str, Callable] = {
 
 def _spectrum(n, d) -> dict:
     """The frequencies of a real FFT of length *n* at sample spacing *d*, on :data:`FREQUENCY`."""
-    import numpy as np
-
     return {FREQUENCY: np.fft.rfftfreq(int(n), d)}
 
 
 _COORDINATE_RULES: dict[str, tuple[tuple[int, ...], Callable]] = {
-    "welch": ((2, 4), lambda fs, nfft: _spectrum(nfft, 1 / fs)),
+    "welch": ((2, 4), lambda fs, nfft: _spectrum(nfft, 1 / fs) if fs else {}),
     "rfftfreq": ((0, 1), _spectrum),
 }
-"""For each primitive that makes an axis of its own, the positions of the arguments that place it and the values along it computed from them: ``welch(x, window, fs, noverlap, nfft, detrend)`` lays its spectrum on ``rfftfreq(nfft, 1 / fs)``."""
+"""For each primitive that makes an axis of its own, the positions of the arguments that place it and the values along it computed from them: ``welch(x, window, fs, noverlap, nfft, detrend)`` lays its spectrum on ``rfftfreq(nfft, 1 / fs)``, and at ``fs`` 0, which has no frequencies, places nothing."""
 
 
 def expression_coords(expr, values: Mapping[str, float]) -> dict:
@@ -162,23 +161,17 @@ def expression_coords(expr, values: Mapping[str, float]) -> dict:
 
     A primitive whose placing arguments are not all numbers then (a traced array, a free symbol) places nothing, and an axis two primitives place differently is left without values, since the result's could be either.
     """
-    import numpy as np
-
-    numbers = {sp.Symbol(k): v for k, v in values.items()}
-    found: dict = {}
-    clashes: set[str] = set()
-    for node in sp.preorder_traversal(expr):
-        entry = _COORDINATE_RULES.get(getattr(getattr(node, "func", None), "__name__", ""))
-        if entry is None or len(node.args) <= max(entry[0]):
+    numbers = {sp.Symbol(k): sp.Float(v) for k, v in values.items()}
+    placed: dict[str, list] = {}
+    for node in expr.atoms(sp.Function):
+        positions, rule = _COORDINATE_RULES.get(node.func.__name__, ((), None))
+        if rule is None or len(node.args) <= max(positions):
             continue
-        placing = [node.args[i].subs(numbers) for i in entry[0]]
-        if not all(a.is_Number for a in placing):
-            continue
-        for axis, coordinate in entry[1](*map(float, placing)).items():
-            if axis in found and not np.array_equal(found[axis], coordinate):
-                clashes.add(axis)
-            found.setdefault(axis, coordinate)
-    return {axis: coordinate for axis, coordinate in found.items() if axis not in clashes}
+        placing = [node.args[i].xreplace(numbers) for i in positions]
+        if all(a.is_Number for a in placing):
+            for axis, coordinate in rule(*map(float, placing)).items():
+                placed.setdefault(axis, []).append(coordinate)
+    return {axis: first for axis, (first, *rest) in placed.items() if all(np.array_equal(first, c) for c in rest)}
 
 
 def expression_dims(expr, env: Mapping[str, Dims | None]) -> Dims | None:

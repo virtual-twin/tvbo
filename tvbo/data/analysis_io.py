@@ -659,11 +659,13 @@ def render_tvboptim(analysis, kwargs):
         )
 
     precision, at_precision = _declared_precision(_slot(analysis, "execution"))
-    in_axes, args = [], []
+    in_axes, args, numbers_given = [], [], {}
     for key in names:
         arg_dims, array = _labelled(kwargs[key])
         if not arg_dims:
             scalar = np.asarray(array)
+            if scalar.ndim == 0 and scalar.dtype.kind in "fi":
+                numbers_given[key] = float(scalar)
             if precision is not None and scalar.dtype.kind == "f":
                 scalar = scalar.astype(precision, copy=False)
             in_axes.append(None)
@@ -703,10 +705,7 @@ def render_tvboptim(analysis, kwargs):
         for d in _labelled(value)[0]:
             if d in dims and d not in coords and d in getattr(value, "coords", {}):
                 coords[d] = value.coords[d].values
-    literals = {
-        key: kwargs[key] for key in names if isinstance(kwargs[key], numbers.Real) and not isinstance(kwargs[key], bool)
-    }
-    for d, along in expression_coords(expr, literals).items():
+    for d, along in expression_coords(expr, numbers_given).items():
         if d in dims and d not in coords and len(along) == produced.shape[dims.index(d)]:
             coords[d] = along  # an axis the expression makes, such as welch's frequencies, at the values it lies on
     return xr.DataArray(produced, dims=list(dims), coords=coords)
@@ -1021,17 +1020,6 @@ def _evaluate(analysis, kwargs, node_coords):
     return _as_dataset(analysis_name(analysis), _render(analysis, kwargs), _slot(analysis, "dims"), node_coords)
 
 
-def _on_one_grid(cells, name: str, swept) -> None:
-    """Refuse the cells of a sweep over *swept* when two of them hold an axis they share at different values, such as the frequencies of spectra swept over their FFT length, since no one grid holds both and aligning them would fill each cell's gaps with NaN."""
-    first = cells[0].indexes
-    for cell in cells[1:]:
-        for dim, index in cell.indexes.items():
-            if dim in first and not index.equals(first[dim]):
-                raise ValueError(
-                    f"analysis {name!r}: the cells of its sweep over {', '.join(map(repr, swept))} hold {dim!r} at different values ({len(first[dim])} and {len(index)} of them), so they cannot be laid on one grid."
-                )
-
-
 def _sweep(analysis, axes, kwargs, node_coords):
     """*analysis* evaluated at every cell of its sweep *axes* (:func:`swept_axes`), each cell's arguments set to its point in the type each declares (:func:`cell_value`), laid out by value.
 
@@ -1074,9 +1062,14 @@ def _sweep(analysis, axes, kwargs, node_coords):
                 f"analysis {name!r} returns an axis named {', '.join(map(repr, clash))}, a name its sweep lays the cells on; rename it."
             )
         cells.append(cell)
-    _on_one_grid(cells, name, dims)
-    # On the point dim even where every cell holds one value, which concat would otherwise keep as a scalar.
-    swept = xr.concat(cells, dim="point").assign_coords(
+    # On the point dim even where every cell holds one value, which concat would otherwise keep as a scalar. Cells holding a shared axis at different values, such as spectra swept over their FFT length, are refused: no one grid holds both, and an outer join would fill each cell's gaps with NaN.
+    try:
+        swept = xr.concat(cells, dim="point", join="exact")
+    except xr.AlignmentError as error:
+        raise ValueError(
+            f"analysis {name!r}: the cells of its sweep over {', '.join(map(repr, dims))} cannot be laid on one grid: {error}"
+        ) from None
+    swept = swept.assign_coords(
         {d: ("point", list(column)) for d, column in zip(dims, zip(*points, strict=True), strict=True)}
     )
     if mode == "zip":

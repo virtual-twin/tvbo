@@ -88,12 +88,13 @@ def test_a_spectrum_lies_on_the_frequencies_its_fft_length_and_sampling_rate_pla
     "rhs,values",
     [
         (WELCH, {}),
+        (WELCH, {"fs": 0.0}),
         (f"{WELCH} - welch(x, hann(128), 50.0, 64, 256, 1)", {"fs": 100.0}),
     ],
-    ids=["traced-sampling-rate", "two-spectra-disagree"],
+    ids=["traced-sampling-rate", "zero-sampling-rate", "two-spectra-disagree"],
 )
 def test_frequencies_nothing_fixes_are_left_unplaced(rhs, values):
-    """A sampling rate that is not a number, or two spectra on different frequencies, places no values on the axis rather than a guess."""
+    """A sampling rate that is not a number or is 0, or two spectra on different frequencies, places no values on the axis rather than a guess."""
     assert expression_coords(_expr(rhs, "x", "fs"), values) == {}
 
 
