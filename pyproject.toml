@@ -19,6 +19,8 @@ dependencies = [
     "numpy>=2.0.0",
     "pandas>=2.2.3",
     "xarray>=2025.0",
+    # The generated datamodel sets `serialize_by_alias` and `validate_by_name`, which older Pydantic releases silently ignore.
+    "pydantic>=2.11",
     # Backs `tvbo validate schema` against the shipped JSON Schema; declared explicitly because we import it directly.
     "jsonschema>=4.0.0",
     # Reads the bifurcation taxonomy out of tvbo.owl (`tvbo.analysis.bifurcation`); declared because we import it directly.
