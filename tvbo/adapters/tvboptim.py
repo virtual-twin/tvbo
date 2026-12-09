@@ -71,7 +71,7 @@ class TvboptimAdapter(BaseAdapter):
     """Tract lengths build a ``DenseLengthGraph`` (delays = lengths / speed, differentiable); explicit per-edge delays build a ``DenseDelayGraph``."""
 
     READS_DECLARED_DELAYS = True
-    """A network that declares its delays builds a delay graph over `Network.integrated_delays` (`graph_selection`)."""
+    """A network that states its delays (`Network.states_delays`) builds a delay graph over `Network.integrated_delays` (`graph_selection`)."""
 
     def resolve_couplings(self):
         """The network's couplings, one key per distinct coupling.
@@ -155,9 +155,8 @@ def _build_graph(
 ):
     """Build a tvboptim graph from a tvbo Network, by what the network measures.
 
-    - delays the network declares (`Network.declares_delays`) → a delay graph over `Network.integrated_delays`, dense or sparse as the weights are;
+    - delays the network states (`Network.states_delays`: declared, or on its explicit edges) → a delay graph over `Network.integrated_delays`, dense or sparse as the weights are;
     - tract lengths present → ``DenseLengthGraph`` (delays = lengths / conduction_speed, so conduction speed is a live sweepable/differentiable leaf), the lengths scaled onto *time_unit* where the units of length and speed give another time (`Network.lengths_on_clock`);
-    - only explicit per-edge delays → ``DenseDelayGraph``;
     - no delays (or *delays* False) → ``DenseGraph``.
 
     ``max_delay`` sets the graph's ``max_delay_bound`` (static history-buffer size); ``None`` defaults it to the build-speed maximum delay. *dt* is the integration step and *time_unit* the clock it is in, which the declared delays are read with.
@@ -181,8 +180,19 @@ def _build_graph(
             return SparseGraph(weights, region_labels=labels)
         return DenseGraph(weights=weights, region_labels=labels)
 
-    declared = network.declares_delays()
-    lengths = None if declared else dense_matrix(network, "length")
+    if network.states_delays():
+        # The delays the network states, declared or on its edges.
+        delay_matrix = jnp.nan_to_num(jnp.asarray(network.integrated_delays(dt, time_unit), dtype=float))
+        if isinstance(weights, BCOO):
+            return SparseDelayGraph(weights, delay_matrix, region_labels=labels, max_delay_bound=max_delay)
+        return DenseDelayGraph(
+            weights=weights,
+            delays=delay_matrix,
+            region_labels=labels,
+            max_delay_bound=max_delay,
+        )
+
+    lengths = dense_matrix(network, "length")
     if lengths is not None and np.any(lengths > 0):
         lengths = jnp.asarray(network.lengths_on_clock(lengths, time_unit), dtype=float)
         cs = getattr(network, "conduction_speed", None)
@@ -200,19 +210,6 @@ def _build_graph(
             speed=speed,
             region_labels=labels,
             max_delay_bound=bound,
-        )
-
-    # No tract lengths: the declared delays, else the per-edge delays of a network that states them.
-    edge_delays = network.integrated_delays(dt, time_unit) if network.states_delays() else None
-    if edge_delays is not None:
-        delay_matrix = jnp.nan_to_num(jnp.asarray(edge_delays, dtype=float))
-        if isinstance(weights, BCOO):
-            return SparseDelayGraph(weights, delay_matrix, region_labels=labels, max_delay_bound=max_delay)
-        return DenseDelayGraph(
-            weights=weights,
-            delays=delay_matrix,
-            region_labels=labels,
-            max_delay_bound=max_delay,
         )
 
     return DenseGraph(weights=weights, region_labels=labels)
