@@ -2,7 +2,7 @@
 
 A replication study states its findings as *pairs*: a number the paper published beside the number this study reproduced. Every study emits them under one analysis name, in one schema, so a consumer joins on numbers and never parses prose or per-study naming.
 
-A study builds a list of row mappings and hands them to :func:`pairs_payload`, whose return value is the analysis container payload. :func:`conforms` reports what a written container is missing, so a migration can be measured rather than assumed.
+A study declares its targets under ``SimulationStudy.targets`` and tvbo writes the pairs from them (:mod:`tvbo.analysis.targets`); a study module may still build a list of row mappings and hand them to :func:`pairs_payload`, whose return value is the analysis container payload. :func:`conforms` reports what a written container is missing, so a migration can be measured rather than assumed.
 """
 
 from __future__ import annotations
@@ -12,15 +12,16 @@ from typing import Any
 
 import numpy as np
 
+from tvbo.datamodel import PublishedProvenance, ReplicationKind
+
 ANALYSIS_NAME = "replication_pairs"
-"""The analysis name every study declares; the container is ``ana-replicationpairs_result.h5``."""
+"""The name the pairs container is written under, ``ana-replicationpairs_result.h5``."""
 
-KIND_VOCABULARY = ("measured", "closed_form", "configured", "degenerate")
-"""What the reproduced side is: a pipeline output, a closed-form evaluation, an input we
-configured rather than derived, or a pair whose published value cannot carry a deviation."""
+KIND_VOCABULARY = tuple(k.value for k in ReplicationKind)
+"""What the reproduced side is, the schema's ``ReplicationKind``: a pipeline output, a closed-form evaluation, an input we configured rather than derived, or a pair whose published value cannot carry a deviation."""
 
-PROVENANCE_VOCABULARY = ("printed", "axis_read", "rederived", "bound", "released_array", "not_in_paper")
-"""Where the published side came from, which bounds how far a deviation may be read."""
+PROVENANCE_VOCABULARY = tuple(p.value for p in PublishedProvenance)
+"""Where the published side came from, the schema's ``PublishedProvenance``, which bounds how far a deviation may be read."""
 
 REQUIRED_FIELDS = ("quantity", "published", "reproduced", "kind", "published_provenance", "join_sound")
 """Fields a row must carry. A consumer may rely on these being present in every study."""
@@ -42,11 +43,9 @@ def _rel_deviation(published: float, reproduced: float) -> float:
 def pairs_payload(rows: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
     """The container payload for one study's replication pairs.
 
-    Emits one parallel array per field, ordered as ``rows`` is, with ``deviation`` and ``abs_deviation`` computed here so no study can compute them differently. Raises ``ValueError`` on a missing required field or a term outside its vocabulary.
+    Emits one parallel array per field, ordered as ``rows`` is, with ``deviation`` and ``abs_deviation`` computed here so no study can compute them differently; no rows give empty arrays, as for a study none of whose reproduced containers exist yet. Raises ``ValueError`` on a missing required field or a term outside its vocabulary.
     """
     rows = list(rows)
-    if not rows:
-        raise ValueError("a replication-pairs analysis states at least one pair")
     for i, r in enumerate(rows):
         missing = [f for f in REQUIRED_FIELDS if f not in r]
         if missing:
@@ -56,21 +55,21 @@ def pairs_payload(rows: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
         if r["published_provenance"] not in PROVENANCE_VOCABULARY:
             raise ValueError(f"row {i}: published_provenance {r['published_provenance']!r} outside {PROVENANCE_VOCABULARY}")
 
-    pub = np.array([float(r["published"]) for r in rows])
-    rep = np.array([float(r["reproduced"]) for r in rows])
-    dev = np.array([_rel_deviation(p, q) for p, q in zip(pub, rep, strict=True)])
+    pub = np.array([float(r["published"]) for r in rows], dtype=float)
+    rep = np.array([float(r["reproduced"]) for r in rows], dtype=float)
+    dev = np.array([_rel_deviation(p, q) for p, q in zip(pub, rep, strict=True)], dtype=float)
     payload: dict[str, Any] = {
-        "quantity": np.array([str(r["quantity"]) for r in rows]),
+        "quantity": np.array([str(r["quantity"]) for r in rows], dtype=str),
         "published": pub,
         "reproduced": rep,
         "deviation": dev,
         "abs_deviation": np.abs(dev),
-        "kind": np.array([str(r["kind"]) for r in rows]),
-        "published_provenance": np.array([str(r["published_provenance"]) for r in rows]),
+        "kind": np.array([str(r["kind"]) for r in rows], dtype=str),
+        "published_provenance": np.array([str(r["published_provenance"]) for r in rows], dtype=str),
         "join_sound": np.array([bool(r["join_sound"]) for r in rows], dtype=bool),
     }
     for field in OPTIONAL_FIELDS:
-        payload[field] = np.array([str(r.get(field, "")) for r in rows])
+        payload[field] = np.array([str(r.get(field, "")) for r in rows], dtype=str)
     return payload
 
 

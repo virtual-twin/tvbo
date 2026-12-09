@@ -95,12 +95,15 @@ def test_a_trajectory_observation_the_experiment_does_not_declare_is_refused():
 @pytest.mark.backend_tvboptim
 def test_an_iterate_traces_only_what_its_observations_read_and_refuses_a_host_callable():
     from tvbo.adapters.tvboptim import TvboptimAdapter
+    from tvbo.datamodel import Callable
 
     experiment = _curated("JR_MEG_FrequencyGradient_Optimization")
     experiment.explorations = None
     experiment.optimizations["spectral_gradient_fit"].trajectory_observations = ["simulated_psd"]
     assert TvboptimAdapter(experiment).resolve_trajectory_observations() == (["simulated_psd"], ["simulated_psd"])
 
-    experiment.observations["simulated_psd"].pipeline[-1].callable.traceable = False
+    experiment.observations["simulated_psd"].pipeline[-1].callable = Callable(
+        name="welch", module="jax.scipy.signal", traceable=False
+    )
     with pytest.raises(ValueError, match="simulated_psd runs a host callable"):
         TvboptimAdapter(experiment).resolve_trajectory_observations()

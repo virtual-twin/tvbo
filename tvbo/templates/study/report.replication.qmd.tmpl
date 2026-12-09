@@ -21,7 +21,7 @@ from tvbo.cli.figures import reference_image_for
 from tvbo.utils.report import (
     Scorecard, analysis_scalar, crossref_div, embed_path, figure_caption, figure_title,
     figures_in_paper_order, fmt, is_internal, md_table, open_result, recipe_param,
-    report_figure, result_sidecar, sci, sidecar_value,
+    published_values_table, report_figure, result_sidecar, sci, sidecar_value,
 )
 from tvbo.classes.study import SimulationStudy
 
@@ -42,7 +42,7 @@ def original(fig):
 STUDY = SimulationStudy.from_file("../<Study>.yaml")
 EXP = STUDY.get_experiment(1)      # e.g. the uncontrolled/base variant
 # CTRL = STUDY.get_experiment(<ctrl_exp_id>)   # e.g. a controlled variant, if any
-SC = Scorecard(study_path("analysis", root=ROOT) / "targets.md")
+SC = Scorecard.from_study(STUDY, RESULTS, ROOT)   # the recipe's `targets:`, scored now from the run's containers
 
 
 def param(exp_id, name):
@@ -153,7 +153,7 @@ for n, fig in enumerate(figures_in_paper_order(STUDY.figures), 1):
 
 ## Replication scorecard {#sec-scorecard}
 
-<!-- The whole scorecard is READ from docs/analysis/targets.md, where every criterion was written before the first run: the tally, the per-target table, the shortfall prose and each figure's status callout all come from that one reading. Nothing here is typed. `Scorecard` owns the vocabulary: TIER (core or extended — how central the target is) is independent of OUTCOME (met, short, out, blocked). Never reuse an outcome word as a tier, or the same targets appear in a tier row AND an outcome column and the tally crosses itself. Tables are wrapped in `crossref_div` so a COMPUTED caption gets a real "Table N" number, because the `tbl-cap` cell option only takes a literal string. -->
+<!-- The whole scorecard is SCORED from the recipe's `targets:`, where every criterion was written before the first run: the tally, the per-target table, the shortfall prose and each figure's status callout all come from that one reading. Nothing here is typed. `Scorecard` owns the vocabulary: TIER (core or extended — how central the target is) is independent of OUTCOME (met, short, out, blocked). Never reuse an outcome word as a tier, or the same targets appear in a tier row AND an outcome column and the tally crosses itself. Tables are wrapped in `crossref_div` so a COMPUTED caption gets a real "Table N" number, because the `tbl-cap` cell option only takes a literal string. -->
 ```{python}
 #| label: scorecard
 #| output: asis
@@ -162,12 +162,17 @@ print(crossref_div("tbl-tally", SC.tally_table(),
     "carries one of the paper's headline claims, **extended** a supporting one. The three ways "
     "of falling short are not interchangeable -- **short of criterion** is attempted and missed "
     "(the only failure of this replication), **out of scope** is declared unattempted, **input "
-    "unobtainable** is a data gap. From `docs/analysis/targets.md`."))
+    "unobtainable** is a data gap. The **register** row counts the source conflicts settled by "
+    "twin sets, apart from the paper's claims. Scored from the recipe's `targets:`."))
 
 print(crossref_div("tbl-targets", SC.target_table(),
     f"All {len(SC.rows)} declared targets with the figure each supports, its tier, its fidelity "
     f"(*dec* = scored against the authors' own numbers, *mech* = against the shape of their "
     f"claim) and its outcome."))
+
+print(crossref_div("tbl-published", published_values_table(STUDY, RESULTS, ROOT),
+    "Every number the paper publishes, where it is published and how it was obtained, beside "
+    "the number this replication reproduces and their relative deviation."))
 ```
 
 ### Where the replication stands against its criteria {#sec-outcomes}

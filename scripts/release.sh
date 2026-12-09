@@ -63,11 +63,14 @@ apply_bump() {
 		set_citation "$NEW" "$TODAY"
 		info "✓ Synced $CITATION → version $NEW, date-released $TODAY"
 	fi
+	python3 scripts/changelog.py release "$NEW" --date "$TODAY" || die "the changelog fragments could not be assembled; see above"
+	info "✓ Wrote $NEW into CHANGELOG.md from changelog.d/"
 }
 revert_bump() {
 	[ "$NEW" != "$CURRENT" ] && set_version "$CURRENT"
 	[ -f "$CITATION" ] && set_citation "$CIT_VER_OLD" "$CIT_DATE_OLD"
-	info "Reverted version files."
+	git checkout -- CHANGELOG.md changelog.d
+	info "Reverted version files and the changelog."
 }
 
 # The next version at *level*; a candidate already at that level is released instead (1.0.0rc1 → 1.0.0 at any level, 1.2.3rc1 → patch 1.2.3, minor 1.3.0), as npm's `semver.inc` bumps.
@@ -183,6 +186,10 @@ if [ -n "$LATEST" ]; then
 	git log "$LATEST_TAG..HEAD" --oneline 2>/dev/null | sed 's/^/  /' || info "  (tag $LATEST_TAG not found locally)"
 	info ""
 fi
+python3 scripts/changelog.py check >/dev/null || { python3 scripts/changelog.py check >&2; die "fix the changelog fragments listed above first"; }
+info "Changelog of $NEW (from CHANGELOG.md's Unreleased and changelog.d/):"
+python3 scripts/changelog.py preview | sed 's/^/  /'
+info ""
 # The release commit holds only the version bump, so other tracked changes block it unless ALLOW_DIRTY=1 commits them all.
 DIRTY=$(git status --porcelain --untracked-files=no 2>/dev/null || true)
 if [ "$ALLOW_DIRTY" = "1" ]; then
@@ -190,9 +197,9 @@ if [ "$ALLOW_DIRTY" = "1" ]; then
 	git status --short 2>/dev/null | sed 's/^/  /' || true
 else
 	if [ -f "$CITATION" ]; then
-		info "Release commit will contain only the version bump ($INIT + $SCHEMA + $CITATION)."
+		info "Release commit will contain only the version bump ($INIT + $SCHEMA + $CITATION) and CHANGELOG.md assembled from changelog.d/."
 	else
-		info "Release commit will contain only the version bump ($INIT + $SCHEMA)."
+		info "Release commit will contain only the version bump ($INIT + $SCHEMA) and CHANGELOG.md assembled from changelog.d/."
 	fi
 	if [ -n "$DIRTY" ]; then
 		info "Uncommitted tracked changes that BLOCK the release (commit or stash first):"
@@ -241,7 +248,7 @@ info "Creating GitHub ${PRERELEASE:+pre-}release $TAG …"
 if [ "$ALLOW_DIRTY" = "1" ]; then
 	git add -A
 else
-	git add "$INIT" "$SCHEMA"
+	git add "$INIT" "$SCHEMA" CHANGELOG.md changelog.d
 	[ -f "$CITATION" ] && git add "$CITATION"
 fi
 git commit -m "Release $TAG" || true

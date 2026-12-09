@@ -140,13 +140,13 @@ An oracle that greps YAML is one refactor from silently checking nothing. Pang20
 
 ## When NO output data is shipped, an unverified convention is an ASSUMPTION — label it
 
-The identity checks above only exist because that published data happened to include the authors' derived arrays. **Most do not.** The failure mode is subtle and expensive: with nothing to test against, a plausible reading of the Methods gets written into `targets.md` as though it were established, every downstream number inherits it, and the report states it as fact.
+The identity checks above only exist because that published data happened to include the authors' derived arrays. **Most do not.** The failure mode is subtle and expensive: with nothing to test against, a plausible reading of the Methods gets written into a target as though it were established, every downstream number inherits it, and the report states it as fact.
 
 The tell is that the paper's prose *underdetermines* the computation. "The power spectrum of the group-averaged maps" does not say whether the averaging precedes or follows a nonlinear normalisation — and those differ by r = 0.885 vs 1.0. Prose almost never pins down: where an average sits relative to a nonlinear step; which of several shipped files is "the" basis; whether an analysis runs on all vertices or a cortex mask; 0- vs 1-based indices; whether a "correlation" is over vertices or parcels.
 
 So, when you cannot verify:
 
-1. **Write the assumption down as an assumption**, in `targets.md`, next to the target it feeds — not as a statement of what the paper did. Phrase it "we read X as Y; not verifiable from the published material".
+1. **Write the assumption down as an assumption**, in the `description` of the target it feeds — not as a statement of what the paper did. Phrase it "we read X as Y; not verifiable from the published material".
 2. **Enumerate the plausible alternatives you rejected**, and say why. If you cannot name an alternative, you have not understood the choice well enough to make it.
 3. **Test sensitivity.** Compute the target under each candidate convention. If they agree to within the reported precision, the ambiguity is harmless — say so and move on. If they disagree materially, that is a *first-class limitation* of the replication, and the scorecard must show the range, not one arbitrarily-chosen member of it.
 4. **Never let an assumption harden into an assertion** through repetition. A convention you guessed in Phase 1 is still a guess in Phase 6 unless something verified it in between.

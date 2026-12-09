@@ -463,7 +463,7 @@ class NumContAdapter(ContinuationAdapter):
                         },
                     )
                     R_c2 = _run_both_ways(auto, kwargs_c2, self.bothside(bswitch))
-                    c2_name = f"{bname}_{label_prefix}{lab}"
+                    c2_name = self.codim2_curve_name(bswitch, f"{label_prefix}{lab}")
                     auto.sv(R_c2, c2_name)
                     out.append((c2_name, source_type, fp1_name, fp2_name, R_c2))
                 except Exception as e:

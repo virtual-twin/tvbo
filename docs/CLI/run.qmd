@@ -53,8 +53,7 @@ tvbo run SPEC
 
 ## Custom code in a recipe (`code/`)
 
-A recipe can reference custom Python by bare module name — a network builder (`builder: {module: my_networks}`) or an analysis callable (`callable: {module: my_analysis}`). tvbo resolves these by making the recipe's
-**`code/` subdir** importable when the recipe loads, so the modules resolve with no `PYTHONPATH` prefix:
+A recipe can reference custom Python by bare module name — a network builder (`builder: {module: my_networks}`) or an analysis callable (`callable: {module: my_analysis}`). tvbo resolves these by making the recipe's **`code/` subdir** importable when the recipe loads, so the modules resolve with no `PYTHONPATH` prefix:
 
 ```text
 study/
@@ -66,8 +65,11 @@ study/
 tvbo run recipe.yaml --experiment 3      # not: PYTHONPATH=code tvbo run …
 ```
 
-The paths go to the front of `sys.path` on load and stay there (callables resolve lazily during the run, not only at load). The convention carries to the cluster:
-`tvbo workflow` bundles the referenced local modules into the kit's `code/` and the emitted job puts it on `PYTHONPATH`. Modules installed as packages are used as-is; only local `.py` files travel with the kit.
+The paths go to the front of `sys.path` on load and stay there (callables resolve lazily during the run, not only at load). The convention carries to the cluster: `tvbo workflow` bundles the referenced local modules into the kit's `code/` and the emitted job puts it on `PYTHONPATH`. Modules installed as packages are used as-is; only local `.py` files travel with the kit.
+
+## Declared packages
+
+Before it runs anything, `tvbo run` checks the packages the spec declares in its `environment` slots (the study's, each analysis's and experiment's, and those of the functions and PDE solvers they use) against the interpreter. A `pypi` package that is not installed, or is installed at a version its `version_spec` excludes, stops the run with every such package named and the `pip install` line that provides them, so an analysis cannot fail on its first import after the experiments have already run. A package declared `optional` and packages of other ecosystems (a Julia package, say) are not checked here; a `workflow` block that sets `requirements` replaces the declared ones, as it does for the kit. A workflow kit installs the same set from its `requirements.txt`.
 
 ## Overriding metadata for a run (`--set`)
 

@@ -32,6 +32,7 @@ enums:
       grid:      {description: "A composite of sub-panels inside ONE lettered panel, labelled once per row and column. What a paper's lettered panel usually is: a row of mode surfaces under a single (a), or a Data/Reconstruction matrix whose task name is written once at the left. Declaring each cell as its own mosaic entry instead would repeat those labels in every cell and renumber panels the paper letters once. Cells come from `cells:` or, in the common case, from `layers:` — one cell per layer, all drawn by the shared `cell:` template."}
       colorbar:  {description: "A colour scale in its own slot, for panels that share one. Attaching it to any single panel steals that panel's width and implies the scale is local to it. Limits come from opts or, with a layer bound, from the data. Built in."}
       legend:    {description: "A key in its own slot, for a convention several panels share. Entries are parallel `labels`/`colors`/`linestyles` lists. Built in."}
+      table:     {description: "Numbers set as a table: one row per declared `rows` entry and one column per declared `columns` entry, each cell a format string filled with the values its row names, read from the bound container at the column's label. What a paper prints as a comparison of strategies or conditions, kept declarative so every number in it is read from the run. Built in."}
       network:   {description: "The connectome on the cortical surface: one sphere per region at its anatomical centre and a tube for each connection that survives `edge_percentile`, drawn with a translucent `plot_surf` cortex as bsplot draws a brain network. A layer with one value per region colours the spheres, so what the panel shows is a state living ON the network rather than beside it; a layer with one value per pair of regions (`node_i`, `node_j`) colours the tubes instead, so a connectome's weights or tract lengths are read on the brain. Geometry comes from the `network:` the panel names, or from the network a bound experiment ran on, which the run writes beside its result; values are placed BY LABEL through the node labels, and `projection` picks the side the brain is seen from. Needs no code_modules — the drawing is built in."}
       spring:    {description: "Masses on coil springs drawn where a layer's displacement puts them: one mass per entry along the layer's `color` dim, side by side on their own walls or joined into a chain or a ring (`spring:`). Under an animation the masses move with the frame, so the mechanism and its time series beside it are one picture. The rest position is read from the experiment's own dynamics. Needs no code_modules — the drawing is built in."}
       image:     {description: "An external raster/vector file placed in the grid cell."}
@@ -47,6 +48,7 @@ enums:
       errorbar: {description: "One vertical bar per x between two edges (a group's mean ± SD at each discrete group). The data contract of `band`, drawn as separate segments, because a band filled between discrete groups implies values between them that were never measured."}
       area:    {description: "Series filled down to the baseline (a density/pdf, a cumulative share). Distinct from `band`, which spans two series, and from `bar`, which asserts the x values are discrete categories."}
       bar:     {description: "Vertical bars, one per x (spectrum, per-category magnitude). Distinct from `line` because a spectrum read as a line implies interpolation between mode numbers that do not exist."}
+      box:     {description: "One box per category along the layer's `x` channel, a labelled dimension of its output, summarising the values along every other dimension: the quartiles, the median, whiskers to the furthest value within 1.5 interquartile ranges of the box (matplotlib's default rule) and the values beyond them as points. Each box sits at its category's label. A `color` channel naming the same dimension fills each box in its entry's colour, as a line fan colours its lines; `Style.color` fills every box in one. The lines take the theme's `line_width`."}
       stream:  {description: "The vector field of the experiment's own dynamics on the plane its `x` and `y` channels name (two state variables), drawn as streamlines coloured by speed with its equilibria marked. The model is read from the result's provenance sidecar and evaluated on a grid over the panel's `xlim`/`ylim`, or over the range the run covers; state variables off the plane are held at their initial values and a swept parameter takes the selected cell's value. So the arrows a phase plane is read against come from the model that traced the orbits, not from a second recording. Static under an animation."}
 
   FrameRole:
@@ -77,10 +79,11 @@ enums:
       both: {description: "Drop both end ticks."}
 
   TickFormat:
-    description: "How a tick number is written."
+    description: "How a tick number is written. A notation reaches only an axis whose ticks print numbers; an axis printing categories, node names or labels a drawer set keeps them."
     permissible_values:
       sci: {description: "Scientific notation, always."}
       plain: {description: "Plain decimals, never scientific notation."}
+      shortest: {description: "Each tick in the fewest digits that state it, never in scientific notation: an integer without a trailing `.0` beside a value that needs its decimals (`100, 47.6, 12.5, 0`), and `1, 10, 100` on a log axis."}
 
   AxisSide:
     description: "Which edge of the axes a label or tick row sits on."
@@ -225,6 +228,40 @@ enums:
       in: {description: "Inward, over the data. Saves the margin a dense mosaic needs."}
       inout: {description: "Crossing the spine in both directions."}
 
+  GridLines:
+    description: "Which grid lines a panel draws."
+    permissible_values:
+      horizontal: {description: "Lines across the panel at the y ticks."}
+      vertical: {description: "Lines down the panel at the x ticks."}
+      both: {description: "Lines at the ticks of both axes."}
+      none: {description: "No grid lines, whatever the theme draws elsewhere."}
+
+  ColorbarExtend:
+    description: "Which ends of a colour bar end in an arrow, the mark that the colour scale is clipped there and values beyond the end take its colour."
+    permissible_values:
+      neither: {description: "No arrow: the scale spans every value drawn."}
+      min: {description: "An arrow at the lower end."}
+      max: {description: "An arrow at the upper end."}
+      both: {description: "An arrow at each end."}
+
+  HeatmapShading:
+    description: "How a heatmap layer colours the plane between its cell centres."
+    permissible_values:
+      nearest: {description: "Each cell in one colour, its own value's: the cells read as the grid they are."}
+      gouraud: {description: "The colours blended between neighbouring cell centres, so a field sampled on a grid reads as the smooth surface it samples."}
+
+  ColorRange:
+    description: "Which values of a heatmap layer its colour scale spans where no limit is declared."
+    permissible_values:
+      drawn: {description: "The values the layer paints."}
+      whole: {description: "Every value of the array the layer reads, the triangle a `triangle` layer masks included, so one half of a matrix is drawn on the scale of the whole."}
+
+  OutlineEdge:
+    description: "How the outline of a `triangle` layer runs along the diagonal."
+    permissible_values:
+      stepped: {description: "Along the cells it paints, a staircase one cell high per row."}
+      straight: {description: "As one straight line from corner to corner of the triangle, as a split matrix is usually printed."}
+
   RuleOrientation:
     description: "Which way a reference line runs."
     permissible_values:
@@ -277,6 +314,26 @@ slots:
     inlined: true
     inlined_as_list: true
     description: "A `grid`'s cells stated one at a time, for a grid whose cells differ — a first cell showing the bare mesh the rest are maps on, or a row pairing two kinds. Each is merged over `cell:`, and carries its own layers. Mutually exclusive with `layers:`, which is the compact form of the same thing."
+
+  xticklabels:
+    range: TickLabel
+    multivalued: true
+    inlined: true
+    description: "The text printed at a category of the x axis in place of its label, keyed by the label the data carries there: `{without_delay: \"TVB/JAX\\nno delay\"}`. Each key must be a label the axis prints; one it does not is refused. The categories keep their place and their order, so the text cannot land on another category's tick."
+
+  yticklabels:
+    range: TickLabel
+    multivalued: true
+    inlined: true
+    description: "The text printed at a category of the y axis in place of its label. See `xticklabels`."
+
+  xtick_size:
+    range: float
+    description: "Size of the x tick labels in points, in place of `tick_size` and the theme's on this axis alone: the long rotated category names a row of bars carries."
+
+  ytick_size:
+    range: float
+    description: "Size of the y tick labels in points. See `xtick_size`."
 
   capture:
     range: RenderSpec
@@ -405,6 +462,10 @@ classes:
       - cells
       - source
       - capture
+      - xticklabels
+      - yticklabels
+      - xtick_size
+      - ytick_size
     slot_usage:
       description:
         description: "The authored interpretive clause for this panel — the one part of its caption a human writes. The caption composer merges it with the structural descriptor it derives from the panel's layers (axis quantities/units, model/experiment, transform), so the sentence a reader sees is authored intent over computed fact and cannot drift when panels move or layers change."
@@ -571,6 +632,23 @@ classes:
         range: Colorbar
         inlined: true
         description: "The colour scale printed beside this panel's field."
+      twin_y:
+        range: SecondAxis
+        inlined: true
+        description: "The second y axis on the right of a `cartesian` panel, which the layers declaring `twin: true` are drawn against: its label, range, ticks, scale and colour. The theme's axis rule places it as it places the panel's own axes. Refused without a layer drawn on it."
+      table:
+        range: Table
+        inlined: true
+        description: "Rows, columns and number formats of a `kind: table` panel. Refused on every other kind."
+      grid_lines:
+        range: GridLines
+        description: "Grid lines on this panel alone: `horizontal` at the y ticks, `vertical` at the x ticks, `both`, or `none` to clear a grid the theme draws on every panel. Drawn in the theme's grid colour, width and style. Unset leaves the panel as the theme draws it. Only on a `cartesian` or `heatmap` panel."
+      title_scale:
+        range: float
+        description: "Size of this panel's title as a multiple of the body size, in place of the theme's `title_scale`. Refused on a panel without a title."
+      legend_scale:
+        range: float
+        description: "Size of this panel's legend text as a multiple of the body size, in place of the theme's `legend_scale`; the key's spacing scales with it. Refused on a panel without a legend."
       surface:
         range: Surface
         inlined: true
@@ -636,6 +714,10 @@ classes:
       - label
       - cell
       - cells
+      - xticklabels
+      - yticklabels
+      - xtick_size
+      - ytick_size
     attributes:
       bounds:
         range: float
@@ -778,6 +860,23 @@ classes:
         range: Colorbar
         inlined: true
         description: "The colour scale printed beside this panel's field."
+      twin_y:
+        range: SecondAxis
+        inlined: true
+        description: "The second y axis on the right of a `cartesian` panel, which the layers declaring `twin: true` are drawn against: its label, range, ticks, scale and colour. The theme's axis rule places it as it places the panel's own axes. Refused without a layer drawn on it."
+      table:
+        range: Table
+        inlined: true
+        description: "Rows, columns and number formats of a `kind: table` panel. Refused on every other kind."
+      grid_lines:
+        range: GridLines
+        description: "Grid lines on this panel alone: `horizontal` at the y ticks, `vertical` at the x ticks, `both`, or `none` to clear a grid the theme draws on every panel. Drawn in the theme's grid colour, width and style. Unset leaves the panel as the theme draws it. Only on a `cartesian` or `heatmap` panel."
+      title_scale:
+        range: float
+        description: "Size of this panel's title as a multiple of the body size, in place of the theme's `title_scale`. Refused on a panel without a title."
+      legend_scale:
+        range: float
+        description: "Size of this panel's legend text as a multiple of the body size, in place of the theme's `legend_scale`; the key's spacing scales with it. Refused on a panel without a legend."
       surface:
         range: Surface
         inlined: true
@@ -851,7 +950,28 @@ classes:
         description: "Cartesian mark; omitted for heatmap panels (implied by the panel kind)."
       label:
         range: string
-        description: "Legend entry for this layer. Needed whenever a panel's legend distinguishes layers rather than entries along a `color` dim, which supplies its own labels. Without it a layer is drawn but unnamed."
+        description: "Legend entry for this layer. Needed whenever a panel's legend distinguishes layers rather than entries along a `color` dim, which supplies its own labels. Without it a layer is drawn but unnamed. With `label_used` it is a format string whose named fields are outputs of that container (`'$r_S = {spearman:.2f}$'`), so a number the key prints is read from the run."
+      label_used:
+        range: DataRef
+        inlined: true
+        slot_uri: prov:used
+        description: "The container whose outputs the named fields of `label` print, each read at this reference's `sel` and required to be one number, as a table cell reads its row's outputs. Refused without a `label`, and in a panel that declares no `legend`."
+      legend_marker:
+        range: boolean
+        description: "Key this layer by its marker alone, without the line between its points: the entry for a series of medians drawn as dots joined by a faint line. Only on a `line` layer whose style declares a `marker`, with a `label`, in a panel that declares a `legend`."
+      shading:
+        range: HeatmapShading
+        description: "How a heatmap layer colours the plane between its cell centres. Unset, each cell is drawn in its own colour. Refused on any other mark; `gouraud` is refused beside `outline`, which traces cells a blended field does not show, and on a `triangle` layer, whose masked half has no values to blend toward."
+      color_range:
+        range: ColorRange
+        description: "Which values a heatmap layer's colour scale spans where its style declares no `vmin` or `vmax`. Unset, the values it paints. `whole` takes the whole array the layer reads, for a `triangle` layer drawn on the scale of the matrix it is half of; on any other layer, which paints the whole array already, it is refused."
+      twin:
+        range: boolean
+        description: "Draw this layer against the panel's second y axis, the one its `twin_y` describes, rather than its own: a second quantity over the same x on a scale of its own. Only on a `cartesian` panel."
+      outline:
+        range: Outline
+        inlined: true
+        description: "A line traced around the cells this layer paints: the edge of the whole matrix, or of the one triangle a `triangle` layer fills. Only on a heatmap layer."
       triangle:
         range: Triangle
         description: "Fill only this triangle of a square matrix, masking the other half so a sibling layer fills it. Two layers then compose one matrix image whose halves are the quantities being compared."
@@ -872,7 +992,7 @@ classes:
       y: {range: string}
       z: {range: string, description: "Depth channel for a line3d panel (the third phase-space axis); ignored by 2-D kinds."}
       color: {range: string, description: "Dim/coord/var whose values SEPARATE the marks by colour — a field name, never a colour. `color: node` draws one line per node from the cycler; to fix a mark's colour, use `Style.color`."}
-      detail: {range: string, description: "Non-visual grouping dim (e.g. the hue/iterate dim)."}
+      detail: {range: string, description: "A dimension the layer is split along without telling the parts apart: a `line` layer draws one line per entry along it, every one in the layer's own style, and keys them once under its `label`; the twenty repetitions of a fit drawn in the one colour of their method. Only on a `line` layer, and not beside a `color` channel, which tells the parts apart."}
       display:
         range: DisplayScale
         multivalued: true
@@ -923,7 +1043,7 @@ classes:
       text:
         range: string
         required: true
-        description: "The label. With `used:` it is a Python format string applied to the referenced value, e.g. 'r = {:.2f}'."
+        description: "The label. With `used:` it is a Python format string: a positional field takes the referenced `output` (`'r = {:.2f}'`), and a named field takes the output of the referenced container it names, read at the reference's `sel`, so one label can print several numbers of one result (`'$\\rho_P = {rho_p:.2f}$  $\\rho_S = {rho_s:.2f}$'`)."
       used:
         range: DataRef
         inlined: true
@@ -971,6 +1091,9 @@ classes:
       color:
         range: string
         description: "Text colour; defaults to the current text colour."
+      frame:
+        range: boolean
+        description: "Set the label in a box with rounded corners, edged in the ink at the axes' line weight on the page colour, as a key is boxed; with it the `backdrop` is not drawn. Unset prints no frame. Refused on a label drawn with an `arrow` or a tail."
       backdrop:
         range: boolean
         description: "Whether a label that reads its number through `used:` sits on a box in the page colour, which keeps a statistic printed over its own scatter readable. Unset is true; false prints the label bare, for a plot that fills its whole area, such as a density whose empty cells take the colormap's light end, where the box shows as a patch."
@@ -1215,7 +1338,10 @@ classes:
         description: "Weight of a panel letter."
       marker_edge_width:
         range: float
-        description: "Line weight of a marker's outline, in points."
+        description: "Line weight of a marker's outline, in points, on a line's markers and a scatter's points alike. A layer's own `linewidths` option wins over it on a scatter."
+      marker_edge_color:
+        range: string
+        description: "Colour of a marker's outline, on a line's markers and a scatter's points alike, as a palette role (`ink`), a hue or any colour the backend reads. Unset leaves each mark's own: a line's marker edge in its line colour, a scatter point's in its face colour."
       bar_edge_width:
         range: float
         description: "Line weight of the outline of a bar or any other filled patch, in points."
@@ -1310,6 +1436,9 @@ classes:
         range: float
         multivalued: true
         description: "The values to mark. A declared tick list is the paper's own; unset lets the backend choose."
+      tick_count:
+        range: integer
+        description: "Mark this many values evenly spaced from the lower end of the bar to its upper end, both ends included, each written to `decimals` places: the ten ticks from the smallest to the largest value of a field its bar spans. Refused beside `ticks`, and below 2."
       ticklabels:
         range: string
         multivalued: true
@@ -1335,9 +1464,121 @@ classes:
       width:
         range: float
         description: "Width of a STANDALONE `kind: colorbar` panel's bar within its own cell, as a fraction of that cell."
+      shrink:
+        range: float
+        description: "Length of the bar as a fraction of the length it would otherwise take: of the panel it sits beside, as matplotlib's `shrink` reads it, or of a STANDALONE bar's cell, centred in it. Unset leaves the bar its default length."
+      extend:
+        range: ColorbarExtend
+        description: "Which ends of the bar end in an arrow, stating that the colour scale is clipped there (a `vmax` below the largest value drawn). Unset draws none."
       center:
         range: float
         description: "Pin the map's neutral colour to this value and truncate the map to the half-range the data reaches, keeping the data's own limits: a unit of change is the same colour distance either side, and the bar shows no colour the field never takes."
+
+  Outline:
+    description: "A line traced around the cells a heatmap layer paints, the heavy edge a paper draws around a matrix or around each half of a split one."
+    attributes:
+      color:
+        range: string
+        description: "The line's colour, as a palette role, a hue or any colour the backend reads. Unset draws it in `ink`."
+      width:
+        range: float
+        description: "Line weight in points. Unset takes the axes' line weight, the theme's `axis_width`."
+      edge:
+        range: OutlineEdge
+        description: "How the outline of a `triangle` layer runs along the diagonal: `stepped` along the cells it paints (unset) or `straight` from corner to corner. Refused on a layer that is no triangle, whose rim has no diagonal."
+
+  SecondAxis:
+    description: "A cartesian panel's second y axis, on its right, sharing the panel's x axis. What a paper draws when two quantities over one abscissa have units or ranges that cannot share a scale; each keeps its own, and the colour ties the axis to the marks drawn against it."
+    attributes:
+      label:
+        range: string
+        description: "The axis label, as the figure prints it."
+      limits:
+        range: float
+        multivalued: true
+        description: "The range, `[min, max]`."
+      ticks:
+        range: float
+        multivalued: true
+        description: "The tick positions, stated outright."
+      scale:
+        range: AxisScale
+        description: "How the axis maps values to distance."
+      color:
+        range: string
+        description: "The colour of the axis label, its ticks and its tick numbers, as a palette role, a hue or any colour the backend reads; unset draws them as the panel's own axes."
+
+  Table:
+    description: "What a `kind: table` panel prints. The numbers are read from the container the panel's one layer binds, by label: a column is a label along `dimension`, and a row's `format` names the outputs it prints, so nothing is typed into the spec but labels and formats."
+    attributes:
+      dimension:
+        range: string
+        required: true
+        description: "The dimension of the bound outputs the columns run along, by NAME."
+      columns:
+        range: TableColumn
+        multivalued: true
+        inlined: true
+        inlined_as_list: true
+        required: true
+        description: "The columns in the order they are printed, each a label along `dimension`."
+      rows:
+        range: TableRow
+        multivalued: true
+        inlined: true
+        inlined_as_list: true
+        required: true
+        description: "The rows in the order they are printed."
+      row_label_width:
+        range: float
+        description: "Width of the column of row labels as a fraction of the panel, drawn inside the panel's box with the columns sharing the rest equally. Unset, the row labels stand outside the box to its left, as the backend places them."
+      text_scale:
+        range: float
+        description: "Size of the table's text as a multiple of the body size. Unset sets it at the body size."
+      corner:
+        range: string
+        description: "Text of the cell above the row labels and left of the column headings, naming what the two run over (`Metric` by `Strategy`). Unset leaves it empty."
+
+  TableColumn:
+    description: "One column of a table: a label along the table's `dimension`, the heading it is printed under and the colour that heading is filled in."
+    attributes:
+      label:
+        range: string
+        required: true
+        description: "The coordinate label along the table's `dimension` the column's numbers are read at."
+      title:
+        range: string
+        description: "The heading printed above the column. Unset prints `label`."
+      color:
+        range: string
+        description: "The fill of the heading cell, as a palette role, a hue or any colour the backend reads, so a column keys to the marks drawn in that colour elsewhere in the figure. Unset leaves it unfilled."
+      fill:
+        range: string
+        description: "The fill of the column's body cells, under its heading's `color`: a lighter tint of it, as a paper shades a column. Unset leaves them unfilled."
+
+  TickLabel:
+    description: "The text printed at one category of an axis, keyed by the label the data carries there."
+    attributes:
+      label:
+        key: true
+        range: string
+        description: "The category's label, as the axis prints it unless this entry replaces it."
+      text:
+        range: string
+        required: true
+        description: "The text printed in its place; a newline breaks it into lines."
+
+  TableRow:
+    description: "One row of a table: its printed label and the format each of its cells is written with."
+    attributes:
+      label:
+        range: string
+        required: true
+        description: "The text printed at the start of the row."
+      format:
+        range: string
+        required: true
+        description: "A Python format string whose named fields are outputs of the bound container, each read at the column's label, such as `'{mean:.3f} ({std:.3f})'`. A field names an output as a layer's `output` does, so `{mean}` also finds `observation__mean`."
 
   AtlasStrip:
     description: "A strip of one colour per node beside the node axis of a heatmap panel, each node in the colour its region wears in a surface atlas, so a heatmap of every node's activity reads against a surface panel of the same parcellation region by region with no name printed. Colours are placed BY LABEL: each node's region label goes through the curated `atlas` to its parcel of `surface_atlas`, never by row position. A node the surface atlas has no parcel for, a subcortical one, takes the base grey."
@@ -1435,6 +1676,15 @@ classes:
       intensity_projection:
         range: string
         description: "How voxels collapse along the view axis (`absmax` by default)."
+      outline_color:
+        range: string
+        description: "Colour of the drawn brain outline, as a palette role, a hue or any colour the backend reads. Unset keeps the backend's own."
+      outline_width:
+        range: float
+        description: "Line weight of every stroke of the brain outline, in points. Unset keeps the backend's own weights, heavier for the rim than for the sulci."
+      under_color:
+        range: string
+        description: "The colour of a region whose value lies below `vmin`, the lower end of the scale, so regions a map sets apart on purpose, such as the seeds a distance is measured from, read apart from the rest. Unset draws them in the scale's lowest colour."
 
   Graph:
     description: "A node-link panel's graph and how it is drawn: the connectome the model actually ran on, with a state living on it, rendered on the cortical surface. The geometry is the network's own — one sphere per region at its anatomical centre, one tube per kept connection — and a layer supplies one value per region or one per pair of regions, placed by label."
@@ -1584,6 +1834,9 @@ classes:
       label:
         range: string
         description: "Legend entry for the rule. Unset draws it without one."
+      above:
+        range: boolean
+        description: "Draw the rule over the panel's data rather than beneath it: a target the traces are read against. Unset draws it beneath."
 
   Legend:
     description: "A panel's key: whether it is drawn, where it sits, and the three things a figure actually asks of one beyond that. An object rather than a bare position because `frame` had nowhere to live — the renderer drew every key frameless whatever the theme said, so a theme asking for a boxed legend never got one.\n\nThe shorthands are the same slot: `legend: true` is `{show: true}` and `legend: upper right` is `{loc: upper right}`, expanded on load, so a panel that starts with a corner and later needs two columns keeps the word it had.\n\nDistinct from `kind: legend`, which is a standalone legend PANEL occupying a cell of the mosaic and sharing no axes with anything."
@@ -1626,6 +1879,10 @@ classes:
       handle_length:
         range: float
         description: "Length of each entry's sample line."
+      order:
+        range: string
+        multivalued: true
+        description: "The labels of a panel's key in the order it lists them, ahead of the entries left out of the list, which keep the order they were drawn in: a reference line's entry first, before the data drawn ahead of it. Each must be an entry's label; one the key does not hold is refused, and so is `order` on a `kind: legend` panel, whose `labels` are listed in the order written."
 
   Region:
     description: "A rectangle drawn over a panel to ring the window a paper calls out — the parameter band a regime lives in, the interval a statistic was taken over. Declared rather than drawn by a custom callable, so the window a figure highlights is part of the spec that can be read back."
@@ -1644,6 +1901,12 @@ classes:
       opacity:
         range: float
         description: "Opacity of the fill, 0-1. Ignored when `fill` is unset."
+      width:
+        range: float
+        description: "Line weight of the outline in points. Unset is 0.8."
+      dash:
+        range: string
+        description: "Dash pattern of the outline (`solid`, `dashed`, `dotted`, `dashdot`). Unset is a fine dash."
 
   Camera:
     description: "Where a 3-D panel is looked at from. Only a `line3d` panel or a surface reads it; every other kind ignores it. Stated as a class rather than three loose options because a viewpoint is one thing, and a figure that states two of its three numbers is under-specified in a way nothing else would catch."

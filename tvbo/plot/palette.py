@@ -49,6 +49,7 @@ GEOMETRY = (
     "line_cap",
     "marker_size",
     "marker_edge_width",
+    "marker_edge_color",
     "bar_edge_width",
     "errorbar_cap_size",
     "legend_frame",

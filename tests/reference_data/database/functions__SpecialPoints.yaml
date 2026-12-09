@@ -1,0 +1,28 @@
+name: SpecialPoints
+label: Special points of one kind on a continuation branch
+description: The special points of one kind on a continuation branch, in branch order,
+  and how many there are. x, y and specialpoint run along the branch's steps; specialpoint
+  holds each step's label, empty where it carries none and several kinds separated
+  by commas where it carries more than one, as the continuation backend names them
+  (fold, hopf, LP). A step counts where one of its kinds equals kind, without regard
+  to case. It returns points, y at those steps on `point` with x there as the coordinate
+  x, and count.
+outputs:
+- points
+- count
+arguments:
+  x:
+    name: x
+    description: The continuation parameter at each step.
+  y:
+    name: y
+    description: The quantity drawn at each step.
+  specialpoint:
+    name: specialpoint
+    description: The special-point label of each step.
+  kind:
+    name: kind
+    description: The kind counted, such as `fold` or `hopf`.
+callable:
+  name: special_points
+  module: tvbo.analysis.curves

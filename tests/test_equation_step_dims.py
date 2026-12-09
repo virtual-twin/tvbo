@@ -12,7 +12,7 @@ import pytest
 import sympy as sp
 
 from tvbo.codegen import render_expression
-from tvbo.codegen.dims import AXIS_ARGUMENTS, axis_symbols, expression_coords, expression_dims, resolve_axis
+from tvbo.codegen.dims import AXIS_ARGUMENTS, axis_symbols, expression_axes, expression_dims, resolve_axis
 from tvbo.parse.expression import ARRAY_FUNCTIONS, parse_eq
 from tvbo.templates.tvboptim.utils import equation_dims, observation_dims, resolve_step_expression
 
@@ -76,16 +76,30 @@ WELCH = "welch(x, hann(128), fs, 64, 256, 1)"
 """A Welch spectrum whose FFT length is a literal and whose sampling rate is the argument ``fs``."""
 
 
-def test_a_spectrum_lies_on_the_frequencies_its_fft_length_and_sampling_rate_place():
-    """`welch` lays its bins on `rfftfreq(nfft, 1 / fs)` and `rfftfreq` on itself, once their placing arguments are numbers."""
-    np.testing.assert_array_equal(
-        expression_coords(_expr(WELCH, "x", "fs"), {"fs": 100.0})["frequency"], np.fft.rfftfreq(256, 0.01)
-    )
-    np.testing.assert_array_equal(expression_coords(_expr("rfftfreq(8, 0.5)"), {})["frequency"], np.fft.rfftfreq(8, 0.5))
+def _frequencies(rhs, **numbers):
+    """The labels :func:`expression_axes` gives the `frequency` axis of *rhs* over a signal `x` on `time`, each symbol *numbers* names first replaced by its number."""
+    expr = _expr(rhs, "x", "fs")
+    expr = expr.xreplace({s: sp.Float(numbers[s.name]) for s in expr.free_symbols if s.name in numbers})
+    return dict(expression_axes(expr, {"x": (("time", None),), "fs": ()}))["frequency"]
+
+
+@pytest.mark.parametrize("rhs", [WELCH, WELCH.replace("welch", "spectrogram")], ids=["welch", "spectrogram"])
+def test_a_spectrum_lies_on_the_frequencies_its_fft_length_and_sampling_rate_place(rhs):
+    """A spectrum lays its bins on `rfftfreq(nfft, 1 / fs)` once its FFT length and sampling rate are numbers."""
+    np.testing.assert_array_equal(_frequencies(rhs, fs=100.0), np.fft.rfftfreq(256, 1 / 100.0))
+
+
+def test_rfftfreq_lies_on_the_frequencies_it_computes():
+    np.testing.assert_array_equal(_frequencies("rfftfreq(8, 0.5)"), np.fft.rfftfreq(8, 0.5))
+
+
+def test_a_slice_of_a_spectrum_keeps_the_frequencies_of_the_bins_it_keeps():
+    """Dropping the DC and the first bin keeps the frequencies of the 127 bins left."""
+    np.testing.assert_array_equal(_frequencies(f"slice_from({WELCH}, 0, 2)", fs=100.0), np.fft.rfftfreq(256, 1 / 100.0)[2:])
 
 
 @pytest.mark.parametrize(
-    "rhs,values",
+    "rhs,numbers",
     [
         (WELCH, {}),
         (WELCH, {"fs": 0.0}),
@@ -93,9 +107,9 @@ def test_a_spectrum_lies_on_the_frequencies_its_fft_length_and_sampling_rate_pla
     ],
     ids=["traced-sampling-rate", "zero-sampling-rate", "two-spectra-disagree"],
 )
-def test_frequencies_nothing_fixes_are_left_unplaced(rhs, values):
-    """A sampling rate that is not a number or is 0, or two spectra on different frequencies, places no values on the axis rather than a guess."""
-    assert expression_coords(_expr(rhs, "x", "fs"), values) == {}
+def test_frequencies_nothing_fixes_are_left_without_labels(rhs, numbers):
+    """A sampling rate that is not a number or is 0, or two spectra on different frequencies, labels no bin rather than guessing."""
+    assert not isinstance(_frequencies(rhs, **numbers), np.ndarray)
 
 
 def test_every_axis_taking_primitive_has_a_rule_or_is_unknown():

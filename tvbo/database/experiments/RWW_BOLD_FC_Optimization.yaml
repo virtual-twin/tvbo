@@ -130,7 +130,8 @@ integration:
 functions:
   temporal_average:
     description: "Downsample by the mean of each complete window of `period_samples` samples, counted from the first sample, as tvboptim's TemporalAverage averages them."
-    source_code: "jnp.mean(data[: (data.shape[0] // period_samples) * period_samples].reshape((-1, period_samples) + data.shape[1:]), axis=1)"
+    equation:
+      rhs: "complete_window_mean(data, period_samples)"
     arguments:
       data:
         description: "Input time series (time, nodes)"
@@ -181,7 +182,8 @@ functions:
       zero-padded warm-up, is skipped) and uncapped, so the output length follows
       the data length (no baked sample count). Matches tvboptim HRFBold's final
       downsampling.
-    source_code: "data[step::step]"
+    equation:
+      rhs: "subsample(data, step, step)"
     arguments:
       data:
         description: "Input time series"
@@ -200,10 +202,14 @@ functions:
         description: "Second array (target)"
 
   fc_corr:
-    description: "FC correlation (upper triangle)"
-    callable:
-      name: fc_corr
-      module: tvboptim.observations.observation
+    description: "Pearson correlation of two FC matrices over all their entries, as tvboptim's fc_corr computes it"
+    equation:
+      rhs: "pearson(fc1, fc2)"
+    arguments:
+      fc1:
+        description: "First FC matrix"
+      fc2:
+        description: "Second FC matrix"
 
 # =============================================================================
 # OBSERVATIONS: Derived from simulation data (keyed by name)
@@ -231,18 +237,14 @@ observations:
 
 
 
-      - output: bold_convolve
-        callable:
-          module: jax.scipy.signal
-          name: fftconvolve
-        apply_on_dimension: node
+      - name: bold_convolve
+        output: bold_convolve
+        input: downsampled_data
+        equation:
+          rhs: "convolve(X, kernel)"
         arguments:
-          in1:
-            value: downsampled_data
-          in2:
+          kernel:
             value: hrf_kernel
-          mode:
-            value: valid
 
       - function: volterra_transform
         arguments:
@@ -261,9 +263,7 @@ observations:
     source:
       - bold
     pipeline:
-      - callable:
-          name: compute_fc
-          module: tvboptim.observations.observation
+      - iri: tvbo:functions/FCMatrix
         arguments:
           timeseries:
             value: bold

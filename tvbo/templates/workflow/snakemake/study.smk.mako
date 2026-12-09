@@ -164,7 +164,7 @@ rule all:
 rule ${ep["rule_name"]}:
 ## A source this kit does not produce has no rule to wait for; it is found on disk under OUT_DIR instead.
 % if ep.get("inputs") or ep.get("analyses") or any(_d in _ep_by_key for _d in ep.get("depends_on") or []):
-    # The frozen spec files, so editing one reruns this rule, and the analysis containers and a warm start's source result it reads, so Snakemake orders those rules first.
+    # The frozen spec files and the containers staged for it, so changing one reruns this rule, and the analysis containers and a warm start's source result it reads, so Snakemake orders those rules first.
     input:
 % for _f in ep.get("inputs") or []:
         "${_f}",
@@ -231,6 +231,11 @@ ${prelude(_b, ep)}\
         ## TVBO_CODE_SOURCE picks `frozen` to run the pre-rendered script as-is; anything else re-renders from the frozen spec.
         "CODE_SOURCE=\"${'$'}{{TVBO_CODE_SOURCE:-${ep['code_source']}}}\" && "
         "if [ \"$CODE_SOURCE\" = frozen ] && [ -f ${ep['scripts_relpath']} ]; then RENDERED=\"--rendered ${ep['scripts_relpath']}\"; else RENDERED=\"\"; fi && "
+% endif
+% if ep.get("binds_arguments"):
+        ## A bound argument is read when the code renders, here on the node: a tvbo without the binding would drop it, so the rule refuses one unless TVBO_SKIP_BINDING_CHECK is set, and what it binds is staged in the kit's constants/, never under a HOME that may be read-only.
+        "if ! python -c 'from tvbo.behaviour.experiment import SimulationExperimentBehaviour as S; S.arguments_bound' >/dev/null 2>&1 && [ -z \"${'$'}{{TVBO_SKIP_BINDING_CHECK:-}}\" ]; then echo \"this experiment binds an argument with used:, which its code reads when it renders, and the tvbo on this node does not bind arguments. Run it under a tvbo that does, or set TVBO_SKIP_BINDING_CHECK=1.\" >&2; exit 1; fi && "
+        "export TVBO_CONSTANTS_DIR=\"$PWD/constants\" && "
 % endif
         "tvbo run ${ep['spec_relpath']}${_imports(ep)} "
 % if ep.get("scripts_relpath"):

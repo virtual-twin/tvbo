@@ -1,0 +1,16 @@
+name: ChiSquareQuantile
+label: Quantile of the chi-square distribution
+description: The value below which a chi-square variable of dof degrees of freedom
+  falls with probability p, scipy's chi2.ppf, as the bound a sum of squared standardised
+  misfits stays under at that probability. Labelled inputs keep their labels.
+arguments:
+  p:
+    name: p
+    description: The probability, between 0 and 1.
+  dof:
+    name: dof
+    description: The degrees of freedom, the number of squared standard normal terms
+      summed.
+callable:
+  name: chi_square_quantile
+  module: tvbo.analysis.statistics

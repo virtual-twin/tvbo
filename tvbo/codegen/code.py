@@ -19,6 +19,7 @@ from sympy.printing import StrPrinter
 from sympy.printing.codeprinter import CodePrinter
 from sympy.printing.pycode import PythonCodePrinter as _PythonCodePrinter
 
+from tvbo.codegen.dims import is_static
 from tvbo.datamodel import Equation
 from tvbo.parse.expression import parse_eq
 
@@ -47,9 +48,6 @@ _MODULE_ARRAY_FUNCTIONS = {
         "abs",
         "prod",
         "cumsum",
-        "diff",
-        "argmax",
-        "argmin",
         # shape / construction / manipulation
         "concatenate",
         "stack",
@@ -61,7 +59,6 @@ _MODULE_ARRAY_FUNCTIONS = {
         "reshape",
         "transpose",
         "expand_dims",
-        "squeeze",
         "take",
         "tile",
         "repeat",
@@ -75,6 +72,9 @@ _MODULE_ARRAY_FUNCTIONS = {
         "all",
         "dot",
         "matmul",
+        # element-wise
+        "round",
+        "log10",
     )
 }
 """The array vocabulary NumPy and JAX both spell as the module function of the same name, unqualified; each printer prefixes it with its own module through `_qualify`."""
@@ -360,13 +360,84 @@ def _afp_upper_triangle(p, expr):
     return p._upper_triangle(p._print(args[0]), _literal_axis(p, None, args[1], signature, "k"))
 
 
-def _afp_welch(p, expr):
-    """``welch(x, window, fs, noverlap, nfft, detrend)`` -> Welch's density along the leading axis; ``detrend`` must be the literal 0 or 1, since it decides the code that is emitted."""
-    signature = "welch(x, window, fs, noverlap, nfft, detrend)"
-    args = _afp_arity(expr, 6, signature)
-    if not (getattr(args[5], "is_Integer", False) and int(args[5]) in (0, 1)):
-        raise ValueError(f"{signature}: detrend must be 0 (none) or 1 (remove each segment's mean), got {args[5]!r}.")
-    return p._welch(*map(p._print, args[:5]), detrend=bool(int(args[5])))
+def _flag(arg, signature, name, meaning):
+    """*arg* as the ``bool`` its literal 0 or 1 stands for, which decides the code that is emitted; anything else is refused, naming *meaning*."""
+    if not (getattr(arg, "is_Integer", False) and int(arg) in (0, 1)):
+        raise ValueError(f"{signature}: {name} must be {meaning}, got {arg!r}.")
+    return bool(int(arg))
+
+
+def _afp_spectral(primitive):
+    """Build the handler for ``welch`` or ``spectrogram``, ``(x, window, fs, noverlap, nfft, detrend)`` along the leading axis, handed to the printer method of the same name; ``detrend`` must be the literal 0 or 1."""
+    signature = f"{primitive}(x, window, fs, noverlap, nfft, detrend)"
+
+    def handler(p, expr):
+        args = _afp_arity(expr, 6, signature)
+        detrend = _flag(args[5], signature, "detrend", "0 (none) or 1 (remove each segment's mean)")
+        return getattr(p, f"_{primitive}")(*map(p._print, args[:5]), detrend=detrend)
+
+    handler.__name__ = f"_afp_{primitive}"
+    handler.__doc__ = f"``{signature}`` -> ``_{primitive}``."
+    return handler
+
+
+def _afp_histogram(p, expr):
+    """``histogram(x, n_bins, lower, upper, density)`` -> ``_histogram``; ``density`` must be the literal 0 or 1."""
+    signature = "histogram(x, n_bins, lower, upper, density)"
+    args = _afp_arity(expr, 5, signature)
+    density = _flag(args[4], signature, "density", "0 (counts) or 1 (counts over their sum and the bin width)")
+    return p._histogram(*map(p._print, args[:4]), density=density)
+
+
+def _afp_axis(name, n_required, signature):
+    """Build the handler for the module function *name*, which takes *n_required* arguments and then optional ones up to its axis, at the position :data:`tvbo.codegen.dims.AXIS_ARGUMENTS` gives, every argument in numpy's positional order.
+
+    The axis is an integer literal or an axis name (:func:`_literal_axis`), printed as its position.
+    """
+    from tvbo.codegen.dims import AXIS_ARGUMENTS
+
+    at = AXIS_ARGUMENTS[name]
+
+    def handler(p, expr):
+        args = expr.args
+        if not n_required <= len(args) <= at + 1:
+            raise ValueError(f"{signature} expects {n_required} to {at + 1} argument(s), got {len(args)}.")
+        printed = [str(_literal_axis(p, args[0], a, signature)) if i == at else p._print(a) for i, a in enumerate(args)]
+        return f"{p._afn(name)}({', '.join(printed)})"
+
+    handler.__name__ = f"_afp_{name}"
+    handler.__doc__ = f"``{signature}`` -> ``{name}``, its axis resolved."
+    return handler
+
+
+def _afp_predicate(name):
+    """Build the handler for a truth-valued primitive, printed as the module function of the same name with its arguments in order. It is printed here rather than through the module's name table because a name in that table is reparsed as a plain function, which can no longer stand as a ``Piecewise`` condition."""
+
+    def handler(p, expr):
+        return f"{p._afn(name)}({', '.join(map(p._print, expr.args))})"
+
+    handler.__name__ = f"_afp_{name}"
+    handler.__doc__ = f"``{name}(...)`` -> ``{name}``."
+    return handler
+
+
+_WINDOWS = {"hann": ("_hann", 1), "boxcar": ("_boxcar", 1), "tukey": ("_tukey", 2)}
+"""The windows ``get_window`` names, each as the printer method that builds it and the number of arguments that method takes."""
+
+
+def _afp_get_window(p, expr):
+    """``get_window('name', n[, param])`` -> the printer method :data:`_WINDOWS` names. The name is fixed when the code is generated; it is written quoted, since ``hann`` and ``tukey`` unquoted are the primitives themselves."""
+    signature = "get_window('name', n[, param])"
+    args = expr.args
+    name = str(args[0]) if args and isinstance(args[0], Symbol) else None
+    if name not in _WINDOWS:
+        raise ValueError(
+            f"{signature}: the name must be one of {sorted(_WINDOWS)}, quoted, got {args[0] if args else None!r}."
+        )
+    method, arity = _WINDOWS[name]
+    if len(args) - 1 != arity:
+        raise ValueError(f"{signature}: the {name!r} window takes {arity} argument(s) after its name, got {len(args) - 1}.")
+    return getattr(p, method)(*map(p._print, args[1:]))
 
 
 def _afp_normalize(p, expr):
@@ -420,6 +491,7 @@ _ARRAY_FUNCTION_PRINTERS = {
     "matmul": _afp_forward("_matmul", 2, "matmul(A, B)"),
     "strided_convolve": _afp_forward("_strided_convolve", 3, "strided_convolve(X, k, s)"),
     "sampled_convolve": _afp_forward("_sampled_convolve", 3, "sampled_convolve(X, k, s)"),
+    "convolve": _afp_forward("_convolve", 2, "convolve(x, k)"),
     "take": _afp_forward("_gather", 2, "take(x, idx)"),
     "scatter_sum": _afp_forward("_scatter_sum", 3, "scatter_sum(values, index, size)"),
     "sum_axis": _afp_sum_axis,
@@ -438,7 +510,24 @@ _ARRAY_FUNCTION_PRINTERS = {
     "rankdata": _afp_rankdata,
     "hann": _afp_forward("_hann", 1, "hann(n)"),
     "rfftfreq": _afp_forward("_rfftfreq", 2, "rfftfreq(n, d)"),
-    "welch": _afp_welch,
+    "welch": _afp_spectral("welch"),
+    "spectrogram": _afp_spectral("spectrogram"),
+    "histogram": _afp_histogram,
+    "tukey": _afp_forward("_tukey", 2, "tukey(n, alpha)"),
+    "get_window": _afp_get_window,
+    "corrcoef": _afp_forward("_corrcoef", 1, "corrcoef(M)"),
+    "off_diagonal": _afp_forward("_off_diagonal", 1, "off_diagonal(M)"),
+    "median": _afp_axis("median", 1, "median(x[, axis])"),
+    "percentile": _afp_axis("percentile", 2, "percentile(x, q[, axis])"),
+    "nanmean": _afp_axis("nanmean", 1, "nanmean(x[, axis])"),
+    "nanmedian": _afp_axis("nanmedian", 1, "nanmedian(x[, axis])"),
+    "sort": _afp_axis("sort", 1, "sort(x[, axis])"),
+    "argmax": _afp_axis("argmax", 1, "argmax(x[, axis])"),
+    "argmin": _afp_axis("argmin", 1, "argmin(x[, axis])"),
+    "squeeze": _afp_axis("squeeze", 1, "squeeze(x[, axis])"),
+    "diff": _afp_axis("diff", 1, "diff(x[, n[, axis]])"),
+    "isclose": _afp_predicate("isclose"),
+    "isfinite": _afp_predicate("isfinite"),
     "sample_normal": _afp_sample("normal", 2),
     "sample_uniform": _afp_sample("uniform", 2),
     "sample_lognormal": _afp_sample("lognormal", 2),
@@ -476,10 +565,25 @@ class _ArrayFunctionPrinterMixin:
         return print_Piecewise(self, expr)
 
     def _print_Min(self, expr):
-        return self._minmax("minimum", expr.args)
+        return self._static_minmax("min", expr.args) if is_static(expr) else self._minmax("minimum", expr.args)
 
     def _print_Max(self, expr):
-        return self._minmax("maximum", expr.args)
+        return self._static_minmax("max", expr.args) if is_static(expr) else self._minmax("maximum", expr.args)
+
+    def _print_floor(self, expr):
+        """``floor`` of a value known when the code is generated (:func:`tvbo.codegen.dims.is_static`) as a Python int, which can set a length under ``jit``; any other as the backend's elementwise ``floor``."""
+        if is_static(expr):
+            return self._static_floor(self._print(expr.args[0]))
+        parent = getattr(super(), "_print_floor", None)
+        return parent(expr) if parent else self._print_Function(expr)
+
+    def _static_minmax(self, name, args):
+        """``Min``/``Max`` of values known when the code is generated as Python's ``min``/``max``, so the result stays a Python number under ``jit``."""
+        return f"{name}({', '.join(self._print(arg) for arg in args)})"
+
+    def _static_floor(self, x):
+        """``floor`` of a value known when the code is generated, as a Python int."""
+        return f"int(({x}) // 1)"
 
     dims_env: dict = {}
     """The axis names of each symbol an expression reads, set by :func:`render_expression` so a primitive may name the axis it acts on (``sum_axis(x, node)``); empty, only a position names an axis."""
@@ -677,19 +781,38 @@ class _ArrayFunctionPrinterMixin:
 
     def _hann(self, n):
         """``hann(n)``: the periodic Hann window of ``n`` samples, ``0.5 - 0.5 cos(2 pi k / n)``, which is ``scipy.signal.get_window('hann', n)`` and the window ``scipy.signal.welch`` uses by default; a one-sample window is ``[1]``, as scipy has it."""
-        window = self._where3(
+        return f"(lambda _m: {self._hann_of_m()})({self._length(n, 'hann(n)', 'n')})"
+
+    def _hann_of_m(self):
+        """The window of :meth:`_hann` over the ``_m`` samples an enclosing lambda binds."""
+        return self._where3(
             "_m == 1", "1.0", f"(0.5 - 0.5 * {self._afn('cos')}(2 * {self._afn('pi')} * {self._afn('arange')}(_m) / _m))"
         )
-        return f"(lambda _m: {window})({self._length(n, 'hann(n)', 'n')})"
 
     def _rfftfreq(self, n, d):
         """``rfftfreq(n, d)``: the frequencies of a real FFT of length ``n`` at sample spacing ``d``, ``k / (n d)`` for ``k`` up to ``n // 2``, as ``numpy.fft.rfftfreq`` gives them; the frequency axis of ``welch`` with ``d = 1 / fs``."""
         return f"{self._afn('fft.rfftfreq')}({self._length(n, 'rfftfreq(n, d)', 'n')}, {d})"
 
     def _welch(self, x, w, fs, noverlap, nfft, *, detrend):
-        """``welch(x, window, fs, noverlap, nfft, detrend)``: Welch's power spectral density of ``x`` along its leading (time) axis, one-sided and density-scaled, as ``scipy.signal.welch(x, fs, window, len(window), noverlap, nfft, detrend, axis=0)`` computes it.
+        """``welch(x, window, fs, noverlap, nfft, detrend)``: Welch's power spectral density of ``x`` along its leading (time) axis, one-sided and density-scaled, as ``scipy.signal.welch(x, fs, window, len(window), noverlap, nfft, detrend, axis=0)`` computes it: the segments' densities of :meth:`_spectral`, averaged over segments. The result has ``nfft // 2 + 1`` rows, at ``rfftfreq(nfft, 1 / fs)``, and the trailing axes of ``x``."""
 
-        ``x`` is cut into segments of ``len(window)`` samples, ``len(window) - noverlap`` apart, a trailing remainder dropped. With ``detrend`` each segment's mean is removed first (scipy's ``'constant'``). Each segment is multiplied by ``window`` and transformed by a real FFT of length ``nfft``; the squared magnitudes are averaged over segments and scaled by ``1 / (fs * sum(window**2))``, and every bin but DC and an even ``nfft``'s Nyquist bin is doubled for the one-sided spectrum. The result has ``nfft // 2 + 1`` rows, at ``rfftfreq(nfft, 1 / fs)``, and the trailing axes of ``x``. ``x`` and ``window`` are bound once through a lambda, so each is evaluated once however often the formula reads it.
+        def average(power, weights, trailing):
+            return f"{self._afn('mean')}({power}, axis=0) * {self._afn('reshape')}({weights}, (-1,) + {trailing})"
+
+        return self._spectral("welch", x, w, fs, noverlap, nfft, detrend, average)
+
+    def _spectrogram(self, x, w, fs, noverlap, nfft, *, detrend):
+        """``spectrogram(x, window, fs, noverlap, nfft, detrend)``: the one-sided, density-scaled power of each segment of ``x`` along its leading (time) axis, as ``scipy.signal.spectrogram(x, fs, window, len(window), noverlap, nfft, detrend, axis=0)`` computes it: the segments' densities of :meth:`_spectral`, frequency first. The result is frequency (``nfft // 2 + 1`` rows, at ``rfftfreq(nfft, 1 / fs)``) by segment by the trailing axes of ``x``; segment ``i`` is centred on sample ``i * (len(window) - noverlap) + len(window) / 2``."""
+
+        def per_segment(power, weights, trailing):
+            return f"{self._afn('moveaxis')}({power}, 0, 1) * {self._afn('reshape')}({weights}, (-1, 1) + {trailing})"
+
+        return self._spectral("spectrogram", x, w, fs, noverlap, nfft, detrend, per_segment)
+
+    def _spectral(self, primitive, x, w, fs, noverlap, nfft, detrend, assemble):
+        """The segment densities ``welch`` averages and ``spectrogram`` keeps, which *assemble* lays out.
+
+        ``x`` is cut into segments of ``len(window)`` samples, ``len(window) - noverlap`` apart, a trailing remainder dropped. With ``detrend`` each segment's mean is removed first (scipy's ``'constant'``). Each segment is multiplied by ``window`` and transformed by a real FFT of length ``nfft``. *assemble* receives the squared magnitudes (segment by frequency by the trailing axes of ``x``), the one-sided weights (2 on every bin but DC and an even ``nfft``'s Nyquist bin, 1 there) and the trailing axes' broadcast shape, and the result is divided by ``fs * sum(window**2)``. ``x`` and ``window`` are bound once through a lambda, so each is evaluated once however often the formula reads it.
         """
         af, X, W, n = self._afn, "_x", "_w", "_n"
         length = f"{W}.shape[0]"
@@ -700,10 +823,50 @@ class _ArrayFunctionPrinterMixin:
         trailing = f"(1,) * ({X}.ndim - 1)"
         power = f"{af('abs')}({af('fft.rfft')}({seg} * {af('reshape')}({W}, (1, -1) + {trailing}), n={n}, axis=1)) ** 2"
         k = f"{af('arange')}({n} // 2 + 1)"
-        onesided = f"{af('reshape')}({af('where')}(({k} == 0) | (2 * {k} == {n}), 1, 2), (-1,) + {trailing})"
-        signature = "welch(x, window, fs, noverlap, nfft, detrend)"
+        weights = f"{af('where')}(({k} == 0) | (2 * {k} == {n}), 1, 2)"
+        signature = f"{primitive}(x, window, fs, noverlap, nfft, detrend)"
         lengths = f"{self._length(noverlap, signature, 'noverlap')}, {self._length(nfft, signature, 'nfft')}"
-        return f"(lambda _x, _w, _o, _n: {af('mean')}({power}, axis=0) * {onesided} / (({fs}) * {af('sum')}({W} ** 2)))({x}, {w}, {lengths})"
+        return f"(lambda _x, _w, _o, _n: {assemble(power, weights, trailing)} / (({fs}) * {af('sum')}({W} ** 2)))({x}, {w}, {lengths})"
+
+    def _histogram(self, x, n_bins, lower, upper, *, density):
+        """``histogram(x, n_bins, lower, upper, density)``: the number of entries of ``x``, read flat, in each of ``n_bins`` bins of equal width from ``lower`` to ``upper``, as ``numpy.histogram(x, n_bins, (lower, upper))`` cuts them: each bin closed below and open above, the last closed on both sides, an entry outside the range or NaN not counted. With ``density`` each count is divided by the bin width and the total count, so the result integrates to 1 over the range.
+
+        ``n_bins`` fixes the result's length, so it is an integer known when the code is compiled; ``lower`` and ``upper`` may be traced. The curated ``tvbo:functions/Histogram`` is the analysis function that also returns the edges and centres and takes a mask; this primitive is the count alone, inside an equation.
+        """
+        signature = "histogram(x, n_bins, lower, upper, density)"
+        bins = self._length(n_bins, signature, "n_bins")
+        return f"{self._afn('histogram')}({x}, bins={bins}, range=({lower}, {upper}), density={density})[0]"
+
+    def _corrcoef(self, M):
+        """``corrcoef(M)``: the Pearson correlation between the rows of ``M``, as ``numpy.corrcoef(M)`` computes it, a matrix with one row and column per row of ``M``. The functional connectivity of a time-by-node series ``x`` is ``corrcoef(transpose(x))``, which is ``numpy.corrcoef(x, rowvar=False)``. Two vectors are correlated by ``pearson``."""
+        return f"{self._afn('corrcoef')}({M})"
+
+    def _off_diagonal(self, M):
+        """``off_diagonal(M)``: the entries of the square matrix ``M`` off its main diagonal, flat and row by row, which is ``M[~numpy.eye(n, dtype=bool)]``; leading axes of ``M`` are kept, so a stack of matrices gives one row of entries per matrix.
+
+        The entries are gathered by index, not by a boolean mask, so the result has a shape known when the code is compiled: entry ``k`` is row ``k // (n - 1)`` and column ``k % (n - 1)``, moved one to the right where it reaches the diagonal. ``M`` is bound once, so an expression passed as ``M`` is evaluated once.
+        """
+        n = "_m.shape[-1]"
+        step = f"max({n} - 1, 1)"
+        k = f"{self._afn('arange')}({n} * ({n} - 1))"
+        return f"(lambda _m: (lambda _r, _c: _m[..., _r, _c + (_c >= _r)])({k} // {step}, {k} % {step}))({M})"
+
+    def _tukey(self, n, alpha):
+        """``tukey(n, alpha)``: the periodic Tukey window of ``n`` samples, which is ``scipy.signal.windows.tukey(n, alpha, sym=False)`` and ``scipy.signal.get_window(('tukey', alpha), n)``, the default window of ``scipy.signal.spectrogram`` at ``alpha = 0.25``.
+
+        A cosine taper rises over the first ``floor(alpha n / 2) + 1`` samples and falls over the last ``floor(alpha n / 2)``, and the samples between are 1. Each taper is written as scipy writes it, so the numpy form matches scipy bit for bit. ``alpha <= 0`` is the rectangular window and ``alpha >= 1`` the periodic Hann window (:meth:`_hann`), as scipy has them, and a one-sample window is ``[1]``. ``alpha`` decides which formula runs, so it is a number when the code runs, not a traced value.
+        """
+        af = self._afn
+        k, edge = f"{af('arange')}(_m)", f"{af('floor')}(_a * _m / 2.0)"
+        rise = f"0.5 * (1 + {af('cos')}({af('pi')} * (-1 + 2.0 * {k} / _a / _m)))"
+        fall = f"0.5 * (1 + {af('cos')}({af('pi')} * (-2.0 / _a + 1 + 2.0 * {k} / _a / _m)))"
+        taper = self._where3(f"{k} <= {edge}", rise, self._where3(f"{k} >= _m - {edge}", fall, "1.0"))
+        length = self._length(n, "tukey(n, alpha)", "n")
+        return f"(lambda _m, _a: {af('ones')}(_m) if _a <= 0 or _m == 1 else {self._hann_of_m()} if _a >= 1 else {taper})({length}, {alpha})"
+
+    def _boxcar(self, n):
+        """``get_window('boxcar', n)``: the rectangular window, ``n`` ones."""
+        return f"{self._afn('ones')}({self._length(n, 'boxcar(n)', 'n')})"
 
     def _linalg(self, name):
         """Module path for a linear-algebra routine (``np.linalg.eigvals``)."""
@@ -778,6 +941,10 @@ class _ArrayFunctionPrinterMixin:
     def _sampled_convolve(self, X, k, s):
         """``sampled_convolve(X, k, s)``: the samples of :meth:`_strided_convolve`; a backend that has to match another implementation's arithmetic overrides the route."""
         return self._strided_convolve(X, k, s)
+
+    def _convolve(self, x, k):
+        """``convolve(x, k)``: the ``'valid'`` convolution of every column of ``x`` along its leading axis with the 1-D kernel ``k``, ``len(x) - len(k) + 1`` samples, each the window that ends on its sample, by FFT as ``scipy.signal.fftconvolve`` computes it. It always takes the FFT route and keeps every sample, where ``sampled_convolve`` keeps only every ``s``-th and picks its route by size. ``k`` is reshaped to broadcast along the trailing axes of ``x``; both are bound once through a lambda."""
+        return f"(lambda _x, _k: scipy.signal.fftconvolve(_x, {self._afn('reshape')}(_k, (-1,) + (1,) * (_x.ndim - 1)), mode='valid', axes=0))({x}, {k})"
 
     def _shape(self, base, axis):
         return f"{base}.shape[{axis}]"
@@ -1086,6 +1253,12 @@ class JaxPrinter(_ArrayFunctionPrinterMixin, spn.JaxPrinter):
             axes_tuple = tuple(sorted(axes))  # back to front, so earlier axis numbers stay valid
             return f"{self._module}.sum({self._print(result)}, axis={axes_tuple})"
 
+    def _convolve(self, x, k):
+        """The JAX form: ``jax.scipy.signal.fftconvolve`` of one column, mapped by one ``vmap`` over axis 1 for each trailing axis of ``x``, so a ``(time, variable, node)`` signal is mapped over its variables and, inside, over its nodes."""
+        column = "lambda _c: jax.scipy.signal.fftconvolve(_c, _k, 'valid')"
+        nest = f"(lambda _nest: _nest(_nest, _x.ndim - 1))(lambda _nest, _n: ({column}) if _n == 0 else jax.vmap(_nest(_nest, _n - 1), in_axes=1, out_axes=1))"
+        return f"(lambda _x, _k: {nest}(_x))({x}, {k})"
+
     def _sampled_convolve(self, X, k, s):
         """The JAX form, computed as tvboptim's ``HRFBold`` computes its ``'valid'`` samples so the two agree bit for bit.
 
@@ -1186,6 +1359,10 @@ class JuliaPrinter(_ArrayFunctionPrinterMixin, spj.JuliaCodePrinter):
     def _where3(self, cond, a, b):
         """Julia's `ifelse`, which is what lets `print_Piecewise` be shared rather than reimplemented."""
         return f"ifelse({cond}, {a}, {b})"
+
+    def _static_floor(self, x):
+        """Julia is not traced, so a static ``floor`` is its ordinary one."""
+        return f"floor({x})"
 
     def _minmax(self, name, args):
         """Julia takes `min`/`max` variadic, and carries no module prefix to qualify."""
@@ -1862,6 +2039,8 @@ _VERBATIM_NODES = (
 )
 _VERBATIM_CONSTANTS = frozenset({"pi"})
 _VERBATIM_BUILTINS = frozenset({"int", "float"})
+_STATIC_CALLS = frozenset({"Min", "Max", "floor"})
+"""The calls that print as Python arithmetic over a value known when the code is generated (:func:`tvbo.codegen.dims.is_static`)."""
 _ATOMIC = (ast.Call, ast.Subscript, ast.Attribute, ast.Name, ast.Constant)
 
 
@@ -1886,6 +2065,13 @@ def _is_int_literal(node):
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
         node = node.operand
     return isinstance(node, ast.Constant) and type(node.value) is int
+
+
+def _is_name_argument(node, callee, position):
+    """Whether *node*, argument *position* of *callee*, is a string where *callee* takes a name fixed when the code is generated (:data:`tvbo.codegen.dims.NAME_ARGUMENTS`), which the printer reads rather than passes on."""
+    from tvbo.codegen.dims import NAME_ARGUMENTS
+
+    return isinstance(node, ast.Constant) and type(node.value) is str and NAME_ARGUMENTS.get(callee) == position
 
 
 def _as_node(text):
@@ -1948,12 +2134,17 @@ def render_verbatim(source, format="jax", user_functions=None, bindings=None):
             return node
 
         def visit_Call(self, node):
+            if node.func.id in _STATIC_CALLS:
+                names = sorted({n.id for n in ast.walk(node) if isinstance(n, ast.Name) and id(n) not in callees})
+                whole = parse_eq(ast.unparse(node), parameters=names, functions=[*ARRAY_FUNCTION_MAPPINGS.get(format, {})])
+                if is_static(whole):
+                    return _as_node(render_expression(whole, format=format, parameters=names))
             visited = [self.visit(arg) for arg in node.args]
             args = [ast.unparse(arg) for arg in visited]
             if node.func.id in _VERBATIM_BUILTINS:
                 return _as_node(f"{node.func.id}({', '.join(args)})")
             slots = [
-                text if _is_int_literal(arg) else f"__verbatim_{i}__"
+                text if _is_int_literal(arg) or _is_name_argument(arg, node.func.id, i) else f"__verbatim_{i}__"
                 for i, (arg, text) in enumerate(zip(visited, args, strict=True))
             ]
             holders = [slot for slot in slots if slot.startswith("__verbatim_")]

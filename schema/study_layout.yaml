@@ -222,19 +222,8 @@ subdirs:
       - name: analysis
         role: analysis
         description: >-
-          What the study commits to and how it is checked, written down before the run rather than
-          read off it: a preregistration for a study proposing something of its own, and for a
-          reproduction the target values, the figure inventory and the backend comparison whose
-          three files below carry it.
+          What the study commits to and how it is checked, written down before the run rather than read off it: a preregistration for a study proposing something of its own, and for a reproduction the figure inventory and the backend comparison the two files below carry, its targets and the values the paper publishes being declared in the recipe's `targets:`.
         files:
-          - name: targets.md
-            level: required
-            template: analysis/targets.md.tmpl
-            in_templates: [replication]
-            description: >-
-              Every quantity the reproduction commits to, with the published value beside it and
-              a fidelity tier. The scorecard is read from this file, so the criteria are written
-              once and the verdicts cannot disagree with them.
           - name: figures.md
             level: required
             template: analysis/figures.md.tmpl
@@ -301,6 +290,13 @@ subdirs:
             description: >-
               Declares the derivative type, the generating tool, and the source dataset,
               which is the study root two levels up.
+        subdirs:
+          - name: constants
+            bids: unsanctioned
+            expires_with: >-
+              A BEP sanctioning the inputs a derivative pipeline stages for its own code. None is under review: these files are staged inputs, not results.
+            description: >-
+              The arrays that arguments bound with `used:` read, each staged once in a file named by a hash of its content (`bound.<hash>.h5`). Safe to delete: a render stages them again.
 
   - name: logs
     role: logs

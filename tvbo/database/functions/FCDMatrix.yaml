@@ -1,0 +1,8 @@
+name: FCDMatrix
+label: Functional connectivity dynamics matrix
+description: The Pearson correlation between the functional connectivity of every pair of sliding windows over a BOLD series, the matrix whose off-diagonal values a fit to functional connectivity dynamics compares. Windows of window samples start at sample 0 and every step samples after it while a whole window fits, so a trailing remainder is dropped; each window's FC is the Pearson correlation matrix of its regions, compared through its off-diagonal upper triangle read row by row. It returns the n_windows by n_windows matrix, with a unit diagonal. A region constant within a window gives that window NaN correlations, which make its whole row and column NaN, and with them every density, distance and gradient computed from the matrix; nothing is masked. A series that holds fewer than three windows leaves no distribution of FCD values to estimate and is refused. window and step are integers fixed when the code is generated, because they set the shape of the result and the number of windows, which is checked before anything is computed. It is tvboptim's compute_fcd (tvboptim.observations.observation) on a two-dimensional series, which also returns the per-window FC matrices.
+arguments:
+  bold: {description: 'The series, time on the leading axis and regions on the second.'}
+  window: {description: 'Window length in samples, an integer.'}
+  step: {description: 'Number of samples between the starts of consecutive windows, an integer.'}
+callable: {name: fcd_matrix, module: tvbo.analysis.connectivity_dynamics}

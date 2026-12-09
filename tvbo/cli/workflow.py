@@ -773,9 +773,15 @@ def _freeze_study_analyses(study, study_key, out_dir: Path) -> bool:
 
 
 def _stage_reference_containers(
-    experiment, results_dir: Path, depends_on=(), in_kit=(), written: set[Path] | None = None, made=()
+    experiment,
+    results_dir: Path,
+    depends_on=(),
+    in_kit=(),
+    written: set[Path] | None = None,
+    made=(),
+    placed: list | None = None,
 ) -> list[str]:
-    """Copy the results *experiment* reads that the kit does not produce into the kit's *results_dir*; return what was staged.
+    """Copy the results *experiment* reads that the kit does not produce into the kit's *results_dir*; return what was staged, and add the files it placed there to *placed*, which a rule takes as inputs so that a re-emission refreshing one reruns it.
 
     *written* is the emission's record of the files it has placed (:func:`_copy_into_bundle`), shared by every experiment frozen into one kit; a call given none is an emission of its own. *made* names the analyses the kit runs as rules (:func:`_kit_analyses`), which are not staged.
 
@@ -839,6 +845,8 @@ def _stage_reference_containers(
     _common.info(
         f"staged {', '.join(staged)} into {results_dir}: {n_files} of {len(files)} file(s) copied{_refreshed_note(n_refreshed)}, {n_bytes / 1e6:.1f} MB, the rest already held"
     )
+    if placed is not None:
+        placed.extend(dst for _, dst in files)
     return staged
 
 
@@ -1041,6 +1049,7 @@ def _shard_axes(plan, experiment) -> list[dict]:
 
 def _unsplittable(experiment) -> str | None:
     """Why the jobs of a partial fan, or the shards, of *experiment*'s sweep would not hold the points a run of the whole sweep writes, or None when they would: each job runs every exploration, a paired exploration keeps sweeping its other axes in full, an adaptive search runs a search of its own in each job, a sequential scan needs every point before the next, and an optimization seeded by the exploration fits each job's share alone."""
+    from tvbo.classes.optimization import seed_name
     from tvbo.utils import keyed_items
 
     explorations = keyed_items(getattr(experiment, "explorations", None), "explorations")
@@ -1056,7 +1065,7 @@ def _unsplittable(experiment) -> str | None:
     seeded = [
         str(name)
         for name, opt in keyed_items(getattr(experiment, "optimizations", None), "optimizations")
-        if str(getattr(opt.depends_on, "name", opt.depends_on)) in names
+        if seed_name(opt) in names
     ]
     if seeded:
         return f"its optimization {', '.join(seeded)} starts from the exploration, so each job would fit its own share of the sweep"
@@ -1176,14 +1185,14 @@ def _figure_base_dir(study, out_dir: Path) -> str:
 
 
 def _bundle_script_artifacts(code: str, out_dir: Path) -> int:
-    """Copy every array a frozen backend script loads into the kit's ``constants/`` dir, so ``--rendered`` execution finds it on a node that lacks the author's files. Covers all three emitted readers — ``_load_constant`` for a sourced/produced observer operator, ``_load_param`` for a sourced model or coupling parameter, and ``_load_covariance`` for a sourced noise covariance — because every baked path is an author-machine path that resolves nowhere else. All three go through ``matrix_io.resolve_staged_path``, which looks a missing path up by basename under ``$TVBO_CONSTANTS_DIR`` or the run dir's ``constants/``. Returns the number staged."""
+    """Copy every array a frozen backend script loads into the kit's ``constants/`` dir, so ``--rendered`` execution finds it on a node that lacks the author's files. Covers every emitted reader — ``_load_constant`` for a sourced/produced observer operator, ``_load_param`` for a sourced model or coupling parameter, ``_load_covariance`` for a sourced noise covariance and ``read_staged`` for an array bound with ``used:`` — because every baked path is an author-machine path that resolves nowhere else. All of them go through ``matrix_io.resolve_staged_path``, which looks a missing path up by basename under ``$TVBO_CONSTANTS_DIR`` or the run dir's ``constants/``. Returns the number staged."""
     import re
     import shutil
 
     dest = out_dir / "constants"
     staged: dict[str, Path] = {}
     missing: list[str] = []
-    for p in sorted(set(re.findall(r'_load_(?:constant|param|covariance)\(\s*["\']([^"\']+)["\']', code))):
+    for p in sorted(set(re.findall(r'(?:_load_(?:constant|param|covariance)|read_staged)\(\s*["\']([^"\']+)["\']', code))):
         src = Path(p)
         if not src.is_file():
             missing.append(p)
@@ -1206,6 +1215,48 @@ def _bundle_script_artifacts(code: str, out_dir: Path) -> int:
             "job will fail on the node unless they exist there:\n  - " + "\n  - ".join(missing)
         )
     return len(staged)
+
+
+def _binds_a_kit_result(experiment, in_kit) -> bool:
+    """Whether an argument of *experiment* is bound to the result of an experiment the kit runs (:meth:`SimulationExperiment.bound_arguments`), whose value exists only once that rule has run, so the code is rendered on the node after it and no script is frozen."""
+    source_file = getattr(experiment, "_source_file", None)
+    return any(_wf.reference_experiment(argument.used, source_file) in in_kit for _, argument in experiment.bound_arguments())
+
+
+def _binds_per_subject(experiment) -> list[str]:
+    """The sources of the arguments of *experiment* bound to a value of the running subject's own (:meth:`SimulationExperiment.bound_arguments`), as ``cohort '<name>'`` for a cohort reference that follows the run and ``experiment <id>`` for the result of an experiment saved as one shard per subject (:func:`tvbo.data.dataref.saved_per_subject`); empty when there is none. No script frozen before a subject runs holds such a value, so the code is rendered on the node."""
+    from tvbo.data.cohort import follows_run
+    from tvbo.data.dataref import reference_results_root, saved_per_subject
+
+    source_file = getattr(experiment, "_source_file", None)
+    root = reference_results_root(source_dir=Path(source_file).parent if source_file else None)
+    sources = []
+    for _, argument in experiment.bound_arguments():
+        source = _wf.reference_experiment(argument.used, source_file)
+        if follows_run(argument.used):
+            sources.append(f"cohort {argument.used.cohort!r}")
+        elif root is not None and saved_per_subject(root, source):
+            sources.append(f"experiment {source}")
+    return sources
+
+
+def _refuse_per_subject_values_without_subjects(experiment) -> None:
+    """Raise, naming the experiment and its sources, where *experiment* binds a value saved per subject (:func:`_binds_per_subject`) but runs for no subject of its own (:func:`tvbo.run.workflow.writes_per_subject`), so its rule would find no one value to read on the node."""
+    sources = _binds_per_subject(experiment)
+    if sources and not _wf.writes_per_subject(experiment):
+        raise ValueError(
+            f"Experiment {experiment.id} binds an argument to {', '.join(sources)}, which is saved per subject, but runs for no subject of its own, so no rule of the kit has one value to read. Fan the experiment over its dataset's subjects, or bind a value that is not saved per subject."
+        )
+
+
+def _refuse_results_of_another_study(experiment) -> None:
+    """Raise, naming them, for the ``used:`` references of *experiment* to another study's results (:func:`tvbo.run.workflow.of_another_study`): a kit stages only its own study's results, so on the node such a reference would find none, or this study's result of the same name."""
+    source_file = getattr(experiment, "_source_file", None)
+    foreign = [str(ref.iri) for ref in experiment.declared_references() if _wf.of_another_study(ref, source_file)]
+    if foreign:
+        raise ValueError(
+            f"Experiment {experiment.id} reads a result of another study ({', '.join(foreign)}), which a kit does not stage. Copy that result into this study's results and reference it there, or run the experiment outside a kit."
+        )
 
 
 def _freeze_backend_script(experiment, out_dir: Path, backend_name: str, key: str) -> str | None:
@@ -1306,8 +1357,10 @@ def _emit_snakemake_study(
         plans.append(plan)
         if stdout:
             _read_from_the_study(plan, spec)
-        # A fanned `parameters` sweep can't be frozen (see the docstring's fan-out note).
-        _fanned_parameter = any(ax.kind == "parameters" for ax in plan.workflow_axes)
+        # A fanned `parameters` sweep can't be frozen (see the docstring's fan-out note), nor whole-run cells, each of which renders its own run, nor an argument bound to the result of a rule of this kit or to a value per subject.
+        _whole_run = any(ax.whole_run for ax in plan.workflow_axes)
+        _fanned_parameter = _whole_run or any(ax.kind == "parameters" for ax in plan.workflow_axes)
+        _spec_only = _fanned_parameter or _binds_a_kit_result(exp, _key_of) or _binds_per_subject(exp)
         scripts_relpath, inputs, reads_transform = None, [], False
         if stdout:
             spec_relpath, select = spec, key
@@ -1323,15 +1376,20 @@ def _emit_snakemake_study(
                 or bundled_code
             )
             spec_relpath, select = f"spec/{key}/experiment.yaml", None
+            _refuse_results_of_another_study(exp)
             reads_transform = _spec_reads_transform(edir)
             inputs = sorted(str(f.relative_to(out_dir)) for f in edir.rglob("*") if f.is_file())
             # Freeze the pre-rendered backend script ALONGSIDE the spec, so the SAME kit runs either way: `--code-source frozen` runs `scripts/<key>.<ext>` with no codegen on the node. A render failure is non-fatal — the spec path still works; the rule falls back to it when the script is absent.
-            if not _fanned_parameter:
+            if not _spec_only:
                 scripts_relpath = _freeze_backend_script(exp, out_dir, plan.backend.name, key)
                 _common.info(f"froze experiment {key} ({len(plan.workflow_axes)} fan-out axes)")
+            elif _fanned_parameter:
+                _fanned = "axis(es) of whole-run cells" if _whole_run else "fanned parameter axis(es)"
+                _common.info(f"experiment {key}: {len(plan.workflow_axes)} {_fanned} → spec-mode per cell (no frozen script)")
             else:
+                _refuse_per_subject_values_without_subjects(exp)
                 _common.info(
-                    f"experiment {key}: {len(plan.workflow_axes)} fanned parameter axis(es) → spec-mode per cell (no frozen script)"
+                    f"experiment {key}: an argument reads the result of a rule of this kit or a value per subject → spec-mode (no frozen script)"
                 )
         # Study-prefixed so the snakemake plugin's hardcoded `--comment=rule_<name>` still maps a queued job to its study+experiment (the slurm engine tags jobs directly; skip when standalone).
         exp_rule = _rule_key(key)
@@ -1346,8 +1404,10 @@ def _emit_snakemake_study(
                 "scripts_relpath": scripts_relpath,
                 # Whether its spec reads a `used:` transform, so its run imports the study's figure code_modules first.
                 "reads_transform": reads_transform,
-                # Emit-time default code source baked into the rule (overridable at run time via $TVBO_CODE_SOURCE); a fanned-parameter experiment is spec-only.
-                "code_source": "spec" if _fanned_parameter else code_source,
+                # Emit-time default code source baked into the rule (overridable at run time via $TVBO_CODE_SOURCE); an experiment with no frozen script is spec-only.
+                "code_source": "spec" if _spec_only else code_source,
+                # Whether the experiment's code binds an argument when it renders on the node, which needs a tvbo that binds and a place to stage what it binds.
+                "binds_arguments": bool(exp.bound_arguments()),
                 "select": select,
                 # The plan resolves an unset backend to the experiment's execution.backend (else tvboptim); emit that resolved name, never the raw None — otherwise the rule renders `--backend=None` and every cell dies at backend resolution.
                 "backend": plan.backend.name,
@@ -1369,6 +1429,7 @@ def _emit_snakemake_study(
                 "axes": [{"name": ax.name, "parameter": ax.parameter, "values": list(ax.values)} for ax in plan.workflow_axes]
                 or _shard_axes(plan, exp),
                 "vectorized": bool(plan.vectorize_axes),
+                "whole_run": _whole_run,
                 "shard_stem": _shard_stem(exp),
                 # on_device cohort: the subjects this single job produces one result each for.
                 "cohort_subjects": list(plan.cohort_subjects),
@@ -1376,7 +1437,8 @@ def _emit_snakemake_study(
                 "depends_on": [_key_of.get(str(d), _san(str(d))) for d in plan.depends_on],
             }
         )
-        unsplittable = _unsplittable(exp) if _wf.gathers(exp_plans[-1]) else None
+        # A whole-run cell is the experiment pinned at its point, every other exploration intact, as a local run runs it.
+        unsplittable = _unsplittable(exp) if _wf.gathers(exp_plans[-1]) and not _whole_run else None
         if unsplittable:
             _common.die(
                 f"experiment {key}: the kit fans {', '.join(ax.parameter for ax in plan.workflow_axes)} while the rest of the sweep runs inside each job, but {unsplittable}, so the jobs cannot be gathered into what a run of the whole sweep writes. Vectorise every axis, or split the experiment."
@@ -1399,10 +1461,12 @@ def _emit_snakemake_study(
     for ep, exp in zip(exp_plans, experiments, strict=True):
         ep["analyses"] = [kit_analyses[n]["output"] for n in getattr(exp, "referenced_analyses", list)() if n in kit_analyses]
     if not stdout:
-        for exp, plan in zip(experiments, plans, strict=True):
+        for ep, exp, plan in zip(exp_plans, experiments, plans, strict=True):
+            staged: list[Path] = []
             _stage_reference_containers(
-                exp, out_dir / plan.out_dir, plan.depends_on, in_kit=_key_of, written=written, made=kit_analyses
+                exp, out_dir / plan.out_dir, plan.depends_on, in_kit=_key_of, written=written, made=kit_analyses, placed=staged
             )
+            ep["inputs"] = sorted({*ep["inputs"], *(str(f.relative_to(out_dir)) for f in staged)})
     if kit_analyses:
         bundled_code = _freeze_study_analyses(study, study_key, out_dir) or bundled_code
         _common.info(f"froze {STUDY_SPEC}: {len(kit_analyses)} analysis rule(s), {', '.join(kit_analyses)}")
@@ -2119,8 +2183,12 @@ def finalize(
             )
         return experiments[0]
 
-    def _declared_axes() -> dict[str, tuple]:
-        return {ax.parameter: () if ax.runtime_sized else ax.values for ax in _wf.extract_axes(_declared())}
+    @functools.cache
+    def _gathered() -> tuple[dict[str, tuple], frozenset[str]]:
+        from tvbo.run.cells import refuse_run_cell_slots
+
+        refuse_run_cell_slots(_declared())
+        return _wf.gathered_axes(_declared())
 
     def _recipe(out_dir: str) -> str:
         declared = _declared()
@@ -2141,7 +2209,8 @@ def finalize(
             stem=stem,
             recipe=_recipe if has_spec else None,
             compress=compress,
-            axes=_declared_axes if has_spec else None,
+            axes=(lambda: _gathered()[0]) if has_spec else None,
+            whole_run=_gathered()[1] if has_spec else frozenset(),
         )
         if has_spec:
             written += write_dataset_description(str(output), _declared())

@@ -1,7 +1,7 @@
 tvbo_class: tvbo:Network
 schema_version: tvb-datamodel/0.7.0
 label: DesikanKilliany (avgMatrix SC+FC)
-description: 'Group-average connectome of the HCP Young Adult S900 release on 84 Desikan-Killiany regions, 34 cortical, 7 subcortical and the cerebellar cortex per hemisphere: normalised streamline counts (`weight`) and mean tract lengths (`length`) from diffusion MRI, and the Pearson correlation of resting-state BOLD (`fc`). The arrays are tvboptim''s `dk_average` (`src/tvboptim/data/connectivity/dk_average/data.npz` and `functional/dk_average/data.npz`), cast to float32 by `scripts/import_tvboptim_networks.py` (commit 2f6c965c6); `networks/bids/dk_average/dataset_description.json` lists Schirner, Deco and Ritter (2023) under `SourceDatasets`.'
+description: 'Group-average connectome of the HCP Young Adult S900 release on 84 Desikan-Killiany regions, 34 cortical, 7 subcortical and the cerebellar cortex per hemisphere: normalised streamline counts (`weight`) and mean tract lengths (`length`) from diffusion MRI, the Pearson correlation of resting-state BOLD (`fc`), and an empirical histogram of FCD values (the network arrays `fcd_edges` and `fcd_hist`). The arrays are tvboptim''s `dk_average` (`src/tvboptim/data/connectivity/dk_average/data.npz` and `functional/dk_average/data.npz`) at the float64 values tvboptim ships, imported by `scripts/import_tvboptim_networks.py`; `networks/bids/dk_average/dataset_description.json` lists Schirner, Deco and Ritter (2023) under `SourceDatasets`.'
 number_of_nodes: 84
 descriptor: SCFC
 distance_unit: mm
@@ -19,6 +19,12 @@ parameters:
     label: v
     value: 3.0
     unit: mm_per_ms
+  fcd_edges:
+    description: 'Edges of the bins of the empirical FCD-value histogram `fcd_hist`, from -1 to 1: tvboptim''s `fcd_edges` in `src/tvboptim/data/functional/dk_average/data.npz`.'
+    measure: fcd/edges
+  fcd_hist:
+    description: 'The empirical FCD-value histogram tvboptim ships with dk_average, one value per bin of `fcd_edges`: tvboptim''s `fcd_hist` in `src/tvboptim/data/functional/dk_average/data.npz`. `tvboptim.data.load_fcd_distribution` divides it by its sum and the bin width to give the density on the bin midpoints that Pille et al. (2026) fit the FCD to. tvboptim describes it as a typical empirical FCD value-distribution shape on DK-84, intended as a qualitative reference for testing and examples rather than a calibrated benchmark, and states that the sliding-window parameters used to build it are not recorded, so the window and step of a simulated FCD compared with it are the study''s choice.'
+    measure: fcd/hist
 parcellation:
   atlas:
     name: DesikanKilliany
