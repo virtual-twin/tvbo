@@ -986,7 +986,7 @@ def render_tvboptim(analysis, kwargs):
 
     Output axes are followed by name and label through the expression (:func:`tvbo.codegen.dims.expression_axes`): ``apply_on_dimension`` first, then the axes the expression leaves, minus ``aggregate.over``, so a primitive that names what it keeps, as ``welch`` puts ``frequency`` in place of the leading axis, needs no help, and a slice keeps the coordinates of the entries it keeps (:func:`_coordinates`). An expression whose axes cannot be followed is read as ELEMENTWISE over the inputs' axes. Either is cross-checked against the result's rank, never read off its shape, and an expression that reshapes or reduces on its own (an outer product, a correlation) fails that check and must declare ``dims:``, which is honoured as written.
 
-    An integer literal argument is a compile-time constant, bound into the expression as its number as an observation step binds a literal, since it may set the shape of the result (``WelchPSD``'s segment and FFT lengths), which a traced value cannot. Every other argument is traced, so the cells of a sweep over a float share one compiled kernel.
+    An integer argument, a literal or a 0-d integer array a ``used:`` reads, is a compile-time constant, bound into the expression as its number as an observation step binds a literal, since it may set the shape of the result (``WelchPSD``'s segment and FFT lengths), which a traced value cannot. Every other argument is traced, so the cells of a sweep over a float share one compiled kernel.
 
     How that map is spread is declared too. By default it is one ``jit``-ed vmap on one device; ``execution.n_workers`` shards the mapped axis across devices and ``execution.batch_size`` bounds how many lanes are live per device, both through the same tvboptim machinery an experiment's grid uses (see :func:`_map_over`).
     ``execution.accelerator`` pins the platform when JAX has not yet initialised.
@@ -1010,7 +1010,9 @@ def render_tvboptim(analysis, kwargs):
             "renderer will not trace — declare an `equation:`, or render it `inprocess`."
         )
 
-    constants = {key: int(v) for key, v in kwargs.items() if _is_integer(v)}
+    constants = {
+        key: int(v) for key, v in kwargs.items() if _is_integer(v) or (np.ndim(v) == 0 and np.asarray(v).dtype.kind in "iu")
+    }
     names = [key for key in kwargs if key not in constants]
     _pin_accelerator(_slot(analysis, "execution"))
     mapped = _slot(analysis, "apply_on_dimension")

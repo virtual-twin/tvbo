@@ -112,8 +112,8 @@ class ProcessPeak:
             self._sampler.join()
 
     def bytes(self, usage) -> int:
-        """The peak in bytes: the largest high-water mark read on Linux, else the ``ru_maxrss`` of *usage*, the root's resource usage once reaped."""
-        return self.peak if self._sampler is not None else maxrss_bytes(usage)
+        """The peak in bytes: the largest high-water mark read on Linux, else the ``ru_maxrss`` of *usage*, the root's resource usage once reaped, which is also the bound given for a process that exited before its memory was first read."""
+        return self.peak or maxrss_bytes(usage)
 
 
 @functools.cache

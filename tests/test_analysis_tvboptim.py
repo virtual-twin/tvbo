@@ -277,6 +277,14 @@ def test_welch_psd_named_by_iri_is_scipys_welch_on_a_frequency_axis(tmp_path):
     np.testing.assert_allclose(got.values, _welch(**lengths), rtol=1e-10, atol=1e-14)
 
 
+@pytest.mark.parametrize("nperseg", [np.asarray(256), xr.DataArray(256)], ids=["array", "labelled"])
+def test_a_zero_d_integer_array_is_bound_into_the_program_as_a_literal_is(nperseg):
+    """A 0-d integer array, as a ``used:`` reads a stored index, sets the shape of the result as the literal does, so it is bound in rather than traced."""
+    welch = Analysis(name="spectrum", iri="tvbo:functions/WelchPSD", execution={"backend": "tvboptim"})
+    got = render_tvboptim(welch, {"x": _signal(), "fs": 100.0, "nperseg": nperseg, "noverlap": 128, "nfft": 256})
+    np.testing.assert_allclose(got.values, _welch(nperseg=256, noverlap=128, nfft=256), rtol=1e-10, atol=1e-14)
+
+
 def test_a_sweep_over_an_integer_argument_generates_each_cell_with_its_value(tmp_path):
     got = _computed(_spectrum(NPERSEG_SWEPT, nperseg=128, noverlap=64, nfft=512), tmp_path)
     assert set(got.dims) == {"nperseg", "frequency", "node"}
