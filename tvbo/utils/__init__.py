@@ -400,6 +400,28 @@ def noise_sigma(noise):
     return None
 
 
+def noise_targets(noise, state_names) -> list[str]:
+    """The state variables a declared ``Noise`` drives, in the order of *state_names*: those its ``targets`` names, or every one when it names none.
+
+    The one reader of ``targets``, so a noise declared on ``y4`` drives ``y4`` alone on every backend. A noise rendered without its model passes no *state_names*, which refuses any target it declares.
+
+    Raises:
+        ValueError: A target is not one of *state_names*.
+    """
+    state_names = list(state_names)
+    targets = getattr(noise, "targets", None) or ()
+    named = list(targets) if isinstance(targets, dict) else [getattr(t, "name", t) for t in targets]
+    unknown = [name for name in named if name not in state_names]
+    if unknown:
+        where = (
+            f"are not state variables of the model, whose state variables are {state_names}"
+            if state_names
+            else "only the model's state variables resolve, and the noise is rendered without one: render its experiment"
+        )
+        raise ValueError(f"Noise targets {unknown}, which {where}.")
+    return [name for name in state_names if name in named] if named else state_names
+
+
 INTEGRATION_METHODS = {
     "Euler": ("eulerdeterministic", "eulerstochastic"),
     "Heun": ("heundeterministic", "heunstochastic"),

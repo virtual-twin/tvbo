@@ -103,19 +103,15 @@ JULIA_SPECIAL_FUNCTIONS = (
 )
 
 
-def julia_solve(model, integration=None, dt=0.01) -> dict:
-    """How the DifferentialEquations.jl script solves *model* under *integration* at step *dt*.
+def julia_solve(sigmas, integration=None, dt=0.01) -> dict:
+    """How the DifferentialEquations.jl script solves a model whose state variables carry the noise amplitudes *sigmas*, under *integration* at step *dt*.
 
-    ``stochastic`` is whether a state variable has a positive noise amplitude (read through `noise_sigma`); ``solver`` is the integration's method (`julia_sde_solver` or `julia_solver`; the schema's default where the integration declares none), or ``EulerHeun`` / ``Tsit5`` for a bare model with no integration; ``package`` exports it; ``kwargs`` are the `solve` keywords, where a fixed-step solver is handed the declared step and told not to adapt it.
+    ``stochastic`` is whether an amplitude is positive; ``solver`` is the integration's method (`julia_sde_solver` or `julia_solver`; the schema's default where the integration declares none), or ``EulerHeun`` / ``Tsit5`` for a bare model with no integration; ``package`` exports it; ``kwargs`` are the `solve` keywords, where a fixed-step solver is handed the declared step and told not to adapt it.
     """
     from tvbo.adapters.base import BaseAdapter
-    from tvbo.utils import noise_sigma
 
     method = BaseAdapter.declared_integration(integration, "method") if integration is not None else None
-    stochastic = any(
-        (noise_sigma(getattr(sv, "noise", None)) or 0.0) > 0 for sv in getattr(model, "state_variables", {}).values()
-    )
-    if stochastic:
+    if any(sigma > 0 for sigma in sigmas):
         solver = julia_sde_solver(method) if method else "EulerHeun"
         return {"stochastic": True, "solver": solver, "package": "StochasticDiffEq", "kwargs": f"dt={dt}, saveat={dt}"}
     solver = julia_solver(method) if method else "Tsit5"

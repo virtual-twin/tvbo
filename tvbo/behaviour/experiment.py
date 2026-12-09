@@ -658,14 +658,21 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def noise_sigma_array(self) -> np.ndarray:
         """Per-state-variable noise sigma, one entry per state variable in model order.
 
-        Each state variable's own declared amplitude (an explicit ``0`` included), else the integration's, else ``0.0``, every one read by `tvbo.utils.noise_sigma`, so `sigma` and `nsig` mean here what they mean on every backend. A read only: nothing is written back into the record.
-        """
-        from tvbo.utils import noise_sigma
+        Each state variable's own declared amplitude (an explicit ``0`` included), else the integration's where its noise targets that state variable (`tvbo.utils.noise_targets`: every one when it names none), else ``0.0``, every amplitude read by `tvbo.utils.noise_sigma`, so `sigma` and `nsig` mean here what they mean on every backend. A read only: nothing is written back into the record.
 
-        shared = noise_sigma(getattr(self.integration, "noise", None))
-        fallback = 0.0 if shared is None else shared
-        own = (noise_sigma(getattr(sv, "noise", None)) for sv in self.dynamics.state_variables.values())
-        return np.asarray([fallback if sigma is None else sigma for sigma in own], dtype=float)
+        Raises:
+            ValueError: The integration's noise targets a name that is not a state variable of the model.
+        """
+        from tvbo.utils import noise_sigma, noise_targets
+
+        noise = getattr(self.integration, "noise", None)
+        states = self.dynamics.state_variables
+        shared = noise_sigma(noise) or 0.0
+        targeted = noise_targets(noise, states)
+        own = ((name, noise_sigma(getattr(sv, "noise", None))) for name, sv in states.items())
+        return np.asarray(
+            [(shared if name in targeted else 0.0) if sigma is None else sigma for name, sigma in own], dtype=float
+        )
 
     @property
     def run_noise(self):

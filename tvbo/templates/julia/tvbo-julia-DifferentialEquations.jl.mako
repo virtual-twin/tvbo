@@ -1,6 +1,6 @@
 ## -*- coding: utf-8 -*-
 <%!
-from tvbo.adapters.base import run_seed
+from tvbo.adapters.base import BaseAdapter, run_seed
 from tvbo.adapters.julia_model import build_model_context, initial_state_stream, julia_solve
 %>
 <%
@@ -14,14 +14,16 @@ fout = context.get('fout', False)
 # All metadata→Julia translation is prepared here; the includes only emit syntax.
 seed, draws = initial_state_stream(model, run_seed(experiment) if experiment is not None else 0, "DifferentialEquations.jl")
 mc = build_model_context(model, draws=draws)
-solve = julia_solve(model, experiment.integration if experiment is not None else None, dt)
+# Each state variable's noise amplitude: the experiment's, which applies an integration-level noise to the states it targets, else the bare model's own.
+sigmas = [float(s) for s in (experiment.noise_sigma_array if experiment is not None else BaseAdapter.get_noise_sigmas(model))]
+solve = julia_solve(sigmas, experiment.integration if experiment is not None else None, dt)
 %>
 % if draws:
 using Random
 rng = MersenneTwister(${seed})
 % endif
 % if solve['stochastic']:
-<%include file="/tvbo-julia-SDEProblem.jl.mako" args="model=model, mc=mc, duration=duration" />
+<%include file="/tvbo-julia-SDEProblem.jl.mako" args="model=model, mc=mc, duration=duration, sigmas=sigmas" />
 % else:
 <%include file="/tvbo-julia-model.jl.mako" args="mc=mc" />
 <%include file="/tvbo-julia-ODEProblem.jl.mako" args="mc=mc, duration=duration, package=solve['package']" />

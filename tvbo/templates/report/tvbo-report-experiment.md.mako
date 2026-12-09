@@ -719,6 +719,9 @@ for attr, label in (('name', 'name'), ('noise_type', 'type'), ('axis', 'axis'), 
     value = _p(noise, attr, None)
     if value is not None:
         noise_bits.append(f"{label}={value}")
+if _p(noise, 'targets', None):
+    from tvbo.utils import noise_targets
+    noise_bits.append(f"targets={', '.join(noise_targets(noise, svars))}")
 noise_distribution = _p(noise, 'distribution', None)
 if noise_distribution:
     noise_bits.append(report.distribution_text(noise_distribution))
