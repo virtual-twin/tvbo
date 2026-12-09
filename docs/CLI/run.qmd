@@ -20,6 +20,7 @@ tvbo run SPEC
     [--engine, -e {local|slurm|snakemake|nextflow}]
     [--container IMAGE]
     [--shard i/N]
+    [--code-module NAME ...]
 ```
 
 ## Flags
@@ -38,6 +39,7 @@ tvbo run SPEC
 | `--engine, -e` | `local` | `local` runs in-process; the others re-emit via `tvbo workflow ENGINE` and submit. |
 | `--container` | _(none)_ | OCI image to re-exec inside (Singularity preferred, then Docker). |
 | `--shard` | _(none)_ | `i/N` — shard the sweep grid: cell `j` runs iff `j % N == i`. (`--slurm-chunk` is a deprecated alias.) |
+| `--code-module` | _(none)_ | Import this module after SPEC loads and before the run starts, so the transforms and panels it registers resolve wherever the run names them, a `used:` transform included; one that does not import is warned about and skipped. A study run imports its figures' `code_modules` itself; a Snakemake kit passes them to each rule that reads a `used:` transform. Local engine only. Repeatable. |
 
 ## Behaviour by `kind`
 

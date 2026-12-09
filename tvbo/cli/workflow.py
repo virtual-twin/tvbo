@@ -476,18 +476,21 @@ def _module_file(name: str) -> str | None:
     return spec.origin if spec is not None else None
 
 
-def _local_module(name: str, f: str | None) -> bool:
-    """Whether *f*, the file module *name* loads from, is a recipe's own helper the kit has to carry: a plain local ``.py`` that is not a package's ``__init__``, not under the interpreter's own roots or a ``site-packages``/``dist-packages`` (the stdlib and installed dependencies, which the kit's requirements provision) and not ``tvbo`` itself."""
+def _installed_module(name: str, f: str) -> bool:
+    """Whether module *name*, loaded from file *f*, comes with the environment a kit runs in rather than with its ``code/``: the stdlib, ``tvbo`` itself, or a file under the interpreter's own roots or a ``site-packages``/``dist-packages``, which the kit's requirements provision."""
     import sys
 
-    if not f or not f.endswith(".py") or Path(f).name == "__init__.py":
-        return False
     top = name.split(".")[0]
     if top == "tvbo" or top in sys.stdlib_module_names:
-        return False
-    rf = str(Path(f).resolve())
-    py_roots = tuple(str(Path(p).resolve()) for p in {sys.base_prefix, sys.prefix, sys.exec_prefix})
-    return not (rf.startswith(py_roots) or "site-packages" in rf or "dist-packages" in rf)
+        return True
+    rf = Path(f).resolve()
+    roots = {Path(p).resolve() for p in (sys.base_prefix, sys.prefix, sys.exec_prefix)}
+    return any(rf.is_relative_to(root) for root in roots) or bool({"site-packages", "dist-packages"} & set(rf.parts))
+
+
+def _local_module(name: str, f: str | None) -> bool:
+    """Whether *f*, the file module *name* loads from, is a recipe's own helper the kit has to carry: a plain local ``.py`` that is not a package's ``__init__`` and not installed (:func:`_installed_module`)."""
+    return bool(f) and f.endswith(".py") and Path(f).name != "__init__.py" and not _installed_module(name, f)
 
 
 def _bundle_modules(names, out_dir: Path, *, seen: set[str] | None = None) -> list[str]:
@@ -652,10 +655,58 @@ STUDY_SPEC = "spec/study.yaml"
 """Where a study kit freezes the analyses it runs, the spec each analysis rule hands to ``tvbo run --analysis``."""
 
 
+def _reads_transform(record, *, source_dir=None) -> bool:
+    """Whether *record* (a spec as plain data, or a datamodel object) holds a ``used:`` reference naming a ``transform`` anywhere in it, the one kind of binding a figure's ``code_modules`` may have to register before a run resolves it; given the *source_dir* its references resolve against, a ``used:`` naming a network (:func:`tvbo.data.dataref.names_a_network`) counts too, since the network resolves its layers with their own transforms applied, which *record* does not show."""
+    from types import SimpleNamespace
+
+    from tvbo.data.dataref import names_a_network
+
+    if hasattr(record, "model_dump"):
+        record = record.model_dump(exclude_none=True)
+    if isinstance(record, dict):
+        used = record.get("used")
+        if isinstance(used, dict) and (
+            used.get("transform") or (source_dir is not None and names_a_network(SimpleNamespace(**used), source_dir))
+        ):
+            return True
+        return any(_reads_transform(v, source_dir=source_dir) for v in record.values())
+    return isinstance(record, list) and any(_reads_transform(v, source_dir=source_dir) for v in record)
+
+
+def _spec_reads_transform(spec_dir: Path) -> bool:
+    """Whether a spec the kit froze into *spec_dir* reads a ``used:`` transform (:func:`_reads_transform`): the experiment's own and the networks frozen beside it, which carry their ``used:`` layers with them; a file that does not read as one YAML document is passed over."""
+    import yaml
+
+    def _read(f: Path):
+        try:
+            return yaml.safe_load(f.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, yaml.YAMLError):
+            return None
+
+    return any(_reads_transform(_read(f)) for f in sorted(spec_dir.glob("*.yaml")))
+
+
+def _kit_imports(names, bundled: list[str]) -> list[str]:
+    """The modules of *names* a kit's rules import: each carried into its ``code/`` under its own name (*bundled*, the files :func:`_bundle_modules` copied) or installed (:func:`_installed_module`).
+
+    Any other module is left out with a warning naming it: a local package, which the kit does not carry, and a module inside one, which lands in ``code/`` flat under a name it does not import as. One neither on the code path nor installed is left out too; :func:`_bundle_modules` reports it, and a second time here when it became findable only once an earlier module was imported.
+    """
+    imports = []
+    for name in names:
+        f = _module_file(name)
+        if f is None:
+            continue
+        if f"{name}.py" in bundled or _installed_module(name, f):
+            imports.append(name)
+        else:
+            _common.warn(f"module {name!r} is not in the kit's code/ under its own name, so the kit's rules do not import it.")
+    return imports
+
+
 def _kit_analyses(study, exp_plans: list[dict], key_of: dict, source_dir, rule_prefix: str, owner: str) -> dict[str, dict]:
     """The rule of each persisted analysis this kit can run, keyed by name in dependency order: one whose ``used:`` edges (:func:`~tvbo.data.analysis_io.dependencies`), through every transient analysis it recomputes in its own process (:func:`~tvbo.data.analysis_io.analysis_closure`), read only analyses the kit runs and experiments it runs whole or per subject.
 
-    An analysis that reads anything else (:func:`~tvbo.data.analysis_io.reads_outside_study`, an experiment the kit leaves out, or one whose fanned cells the kit does not gather, :func:`tvbo.run.workflow.gathers`) stays out, and an experiment of the kit that reads it is staged its container as before. *key_of* maps each spelling an experiment answers to (:func:`tvbo.run.study.experiment_ids`) to its kit key. Each rule is ``{rule_name, iri, output, experiments, analyses}``: its rule name under *rule_prefix*, as the experiments' are, the IRI its container is recorded under (:func:`tvbo.run.study.analysis_iri` of *owner*, :func:`tvbo.run.study.study_id`), its container's file name, the kit keys of the experiments it waits for and the file names of the analysis containers it reads.
+    An analysis that reads anything else (:func:`~tvbo.data.analysis_io.reads_outside_study`, an experiment the kit leaves out, or one whose fanned cells the kit does not gather, :func:`tvbo.run.workflow.gathers`) stays out, and an experiment of the kit that reads it is staged its container as before. *key_of* maps each spelling an experiment answers to (:func:`tvbo.run.study.experiment_ids`) to its kit key. Each rule is ``{rule_name, iri, output, experiments, analyses, reads_transform}``: its rule name under *rule_prefix*, as the experiments' are, the IRI its container is recorded under (:func:`tvbo.run.study.analysis_iri` of *owner*, :func:`tvbo.run.study.study_id`), its container's file name, the kit keys of the experiments it waits for, the file names of the analysis containers it reads, and whether it or a transient analysis it recomputes may read a ``used:`` transform, through a network it names too (:func:`_reads_transform`).
     """
     from tvbo.data.analysis_io import (
         analysis_closure,
@@ -692,6 +743,7 @@ def _kit_analyses(study, exp_plans: list[dict], key_of: dict, source_dir, rule_p
             "output": container_path(name).name,
             "experiments": sorted(keys),
             "analyses": sorted(rules[a]["output"] for a in upstream),
+            "reads_transform": any(_reads_transform(by_name[n], source_dir=source_dir) for n in closure),
         }
     return rules
 
@@ -1256,7 +1308,7 @@ def _emit_snakemake_study(
             _read_from_the_study(plan, spec)
         # A fanned `parameters` sweep can't be frozen (see the docstring's fan-out note).
         _fanned_parameter = any(ax.kind == "parameters" for ax in plan.workflow_axes)
-        scripts_relpath, inputs = None, []
+        scripts_relpath, inputs, reads_transform = None, [], False
         if stdout:
             spec_relpath, select = spec, key
         else:
@@ -1271,6 +1323,7 @@ def _emit_snakemake_study(
                 or bundled_code
             )
             spec_relpath, select = f"spec/{key}/experiment.yaml", None
+            reads_transform = _spec_reads_transform(edir)
             inputs = sorted(str(f.relative_to(out_dir)) for f in edir.rglob("*") if f.is_file())
             # Freeze the pre-rendered backend script ALONGSIDE the spec, so the SAME kit runs either way: `--code-source frozen` runs `scripts/<key>.<ext>` with no codegen on the node. A render failure is non-fatal — the spec path still works; the rule falls back to it when the script is absent.
             if not _fanned_parameter:
@@ -1291,6 +1344,8 @@ def _emit_snakemake_study(
                 "inputs": inputs,
                 # Pre-rendered backend script (frozen alongside the spec); None in --stdout mode or if the render failed, in which case the rule always uses the spec.
                 "scripts_relpath": scripts_relpath,
+                # Whether its spec reads a `used:` transform, so its run imports the study's figure code_modules first.
+                "reads_transform": reads_transform,
                 # Emit-time default code source baked into the rule (overridable at run time via $TVBO_CODE_SOURCE); a fanned-parameter experiment is spec-only.
                 "code_source": "spec" if _fanned_parameter else code_source,
                 "select": select,
@@ -1352,7 +1407,7 @@ def _emit_snakemake_study(
         bundled_code = _freeze_study_analyses(study, study_key, out_dir) or bundled_code
         _common.info(f"froze {STUDY_SPEC}: {len(kit_analyses)} analysis rule(s), {', '.join(kit_analyses)}")
 
-    # Figures are resolved BEFORE the Snakefile renders: their outputs join the default target (so `tvbo workflow submit` renders them right after the grid) and their custom-panel code_modules bundle into code/ (so plot.py imports resolve on a node).
+    # Figures are resolved BEFORE the Snakefile renders: their outputs join the default target (so `tvbo workflow submit` renders them right after the grid) and their code_modules bundle into code/ and are passed to each experiment and analysis rule that reads a `used:` transform (so plot.py imports and that transform resolve on a node).
     figs = _study_figures(study)
     fig_base = _figure_base_dir(study, out_dir)
     from tvbo.utils import deep_merge
@@ -1360,15 +1415,14 @@ def _emit_snakemake_study(
     # Figures inherit the study workflow WITH the `--set` overrides merged in (same effective config the experiment rules get), so a `--set slurm.venv=…`/partition/etc. reaches the render rule too — otherwise the figure runs in the wrong (system) interpreter.
     fig_workflow = deep_merge(_wf._as_plain_dict(getattr(study, "workflow", None)), parsed["merged"])
     figure_outputs: list[str] = []
+    fig_mods = [] if stdout else _study_run.figure_code_modules(figs)
+    fig_bundled = _bundle_modules(fig_mods, out_dir) if fig_mods else []
+    if fig_bundled:
+        bundled_code = True
+        _common.info(f"bundled figure modules → code/: {', '.join(fig_bundled)}")
     if figs:
         from tvbo.adapters import figure_workflow
 
-        if not stdout:
-            fig_mods = _study_run.figure_code_modules(figs)
-            fig_bundled = _bundle_modules(fig_mods, out_dir) if fig_mods else []
-            if fig_bundled:
-                bundled_code = True
-                _common.info(f"bundled figure modules → code/: {', '.join(fig_bundled)}")
         src = getattr(study, "_source_file", None)
         fig_records = figure_workflow.figure_records(src) if src and not stdout else None
         fig_ctxs = figure_workflow.figure_contexts(
@@ -1398,6 +1452,9 @@ def _emit_snakemake_study(
         # An analysis reduces saved containers on the host, so it holds no accelerator an experiment declares.
         analysis_block={k: v for k, v in block.items() if k != "gres"},
         bundled_code=bundled_code,
+        code_modules=_kit_imports(fig_mods, fig_bundled)
+        if any(r["reads_transform"] for r in [*exp_plans, *kit_analyses.values()])
+        else [],
         figure_outputs=figure_outputs,
     )
     if stdout:
@@ -2028,6 +2085,11 @@ def finalize(
         dir_okay=False,
         help="A file naming one part per line, for more parts than a command line holds.",
     ),
+    code_module: list[str] = typer.Option(
+        [],
+        "--code-module",
+        help="Import this module once the spec has loaded and before its recipe and network are written, as `tvbo run --code-module` does, so a `used:` transform the gathered experiment reads resolves; one that does not import is warned about and skipped. It resolves from the `code/` beside the spec or from `PYTHONPATH`: a Snakemake kit passes it to the gather of an experiment that reads such a transform, with the kit's `code/` on `PYTHONPATH`. Needs a spec. Repeatable.",
+    ),
 ) -> None:
     """Gather a sharded or fanned run's outputs into one self-describing ``ExperimentResult``.
 
@@ -2044,10 +2106,13 @@ def finalize(
                 param_hint="--spec",
             )
         sidecar = specs[0] if specs else None
+    if code_module and sidecar is None:
+        raise typer.BadParameter("names no spec whose recipe the module would serve; give --spec.", param_hint="--code-module")
 
     @functools.cache
     def _declared():
         experiments = _study_experiments(str(sidecar), experiment)[1]
+        _study_run.import_code_modules(code_module)  # after the load, which puts the spec's own code/ on the path
         if len(experiments) != 1:
             raise typer.BadParameter(
                 f"{sidecar} holds {len(experiments)} experiments; name the one whose cells these are with --experiment."

@@ -125,6 +125,11 @@ def run(
         "--pin",
         help="Pin an exploration axis to a single value for THIS run, e.g. --pin Kuramoto.omega_mean_hz=20 --pin network.conduction_speed=6. The workflow fan-out emits one --pin per fanned axis per cell: it sets the axis's parameter AND drops the axis from the sweep, so the cell is a single run at that point (its base run — and every declared observation — computed there). One element of a per-node parameter: --pin 'Model.k[0]=0.9' (its declared index) or --pin 'Model.k[V1]=0.9' (a node label); the other elements keep sweeping. On an analysis (with --analysis) an axis holds one of its arguments: --pin arguments.scale=0.5. The model-scope sibling of --subject. Repeatable.",
     ),
+    code_module: list[str] = typer.Option(
+        [],
+        "--code-module",
+        help="Import this module after SPEC loads and before anything runs, so the transforms and panels it registers resolve wherever the run names them (a `used:` transform included); one that does not import is warned about and skipped. A study run imports its figures' code_modules itself; a Snakemake kit passes them to each experiment and analysis rule that reads a `used:` transform, and to the gather of such an experiment through `tvbo workflow finalize --code-module`, whose frozen specs carry no figures, so the kit needs a tvbo that has this flag. Local engine only. Repeatable.",
+    ),
     compress: bool = typer.Option(
         True,
         "--compress/--no-compress",
@@ -203,6 +208,10 @@ def run(
                 f"analyses. Re-derive them locally with `tvbo run {spec} --analysis "
                 f"{analysis}`."
             )
+        if code_module:
+            _common.die(
+                f"--code-module is a local-only flag: the emitted kit decides what its rules import, so --engine {engine} would drop it. Only a Snakemake kit passes the study's figure code_modules to its rules; run locally, or declare the module in a figure's code_modules."
+            )
         _dispatch_to_engine(engine, spec=spec, backend=backend, experiment=experiment, container=container, out_dir=out_dir)
         return
 
@@ -243,6 +252,7 @@ def run(
                 ("--no-compress", None if compress else True),
                 ("--results-root", results_root),
                 ("--no-analyses", None if analyses else True),
+                ("--code-module", code_module or None),
             )
             if v is not None
         ]
@@ -278,10 +288,10 @@ def run(
                 f"--analysis needs a study: {spec} resolves to a {kind}, which "
                 f"declares no `analyses:`. Point it at the study that does."
             )
+        pins = _assignments(pin, "--pin", "parameter=value")
+        _study_run.import_code_modules(code_module)
         with _common.fatal():
-            _study_run.run_named_analyses(
-                obj, spec, analysis, out_dir, reads=results_root, pins=_assignments(pin, "--pin", "parameter=value")
-            )
+            _study_run.run_named_analyses(obj, spec, analysis, out_dir, reads=results_root, pins=pins)
         return
 
     options = _run_options(
@@ -299,6 +309,7 @@ def run(
         compress=compress,
         save_all=save_all,
     )
+    _study_run.import_code_modules(code_module)
     with _common.fatal():
         if kind == "study":
             _study_run.run_study(
