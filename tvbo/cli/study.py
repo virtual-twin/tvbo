@@ -285,16 +285,21 @@ def show_layout(
 def bep034(
     source: Path = typer.Argument(..., help="Directory of results as a run left them, such as a study's `derivatives/tvbo`."),
     out: Path = typer.Argument(..., help="Dataset directory to write; absent or empty."),
+    connectome: str = typer.Option(
+        "h5",
+        "--connectome",
+        help="How a connectome's arrays are written to `sourcedata/networks/`: `h5`, the container the run wrote, or `pconn`, a CIFTI-2 parcellated connectivity file for each dense node-by-node layer.",
+    ),
 ) -> None:
     """Write finished results as a BIDS dataset in the layout the revised BEP034 proposes.
 
-    Each result becomes `sim-<id>_result.h5` with a JSON sidecar that describes its arrays, and its frozen recipe becomes `spec/sim-<id>_experiment.json`. Nothing in ``source`` is changed.
+    Each result becomes `sim-<id>_result.h5` with a JSON sidecar that describes its arrays, its frozen recipe becomes `spec/sim-<id>_experiment.json`, and its connectome is described in `spec/sim-<id>_network.json`. Nothing in ``source`` is changed.
     """
     from tvbo.adapters.bep034 import export_results
 
     try:
-        export = export_results(source, out)
-    except (FileExistsError, FileNotFoundError, ValueError) as exc:
+        export = export_results(source, out, connectome=connectome)
+    except (FileExistsError, FileNotFoundError, ImportError, ValueError) as exc:
         raise typer.BadParameter(str(exc)) from exc
     for path in export.written:
         typer.echo(f"  write    {path.relative_to(out)}")

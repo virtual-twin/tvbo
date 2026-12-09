@@ -34,6 +34,7 @@ from tvbo.data.matrix_io import (
     csv_link_slots,
     declared_arrays,
     edge_name,
+    file_slots,
     named_entries,
     template_edges,
     write_matrix,
@@ -374,9 +375,9 @@ def _csv_entities(path: str) -> list[str]:
 
 
 def _write_csv_arrays(
-    network, sidecar_path: Path, into: Path, meta: dict, arrays: dict, edge_params: dict, carried: dict
+    network, sidecar_path: Path, into: Path, meta: dict, arrays: dict, edge_params: dict, carried: dict, *, pconn: bool
 ) -> dict:
-    """Write every array an HDF5 companion would hold to a CSV of its own in *into*, named for the sidecar at *sidecar_path*, and return the links :func:`_place_links` names them by.
+    """Write every array an HDF5 companion would hold to a file of its own in *into*, named for the sidecar at *sidecar_path*, and return the links :func:`_place_links` names them by. The file is a CSV, or with *pconn* a CIFTI-2 parcellated connectivity file (``.pconn.nii``, :func:`~tvbo.data.matrix_io.write_pconn`) for each dense float32 or float64 matrix under ``edges/`` that has a row and a column for each node, when every node has a label to name its parcel by.
 
     The arrays are what :func:`_write_edges`, :func:`_write_nodes` and :func:`_write_mesh` store, written to an HDF5 file in memory and read back, so the CSVs hold the arrays an HDF5 save holds, at the same dtype and sparse format; a sparse matrix is written as one line per stored entry and never as the dense matrix (:func:`~tvbo.data.matrix_io.write_csv_array`). The coordinates are left out when every node has a position, which the sidecar then holds them as. A file takes the sidecar's name with the entities of :func:`_csv_entities`: before the suffix of a BIDS name, where BEP017 places ``meas-`` in a relationship matrix's name (``exp-1_network.yaml`` gives ``exp-1_meas-weight_network.csv``), and at the end of any other name (``n.yaml`` gives ``n_nodes-parentindex.csv``). Declared layers come first, so the first file is the first declared layer's.
 
@@ -387,7 +388,7 @@ def _write_csv_arrays(
     import h5py
     from scipy import sparse
 
-    from tvbo.data.matrix_io import _read_values, read_matrix, write_csv_array
+    from tvbo.data.matrix_io import PCONN_SUFFIX, _read_values, read_matrix, write_csv_array, write_pconn
 
     held = {}
     with h5py.File(io.BytesIO(), "w") as f:
@@ -425,19 +426,34 @@ def _write_csv_arrays(
         )
     *head, suffix = sidecar_path.stem.split("_")
     bids = bool(head) and all("-" in part for part in head) and "-" not in suffix
+    labels = [getattr(node, "label", None) for node in nodes]
+    parcellated = {
+        path
+        for path, value in held.items()
+        if path.startswith("edges/")
+        and not sparse.issparse(value)
+        and value.dtype in (np.float32, np.float64)  # the float types NIfTI holds on every platform
+        and value.shape == (n, n)
+    }
+    if not pconn or None in labels:
+        parcellated = set()
     files = {
-        path: "_".join([*head, *_csv_entities(path), suffix] if bids else [sidecar_path.stem, *_csv_entities(path)]) + ".csv"
+        path: "_".join([*head, *_csv_entities(path), suffix] if bids else [sidecar_path.stem, *_csv_entities(path)])
+        + (PCONN_SUFFIX if path in parcellated else ".csv")
         for path in held
     }
     clash = [path for path, file in files.items() if list(files.values()).count(file) > 1]
     if clash:
         raise ValueError(
-            f"The arrays {clash} would share one CSV, since a file name keeps only the letters and digits of each name. Rename them, or save with binary_format='h5' or 'zarr'."
+            f"The arrays {clash} would share one file, since a file name keeps only the letters and digits of each name. Rename them, or save with binary_format='h5' or 'zarr'."
         )
 
     links = {}
     for path, value in held.items():
-        write_csv_array(into / files[path], value)
+        if path in parcellated:
+            write_pconn(into / files[path], value, labels)
+        else:
+            write_csv_array(into / files[path], value)
         links[path] = {
             "file": files[path],
             "dtype": str(value.dtype),
@@ -665,9 +681,20 @@ def _companion_store(path, mode: str = "r"):
     except ValueError:
         return None
     if mode != "r" and not fmt.writes:
-        written = [f.key for f in _ARRAY_FORMATS.values() if f.writes] + ["csv"]  # CSV companions are written per array
+        written = [f.key for f in _ARRAY_FORMATS.values() if f.writes] + ["csv", "pconn"]  # companions written per array
         raise ValueError(f"tvbo writes {', '.join(written[:-1])} and {written[-1]} companions, not {fmt.key!r} ({path}).")
     return fmt.store(path, mode=mode)
+
+
+def _name_files_from(sidecar: Path, meta: dict) -> None:
+    """Replace each BIDS URI among the files the sidecar *meta* names, its ``data_file`` and the file of each array that has its own (:func:`~tvbo.data.matrix_io.file_slots`), by the name a record beside *sidecar* gives that file (``tvbo.behaviour.network._reference_from``), which is how every reader of a sidecar takes a companion to be named."""
+    for record, slot in file_slots(meta):
+        name = record.get(slot)
+        if isinstance(name, str) and name.startswith("bids:"):
+            from tvbo.adapters.bids import bids_uri_path  # deferred: the BIDS adapter is slow to import
+            from tvbo.behaviour.network import _reference_from
+
+            record[slot] = _reference_from(sidecar.resolve().parent, bids_uri_path(name, sidecar))
 
 
 def load_declared_network(path):
@@ -699,7 +726,7 @@ def load_network(path):
 
     Two layouts are accepted:
 
-    - **sidecar + companion** — a ``.yaml``/``.json`` metadata file whose ``data_file`` names the binary beside it;
+    - **sidecar + companion** — a ``.yaml``/``.json`` metadata file whose ``data_file`` names the binary, by its path from the sidecar or, in a BIDS dataset, by BIDS URI (:func:`_name_files_from`);
     - **single self-describing file** — a ``.h5``/``.zarr`` carrying its own sidecar in the ``metadata`` root attribute (see :data:`EMBEDDED_METADATA_ATTR`). The file is its own array store, so one path is the whole Network.
 
     A sidecar whose ``data_file`` names another network's sidecar (:data:`~tvbo.data.dataref.NETWORK_SIDECARS`), as the dump of a curated network does, is no companion: that network is read as a ``data_file`` network reads it (``Network._resolve_from_data_file``), so the two readers of the slot agree. A sidecar that names itself is refused. A sidecar whose ``iri`` names a curated network is read from that network, as a recipe's ``iri`` is, and one beside a ``data_file`` is refused naming both.
@@ -730,6 +757,7 @@ def load_network(path):
     else:
         # `data_file` IS a schema slot, but `Network._resolve_from_data_file` treats it as an indirect reference to ANOTHER network's sidecar, so leaving it on the constructor kwargs would recurse.
         meta_dict = tvbo_yaml_loader.load_as_dict(path)
+        _name_files_from(path, meta_dict)
         data_file = meta_dict.pop("data_file", None)
     # Extract non-schema fields that are YAML-only metadata
     bids_meta = meta_dict.pop("bids", None)
@@ -798,7 +826,7 @@ def save_network(network, yaml_path, binary_format: str = "h5", sidecar_format: 
 
     The generic keys `weight` and `length` that `from_matrix` and a parcellation produce are two of arbitrarily many edge attributes a sidecar may bundle (`weight_NMF_*`, `fc`, `local_connectivity`), so each is saved under the edge the network declares for it. The resident `weight` is saved under the edge `primary_weight` names, unless the network holds that edge already, and stays `weight` without one. The resident `length` is saved under the sidecar's tract-length edge (`tractLength`), unless a template edge is named `length`, so a directly-named `length` edge is never renamed away; with neither it stays `length`, which the loader resolves directly.
 
-    With ``binary_format="csv"`` every array an HDF5 companion would hold is written to a CSV of its own (:func:`_write_csv_arrays`), which the sidecar names on the record of what it holds (:func:`_place_links`); the network's ``data_file`` names the first of them.
+    With ``binary_format="csv"`` every array an HDF5 companion would hold is written to a CSV of its own (:func:`_write_csv_arrays`), which the sidecar names on the record of what it holds (:func:`_place_links`); the network's ``data_file`` names the first of them. ``binary_format="pconn"`` does the same and writes each dense node-by-node layer as a CIFTI-2 parcellated connectivity file (``.pconn.nii``) instead, the format the HCP pipelines exchange a parcellated connectome in.
 
     Every array is read, and an array declared per node whose length is not the node count refused (``Network._check_per_node_lengths``), as are a hierarchy of vocabularies that does not give each entry a parent (``Network._check_parents``) and an array the format cannot hold (:func:`_refuse_unholdable`), before anything is written. A text array is stored as text in every format (:func:`_as_stored`). The files are written beside the sidecar and moved onto their names once all are written (:func:`_saving_into`), so a save that fails leaves the files it would have replaced as they were.
 
@@ -809,7 +837,7 @@ def save_network(network, yaml_path, binary_format: str = "h5", sidecar_format: 
     yaml_path : str or Path
         Output path for sidecar (extension overridden by sidecar_format).
     binary_format : str
-        "h5" (default) or "zarr", the companion suffixes whose format tvbo writes (`ArrayFormat.writes`), or "csv", a CSV for each array.
+        "h5" (default) or "zarr", the companion suffixes whose format tvbo writes (`ArrayFormat.writes`), "csv", a CSV for each array, or "pconn", a CIFTI-2 parcellated connectivity file for each dense node-by-node layer and a CSV for every other array.
     sidecar_format : str
         "yaml" (default) or "json".
     """
@@ -862,8 +890,10 @@ def save_network(network, yaml_path, binary_format: str = "h5", sidecar_format: 
     if hasattr(network, "_check_per_node_lengths"):
         network._check_per_node_lengths()
         network._check_parents()
-    _refuse_unholdable(network, sidecar_path, binary_format, arrays, edge_params, carried)
-    arrays, edge_params, carried = (_as_stored(group, binary_format) for group in (arrays, edge_params, carried))
+    per_array = binary_format in ("csv", "pconn")
+    stored_as = "csv" if per_array else binary_format
+    _refuse_unholdable(network, sidecar_path, stored_as, arrays, edge_params, carried)
+    arrays, edge_params, carried = (_as_stored(group, stored_as) for group in (arrays, edge_params, carried))
 
     with _saving_into(sidecar_path.parent, sidecar_path.name) as staging:
         if not arrays and not carried and not unread:
@@ -875,8 +905,10 @@ def save_network(network, yaml_path, binary_format: str = "h5", sidecar_format: 
         meta["_sidecar_name"] = sidecar_path.name
         data_file, links = companion.name, None
 
-        if binary_format == "csv":
-            links = _write_csv_arrays(network, sidecar_path, staging, meta, arrays, edge_params, carried)
+        if per_array:
+            links = _write_csv_arrays(
+                network, sidecar_path, staging, meta, arrays, edge_params, carried, pconn=binary_format == "pconn"
+            )
             data_file = next(link["file"] for link in links.values())
         else:
             with _companion_store(companion, mode="w").open() as f:

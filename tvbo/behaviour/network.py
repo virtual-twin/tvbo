@@ -26,7 +26,7 @@ from pydantic import model_validator
 
 from tvbo import _configure_jax_backend as _cfg_jax
 from tvbo.behaviour._runtime import YamlDocument, _dm
-from tvbo.data.matrix_io import csv_link_slots, declared_arrays, is_csv, named_entries
+from tvbo.data.matrix_io import csv_link_slots, declared_arrays, file_slots, is_csv, named_entries
 from tvbo.data.registry import (
     carries,
     curated_key,
@@ -1628,11 +1628,11 @@ class NetworkBehaviour(YamlDocument, Pytree):
 
     @contextmanager
     def _naming_files_from(self, folder: Path | None):
-        """Within the block, ``data_file`` and each CSV this network's records name (:func:`~tvbo.data.matrix_io.csv_link_slots`) name the file they were read at as a record written into *folder* names it (:func:`_reference_from`). Nothing changes for *folder* ``None``, for a network read from no file or whose ``data_file`` was assigned since, and for a name that is absolute."""
+        """Within the block, ``data_file`` and each file of one array this network's records name (:func:`~tvbo.data.matrix_io.file_slots`) name the file they were read at as a record written into *folder* names it (:func:`_reference_from`). Nothing changes for *folder* ``None``, for a network read from no file or whose ``data_file`` was assigned since, and for a name that is absolute."""
         read = getattr(self, "_files_read", None)
         named = []
         if folder is not None and read is not None and read[0] == str(self.data_file):
-            named = [(self, "data_file"), *((record, slot) for _, record, slot, _ in csv_link_slots(self))]
+            named = file_slots(self)
         written = [getattr(record, slot) for record, slot in named]
         for (record, slot), name in zip(named, written, strict=True):
             if not Path(str(name)).is_absolute():
