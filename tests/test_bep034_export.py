@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 
@@ -11,10 +12,11 @@ import xarray as xr
 import yaml
 from typer.testing import CliRunner
 
-import tvbo
+from tvbo import SimulationExperiment
 from tvbo.adapters import bep034
 from tvbo.cli import app
 from tvbo.data.registry import DATABASE_ROOT
+from tvbo.datamodel.pydantic import version as schema_version
 
 pytestmark = pytest.mark.backend_core
 
@@ -43,7 +45,7 @@ def _native(folder: Path, stem: str, record: dict, network: bool = False) -> Non
         coords={"network.conduction_speed": [1.0, 2.0], "a": [0.0, 0.1]},
     )
     arrays.to_netcdf(folder / f"{stem}_result.h5", engine="h5netcdf")
-    record = json.loads(json.dumps(record))
+    record = copy.deepcopy(record)
     if network:
         companion = f"{stem}_network.h5"
         (folder / companion).write_bytes(b"connectome")
@@ -73,7 +75,7 @@ def test_a_result_becomes_a_dataset_with_its_description_in_spec(tmp_path):
     assert {path.relative_to(out).as_posix() for path in export.written} == _files(out)
     assert export.skipped == {}
     description = json.loads((out / "dataset_description.json").read_text())
-    assert description["ModelFormat"] == "TVBO" and description["ModelFormatVersion"] == tvbo.__version__
+    assert description["ModelFormat"] == "TVBO" and description["ModelFormatVersion"] == schema_version
     assert description["Name"] == "Native"
     experiment = json.loads((out / "spec" / "sim-7_experiment.json").read_text())
     assert experiment["network"]["data_file"] == "bids::sim-7_network.h5"
@@ -102,7 +104,7 @@ def test_the_sidecar_describes_every_array(tmp_path):
 def test_subjects_share_one_description_and_state_only_what_differs(tmp_path):
     records = {}
     for subject, a in (("01", -0.02), ("02", 0.05)):
-        records[subject] = json.loads(json.dumps(RECORD))
+        records[subject] = copy.deepcopy(RECORD)
         records[subject]["dynamics"]["parameters"]["a"]["value"] = a
         _native(tmp_path / "native", f"sub-{subject}_exp-7_model-Hopf", records[subject], network=True)
     out = tmp_path / "bids"
@@ -150,6 +152,38 @@ def test_what_cannot_be_exported_is_refused(tmp_path):
         bep034.export_results(native, tmp_path / "taken")
 
 
+def test_two_results_of_one_experiment_for_one_subject_are_refused(tmp_path):
+    native = tmp_path / "native"
+    _native(native, "exp-7_model-Hopf", RECORD)
+    _native(native, "exp-7_model-Kuramoto", RECORD)
+    with pytest.raises(
+        ValueError, match="two results for one subject.*exp-7_model-Hopf_result.h5 and exp-7_model-Kuramoto_result.h5"
+    ):
+        bep034.export_results(native, tmp_path / "bids")
+
+
+@pytest.mark.parametrize("existed", [False, True])
+def test_a_failed_export_leaves_the_target_as_it_was_found(tmp_path, existed):
+    native, out = tmp_path / "native", tmp_path / "bids"
+    _native(native, "exp-7_model-Hopf", RECORD, network=True)
+    (native / "exp-7_model-Hopf_network.h5").unlink()
+    if existed:
+        out.mkdir()
+    with pytest.raises(FileNotFoundError):
+        bep034.export_results(native, out)
+    assert out.exists() == existed and not _files(out)
+
+
+def test_a_subject_the_dataset_does_not_hold_is_refused(tmp_path):
+    _native(tmp_path / "native", "sub-01_exp-7_model-Hopf", RECORD)
+    out = tmp_path / "bids"
+    bep034.export_results(tmp_path / "native", out)
+
+    assert bep034.read_description(out, "7", "01") == RECORD
+    with pytest.raises(FileNotFoundError, match="no subject sub-02"):
+        bep034.read_description(out, "7", "02")
+
+
 def test_the_command_lists_what_it_wrote_and_skipped(tmp_path):
     native = tmp_path / "native"
     _native(native, "exp-7_model-Hopf", RECORD)
@@ -163,8 +197,6 @@ def test_the_command_lists_what_it_wrote_and_skipped(tmp_path):
 
 
 def test_an_experiment_loads_from_the_dataset_with_its_connectome(tmp_path):
-    from tvbo import SimulationExperiment
-
     experiment = SimulationExperiment.from_file(DATABASE_ROOT / "experiments" / "Delay_Speed_Synchronization.yaml")
     native = tmp_path / "native"
     stem = experiment.get_result_stem()
@@ -176,3 +208,15 @@ def test_an_experiment_loads_from_the_dataset_with_its_connectome(tmp_path):
     assert loaded.dynamics.name == "Kuramoto" and list(loaded.explorations) == ["speed_sweep"]
     for layer in ("weight", "length"):
         np.testing.assert_array_equal(np.asarray(loaded.network.matrix(layer)), np.asarray(experiment.network.matrix(layer)))
+
+
+def test_a_non_finite_number_is_spelled_by_name_and_read_back(tmp_path):
+    record = copy.deepcopy(RECORD)
+    record["dynamics"]["domain"] = {"lo": float("-inf"), "hi": float("inf"), "grid": [0.0, float("nan")]}
+    _native(tmp_path / "native", "exp-7_model-Hopf", record)
+    bep034.export_results(tmp_path / "native", tmp_path / "bids")
+
+    written = json.loads((tmp_path / "bids" / "spec" / "sim-7_experiment.json").read_text(), parse_constant=pytest.fail)
+    assert written["dynamics"]["domain"] == {"lo": "-Infinity", "hi": "Infinity", "grid": [0.0, "NaN"]}
+    domain = bep034.read_description(tmp_path / "bids", "7")["dynamics"]["domain"]
+    assert domain["lo"] == float("-inf") and domain["hi"] == float("inf") and np.isnan(domain["grid"][1])

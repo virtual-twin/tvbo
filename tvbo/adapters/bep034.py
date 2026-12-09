@@ -6,6 +6,7 @@ In that layout `spec/sim-<label>_experiment.json` describes a simulation experim
 from __future__ import annotations
 
 import json
+import math
 import shutil
 from pathlib import Path
 from typing import NamedTuple
@@ -14,6 +15,11 @@ import xarray as xr
 import yaml
 
 import tvbo
+from tvbo.data.dataref import sidecar_path
+from tvbo.data.registry import stem_entities
+from tvbo.datamodel.pydantic import version as schema_version
+from tvbo.utils import deep_merge
+from tvbo.utils.study_layout import is_network_companion
 from tvbo.utils.units import unit_to_symbol
 
 MODEL_FORMAT = "TVBO"
@@ -24,6 +30,9 @@ BIDS_URI = "bids::"
 
 MAPPED_ENTITIES = frozenset({"sub", "exp", "model"})
 """The entities of a native result name the layout has a place for: `exp-` becomes `sim-`, and `model-` is dropped because the description states the model."""
+
+NON_FINITE = {"Infinity": math.inf, "-Infinity": -math.inf, "NaN": math.nan}
+"""How a description spells the numbers JSON has no token for, as strings."""
 
 BIDSIGNORE = "*_network.h5\n*_network.yaml\n"
 """The connectome container beside a result and its sidecar are in TVB-O's own format, which no BIDS rule names."""
@@ -36,24 +45,19 @@ class Export(NamedTuple):
     skipped: dict[Path, str]
 
 
-def _entities(stem: str) -> dict[str, str]:
-    """The `key-value` entities of a BIDS file stem, without its suffix."""
-    return dict(part.split("-", 1) for part in stem.split("_")[:-1])
-
-
 def _leaves(node, path: tuple = ()):
-    """Every `(path, value)` of a nested mapping; a list or an empty mapping counts as one value."""
-    if isinstance(node, dict) and node:
+    """Every `(path, value)` of a nested mapping; a list or an empty mapping below the root counts as one value, and an empty root has none."""
+    if isinstance(node, dict) and (node or not path):
         for key, value in node.items():
             yield from _leaves(value, (*path, key))
     else:
         yield path, node
 
 
-def _nested(leaves) -> dict:
-    """The nested mapping that `leaves` spell out, a later leaf replacing an earlier one at the same path."""
+def _nested(leaves: dict) -> dict:
+    """The nested mapping that `leaves`, each value under its path, spell out."""
     root: dict = {}
-    for path, value in leaves:
+    for path, value in leaves.items():
         node = root
         for key in path[:-1]:
             node = node.setdefault(key, {})
@@ -61,9 +65,26 @@ def _nested(leaves) -> dict:
     return root
 
 
+def _mapped(node, scalar):
+    """`node` with `scalar` applied to every value that is neither a mapping nor a list."""
+    if isinstance(node, dict):
+        return {key: _mapped(value, scalar) for key, value in node.items()}
+    if isinstance(node, list):
+        return [_mapped(value, scalar) for value in node]
+    return scalar(node)
+
+
+def _spelled(value):
+    """`value` as JSON can spell it: a non-finite number becomes its name in `NON_FINITE`."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return json.dumps(value)
+    return value
+
+
 def _write_json(path: Path, data) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    text = json.dumps(_mapped(data, _spelled), indent=2, ensure_ascii=False, allow_nan=False)
+    path.write_text(text + "\n", encoding="utf-8")
     return path
 
 
@@ -92,20 +113,21 @@ def _array_descriptions(container: Path, record: dict) -> dict:
     described = {}
     with xr.open_dataset(container, engine="h5netcdf") as arrays:
         for name, array in arrays.variables.items():
-            declared = _declared(record, str(name))
+            name = str(name)
+            declared = _declared(record, name)
             entry = {
                 "Description": array.attrs.get("description") or declared.get("description"),
                 "Units": array.attrs.get("units") or unit_to_symbol(declared.get("unit")),
                 "Dimensions": [str(dim) for dim in array.dims],
             }
-            described[str(name)] = {key: value for key, value in entry.items() if value not in (None, "")}
+            described[name] = {key: value for key, value in entry.items() if value not in (None, "")}
     return described
 
 
 def export_results(source: str | Path, out: str | Path) -> Export:
     """Write the results of the directory `source`, as a run left them, to `out` as a BEP034 derivative dataset.
 
-    Each `[sub-<label>_]exp-<id>_model-<name>_result.h5` becomes `[sub-<label>_]sim-<id>_result.h5` with a JSON sidecar, its frozen recipe becomes `spec/sim-<id>_experiment.json`, and its connectome companion and that companion's sidecar are copied beside the result and addressed from the description by BIDS URI. Results of one experiment for several subjects share one description, and each subject's file states only the values that differ.
+    Each `[sub-<label>_]exp-<id>_model-<name>_result.h5` becomes `[sub-<label>_]sim-<id>_result.h5` with a JSON sidecar, its frozen recipe becomes `spec/sim-<id>_experiment.json` (a non-finite number as its name, since JSON has no token for one), and its connectome companion and that companion's sidecar are copied beside the result and addressed from the description by BIDS URI. Results of one experiment for several subjects share one description, and each subject's file states only the values that differ.
 
     Args:
         source: A directory of results with their frozen recipes and a `dataset_description.json`.
@@ -116,7 +138,9 @@ def export_results(source: str | Path, out: str | Path) -> Export:
 
     Raises:
         FileExistsError: `out` holds files already.
-        ValueError: `source` holds no result of a simulation experiment, or an experiment has results with and without a subject.
+        ValueError: `source` holds no result of a simulation experiment, or an experiment has results with and without a subject, or two results for one subject.
+
+    A failure after writing began leaves `out` as it was found, so the export can be run again.
     """
     source, out = Path(source), Path(out)
     if out.exists() and any(out.iterdir()):
@@ -124,83 +148,106 @@ def export_results(source: str | Path, out: str | Path) -> Export:
     runs: dict[str, dict[str | None, Path]] = {}
     skipped: dict[Path, str] = {}
     for container in sorted(source.glob("*_result.h5")):
-        entities = _entities(container.stem)
-        unmapped = sorted(set(entities) - MAPPED_ENTITIES)
+        entities = stem_entities(container.stem)
         if "exp" not in entities:
             skipped[container] = "not the result of a simulation experiment"
-        elif unmapped:
+        elif unmapped := sorted(set(entities) - MAPPED_ENTITIES):
             skipped[container] = f"its entities {', '.join(unmapped)} have no place in the layout"
         else:
-            runs.setdefault(entities["exp"], {})[entities.get("sub")] = container
+            first = runs.setdefault(entities["exp"], {}).setdefault(entities.get("sub"), container)
+            if first != container:
+                raise ValueError(
+                    f"experiment {entities['exp']} has two results for one subject in {source}: {first.name} and {container.name}."
+                )
     if not runs:
         raise ValueError(f"{source} holds no result of a simulation experiment (`exp-<id>_model-<name>_result.h5`).")
-
-    description = json.loads((source / "dataset_description.json").read_text(encoding="utf-8"))
-    description |= {"DatasetType": "derivative", "ModelFormat": MODEL_FORMAT, "ModelFormatVersion": tvbo.__version__}
-    written = [_write_json(out / "dataset_description.json", description)]
     for simulation, containers in runs.items():
         if None in containers and len(containers) > 1:
             raise ValueError(f"experiment {simulation} has results with and without a subject in {source}.")
+
+    existed = out.exists()
+    try:
+        return Export(_write_dataset(source, out, runs), skipped)
+    except BaseException:
+        shutil.rmtree(out, ignore_errors=True)
+        if existed:
+            out.mkdir()
+        raise
+
+
+def _write_dataset(source: Path, out: Path, runs: dict[str, dict[str | None, Path]]) -> list[Path]:
+    """Write the dataset of `export_results` for `runs`, the container of each subject of each experiment, and return the files written."""
+    description = json.loads((source / "dataset_description.json").read_text(encoding="utf-8"))
+    description |= {"DatasetType": "derivative", "ModelFormat": MODEL_FORMAT, "ModelFormatVersion": schema_version}
+    written = [_write_json(out / "dataset_description.json", description)]
+    for simulation, containers in runs.items():
         records = {}
         for subject, container in containers.items():
             home = out / f"sub-{subject}" if subject else out
             stem = f"sub-{subject}_sim-{simulation}" if subject else f"sim-{simulation}"
-            record = yaml.safe_load(container.with_suffix(".yaml").read_text(encoding="utf-8"))
+            record = yaml.safe_load(sidecar_path(container).read_text(encoding="utf-8"))
             companion = (record.get("network") or {}).get("data_file")
             if companion:
-                network = _copy(source / companion, home / f"{stem}_network.h5")
-                sidecar = yaml.safe_load((source / companion).with_suffix(".yaml").read_text(encoding="utf-8"))
-                sidecar["data_file"] = network.name
-                network.with_suffix(".yaml").write_text(
-                    yaml.safe_dump(sidecar, sort_keys=False, allow_unicode=True), encoding="utf-8"
-                )
+                native = source / companion
+                network = _copy(native, home / f"{stem}_network.h5")
+                sidecar = yaml.safe_load(native.with_suffix(".yaml").read_text(encoding="utf-8")) | {"data_file": network.name}
+                described = network.with_suffix(".yaml")
+                described.write_text(yaml.safe_dump(sidecar, sort_keys=False, allow_unicode=True), encoding="utf-8")
                 record["network"]["data_file"] = BIDS_URI + network.relative_to(out).as_posix()
-                written += [network, network.with_suffix(".yaml")]
+                written += [network, described]
             written.append(_copy(container, home / f"{stem}_result.h5"))
             written.append(_write_json(home / f"{stem}_result.json", _array_descriptions(container, record)))
             records[subject] = dict(_leaves(record))
-        shared = [
-            (path, value)
-            for path, value in next(iter(records.values())).items()
-            if all(path in leaves and leaves[path] == value for leaves in records.values())
-        ]
+        first, *others = records.values()
+        shared = {
+            path: value for path, value in first.items() if all(path in leaves and leaves[path] == value for leaves in others)
+        }
         name = f"sim-{simulation}_experiment.json"
         written.append(_write_json(out / "spec" / name, _nested(shared)))
-        shared_paths = {path for path, _ in shared}
         for subject, leaves in records.items():
-            own = [(path, value) for path, value in leaves.items() if path not in shared_paths]
+            own = {path: value for path, value in leaves.items() if path not in shared}
             if own:
                 written.append(_write_json(out / f"sub-{subject}" / "spec" / f"sub-{subject}_{name}", _nested(own)))
-    if any(path.name.endswith("_network.h5") for path in written):
+    if any(map(is_network_companion, written)):
         (out / ".bidsignore").write_text(BIDSIGNORE, encoding="utf-8")
         written.append(out / ".bidsignore")
-    return Export(written, skipped)
+    return written
 
 
 def read_description(dataset: str | Path, simulation: str, subject: str | None = None) -> dict:
     """The description of the experiment `sim-<simulation>` in a BEP034 dataset, as one mapping.
 
-    The values `sub-<subject>/spec/` states replace those of the top-level `spec/`, and a value that is a BIDS URI of the same dataset (`bids::<path>`) becomes the absolute path of that file.
+    The values `sub-<subject>/spec/` states replace those of the top-level `spec/`, a value that is a BIDS URI of the same dataset (`bids::<path>`) becomes the absolute path of that file, and the name of a non-finite number (`Infinity`, `-Infinity`, `NaN`) becomes that number.
 
     Args:
         dataset: The root of the dataset.
         simulation: The label of the `sim-` entity.
         subject: The label of the `sub-` entity whose values are merged in, if any.
+
+    Raises:
+        FileNotFoundError: The dataset has no `sub-<subject>` directory.
     """
-    dataset = Path(dataset)
+    dataset = Path(dataset).resolve()
     name = f"sim-{simulation}_experiment.json"
-    leaves = list(_leaves(json.loads((dataset / "spec" / name).read_text(encoding="utf-8"))))
-    own = dataset / f"sub-{subject}" / "spec" / f"sub-{subject}_{name}"
-    if subject and own.exists():
-        leaves += _leaves(json.loads(own.read_text(encoding="utf-8")))
-    return _nested(
-        (path, str(dataset / value.removeprefix(BIDS_URI)) if isinstance(value, str) and value.startswith(BIDS_URI) else value)
-        for path, value in leaves
-    )
+    description = json.loads((dataset / "spec" / name).read_text(encoding="utf-8"))
+    if subject:
+        home = dataset / f"sub-{subject}"
+        if not home.is_dir():
+            raise FileNotFoundError(f"{dataset} has no subject {home.name}.")
+        own = home / "spec" / f"{home.name}_{name}"
+        if own.exists():
+            description = deep_merge(description, json.loads(own.read_text(encoding="utf-8")))
+
+    def read(value):
+        if not isinstance(value, str):
+            return value
+        if value.startswith(BIDS_URI):
+            return str(dataset / value.removeprefix(BIDS_URI))
+        return NON_FINITE.get(value, value)
+
+    return _mapped(description, read)
 
 
 def load_experiment(dataset: str | Path, simulation: str, subject: str | None = None):
     """The `SimulationExperiment` that `read_description` describes."""
-    from tvbo import SimulationExperiment
-
-    return SimulationExperiment.from_dict(read_description(dataset, simulation, subject))
+    return tvbo.SimulationExperiment.from_dict(read_description(dataset, simulation, subject))
