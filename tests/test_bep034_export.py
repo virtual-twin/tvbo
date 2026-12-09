@@ -22,6 +22,7 @@ pytestmark = pytest.mark.backend_core
 
 RECORD = {
     "id": 7,
+    "label": "Hopf at two conduction speeds.",
     "dynamics": {
         "name": "Hopf",
         "parameters": {"a": {"value": -0.02, "unit": "per_ms", "description": "Bifurcation parameter."}},
@@ -31,19 +32,20 @@ RECORD = {
 }
 
 
-def _native(folder: Path, stem: str, record: dict, network: bool = False) -> None:
-    """One result as a run leaves it in `folder`: the container, its frozen recipe, and a connectome companion with its sidecar when `network` is set."""
+def _native(folder: Path, stem: str, record: dict, network: bool = False, arrays: xr.Dataset | None = None) -> None:
+    """One result as a run leaves it in `folder`: the container, holding `arrays` when given, its frozen recipe, and a connectome companion with its sidecar when `network` is set."""
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "dataset_description.json").write_text(
         json.dumps({"Name": "Native", "BIDSVersion": "1.11.1", "DatasetType": "derivative"})
     )
-    arrays = xr.Dataset(
-        {
-            "bold": (("network.conduction_speed", "time"), np.zeros((2, 3))),
-            "results": (("a",), np.zeros(2), {"units": "Hz", "description": "Peak frequency."}),
-        },
-        coords={"network.conduction_speed": [1.0, 2.0], "a": [0.0, 0.1]},
-    )
+    if arrays is None:
+        arrays = xr.Dataset(
+            {
+                "bold": (("network.conduction_speed", "time"), np.zeros((2, 3))),
+                "results": (("a",), np.zeros(2), {"units": "Hz", "description": "Peak frequency."}),
+            },
+            coords={"network.conduction_speed": [1.0, 2.0], "a": [0.0, 0.1]},
+        )
     arrays.to_netcdf(folder / f"{stem}_result.h5", engine="h5netcdf")
     record = copy.deepcopy(record)
     if network:
@@ -52,6 +54,24 @@ def _native(folder: Path, stem: str, record: dict, network: bool = False) -> Non
         (folder / companion).with_suffix(".yaml").write_text(yaml.safe_dump({"label": "DK", "data_file": companion}))
         record["network"]["data_file"] = companion
     (folder / f"{stem}_result.yaml").write_text(yaml.safe_dump(record))
+
+
+def _sidecar(tmp_path: Path, record: dict, arrays: xr.Dataset) -> dict:
+    """What the export states about each of `arrays`, the result of the experiment `record`."""
+    _native(tmp_path / "native", "exp-7_model-Hopf", record, arrays=arrays)
+    bep034.export_results(tmp_path / "native", tmp_path / "bids")
+    sidecar = json.loads((tmp_path / "bids" / "sim-7_result.json").read_text())
+    return {name: entry for name, entry in sidecar.items() if name != "Description"}
+
+
+def _frozen(tmp_path: Path) -> tuple[SimulationExperiment, Path]:
+    """A curated experiment with a connectome, and the directory holding its result as a run leaves it."""
+    experiment = SimulationExperiment.from_file(DATABASE_ROOT / "experiments" / "Delay_Speed_Synchronization.yaml")
+    native = tmp_path / "native"
+    stem = experiment.get_result_stem()
+    _native(native, stem.removesuffix("_result"), {})
+    (native / f"{stem}.yaml").write_text(experiment.freeze_yaml(native, network_stem=experiment.get_network_stem()))
+    return experiment, native
 
 
 def _files(root: Path) -> set[str]:
@@ -64,13 +84,12 @@ def test_a_result_becomes_a_dataset_with_its_description_in_spec(tmp_path):
     export = bep034.export_results(tmp_path / "native", out)
 
     assert _files(out) == {
-        ".bidsignore",
         "dataset_description.json",
         "spec/sim-7_experiment.json",
+        "spec/sim-7_network.json",
         "sim-7_result.h5",
         "sim-7_result.json",
-        "sim-7_network.h5",
-        "sim-7_network.yaml",
+        "sourcedata/networks/sim-7_network.h5",
     }
     assert {path.relative_to(out).as_posix() for path in export.written} == _files(out)
     assert export.skipped == {}
@@ -78,9 +97,9 @@ def test_a_result_becomes_a_dataset_with_its_description_in_spec(tmp_path):
     assert description["ModelFormat"] == "TVBO" and description["ModelFormatVersion"] == schema_version
     assert description["Name"] == "Native"
     experiment = json.loads((out / "spec" / "sim-7_experiment.json").read_text())
-    assert experiment["network"]["data_file"] == "bids::sim-7_network.h5"
-    assert yaml.safe_load((out / "sim-7_network.yaml").read_text())["data_file"] == "sim-7_network.h5"
-    assert (out / ".bidsignore").read_text().split() == ["*_network.h5", "*_network.yaml"]
+    assert experiment["network"]["data_file"] == "bids::spec/sim-7_network.json"
+    network = json.loads((out / "spec" / "sim-7_network.json").read_text())
+    assert network == {"label": "DK", "data_file": "bids::sourcedata/networks/sim-7_network.h5"}
 
 
 def test_a_network_stated_in_its_sidecar_is_addressed_without_a_container(tmp_path):
@@ -92,9 +111,10 @@ def test_a_network_stated_in_its_sidecar_is_addressed_without_a_container(tmp_pa
     )
     bep034.export_results(native, out)
 
-    assert "sim-7_network.yaml" in _files(out) and "sim-7_network.h5" not in _files(out)
-    assert bep034.read_description(out, "7")["network"]["data_file"] == str(out.resolve() / "sim-7_network.yaml")
-    assert yaml.safe_load((out / "sim-7_network.yaml").read_text()) == {"label": "Pair", "edges": [{"source": 0, "target": 1}]}
+    assert not (out / "sourcedata").exists()
+    described = out.resolve() / "spec" / "sim-7_network.json"
+    assert bep034.read_description(out, "7")["network"]["data_file"] == str(described)
+    assert json.loads(described.read_text()) == {"label": "Pair", "edges": [{"source": 0, "target": 1}]}
 
 
 def test_the_sidecar_describes_every_array(tmp_path):
@@ -103,6 +123,7 @@ def test_the_sidecar_describes_every_array(tmp_path):
     bep034.export_results(tmp_path / "native", out)
 
     assert json.loads((out / "sim-7_result.json").read_text()) == {
+        "Description": "Hopf at two conduction speeds.",
         "bold": {"Description": "Simulated BOLD signal.", "Dimensions": ["network.conduction_speed", "time"]},
         "results": {"Description": "Peak frequency.", "Units": "Hz", "Dimensions": ["a"]},
         "network.conduction_speed": {
@@ -112,7 +133,71 @@ def test_the_sidecar_describes_every_array(tmp_path):
         },
         "a": {"Description": "Bifurcation parameter.", "Units": "1/ms", "Dimensions": ["a"]},
     }
-    assert not (out / ".bidsignore").exists()
+
+
+def test_an_array_nobody_describes_takes_what_the_experiment_states_about_it(tmp_path):
+    record = copy.deepcopy(RECORD)
+    record["integration"] = {"time_unit": "s"}
+    record["observations"] = {
+        "fc": {"label": "Simulated FC"},
+        "mean_x": {"source": ["x"], "aggregation": "mean"},
+        "bare": {"source": ["x"]},
+    }
+    record["explorations"] = {"grid": {"space": {"execution.random_seed": {"label": "Noise seed"}}}}
+    arrays = xr.Dataset(
+        {name: (("time", "node"), np.zeros((1, 1))) for name in ("fit__fc", "mean_x", "bare")},
+        coords={"time": [0.0], "node": ["a"], "execution.random_seed": [1]},
+    )
+
+    sidecar = _sidecar(tmp_path, record, arrays)
+    assert {name: (entry.get("Description"), entry.get("Units")) for name, entry in sidecar.items()} == {
+        "fit__fc": ("Simulated FC", None),
+        "mean_x": ("Mean of x.", None),
+        "bare": (None, None),
+        "time": (bep034.DIMENSIONS["time"], "s"),
+        "node": (bep034.DIMENSIONS["node"], None),
+        "execution.random_seed": ("Noise seed", None),
+    }
+
+
+def test_an_array_without_dimensions_states_that_it_has_none(tmp_path):
+    assert _sidecar(tmp_path, RECORD, xr.Dataset({"loss": ((), 0.5)}))["loss"] == {"Dimensions": []}
+
+
+def test_an_exploration_axis_points_to_its_parameter(tmp_path):
+    record = copy.deepcopy(RECORD)
+    record["network"]["coupling"] = {"Linear": {"name": "Linear", "parameters": {"G": {"value": 1.0}}}}
+    record["functions"] = {
+        "gain": {"name": "Twice", "parameters": {"k": {}}},
+        "other": {"name": "Twice", "parameters": {"k": {}}},
+    }
+    record["dynamics"]["state_variables"] = {
+        variable: {"noise": {"parameters": {"sigma": {"value": 0.01}}}} for variable in "xy"
+    }
+    axes = ("network.conduction_speed", "a", "Linear.G", "Twice.k", "noise.sigma")
+    record["explorations"] = {"grid": {"space": {axis: {} for axis in axes}}}
+    arrays = xr.Dataset(
+        coords={
+            "network.conduction_speed": [1.0],
+            "a": [0.0],
+            "Linear.G": [1.0],
+            "Twice.k": [2.0],
+            "noise.sigma": [0.01],
+            "time": [0],
+        }
+    )
+
+    sidecar = _sidecar(tmp_path, record, arrays)
+    assert {name: entry.get("Parameter") for name, entry in sidecar.items()} == {
+        "network.conduction_speed": "/network/parameters/conduction_speed",
+        "a": "/dynamics/parameters/a",
+        "Linear.G": "/network/coupling/Linear/parameters/G",
+        "Twice.k": None,
+        "noise.sigma": [f"/dynamics/state_variables/{variable}/noise/parameters/sigma" for variable in "xy"],
+        "time": None,
+    }
+    description = bep034.read_description(tmp_path / "bids", "7")
+    assert description["network"]["coupling"]["Linear"]["parameters"]["G"] == {"value": 1.0}
 
 
 def test_subjects_share_one_description_and_state_only_what_differs(tmp_path):
@@ -129,10 +214,10 @@ def test_subjects_share_one_description_and_state_only_what_differs(tmp_path):
     assert shared["dynamics"]["parameters"]["a"]["unit"] == "per_ms"
     assert json.loads((out / "sub-02" / "spec" / "sub-02_sim-7_experiment.json").read_text()) == {
         "dynamics": {"parameters": {"a": {"value": 0.05}}},
-        "network": {"data_file": "bids::sub-02/sub-02_sim-7_network.h5"},
+        "network": {"data_file": "bids::sub-02/spec/sub-02_sim-7_network.json"},
     }
     for subject, record in records.items():
-        record["network"]["data_file"] = str(out / f"sub-{subject}" / f"sub-{subject}_sim-7_network.h5")
+        record["network"]["data_file"] = str(out / f"sub-{subject}" / "spec" / f"sub-{subject}_sim-7_network.json")
         assert bep034.read_description(out, "7", subject) == record
         assert (out / f"sub-{subject}" / f"sub-{subject}_sim-7_result.json").is_file()
 
@@ -150,11 +235,12 @@ def test_subjects_that_ran_on_one_connectome_share_its_file(tmp_path):
     bep034.export_results(native, out)
 
     assert {name for name in _files(out) if "network" in name or "spec" in name} == {
-        "sim-7_network.h5",
-        "sim-7_network.yaml",
+        "sourcedata/networks/sim-7_network.h5",
+        "spec/sim-7_network.json",
         "spec/sim-7_experiment.json",
     }
-    assert bep034.read_description(out, "7", "02")["network"]["data_file"] == str(out.resolve() / "sim-7_network.h5")
+    described = str(out.resolve() / "spec" / "sim-7_network.json")
+    assert bep034.read_description(out, "7", "02")["network"]["data_file"] == described
 
 
 def test_a_result_the_layout_cannot_name_is_reported(tmp_path):
@@ -180,6 +266,8 @@ def test_what_cannot_be_exported_is_refused(tmp_path):
     _native(native, "sub-01_exp-7_model-Hopf", RECORD)
     with pytest.raises(ValueError, match="with and without a subject"):
         bep034.export_results(native, tmp_path / "bids")
+    with pytest.raises(ValueError, match="`h5` or `pconn`"):
+        bep034.export_results(native, tmp_path / "bids", connectome="tsv")
     (tmp_path / "taken").mkdir()
     (tmp_path / "taken" / "file").touch()
     with pytest.raises(FileExistsError):
@@ -257,6 +345,16 @@ def test_a_session_of_a_subject_is_written_below_the_subject_and_read_last(tmp_p
         bep034.read_description(out, "7", session="post")
 
 
+def test_results_of_a_subject_with_and_without_a_session_are_refused(tmp_path):
+    """The description of the subject would be read into each of its sessions, which never ran with it."""
+    native = tmp_path / "native"
+    _native(native, "sub-01_exp-7_model-Hopf", RECORD)
+    _native(native, "sub-01_ses-pre_exp-7_model-Hopf", RECORD)
+    _native(native, "sub-02_ses-pre_exp-7_model-Hopf", RECORD)
+    with pytest.raises(ValueError, match="with and without a session for sub-01 in"):
+        bep034.export_results(native, tmp_path / "bids")
+
+
 def test_a_session_without_a_subject_has_no_place_in_the_layout(tmp_path):
     native = tmp_path / "native"
     _native(native, "exp-7_model-Hopf", RECORD)
@@ -281,15 +379,27 @@ def test_the_command_lists_what_it_wrote_and_skipped(tmp_path):
 
 
 def test_an_experiment_loads_from_the_dataset_with_its_connectome(tmp_path):
-    experiment = SimulationExperiment.from_file(DATABASE_ROOT / "experiments" / "Delay_Speed_Synchronization.yaml")
-    native = tmp_path / "native"
-    stem = experiment.get_result_stem()
-    _native(native, stem.removesuffix("_result"), {})
-    (native / f"{stem}.yaml").write_text(experiment.freeze_yaml(native, network_stem=experiment.get_network_stem()))
+    experiment, native = _frozen(tmp_path)
     bep034.export_results(native, tmp_path / "bids")
 
     loaded = bep034.load_experiment(tmp_path / "bids", str(experiment.id))
     assert loaded.dynamics.name == "Kuramoto" and list(loaded.explorations) == ["speed_sweep"]
+    for layer in ("weight", "length"):
+        np.testing.assert_array_equal(np.asarray(loaded.network.matrix(layer)), np.asarray(experiment.network.matrix(layer)))
+
+
+def test_a_connectome_written_as_cifti_loads_with_the_same_matrices(tmp_path):
+    pytest.importorskip("nibabel")
+    experiment, native = _frozen(tmp_path)
+    out = tmp_path / "bids"
+    bep034.export_results(native, out, connectome="pconn")
+
+    name = f"sim-{experiment.id}"
+    layers = {f"sourcedata/networks/{name}_meas-{layer}_network.pconn.nii" for layer in ("weight", "length")}
+    assert layers <= _files(out) and not any(file.endswith(".h5") and "network" in file for file in _files(out))
+    described = json.loads((out / "spec" / f"{name}_network.json").read_text())
+    assert {edge["data_file"] for edge in described["edges"]} == {f"bids::{layer}" for layer in layers}
+    loaded = bep034.load_experiment(out, str(experiment.id))
     for layer in ("weight", "length"):
         np.testing.assert_array_equal(np.asarray(loaded.network.matrix(layer)), np.asarray(experiment.network.matrix(layer)))
 
@@ -304,3 +414,31 @@ def test_a_non_finite_number_is_spelled_by_name_and_read_back(tmp_path):
     assert written["dynamics"]["domain"] == {"lo": "-Infinity", "hi": "Infinity", "grid": [0.0, "NaN"]}
     domain = bep034.read_description(tmp_path / "bids", "7")["dynamics"]["domain"]
     assert domain["lo"] == float("-inf") and domain["hi"] == float("inf") and np.isnan(domain["grid"][1])
+
+
+def test_a_text_that_only_begins_like_a_bids_uri_is_read_as_written(tmp_path):
+    label = "bids: the layout this experiment was first stored in"
+    _native(tmp_path / "native", "exp-7_model-Hopf", RECORD | {"label": label})
+    bep034.export_results(tmp_path / "native", tmp_path / "bids")
+
+    assert bep034.read_description(tmp_path / "bids", "7")["label"] == label
+
+
+def test_a_bids_uri_names_a_file_of_its_dataset_or_of_a_linked_one(tmp_path):
+    from tvbo.adapters.bids import bids_uri_path
+
+    here, there = tmp_path / "simulations", tmp_path / "connectomes"
+    (here / "spec").mkdir(parents=True)
+    links = {"dwi": "../connectomes", "remote": "https://example.org/ds"}
+    (here / "dataset_description.json").write_text(json.dumps({"DatasetLinks": links}))
+
+    assert bids_uri_path("bids::sourcedata/a.h5", here / "spec" / "sim-1_network.json") == here / "sourcedata" / "a.h5"
+    assert bids_uri_path("bids:dwi:sub-01/dwi/a.pconn.nii", here) == there / "sub-01" / "dwi" / "a.pconn.nii"
+    with pytest.raises(ValueError, match="names the dataset 'fmri'"):
+        bids_uri_path("bids:fmri:a.tsv", here)
+    with pytest.raises(ValueError, match="only a `file:` URI or a path"):
+        bids_uri_path("bids:remote:a.tsv", here)
+    with pytest.raises(ValueError, match="lies in no BIDS dataset"):
+        bids_uri_path("bids::a.tsv", tmp_path)
+    with pytest.raises(ValueError, match="is no BIDS URI"):
+        bids_uri_path("sourcedata/a.h5", here)

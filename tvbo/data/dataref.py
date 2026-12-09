@@ -28,8 +28,6 @@ def experiment_id(iri) -> str | None:
     """
     if not iri:
         return None
-    import re
-
     key = re.split(r"[:/#]", str(iri))[-1]
     m = re.fullmatch(r"(?:exp-?)?(\d+)", key)
     return m.group(1) if m else None
@@ -46,8 +44,6 @@ def iri_scope(iri) -> tuple[str | None, str | None, str | None]:
     """
     if not iri:
         return (None, None, None)
-    import re
-
     segments = [s for s in re.split(r"[:/#]", str(iri)) if s]
     for index, segment in enumerate(segments[:-2]):
         if segment in _IRI_KINDS:
@@ -122,8 +118,6 @@ SUBJECT_DIM = "subject"
 
 def _without_gathered_parts(candidates: list[Path]) -> list[Path]:
     """*candidates* less the inputs of a gathered sweep: every container lying below one that carries its name without the ``split-`` entity and declares itself gathered (``gathered_parts``), as a shard or a pinned cell lies below the container gathered from it. A run archived under the same name below a gathered container is taken for one of its parts too, since the container records how many parts it joined, not which; a run below one that was not gathered, and a shard or a sample nothing was gathered from, stay candidates. Each candidate looks only in the directories above it, and each container is opened once, so a fan of thousands of cells costs one pass."""
-    import re
-
     import h5py
 
     known = set(candidates)
@@ -187,41 +181,49 @@ def locate_exp_container(results_root, source_id, subject=None, session=None) ->
 
     A per-subject cohort is answered per subject. With ``subject`` given, the shard carrying that ``sub-`` entity is returned, and its absence raises: a per-subject run reading another subject's shard is a plausible wrong answer that nothing downstream can detect. Without ``subject`` the first shard is returned, the whole-cohort read being :func:`cohort_shards`.
 
-    A subject run by session has one shard per session, and ``session`` (the reading run's own) names the one to read. A shard of the subject that carries no ``ses-`` entity is read for every session the subject has no shard of, since it is shared by the sessions of that subject as a group source is by every subject, and a subject's only shard is read by a reader that names no session. A session the subject has no shard for raises ``FileNotFoundError``, and several sessions with none named raise :class:`AmbiguousContainerError`, naming them.
+    A subject run by session has one shard per session, and ``session`` (the reading run's own) names the one to read. A shard of the subject that carries no ``ses-`` entity is read by a reader that names no session, and for every session the subject has no shard of, since it is shared by the sessions of that subject as a group source is by every subject (:func:`of_session`). A subject whose only shard is one session's is read by a reader that names none. A session the subject has no shard for raises ``FileNotFoundError``, and several sessions with none named and no shard without one raise :class:`AmbiguousContainerError`, naming them.
     """
     return _pick(*_exp_candidates(results_root, source_id), source_id, subject, session)
 
 
 def session_label(session) -> str | None:
-    """*session* as a result's file name spells it: without a ``ses-`` prefix, its alphanumeric characters (:func:`tvbo.adapters.bids.entity_value`); ``None`` for none."""
-    from tvbo.adapters.bids import entity_value
+    """*session* as a file name spells it (:func:`tvbo.adapters.bids.entity_label`); ``None`` for none."""
+    if session is None:
+        return None
+    from tvbo.adapters.bids import entity_label
 
-    return None if session is None else entity_value(str(session).removeprefix("ses-"))
+    return entity_label("ses", session)
+
+
+def of_session(held: dict, session) -> list:
+    """The keys of *held*, ``{file: its session label, or None for a file of no session}``, that a reader of *session* takes: those of that session, else those of no session, which the sessions of a subject share. A reader of no session that finds no such file takes every one."""
+    wanted = session_label(session)
+    own = [item for item, label in held.items() if label == wanted] or [item for item, label in held.items() if label is None]
+    return own or ([] if wanted is not None else list(held))
 
 
 def _pick(cands, is_cohort, source_id, subject=None, session=None) -> Path:
     """The container a reader with *subject* and *session* takes out of :func:`_exp_candidates`' answer, by the rules :func:`locate_exp_container` states; a cohort's shards share one directory, which a missing shard's refusal names."""
     if subject is None or not is_cohort:
         return cands[0]
-    sub = str(subject).removeprefix("sub-")
-    own = {m.group(2): p for p in cands if (m := _SHARD_PREFIX.match(p.name)).group(1) == sub}
-    if not own:
+    from tvbo.adapters.bids import entity_label
+
+    sub = entity_label("sub", subject)
+    shards = {p: m.group(2) for p in cands if (m := _SHARD_PREFIX.match(p.name)).group(1) == sub}
+    if not shards:
         raise FileNotFoundError(
             f"cross-experiment sourcing: experiment {source_id} is a per-subject cohort ({len(cands)} shard(s) under {cands[0].parent}) with no shard for subject {str(subject)!r}. Run experiment {source_id} for this subject first; reading another subject's shard would silently mix subjects."
         )
-    wanted = session_label(session)
-    for held in (wanted, None):
-        if held in own:
-            return own[held]
-    if wanted is None and len(own) == 1:
-        return next(iter(own.values()))
-    held = ", ".join(f"ses-{s}" for s in sorted(s for s in own if s is not None))
-    if wanted is None:
+    own = of_session(shards, session)
+    if len(own) == 1:
+        return own[0]
+    sessions = ", ".join(f"ses-{s}" for s in sorted(s for s in shards.values() if s is not None))
+    if own:
         raise AmbiguousContainerError(
-            f"cross-experiment sourcing: experiment {source_id} has {len(own)} shards for subject {sub!r} under {cands[0].parent}, one per session ({held}), and the reader names no session. Run the reader with the session it reads; picking one here would silently mix sessions."
+            f"cross-experiment sourcing: experiment {source_id} has {len(own)} shards for subject {sub!r} under {cands[0].parent}, one per session ({sessions}), and the reader names no session. Run the reader with the session it reads; picking one here would silently mix sessions."
         )
     raise FileNotFoundError(
-        f"cross-experiment sourcing: experiment {source_id} has no shard for session {str(session)!r} of subject {sub!r} under {cands[0].parent}; it has {held}. Run experiment {source_id} for this session first."
+        f"cross-experiment sourcing: experiment {source_id} has no shard for session {str(session)!r} of subject {sub!r} under {cands[0].parent}; it has {sessions}. Run experiment {source_id} for this session first."
     )
 
 
@@ -250,16 +252,15 @@ def _shards_by_subject(cands, is_cohort) -> dict[str, Path] | None:
     """
     if not is_cohort:
         return None
-    shards: dict[str, list[Path]] = {}
+    shards: dict[str, Path] = {}
     for p in cands:
-        shards.setdefault(_SHARD_PREFIX.match(p.name).group(1), []).append(p)
-    several = {subject: [p.name for p in paths] for subject, paths in shards.items() if len(paths) > 1}
-    if several:
-        subject, names = next(iter(several.items()))
-        raise AmbiguousContainerError(
-            f"cross-experiment sourcing: {len(several)} subject(s) under {cands[0].parent} have one shard per session, for instance {subject!r}: {', '.join(names)}. A cohort is read stacked along `{SUBJECT_DIM}` alone; stacking over subject and session is not supported, so read these results from a run of one subject and session."
-        )
-    return {subject: paths[0] for subject, paths in shards.items()}
+        subject = _SHARD_PREFIX.match(p.name).group(1)
+        first = shards.setdefault(subject, p)
+        if first != p:
+            raise AmbiguousContainerError(
+                f"cross-experiment sourcing: subject {subject!r} has one shard per session under {cands[0].parent}: {first.name}, {p.name}. A cohort is read stacked along `{SUBJECT_DIM}` alone; stacking over subject and session is not supported, so read these results from a run of one subject and session."
+            )
+    return shards
 
 
 def analysis_container_path(results_root, name) -> Path:
@@ -571,12 +572,12 @@ def network_reference_array(ref, network, where: str, **context):
     return _finish(select_labeled(da, sel), ref, None, None)
 
 
-def locate_container(ref, *, results_root=None, fallback_experiment=None, subject=None, session=None) -> Path:
+def locate_container(ref, *, results_root=None, fallback_experiment=None, subject=None) -> Path:
     """Resolve a ``DataRef``'s WHERE (:func:`_where`) to a result-container path.
 
-    ``subject`` and ``session`` are the reading run's own: against a per-subject cohort they select that subject's shard, of that session where the subject has several (:func:`locate_exp_container`), and they are inert for every other kind of container. A transient analysis keeps no container, so a reference to one is refused here (:func:`locate_analysis_container`): a provenance record names only what is left on disk.
+    ``subject`` is the reading run's own subject: against a per-subject cohort it selects that subject's shard (:func:`locate_exp_container`), and it is inert for every other kind of container. A transient analysis keeps no container, so a reference to one is refused here (:func:`locate_analysis_container`): a provenance record names only what is left on disk.
     """
-    return _container_at(_where(ref, results_root, fallback_experiment), subject, session=session)
+    return _container_at(_where(ref, results_root, fallback_experiment), subject)
 
 
 def _container_at(where, subject=None, candidates=None, *, session=None, transient: bool = False) -> Path:

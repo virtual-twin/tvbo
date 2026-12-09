@@ -21,13 +21,18 @@ def _ref(**kw):
     return SimpleNamespace(**kw)
 
 
+def _shards(folder, prefixes):
+    """Experiment 30's shard for each of *prefixes* in *folder*, the n-th holding the per-node estimate n."""
+    for value, prefix in enumerate(prefixes, start=1):
+        ds = xr.Dataset({"estimate__J_i": (("node",), np.full(4, float(value)))}, coords={"node": list("ABCD")})
+        ds.to_netcdf(folder / f"{prefix}_exp-30_desc-Model_result.h5", engine="h5netcdf")
+    return folder
+
+
 @pytest.fixture
 def cohort(tmp_path):
     """Three subjects' shards of experiment 30, each holding a per-node estimate that identifies its subject."""
-    for k, sid in enumerate(("01", "02", "03")):
-        ds = xr.Dataset({"estimate__J_i": (("node",), np.full(4, float(k + 1)))}, coords={"node": list("ABCD")})
-        ds.to_netcdf(tmp_path / f"sub-{sid}_exp-30_desc-Model_result.h5", engine="h5netcdf")
-    return tmp_path
+    return _shards(tmp_path, ("sub-01", "sub-02", "sub-03"))
 
 
 def test_a_subject_reads_its_own_shard(cohort):
@@ -91,10 +96,7 @@ def test_cohort_shards_is_none_for_a_single_run(tmp_path, cohort):
 @pytest.fixture
 def sessions(tmp_path):
     """Experiment 30's shards of subject 01 for two sessions and of subject 02 for one, each holding an estimate that identifies its run."""
-    for value, prefix in enumerate(("sub-01_ses-pre", "sub-01_ses-6month", "sub-02_ses-pre"), start=1):
-        ds = xr.Dataset({"estimate__J_i": (("node",), np.full(4, float(value)))}, coords={"node": list("ABCD")})
-        ds.to_netcdf(tmp_path / f"{prefix}_exp-30_desc-Model_result.h5", engine="h5netcdf")
-    return tmp_path
+    return _shards(tmp_path, ("sub-01_ses-pre", "sub-01_ses-6month", "sub-02_ses-pre"))
 
 
 def test_a_session_reads_its_own_shard_of_its_subject(sessions):
@@ -127,7 +129,7 @@ def test_a_subjects_shard_without_a_session_serves_every_session_of_that_subject
 
 
 def test_a_session_without_a_shard_reads_the_subjects_shard_without_a_session(sessions):
-    """A subject fitted once and again for one session: every other session still reads the fit of the subject."""
+    """A subject fitted once and again for one session: every other session, and a run of the subject as a whole, still reads the fit of the subject."""
     shared = sessions / "sub-01_exp-30_desc-Model_result.h5"
     (sessions / "sub-02_ses-pre_exp-30_desc-Model_result.h5").rename(shared)
     assert dr.locate_exp_container(sessions, 30, subject="01", session="post") == shared

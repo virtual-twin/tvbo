@@ -12,7 +12,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from tvbo.data.analysis_io import _slot
-from tvbo.data.dataref import SUBJECT_DIM, sel_dict, session_label
+from tvbo.data.dataref import SUBJECT_DIM, of_session, sel_dict, session_label
 from tvbo.data.participants_table import TABLE_SUFFIXES, read_table, table_column
 from tvbo.data.registry import stem_entities
 from tvbo.utils import as_list, keyed_items, normalize_params
@@ -68,26 +68,25 @@ def subject_sidecars(root: Path, subject: str = "*") -> list[Path]:
 def subject_file(root: Path, subject: str, ents: dict, suffix: str | None, session=None) -> Path:
     """The one sidecar of *subject* under *root* matching *ents* and *suffix*; none raises ``FileNotFoundError``, several ``ValueError``.
 
-    *session* is the running session of that subject. Among the matches it keeps that session's files, and where the subject has none of that session, the files that carry no ``ses-`` entity, which every session of the subject shares. A query that fixes ``session`` itself is read as written, whichever session runs.
+    *session* is the running session of that subject, ``None`` for a run of the subject as a whole. Among the matches it keeps the files of that session, and where the subject has none of it, the files that carry no ``ses-`` entity, which every session of the subject shares (:func:`tvbo.data.dataref.of_session`). A query that fixes ``session`` itself is read as written, whichever session runs.
     """
     sub = str(subject).removeprefix("sub-")
     matches = [f for s, f in match_subject_files(subject_sidecars(root, sub), ents, suffix) if s == sub]
-    wanted = session_label(session)
-    if wanted is not None and "ses" not in ents:
-        held = {f: stem_entities(f.stem).get("ses") for f in matches}
-        own = [f for f in matches if held[f] == wanted] or [f for f in matches if held[f] is None]
+    held = {f: stem_entities(f.stem).get("ses") for f in matches}
+    if "ses" not in ents:
+        own = of_session(held, session)
         if matches and not own:
             raise FileNotFoundError(
-                f"No file for sub-{sub} of session {wanted!r} matching query {ents} suffix={suffix!r} under {root}; it has files of {', '.join(sorted({f'ses-{s}' for s in held.values()}))}."
+                f"No file for sub-{sub} of session {session_label(session)!r} matching query {ents} suffix={suffix!r} under {root}; it has files of {', '.join(sorted({f'ses-{s}' for s in held.values()}))}."
             )
         matches = own
     if not matches:
         raise FileNotFoundError(f"No file for sub-{sub} matching query {ents} suffix={suffix!r} under {root}.")
     if len(matches) > 1:
-        sessions = sorted({s for m in matches if (s := stem_entities(m.stem).get("ses"))})
+        sessions = sorted({held[m] for m in matches} - {None})
         by_session = (
             f" They are of the sessions {', '.join(sessions)}: fix `session` in the query, or, where the file read follows the running subject, run one session of it (`tvbo run --subject {sub} --session <label>`)."
-            if wanted is None and len(sessions) > 1
+            if session is None and len(sessions) > 1
             else " Add entities to disambiguate."
         )
         raise ValueError(
@@ -647,8 +646,7 @@ def read_cohort(ref, datasets, *, subject=None, session=None, source_dir=None):
     query = _slot(ref, "query")
 
     if not stacked:
-        own = session if subject is not None and pinned_members(ref) is None else None
-        return read_member(root, members[0], query, str(output), session=own)
+        return read_member(root, members[0], query, str(output), session=session if follows_run(ref) else None)
 
     parts = []
     for sub in members:

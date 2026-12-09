@@ -2646,15 +2646,14 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
     def _find_subject_file(self, root: Path, subject: str, query, session=None) -> Path:
         """Resolve the single per-subject file under *root* matching *query*, of the running *session* where the subject has several."""
-        ents, suffix = self._bids_query_dict(query)
-        return self._find_subject_file_by_entities(root, subject, ents, suffix, session)
+        return _cohort.subject_file(root, subject, *self._bids_query_dict(query), session=session)
 
-    def _find_subject_file_by_entities(self, root: Path, subject: str, ents: dict, suffix: str | None, session=None) -> Path:
-        """Resolve the single per-subject file under *root* matching *ents* + *suffix*, of the running *session* where the subject has several (:func:`tvbo.data.cohort.subject_file`).
+    def _find_subject_file_by_entities(self, root: Path, subject: str, ents: dict, suffix: str | None) -> Path:
+        """Resolve the single per-subject file under *root* matching *ents* + *suffix*.
 
-        The entity-level entry point behind :meth:`_find_subject_file`: callers that need to tighten or override the query entities (a kit bundling one atlas variant out of several) build the ``(ents, suffix)`` pair themselves.
+        The entity-level form of :meth:`_find_subject_file`, for a read that follows no running session: callers that need to tighten or override the query entities (a kit bundling one atlas variant out of several) build the ``(ents, suffix)`` pair themselves.
         """
-        return _cohort.subject_file(root, subject, ents, suffix, session=session)
+        return _cohort.subject_file(root, subject, ents, suffix)
 
     @staticmethod
     def _reconcile_mode(obs) -> str:

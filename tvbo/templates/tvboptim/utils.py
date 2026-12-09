@@ -40,6 +40,7 @@ from tvbo.templates.base.utils import (  # noqa: F401  re-exported for the mako 
 from tvbo.templates.base.utils import safe_name as _base_safe_name
 from tvbo.utils import (  # noqa: F401  re-exported for the mako templates
     _NETWORK_EDGE_ALIASES,
+    NOISE_SCOPE,
     as_list,
     edge_label,
     is_array_valued,
@@ -5386,7 +5387,6 @@ def network_axis_leaf(ref: Any) -> str | None:
     return leaf
 
 
-_NOISE_SCOPE = "noise."
 _NOISE_PARAM_LEAVES = ("sigma",)
 
 
@@ -5400,13 +5400,13 @@ def noise_axis_param(ref: Any) -> str | None:
     Raises:
         ValueError: the reference is ``noise.``-scoped but names no sweepable noise parameter — failing at codegen rather than silently writing the axis into the dynamics scope, where it would sweep nothing.
     """
-    if not isinstance(ref, str) or not ref.startswith(_NOISE_SCOPE):
+    if not isinstance(ref, str) or not ref.startswith(NOISE_SCOPE):
         return None
-    attr = ref[len(_NOISE_SCOPE) :]
+    attr = ref[len(NOISE_SCOPE) :]
     if attr not in _NOISE_PARAM_LEAVES:
         raise ValueError(
             f"exploration axis '{ref}': unknown noise parameter '{attr}' "
-            f"(sweepable: {', '.join(_NOISE_SCOPE + p for p in _NOISE_PARAM_LEAVES)})."
+            f"(sweepable: {', '.join(NOISE_SCOPE + p for p in _NOISE_PARAM_LEAVES)})."
         )
     return attr
 
@@ -5486,7 +5486,7 @@ def parameter_keypath(ref: Any, *, couplings: Any = (), coupling_key: Any = None
     if prefix in (external or ()):
         return f"external.{prefix}.{leaf}"
     if prefix in _NOISE_SCOPE_ALIASES:
-        return f"noise.{noise_axis_param(f'{_NOISE_SCOPE}{leaf}')}"
+        return f"noise.{noise_axis_param(f'{NOISE_SCOPE}{leaf}')}"
     if text.startswith(_NETWORK_SCOPE):
         return f"graph.{network_axis_leaf(text)}"
     if text.startswith(_INITIAL_CONDITIONS_SCOPE):

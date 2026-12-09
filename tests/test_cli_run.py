@@ -506,22 +506,7 @@ def test_a_session_is_refused_on_a_non_local_engine(monkeypatch, tmp_path: Path)
 
 
 def test_the_session_reaches_the_run_beside_its_subject():
-    options = run_cli._run_options(
-        backend=None,
-        set_=[],
-        pin=[],
-        max_iterations=None,
-        smoke=False,
-        duration=None,
-        subject="01",
-        session="pre",
-        results_root=None,
-        rendered=None,
-        limit=None,
-        shard=None,
-        compress=True,
-        save_all=False,
-    )
+    options = study_run.RunOptions(subject="01", session="pre")
     assert options.backend_kwargs() == {"active_subject": "01", "active_session": "pre"}
 
 

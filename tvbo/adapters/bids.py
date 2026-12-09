@@ -10,8 +10,16 @@ Uses:
 
 from __future__ import annotations
 
+import json
+import re
+from pathlib import Path
+from urllib.parse import urlparse
+from urllib.request import url2pathname
+
 from bids.layout.writing import build_path
 from pydantic import BaseModel, ConfigDict, Field
+
+from tvbo.utils.study_layout import study_root
 
 # `suffix`/`extension` are value-constrained so an invalid combination fails fast; `model`, `desc` and `split` are optional. Two patterns because a result comes either from a run (`exp-`) or from a declared analysis (`ana-`), and one universal `_result` suffix names the kind of data for both — a BIDS suffix never encodes the shape of the array inside. Two extensions, because a container is `.h5` and its one metadata sidecar is the frozen `.yaml` spec that produced it.
 RESULT_PATTERNS = [
@@ -42,6 +50,48 @@ def entity_value(value) -> str:
     return "".join(c for c in str(value) if c.isalnum())
 
 
+def entity_label(key: str, value) -> str:
+    """The label of the entity *key* that *value* names, as a file name spells it: without the ``<key>-`` prefix a caller may have kept, its alphanumeric characters (:func:`entity_value`). ``entity_label("ses", "ses-6-month")`` is ``6month``."""
+    return entity_value(str(value).removeprefix(f"{key}-"))
+
+
+BIDS_URI = re.compile(r"bids:(?P<dataset>[0-9A-Za-z]*):(?P<path>\S+)")
+"""A whole string that is a BIDS URI: `bids::<path>` for a file of the dataset that states it, `bids:<dataset>:<path>` for one of a linked dataset."""
+
+
+def bids_uri_path(uri: str, start: str | Path) -> Path:
+    """The file the BIDS URI `uri` names, read from `start`, a file or directory of the dataset that states it.
+
+    `bids::<path>` is a path from the root of that dataset, the nearest directory at or above `start` that holds a `dataset_description.json` (`tvbo.utils.study_layout.study_root`). `bids:<name>:<path>` is a path from the dataset that the `DatasetLinks` of that description give for `<name>`, as a `file:` URI or as a path from the root.
+
+    Raises:
+        ValueError: `uri` is no BIDS URI, no directory at or above `start` is a dataset, or its `DatasetLinks` have no `<name>` or give it as a URI that is not `file:`.
+    """
+    parsed = BIDS_URI.fullmatch(uri)
+    if parsed is None:
+        raise ValueError(f"{uri!r} is no BIDS URI (`bids:[<dataset>]:<path>`).")
+    name, path = parsed["dataset"], parsed["path"]
+    try:
+        root = study_root(start)
+    except FileNotFoundError:
+        raise ValueError(
+            f"{uri} is read from {start}, which lies in no BIDS dataset: no directory above it holds a dataset_description.json."
+        ) from None
+    if name:
+        links = json.loads((root / "dataset_description.json").read_text(encoding="utf-8")).get("DatasetLinks") or {}
+        if name not in links:
+            raise ValueError(
+                f"{uri} names the dataset {name!r}, which the DatasetLinks of {root / 'dataset_description.json'} do not give ({sorted(links)})."
+            )
+        link = urlparse(links[name])
+        if link.scheme not in ("", "file"):
+            raise ValueError(
+                f"{uri} names the dataset {name!r}, which the DatasetLinks give as {links[name]}: only a `file:` URI or a path names files that can be read here."
+            )
+        root = Path(url2pathname(link.path)) if link.scheme == "file" else (root / links[name]).resolve()
+    return root / path
+
+
 def result_entities(experiment, extension: str = ".h5") -> dict:
     """BIDS entities for an experiment's result, with alphanumeric values.
 
@@ -51,10 +101,10 @@ def result_entities(experiment, extension: str = ".h5") -> dict:
 
     entities = {"suffix": "result", "extension": extension}
     # A per-subject shard carries its subject, and the session of that subject it ran, so the results of a cohort do not collide.
-    for entity in ("subject", "session"):
-        active = getattr(experiment, f"_active_{entity}", None)
-        if active:
-            entities[entity] = _alnum(active)
+    if active_subject := getattr(experiment, "_active_subject", None):
+        entities["subject"] = entity_label("sub", active_subject)
+    if active_session := getattr(experiment, "_active_session", None):
+        entities["session"] = entity_label("ses", active_session)
     # One array task's slice of a sweep. In the NAME, so a kit's shards sit flat in one directory and the gather globs them without walking a per-job tree.
     active_split = getattr(experiment, "_active_split", None)
     if active_split is not None:

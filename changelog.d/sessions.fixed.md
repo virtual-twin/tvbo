@@ -1,1 +1,3 @@
 - A run given a subject (`tvbo run --subject`, `run(active_subject=...)`) reads an argument bound with `used:` to a value saved per subject from that subject's shard. The run took its subject only after it had read its bound arguments, so such an argument was refused as if no subject were running.
+- A subject given with its entity key (`tvbo run --subject sub-01`) names its result `sub-01_…`. The key was kept in the label, so the result was written as `sub-sub01_…` and a later experiment that read it found no shard for the subject.
+- A run of one subject reads the node labels its fit target is gathered on from that subject's file. They were read from the first subject of the cohort, whose file could be missing or ambiguous while the running subject's was not.
