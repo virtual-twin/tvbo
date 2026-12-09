@@ -1,7 +1,7 @@
 ## Unreleased
 
 ### Added
-- **A documentation page for the FHIR adapter.** `docs/Interoperability/FHIR.qmd` shows how FHIR resources map onto TVBO records, lists the four code systems with the ICD-10-GM version rule, and runs an import of a clinical `Bundle` and an export of model results. The API reference names the module "FHIR".
+- **A documentation page for the FHIR adapter.** `docs/Interoperability/FHIR.qmd` shows how FHIR resources map onto TVBO records, lists the four code systems with the ICD-10-GM version rule, and runs an import of a clinical `Bundle` and the export of the imported phenotype. The API reference names the module "FHIR".
 - **An optimization loss argument may source its array with `used:`.** The run resolves the reference (an analysis container, another experiment's output, a curated entity) into the runtime input the generated loss reads, and the reference counts among the experiment's declared references, so a workflow kit stages the container it reads.
 
 ### Changed
