@@ -127,7 +127,7 @@ def _array_descriptions(container: Path, record: dict) -> dict:
 def export_results(source: str | Path, out: str | Path) -> Export:
     """Write the results of the directory `source`, as a run left them, to `out` as a BEP034 derivative dataset.
 
-    Each `[sub-<label>_]exp-<id>_model-<name>_result.h5` becomes `[sub-<label>_]sim-<id>_result.h5` with a JSON sidecar, its frozen recipe becomes `spec/sim-<id>_experiment.json` (a non-finite number as its name, since JSON has no token for one), and its connectome companion and that companion's sidecar are copied beside the result and addressed from the description by BIDS URI. Results of one experiment for several subjects share one description, and each subject's file states only the values that differ.
+    Each `[sub-<label>_]exp-<id>_model-<name>_result.h5` becomes `[sub-<label>_]sim-<id>_result.h5` with a JSON sidecar, its frozen recipe becomes `spec/sim-<id>_experiment.json` (a non-finite number as its name, since JSON has no token for one), and its connectome companion and that companion's sidecar are copied beside the result and addressed from the description by BIDS URI (a network that states its nodes and edges in the sidecar has no container, and the sidecar is addressed). Results of one experiment for several subjects share one description, and each subject's file states only the values that differ; a connectome that every subject's recipe names is written once, at the dataset root.
 
     Args:
         source: A directory of results with their frozen recipes and a `dataset_description.json`.
@@ -175,6 +175,19 @@ def export_results(source: str | Path, out: str | Path) -> Export:
         raise
 
 
+def _write_network(source: Path, companion: str, described: Path) -> list[Path]:
+    """Write the connectome `companion` of `source` as the sidecar `described` with its container beside it, and return the files written, the one a description addresses last. A network that states its nodes and edges in the sidecar has no container."""
+    native = source / companion
+    sidecar = yaml.safe_load(native.with_suffix(".yaml").read_text(encoding="utf-8"))
+    files = [described]
+    if "data_file" in sidecar or native.exists():
+        files.append(_copy(native, described.with_suffix(".h5")))
+        sidecar["data_file"] = files[-1].name
+    described.parent.mkdir(parents=True, exist_ok=True)
+    described.write_text(yaml.safe_dump(sidecar, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    return files
+
+
 def _write_dataset(source: Path, out: Path, runs: dict[str, dict[str | None, Path]]) -> list[Path]:
     """Write the dataset of `export_results` for `runs`, the container of each subject of each experiment, and return the files written."""
     description = json.loads((source / "dataset_description.json").read_text(encoding="utf-8"))
@@ -182,19 +195,26 @@ def _write_dataset(source: Path, out: Path, runs: dict[str, dict[str | None, Pat
     written = [_write_json(out / "dataset_description.json", description)]
     for simulation, containers in runs.items():
         records = {}
+        networks: dict[Path, Path] = {}
+        natives = {
+            subject: yaml.safe_load(sidecar_path(container).read_text(encoding="utf-8"))
+            for subject, container in containers.items()
+        }
+        one_network = (
+            len(natives) > 1 and len({(record.get("network") or {}).get("data_file") for record in natives.values()}) == 1
+        )
         for subject, container in containers.items():
             home = out / f"sub-{subject}" if subject else out
             stem = f"sub-{subject}_sim-{simulation}" if subject else f"sim-{simulation}"
-            record = yaml.safe_load(sidecar_path(container).read_text(encoding="utf-8"))
+            record = natives[subject]
             companion = (record.get("network") or {}).get("data_file")
             if companion:
-                native = source / companion
-                network = _copy(native, home / f"{stem}_network.h5")
-                sidecar = yaml.safe_load(native.with_suffix(".yaml").read_text(encoding="utf-8")) | {"data_file": network.name}
-                described = network.with_suffix(".yaml")
-                described.write_text(yaml.safe_dump(sidecar, sort_keys=False, allow_unicode=True), encoding="utf-8")
-                record["network"]["data_file"] = BIDS_URI + network.relative_to(out).as_posix()
-                written += [network, described]
+                described = out / f"sim-{simulation}_network.yaml" if one_network else home / f"{stem}_network.yaml"
+                if described not in networks:
+                    files = _write_network(source, companion, described)
+                    networks[described] = files[-1]
+                    written += files
+                record["network"]["data_file"] = BIDS_URI + networks[described].relative_to(out).as_posix()
             written.append(_copy(container, home / f"{stem}_result.h5"))
             written.append(_write_json(home / f"{stem}_result.json", _array_descriptions(container, record)))
             records[subject] = dict(_leaves(record))

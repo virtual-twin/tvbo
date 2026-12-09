@@ -83,6 +83,20 @@ def test_a_result_becomes_a_dataset_with_its_description_in_spec(tmp_path):
     assert (out / ".bidsignore").read_text().split() == ["*_network.h5", "*_network.yaml"]
 
 
+def test_a_network_stated_in_its_sidecar_is_addressed_without_a_container(tmp_path):
+    native, out = tmp_path / "native", tmp_path / "bids"
+    _native(native, "exp-7_model-Hopf", RECORD, network=True)
+    (native / "exp-7_model-Hopf_network.h5").unlink()
+    (native / "exp-7_model-Hopf_network.yaml").write_text(
+        yaml.safe_dump({"label": "Pair", "edges": [{"source": 0, "target": 1}]})
+    )
+    bep034.export_results(native, out)
+
+    assert "sim-7_network.yaml" in _files(out) and "sim-7_network.h5" not in _files(out)
+    assert bep034.read_description(out, "7")["network"]["data_file"] == str(out.resolve() / "sim-7_network.yaml")
+    assert yaml.safe_load((out / "sim-7_network.yaml").read_text()) == {"label": "Pair", "edges": [{"source": 0, "target": 1}]}
+
+
 def test_the_sidecar_describes_every_array(tmp_path):
     _native(tmp_path / "native", "exp-7_model-Hopf", RECORD)
     out = tmp_path / "bids"
@@ -121,6 +135,26 @@ def test_subjects_share_one_description_and_state_only_what_differs(tmp_path):
         record["network"]["data_file"] = str(out / f"sub-{subject}" / f"sub-{subject}_sim-7_network.h5")
         assert bep034.read_description(out, "7", subject) == record
         assert (out / f"sub-{subject}" / f"sub-{subject}_sim-7_result.json").is_file()
+
+
+def test_subjects_that_ran_on_one_connectome_share_its_file(tmp_path):
+    native, out = tmp_path / "native", tmp_path / "bids"
+    _native(native, "exp-7_model-Hopf", RECORD, network=True)
+    for subject in ("01", "02"):
+        for suffix in ("h5", "yaml"):
+            (native / f"sub-{subject}_exp-7_model-Hopf_result.{suffix}").write_bytes(
+                (native / f"exp-7_model-Hopf_result.{suffix}").read_bytes()
+            )
+    for suffix in ("h5", "yaml"):
+        (native / f"exp-7_model-Hopf_result.{suffix}").unlink()
+    bep034.export_results(native, out)
+
+    assert {name for name in _files(out) if "network" in name or "spec" in name} == {
+        "sim-7_network.h5",
+        "sim-7_network.yaml",
+        "spec/sim-7_experiment.json",
+    }
+    assert bep034.read_description(out, "7", "02")["network"]["data_file"] == str(out.resolve() / "sim-7_network.h5")
 
 
 def test_a_result_the_layout_cannot_name_is_reported(tmp_path):
