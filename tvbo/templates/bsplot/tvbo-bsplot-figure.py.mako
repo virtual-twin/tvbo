@@ -607,6 +607,18 @@ def _along(da, dim):
     return np.asarray(da.squeeze([d for d in da.dims if da.sizes[d] == 1 and d not in keep]).transpose(*keep, ...).values)
 
 
+def _lines(ax, ds, da, x, detail, **style):
+    """*da* drawn as one line along *x*, or with *detail* as one line per entry along that axis, all in one colour and under one legend entry."""
+    if detail is None:
+        ax.plot(_channel(ds, da, x, 0), _along(da, x), **style)
+        return
+    dim = _resolve_dim(da, detail)
+    for i in range(da.sizes[dim]):
+        one = da.isel({dim: i})
+        (line,) = ax.plot(_channel(ds, one, x, 0), _along(one, x), **style)
+        style = {**style, "color": line.get_color(), "label": "_nolegend_"}   # the first line fixes the group's colour and carries its legend entry
+
+
 def _cut_to(arr, coords):
     """*arr* at the plotted array's own place on every axis the two share, so a quantity read beside the plotted one is the one recorded with it.
 
@@ -892,12 +904,9 @@ ${load_layer(L)}\
 % elif L['color']:
     _dim, _labels, _colours = _fan_entries(_ds, _da, ${repr(L['color'])}, ${repr(L['cmap'])}, ${repr(bool(L.get('cmap_declared')))})   # one line per entry
     for _i, _lab in enumerate(_labels):
-        _line = _da.isel({_dim: _i})
-        ax.plot(_channel(_ds, _line, ${repr(L['x'])}, 0), _along(_line, ${repr(L['x'])}),
-                color=_colours[_i], label=_lab, **${repr(L['style'])})
+        _lines(ax, _ds, _da.isel({_dim: _i}), ${repr(L['x'])}, ${repr(L['detail'])}, color=_colours[_i], label=_lab, **${repr(L['style'])})
 % else:
-    _x = _channel(_ds, _da, ${repr(L['x'])}, 0)
-    ax.plot(_x, _along(_da, ${repr(L['x'])}), **${repr(L['style'])})
+    _lines(ax, _ds, _da, ${repr(L['x'])}, ${repr(L['detail'])}, **${repr(L['style'])})
 % endif
 % endif
 % endfor

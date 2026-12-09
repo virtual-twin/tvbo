@@ -21,7 +21,6 @@ experiments:
         label: "Pyramidal membrane potential"
         source: [y1, y2]
         equation: {rhs: "y1 - y2"}
-        dims: [time, variable, node]
   - id: 2
     label: "The column, swept over its drive"
     dynamics: *dynamics
@@ -104,3 +103,4 @@ figures:
   - !include spec/fig-12_desc-cortex_figure.yaml
   - !include spec/fig-13_desc-movie_figure.yaml
   - !include spec/fig-14_desc-custom_figure.yaml
+  - !include spec/fig-15_desc-ensemble_figure.yaml

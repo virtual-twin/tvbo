@@ -872,7 +872,7 @@ classes:
       y: {range: string}
       z: {range: string, description: "Depth channel for a line3d panel (the third phase-space axis); ignored by 2-D kinds."}
       color: {range: string, description: "Dim/coord/var whose values SEPARATE the marks by colour — a field name, never a colour. `color: node` draws one line per node from the cycler; to fix a mark's colour, use `Style.color`."}
-      detail: {range: string, description: "Non-visual grouping dim (e.g. the hue/iterate dim)."}
+      detail: {range: string, description: "Dim whose entries a `line` layer draws as separate lines, all in the layer's one colour and under one legend entry: a grouping with no visual channel, such as one line per repetition or per region behind their mean. Beside `color`, every coloured line splits into one line per entry. Refused on any other mark and on a line3d panel."}
       display:
         range: DisplayScale
         multivalued: true

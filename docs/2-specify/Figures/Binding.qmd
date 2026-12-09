@@ -39,6 +39,18 @@ show("sweep", root)
 
 `style: {colormap: viridis}` orders the colours along the sweep. Without a colormap, a fan takes the theme's categorical hues, which suit unordered entries such as regions.
 
+## Grouping without colour
+
+`detail` splits a line layer the way `color` does, one line per entry of the dimension it names, but draws every line in the layer's one colour under one legend entry. Eighty-seven colours would say nothing about which region is which, so the regions are drawn as one pale group and their mean over regions, the `spread` analysis's `center`, goes on top:
+
+```{python}
+#| echo: false
+#| output: asis
+show("ensemble", root)
+```
+
+Beside `color`, `detail` splits every coloured line again, such as one colour per condition and one line per repetition within it.
+
 ## Two variables of one container
 
 An analysis container often holds several arrays on the same dimension. The [`GroupedCorrelation`](../Analyses.qmd) analysis `strength_vs_sd` groups the 87 regions into eight groups by their in-strength, averages each group's standard deviation of output, and correlates the two. It returns the group means `x_mean` and `y_mean` on `group`, the fitted line's ends `fit_x` and `fit_y` on `end`, and the correlation `r` as a scalar:
@@ -57,6 +69,7 @@ show("strength", root)
 |---|---|
 | `x`, `y`, `z` | The positions. A line or a bar names `x` and draws the layer's values on `y`; a scatter names both where neither is the layer's values; `z` is for `line3d` panels |
 | `color` | A dimension to fan over (one artist per entry), or a quantity to shade by (a scatter's third variable) |
+| `detail` | A dimension a line layer draws one line per entry of, all in one colour and under one legend entry |
 | `display` | A factor each channel is printed at, such as a time stored in ms and read in s |
 
 `display` converts what the axis prints and nothing else. `sel` still selects in the stored values, and every number the panel declares about that axis (`xlim`, `xticks`, `rules`, an annotation in data coordinates) is in the printed ones:

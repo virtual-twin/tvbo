@@ -59,7 +59,7 @@ A brain map that animates takes its colour limits from the whole window, not fro
 
 ## Cost
 
-A frame is a full redraw of the mosaic, which is what lets every panel kind animate, including a surface that replaces its own axes. A movie costs at least one still per frame. The twelve frames above take a little over two minutes, most of it spent drawing the 327 680 triangles of the cortical mesh. Seen from the side, the hemisphere behind it would be hidden, so `hemi: left` draws only the one in view. Declare `frames` deliberately, and draw the movie only for the figures that need one.
+A frame is a full redraw of the mosaic, which is what lets every panel kind animate, including a surface that replaces its own axes. Each frame costs as much as a still of the whole figure, and in the movie above most of that is spent drawing the 327 680 triangles of the cortical mesh. Seen from the side, the hemisphere behind it would be hidden, so `hemi: left` draws only the one in view. Declare `frames` deliberately, and draw the movie only for the figures that need one.
 
 ## Next
 

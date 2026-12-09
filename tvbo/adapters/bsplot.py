@@ -2761,6 +2761,11 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
     style = getattr(layer, "style", None)
     triangle = getattr(layer, "triangle", None)
     color = getattr(enc, "color", None)
+    detail = getattr(enc, "detail", None)
+    if detail and (mark != "line" or panel_kind == "line3d"):
+        raise ValueError(
+            f"layer {used.output!r}: `detail: {detail}` draws one line per entry, which only a `line` layer of a 2-D panel does; this layer draws {mark!r} on a {panel_kind!r} panel."
+        )
     kwargs = _heatmap_kwargs(style) if mark == "heatmap" else _style_kwargs(style)
     label = getattr(layer, "label", None)
     # A `color` ENCODING means one of two things, and the mark decides which. On a `scatter` it is a THIRD QUANTITY per point — the paper's convention of shading a cloud by the variable it is not plotted against — drawn as one artist with `c=`. On a line it fans one artist per entry along the named dim, each labelled with its own coordinate value. Every other mark draws a single artist that keeps its own colour and label.
@@ -2778,6 +2783,7 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
         "y": getattr(enc, "y", None),
         "z": getattr(enc, "z", None),
         "color": color,
+        "detail": detail,
         "cmap": resolve_colormap(getattr(style, "colormap", None)),
         "cmap_declared": bool(getattr(style, "colormap", None)),
         "transform": getattr(layer, "transform", None),
