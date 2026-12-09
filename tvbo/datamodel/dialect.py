@@ -490,8 +490,12 @@ RETIRED_SLOTS: dict[str, dict[str, str]] = {
     **dict.fromkeys(("Parameter", "DerivedParameter"), {"free": _ACTED_ON}),
     "SimulationStudy": {"requires": _IN_ENVIRONMENT},
     **dict.fromkeys(("SimulationExperiment", "Callable", "Continuation"), {"software": _IN_ENVIRONMENT}),
-    **dict.fromkeys(("Function", "LossFunction", "PDESolver"), {"requirements": f"list each package in its own {_ENVIRONMENT_FORM}"}),
-    "TimeSeries": {"software_environment": "the sidecar of the container holding the data records the environment that generated it, as `provenance.environment`"},
+    **dict.fromkeys(
+        ("Function", "LossFunction", "PDESolver"), {"requirements": f"list each package in its own {_ENVIRONMENT_FORM}"}
+    ),
+    "TimeSeries": {
+        "software_environment": "the sidecar of the container holding the data records the environment that generated it, as `provenance.environment`"
+    },
 }
 """Slots a class no longer has, each with where its meaning is written now. None maps one to one onto a slot of its own class, so a record that still carries one is refused at load rather than renamed or dropped."""
 
