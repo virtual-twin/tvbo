@@ -126,8 +126,8 @@ def test_the_environment_reports_versions_that_actually_ran(study):
 
 
 def test_a_package_the_study_declared_is_recorded_with_what_ran(study):
-    """So a study's own ``requires:`` can be compared against the version that was installed."""
-    _root, document = _record(study, requires=("pytest",))
+    """So a package a study declares in an ``environment`` can be compared against the version that was installed."""
+    _root, document = _record(study, declared=("pytest",))
     found = {r["name"] for r in document["provenance"]["environment"]["requirements"]}
     assert "pytest" in found
 

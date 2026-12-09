@@ -234,14 +234,16 @@ class WorkflowPlan:
 
     @property
     def pip_specs(self) -> list[str]:
-        """Requirements as pip-installable strings (``pkg>=x`` or a source URL)."""
+        """The ``pypi`` requirements as pip-installable strings (``pkg>=x`` or a source URL); a package of another ecosystem is not pip's to install."""
         out: list[str] = []
         for r in self.requirements:
-            url = r.get("source_url") or r.get("url")
+            if r.get("ecosystem", "pypi") != "pypi":
+                continue
+            url = r.get("source_url")
             if url:
                 out.append(str(url))
                 continue
-            pkg = r.get("package") or r.get("name")
+            pkg = r.get("package")
             if pkg:
                 out.append(f"{pkg}{r.get('version_spec') or ''}")
         return out
@@ -467,18 +469,66 @@ def _subject_selection(experiment) -> dict:
 
 
 def _norm_requirement(item) -> dict[str, Any]:
-    """Normalize a dep (``'libigl>=2.5'`` string, a dict, or a SoftwareRequirement object) into ``{package, version_spec, source_url}`` for the env-file emitters."""
+    """Normalize a dep (``'libigl>=2.5'`` string, a dict, or a SoftwareRequirement object) into ``{package, version_spec, source_url, ecosystem}`` for the env-file emitters.
+
+    The deprecated ``version`` pins exactly (``==<version>``) where no ``version_spec`` is given, and the deprecated ``url``, a homepage, is not an install source. A string and a requirement with no ``ecosystem`` are ``pypi``.
+    """
     if item is None:
         return {}
     if isinstance(item, str):
         m = re.match(r"^\s*([A-Za-z0-9_.\-]+)\s*(.*)$", item)
-        return {"package": m.group(1), "version_spec": (m.group(2).strip() or None)} if m else {}
+        return {"package": m.group(1), "version_spec": (m.group(2).strip() or None), "ecosystem": "pypi"} if m else {}
     get = item.get if isinstance(item, dict) else (lambda k, d=None: getattr(item, k, d))
+    version = get("version")
+    ecosystem = get("ecosystem")
     return {
         "package": get("package") or get("name"),
-        "version_spec": get("version_spec"),
-        "source_url": get("source_url") or get("url"),
+        "version_spec": get("version_spec") or (f"=={version}" if version else None),
+        "source_url": get("source_url"),
+        "ecosystem": str(getattr(ecosystem, "value", ecosystem) or "pypi"),
     }
+
+
+_DECLARING_MEMBERS = (
+    "studies",
+    "analyses",
+    "experiments",
+    "observations",
+    "analysis",
+    "continuations",
+    "branches",
+    "continuation",
+)
+"""The members whose own ``environment`` the requirements a study or an experiment declares include, walked to any depth: nested studies, analyses, experiments, an observation's analysis, continuations and the continuations their branch switches start."""
+
+
+def _normalised(items) -> list[dict[str, Any]]:
+    """Each of *items* normalised by :func:`_norm_requirement` and listed once, dropping any that names neither a package nor a source."""
+    found: dict[tuple, dict[str, Any]] = {}
+    for requirement in map(_norm_requirement, items):
+        if requirement.get("package") or requirement.get("source_url"):
+            found.setdefault(tuple(requirement.values()), requirement)
+    return list(found.values())
+
+
+def _declared(owner) -> Iterable:
+    """The requirements *owner*'s own ``environment`` lists, then those of each member in :data:`_DECLARING_MEMBERS`, recursively."""
+    from tvbo.utils import as_list
+
+    yield from as_list(getattr(getattr(owner, "environment", None), "requirements", None))
+    for member in _DECLARING_MEMBERS:
+        for child in as_list(getattr(owner, member, None)):
+            yield from _declared(child)
+
+
+def declared_requirements(owner) -> list[dict[str, Any]]:
+    """Every package *owner* (a study or an experiment) and its members declare under ``environment``, normalised (:func:`_normalised`), so the kit's requirements, the provenance record and anything else that asks what a study's code needs read one answer."""
+    return _normalised(_declared(owner))
+
+
+def kit_requirements(plans) -> list[dict[str, Any]]:
+    """What the one environment of a kit running every rule of *plans* needs: each plan's requirements (its workflow block's where it sets them, else the declared ones), listed once."""
+    return _normalised(r for p in plans for r in p.requirements)
 
 
 def _normalize_env(raw) -> list[dict[str, str]]:
@@ -614,25 +664,58 @@ def _wildcard(name: str) -> str:
 def cell_out_relpath(ep: dict, wildcard=_wildcard) -> str:
     """Per-cell output path under ``results/<key>/`` — exactly the file ``tvbo run`` writes.
 
-    A dataset (subject) fan-out writes ``sub-<subject>_<stem>.h5``; an exploration fan writes one nested ``<axis>=<val>/…/<stem>.h5`` per cell; a group run writes ``<stem>.h5``.
+    A dataset (subject) fan-out writes ``sub-<subject>_<stem>.h5``; an exploration fan writes one nested ``<axis>=<val>/…/<stem>.h5`` per cell; a sharded sweep writes ``shards/<stem with split-<i>>.h5`` per shard, the name ``tvbo run --shard`` gives it; a group run writes ``<stem>.h5``.
     *wildcard* spells an axis's placeholder in the launcher's own syntax. The default is Snakemake's, doubled (see :func:`_wildcard`) so the carrying f-string leaves it intact.
-    This is the single source of truth for the fanned-cell path — the Snakefile's ``rule all``, each figure rule that depends on a fanned experiment and the Nextflow task's output directory resolve to the same pattern.
+    This is the single source of truth for the fanned-cell path — the Snakefile's cell rule and gather rule and the Nextflow task's output directory resolve to the same pattern.
     """
     axes = ep["axes"]
     stem = ep["result_stem"]
     if len(axes) == 1 and axes[0]["parameter"] == SUBJECT_AXIS:
         return "sub-" + wildcard("subject") + "_" + stem + ".h5"
+    if len(axes) == 1 and axes[0]["parameter"] == SHARD_AXIS:
+        first = "split-" + shard_label(0)
+        if ep["shard_stem"].count(first) != 1:
+            raise ValueError(
+                f"experiment {ep['key']}: its shard result stem {ep['shard_stem']!r} does not name the shard once as {first!r}, so the kit cannot say which file each shard writes."
+            )
+        return "shards/" + ep["shard_stem"].replace(first, "split-" + wildcard(axes[0]["name"])) + ".h5"
     if axes:
         return "/".join("{}={}".format(a["name"], wildcard(a["name"])) for a in axes) + "/" + stem + ".h5"
     return stem + ".h5"
 
 
+SHARD_AXIS = "sweep.shard"
+"""The parameter name of the axis a sharded sweep fans over: its values are the shards' labels, not values of a model parameter."""
+
+
+def shard_label(index: int) -> str:
+    """Shard *index* as the ``split-`` entity of its result file spells it, which is also what ``--shard`` reads back as the index."""
+    return f"{int(index):04d}"
+
+
+def gathers(ep: dict) -> bool:
+    """Whether the experiment's jobs each write a part of one result, which a gather job then assembles: a sweep fanned over some of its axes or cut into shards, each job sweeping the rest. A per-subject fan-out writes one result per subject and gathers nothing, and a fan over every axis leaves each job its base run alone, which holds none of the exploration's output a run of the whole sweep writes, so its cells stay as they are."""
+    return (
+        bool(ep["axes"])
+        and bool(ep.get("vectorized"))
+        and not cohort_out_relpaths(ep)
+        and all(a["parameter"] != SUBJECT_AXIS for a in ep["axes"])
+    )
+
+
+def result_relpath(ep: dict, wildcard=_wildcard) -> str:
+    """The path under ``results/<key>/`` a reader of the experiment waits for: the gathered ``<stem>.h5`` of a fanned or sharded sweep (:func:`gathers`), else what its one rule writes (:func:`cell_out_relpath`)."""
+    return ep["result_stem"] + ".h5" if gathers(ep) else cell_out_relpath(ep, wildcard)
+
+
 def cell_run_flag(parameter: str, value: str) -> str:
-    """The ``tvbo run`` flag that puts one cell of a fanned axis at *value*: ``--subject`` for the dataset fan-out, ``--pin`` for an exploration axis.
+    """The ``tvbo run`` flag that puts one cell of a fanned axis at *value*: ``--subject`` for the dataset fan-out, ``--shard`` for a shard of a vectorised sweep (*value* is ``<index>/<count>``), ``--pin`` for an exploration axis.
 
     ``--pin`` sets the axis's parameter and drops it from the sweep, so the cell is a single point, its base run and every declared observation computed there; a plain ``--set`` of a swept parameter would neither resolve nor collapse the sweep.
     """
-    return f"--subject={value}" if parameter == SUBJECT_AXIS else f"--pin={parameter}={value}"
+    if parameter == SUBJECT_AXIS:
+        return f"--subject={value}"
+    return f"--shard={value}" if parameter == SHARD_AXIS else f"--pin={parameter}={value}"
 
 
 def _cohort_result_files(experiment, subjects: list[str]) -> list[str]:
@@ -673,8 +756,10 @@ def fan_expand_kwargs(ep: dict) -> str:
 def rule_output_expr(ep: dict) -> str:
     """A Snakemake input expression naming ALL of *ep*'s output files through its rule, so a reading rule plugs into the experiment's rule instead of restating where it writes.
 
-    A group run and a cohort are ``rules.<rule>.output``; a fanned experiment is the ``expand()`` of that rule's output pattern over its wildcard-value lists, so the reader waits for every cell. Snakemake resolves ``rules.<rule>`` when the reading rule is parsed, so the experiment's rule must be defined first, as it is for the figure rules ``rules/figures.smk`` adds at the end of the Snakefile.
+    A group run and a cohort are ``rules.<rule>.output``; a sweep whose jobs are gathered (:func:`gathers`) is its gather rule's output, the one container a reader opens; a per-subject fan-out is the ``expand()`` of that rule's output pattern over its wildcard-value lists, so the reader waits for every subject. Snakemake resolves ``rules.<rule>`` when the reading rule is parsed, so the experiment's rule must be defined first, as it is for the figure rules ``rules/figures.smk`` adds at the end of the Snakefile.
     """
+    if gathers(ep):
+        return f"rules.{ep['rule_name']}_gather.output"
     ref = f"rules.{ep['rule_name']}.output"
     if cohort_out_relpaths(ep) or not ep["axes"]:
         return ref
@@ -883,10 +968,12 @@ def plan(
     if _accel == "gpu" and engine in ("slurm", "snakemake"):
         engine_block.setdefault("gres", "gpu:1")
 
-    # Software dependencies come from the experiment's schema-native environment.requirements (overridable via workflow_spec["requirements"]).
-    _exp_env = getattr(experiment, "environment", None)
-    _req_raw = spec.get("requirements") or (getattr(_exp_env, "requirements", None) if _exp_env is not None else None) or []
-    _reqs = [r for r in (_norm_requirement(x) for x in as_list(_req_raw)) if r.get("package") or r.get("source_url")]
+    # The workflow block's `requirements` replace what the study and the experiment declare.
+    _reqs = (
+        _normalised(as_list(spec["requirements"]))
+        if spec.get("requirements")
+        else declared_requirements(study if study is not None else experiment)
+    )
 
     exp_key = experiment_key(experiment)
     # Results land in the kit's own ``derivatives/tvbo/`` by default — the same role the study's layout gives them, so a kit that travels comes back holding a derivative dataset rather than a bare ``results/``. An explicit out_dir (relative or absolute) overrides it; the {study}/{experiment} placeholders still resolve for custom templates.

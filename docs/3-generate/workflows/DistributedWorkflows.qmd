@@ -60,8 +60,8 @@ tvbo workflow slurm study.yaml --experiment <id> -o kit/
 # 2. SUBMIT — run an already-emitted kit as a unit (no recipe, no re-emit)
 tvbo workflow submit kit/
 
-# 3. FINALIZE — only for a sharded (multi-task) run: reassemble the shards
-tvbo workflow finalize kit/results --compress
+# 3. FINALIZE — only to re-gather by hand; the kit's own gather job runs it
+cd kit && PYTHONPATH=code tvbo workflow finalize shards -o derivatives/tvbo --stem <stem> --spec spec/<key>.yaml --results-root derivatives/tvbo
 ```
 
 ### Emit
@@ -119,7 +119,7 @@ tvbo run study.yaml --engine slurm --experiment <id>   # equivalent via `tvbo ru
 
 ### Finalize
 
-A multi-task run (`distribute.chunk > 1`) writes one shard per array task. `tvbo workflow finalize <results-dir>` merges them into a single result keyed by the sweep coordinates (`--compress` gzip-deflates the HDF5). A single-task run (`chunk: 1`, the GPU profile below) writes the whole result directly, so it needs no finalize step.
+A multi-task run (`distribute.chunk > 1`) writes one shard per array task, and a sweep fanned with `distribute.workflow` over some of its axes writes one pinned cell per job. `tvbo workflow finalize` gathers either kind into the one result a run of the whole sweep writes, and with the spec the parts ran also its recipe, its frozen network and the directory's `dataset_description.json`: shards are joined by the points they carry, pinned cells are stacked on the axes they were pinned on at the values the frozen spec declares, so a gather of cells needs `--spec` (and `--experiment` for a study). The parts are a directory, files named on the command line, or a `--parts-from` file listing one per line; `--results-root` says where the network's result references resolve. Kits run this as their gather job. A single-task run (`chunk: 1`, the GPU profile below) writes the whole result directly, so it needs no finalize step.
 
 ## Per-subject dataset fan-out
 
@@ -147,6 +147,8 @@ tvbo workflow slurm study.yaml --experiment 30 --pack -o cohort_kit
 ```
 
 Results the kit reads but does not produce travel the same way, into `derivatives/tvbo/`: the analysis containers its references read (the cohort aggregates a network's transforms take, a parameter sourced from an analysis), and the result of an experiment left out of the kit that one inside it warm-starts from (a group run whole, a per-subject cohort as the fan-out subjects' shards). Every launcher passes that directory to each run as `--results-root`, so a task reads what the kit carries wherever it is unpacked; a `slurm` kit's `run.sbatch` reads `$TVBO_RESULTS_ROOT` in its place when it is set. Freezing over an existing kit overwrites the files whose source has changed and says how many.
+
+A Snakemake study kit runs the study's analyses too, each persisted one whose `used:` edges read only its own experiments (whole or per subject) and analyses: the kit freezes them into `spec/study.yaml`, bundles the code they call into `code/`, and gives each a rule running `tvbo run spec/study.yaml --analysis <name>` that writes `derivatives/tvbo/ana-<name>_result.h5` once the containers it reads exist. An experiment that reads such an analysis waits for that rule instead of being staged its container, and a figure over it joins the default target. A transient analysis (`persist: false`) has no rule: each rule that reads it recomputes it in its own process, so it never reaches the shared results directory. An analysis that reads anything else (an `iri` naming no experiment, a cohort, a query, an experiment the kit leaves out or fans over a parameter sweep) stays out of the kit and is staged as above.
 
 `--bundle-select KEY=VALUE` is only an override for when a subject directory holds **several** files matching the query. The freeze otherwise stops with a clear "ambiguous … add entities to disambiguate" error naming the candidates, so you add just the entity that separates them:
 

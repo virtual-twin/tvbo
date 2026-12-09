@@ -14,7 +14,7 @@ Sub-tree that turns a Study or Experiment into a self-contained, portable reprod
 | `tvbo workflow nextflow` | Emit a Nextflow kit |
 | `tvbo workflow run` | Emit a kit **and** execute/submit it with the engine |
 | `tvbo workflow submit` | Submit an **already-emitted** kit — no recipe, no re-emit |
-| `tvbo workflow finalize` | Reassemble an array run's shard outputs into one result |
+| `tvbo workflow finalize` | Gather an array run's shards or a fan-out's pinned cells into one result |
 | `tvbo workflow backends` | List backends and their ontology-derived capabilities |
 
 The three emitters (`slurm`/`snakemake`/`nextflow`) share the same flag surface and just write a kit; `run` and `submit` also launch it. The kit layout is documented on its own page: see [Workflow kits anatomy](../3-generate/workflows/workflow-kits.qmd).
@@ -118,7 +118,7 @@ ssh hpc 'cd ~/runs && tvbo workflow submit kit.tar.gz'           # extracts, the
 
 `submit` takes a kit directory or a `.tar.gz`/`.tgz`/`.tar`/`.zip` of one — an archive is extracted next to itself first (and an already-extracted copy is reused, so a re-submit never clobbers an in-progress `results/`). `--array 0` submits a single smoke task; `--engine` overrides the auto-detection.
 
-**`tvbo workflow finalize`** reassembles an array run's per-shard outputs into one keyed `<stem>.h5` (+ `.yaml` sidecar). `run`/`submit` chain it automatically; call it by hand only to re-gather.
+**`tvbo workflow finalize`** gathers an array run's shards, or the pinned cells of a sweep fanned over some of its axes, into one keyed `<stem>.h5`, and with the spec the parts ran also its recipe (`<stem>.yaml`), its frozen network and the directory's `dataset_description.json`, as a run of the whole sweep writes them. Pinned cells are placed on the axes the frozen spec declares, so give `--spec` (and `--experiment` for a study); without it, `finalize` takes the one experiment or study spec in the kit's `spec/` (`<key>.yaml`, or `<key>/experiment.yaml` in a Snakemake kit), passing over the frozen networks and subject listings beside it, and refuses to guess among several. Name the parts as a directory, as files, or in a `--parts-from` file with one per line; `--results-root` says where the network's result references resolve. `run`/`submit` and the Snakemake gather rule run it automatically; call it by hand only to re-gather.
 
 ## Choosing an engine
 
@@ -182,7 +182,7 @@ If a job dies at once with `conda: command not found` or `ModuleNotFoundError: t
 **Chunk a sweep into array tasks.** `--set chunk=N` shards the sweep across `N`
 Slurm array tasks. This applies even when every axis is *backend-vectorized* (the common `tvboptim` case): each task runs `--slurm-chunk=$SLURM_ARRAY_TASK_ID/N` over its share. See [HPC patterns](../3-generate/workflows/hpc.qmd), *Chunking a sweep into array tasks*.
 
-**Environment files.** Declare deps on the experiment's schema-native `environment.requirements`; the kit emits `requirements.txt` (pip) and `environment.yml` (conda) from them:
+**Environment files.** Declare deps in an `environment` on the study, an analysis or an experiment; the kit emits `requirements.txt` (pip) and `environment.yml` (conda) from the union of all of them:
 
 ```yaml
 environment:
@@ -229,7 +229,7 @@ jax  (JAX)
     - `subjects` if it mentions `subject` or `sample`
     - otherwise `parameters`
 4. For each axis, place it as **vectorized** (handled inside the backend) or **workflow-fanned** (a wildcard / array index) according to the backend's `vectorize_axes` set.
-5. Derive the array-task count: for **workflow-fanned** axes, `ceil(workflow_cells / chunk)`; for a **fully backend-vectorized** sweep, `chunk` itself is the number of array shards (each running `--slurm-chunk=$i/N`). Read `environment.requirements` into the kit's `requirements.txt` / `environment.yml`.
+5. Derive the array-task count: for **workflow-fanned** axes, `ceil(workflow_cells / chunk)`; for a **fully backend-vectorized** sweep, `chunk` itself is the number of array shards (each running `--slurm-chunk=$i/N`). Read the declared `environment` requirements of the study, its analyses and its experiments into the kit's `requirements.txt` / `environment.yml`.
 
 ## See also
 

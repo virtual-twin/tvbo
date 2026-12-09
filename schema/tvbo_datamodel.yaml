@@ -1,7 +1,7 @@
 ---
 id: https://w3id.org/tvbo
 name: tvb-datamodel
-version: "0.9.1"
+version: "0.9.2"
 description: Metadata schema for simulation studies using The Virtual Brain neuroinformatics platform or other dynamic network models of large-scale brain activity.
 title: The Virtual Brain Ontology
 license: https://creativecommons.org/licenses/by/4.0/
@@ -69,6 +69,15 @@ slots:
             Unit of every time-valued number in this scope — the step size, any period, and the physical meaning of one model time-step. Declared at whichever scope owns the clock (network, integrator, observation); `tvbo.utils.units.time_unit_of` resolves a scope to its effective unit by walking outwards, and states the `ms` fallback once, at the end of that walk. Deliberately carries no default: a defaulted slot cannot be inherited through, so `ifabsent: ms` made an unset unit indistinguishable from one someone wrote, and masked an explicitly declared `s` one scope out. `time_scale` is accepted as a synonym.
     environment:
         range: SoftwareEnvironment
+        inlined: true
+        description: >-
+            The packages this element's own code needs beyond tvbo, each with the version it was run against. A study, each of its analyses and each of its experiments, observations and continuations declare their own, and every reader (the workflow kit's requirements, the provenance record) takes the union of all of them.
+    explorations:
+        multivalued: true
+        range: Exploration
+        inlined: true
+        description: >-
+            The sweeps this element runs: each exploration's `space` axes, combined by its `mode`, are the cells. An experiment sweeps its model, network, seed and initial conditions; an analysis sweeps its own arguments (`arguments.<name>`). An analysis evaluates every cell in one process and writes one container keyed by value; `tvbo run --analysis <name> --pin arguments.<name>=<value>` runs one cell on its own.
     requirements:
         multivalued: true
         range: SoftwareRequirement
@@ -745,7 +754,7 @@ classes:
                 inlined: true
             engine:
                 range: SoftwareRequirement
-                description: "Primary engine (must appear in environment.requirements; migration target replacing deprecated 'software')."
+                description: "Primary engine, one of the requirements of the environment it runs in."
                 inlined: true
             pycode:
                 range: string
@@ -995,7 +1004,6 @@ classes:
             - environment
         slot_usage:
             environment:
-                inlined: true
                 description: >-
                     The machine and the resolved package set the run actually loaded, carried in full rather than by name: this record travels with one container's sidecar, so a reference to an environment defined elsewhere would point outside the only file a reader has.
         attributes:
@@ -2109,7 +2117,9 @@ classes:
             Like a ``SimulationExperiment``, an Analysis declares its own ``execution``: which backend renders it, at what precision, on which accelerator. That states a requirement, not a mechanism — the same analysis is renderable by more than one backend, and one that cannot render it says so rather than silently substituting another.
         slots:
             - parameters
+            - environment
             - grounding
+            - explorations
         attributes:
             execution:
                 range: ExecutionConfig
@@ -2643,9 +2653,6 @@ classes:
         attributes:
             module:
                 range: string
-            software:
-                range: SoftwareRequirement
-                inlined: true
             traceable:
                 range: boolean
                 description: >-
@@ -3095,7 +3102,7 @@ classes:
                 annotations:
                     collection_key: true
                 description: >-
-                    Dotted reference to the quantity being swept; also the key of the enclosing `Exploration.space` collection. Format "<scope>.<name>", where <scope> is a Dynamics class name (e.g. "ReducedWongWang.a"), a coupling key (e.g. "FastLinearCoupling.G"), or one of the reserved scopes: "network." for a connectome leaf (e.g. "network.conduction_speed", "network.edges.weight", "network.edges.delay"), "execution.random_seed" for a per-cell noise-seed ensemble, or "initial_conditions.<state_var>" to sweep the initial value of one state variable (a deterministic initial-condition ensemble). Resolved against the enclosing experiment at runtime.
+                    Dotted reference to the quantity being swept; also the key of the enclosing `Exploration.space` collection. Format "<scope>.<name>", where <scope> is a Dynamics class name (e.g. "ReducedWongWang.a"), a coupling key (e.g. "FastLinearCoupling.G"), or one of the reserved scopes: "network." for a connectome leaf (e.g. "network.conduction_speed", "network.edges.weight", "network.edges.delay"), "execution.random_seed" for a per-cell noise-seed ensemble, or "initial_conditions.<state_var>" to sweep the initial value of one state variable (a deterministic initial-condition ensemble). On an analysis the one scope is "arguments.<name>", the literal value of one of its declared arguments. Resolved against the enclosing experiment or analysis at runtime.
             domain:
                 range: Range
                 inlined: true
@@ -3690,6 +3697,7 @@ classes:
             - name
             - label
             - description
+            - environment
         attributes:
             # --- Dynamics reference ---
             dynamics:
@@ -3795,10 +3803,6 @@ classes:
                 range: ExecutionConfig
                 inlined: true
                 description: "Per-analysis execution configuration."
-            software:
-                range: SoftwareRequirement
-                inlined: true
-                description: "Backend engine (BifurcationKit, AUTO-07p, MatCont, etc.)."
 
             # --- Toolkit-specific options ---
             options:
@@ -4236,7 +4240,7 @@ classes:
                 inlined: true
                 inlined_as_list: true
                 description: >-
-                    Software requirements for the workflow environment; overrides ``experiment.environment.requirements`` when set.
+                    Software requirements for the workflow environment; when set, they replace the union of the declared ``environment`` requirements (study, analyses, experiments) for the rules this block runs. A study kit runs every rule in one environment, which holds what each of its rules needs.
             slurm:
                 range: WorkflowEngineConfig
                 inlined: true
@@ -4257,6 +4261,8 @@ classes:
             - model
             - references
             - part
+            - environment
+            - explorations
         attributes:
             id:
                 identifier: true
@@ -4320,11 +4326,6 @@ classes:
                 inlined: true
                 aliases: [optimization]
                 description: "Parameter optimization configurations"
-            explorations:
-                multivalued: true
-                range: Exploration
-                inlined: true
-                description: "Parameter exploration/grid search specifications"
             inferences:
                 multivalued: true
                 range: Inference
@@ -4342,20 +4343,11 @@ classes:
                 range: Continuation
                 inlined: true
                 description: >-
-                    Numerical continuation and bifurcation analysis specifications. Each entry defines a continuation experiment (equilibrium branch, codim-2 curve, periodic orbit family, etc.).            # Either reference a full reusable environment (preferred) or, for
-            # legacy/simple cases, a single software requirement.
-            environment:
-                range: SoftwareEnvironment
-                description: "Execution environment (collection of requirements)."
-                inlined: true
+                    Numerical continuation and bifurcation analysis specifications. Each entry defines a continuation experiment (equilibrium branch, codim-2 curve, periodic orbit family, etc.).
             execution:
                 range: ExecutionConfig
                 inlined: true
                 description: "Computational execution configuration (parallelization, devices)."
-            software:
-                range: SoftwareRequirement
-                description: "(Deprecated) Single software requirement; prefer 'environment' with aggregated requirements."
-                inlined: true
             dataset:
                 range: Dataset
                 inlined: true
@@ -4404,6 +4396,7 @@ classes:
             - derived_from
             - model
             - references
+            - environment
         attributes:
             key:
                 range: string
@@ -4449,12 +4442,6 @@ classes:
                 inlined: true
                 description: >-
                     Where this study's callable code lives — the builders and transform/observation callables it references by bare ``module:`` name. Decouples the specification from its code: a local directory (relative to the recipe YAML or absolute) or a git repository fetched and cached at load time. When absent, the conventional ``<recipe-dir>/code/`` is used.
-            requires:
-                range: SoftwarePackage
-                multivalued: true
-                inlined: true
-                description: >-
-                    Packages this study's own code needs beyond what tvbo itself installs, keyed by package name and carrying the version it was reproduced against. A replication that matches a paper's method often has to use the paper's tool — a spectral parameterisation, a specific solver — and a study whose report imports one that nothing declares runs only on the machine that happens to have it. This states what is required; ``prov-<label>_soft`` records what actually ran, so the two can be compared rather than assumed equal.
             studies:
                 range: SimulationStudy
                 multivalued: true

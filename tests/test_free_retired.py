@@ -182,7 +182,7 @@ FREE_DERIVED = SPEC.replace(
 
 @pytest.mark.parametrize("cls, spec", [("Parameter", FREE), ("DerivedParameter", FREE_DERIVED)])
 def test_free_is_refused_on_every_load_path(tmp_path, cls, spec):
-    message = rf"{cls}\.free was retired in tvbo 0\.9\.0: name the parameter where it is acted on"
+    message = rf"{cls}\.free was retired: name the parameter where it is acted on"
     with pytest.raises(ValueError, match=message):
         getattr(datamodel, cls)(name="k", free=True)
     with pytest.raises(ValueError, match=message):
