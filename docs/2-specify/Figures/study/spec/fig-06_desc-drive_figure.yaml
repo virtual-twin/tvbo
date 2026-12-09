@@ -1,0 +1,16 @@
+name: drive
+layout: "a"
+width: 80
+height: 60
+panels:
+  a:
+    kind: cartesian
+    xlabel: "Mean drive $\\mu$"
+    ylabel: "$y_1 - y_2$ (mV)"
+    layers:
+      - used: {analysis: drive_summary, output: band}
+        mark: errorbar
+        encoding: {x: mu}
+      - used: {analysis: drive_summary, output: center}
+        mark: scatter
+        encoding: {x: mu}

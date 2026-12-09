@@ -24,6 +24,7 @@ from tvbo.adapters.bsplot import (TRANSFORMS as _TF, CUSTOM_PANELS as _CP,
                                   atlas_strip as _atlas_strip)
 from tvbo.data.dataref import match_output as _match_output, output_array as _output_array, resolve_dim as _resolve_dim, select_labeled as _select
 from tvbo.plot import axis_rule as _axis_rule, field as _field, palette as _palette
+from tvbo.plot.capture import capture as _capture
 
 _RULE = ${repr(rule)}   # the axis rule this figure's theme declares; empty moves no tick, limit or spine
 _COLORBAR_OUTLINE = ${repr(colorbar_outline)}   # whether the theme frames a colour bar; None leaves it as drawn
@@ -363,17 +364,17 @@ def _by_position(ax, axis, values):
     return index
 
 
-def _bounds(da, x, output):
-    """The two edges of a ``band`` or ``errorbar`` layer, as ``(lower, upper)`` over *x*.
+def _bounds(da, x, dim, output):
+    """The two edges of a ``band`` or ``errorbar`` layer, as ``(lower, upper)`` over *x*, the positions along *dim*.
 
-    A band or a row of error bars spans two series, so its output carries a length-2 axis beside the swept one: the analysis returns the pair in ONE labelled array rather than the figure binding two outputs and trusting them to stay in step.
+    A band or a row of error bars spans two series, so its output carries a length-2 axis beside the swept one: the analysis returns the pair in ONE labelled array rather than the figure binding two outputs and trusting them to stay in step. The array is read through :func:`_along`, as a line's is, so length-1 axes such as an observation's single ``variable`` are dropped by name and *dim* comes first; an *x* that is not one of the array's dimensions leaves the orientation to the shape.
     """
-    v = np.asarray(da.values)
-    if v.ndim != 2 or 2 not in v.shape:
-        raise ValueError(
-            f"band/errorbar layer {output!r}: needs a (n, 2) output holding the two edges, got shape {v.shape}."
-        )
+    v = _along(da, dim)
     v = v if v.shape[0] == len(x) else v.T
+    if v.shape != (len(x), 2):
+        raise ValueError(
+            f"band/errorbar layer {output!r}: needs a (n, 2) output holding the two edges over its {len(x)} points, got shape {np.shape(da.values)}."
+        )
     return v[:, 0], v[:, 1]
 
 
@@ -787,6 +788,9 @@ ${repr(p['ctx'])}\
 % if p['placeholder_only']:
     _placeholder(ax, ${repr(p['placeholder'])})
 % elif p['kind'] == 'image':
+% if p['capture']:
+    _capture(${repr(p['capture']['source'])}, ${repr(p['path'])}, ${repr(p['capture']['spec'])}, base_dir=${repr(p['capture']['base_dir'])})   # renders the image from its source when the source is newer
+% endif
     ax.imshow(plt.imread(${repr(p['path'])}), origin="upper")
 % if p['aspect']:
     ax.set_aspect(${repr(p['aspect'])})          # declared: the picture fits the slot the layout gives it, instead of the slot being sized from the picture
@@ -872,7 +876,7 @@ ${load_layer(L)}\
     ax.fill_between(_x, np.asarray(_da.values).squeeze(), **${repr(L['style'])})
 % elif L['mark'] in ('band', 'errorbar'):
     _x = _channel(_ds, _da, ${repr(L['x'])}, 0 if _da.shape[0] != 2 else 1)  # swept axis is the non-pair one
-    _b = _bounds(_da, _x, ${repr(L['output'])})
+    _b = _bounds(_da, _x, ${repr(L['x'])}, ${repr(L['output'])})
 % if L['mark'] == 'band':
     ax.fill_between(_x, _b[0], _b[1], **${repr(L['style'])})
 % else:
@@ -952,15 +956,15 @@ ${colorbar(p)}\
 % endif
 % endfor
 </%def>\
-<%def name="guarded(d, target, fn)">\
+<%def name="guarded(d, target, fn, pad='    ')">\
 % if d['placeholder'] and not d['placeholder_only']:
-    try:                                            # data declared but may be absent: fall back to the label
-        ${target} = ${fn}(fig, ${target}, _pos)
-    except Exception as _e:
-        print("panel ${d['key']}: placeholder ({}: {})".format(type(_e).__name__, _e))
-        _placeholder(${target}, ${repr(d['placeholder'])})
+${pad}try:                                            # data declared but may be absent: fall back to the label
+${pad}    ${target} = ${fn}(fig, ${target}, _pos)
+${pad}except Exception as _e:
+${pad}    print("panel ${d['key']}: placeholder ({}: {})".format(type(_e).__name__, _e))
+${pad}    _placeholder(${target}, ${repr(d['placeholder'])})
 % else:
-    ${target} = ${fn}(fig, ${target}, _pos)
+${pad}${target} = ${fn}(fig, ${target}, _pos)
 % endif
 </%def>\
 <%def name="emit(d, name, what)">\
@@ -984,10 +988,11 @@ ${guarded(ins, '_iax', '_' + str(ins['key']))}\
 % for p in panels:
 ${emit(p, '_panel_' + str(p['key']), 'Panel')}\
 % endfor
-def _draw_panels(fig, axd, _pos=None):
-    """Draw every panel into *axd* at position ``_pos`` along the animated dimension, without the figure-wide passes."""
+def _draw_panels(fig, axd, _pos=None, keys=None):
+    """Draw the panels *keys* names, every panel when it is ``None``, into *axd* at position ``_pos`` along the animated dimension, without the figure-wide passes."""
 % for p in panels:
-${guarded(p, 'axd[' + repr(p['key']) + ']', '_panel_' + str(p['key']))}\
+    if keys is None or ${repr(p['key'])} in keys:
+${guarded(p, 'axd[' + repr(p['key']) + ']', '_panel_' + str(p['key']), '        ')}\
 % endfor
 
 
@@ -1122,12 +1127,16 @@ ${layout_engine_call('    ')}\
 ${layout_engine_call('        ')}\
         return fig.subplot_mosaic(**${repr(mosaic_kwargs)})
 
+% if measured_panels:
     def _measure(_p):
         _m = _mosaic()
-        _draw_panels(fig, _m, _p)
+        _draw_panels(fig, _m, _p, ${repr(measured_panels)})   # the panels whose extent the frames move; the rest span the same extent on every frame
         return _extents(_m)
 
     _PINNED = _union_extents(_measure(_POS[_k]) for _k in np.unique(np.linspace(0, len(_POS) - 1, 60).round().astype(int)))   # every frame shares one set of axes, measured on at most 60 frames from the first to the last
+% else:
+    _PINNED = {}   # no panel's extent moves between frames
+% endif
 
     def _frame(_i):
         """Rebuild the whole mosaic at frame *_i*, which is what lets every panel kind animate — including the ones that swap their own axes."""
@@ -1143,7 +1152,7 @@ ${layout_engine_call('        ')}\
     print("wrote", ${repr(still_outfile)})
 % endif
     _writer = _movie_writer(${repr(animation['format'])}, ${animation['fps']})
-    _FuncAnimation(fig, _frame, frames=len(_POS), interval=max(1, 1000 // ${animation['fps']}), blit=False).save(
+    _FuncAnimation(fig, _frame, frames=len(_POS), init_func=lambda: [], interval=max(1, 1000 // ${animation['fps']}), blit=False).save(   # the first frame draws itself; the default init would draw it once more
         ${repr(outfile)}, writer=_writer, dpi=${dpi})
     print("wrote", ${repr(outfile)}, "({} frames)".format(len(_POS)))
 % else:

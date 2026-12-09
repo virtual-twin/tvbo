@@ -1,331 +1,93 @@
 ---
 title: "Specify a figure"
-description: "Declare a publication figure as data: a mosaic of panels whose layers bind result-container fields to visual channels, rendered backend-independently through bsplot."
+description: "A TVB-O figure is a record, not a plotting script: which results each panel reads, how their values become marks, where each panel sits and how large the page is. One adapter compiles that record into a standalone plotting script."
 aliases:
   - /Simulation/Figures.html
 ---
 
-A figure in TVBO is **data, not plotting code**. A `Figure` is a mosaic of panels; each grammar panel binds fields of a result container to visual channels (`mark` + `encoding`), and the binding that says *which data* (`Layer.used`) doubles as the figure's provenance edge. From that spec TVBO generates a self-contained `plot.py` through the bsplot adapter, so the plotting script becomes an inspectable, editable, FAIR replication artefact instead of a hand-written one-off.
+A plotting script mixes three decisions into one file: which numbers to read, how to draw them, and how the page looks. A TVB-O `Figure` keeps the first two as data. Each panel names the result it reads (an experiment, an analysis, a curated network or a file), the dimension or coordinate each visual channel shows, and the mark that draws it; the figure states the panel arrangement and the printed size in millimetres. The look comes from a [theme](Styling.qmd) the figure points at.
 
-Figures are the last declarative field of a study: a `SimulationStudy` carries a `figures:` list, closing the loop: *a study is its experiments **and** the figures that read them*. You can also render a standalone `Figure`.
+The record is written in YAML or built in Python, and both are the same object. The bsplot adapter compiles it into a self-contained matplotlib script, `plot_<name>.py`, which reads the result containers and draws the figure. The script is a build product: it can be opened, edited and run on its own, and a new one is written whenever the record changes.
 
-::: {.callout-note}
-This page teaches how to **write** a figure spec. For the exhaustive field reference, see the schema ([`Figure`](../../datamodel/classes/Figure.qmd), [`Panel`](../../datamodel/classes/Panel.qmd), [`Layer`](../../datamodel/classes/Layer.qmd)), and for panels the grammar can't express, [Custom figure panels](custom-panels.qmd).
-:::
+## What a record buys over a script
 
-## How a figure is built
+- **Every number is traceable.** A layer's `used:` names the result it reads, and that reference is typed `prov:used`. The figure is a node in the study's provenance graph and a step in its [workflow](../../3-generate/workflows/index.qmd), scheduled after the runs it reads.
+- **Data is selected by label.** `sel: {node: [ctx-lh-precuneus]}` picks a region by name. A reordered or shortened node list raises an error instead of plotting the wrong region.
+- **Mistakes surface before drawing.** The record is validated against the [schema](../../datamodel/classes/Figure.qmd): a misspelled slot, a panel kind that does not exist or a surface view outside its six names is refused when the figure is loaded.
+- **The vocabulary is the renderer's input, not its API.** A panel says `kind: surface` with `view: medial`; how that becomes pixels is the adapter's business. Today one adapter exists (bsplot, on matplotlib), so this is a property of the format rather than a second renderer you can switch to. Where the format has no word for something, `opts:` passes backend keywords through, and a figure that uses them is tied to that backend.
+- **YAML and Python cannot drift.** Every example on these pages shows the spec in a YAML tab and a Python tab. The Python is generated from the YAML by `tvbo.codegen.python_source`, and a test asserts both build the same record.
 
-A `Figure` nests three things; the rest are options documented in the schema.
+## Figure, panel, layer
 
 ```text
-Figure     → a mosaic of panels + look/size options
-  Panel    → one cell; kind = cartesian | heatmap | image | custom
-    Layer  → one mark bound to one data source (grammar panels)
+Figure     the mosaic of panels, the printed size, the theme, an optional animation
+  Panel    one lettered cell: its kind, its axes, its legend, insets and annotations
+    Layer  one mark bound to one result: used (which data) + mark + encoding + style
 ```
 
-## A minimal figure
+A **panel kind** says what the cell is: `cartesian` and `heatmap` panels are drawn from layers through the grammar; `surface`, `volume` and `network` paint a per-region quantity on a brain; `grid` tiles several cells under one letter; `colorbar` and `legend` are keys in their own cell; `image` places a file and `custom` calls code the study ships. The full list is [`PanelKind`](../../datamodel/enums/PanelKind.qmd).
 
-One panel, one line: the recorded variable `V` against time from an experiment's result:
+## Where a layer reads from
 
-```yaml
-figures:
-  - name: activity
-    layout: "a"
-    panels:
-      a:
-        kind: cartesian
-        layers:
-          - used:
-              iri: tvbo:exp/MyStudy/exp-1   # the experiment whose results to read
-              output: V                     # a recorded state variable in the container
-            mark: line
-            encoding:
-              x: time
-              y: V
-        label: "Regional activity"
-```
+| `used:` names | Reads | Example |
+|---|---|---|
+| `experiment: <id>` | that experiment's result container in the study's results directory | `{experiment: 3, output: observation__eeg}` |
+| `analysis: <name>` | that analysis's container | `{analysis: spread, output: band}` |
+| `iri: <iri or path>` | a curated network's layer, or a container file | `{iri: tvbo:networks/…, output: weight}` |
+| `cohort: <name>` | the same output for every subject of a cohort, stacked on `subject` | |
 
-Render it (see [Rendering](#rendering)):
+`output` names the array inside the container and `sel` slices it by label. [Binding data to channels](Binding.qmd) covers both, and [Analyses](../Analyses.qmd#a-layer-of-a-network) covers what a network reference delivers.
+
+## Three ways to draw a figure
+
+A **study run** draws every figure in the study's `figures:` list once its experiments and analyses have finished, with `tvbo run MyStudy.yaml` or `SimulationStudy.run()`. Each image lands in the study's figures directory and its script in `scripts/` beside it.
+
+**`tvbo figure render`** draws figures from results a run has already written, so changing a figure never reruns a simulation:
 
 ```bash
-tvbo figure render MyStudy -o figures/
+tvbo figure render MyStudy.yaml -n activity          # one figure of the study
+tvbo figure render spec/fig-01_desc-activity_figure.yaml --base-dir .   # a figure file on its own
 ```
 
-## Arranging panels: the layout mosaic
-
-`layout` is a **bsplot mosaic string**: each letter is a panel key, a `/` (or newline) starts a new row, a repeated letter spans cells, and `.` leaves a gap.
-
-```yaml
-layout: "aab/ccd"     # 'a' spans the top-left 2 cells, 'b' top-right; 'c' spans, 'd' bottom-right
-```
-
-The figure also owns physical size and journal styling, independent of the data:
-
-```yaml
-width: 96.0
-height: 76.0
-dpi: 200
-font_size: 8.0
-style: [code/figures/mystudy.mplstyle]   # bsplot.style.use — names and/or .mplstyle paths
-panel_numbers: true
-```
-
-Row/column ratios, panel-number format and placement, spine style, output format and the rest of the figure-level options are [`Figure`](../../datamodel/classes/Figure.qmd) attributes. Set them there; this page does not restate them.
-
-## Panels: grammar vs. escape hatch
-
-| `kind` | Draws | Body |
-|---|---|---|
-| `cartesian` | line / scatter / rule / band marks | `layers:` (grammar) |
-| `heatmap` | a 2-D array field | `layers:` with `mark` omitted (implied) |
-| `surface` | per-vertex values painted on a mesh | `layers:` + `surface: {…}` |
-| `volume` | per-region values projected through a labelled volume | `layers:` + `volume: {atlas: …}` |
-| `network` | the connectome as a node-link graph, nodes coloured by a layer | `layers:` + `network: {connectome: …}` |
-| `image` | an external file | `path:` |
-| `custom` | a registered callable `fn(fig, ax, ctx)` | `render:` → [escape hatch](custom-panels.qmd) |
-
-`cartesian`/`heatmap` are grammar-driven; `surface`, `volume` and `network` are built in and need no `code_modules`; `image`/`custom` are peer escape hatches. Every kind shares the label, `legend`, `annotations`, and honest-`placeholder` machinery. The full kind list, and each one's options, are [`PanelKind`](../../datamodel/enums/PanelKind.qmd) and [`Panel`](../../datamodel/classes/Panel.qmd).
-
-### The brain kinds
-
-Three kinds draw the same per-region quantity on three different geometries, and all three place values **by label** rather than by array position — a region's value cannot land on its neighbour:
-
-```yaml
-b:
-  kind: network                     # the graph the model ran on
-  layers: [{used: {experiment: 1, output: integration, sel: {variable: V}}}]
-  network: {connectome: tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat, projection: axial, colormap: magma}
-c:
-  kind: surface                     # the same values on a cortical mesh
-  layers: [{used: {experiment: 1, output: integration, sel: {variable: V}}}]
-  surface: {atlas: tvbo:atlases/tpl-MNI152NLin2009cAsym_atlas-DesikanKilliany_dseg, template: fsaverage, hemi: both, view: dorsal}
-```
-
-A `network` panel needs the connectome named — a curated IRI or a path beside the study — because the panel draws the network, not the result; `edge_percentile` (default 92) keeps a dense connectome from drawing as a filled square, and `projection` picks the anatomical plane the region centres flatten onto.
-
-Each kind's options are the object named after the kind, and only a panel of that kind may state one. `view` on a surface is one of six camera positions; `view` on a volume is one of three anatomical planes; both are enums, so the wrong vocabulary is a validation error rather than a figure that renders from a default nobody was told about. The colour scale is the same five words wherever a field is painted — `colormap`, `vmin`, `vmax`, `symmetric`, `percentile` — on a surface, a volume, a graph and a colour bar alike.
-
-## Binding data to a panel: layers
-
-A **layer** is one mark bound to one data reference. This is where the grammar earns its keep, and where provenance is recorded.
-
-**`used`: which data, and the provenance edge.** The `used` block points at a result-container field and *is* typed `prov:used`, so declaring where a mark's data comes from is the provenance record, so every plotted number stays traceable to the run that produced it:
-
-```yaml
-used:
-  iri: tvbo:exp/MyStudy/exp-3   # the experiment / result / dataset the data comes from
-  output: delta_omega           # a recorded state var, an observation__<name>, or an external var
-  sel:                          # xarray .sel — LABEL-keyed, never positional
-    KuramotoInertia.K: [270.0, 800.0, 1300.0]
-```
-
-The label-keyed `sel` is what keeps figures free of the positional-`reshape` mislabelling bug.
-
-**`transform`: keep compute off the plotting side.** A presentation-only reduction is a last resort. Prefer, in order: declare an [Observation](../Observation/index.qmd) upstream so the container is already plot-ready → a declarative postprocessing in the tvbo schema → a registered callable `fn(da) -> da` named in `transform:`. The figure spec stays presentation-only, so the emitted `plot.py` hides no analysis.
-
-**`mark`, `encoding`, `style`.** Channels bind to dim/coord/var **names** (keyed, never positional); `style` carries portable intent plus an `opts:` matplotlib passthrough. See [`Layer`](../../datamodel/classes/Layer.qmd) for the full channel and style list:
-
-```yaml
-mark: line
-encoding: {x: KuramotoInertia.K, y: delta_omega}
-style: {color: "#1f77b4", opts: {linewidth: 1.3, linestyle: "--"}}
-```
-
-**A channel shown at a factor: `encoding.display`.** A coupling a paper prints at 1000 times its simulated value can be printed so, and a time stored in ms read off the axis in seconds, without a transform and without touching the result. A `factor` states no unit: a panel that declares no label prints it before the quantity's name, and the unit an axis reads in is named by the label the panel declares. See [`Encoding`](../../datamodel/classes/Encoding.qmd):
-
-```yaml
-- encoding: {x: network.conduction_speed, y: KuramotoCoupling.a, display: {y: {factor: 1000}}}  # 1000 × KuramotoCoupling.a
-- encoding: {x: time, display: {x: {factor: 0.001}}}                                            # 0.001 × time, or the declared xlabel: "Time (s)"
-```
-
-A channel converts the coordinate it names or, where it names none, the layer's own values on the channel that draws them (y of a line, the colour of a heatmap), so a colour bar keying them prints the converted numbers. The conversion happens when the figure is drawn, after the layer's selection: **`sel` selects in the stored values**, as `Animation.window` does, so `sel: {KuramotoCoupling.a: 1.0e-5}` picks the simulated value 1e-5 on an axis that prints it as 0.01. Every number the panel declares about the converted axis (`xlim`, `xticks`, `rules`, `regions`, an annotation in data coordinates, a colour bar's limits and ticks) is in the displayed values, the ones the reader reads, and the theme's tick rule places its ticks on the displayed values. A key other than `x`, `y`, `z` or `color`, a coordinate two channels convert and a factor that is not positive are refused when the figure's script is generated.
-
-**A statistic printed on the panel is bound the same way.** An entry of `annotations:` with a `used:` reads one number from a result and formats it through `text`. Its `significance:` reads a p-value and sets the asterisks a paper prints after the statistic, one per threshold the p-value is below: 0.05, 0.01 and 0.001 unless `levels` names others. See [`Annotation`](../../datamodel/classes/Annotation.qmd):
-
-```yaml
-annotations:
-  - text: "r={:.2f}"
-    used: {analysis: groups, output: r}
-    significance: {used: {analysis: groups, output: p}}   # r=0.89*** at p < 0.001
-    x: 0.3
-    y: 0.9
-```
-
-## A real grammar panel
-
-From `Taher2019.yaml`, a `cartesian` panel overlaying three layers (up-sweep line, down-sweep line, and sampled scatter markers) that all read the same container field:
-
-```yaml
-panels:
-  a:
-    kind: cartesian
-    layers:
-      - used: {iri: tvbo:exp/Taher2019/exp-3, output: delta_omega}
-        transform: up_branch          # a registered per-study reduction (fn(da)->da)
-        mark: line
-        encoding: {x: KuramotoInertia.K}
-        style: {color: "#1f77b4", opts: {linewidth: 1.3, label: up-sweep}}
-      - used: {iri: tvbo:exp/Taher2019/exp-3, output: delta_omega}
-        transform: down_branch
-        mark: line
-        encoding: {x: KuramotoInertia.K}
-        style: {color: "#1f77b4", opts: {linewidth: 1.3, linestyle: "--", label: down-sweep}}
-      - used:
-          iri: tvbo:exp/Taher2019/exp-3
-          output: delta_omega
-          sel: {KuramotoInertia.K: [270.0, 800.0, 1300.0]}   # mark the three sampled K
-        transform: up_branch
-        mark: scatter
-        encoding: {x: KuramotoInertia.K}
-        style: {opts: {facecolors: none, edgecolors: k, s: 49}}
-```
-
-## What a panel's axes say
-
-Everything about how a panel's axes are drawn is a slot on the panel. There is no options bag for it, and a name the schema does not know is a validation error rather than a keyword that reaches matplotlib and raises there:
-
-```yaml
-d:
-  kind: cartesian
-  xlabel: "Target [Hz]"
-  ylabel: "Simulated [Hz]"
-  xlim: [6, 12]
-  ylim: [6, 12]
-  aspect: equal                     # one unit of x is one unit of y
-  legend: upper left
-  rules:
-    - {orientation: diagonal, at: [1.0, 0.0]}     # the agreement line
-```
-
-| Family | Slots |
-|---|---|
-| What the axes say | `xlabel`, `ylabel`, `zlabel`, `title`, and `*_pad` / `*_side` for where each label sits |
-| How far they run | `xlim`, `ylim`, `zlim`, `xscale`, `yscale` |
-| What shape they are | `aspect` (the data), `box_aspect` (the frame), `invert_x` / `invert_y` / `invert_z`, `frame` |
-| Their ticks | `xticks`, `yticks`, `nbins`, `tick_prune`, `tick_size`, `tick_length`, `*tick_rotation`, `*tick_format`, `*tick_side`, `hide_*ticklabels` |
-| Marks that carry a colour | `rules`, `regions`, `camera`, `annotations` |
-| The key | `legend` |
-
-A limit is a declared pair of numbers, not text: two panels a figure asks the reader to compare must not end up on whatever ranges their own data happened to reach, and a range written as `[1.0e-4, 1.0e4]` reaches the axis as two numbers rather than as one number and one string. A `title` is the panel's own words; the letter a journal prints beside it is `number`, which the layout places and sizes.
-
-**The legend is one slot with three spellings.** `legend: true` draws a key wherever the backend finds room, `legend: upper left` fixes the corner, and the object states the rest — so a panel that starts with a corner and later wants two columns keeps the word it had:
-
-```yaml
-legend: {loc: lower right, columns: 2, title: Route, frame: true}
-```
-
-Whether the key is boxed is the [theme's](Styling.qmd) `legend_frame` unless the panel says otherwise; TVB-O's own theme draws it unboxed. `kind: legend` is a different thing — a standalone key occupying its own cell of the mosaic, for a convention several panels share.
-
-**`opts:` is a custom callable's keywords, and nothing else** — plus the one thing that cannot be a slot: a `row.<name>` / `col.<name>` entry on a grid, which supplies one value per row or column of *any* directive. Everything else a panel is drawn from is declared. A spec written against the older flat spelling is rewritten by `python scripts/migrate_panel_marks.py <study>`, which reports the files it will not touch by itself rather than reflowing a hand-authored spec around a ten-line change.
-
-Because those keywords belong to a callable, a name is only retired for the kind that owns it: `color`, `labels` and `cmap` are a surface panel's options *and* good keywords for a `custom` one, so a `custom` panel keeps every word it has always taken.
-
-
-## The colour bar, and each kind's own options
-
-A panel's colour bar is one object, not nine loose options that could style a bar the panel never draws:
-
-```yaml
-g:
-  kind: heatmap
-  colorbar: {label: "FC", ticks: [-0.3, 0.3, 0.9], decimals: 2}
-```
-
-`show` overrides the default, which is on for a heatmap — unreadable without one — and off for a scatter shaded by a third quantity, since a row of those conventionally shares one bar. `kind: colorbar` is that shared bar: a standalone panel in its own cell of the mosaic, and the only case that states its own `colormap` and limits rather than taking them from the field beside it.
-
-The other built-in kinds work the same way. A `grid` panel declares its tiling in `grid:`, and `kind: legend` states its entries in the same `legend:` slot every other panel uses for its key:
-
-```yaml
-e:
-  kind: grid
-  grid: {ncols: 3, col_labels: [Initial, Target, Fitted], wspace: 0.05}
-  cell: {kind: volume, volume: {atlas: tvbo:atlases/tpl-MNI152NLin2009cAsym_atlas-DesikanKilliany_dseg, view: sagittal, colormap: cividis_r}}
-```
-
-
-## Animating a figure
-
-Some figures are about a *process*, and a still of one is a snapshot with the subject cut out. Declaring `animation:` turns the figure into a movie over one named dimension. Nothing else changes: the mosaic, the panels, the sizing and the styling are the frame, and the still and the movie cannot disagree about what they show because they are the same composition at different positions.
-
-```yaml
-figures:
-  - name: first_simulation
-    layout: "ab/cc"
-    animation: {over: time, frames: 40, fps: 12, format: gif, still: 20}
-```
-
-`over` names the dimension by name, never by position. `frames` subsamples it — unset draws one frame per integration sample, which for a 600 000-step run is not a movie anyone wants — and `fps` sets playback separately, so how much of the run you show and how fast it plays are two decisions. `format` is `gif` (needs nothing installed) or `mp4` (needs ffmpeg); the saved file takes that extension in place of the still's, so a figure is never written as both. `still:` names one frame to *also* save as an image, for the printed page a movie cannot reach.
-
-Each layer then has a part to play, and in the common case none of them has to say so:
-
-| `frame:` | The layer | Default for |
-|---|---|---|
-| `slice` | advances with the frame | a layer whose data carries `over` |
-| `static` | is drawn whole in every frame | a layer whose data does not |
-| `cursor` | draws a rule at the current frame's coordinate | nothing — always declared |
-
-So a brain map animates by declaring nothing, and a time-course panel that should *not* scroll away says `frame: static` and gets a moving cursor from a second layer:
-
-```yaml
-c:
-  kind: cartesian
-  layers:
-    - used: {experiment: 1, output: integration, sel: {variable: V}}
-      mark: line
-      frame: static                 # the whole course, in every frame
-      encoding: {x: time}
-    - used: {experiment: 1, output: integration, sel: {variable: V}}
-      mark: rule
-      frame: cursor                 # ...and the instant the other panels are at
-      encoding: {x: time}
-      style: {color: "#111111"}
-```
-
-Every animated layer is measured and the shortest wins, so two panels reading different runs cannot end up at different instants. The frame count is a property of the figure, not of a panel.
-
-::: {.callout-note}
-A frame is a full re-composition of the mosaic, which is what lets every panel kind animate — including the ones that swap their own axes. It also means a movie costs roughly one still per frame to render, so declare `frames:` deliberately.
-:::
-
-## Rendering
-
-A `Figure` is **compiled, not interpreted**: the bsplot adapter resolves the layer context in Python and a Mako template emits a self-contained `plot.py`. That script is the deliverable: inspectable, editable, and re-runnable on its own against the containers the study already wrote.
-
-```bash
-# Render every figure in a study (or a standalone Figure YAML)
-tvbo figure render MyStudy --out figures/ --base-dir .
-```
+**In Python**, a `Figure` draws itself and returns the image, which a notebook shows inline, with the path of the script that drew it:
 
 ```python
-from tvbo.adapters import bsplot
-# `figure` is a datamodel Figure (e.g. study.figures[0])
-bsplot.render(figure, base_dir=".", outfile="figures/activity.png")
-bsplot.render_code(figure)   # the plot.py source, without executing it
+from tvbo import Figure
+
+image = Figure.from_file("spec/fig-01_desc-activity_figure.yaml").render("docs/figures", base_dir=".")
+image.script   # docs/figures/scripts/plot_activity.py
 ```
 
-Because a figure's `used` edges are its data dependencies, a figure is also a **workflow step**: `tvbo workflow` emits a render rule per figure (inputs = the `used` containers), scheduled after the experiments it reads. Heavy renders request their own resources via the figure's `workflow_overrides`. See [Reproducible workflows](../../3-generate/workflows/index.qmd).
+## The pages
 
-## When the grammar isn't enough
+| Page | What it shows |
+|---|---|
+| [Your first figure](FirstFigure.qmd) | One panel from a running study, the Python it builds, and the script it compiles to |
+| [Binding data to channels](Binding.qmd) | `used`, label-keyed `sel`, colour fans over regions and sweep values, values read from a result |
+| [Marks and axes](Marks.qmd) | Lines, bands, bars, areas, error bars, scatter, heatmaps; scales, limits and legends |
+| [Multi-panel layouts](Layouts.qmd) | The mosaic string, spans and ratios, grids of small multiples, insets, shared scales, print size |
+| [Brain maps](BrainMaps.qmd) | Network, surface, volume and atlas-strip panels on one shared colour scale |
+| [Animated figures](Animation.qmd) | A figure over time: which layers move, which stay, and a cursor |
+| [Custom figure panels](custom-panels.qmd) | A panel drawn by the study's own code: a registered callable, a transform, a script that writes an image |
+| [Styling and colour](Styling.qmd) | The theme: type, colour roles, the axis rule, style sheets |
+| [How it compares](Comparison.qmd) | HoloViews, Vega-Lite, Plotly and ggplot2 against the same questions |
+| [Plot a result directly](Visualization.qmd) | The built-in plots, for a quick look rather than a figure |
 
-A hand-drawn inset, a covariant Lyapunov vector, a per-node montage: anything the grammar cannot express is a `kind: custom` panel that names a callable the study ships in its `code_source`. The generated `plot.py` imports the study's `code_modules` so the panel resolves whether you render on a laptop or an HPC node. See [Custom figure panels](custom-panels.qmd).
+Every example on these pages comes from one study, [`FigureGallery.yaml`](FirstFigure.qmd#the-study), built from the blocks of the [running example](../RunningExample.qmd): one noise-driven Jansen-Rit column, the column swept over five values of its drive, and the 87-region Desikan-Killiany network, plus five analyses that reduce them. Each page runs the study in a scratch directory and draws its figures from that run.
 
-## Honest placeholders
+## What the format does not say yet
 
-When a panel's data is missing or degenerate, set `placeholder:` so the render draws a labelled placeholder instead of erroring. It is never a replot of the paper's source data:
-
-```yaml
-panels:
-  c:
-    kind: cartesian
-    placeholder: "awaiting HCP S900 SC"
-    layers: [...]
-```
+| Need | Status | What to write instead |
+|---|---|---|
+| A logarithmic colour scale | No slot of the format; the scale words are `colormap`, `vmin`, `vmax`, `symmetric`, `percentile` | `style: {opts: {norm: log}}` on a heatmap layer, a matplotlib keyword ([Marks](Marks.qmd#a-matrix)) |
+| A second y axis on one panel | Not supported | Two panels with `share_x`, or a `custom` panel |
+| Lines joining an inset to the window it magnifies | Not supported | A `regions:` box marks the window ([Layouts](Layouts.qmd#spans-ratios-and-insets)) |
+| Sorting a layer, or keeping its top *n* entries | Not supported | An analysis that returns the sorted array, or a registered `transform` |
+| An interactive output | Not supported: images, PDF and GIF or MP4 movies only | |
+| A second renderer | Not available | |
 
 ## See also
 
-- [Output specification](../Observation/Output.qmd) · [Observation models](../Observation/index.qmd): produce the plot-ready containers a figure reads
-- [Styling & colour](Styling.qmd): the size, type and colour a figure declares, and the palette every panel reads
-- [Custom figure panels](custom-panels.qmd): the escape hatch
-- [Plot a result directly](Visualization.qmd): the built-in plots, for a quick look rather than a published figure
-- [The replication pipeline](../../Replication/pipeline.qmd): where figures sit in a study
-- Schema reference: [`Figure`](../../datamodel/classes/Figure.qmd) · [`Panel`](../../datamodel/classes/Panel.qmd) · [`Layer`](../../datamodel/classes/Layer.qmd) · CLI [`tvbo figure`](../../api/cli/figures.qmd)
+- [Analyses](../Analyses.qmd): the reductions a figure reads, declared once and run before any figure
+- [SimulationStudy](../SimulationStudies.qmd): where `figures:` sits beside the experiments it reads
+- Schema reference: [`Figure`](../../datamodel/classes/Figure.qmd) · [`Panel`](../../datamodel/classes/Panel.qmd) · [`Layer`](../../datamodel/classes/Layer.qmd) · [`DataRef`](../../datamodel/classes/DataRef.qmd) · CLI [`tvbo figure`](../../api/cli/figures.qmd)

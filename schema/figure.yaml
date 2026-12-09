@@ -409,7 +409,7 @@ classes:
       description:
         description: "The authored interpretive clause for this panel — the one part of its caption a human writes. The caption composer merges it with the structural descriptor it derives from the panel's layers (axis quantities/units, model/experiment, transform), so the sentence a reader sees is authored intent over computed fact and cannot drift when panels move or layers change."
       source:
-        description: "For an `image` panel, the producing artifact its committed `path` is rendered FROM: a committed HTML/SVG file, a producing script, or a URL. `path` stays the placed output; `source` is what regenerates it deterministically, so a schematic or a live-platform view is provenance-tracked rather than an opaque binary pasted into the repo. Rendered through `capture:` when it is HTML/a URL; run as a script otherwise."
+        description: "For an `image` panel, the producing artifact its committed `path` is rendered FROM: a committed HTML/SVG file, a producing script, or a URL. `path` stays the placed output; `source` is what regenerates it deterministically, so a schematic or a live-platform view is provenance-tracked rather than an opaque binary pasted into the repo. A URL or a local page (.html, .htm, .xhtml, .svg) is captured with a headless browser as `capture:` says. Any other local file is a script, run in its own directory with the absolute `path` to write as its one argument when the figure is drawn and `path` is missing or older than it: a .py file under the Python drawing the figure, .R under Rscript, .jl under julia, .sh under bash, and any other executable file on its own, so a panel can be drawn by code in any language the study ships."
     attributes:
       panel_key:
         key: true

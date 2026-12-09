@@ -246,7 +246,7 @@ Reference lines, shaded regions and the 3-D viewpoint are declared here too, eac
     camera: {elevation: 22, azimuth: -60}
 ```
 
-So is the rest of the panel's frame — its labels, limits, scales and shape — which the [figure spec page](index.qmd#what-a-panels-axes-say) lays out in full. Nothing about how an axis is drawn is an option any more: a spec written against the older flat spelling (`axvline` beside `axvline_color`, `elev` beside `azim`, a `legend` that meant a boolean in one panel and a corner in the next) is refused with the replacement named, and `python scripts/migrate_panel_marks.py <tree>` converts a study and reports anything it cannot convert safely.
+So is the rest of the panel's frame — its labels, limits, scales and shape — which [Marks and axes](Marks.qmd#what-a-panels-axes-say) lays out in full. Nothing about how an axis is drawn is an option any more: a spec written against the older flat spelling (`axvline` beside `axvline_color`, `elev` beside `azim`, a `legend` that meant a boolean in one panel and a corner in the next) is refused with the replacement named, and `python scripts/migrate_panel_marks.py <tree>` converts a study and reports anything it cannot convert safely.
 
 ## Style layers
 

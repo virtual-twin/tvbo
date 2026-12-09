@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -604,20 +603,24 @@ def test_a_band_whose_output_is_not_a_pair_of_edges_is_rejected():
     import re
 
     import numpy as np
+    import xarray as xr
 
     code = bsplot.render_code(_cartesian_figure(), TAHER_BASE, "out.png")
-    source = re.search(r"^def _bounds\(.*?(?=^def |\Z)", code, re.S | re.M).group(0)
-    scope: dict = {}
-    exec(source, {"np": np}, scope)
+    scope: dict = {"np": np}
+    for name in ("_along", "_bounds"):
+        exec(re.search(rf"^def {name}\(.*?(?=^def |\Z)", code, re.S | re.M).group(0), scope)
     x = np.arange(5.0)
-    pair = SimpleNamespace(values=np.stack([x - 1, x + 1], axis=1))
-    lo, hi = scope["_bounds"](pair, x, "r_band")
+    pair = xr.DataArray(np.stack([x - 1, x + 1], axis=1), dims=("time", "bound"))
+    lo, hi = scope["_bounds"](pair, x, "time", "r_band")
     assert lo[0] == -1.0 and hi[0] == 1.0
-    # Transposed the other way round, the swept axis still decides which axis is which.
-    lo, hi = scope["_bounds"](SimpleNamespace(values=pair.values.T), x, "r_band")
+    # Stored the other way round, the axis the layer's x names still comes first.
+    lo, hi = scope["_bounds"](pair.T, x, "time", "r_band")
+    assert lo[0] == -1.0 and hi[0] == 1.0
+    # A length-1 axis beside them, such as an observation's single variable, is dropped by name.
+    lo, hi = scope["_bounds"](pair.expand_dims(variable=["v"]), x, "time", "r_band")
     assert lo[0] == -1.0 and hi[0] == 1.0
     with pytest.raises(ValueError, match="two edges"):
-        scope["_bounds"](SimpleNamespace(values=x), x, "r_band")
+        scope["_bounds"](xr.DataArray(x, dims=("time",)), x, "time", "r_band")
 
 
 def test_render_code_annotation_text_kwargs():
@@ -1691,6 +1694,23 @@ def test_declared_colorbar_ticks_survive_the_shared_format_pass():
     assert shared < restore, "the declared ticks must be re-applied AFTER the pass that overwrites them"
 
 
+def test_an_image_source_is_rendered_by_the_script_not_by_writing_it(tmp_path):
+    """Writing a figure's script, as freezing a workflow kit does, runs no image source; running the script renders the image before placing it."""
+    (tmp_path / "draw.py").write_text(
+        "import sys\nimport matplotlib.pyplot as plt\nplt.imsave(sys.argv[1], [[0.0, 1.0], [1.0, 0.0]])\n"
+    )
+    fig = P.Figure(
+        name="fig_drawn",
+        layout="a",
+        panels={"a": P.Panel(panel_key="a", kind="image", path="drawn.png", source="draw.py")},
+    )
+    code = bsplot.render_code(fig, tmp_path, str(tmp_path / "out.png"))
+    assert "_capture('draw.py', " in code
+    assert not (tmp_path / "drawn.png").exists(), "generating the script ran the image's source"
+    bsplot.render(fig, tmp_path, str(tmp_path / "out.png"))
+    assert (tmp_path / "drawn.png").is_file() and (tmp_path / "out.png").is_file()
+
+
 # --------------------------------------------------------------------------- animation
 
 
@@ -1806,6 +1826,23 @@ def test_the_still_is_saved_before_the_movie():
     code = bsplot.render_code(_animated_figure(still=3), TAHER_BASE, "out.gif")
     ast.parse(code)
     assert code.index("_frame(min(3, len(_POS) - 1))") < code.index("_FuncAnimation(fig, _frame")
+
+
+def test_a_movie_draws_ahead_only_the_panels_whose_axes_the_frames_move():
+    """A network map spans the same brain on every frame, so only the course its cursor sweeps is drawn ahead of the frames to pin its axes, and the first frame is not drawn a second time as the animation's init."""
+    ctx = bsplot.build_context(_animated_figure(), TAHER_BASE, "out.gif")
+    assert ctx["measured_panels"] == ["b"]
+    code = bsplot.render_code(_animated_figure(), TAHER_BASE, "out.gif")
+    ast.parse(code)
+    assert "_draw_panels(fig, _m, _p, ['b'])" in code
+    assert "init_func=lambda: []" in code
+
+    fig = _animated_figure()
+    del fig.panels["b"]
+    fig.layout = "a"
+    code = bsplot.render_code(fig, TAHER_BASE, "out.gif")
+    ast.parse(code)
+    assert "def _measure(" not in code and "_PINNED = {}" in code, "a movie of fixed extents measures nothing"
 
 
 def test_frame_roles_are_emitted_per_layer():

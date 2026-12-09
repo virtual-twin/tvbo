@@ -1,0 +1,106 @@
+key: FigureGallery
+label: "The running example, drawn"
+description: "The Jansen-Rit blocks of the running example as three experiments, the analyses that reduce them, and every figure the Figures pages show."
+
+experiments:
+  - id: 1
+    label: "One noise-driven column"
+    dynamics: &dynamics {iri: tvbo:models/JansenRit}
+    network: {number_of_nodes: 1}
+    integration: &integration
+      method: Heun
+      step_size: 0.5
+      duration: 5000.0
+      transient_time: 1000.0
+      noise:
+        noise_type: gaussian
+        targets: [y4]
+        parameters: {sigma: {value: 0.002}}
+    observations: &observations
+      eeg:
+        label: "Pyramidal membrane potential"
+        source: [y1, y2]
+        equation: {rhs: "y1 - y2"}
+        dims: [time, variable, node]
+  - id: 2
+    label: "The column, swept over its drive"
+    dynamics: *dynamics
+    network: {number_of_nodes: 1}
+    integration: *integration
+    observations: *observations
+    explorations:
+      drive:
+        label: "Mean input to the pyramidal population"
+        mode: product
+        record: [eeg]
+        space:
+          mu: {explored_values: [0.12, 0.17, 0.22, 0.27, 0.32]}
+  - id: 3
+    label: "87 coupled regions"
+    dynamics: *dynamics
+    network:
+      iri: tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat
+      transforms:
+        - name: weight
+          equation: {rhs: "weight / mean(weight[weight > 0])"}
+      coupling:
+        c_glob:
+          iri: tvbo:coupling_functions/SigmoidalJansenRit
+          parameters: {a: {value: 0.1}}
+    integration: *integration
+    observations: *observations
+
+analyses:
+  - name: spread
+    iri: tvbo:functions/SpreadBand
+    arguments:
+      values: {used: {experiment: 3, output: observation__eeg}}
+      dim: node
+      statistic: mean_sd
+      ddof: 0
+  - name: amplitude
+    iri: tvbo:functions/Histogram
+    arguments:
+      values: {used: {experiment: 3, output: observation__eeg}}
+      n_bins: 54
+      lower: -11.0
+      upper: 16.0
+  - name: drive_summary
+    iri: tvbo:functions/SpreadBand
+    arguments:
+      values: {used: {experiment: 2, output: eeg}}
+      dim: time
+      statistic: mean_sd
+      ddof: 0
+  - name: node_sd
+    label: "Standard deviation of each region's output over time"
+    equation: {rhs: "std(values)"}
+    apply_on_dimension: node
+    dims: [node]
+    execution: {backend: tvboptim}
+    arguments:
+      values: {used: {experiment: 3, output: observation__eeg}}
+  - name: strength_vs_sd
+    iri: tvbo:functions/GroupedCorrelation
+    arguments:
+      x: {used: {experiment: 3, output: network.instrength}}
+      y: {used: {analysis: node_sd, output: node_sd}}
+      dim: node
+      n_groups: 8
+      grouping: equal_count
+
+figures:
+  - !include spec/fig-01_desc-activity_figure.yaml
+  - !include spec/fig-02_desc-regions_figure.yaml
+  - !include spec/fig-03_desc-sweep_figure.yaml
+  - !include spec/fig-04_desc-spread_figure.yaml
+  - !include spec/fig-05_desc-amplitude_figure.yaml
+  - !include spec/fig-06_desc-drive_figure.yaml
+  - !include spec/fig-07_desc-strength_figure.yaml
+  - !include spec/fig-08_desc-connectome_figure.yaml
+  - !include spec/fig-09_desc-overview_figure.yaml
+  - !include spec/fig-10_desc-multiples_figure.yaml
+  - !include spec/fig-11_desc-composition_figure.yaml
+  - !include spec/fig-12_desc-cortex_figure.yaml
+  - !include spec/fig-13_desc-movie_figure.yaml
+  - !include spec/fig-14_desc-custom_figure.yaml

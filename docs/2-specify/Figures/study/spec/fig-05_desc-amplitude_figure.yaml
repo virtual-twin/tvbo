@@ -1,0 +1,24 @@
+name: amplitude
+layout: "ab"
+width: 140
+height: 50
+share_x: ["a,b"]
+panels:
+  a:
+    kind: cartesian
+    xlabel: "$y_1 - y_2$ (mV)"
+    ylabel: "Samples"
+    layers:
+      - used: {analysis: amplitude, output: count}
+        mark: bar
+        encoding: {x: center}
+  b:
+    kind: cartesian
+    xlabel: "$y_1 - y_2$ (mV)"
+    ylabel: "Samples"
+    yscale: log
+    layers:
+      - used: {analysis: amplitude, output: count}
+        mark: area
+        encoding: {x: center}
+        style: {opacity: 0.5}

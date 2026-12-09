@@ -1,0 +1,17 @@
+name: sweep
+layout: "a"
+width: 120
+height: 50
+panels:
+  a:
+    kind: cartesian
+    xlabel: "Time (ms)"
+    ylabel: "$y_1 - y_2$ (mV)"
+    xlim: [0, 1000]
+    ylim: [-8, 30]
+    legend: {loc: upper center, columns: 5, title: "$\\mu$", frame: false}
+    layers:
+      - used: {experiment: 2, output: eeg}
+        mark: line
+        encoding: {x: time, color: mu}
+        style: {colormap: viridis}

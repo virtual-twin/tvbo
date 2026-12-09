@@ -1,0 +1,110 @@
+---
+title: "Marks and axes"
+description: "The marks a layer draws, from lines to heatmaps, layered on one panel, and the panel slots that set scales, limits, ticks, reference lines and the legend."
+---
+
+A layer's `mark` decides how its values are drawn, and each mark states something about the data. A `bar` says the $x$ values are discrete; a `line` says the values between samples exist. A `band` says the two edges belong to one quantity, so they come from one array. Pick the mark whose claim is true of the data.
+
+```{python}
+#| label: setup
+#| code-fold: true
+#| code-summary: "Run the gallery study in a scratch directory"
+#| output: false
+from _gallery import run, show
+
+root = run()
+```
+
+| `mark` | Draws | The layer's array |
+|---|---|---|
+| `line` | a connected series | values along the `x` coordinate |
+| `scatter` | points | values at `x`, or at `x` and `y` |
+| `band` | the area between two series | a length-2 axis holding lower and upper edge |
+| `errorbar` | one bar per `x` between two edges | the same as `band`, drawn as separate segments |
+| `area` | a series filled down to zero | values along `x` |
+| `bar` | one bar per `x` | values per category or bin |
+| `rule` | a line at each value the array holds | a threshold, a mean, a published number |
+| `stream` | the model's own vector field on two state variables | the run's provenance |
+
+A `heatmap` panel draws a 2-D array and needs no `mark`. The descriptions are in [`MarkType`](../../datamodel/enums/MarkType.qmd).
+
+## Layers stack
+
+Layers are drawn in order, so a band goes first and its centre line over it. The `spread` analysis ([`SpreadBand`](../Analyses.qmd)) reduces the 87 regions to their mean and standard deviation at every time point, and returns both as two arrays of one container:
+
+```{python}
+#| echo: false
+#| output: asis
+show("spread", root)
+```
+
+The band reads `band`, whose `bound` axis holds the lower and upper edge in one array. Binding the two edges as two layers would let them come from two different runs; one array cannot.
+
+## Counts: bars and areas
+
+The `amplitude` analysis is a [`Histogram`](../Analyses.qmd) of every sample of every region, 54 bins of 0.5 mV from $-11$ mV to 16 mV. Its `count` array is on `bin`, which carries no coordinate of its own, and the bin centres are a second array, `center`, on the same dimension. `encoding: {x: center}` puts them on $x$:
+
+```{python}
+#| echo: false
+#| output: asis
+show("amplitude", root)
+```
+
+Panel b draws the same counts as an `area` on a logarithmic $y$ axis (`yscale: log`), where the lower tail, falling to more than two orders of magnitude under the peak, becomes visible. `share_x: ["a,b"]` puts both panels on one $x$ range.
+
+## Error bars over a sweep
+
+Error bars belong to discrete $x$ values, where a band would imply measurements between them. The `drive_summary` analysis reduces each drive value's trace to its mean and standard deviation over time. Two layers draw the mean as a point and the spread as a bar:
+
+```{python}
+#| echo: false
+#| output: asis
+show("drive", root)
+```
+
+## A matrix
+
+A `heatmap` panel draws a 2-D array against its two dimensions. The connectome's normalised weights come from experiment 3, as `network.weight`: the network the run used, after its weight transform. `atlas_strip` draws each region's atlas colour along the node axis, and the panel gets a colour bar by default:
+
+```{python}
+#| echo: false
+#| output: asis
+show("connectome", root)
+```
+
+The weights span five orders of magnitude, so a linear scale shows a few bright cells on black. The format has no logarithmic colour scale yet. `style: {opts: {norm: log}}` passes matplotlib's own keyword through, and zero weights become the empty background, which is what they are. The keyword ties this layer to the matplotlib backend.
+
+## What a panel's axes say
+
+Everything about how a panel's axes are drawn is a slot of the panel, so a misspelled one is a validation error rather than a keyword matplotlib rejects later:
+
+| Family | Slots |
+|---|---|
+| What the axes say | `xlabel`, `ylabel`, `zlabel`, `title`, and `*_pad`, `*_side` for where each sits |
+| How far they run | `xlim`, `ylim`, `zlim`, `xscale`, `yscale` (`linear`, `log`, `symlog`, `logit`) |
+| Their shape | `aspect` (of the data), `box_aspect` (of the frame), `invert_x`, `invert_y`, `invert_z`, `frame` |
+| Their ticks | `xticks`, `yticks`, `nbins`, `tick_prune`, `tick_size`, `tick_length`, `*tick_rotation`, `*tick_format`, `*tick_side`, `hide_*ticklabels` |
+| Scaffolding | `rules` (reference lines), `regions` (boxes around a window), `annotations` |
+| The key | `legend`, `colorbar` |
+
+Unset labels default to the name the first layer binds, `time` or `observation__eeg`, which is rarely what a reader should see. An empty string, `xlabel: ""`, draws no label.
+
+**Reference lines** are declared on the panel when the value is typed into the spec, and as a `rule` layer when the value is in a result:
+
+```yaml
+rules:
+  - {orientation: diagonal, at: [1.0, 0.0]}          # the identity line of a target-versus-simulated plot
+  - {orientation: horizontal, at: 0, dash: dashed}
+```
+
+**The legend** is one slot with three spellings. `legend: true` lets the backend place it, `legend: upper left` fixes the corner, and the mapping states the rest:
+
+```yaml
+legend: {loc: upper center, columns: 3, frame: false, title: Region}
+```
+
+**The colour bar** of a heatmap is on by default and off for a scatter shaded by a third variable. `colorbar: {label: …, ticks: […], orientation: horizontal, location: bottom}` places and labels it; `show: false` removes it. A colour bar keying several panels at once is a panel of its own, shown on [Brain maps](BrainMaps.qmd).
+
+## Next
+
+[Multi-panel layouts](Layouts.qmd) arranges these panels into one figure.

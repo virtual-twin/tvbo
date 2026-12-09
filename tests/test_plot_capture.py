@@ -70,7 +70,62 @@ def test_capture_skips_a_fresh_output_without_needing_a_browser(tmp_path):
     assert capture("page.html", out, base_dir=tmp_path) == out
 
 
+def test_a_script_source_is_run_with_the_path_to_write(tmp_path):
+    """A panel drawn by the study's own code names its script as the source: the script writes the file, and runs again only once it is newer than what it wrote."""
+    script, out = tmp_path / "draw.py", tmp_path / "panels" / "drawn.png"
+    script.write_text("import sys, pathlib\npathlib.Path(sys.argv[1]).write_text(pathlib.Path.cwd().name)\n")
+    assert capture("draw.py", out, base_dir=tmp_path) == out
+    assert out.read_text() == tmp_path.name, "the script runs in its own directory and writes the path it is given"
+    out.write_text("kept")
+    os.utime(script, (1000, 1000))
+    capture("draw.py", out, base_dir=tmp_path)
+    assert out.read_text() == "kept", "an output newer than its script is not drawn again"
+
+
+def test_a_script_that_writes_nothing_fails_rather_than_leave_the_last_drawing(tmp_path):
+    """A rerun script that exits cleanly without writing its path is an error, and the drawing it should have replaced is gone."""
+    (tmp_path / "draw.py").write_text("pass\n")
+    out = tmp_path / "drawn.png"
+    out.write_text("old")
+    with pytest.raises(FileNotFoundError, match="did not write"):
+        capture("draw.py", out, base_dir=tmp_path, force=True)
+    assert not out.exists()
+
+
+def test_a_missing_script_fails_even_when_its_drawing_exists(tmp_path):
+    """A misspelled script source is an error, not a reason to keep placing the drawing it can no longer redraw."""
+    out = tmp_path / "drawn.png"
+    out.write_text("old")
+    with pytest.raises(FileNotFoundError, match="does not exist"):
+        capture("drw.py", out, base_dir=tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("name", "body", "mode"),
+    [
+        ("draw.sh", 'printf drawn > "$1"\n', 0o644),
+        ("draw", '#!/bin/sh\nprintf drawn > "$1"\n', 0o755),
+    ],
+    ids=["by-suffix", "executable"],
+)
+def test_a_script_in_another_language_is_run_with_the_path_to_write(tmp_path, name, body, mode):
+    """A script that is not Python runs under the program its suffix names, or on its own when it is executable, so its shebang picks the language."""
+    script, out = tmp_path / name, tmp_path / "drawn.png"
+    script.write_text(body)
+    script.chmod(mode)
+    assert capture(name, out, base_dir=tmp_path) == out
+    assert out.read_text() == "drawn"
+
+
+def test_a_source_that_is_neither_a_page_nor_a_runnable_script_is_refused(tmp_path):
+    """A local file with no known program and no executable bit is an error naming both ways out, not a page screenshotted as text."""
+    (tmp_path / "draw.txt").write_text("nothing to run\n")
+    with pytest.raises(ValueError, match="neither a page"):
+        capture("draw.txt", tmp_path / "drawn.png", base_dir=tmp_path)
+
+
 def test_svg_is_refused_rather_than_silently_rasterised(tmp_path):
+    (tmp_path / "page.html").write_text("<p>hi</p>")
     with pytest.raises(ValueError, match="cannot emit SVG"):
         capture("page.html", tmp_path / "out.svg", {"format": "svg"}, base_dir=tmp_path, force=True)
 

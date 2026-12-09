@@ -1,0 +1,53 @@
+name: composition
+layout: "aab/ccb"
+width: 180
+height: 90
+width_ratios: [1, 1, 1.1]
+height_ratios: [1, 1]
+share_x: ["a,c"]
+panels:
+  a:
+    kind: cartesian
+    xlabel: ""
+    ylabel: "mV"
+    hide_xticklabels: true
+    xlim: [0, 2000]
+    ylim: [-7, 36]
+    layers:
+      - used: {experiment: 3, output: observation__eeg, sel: {node: [ctx-lh-precuneus]}}
+        mark: line
+        encoding: {x: time}
+    regions:
+      - {bounds: [200, 400, -4, 14], color: muted}
+    insets:
+      - bounds: [0.6, 0.6, 0.38, 0.38]
+        kind: cartesian
+        xlabel: ""
+        ylabel: ""
+        hide_xticklabels: true
+        xlim: [200, 400]
+        layers:
+          - used: {experiment: 3, output: observation__eeg, sel: {node: [ctx-lh-precuneus]}}
+            mark: line
+            encoding: {x: time}
+  b:
+    kind: heatmap
+    xlabel: "Region"
+    ylabel: "Region"
+    colorbar: {label: "Weight", orientation: horizontal, location: bottom}
+    layers:
+      - used: {experiment: 3, output: network.weight}
+        style: {colormap: magma, opts: {norm: log}}
+  c:
+    kind: cartesian
+    xlabel: "Time (ms)"
+    ylabel: "mV"
+    xlim: [0, 2000]
+    layers:
+      - used: {analysis: spread, output: band}
+        mark: band
+        encoding: {x: time}
+        style: {opacity: 0.4}
+      - used: {analysis: spread, output: center}
+        mark: line
+        encoding: {x: time}

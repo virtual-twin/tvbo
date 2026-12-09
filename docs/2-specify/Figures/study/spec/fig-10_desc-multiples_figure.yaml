@@ -1,0 +1,28 @@
+name: multiples
+layout: "a"
+width: 180
+height: 45
+panels:
+  a:
+    kind: grid
+    xlabel: "Time (ms)"
+    ylabel: "mV"
+    grid:
+      ncols: 5
+      left: 0.06
+      bottom: 0.24
+      wspace: 0.025
+      col_labels: ["$\\mu = 0.12$", "$\\mu = 0.17$", "$\\mu = 0.22$", "$\\mu = 0.27$", "$\\mu = 0.32$"]
+    opts: {col.hide_yticklabels: [false, true]}
+    cell:
+      kind: cartesian
+      xlabel: ""
+      ylabel: ""
+      xlim: [0, 500]
+      ylim: [-8, 18]
+    layers:
+      - {used: {experiment: 2, output: eeg, sel: {mu: 0.12}}, mark: line, encoding: {x: time}}
+      - {used: {experiment: 2, output: eeg, sel: {mu: 0.17}}, mark: line, encoding: {x: time}}
+      - {used: {experiment: 2, output: eeg, sel: {mu: 0.22}}, mark: line, encoding: {x: time}}
+      - {used: {experiment: 2, output: eeg, sel: {mu: 0.27}}, mark: line, encoding: {x: time}}
+      - {used: {experiment: 2, output: eeg, sel: {mu: 0.32}}, mark: line, encoding: {x: time}}

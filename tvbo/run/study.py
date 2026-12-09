@@ -1002,6 +1002,24 @@ def figure_outputs(figure, out_dir: Path) -> tuple[str, Path, Path]:
     return name, out_dir / f"{name}.{bsplot.output_format(figure)}", out_dir / "scripts" / f"plot_{sanitize_name(name)}.py"
 
 
+def figure_image(figure, out_dir: Path, base_dir: Path):
+    """The drawn *figure* under *out_dir* as a :class:`~tvbo.classes.study.FigureImage` with its caption, or ``None`` when its image is not there.
+
+    The one place a rendered figure becomes the object a notebook shows, for a study run and for a figure drawn on its own alike; *base_dir* is the study root the caption's numbers are read from.
+    """
+    from tvbo.adapters.bsplot import compose_caption
+    from tvbo.classes.study import FigureImage
+
+    name, image, script = figure_outputs(figure, out_dir)
+    if not image.is_file():
+        return None
+    try:
+        caption = compose_caption(figure, base_dir) or None
+    except (OSError, LookupError):  # a caption number whose container or output is absent drops the caption only
+        caption = None
+    return FigureImage(name=name, path=image, script=script if script.is_file() else None, caption=caption)
+
+
 def figure_still(figure, image: Path) -> Path | None:
     """The PNG an animated *figure* that declares a ``still`` frame writes beside its movie *image*, or ``None`` when it writes none."""
     from tvbo.adapters import bsplot

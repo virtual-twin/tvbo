@@ -1,0 +1,69 @@
+---
+title: "How it compares"
+description: "The TVB-O figure format beside HoloViews and hvPlot, Vega-Lite and Altair, Plotly's figure JSON, and ggplot2 and plotnine: what each states as data, how it renders, and where TVB-O differs."
+---
+
+Describing a figure instead of drawing it is an old idea. Grammars of graphics map data variables to visual channels, and several libraries store the result as data. TVB-O's format borrows from them and differs where its job differs: its figures read simulation results that a study produced, and they go into papers.
+
+Every statement about another tool below is taken from that tool's official documentation, linked in [Sources](#sources), as read in December 2026. Where the documentation we read says nothing, the table says so rather than guessing.
+
+## The matrix
+
+| Question | HoloViews / hvPlot | Vega-Lite / Altair | Plotly figure JSON | ggplot2 / plotnine | TVB-O figure |
+|---|---|---|---|---|---|
+| Is the spec data or code? | Python objects; archived as pickles [[H1]](#sources) [[H3]](#sources) | JSON; Altair is Python that emits it [[V1]](#sources) [[A1]](#sources) | JSON with `data`, `layout`, `frames` [[P1]](#sources) | R or Python code [[G1]](#sources) [[N1]](#sources) | YAML or JSON, or the same record built in Python |
+| Is there a validating schema? | none documented | JSON Schema draft-07 [[V5]](#sources) | `plot-schema.json`; validated in Python, Plotly.js ignores unknown attributes [[P1]](#sources) | no spec format | LinkML schema; unknown slots are refused on load |
+| How many renderers read one spec? | three: Bokeh, Matplotlib, Plotly [[H5]](#sources) | one, compiled to Vega [[V1]](#sources) | one, Plotly.js [[P1]](#sources) | R graphics devices; plotnine draws with Matplotlib [[G2]](#sources) [[N3]](#sources) | one, the bsplot adapter on Matplotlib |
+| Static or interactive? | both, by backend [[H3]](#sources) [[H4]](#sources) | interactive; PNG, SVG, PDF through vl-convert [[A1]](#sources) | interactive; static images through Kaleido [[P2]](#sources) | static files [[G2]](#sources) | static: PNG, SVG, PDF; GIF or MP4 movies |
+| How are panels composed? | `+` layouts, `*` overlays, dimensioned grids [[H2]](#sources) | facet, layer, concat, repeat, nestable [[V2]](#sources) | subplot domains as fractions of the page [[P1]](#sources) | facets; plotnine also `\|` and `/` [[G3]](#sources) [[N2]](#sources) | a mosaic string with spans, gaps and ratios; grid panels; insets |
+| Are channels bound by name? | yes, dimensions by name [[H1]](#sources) | yes, `field` plus `type` [[V4]](#sources) | no, traces hold the values [[P1]](#sources) | yes, `aes()` [[G1]](#sources) | yes, to dimensions, coordinates or variables of a labelled container |
+| Does the spec record where the data came from? | not in the object; `hv.archive` saves data beside the figure [[H3]](#sources) | a `url` or a named dataset; no provenance field [[V5]](#sources) | data inlined [[P1]](#sources) | none documented | each layer's `used:` names the experiment or analysis, typed `prov:used` |
+| Can it state a printed size? | Matplotlib inches, approximate [[H4]](#sources) | pixels [[V3]](#sources) | pixels times a scale [[P2]](#sources) | inches, cm or mm, and dpi [[G2]](#sources) [[N3]](#sources) | millimetres, with type in points |
+| Themes | `.opts()` styling | a top-level `config` [[V5]](#sources) | `layout.template` [[P1]](#sources) | complete themes plus `theme()` [[G3]](#sources) [[N2]](#sources) | a theme record plus style sheets |
+| Animation | HoloMap to GIF or MP4 [[H3]](#sources) | `time` encoding since v5.23.0 [[V6]](#sources) | `frames` with sliders, in the browser [[P3]](#sources) | plotnine `PlotnineAnimation` [[N4]](#sources) | `animation:` over a named dimension, to GIF or MP4 |
+| Brain views | none in the core | none in the core | generic 3-D mesh and volume traces [[P1]](#sources) | none in the core | surface, volume, network, atlas strip |
+| Does the spec compile to editable code? | no; `hv.render` returns a live figure [[H4]](#sources) | no; the spec is the artefact [[A1]](#sources) | no code export documented | the code is the artefact | yes, a standalone `plot_<name>.py` |
+
+## Where TVB-O differs
+
+**The data is a reference, not a copy.** Vega-Lite can point at a URL, but a Plotly figure carries its numbers inline, and HoloViews and ggplot2 hold them in memory. A TVB-O layer names the experiment or analysis that produced its array and the output inside it. That reference is the figure's provenance: the figure becomes a step of the study's workflow, scheduled after the runs it reads, and redrawn when they change.
+
+**Binding is by label, against labelled arrays.** Grammars of graphics bind channels to columns of a table. Simulation results are n-dimensional (time, region, swept parameter), so a TVB-O channel names a dimension or coordinate of an xarray container, and `sel` slices by label. A region that went missing raises an error instead of shifting every value by one.
+
+**The output is a script, not a live object.** The other formats are drawn from the spec when they are displayed, or are code to begin with. TVB-O compiles the record into a standalone Matplotlib script with every resolved choice written into it, which a reviewer can read and an author can patch when the format falls short.
+
+**Print first.** Sizes are millimetres and type sizes points, the units journals state their limits in. ggplot2 and plotnine also take physical units; the browser-first tools think in pixels.
+
+## Where TVB-O does less
+
+- **One renderer.** HoloViews draws the same object through three backends. TVB-O's vocabulary avoids Matplotlib terms, but only one adapter reads it today, and `opts:` and style sheets pass Matplotlib settings through.
+- **No interaction.** Vega-Lite, Plotly and HoloViews with Bokeh produce figures a reader can zoom, hover and filter. TVB-O produces images and movies.
+- **No computation in the figure.** Binning, averaging and fitting are [analyses](../Analyses.qmd), each stored with provenance of its own, and a figure only selects and draws. That is a choice, and it costs a separate declaration for every reduction a plotting library would do in one call.
+- **A smaller vocabulary.** The [open gaps](index.qmd#what-the-format-does-not-say-yet), such as a log colour scale or a second y axis, are listed on the hub with what to write instead.
+
+## Sources
+
+| Key | Page |
+|---|---|
+| H1 | [HoloViews: Introduction](https://holoviews.org/getting_started/Introduction.html) |
+| H2 | [HoloViews: Composing Elements](https://holoviews.org/user_guide/Composing_Elements.html) |
+| H3 | [HoloViews: Exporting and Archiving](https://holoviews.org/user_guide/Exporting_and_Archiving.html) |
+| H4 | [HoloViews: Plotting with Matplotlib](https://holoviews.org/user_guide/Plotting_with_Matplotlib.html) |
+| H5 | [hvPlot documentation](https://hvplot.holoviz.org/en/docs/latest/) |
+| V1 | [Vega-Lite](https://vega.github.io/vega-lite/) |
+| V2 | [Vega-Lite: Composition](https://vega.github.io/vega-lite/docs/composition.html) |
+| V3 | [Vega-Lite: Size](https://vega.github.io/vega-lite/docs/size.html) |
+| V4 | [Vega-Lite: Encoding](https://vega.github.io/vega-lite/docs/encoding.html) |
+| V5 | [Vega-Lite JSON Schema v6](https://vega.github.io/schema/vega-lite/v6.json) |
+| V6 | [Vega-Lite changelog](https://github.com/vega/vega-lite/blob/main/CHANGELOG.md) |
+| A1 | [Altair: Saving Altair Charts](https://altair-viz.github.io/user_guide/saving_charts.html) |
+| P1 | [Plotly: The Figure Data Structure in Python](https://plotly.com/python/figure-structure/) |
+| P2 | [Plotly: Static Image Export in Python](https://plotly.com/python/static-image-export/) |
+| P3 | [Plotly: Intro to Animations in Python](https://plotly.com/python/animations/) |
+| G1 | [ggplot2](https://ggplot2.tidyverse.org/) |
+| G2 | [ggplot2: `ggsave`](https://ggplot2.tidyverse.org/reference/ggsave.html) |
+| G3 | [ggplot2: Function reference](https://ggplot2.tidyverse.org/reference/) |
+| N1 | [plotnine](https://plotnine.org/) |
+| N2 | [plotnine: API reference](https://plotnine.org/reference/) |
+| N3 | [plotnine: `ggplot`](https://plotnine.org/reference/ggplot.html) |
+| N4 | [plotnine: `PlotnineAnimation`](https://plotnine.org/reference/PlotnineAnimation.html) |

@@ -2859,6 +2859,9 @@ _DRAWER_KINDS = {"custom", "surface", "volume", "network", "grid", "line3d", "sp
 # Kinds whose interior is a built-in callable, needing no `render:` and no code_modules.
 _BUILTIN_PANELS = {"surface", "volume", "network", "colorbar", "legend", "spring"}
 
+# Kinds whose axes span what no frame moves (a mesh, a brain, a picture, a key), so a movie has no extent to pin on them.
+_FIXED_EXTENT_KINDS = {"surface", "volume", "network", "image", "colorbar", "legend"}
+
 
 class _GridCell:
     """One cell of a ``grid`` panel: the shared ``cell:`` template with this cell's overrides.
@@ -3084,11 +3087,12 @@ def _resolve_drawable(panel, key, base_dir, animation=None) -> dict:
     # Nothing to draw at all, not even a grid's cells: the placeholder IS the panel, not a fallback. Without this the guarded draw succeeds silently (no layer raises) and the slot renders as an empty 0-1 axes instead of the honest label.
     placeholder_only = bool(placeholder) and not (layers or cells or render or path)
     source = getattr(panel, "source", None)
-    if kind == "image" and source and path:
-        # The panel draws a file; with a `source` it is a build product, re-rendered here so the figure cannot go out with a stale screenshot of a page that has since changed.
-        from tvbo.plot.capture import capture
-
-        capture(source, path, getattr(panel, "capture", None), base_dir=base_dir)
+    # An image with a `source` is a build product the script renders before drawing it, so the figure cannot go out with a stale picture of a source that has since changed, and writing the script runs nothing.
+    capture = (
+        {"source": str(source), "spec": _recipe_dict(getattr(panel, "capture", None)), "base_dir": str(base_dir)}
+        if kind == "image" and source and path
+        else None
+    )
     strip = getattr(panel, "atlas_strip", None)
     if strip and (not layers or layers[-1]["mark"] not in _STRIP_MARKS):
         raise ValueError(
@@ -3103,6 +3107,7 @@ def _resolve_drawable(panel, key, base_dir, animation=None) -> dict:
         # The declared heading; `label` is the older spelling a spec may still carry.
         "title": getattr(panel, "title", None) or getattr(panel, "label", None),
         "path": path,
+        "capture": capture,
         "render": render,
         "placeholder": placeholder,
         "placeholder_only": placeholder_only,
@@ -3158,6 +3163,18 @@ def _animated_sources(drawables) -> list:
                 sources.append(pair)
         sources.extend(pair for pair in _animated_sources(drawable.get("insets") or []) if pair not in sources)
     return sources
+
+
+def _measured_panels(drawables) -> list:
+    """Keys of the panels a movie draws ahead of its frames to pin their axes: those with a layer the frames may move, on axes whose extent follows the values drawn.
+
+    Every other panel spans the same extent on every frame, so drawing it ahead only repeats work, and for a surface that work is the costliest draw in the figure.
+    """
+    return [
+        d["key"]
+        for d in drawables
+        if d["kind"] not in _FIXED_EXTENT_KINDS and any(layer.get("frame") != "static" for layer in d["layers"])
+    ]
 
 
 def _animation(figure) -> dict | None:
@@ -3270,6 +3287,7 @@ def build_context(figure, base_dir, outfile: str) -> dict:
         "name": figure.name or "figure",
         "animation": animation,
         "animated_sources": _animated_sources(panels) if animation else [],
+        "measured_panels": _measured_panels(panels) if animation else [],
         "still_outfile": str(Path(outfile).with_suffix(".png")) if animation and animation["still"] is not None else None,
         # A movie rebuilds the mosaic per frame, so the emitted script keeps the arguments that made it.
         "mosaic_kwargs": {"mosaic": layout, **{k: v for k, v in subplots_kwargs.items() if k.endswith("_ratios")}},

@@ -1,98 +1,83 @@
 ---
 title: "Custom figure panels"
-description: "When a paper needs a panel the figure grammar cannot express, ship the drawing code with the study and register it, and the generated plot.py imports it automatically."
+description: "When a panel needs drawing the format has no words for, the study ships the code: a registered panel callable, a registered transform, or a script that writes an image the figure places."
 aliases:
   - /Replication/custom-panels.html
 ---
 
-A TVBO `Figure` renders result containers into a publication figure: most panels are [grammar-driven](index.qmd) (`cartesian`, `heatmap`) or an external `image`. When a paper needs a bespoke panel the grammar cannot express, such as a covariant Lyapunov vector, a per-node profile or a hand-drawn inset, the study ships the drawing code itself and registers it under a name the spec refers to.
+The format covers the panels most papers draw. For the rest, a schematic, a ridgeline of traces, a covariant Lyapunov vector, the study ships its own code in its `code/` directory, and the figure names it. Three hooks cover the cases, from least to most freedom:
 
-The code lives with the study (in its `code_source`, the `code/` directory convention), not in core TVBO. The generated `plot.py` imports it, so the panel is available whether you render on your laptop or as an HPC job, and the script stays editable afterwards.
+| Hook | The figure writes | The study ships |
+|---|---|---|
+| A transform | `transform: zscore` on a layer | `fn(da) -> da`, registered as `zscore` |
+| A custom panel | `kind: custom`, `render: ridgeline` | `fn(fig, ax, ctx)`, registered as `ridgeline` |
+| A script image | `kind: image`, `source: code/schematic.py`, `path: …` | a script that writes the image to the path it is given |
 
-## The escape hatch
+Each keeps the rest of the figure declarative: the panel still sits in the mosaic, gets its letter, and reads its data through `used:`, so its provenance is recorded like any other panel's.
 
-A panel with `kind: custom` names a registered callable instead of a mark + encoding:
+```{python}
+#| label: setup
+#| code-fold: true
+#| code-summary: "Run the gallery study in a scratch directory"
+#| output: false
+from _gallery import run, show
 
-```yaml
-panels:
-  b:
-    kind: custom
-    render: lambda_vs_k        # a registered panel callable (defined below)
+root = run()
 ```
 
-The callable has the signature `fn(fig, ax, ctx)`. `ctx` carries the panel's resolved layers (container paths, transforms and selectors already resolved by `build_context`) and its `opts`, so the function opens the container(s) itself and draws exactly what the paper needs. It opens a resolved layer with `bsplot.load_layer`, which returns an xarray `DataArray` with that layer's declared `transform` and `.sel` already applied:
+## The study's code
+
+The gallery study keeps two files in `code/`. `figures.py` registers one transform and one panel:
+
+```{python}
+#| echo: false
+#| output: asis
+print(f"```python\n{(root / 'code' / 'figures.py').read_text().strip()}\n```")
+```
+
+`schematic.py` draws the Jansen-Rit column as three populations, with matplotlib, though any library or language would do. It writes to the path it receives as its one argument:
+
+```{python}
+#| echo: false
+#| output: asis
+print(f"```python\n{(root / 'code' / 'schematic.py').read_text().strip()}\n```")
+```
+
+## The figure
+
+```{python}
+#| echo: false
+#| output: asis
+show("custom", root)
+```
+
+### A script image
+
+Panel a is `kind: image`. `path` is where the image lives in the study, and `source` is the script that produces it. When the figure is drawn, the figure's script first runs `source` if the image is missing or older than it, in its own directory, with the image's absolute path as its argument. The script need not be Python: an `.R` file runs under `Rscript`, a `.jl` file under `julia`, an `.sh` file under `bash`, and any other executable file on its own. A script that exits without writing the path is an error, so an old drawing never passes for a new one. The same slot takes an HTML file or a URL, which is captured with a headless browser instead; see [`Panel.source`](../../datamodel/classes/Panel.qmd).
+
+### A custom panel
+
+Panel b is `kind: custom` with `render: ridgeline`. The adapter calls the registered function with the figure, the panel's axes and a context `ctx`: `ctx["layers"]` holds the panel's layers, resolved, and `ctx["opts"]` its `opts:`, here `offset: 3`. `bsplot.load_layer(ctx["layers"][0])` opens the first layer as a labelled `DataArray` with its transform and `sel` applied, so the function selects nothing and opens no file by itself. Axis slots the panel declares, such as `xlim: [0, 1000]`, are applied after the function returns.
+
+### A transform
+
+The layer of panel b names `transform: zscore`, which rescales each region's trace by its own standard deviation so that eight traces of different amplitude share one offset. A transform is for reductions that only serve the picture. A quantity a reader should be able to check belongs in an [analysis](../Analyses.qmd), which is stored and has its own provenance; see [Binding data to channels](Binding.qmd#keeping-computation-out-of-the-figure).
+
+## Wiring it in
+
+The decorators only run when `figures.py` is imported. `code_modules: [figures]` on the figure tells the generated script to import it before it draws any panel:
 
 ```python
-from tvbo.adapters import bsplot
-
-@bsplot.register_panel("lambda_vs_k")
-def lambda_vs_k(fig, ax, ctx):
-    da = bsplot.load_layer(ctx["layers"][0])   # container opened; transform + selector applied
-    ax.plot(da.coords["K"].values, da.values)
-    ax.set_ylabel(ctx["opts"].get("ylabel", r"$\lambda_1$"))
+import importlib as _importlib
+_importlib.import_module("figures")
 ```
 
-## Registering a panel or transform
+Core TVB-O registers no panels or transforms of its own. Both registries start empty and are filled by the studies that declare them, so a name in a spec always refers to code shipped with that study.
 
-A study decorates its callables with `register_panel` / `register_transform` from the bsplot adapter. Core ships no panels or transforms of its own: these two registries start empty and are filled entirely by the studies that declare them, so the figure system has no privileged built-ins to compete with your own:
+## Where the code must be importable
 
-```python
-# my_study/code/figures.py
-from tvbo.adapters import bsplot
+Loading a study puts its `code/` directory on the import path, so `tvbo run`, `tvbo figure render` and `SimulationStudy` find `figures.py` without further setup. A generated `plot_custom.py` run on its own, for example on a cluster node, needs that directory on `PYTHONPATH`.
 
-@bsplot.register_transform("demo_scale")   # a presentation-only layer reduction fn(da) -> da
-def demo_scale(da):
-    return da * 2.0
+## Next
 
-@bsplot.register_panel("demo_panel")       # a custom-panel drawer fn(fig, ax, ctx)
-def demo_panel(fig, ax, ctx):
-    ax.text(0.5, 0.5, "drawn by study code", ha="center", va="center",
-            transform=ax.transAxes)
-    ax.set_xticks([]); ax.set_yticks([])
-```
-
-## Wiring it into the figure
-
-The decorators only fire when the module is imported. Declare the modules on the figure with `code_modules`, and the generated `plot.py` imports them before it dispatches any panel:
-
-```yaml
-figures:
-  - name: figure_5
-    code_modules: [figures]        # my_study/code/figures.py
-    layout: "ab"
-    panels:
-      a: {kind: custom, render: demo_panel}
-      b: {kind: cartesian, layers: [...]}
-```
-
-The emitted script imports each declared module right after the adapter import, so every registration fires before the first panel is drawn and the spec's names resolve:
-
-```python
-from tvbo.adapters.bsplot import TRANSFORMS as _TF, CUSTOM_PANELS as _CP
-import figures  # noqa: F401 — registers this study's custom panels/transforms into _CP / _TF
-```
-
-## The round-trip, proven
-
-The three pieces form one loop: the decorator, `code_modules`, and the import the adapter emits. A panel core TVBO has never heard of is dispatched only because the generated script imports the study module that registers it:
-
-```python
-from tvbo.adapters import bsplot
-from tvbo import datamodel as dm
-
-# The study module (my_study/code/figures.py) is on the path, but not yet imported.
-assert "demo_panel" not in bsplot.CUSTOM_PANELS          # core TVBO does not know it
-
-fig = dm.Figure(
-    name="roundtrip", layout="a", code_modules=["figures"],
-    panels={"a": dm.Panel(panel_key="a", kind="custom", render="demo_panel")},
-)
-bsplot.render(fig, base_dir=".", outfile="roundtrip.png")  # runs the generated plot.py
-
-assert "demo_panel" in bsplot.CUSTOM_PANELS              # the emitted import registered it
-# roundtrip.png is written by the study's own drawing code.
-```
-
-## Where the code has to be importable
-
-Rendering a study in one process, through `tvbo figure render <study>` or `SimulationStudy`, puts the study's `code/` directory on the import path when the study loads, so `code_modules` imports resolve. Running a frozen `plot.py` on its own (a workflow kit on an HPC node) needs that `code/` directory on `PYTHONPATH` too; provisioning it in the kit is the remaining step for standalone runs.
+[How it compares](Comparison.qmd) sets this format beside HoloViews, Vega-Lite, Plotly and ggplot2.
