@@ -1,0 +1,17 @@
+name: connectome
+layout: "a"
+width: 90
+height: 80
+panels:
+  a:
+    kind: heatmap
+    xlabel: "Region"
+    ylabel: "Region"
+    colorbar: {label: "Normalised weight"}
+    atlas_strip:
+      axis: y
+      atlas: tvbo:atlases/tpl-MNI152NLin2009cAsym_atlas-DesikanKilliany_dseg
+      surface_atlas: Desikan2006
+    layers:
+      - used: {experiment: 3, output: network.weight}
+        style: {colormap: magma, opts: {norm: log}}

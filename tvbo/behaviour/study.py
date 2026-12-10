@@ -249,28 +249,12 @@ class SimulationStudyBehaviour(Catalogued):
 
         Reading the outcome is separated from causing it so that a nested study, whose run this object did not drive, is described by exactly the same code as the study that owns it.
         """
-        from tvbo.adapters.bsplot import compose_caption
-        from tvbo.classes.study import FigureImage, StudyResult
-        from tvbo.run.study import figure_outputs, study_path_for
+        from tvbo.classes.study import StudyResult
+        from tvbo.run.study import figure_image, study_path_for
         from tvbo.utils import as_list
 
         fig_dir = study_path_for("figures", base)
-        drawn = []
-        for fig in as_list(getattr(self, "figures", None)):
-            name, image, script = figure_outputs(fig, fig_dir)
-            if image.is_file():
-                try:
-                    caption = compose_caption(fig, base) or None
-                except (OSError, LookupError):  # a caption number whose container or output is absent drops the caption only
-                    caption = None
-                drawn.append(
-                    FigureImage(
-                        name=name,
-                        path=image,
-                        script=script if script.is_file() else None,
-                        caption=caption,
-                    )
-                )
+        drawn = [image for fig in as_list(getattr(self, "figures", None)) if (image := figure_image(fig, fig_dir, base))]
         return StudyResult(
             self,
             base,

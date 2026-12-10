@@ -1,0 +1,23 @@
+name: strength
+layout: "a"
+width: 80
+height: 60
+panels:
+  a:
+    kind: cartesian
+    xlabel: "In-strength"
+    ylabel: "SD of $y_1 - y_2$ (mV)"
+    layers:
+      - used: {analysis: strength_vs_sd, output: y_mean}
+        mark: scatter
+        encoding: {x: x_mean}
+      - used: {analysis: strength_vs_sd, output: fit_y}
+        mark: line
+        encoding: {x: fit_x}
+        style: {color: "#555555"}
+    annotations:
+      - text: "r = {:.2f}"
+        used: {analysis: strength_vs_sd, output: r}
+        x: 0.6
+        y: 0.9
+        coordinate_system: axes

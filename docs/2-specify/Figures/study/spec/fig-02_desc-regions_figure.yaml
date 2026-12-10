@@ -1,0 +1,19 @@
+name: regions
+layout: "a"
+width: 120
+height: 50
+panels:
+  a:
+    kind: cartesian
+    xlabel: "Time (ms)"
+    ylabel: "$y_1 - y_2$ (mV)"
+    xlim: [0, 1000]
+    ylim: [0, 18]
+    legend: {loc: upper center, columns: 3, frame: false}
+    layers:
+      - used:
+          experiment: 3
+          output: observation__eeg
+          sel: {node: [ctx-lh-precuneus, ctx-lh-insula, left-thalamus]}
+        mark: line
+        encoding: {x: time, color: node}

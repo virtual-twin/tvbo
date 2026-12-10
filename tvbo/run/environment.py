@@ -37,7 +37,7 @@ def interpreter_argv(where: str, environment, *argv: str, paths=()) -> list[str]
 
 
 def run_in_environment(where: str, environment, steps: list[dict], outputs: list[str], kwargs: dict, passes: int):
-    """``(outputs, timing, peak)``: the results named in *outputs* after *passes* evaluations of *steps* in *environment* by the driver, keyed by name, what the driver timed (``{"seconds": {step: [seconds]}, "baseline_memory": bytes}``, :func:`tvbo.run.driver.main`), and the peak resident set size of the driver's process in bytes (:func:`tvbo.run.command._run`).
+    """``(outputs, timing, peak)``: the results named in *outputs* after *passes* evaluations of *steps* in *environment* by the driver, keyed by name, what the driver timed (``{"seconds": {step: [seconds]}, "baseline_memory": bytes, "peak_memory": bytes}``, :func:`tvbo.run.driver.main`), and the peak resident set size of the driver's process in bytes: the larger of the peak sampled from outside (:func:`tvbo.run.command._run`), which misses what grows after its last sample, and the driver's own high-water mark at its end, so it is never below ``baseline_memory``.
 
     *steps* are the library calls in order (:func:`tvbo.run.driver.call`) and *kwargs* the inputs they read, an array of one or more dims as a ``.npy`` file and anything else as its value. A driver that fails is refused as the environment call failing, with the end of what it printed.
     """
@@ -66,7 +66,7 @@ def run_in_environment(where: str, environment, steps: list[dict], outputs: list
                 with np.load(path.with_suffix(".npz")) as bundle:
                     produced[name] = {key: bundle[key] for key in bundle.files}
         timing = json.loads((workdir / "timing.json").read_text())
-    return produced, timing, peak
+    return produced, timing, max(peak, timing["peak_memory"])
 
 
 def environment_code(analysis, root: Path) -> tuple[list[str], set[str]]:

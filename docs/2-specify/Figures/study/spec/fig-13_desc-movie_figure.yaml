@@ -1,0 +1,35 @@
+name: movie
+layout: "ab"
+width: 160
+height: 60
+width_ratios: [1.1, 1]
+animation: {over: time, frames: 12, fps: 6, format: gif, still: 6, window: [0, 500]}
+panels:
+  a:
+    kind: surface
+    surface:
+      atlas: tvbo:atlases/tpl-MNI152NLin2009cAsym_atlas-DesikanKilliany_dseg
+      template: fsaverage
+      hemi: left
+      view: lateral
+      colormap: viridis
+      symmetric: false
+      vmin: 0
+      vmax: 13
+    layers:
+      - used: {experiment: 3, output: observation__eeg}
+  b:
+    kind: cartesian
+    xlabel: "Time (ms)"
+    ylabel: "mV"
+    xlim: [0, 500]
+    layers:
+      - used: {experiment: 3, output: observation__eeg, sel: {node: [ctx-lh-precuneus, ctx-lh-insula, left-thalamus]}}
+        mark: line
+        frame: static
+        encoding: {x: time, color: node}
+      - used: {experiment: 3, output: observation__eeg}
+        mark: rule
+        frame: cursor
+        encoding: {x: time}
+        style: {color: "#111111"}

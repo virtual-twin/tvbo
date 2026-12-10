@@ -1,6 +1,6 @@
 """Evaluate a procedure of library calls: tvbo's driver, run by path in another environment's interpreter (``python -I driver.py <spec.json>``), or imported by tvbo itself for the calls of a procedure it evaluates in its own process.
 
-It imports nothing of tvbo, numpy only to load and write arrays, and the modules the calls name, so it runs in a bare environment that holds only the package a study compares itself against; looking modules up (``--locate``) imports no numpy. The spec it reads is written by :func:`tvbo.run.environment.run_in_environment`: each call by ``module``, ``function`` and ``arguments`` (``{"name": n}`` reads the input or earlier result ``n``, ``{"value": v}`` passes ``v``), the inputs (``{"npy": file}`` or ``{"value": v}``), the names of the results to write, and how many passes to make. Each pass evaluates every call in order from the inputs; a result that is no array, a parameter mapping say, passes from one call to the next and is never written. After the last pass each result named an output is written to ``outputs/<name>.npy``, a mapping of arrays to ``outputs/<name>.npz``, and to ``timing.json`` the seconds each call took in each pass, from its start until what it returned is ready (:func:`ready`), and the process's peak resident set size once its modules were imported and its inputs loaded, before the first pass.
+It imports nothing of tvbo, numpy only to load and write arrays, and the modules the calls name, so it runs in a bare environment that holds only the package a study compares itself against; looking modules up (``--locate``) imports no numpy. The spec it reads is written by :func:`tvbo.run.environment.run_in_environment`: each call by ``module``, ``function`` and ``arguments`` (``{"name": n}`` reads the input or earlier result ``n``, ``{"value": v}`` passes ``v``), the inputs (``{"npy": file}`` or ``{"value": v}``), the names of the results to write, and how many passes to make. Each pass evaluates every call in order from the inputs; a result that is no array, a parameter mapping say, passes from one call to the next and is never written. After the last pass each result named an output is written to ``outputs/<name>.npy``, a mapping of arrays to ``outputs/<name>.npz``, and to ``timing.json`` the seconds each call took in each pass, from its start until what it returned is ready (:func:`ready`), the process's peak resident set size once its modules were imported and its inputs loaded, before the first pass, and its peak once the outputs are written.
 """
 
 from __future__ import annotations
@@ -98,7 +98,9 @@ def main(spec_file: str) -> None:
             np.savez(root / "outputs" / f"{name}.npz", **value)
         else:
             np.save(root / "outputs" / f"{name}.npy", value)
-    (root / "timing.json").write_text(json.dumps({"seconds": seconds, "baseline_memory": baseline}))
+    (root / "timing.json").write_text(
+        json.dumps({"seconds": seconds, "baseline_memory": baseline, "peak_memory": peak_memory()})
+    )
 
 
 if __name__ == "__main__":
