@@ -307,5 +307,5 @@ def bep034(
         typer.echo(f"  skip     {path.name} ({reason})")
     for path, places in export.references.items():
         typer.echo(
-            f"  note     {path.relative_to(out)} reads by reference (`used:`) at {', '.join(places)}; the dataset does not hold what a cohort or an analysis names"
+            f"  note     {path.relative_to(out)} reads by reference (`used:`) at {', '.join(places)}, and the dataset does not hold what is named there"
         )

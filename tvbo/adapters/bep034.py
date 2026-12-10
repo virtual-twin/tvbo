@@ -16,7 +16,7 @@ import yaml
 
 import tvbo
 from tvbo.adapters.bids import BIDS_URI, bids_uri_path, entity_label
-from tvbo.data.dataref import sidecar_path
+from tvbo.data.dataref import experiment_id, sidecar_path
 from tvbo.data.matrix_io import file_slots
 from tvbo.data.network_io import load_network
 from tvbo.data.registry import stem_entities
@@ -53,7 +53,7 @@ NETWORK_DATA = Path("sourcedata", "networks")
 
 
 class Export(NamedTuple):
-    """What an export wrote, each native result it left out with the reason, and each description that still reads by reference, with the places of its `used:` entries as JSON Pointers."""
+    """What an export wrote, each native result it left out with the reason, and each description that reads by reference what the dataset does not hold, with the places of those `used:` entries as JSON Pointers."""
 
     written: list[Path]
     skipped: dict[Path, str]
@@ -223,7 +223,7 @@ def export_results(source: str | Path, out: str | Path, connectome: str = "h5") 
         connectome: How the arrays of a connectome are written: `h5`, the container the run wrote, or `pconn`, a CIFTI-2 parcellated connectivity file for each dense node-by-node layer and a CSV for every other array.
 
     Returns:
-        The files written, every `_result.h5` left out with the reason, and every description that still reads by reference (`_references`).
+        The files written, every `_result.h5` left out with the reason, and every description that reads by reference what the dataset does not hold (`_references`).
 
     Raises:
         FileExistsError: `out` holds files already.
@@ -276,12 +276,17 @@ def export_results(source: str | Path, out: str | Path, connectome: str = "h5") 
 
 
 def _references(written: list[Path]) -> dict[Path, list[str]]:
-    """Each description among `written` that reads by `used:`, with the JSON Pointer of every record that does."""
+    """Each description among `written` that reads by `used:` what the dataset does not hold, with the JSON Pointer of every record that does. A reference to an experiment whose result is among `written` is read from the dataset (`tvbo.data.dataref.locate_exp_container`), so it is none of them."""
+    held = {stem_entities(path.stem)["sim"] for path in written if path.name.endswith("_result.h5")}
     found = {}
     for path in written:
         if path.parent.name == "spec":
             description = json.loads(path.read_text(encoding="utf-8"))
-            places = [_json_pointer(place) for place, node in _mappings(description) if isinstance(node.get("used"), dict)]
+            places = [
+                _json_pointer(place)
+                for place, node in _mappings(description)
+                if isinstance(used := node.get("used"), dict) and experiment_id(used.get("experiment")) not in held
+            ]
             if places:
                 found[path] = places
     return found
