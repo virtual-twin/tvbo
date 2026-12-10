@@ -204,6 +204,11 @@ def render(out: Path, like: Path | None, shard: tuple[int, int], formats: set[st
     return 0
 
 
+def _comparable(text: str) -> str:
+    """*text* as `compare` reads it: a validation error echoes its input, abridged, with the id the loader numbered it by, which counts every record the process built before it, so the echo is masked."""
+    return re.sub(r"input_value=.*?, input_type=", "input_value=…, input_type=", text) if text.startswith(ERROR) else text
+
+
 def _refusal_type(text: str) -> str | None:
     """The exception type a stored refusal names, or None for a render."""
     return text[len(ERROR) :].split(":", 1)[0] if text.startswith(ERROR) else None
@@ -218,7 +223,7 @@ def compare(base: Path, other: Path, show: int, reworded: bool = False) -> int:
         if not a.exists():
             missing.append((recipe, fmt))
             continue
-        before, after = a.read_text(encoding="utf-8"), b.read_text(encoding="utf-8")
+        before, after = _comparable(a.read_text(encoding="utf-8")), _comparable(b.read_text(encoding="utf-8"))
         if before == after:
             identical += 1
             refused += before.startswith(ERROR)
