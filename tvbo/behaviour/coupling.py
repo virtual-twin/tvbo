@@ -48,14 +48,12 @@ def _texts(equation) -> list:
 
 
 def fill_network_couplings(experiment) -> dict:
-    """*experiment*'s network couplings keyed by the role each plays, each given its default post-expression where it declares none and refused when a parameter is read by none of its expressions and no event on the network's edges (`Coupling.fill_post_expression`, `Coupling.refuse_unread`)."""
+    """*experiment*'s network couplings keyed by the role each plays, each with its default post-expression where it declares none and refused when a parameter is read by none of its expressions and no event on the network's edges (`Coupling.fill_post_expression`, `Coupling.refuse_unread`); the experiment's own couplings are left as they are."""
     from tvbo.utils import network_couplings
 
     read_by_events = event_parameters(experiment)
     couplings = network_couplings(getattr(experiment, "network", None))
-    for coupling in couplings.values():
-        coupling.fill_post_expression().refuse_unread(read_by_events)
-    return couplings
+    return {key: coupling.fill_post_expression().refuse_unread(read_by_events) for key, coupling in couplings.items()}
 
 
 class CouplingBehaviour(Catalogued):
@@ -146,23 +144,23 @@ class CouplingBehaviour(Catalogued):
         from tvbo import templates
         from tvbo.codegen import templater
 
-        self.fill_post_expression()
+        coupling = self.fill_post_expression()
         fmt = format.lower()
         if fmt == "tvb":
-            rendered_code = templates.lookup.get_template("tvbo-tvb-coupling.py.mako").render(coupling=self, model=model)
+            rendered_code = templates.lookup.get_template("tvbo-tvb-coupling.py.mako").render(coupling=coupling, model=model)
 
         elif fmt in ("autodiff", "jax"):
             template = templates.lookup.get_template("tvbo-jax-coupling.py.mako")
-            rendered_code = template.render(coupling=self, model=model, **kwargs)
+            rendered_code = template.render(coupling=coupling, model=model, **kwargs)
 
         elif fmt in ("tvboptim", "tvb-optim"):
             template = templates.lookup.get_template("tvbo-tvboptim-coupling.py.mako")
-            rendered_code = template.render(coupling=self, **kwargs)
+            rendered_code = template.render(coupling=coupling, **kwargs)
 
         elif fmt == "python":
             from tvbo.codegen.code import render_expression
 
-            rendered_code = render_expression(self.equation, format="python")
+            rendered_code = render_expression(coupling.equation, format="python")
 
         else:
             raise ValueError(f"Unsupported render_code format: {format!r}")
@@ -293,9 +291,9 @@ class CouplingBehaviour(Catalogued):
         return scalings[0] if scalings else None
 
     def fill_post_expression(self):
-        """Give the coupling the default post-expression where it declares none, warn when its global scaling acts twice, and return it.
+        """This coupling with the default post-expression where it declares none, as a new record (this one where it declares one), with a warning when its global scaling acts twice; this coupling is left as it is.
 
-        The default is the declared global scaling times the summed input, ``K * gx`` for a parameter ``K`` declared an instance of ``tvbo:GlobalCouplingScaling``, and ``gx`` where no parameter is. Every backend reads the coupling after this has run. The warning names the coupling and its scaling when the scaling appears in the pre-expression and in the post-expression, in a right-hand side or a branch, the default included, since it then scales the coupling twice.
+        The default is the declared global scaling times the summed input, ``K * gx`` for a parameter ``K`` declared an instance of ``tvbo:GlobalCouplingScaling``, and ``gx`` where no parameter is. `elaborate` states it in the record every backend reads. The warning names the coupling and its scaling when the scaling appears in the pre-expression and in the post-expression, in a right-hand side or a branch, the default included, since it then scales the coupling twice.
 
         Raises:
             ValueError: :meth:`global_scaling` refuses the coupling's declarations.
@@ -305,19 +303,20 @@ class CouplingBehaviour(Catalogued):
         from tvbo.templates.base.utils import referenced
 
         scaling = self.global_scaling()
+        filled = self
         if self.post_expression is None:
-            self.post_expression = self._default_post_expression(scaling)
-        post = str(self.post_expression.rhs)
+            filled = self.model_copy(update={"post_expression": self._default_post_expression(scaling)})
+        post = str(filled.post_expression.rhs)
         if (
             scaling
-            and referenced([scaling], *_texts(self.pre_expression))
-            and referenced([scaling], *_texts(self.post_expression))
+            and referenced([scaling], *_texts(filled.pre_expression))
+            and referenced([scaling], *_texts(filled.post_expression))
         ):
             warnings.warn(
                 f"coupling {self.name!r} applies its global coupling scaling `{scaling}` twice, in its pre-expression and in its post-expression `{post}` (`{scaling} * gx` where a coupling declares none); keep `{scaling}` in one of the two.",
                 stacklevel=1,  # this line, so the default filter shows it once per coupling whichever caller fills it
             )
-        return self
+        return filled
 
     def _default_post_expression(self, scaling):
         """The post-expression of a coupling that declares none, ``K * gx`` for its global scaling *scaling* (:meth:`global_scaling`) and ``gx`` for none."""
@@ -419,8 +418,7 @@ class CouplingBehaviour(Catalogued):
 
         from tvbo.parse.expression import parse_eq
 
-        self.fill_post_expression()
-
+        post_expression = self.fill_post_expression().post_expression
         i, j, N, w, _incoming, _local = self._edge_indexing(delays)
         gx = Symbol("gx")
 
@@ -456,7 +454,7 @@ class CouplingBehaviour(Catalogued):
 
         with sp.evaluate(False):
             pre_expr = parse_eq(self.pre_expression, local_dict=local_dict)
-            post_expr = parse_eq(self.post_expression, local_dict=local_dict)
+            post_expr = parse_eq(post_expression, local_dict=local_dict)
             if not isinstance(pre_expr, (list, tuple)):
                 pre_indexed = pre_expr.subs(subs_map)
 

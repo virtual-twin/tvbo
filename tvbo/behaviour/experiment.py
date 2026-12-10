@@ -84,14 +84,13 @@ def _hoist_coupling_parameters(parameters) -> None:
 
 
 def _fill_network_couplings(network):
-    """Fill each of *network*'s couplings from the function it names, then give it the default post-expression where it still declares none.
+    """Fill each of *network*'s couplings from the function it names.
 
-    An entry is keyed by its role in the network ('excitatory', 'delayed'), so the function it instantiates is what its ``iri`` states — written ``iri:`` or under the older spelling ``type:``, which the schema declares as an alias of it. One that already carries its expressions names nothing to fill. The default comes after the fill, so a curated function's own post-expression is the one its coupling takes (`Coupling.fill_post_expression`). A parameter nothing reads is refused where a backend reads the couplings (`BaseAdapter.resolve_couplings`), not here, so an experiment or result saved with one still loads.
+    An entry is keyed by its role in the network ('excitatory', 'delayed'), so the function it instantiates is what its ``iri`` states — written ``iri:`` or under the older spelling ``type:``, which the schema declares as an alias of it. One that already carries its expressions names nothing to fill. The default post-expression of one that declares none is stated by `elaborate`, after this fill, so a curated function's own post-expression is the one its coupling takes. A parameter nothing reads is refused where a backend reads the couplings (`BaseAdapter.resolve_couplings`), not here, so an experiment or result saved with one still loads.
     """
     for coup in network_couplings(network).values():
         if not getattr(coup, "pre_expression", None):
             coup.enrich()
-        coup.fill_post_expression()
 
 
 NAMED_COLLECTIONS = {"events": "event", "observations": "observation", "functions": "function"}
@@ -267,7 +266,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         Every addressed name is held to being a name. ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. An observation naming a curated model by ``iri`` takes that model's pipeline, parameters and class reference where it states none of its own, and the helper functions the model ships join the experiment's. A network is given where none is declared, each of its couplings is filled from the function it names, and it is settled against the recipe's directory. An integrator is given where none is declared and populated from the ontology, so a loaded one ends up populated exactly like a defaulted one.
 
-        Coupling resolution (incoming states, the default network coupling) is left to `elaborate`, which states it in a new record that every render and run reads.
+        Coupling resolution (incoming states, the default post-expression, the default network coupling) is left to `elaborate`, which states it in a new record that every render and run reads.
         """
         _reject_unnamed_members(self)
 
@@ -2546,15 +2545,13 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         return TimeSeries(t, history)
 
     def render_code(self, format="tvb", **kwargs):
-        """Render generated code in *format* (back-compat shim around the registry)."""
-        from tvbo import export as _export
-
-        return _export.render(self.elaborate(), format, **kwargs)
+        """Render generated code in *format*: `render` with TVB as the default format."""
+        return self.render(format, **kwargs)
 
     def render(self, format="yaml", **kwargs) -> str:
         """Unified entry point for rendering the experiment in any output format.
 
-        Dispatches via the :mod:`tvbo.export.registry`.  All supported formats (YAML, openMINDS, markdown/PDF report, TVB, JAX, tvboptim, Julia, NeuroML/LEMS, …) are looked up by canonical key or alias.
+        Renders the elaborated experiment (`elaborate`), so a format states what every backend runs and this experiment is left as it was. Dispatches via the :mod:`tvbo.export.registry`.  All supported formats (YAML, openMINDS, markdown/PDF report, TVB, JAX, tvboptim, Julia, NeuroML/LEMS, …) are looked up by canonical key or alias.
 
         Parameters
         ----------
@@ -2567,7 +2564,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         """
         from tvbo import export as _export
 
-        return _export.render(self, format, **kwargs)
+        return _export.render(self.elaborate(), format, **kwargs)
 
     @classmethod
     def supported_export_formats(cls) -> list[dict]:
@@ -2624,10 +2621,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             path.parent.mkdir(parents=True, exist_ok=True)
 
         if fmt.key == "pdf":
-            fmt.renderer(self, outputfile=str(path), **kwargs)
+            fmt.renderer(self.elaborate(), outputfile=str(path), **kwargs)
         else:
-            # Through render(), not fmt.renderer: the file must carry the same formatting render_code() returns.
-            rendered = _export.render(self, fmt.key, **kwargs)
+            rendered = self.render(fmt.key, **kwargs)  # not fmt.renderer: the file carries the formatting render() returns
             with path.open("w", encoding="utf-8") as f:
                 f.write(rendered)
 

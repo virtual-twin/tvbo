@@ -14,7 +14,7 @@ import numpy as np
 def elaborate(experiment):
     """A new experiment with *experiment*'s couplings, events and delay flags resolved, as every render and run reads them; *experiment* is left as it was.
 
-    A model whose coupling inputs need a coupling gets the default one, and each coupling reads the states the model flags when it declares none (`_resolve_coupling`). Declarative stimulus events are lowered, turning `target_variable` into a name and `target_regions` into node indices, the fields code generation reads. An optimization's ``trajectory_observations``, its loss and its fit controls are checked, so one set after construction is refused before any backend renders it. The delay flags are switched off where the network has no delays (`_resolve_delay_flags`). Elaborating an elaborated experiment changes nothing.
+    A model whose coupling inputs need a coupling gets the default one, and each coupling takes the default post-expression and reads the states the model flags where it declares none (`_resolve_coupling`). Declarative stimulus events are lowered, turning `target_variable` into a name and `target_regions` into node indices, the fields code generation reads. An optimization's ``trajectory_observations``, its loss and its fit controls are checked, so one set after construction is refused before any backend renders it. The delay flags are switched off where the network has no delays (`_resolve_delay_flags`). Elaborating an elaborated experiment changes nothing.
 
     Raises:
         ValueError: A transform is aimed at a layer the network does not have, a declared stimulus or optimization does not resolve, or the delays of a network that declares them cannot be read.
@@ -32,7 +32,7 @@ def elaborate(experiment):
 def _resolve_coupling(experiment) -> None:
     """Give a network that needs a coupling one, and tell each coupling what it reads.
 
-    A coupling acts over a connectivity, so ``network.coupling`` is the only place one is declared: a model whose ``coupling_inputs`` declare coupling targets needs a coupling to compute them, and a network that names none gets ``Linear``. Each coupling that declares neither incoming nor local states transmits the states `transmitted_states` names: those the model flags ``coupling_variable``, else the one state of a one-state model.
+    A coupling acts over a connectivity, so ``network.coupling`` is the only place one is declared: a model whose ``coupling_inputs`` declare coupling targets needs a coupling to compute them, and a network that names none gets ``Linear``. Each coupling that declares no post-expression takes the default (`Coupling.fill_post_expression`). Each coupling that declares neither incoming nor local states transmits the states `transmitted_states` names: those the model flags ``coupling_variable``, else the one state of a one-state model.
 
     Raises:
         ValueError: A coupling declares no states over a model of several states that flags none, so which of them it transmits is not stated.
@@ -47,6 +47,8 @@ def _resolve_coupling(experiment) -> None:
         return
     if getattr(dynamics, "coupling_inputs", None) and not getattr(network, "coupling", None):
         network.coupling["Linear"] = Coupling(iri="tvbo:Linear").enrich()
+    for coupling in network_couplings(network).values():
+        coupling.post_expression = coupling.fill_post_expression().post_expression
     if not dynamics:
         return
     for key, coupling in network_couplings(network).items():

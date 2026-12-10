@@ -67,7 +67,8 @@ def coupling_transforms(model, coupling) -> CouplingTransforms:
     from tvbo.templates.base.utils import coupling_bindings, gathered_state_indices, get_coupling_terms
     from tvbo.utils import initial_value
 
-    bindings = coupling_bindings(model, coupling.fill_post_expression())
+    coupling = coupling.fill_post_expression()
+    bindings = coupling_bindings(model, coupling)
     parameters = {str(name): p.value for name, p in (coupling.parameters or {}).items()}
     gathered = [bindings["sv_index"][name] for name in bindings["cvar_names"]]
     bare = [bindings["cvar_index"][name] for name in bindings["bare"]]

@@ -308,10 +308,11 @@ def test_the_same_parameter_without_its_event_is_refused(tmp_path):
 
 @pytest.mark.parametrize("reader", sorted(READERS))
 def test_a_coupling_read_on_its_own_is_filled_without_the_refusal(reader):
-    """A coupling outside any experiment has no events to consult, so `post`, `symbolic` and `render_code` give an unread ``G`` the default ``gx`` rather than refusing it."""
+    """A coupling outside any experiment has no events to consult, so `post`, `symbolic` and `render_code` read an unread ``G`` under the default ``gx`` rather than refusing it, and leave the coupling as it was."""
     coupling = Coupling(**coupling_spec("x_j", None, parameter("G", 2.0)))
     READERS[reader](coupling)
-    assert coupling.post_expression.rhs == "gx"
+    assert coupling.fill_post_expression().post_expression.rhs == "gx"
+    assert coupling.post_expression is None
 
 
 def test_a_parameter_read_only_in_a_branch_is_read():
@@ -386,7 +387,7 @@ def test_a_class_of_another_namespace_is_neither_the_scaling_nor_refused(other):
     """Only a ``tvbo:`` class is checked against the TVB-O ontology; a class of another namespace is a membership the rule leaves alone."""
     exp = experiment(coupling_spec("K * x_j", None, parameter("K", 2.0, other)))
     assert exp.coupling.global_scaling() is None
-    assert exp.coupling.post_expression.rhs == "gx"
+    assert exp.elaborate().coupling.post_expression.rhs == "gx"
 
 
 def test_naming_the_global_scaling_never_loads_the_ontology(monkeypatch):
@@ -429,10 +430,10 @@ def test_a_coupling_rendered_on_its_own_gets_the_default():
 
 @pytest.mark.parametrize("reader", ["post", "symbolic"])
 def test_a_coupling_on_its_own_reads_its_default_post_expression(reader):
-    """`Coupling.post` and `Coupling.symbolic` on a coupling declaring no post-expression read the default, not an error."""
+    """`Coupling.post` and `Coupling.symbolic` on a coupling declaring no post-expression read the default, not an error, and leave the coupling as it was."""
     coupling = Coupling(**coupling_spec("x_j", None, parameter("K", 2.0, SCALING)))
     assert sympy.Symbol("K") in READERS[reader](coupling).free_symbols
-    assert coupling.post_expression.rhs == "K * gx"
+    assert coupling.post_expression is None
 
 
 def test_a_curated_function_keeps_its_own_post_expression():
