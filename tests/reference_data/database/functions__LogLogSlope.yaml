@@ -1,0 +1,17 @@
+name: LogLogSlope
+label: Slope of a line on log-log axes
+equation:
+  rhs: sum((log(x) - mean(log(x))) * (log(y) - mean(log(y)))) / sum((log(x) - mean(log(x)))**2)
+  latex: false
+description: The least-squares slope of log y on log x, the exponent of a power law
+  y = c x^k fitted on log-log axes, as numpy's polyfit(log(x), log(y), 1)[0] computes
+  it, such as how a run time grows with the number of nodes. The slope does not depend
+  on the base of the logarithm. Both arrays hold one value per point, every one positive
+  and finite.
+arguments:
+  x:
+    name: x
+    description: The abscissae, positive.
+  y:
+    name: y
+    description: The ordinates, positive, one per abscissa.

@@ -98,13 +98,14 @@ def _exp_key_of(iri, keys) -> str | None:
 
 
 def _panel_bindings(panel) -> list:
-    """Every ``DataRef`` a panel's render opens: each layer's ``used``, each annotation's ``used``, ``significance.used`` and ``tail_used``, and the ``used`` naming a surface's mesh, the panel's own and those of every grid cell (``cells:``) and inset it draws, which are drawn as panels are. A grid's ``cell:`` template adds only its surface's mesh, which every cell draws; its layers and annotations are not drawn."""
+    """Every ``DataRef`` a panel's render opens: each layer's ``used`` and ``label_used``, each annotation's ``used``, ``significance.used`` and ``tail_used``, and the ``used`` naming a surface's mesh, the panel's own and those of every grid cell (``cells:``) and inset it draws, which are drawn as panels are. A grid's ``cell:`` template adds only its surface's mesh, which every cell draws; its layers and annotations are not drawn."""
     layers = getattr(panel, "layers", None) or []
     annotations = getattr(panel, "annotations", None) or []
     surfaces = (getattr(panel, "surface", None), getattr(getattr(panel, "cell", None), "surface", None))
     refs = [getattr(holder, "used", None) for holder in (*layers, *annotations, *surfaces)]
     refs += [getattr(getattr(a, "significance", None), "used", None) for a in annotations]
     refs += [getattr(a, "tail_used", None) for a in annotations]
+    refs += [getattr(layer, "label_used", None) for layer in layers]
     drawn = (*as_list(getattr(panel, "cells", None)), *as_list(getattr(panel, "insets", None)))
     return [ref for ref in refs if ref is not None] + [ref for part in drawn for ref in _panel_bindings(part)]
 
@@ -124,7 +125,7 @@ def _kit_analysis(used, made: dict) -> dict | None:
 def _figure_inputs(figure, base_dir: Path, exp_plans_by_key: dict, made: dict) -> list[dict]:
     """This figure's ``used`` result dependencies, deduped, as ``{value, raw}`` items.
 
-    A ``used`` edge to a KIT experiment resolves to that experiment's rule output (:func:`~tvbo.run.workflow.rule_output_expr`), the ``expand()`` over its fanned grid so the figure waits for EVERY cell, emitted RAW so Snakemake evaluates it, and one to an analysis the kit runs (*made*) to that analysis rule's output. A ``used`` edge to something the kit does not produce (an external/author-time container, or an analysis's own container) falls back to the single container path the ``plot.py`` reads, from the same ``bsplot._container_path`` with ``planned``, emitted as a quoted string: an analysis's container is that path whether or not the analysis has written it yet, so the rule names the file it waits for, and an experiment edge whose container does not resolve is dropped.
+    A ``used`` edge to a KIT experiment resolves to that experiment's rule output (:func:`~tvbo.run.workflow.rule_output_expr`): a gathered sweep's one container, or the ``expand()`` over the files of a fan-out nothing gathers so the figure waits for every one, emitted RAW so Snakemake evaluates it, and one to an analysis the kit runs (*made*) to that analysis rule's output. A ``used`` edge to something the kit does not produce (an external/author-time container, or an analysis's own container) falls back to the single container path the ``plot.py`` reads, from the same ``bsplot._container_path`` with ``planned``, emitted as a quoted string: an analysis's container is that path whether or not the analysis has written it yet, so the rule names the file it waits for, and an experiment edge whose container does not resolve is dropped.
 
     The reference is read through ``bsplot._used_ref``, so the short ``experiment:`` and ``analysis:`` forms register their dependency exactly as a full ``iri`` does. Every binding :func:`_panel_bindings` lists carries the same PROV edge, a layer's plotted result as much as an annotation's printed statistic, its significance or its arrow tail, so all are walked: a figure whose only binding to an experiment is a computed annotation still waits for that run.
     """
@@ -153,12 +154,19 @@ def _figure_inputs(figure, base_dir: Path, exp_plans_by_key: dict, made: dict) -
 def _has_unresolved_used(figure, base_dir: Path, exp_plans_by_key: dict, made: dict) -> bool:
     """True when a ``used`` edge names data neither the kit nor the author's tree holds.
 
-    ``_figure_inputs`` drops such an edge to an experiment, which is not one of the kit's, and names an analysis the kit does not run (*made*) by the path the analysis writes, which nothing in the kit writes. Read here with the lookup that finds only what exists, so the figure is kept out of the default target rather than added to it with a dependency nothing makes.
+    ``_figure_inputs`` drops such an edge to an experiment, which is not one of the kit's, and names an analysis the kit does not run (*made*) by the path the analysis writes, which nothing in the kit writes. Read here with the lookup that finds only what exists, so the figure is kept out of the default target rather than added to it with a dependency nothing makes. An edge to a network (:func:`~tvbo.data.dataref.names_a_network`) is read where the network is declared and names no container, so it is resolved.
     """
+    from tvbo.data.dataref import names_a_network
+
     for panel in as_list(getattr(figure, "panels", None)):
         for used in _panel_bindings(panel):
             iri = bsplot._used_ref(used)
-            if not iri or _exp_key_of(iri, exp_plans_by_key) is not None or _kit_analysis(used, made) is not None:
+            if (
+                not iri
+                or _exp_key_of(iri, exp_plans_by_key) is not None
+                or _kit_analysis(used, made) is not None
+                or names_a_network(used, base_dir)
+            ):
                 continue
             if not bsplot._container_path(iri, Path(base_dir)):
                 return True
@@ -297,7 +305,7 @@ def emit_figure_rules(
 def _kit_containers(figure, exp_plans_by_key: dict, out_dir: str, made: dict) -> dict[str, str]:
     """The KIT path of every container *figure* reads from a kit experiment or from an analysis the kit runs (*made*), keyed by its ``used`` reference: ``<out_dir>/<key>/<stem>`` or ``<out_dir>/ana-<name>_result.h5``, the paths ``_figure_inputs`` puts in the render rule's ``input:``.
 
-    Bound with :func:`bsplot.reading_containers` while the frozen ``plot.py`` is generated, so the script reads the result where the kit's own rule writes it, whether or not the study has run where the kit was emitted. Only a single-file (group / on-device-vectorized grid) experiment is bound; a workflow-FANNED experiment and an on-device COHORT both resolve to several cell files with no single container a plot could point at, so they are left to the author-time resolution.
+    Bound with :func:`bsplot.reading_containers` while the frozen ``plot.py`` is generated, so the script reads the result where the kit's own rule writes it, whether or not the study has run where the kit was emitted. A single-file experiment is bound: a group run, an on-device grid, and a fanned sweep through the container its gather writes. A fan-out nothing gathers and an on-device cohort both resolve to several files with no single container a plot could point at, so they are left to the author-time resolution.
     """
     paths = {}
     for panel in as_list(getattr(figure, "panels", None)):
@@ -311,9 +319,9 @@ def _kit_containers(figure, exp_plans_by_key: dict, out_dir: str, made: dict) ->
             if key is None:
                 continue
             plan = exp_plans_by_key[key]
-            if plan.get("axes") or _wf.cohort_out_relpaths(plan):
+            if _wf.cohort_out_relpaths(plan) or (plan.get("axes") and not _wf.gathers(plan)):
                 continue
-            paths[str(iri)] = f"{out_dir}/{key}/{_wf.cell_out_relpath(plan)}"
+            paths[str(iri)] = f"{out_dir}/{key}/{_wf.result_relpath(plan)}"
     return paths
 
 

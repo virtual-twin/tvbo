@@ -6,12 +6,14 @@ Attached to the generated ``SimulationExperiment`` by ``hatch_build``, so every 
 from __future__ import annotations
 
 import copy
+import inspect
 import logging
 import os
 import re
 from collections import Counter
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import jax
@@ -185,9 +187,107 @@ def _reject_unnamed_members(experiment) -> None:
                 _reject_unnamed(kind, entries)
 
 
+def axis_values(axis):
+    """The reference an exploration *axis* reads its points from, its ``values``, else ``None``.
+
+    Refused, naming the axis: ``values`` on the seed axis (``execution.random_seed``), whose seeds are fixed when the code is generated, and ``values`` beside another source of points, ``explored_values``, ``domain``, ``element_domains`` or a ``builder``, one of which would otherwise be dropped.
+    """
+    values = getattr(axis, "values", None)
+    if values is None:
+        return None
+    where = f"exploration axis {str(axis.parameter)!r}"
+    if str(axis.parameter) == "execution.random_seed":
+        raise ValueError(
+            f"{where} reads its `values` when the experiment runs, but the seeds are fixed when the code is generated. State the seeds with `explored_values` or `domain`."
+        )
+    beside = [slot for slot in ("explored_values", "domain", "element_domains", "builder") if getattr(axis, slot, None)]
+    if beside:
+        raise ValueError(
+            f"{where} declares `values` beside `{'`, `'.join(beside)}`, and an axis takes its points from one of them. Keep the one meant."
+        )
+    return values
+
+
+def _axis_references(explorations) -> tuple[list, list]:
+    """The ``used:`` references the axes of *explorations* read when the experiment runs, each as ``(key, ref)`` under the key the generated run looks its array up by: the axes' own ``values`` (:func:`axis_values`) under the axis's name, and the builders' arguments under ``<axis>::<argument>``."""
+    axes = [axis for expl in as_list(explorations) for axis in as_list(getattr(expl, "space", None))]
+    values = [(str(axis.parameter), ref) for axis in axes if (ref := axis_values(axis)) is not None]
+    arguments = [
+        (f"{axis.parameter}::{key}", item.used)
+        for axis in axes
+        for key, item in keyed_items(getattr(getattr(axis, "builder", None), "arguments", None), "arguments")
+        if getattr(item, "used", None) is not None
+    ]
+    return values, arguments
+
+
+def _axis_points(name: str, da) -> np.ndarray:
+    """The points of the exploration axis *name* in *da*, the array its ``values`` reference reads: one per entry along the leading axis.
+
+    Refused: an array of one value, which has no leading axis, and an array whose leading axis carries node labels (:func:`tvbo.data.dataref.node_axes`) while other axes follow it, which would sweep the nodes.
+    """
+    from tvbo.data.dataref import node_axes
+
+    where = f"exploration axis {name!r}: its `values` reference"
+    if da.ndim == 0:
+        raise ValueError(
+            f"{where} leaves one value, and an axis takes one point per entry along the array's leading axis. Keep an axis of points in the reference's `sel`, or list the value under `explored_values`."
+        )
+    if da.ndim > 1 and da.dims[0] in node_axes(da):
+        raise ValueError(
+            f"{where} reads an array on {list(da.dims)} whose leading axis {da.dims[0]!r} is labelled by node, and the leading axis gives the points, so the sweep would run over the nodes. Store the points on the leading axis."
+        )
+    return np.asarray(da.values)
+
+
 def _step_grid(total: float, dt: float) -> np.ndarray:
     """The times ``0, dt, …, total`` a Python run of *total* time units records, both ends included, so the window after the settle holds the ``duration / dt`` samples every other backend records."""
     return dt * np.arange(int(round(total / dt)) + 1)
+
+
+def _unit_name(unit) -> str:
+    """*unit*, an enum member or its text, as the curated name it normalises to, else as written."""
+    from tvbo.utils.units import normalize_unit
+
+    text = str(getattr(unit, "value", unit))
+    return normalize_unit(text) or text
+
+
+def _refuse_unanchored(ref, root, subject, where: str, source_file=None) -> None:
+    """Raise, naming *where*, for a bound reference with no one value to read: another experiment's or an analysis's output when no results directory *root* is known, as for an experiment outside a study run without a results root, and a value saved per subject (:func:`tvbo.data.dataref.saved_per_subject`, :func:`tvbo.data.cohort.follows_run`) when no *subject* is running, which would read every subject's value stacked. A result of another study than the one *source_file* belongs to is none of this study's experiments (:func:`tvbo.run.workflow.reference_experiment`)."""
+    from tvbo.data.dataref import iri_scope, saved_per_subject
+    from tvbo.run.workflow import reference_experiment
+
+    source = reference_experiment(ref, source_file)
+    if root is None and (source is not None or ref.analysis is not None or iri_scope(ref.iri)[0] is not None):
+        raise ValueError(
+            f"{where}: it reads another run's or an analysis's output and no results directory is known, since the experiment was not loaded from a study and no results root was given. Load the experiment from its study (`SimulationStudy.from_file`), whose results it then reads, or run it with a results root (`run(results_root=...)`, `tvbo run --results-root`)."
+        )
+    if subject is None and (_cohort.follows_run(ref) or (source is not None and saved_per_subject(root, source))):
+        raise ValueError(
+            f"{where}: its source is saved per subject and no subject is running, so it would read every subject's value stacked; run the experiment for one subject (`--subject`)."
+        )
+
+
+def _held_value(read, argument, where: str, directory=None):
+    """*read*, the value of the bound *argument*, as :meth:`SimulationExperimentBehaviour.arguments_bound` holds it: a scalar as the literal it is, an array as the :class:`tvbo.data.matrix_io.StagedArray` read from the file it is staged in under *directory* (:func:`tvbo.data.param_io.stage_array`). A source whose ``units`` are not the argument's ``unit`` and a scalar that is not finite are refused, naming *where*."""
+    from tvbo.data.matrix_io import StagedArray
+    from tvbo.data.param_io import stage_array
+
+    stored, declared = getattr(read, "attrs", {}).get("units"), getattr(argument, "unit", None)
+    if stored is not None and declared is not None and _unit_name(stored) != _unit_name(declared):
+        raise ValueError(
+            f"{where}: its source is in {str(stored)!r} and the argument is declared in {_unit_name(declared)!r}; a bound value is not converted, so declare the unit the source holds or bind a source in the argument's unit."
+        )
+    values = np.asarray(read)
+    if values.ndim == 0:
+        if values.dtype.kind in "fc" and not np.isfinite(values):
+            raise ValueError(
+                f"{where}: its source holds {values.item()!r}, which no literal carries; a bound scalar has to be finite."
+            )
+        return values.tolist()
+    path = stage_array(values, directory)
+    return StagedArray(f"_bound_{re.sub(r'[^0-9A-Za-z_]', '_', str(argument.name))}_{path.stem.split('.')[1]}", str(path))
 
 
 class SimulationExperimentBehaviour(Copyable, YamlDocument):
@@ -251,7 +351,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def settle(self) -> None:
         """Give this experiment what it runs with, from what it declares; idempotent.
 
-        Every addressed name is held to being a name. ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. An observation naming a curated model by ``iri`` takes that model's pipeline, parameters and class reference where it states none of its own, and the helper functions the model ships join the experiment's. A network is given where none is declared, each of its couplings is filled from the function it names, and it is settled against the recipe's directory. An integrator is given where none is declared and populated from the ontology, so a loaded one ends up populated exactly like a defaulted one.
+        Every addressed name is held to being a name. ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. An observation naming a curated model by ``iri`` takes that model's pipeline, parameters and class reference where it states none of its own, and the helper functions the model ships join the experiment's. A network is given where none is declared and settled against the recipe's directory, and then each of its couplings, the ones its file states among them, is filled from the function it names. An integrator is given where none is declared and populated from the ontology, so a loaded one ends up populated exactly like a defaulted one.
 
         Coupling resolution (incoming states, the default network coupling) is deliberately left to `configure`, so it runs at the execution boundary across all backends and the resolved state is observable only once the experiment is explicitly prepared.
         """
@@ -270,17 +370,17 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         if not getattr(self, "network", None):
             self.network = _dm().Network()
 
-        _fill_network_couplings(self.network)
-
         self._source_file = current_source_file()
         with drawing_from(_stated_seed(self)):
             self.network.settle(source_dir=Path(self._source_file).parent if self._source_file else None)
+        _fill_network_couplings(self.network)
 
         if not getattr(self, "integration", None):
             self.integration = _dm().Integrator()
         self.integration.enrich()
         self._validate_trajectory_observations()
         self._validate_optimization_losses()
+        self._validate_fit_controls()
 
     @classmethod
     def from_datamodel(cls, dm: _dm().SimulationExperiment) -> SimulationExperiment:
@@ -457,6 +557,29 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             A new `SimulationExperiment` populated from the mapping.
         """
         return cls._from_document(data)
+
+    @classmethod
+    def from_bids(
+        cls, dataset: str | Path, simulation: str, subject: str | None = None, session: str | None = None
+    ) -> SimulationExperiment:
+        """Load the experiment `sim-<simulation>` from a BIDS dataset in the layout of the revised BEP034, as its description states it for *subject* and *session* (`tvbo.adapters.bids.read_description`).
+
+        Args:
+            dataset: The root of the dataset.
+            simulation: The label of the `sim-` entity.
+            subject: The label of the `sub-` entity whose values are laid over the description, if any.
+            session: The label of the `ses-` entity of that subject whose values are laid over it, if any.
+
+        Returns:
+            A new `SimulationExperiment`, each file its description names by BIDS URI read from the dataset.
+
+        Raises:
+            FileNotFoundError: The dataset has no such subject or session.
+            ValueError: A session is named without its subject.
+        """
+        from tvbo.adapters.bids import read_description
+
+        return cls.from_dict(read_description(dataset, simulation, subject, session))
 
     @classmethod
     def _from_document(cls, source) -> SimulationExperiment:
@@ -655,16 +778,26 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
     @property
     def noise_sigma_array(self) -> np.ndarray:
-        """Per-state-variable noise sigma, one entry per state variable in model order.
+        """Each state variable's noise amplitude, one entry per state variable in model order, as `tvbo.utils.noise_sigmas` reads it off the dynamics and the integration's noise.
 
-        Each state variable's own declared amplitude (an explicit ``0`` included), else the integration's, else ``0.0``, every one read by `tvbo.utils.noise_sigma`, so `sigma` and `nsig` mean here what they mean on every backend. A read only: nothing is written back into the record.
+        Raises:
+            ValueError: The integration's noise targets a name that is not a state variable of the model.
         """
-        from tvbo.utils import noise_sigma
+        from tvbo.utils import noise_sigmas
 
-        shared = noise_sigma(getattr(self.integration, "noise", None))
-        fallback = 0.0 if shared is None else shared
-        own = (noise_sigma(getattr(sv, "noise", None)) for sv in self.dynamics.state_variables.values())
-        return np.asarray([fallback if sigma is None else sigma for sigma in own], dtype=float)
+        return np.array(list(noise_sigmas(self.dynamics, getattr(self.integration, "noise", None)).values()))
+
+    @property
+    def noise_driven(self) -> dict[str, float]:
+        """The state variables a noise drives, each keyed by name to its positive amplitude, in model order: the positive entries of `noise_sigma_array`.
+
+        Raises:
+            ValueError: The integration's noise targets a name that is not a state variable of the model.
+        """
+        from tvbo.utils import noise_sigmas
+
+        sigmas = noise_sigmas(self.dynamics, getattr(self.integration, "noise", None))
+        return {name: sigma for name, sigma in sigmas.items() if sigma > 0}
 
     @property
     def run_noise(self):
@@ -774,12 +907,13 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def configure(self):
         """Resolve coupling declarations and normalize delay flags.
 
-        Runs at the execution boundary and is backend-agnostic and idempotent: the resolved state persists on the experiment so YAML re-serialization and metadata export reflect what was actually executed. Delayed integration/coupling is disabled when the network has no delays (`Network.integrated_delays`, asked with this experiment's integration step and clock) or they are all zero, as with an infinite conduction speed. Tract lengths or a delay layer that depend on a ``used:`` reference, their own or an argument's of a transform on them (:meth:`Network.reads_references`), have no values until a run binds the network's references (:meth:`Network.bind_references`), so until then the declared delay flags stand, and once they are bound an error reading them is raised here. So is an error reading the delays of a network that declares them (:meth:`Network.declares_delays`): a delay layer in a unit that is no time is refused, not answered with an undelayed run. A transform aimed at a layer the network does not have is refused (:meth:`Network.refuse_transforms_without_a_layer`). Declarative stimulus events are lowered at the same boundary, turning `target_variable` into a name and `target_regions` into node indices — the fields codegen consumes. An optimization's ``trajectory_observations`` and its loss are checked here too (`_validate_trajectory_observations`, `_validate_optimization_losses`), so one set after construction is refused before any backend renders it.
+        Runs at the execution boundary and is backend-agnostic and idempotent: the resolved state persists on the experiment so YAML re-serialization and metadata export reflect what was actually executed. Delayed integration/coupling is disabled when the network has no delays (`Network.integrated_delays`, asked with this experiment's integration step and clock) or they are all zero, as with an infinite conduction speed. Tract lengths or a delay layer that depend on a ``used:`` reference, their own or an argument's of a transform on them (:meth:`Network.reads_references`), have no values until a run binds the network's references (:meth:`Network.bind_references`), so until then the declared delay flags stand, and once they are bound an error reading them is raised here. So is an error reading the delays of a network that declares them (:meth:`Network.declares_delays`): a delay layer in a unit that is no time is refused, not answered with an undelayed run. A transform aimed at a layer the network does not have is refused (:meth:`Network.refuse_transforms_without_a_layer`). Declarative stimulus events are lowered at the same boundary, turning `target_variable` into a name and `target_regions` into node indices — the fields codegen consumes. An optimization's ``trajectory_observations``, its loss and its fit controls are checked here too (`_validate_trajectory_observations`, `_validate_optimization_losses`, `_validate_fit_controls`), so one set after construction is refused before any backend renders it.
         """
         _resolve_coupling(self)
         self._resolve_events()
         self._validate_trajectory_observations()
         self._validate_optimization_losses()
+        self._validate_fit_controls()
 
         network = getattr(self, "network", None)
         if network is None:
@@ -971,16 +1105,21 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def _locate_source_result(self, results_root, source_id):
         """Path to the ``from_experiment`` source run's saved result HDF5.
 
-        Delegates to the shared cross-experiment container locator (:func:`tvbo.data.dataref.locate_exp_container`) — globs ``results_root`` (or cwd) by the ``exp-<id>_`` stem, skipping the network sidecar, and raises if the source hasn't been run yet. A per-subject source is read at this run's own active subject, so a per-subject experiment warm-starts from the same subject's shard. Shared by the seed / branch / parameter resolvers and by every ``DataRef`` consumer, so all locate one code path.
+        Delegates to the shared cross-experiment container locator (:func:`tvbo.data.dataref.locate_exp_container`) — globs ``results_root`` (or cwd) by the ``exp-<id>_`` stem, or ``sim-<id>_`` in a BEP034 dataset, skipping the network sidecar, and raises if the source hasn't been run yet. A per-subject source is read at this run's own active subject and session, so a per-subject experiment warm-starts from the same subject's shard. Shared by the seed / branch / parameter resolvers and by every ``DataRef`` consumer, so all locate one code path.
         """
         from tvbo.data import dataref as _dref
 
-        return _dref.locate_exp_container(results_root, source_id, subject=getattr(self, "_active_subject", None))
+        return _dref.locate_exp_container(
+            results_root,
+            source_id,
+            subject=getattr(self, "_active_subject", None),
+            session=getattr(self, "_active_session", None),
+        )
 
     def _resolve_from_experiment_seed(self, results_root=None):
         """Load the operating point for ``initial_state.method == from_experiment``.
 
-        The source experiment exposes its settled per-node state as observations named ``<state_variable>_final`` (e.g. ``theta_final``). This locates that experiment's saved result in ``results_root``, matched by the ``exp-<id>_`` file stem, and reads one ``<sv>_final`` per state variable of *this* experiment. Everything is keyed by name/dim, never positional: the result is a ``{state_variable_name: (n_nodes,)}`` dict that the generated code places into its own canonical rows. For a swept source (an adiabatic ramp) the operating point is the last recorded point (``source_point``; default ``'endpoint'``).
+        The source experiment exposes its settled per-node state as observations named ``<state_variable>_final`` (e.g. ``theta_final``). This locates that experiment's saved result in ``results_root`` (:meth:`_locate_source_result`) and reads one ``<sv>_final`` per state variable of *this* experiment. Everything is keyed by name/dim, never positional: the result is a ``{state_variable_name: (n_nodes,)}`` dict that the generated code places into its own canonical rows. For a swept source (an adiabatic ramp) the operating point is the last recorded point (``source_point``; default ``'endpoint'``).
 
         Returns the name-keyed IC dict, or ``None`` when this experiment does not use ``from_experiment``. For ``source_point == 'branch'`` this returns ``None`` — the whole recorded branch is a per-cell seed, resolved by :meth:`_resolve_from_experiment_branch`.
         """
@@ -1030,14 +1169,12 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         # Last-declared first: that is the algorithm whose endpoint the run actually finished at, and guessing would warm-start from an untuned state that looks tuned. A consumer that runs no algorithm of its own reads the order the source declared.
         alg_names = [key for key, _ in keyed_items(getattr(self, "algorithms", None), "algorithms")]
         seed_producers = [str(a) for a in reversed(alg_names) if a]
-        if not seed_producers:
-            from tvbo.data import dataref as _dref
+        from tvbo.data import dataref as _dref
 
+        if not seed_producers:
             seed_producers = _dref.source_producers(src_h5)
 
         def _final_key(ds, sv):
-            from tvbo.data import dataref as _dref
-
             try:
                 return _dref.match_output(ds.data_vars, f"{sv}_final", prefer=seed_producers)
             except KeyError as exc:
@@ -1051,6 +1188,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         ds = xr.open_dataset(src_h5, engine="h5netcdf")
         try:
+            _dref.refuse_whole_run_source(ds, source_id)
             if not branch:
                 seed = {}
                 sel = -1 if (point in ("", "endpoint")) else int(point)
@@ -1218,6 +1356,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                 raise ValueError("initial_state.method=from_experiment requires source_experiment")
             ds = xr.open_dataset(self._locate_source_result(results_root, fallback), engine="h5netcdf")
             try:
+                _dref.refuse_whole_run_source(ds, fallback)
                 for pname, measure in measures:
                     da = ds[_dref.match_output(ds.data_vars, measure)]
                     node_dims = _node_dims(da)
@@ -1252,20 +1391,15 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         source_file = getattr(self, "_source_file", None)
         root = _dref.reference_results_root(results_root, Path(source_file).parent if source_file else None)
 
-        def per_subject(source_id) -> bool:
-            eid = _dref.experiment_id(source_id)  # a container is named by the bare id, however the recipe spelled it
-            try:
-                return eid is not None and _dref.cohort_shards(root, eid) is not None
-            except (FileNotFoundError, LookupError):  # not run yet, or several runs: the read itself reports either
-                return False
-
-        _wf.refuse_per_subject_reads_on_device(self, [d for d in _wf.result_dependencies(self) if per_subject(d)])
+        per_subject = [d for d in _wf.result_dependencies(self) if _dref.saved_per_subject(root, d)]
+        _wf.refuse_per_subject_reads_on_device(self, per_subject)
 
     def _reference_context(self) -> dict:
-        """What a ``used:`` reference of this run resolves against besides its results directory: the run's subject, the datasets a ``cohort`` is declared in (:meth:`_reference_datasets`) and the directory a relative ``bids_root`` is read from, as keyword arguments of :func:`tvbo.data.dataref.resolve_dataref`."""
+        """What a ``used:`` reference of this run resolves against besides its results directory: the run's subject and the session of that subject it runs, the datasets a ``cohort`` is declared in (:meth:`_reference_datasets`) and the directory a relative ``bids_root`` is read from, as keyword arguments of :func:`tvbo.data.dataref.resolve_dataref`."""
         source_file = getattr(self, "_source_file", None)
         return {
             "subject": getattr(self, "_active_subject", None),
+            "session": getattr(self, "_active_session", None),
             "datasets": self._reference_datasets(),
             "source_dir": Path(source_file).parent if source_file else None,
         }
@@ -1276,7 +1410,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         return [*([own] if own is not None else []), *as_list(getattr(self, "_study_datasets", None))]
 
     def declared_references(self) -> list:
-        """Every ``used:`` reference this experiment reads from outside itself, in the order a plan records them: the sourced parameters of the dynamics and of each coupling, the events' parameters (a stimulus recording), the exploration builders' arguments, the arguments of every producer it declares, an observer's constants among them (:func:`tvbo.data.param_io.producer_references`), then the network's layers and transform arguments (:meth:`Network.declared_references`).
+        """Every ``used:`` reference this experiment reads from outside itself, in the order a plan records them: those its own declaration holds (:meth:`held_references`), the arguments of every producer it declares, an observer's constants among them (:func:`tvbo.data.param_io.producer_references`), then the network's layers and transform arguments (:meth:`Network.declared_references`).
 
         A local reference (:func:`tvbo.data.dataref.is_local_ref`) names one of this experiment's own outputs and is left out. A plan's ordering edges, the per-subject fan-out, a kit's bundle and the cohorts a kit carries are all read from this one list, so a reference counts in each wherever it is declared.
         """
@@ -1284,23 +1418,106 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         from tvbo.data.param_io import producer_references
 
         net = getattr(self, "network", None)
+        refs = self.held_references() + producer_references(self)
+        refs += net.declared_references() if isinstance(net, _dm().Network) else []
+        return [ref for ref in refs if not is_local_ref(ref)]
+
+    def held_references(self) -> list:
+        """The ``used:`` references the experiment's own declaration holds, local ones included: the sourced parameters of the dynamics and of each coupling, the events' parameters (a stimulus recording), the exploration axes' ``values`` and builders' arguments (:func:`_axis_references`), the optimization losses' arguments (:meth:`_loss_references`) and the bound arguments (:meth:`bound_arguments`)."""
+        net = getattr(self, "network", None)
         holders = [getattr(getattr(self, "dynamics", None), "parameters", None)]
         holders += [getattr(coupling, "parameters", None) for coupling in network_couplings(net).values()]
         holders += [getattr(event, "parameters", None) for _, event in keyed_items(getattr(self, "events", None), "events")]
-        holders += [
-            getattr(getattr(axis, "builder", None), "arguments", None)
-            for exploration in as_list(getattr(self, "explorations", None))
-            for axis in as_list(getattr(exploration, "space", None))
-        ]
         refs = [
             item.used
             for held in holders
             for _, item in keyed_items(held, "parameters")
             if getattr(item, "used", None) is not None
         ]
-        refs += producer_references(self)
-        refs += net.declared_references() if isinstance(net, _dm().Network) else []
-        return [ref for ref in refs if not is_local_ref(ref)]
+        refs += [ref for found in _axis_references(getattr(self, "explorations", None)) for _, ref in found]
+        refs += [ref for _, ref in self._loss_references()]
+        return refs + [argument.used for _, argument in self.bound_arguments()]
+
+    RESOLVED_WHERE_READ: ClassVar[tuple[str, ...]] = ("network", "connectivity")
+    """The slots of the experiment whose arguments' ``used:`` the network resolves when it is built: its own and the alias it is still accepted under."""
+
+    def bound_arguments(self) -> list[tuple[str, Any]]:
+        """``(path, argument)`` for every argument of this experiment whose value a ``used:`` reference reads from outside it, such as a function's or an observation step's argument, or an equation's parameter as an observation stage declares one, bound to another experiment's or an analysis's output; *path* names the argument by the slots that hold it.
+
+        Each is resolved when the code is rendered or run (:meth:`arguments_bound`), so the script carries the value as it carries a literal. Left out are a local reference, which names one of this experiment's own outputs, a reference to a network's array, which the code generator embeds as a module constant (:func:`tvbo.templates.tvboptim.utils.collect_used_argument_arrays`), and the arguments a reader resolves itself when the experiment runs: those under :attr:`RESOLVED_WHERE_READ`, under a parameter's ``producer`` or ``source_arguments``, under an exploration axis's ``builder`` (``explorations.*.space.*.builder``), and an optimization loss's arguments (``optimizations.*.loss.arguments``), which a fit resolves when it runs (:meth:`_resolve_loss_datarefs`).
+        """
+        from tvbo.data.dataref import is_local_ref, names_a_network
+
+        source_dir = self._reference_context()["source_dir"]
+        read_by_parameters: list[list] = []
+        found = []
+
+        def keep(_name, item, path):
+            if isinstance(item, _dm().Parameter):
+                read_by_parameters.extend([*path, slot] for slot in ("producer", "source_arguments"))
+                if tuple(str(part) for part in path[-3:-1]) != ("equation", "parameters"):
+                    return
+            ref = item.used
+            exploration_builder = len(path) > 4 and (path[0], path[2], path[4]) == ("explorations", "space", "builder")
+            loss_argument = len(path) > 3 and (path[0], path[2], path[3]) == ("optimizations", "loss", "arguments")
+            if (
+                ref is None
+                or exploration_builder
+                or loss_argument
+                or any(path[: len(prefix)] == prefix for prefix in read_by_parameters)
+                or is_local_ref(ref)
+                or names_a_network(ref, source_dir) is not None
+            ):
+                return
+            found.append((".".join(str(part) for part in path), item))
+
+        own = {
+            name: value
+            for name, value in vars(self).items()
+            if not name.startswith("_") and name not in self.RESOLVED_WHERE_READ
+        }
+        traverse_metadata(SimpleNamespace(**own), (_dm().Argument, _dm().Parameter), callback=keep)
+        return found
+
+    def staged_arrays(self) -> list:
+        """The arrays bound with ``used:`` that the experiment holds while :meth:`arguments_bound` runs (:class:`tvbo.data.matrix_io.StagedArray`), each once, in name order: the module constants a generated module reads them into."""
+        from tvbo.data.matrix_io import StagedArray
+
+        found: dict = {}
+
+        def keep(_name, argument, _path):
+            if isinstance(argument.value, StagedArray):
+                found[argument.value.name] = argument.value
+
+        traverse_metadata(self, (_dm().Argument, _dm().Parameter), callback=keep)
+        return [found[name] for name in sorted(found)]
+
+    @contextmanager
+    def arguments_bound(self, results_root=None):
+        """Hold, while the block runs, each bound argument's value (:meth:`bound_arguments`) as its ``value`` in place of its reference, which is restored after it.
+
+        The value is read through :func:`tvbo.data.analysis_io.argument_value`, against *results_root*, else the results of the study the experiment belongs to (:func:`tvbo.data.dataref.reference_results_root`), and what the experiment's references resolve against (:meth:`_reference_context`). A scalar is held as the Python literal it is, so the code rendered inside the block is the code the same literal renders; an array is staged in a file named by its content (:func:`tvbo.data.param_io.stage_array`), under ``$TVBO_CONSTANTS_DIR`` when it is set, as a kit rule sets it, else in the results directory's ``constants/``, and held as the module constant a generated module reads it into (:class:`tvbo.data.matrix_io.StagedArray`), which a kit stages in its ``constants/``. Refused, naming the argument: a source that does not exist, another run's or an analysis's output when no results directory is known, a value saved per subject when no subject is running, a scalar that is not finite, which no literal spells, and a source whose ``units`` differ from the argument's ``unit``, which is not converted. Nothing reshapes the value: an argument declares no shape, so an array whose ``sel`` leaves several values is carried whole.
+
+        The values are held on the experiment itself, so two threads must not bind the same experiment at once.
+        """
+        from tvbo.data.analysis_io import argument_value
+        from tvbo.data.dataref import reference_results_root
+
+        bound = self.bound_arguments()
+        declared = [(argument.value, argument.used) for _, argument in bound]
+        context = self._reference_context()
+        root = reference_results_root(results_root, context["source_dir"])
+        staging = Path(root).resolve() / "constants" if root is not None else None
+        try:
+            for path, argument in bound:
+                where = f"argument `{path}` of experiment {self.id}"
+                _refuse_unanchored(argument.used, root, context["subject"], where, getattr(self, "_source_file", None))
+                read = argument_value(argument, where, results_root=root, **context)
+                argument.used, argument.value = None, _held_value(read, argument, where, staging)
+            yield self
+        finally:
+            for (_, argument), (value, ref) in zip(bound, declared, strict=True):
+                argument.value, argument.used = value, ref
 
     def _referenced(self, where: str) -> list[str]:
         """The distinct names this experiment's references give for *where* (``cohort``, ``analysis``), in declaration order."""
@@ -1367,37 +1584,56 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         return None
 
     def _resolve_builder_datarefs(self, results_root=None):
-        """Resolve exploration-builder ``Argument.used`` DataRefs to arrays, keyed for the run.
+        """Resolve the ``used:`` DataRefs of the exploration axes to arrays, keyed for the run.
 
-        An ``ExplorationAxis.builder`` argument may source a labelled array from another experiment with ``used:`` — e.g. a control-mask builder that needs the operating-point Lyapunov vector a *different* experiment recorded. Each is resolved here, on the Python side where ``results_root`` and the network are available, through the one shared ``DataRef`` path (:mod:`tvbo.data.dataref`), and handed to the generated run as ``builder_data={'<axis>::<arg>': array}`` (looked up at runtime by ``_bdv``). This mirrors how the from_experiment seeds are pre-resolved and injected as data — the array is never inlined into the emitted code. Returns ``None`` when no builder argument sources a value.
+        An axis's ``values`` and an ``ExplorationAxis.builder`` argument may source a labelled array from another experiment with ``used:``, such as a fit's per-node vectors to sweep or the operating-point Lyapunov vector a control-mask builder needs. Each is resolved here, on the Python side where ``results_root`` and the network are available, through the one shared ``DataRef`` path (:mod:`tvbo.data.dataref`), and handed to the generated run as ``builder_data={'<axis>': points, '<axis>::<arg>': array}`` (looked up at runtime by ``_bdv``), so the array is never inlined into the emitted code. An axis's ``values`` give its points along their leading axis (:func:`_axis_points`). Returns ``None`` when no axis sources a value.
         """
+        values, arguments = _axis_references(getattr(self, "explorations", None))
+        out = {key: np.asarray(self._resolve_ref(ref, results_root).values) for key, ref in arguments}
+        out |= {key: _axis_points(key, self._resolve_ref(ref, results_root)) for key, ref in values}
+        return out or None
+
+    def _loss_references(self) -> list[tuple[str, Any]]:
+        """``(argument name, DataRef)`` for every optimization loss argument that sources its array with ``used:``, in declaration order."""
+        return [
+            (str(name), arg.used)
+            for _, optimization in keyed_items(getattr(self, "optimizations", None), "optimizations")
+            for name, arg in keyed_items(getattr(getattr(optimization, "loss", None), "arguments", None), "arguments")
+            if getattr(arg, "used", None) is not None
+        ]
+
+    def _resolve_loss_datarefs(self, results_root=None, taken=()):
+        """Resolve each optimization loss argument's ``used:`` DataRef to an array keyed by the argument's name, the runtime input the generated loss reads from its kwargs; ``None`` when no loss sources one.
+
+        Each of these would hand a loss the wrong array, so each is refused: a local reference (one of this experiment's own outputs, which the loss reads as ``value: observations.<name>``), an argument name that two different references share, and a name in *taken*, the inputs the run passes under their own names.
+        """
+        from tvbo.data.dataref import is_local_ref
+
+        refs: dict = {}
+        for name, ref in self._loss_references():
+            if is_local_ref(ref):
+                raise ValueError(
+                    f"loss argument {name!r} reads one of this experiment's own outputs through `used:`; declare it as `value: observations.<name>`."
+                )
+            if name in taken:
+                raise ValueError(
+                    f"loss argument {name!r} has the name of an input the run passes itself; give the argument another name."
+                )
+            if refs.setdefault(name, ref) != ref:
+                raise ValueError(f"loss argument {name!r} reads two different references; give each its own name.")
+        return {name: np.asarray(self._resolve_ref(ref, results_root).values) for name, ref in refs.items()} or None
+
+    def _resolve_ref(self, ref, results_root=None):
+        """Resolve one ``used:`` DataRef to its labelled array, mapping node labels onto the model's when the reference reconciles ``by_label``."""
         from tvbo.data import dataref as _dref
 
-        expls = getattr(self, "explorations", None)
-        if not expls:
-            return None
-        out: dict = {}
-        for expl in as_list(expls):
-            for axis in as_list(getattr(expl, "space", None)):
-                builder = getattr(axis, "builder", None)
-                args = getattr(builder, "arguments", None) if builder is not None else None
-                for an, arg in keyed_items(args, "arguments"):
-                    ref = getattr(arg, "used", None)
-                    if ref is None:
-                        continue
-                    amap = labels = None
-                    if _dref.reconcile_mode(ref) == "by_label":
-                        amap = self.network.region_alias_map()
-                        labels = self._resolve_model_node_labels()
-                    da = _dref.resolve_dataref(
-                        ref,
-                        results_root=results_root,
-                        alias_map=amap,
-                        model_labels=labels,
-                        **self._reference_context(),
-                    )
-                    out[f"{getattr(axis, 'parameter', '')}::{an}"] = np.asarray(da.values)
-        return out or None
+        amap = labels = None
+        if _dref.reconcile_mode(ref) == "by_label":
+            amap = self.network.region_alias_map()
+            labels = self._resolve_model_node_labels()
+        return _dref.resolve_dataref(
+            ref, results_root=results_root, alias_map=amap, model_labels=labels, **self._reference_context()
+        )
 
     def run(self, format=None, initial_conditions=None, results_root=None, rendered_code=None, **kwargs):
         """Configure, build, and run the experiment on a backend.
@@ -1409,23 +1645,45 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             initial_conditions: Optional history to seed the simulation (used by the JAX backend); defaults to conditions collected from the experiment.
             results_root: Directory under which sibling experiments' saved results are searched when this experiment's `initial_state.method == from_experiment` (see `_resolve_from_experiment_seed`). Defaults to the current directory; the CLI passes the run's output-directory parent.
             rendered_code: Optional pre-rendered backend script executed instead of generating code at run time (forwarded to `execute`). All orchestration around it — subject/dataset resolution, seeds, network observations, saving — is unchanged, so a frozen script and the from-spec render produce byte-identical results. `None` (default) keeps the render-at-runtime behaviour.
-            **kwargs: Backend-specific run options. A `duration` value is applied to the integration settings before running; other keys (e.g. `benchmark`, `mode`) are passed through to the backend runner.
+            **kwargs: Backend-specific run options. A `duration` value is applied to the integration settings before running, `active_subject` and `active_session` name the subject the run is of and the session of that subject (`_activate_subject`), and other keys (e.g. `benchmark`, `mode`) are passed through to the backend runner.
 
         Returns:
             An `ExperimentResult` holding the integrated time series and any observations, with `source` set to this experiment.
 
-        Everything the backend needs but the spec does not carry inline is resolved just before the call: network-sourced observations such as an empirical FC target, this subject's dataset-sourced targets reconciled to the model's node labels, parameters sourced from another experiment's operating point (injected as `seed_params`), and exploration-builder arguments sourced from another experiment (injected as `builder_data`). Each is set only when present, so an experiment declaring none is unaffected.
+        Everything the backend needs but the spec does not carry inline is resolved just before the call: network-sourced observations such as an empirical FC target, this subject's dataset-sourced targets reconciled to the model's node labels, parameters sourced from another experiment's operating point (injected as `seed_params`), exploration-builder arguments sourced from another experiment (injected as `builder_data`), and the arguments bound to another run's or an analysis's output, which the rendered code carries as literals (`arguments_bound`, against *results_root*). Each is set only when present, so an experiment declaring none is unaffected.
 
         """
         from tvbo.adapters.base import require_observations
 
-        result = self._run_backend(format, initial_conditions, results_root, rendered_code, **kwargs)
-        require_observations(self, result, self._backend(format))
+        self._activate_subject(kwargs)
+        with self.arguments_bound(results_root) if rendered_code is None else nullcontext():
+            result = self._run_backend(format, initial_conditions, results_root, rendered_code, **kwargs)
+            require_observations(self, result, self._backend(format))
         return result
 
     def _backend(self, format=None) -> str:
         """The backend a run uses: *format*, else the experiment's declared ``execution.backend``, else tvboptim."""
         return format or getattr(getattr(self, "execution", None), "backend", None) or "tvboptim"
+
+    def _activate_subject(self, kwargs: dict) -> None:
+        """Take the subject a run is of and the session of that subject out of its *kwargs*, so that every reference the run reads follows them and no backend runner receives either.
+
+        The subject is ``active_subject``, which the per-subject fan-out sets, else the dataset's own. The session is ``active_session`` as a result's file name spells it (:func:`tvbo.data.dataref.session_label`), so the name a run writes is the one a later run of the same session looks for.
+
+        Raises:
+            ValueError: A session is given and no subject.
+        """
+        from tvbo.data.dataref import session_label
+
+        active_subject = kwargs.pop("active_subject", None)
+        if active_subject is None:
+            active_subject = getattr(getattr(self, "dataset", None), "active_subject", None)
+        self._active_subject = str(active_subject) if active_subject is not None else None
+        self._active_session = session_label(kwargs.pop("active_session", None))
+        if self._active_session is not None and self._active_subject is None:
+            raise ValueError(
+                f"experiment {self.id} is run with the session {self._active_session!r} and no subject; a session is one of a subject's, so name the subject too (`tvbo run --subject <id> --session <label>`)."
+            )
 
     def _run_backend(self, format, initial_conditions, results_root, rendered_code, **kwargs):
         """The run on backend *format* that :meth:`run` documents, before its result is checked against the declared observations."""
@@ -1438,11 +1696,6 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         if "duration" in kwargs:
             self.integration.duration = kwargs.pop("duration")
 
-        # The active subject (set by the per-subject workflow fan-out) selects which per-subject empirical target this run resolves. Popped here so it never leaks into a backend runner's kwargs.
-        active_subject = kwargs.pop("active_subject", None)
-        if active_subject is None:
-            active_subject = getattr(getattr(self, "dataset", None), "active_subject", None)
-        self._active_subject = str(active_subject) if active_subject is not None else None
         if self._active_subject is None and self.dataset_on_device():
             self._refuse_per_subject_reads_on_device(results_root)
         self._bind_network_references(results_root)
@@ -1456,11 +1709,15 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         # Checked here as well as at render, for the run paths that never render through the export registry (python, pyrates, gillespie).
         from tvbo import export as _export
         from tvbo.multiscale import lower
+        from tvbo.run.cells import refuse_unexpanded_run_cells
 
         lower(self)
         _export.refuse_unlowered_parameter_starts(self, format)
         _export.refuse_undeclared_events(self, format)
         _export.refuse_unapplied_model_events(self, format)
+        _export.refuse_unhonoured_timing(self, format)
+        _export.refuse_undrawn_noise(self, format)
+        refuse_unexpanded_run_cells(self)
 
         if format.lower() == "tvb":
             declared = [str(name) for name, _ in keyed_items(self.explorations, "explorations")]
@@ -1469,12 +1726,24 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                     f"Backend 'tvb' runs no exploration in-process, and {self.label!r} declares {', '.join(declared)}. Emit a workflow kit (`tvbo workflow snakemake|nextflow|slurm --backend tvb`), whose tasks run each cell as a TVB run of its own, or run the sweep on a backend that runs explorations (tvboptim)."
                 )
             from tvbo.adapters.base import BaseAdapter
+            from tvbo.run.timing import RunTiming
 
             host = self._host_observations()  # read before the run, so a missing subject is refused before it
-            simulator_ = self.execute(rendered_code=rendered_code)
-            # TVB stamps step k at k * dt, and `execute`'s one configure on a history of H rows counted H - 1 steps before the first.
-            start_step = simulator_.current_step
-            simres = simulator_.run(**kwargs)
+            timing = RunTiming.declared(self)
+
+            def build():
+                return self.execute(rendered_code=rendered_code)
+
+            def integrate(simulator):
+                """Run *simulator* over the declared window: the simulator, the step it opened at, and what its monitors recorded. TVB stamps step k at k * dt, and `execute`'s one configure on a history of H rows counted H - 1 steps before the first."""
+                return simulator, simulator.current_step, simulator.run(**kwargs)
+
+            # A timed pass integrates a simulator built anew from the same script, off the clock, so every pass covers the declared window from the declared opening.
+            simulator_, start_step, simres = (
+                integrate(build())
+                if timing is None
+                else timing.run("integration", integrate, setup=build, read=lambda run: run[2])
+            )
             settle = float(BaseAdapter.declared_integration(self.integration, "transient_time"))
             monitors = tvb_monitor_results(simulator_, simres, settle, start_step)
 
@@ -1501,6 +1770,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                 integration=sim_result,
                 source=self,
                 name=self.label,
+                **({} if timing is None else {"timing": timing.record()}),
             )
 
         elif format.lower() in ["tvboptim", "tvb-optim"]:
@@ -1520,8 +1790,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                         ("initial_state.from_experiment", self._resolve_from_experiment_seed(results_root)),
                         ("sourced Parameter (used:/measure:)", self._resolve_from_experiment_params(results_root)),
                         ("initial_state.source_point='branch'", self._resolve_from_experiment_branch(results_root)),
-                        ("ExplorationAxis.builder used:", self._resolve_builder_datarefs(results_root)),
+                        ("ExplorationAxis values or builder used:", self._resolve_builder_datarefs(results_root)),
                         ("stimulus data used:", self._resolve_stimulus_datarefs(results_root)),
+                        ("optimization loss used:", self._loss_references() or None),
                     )
                     if seed is not None
                 ]
@@ -1532,6 +1803,10 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                         + ", ".join(_declared)
                         + ". Run the homogeneous tvboptim path, or remove the seed until "
                         "the HeterogeneousNetwork engine supports it."
+                    )
+                if getattr(self.execution, "timing", None) is not None:
+                    raise NotImplementedError(
+                        "`execution.timing` is declared on a network of different dynamics per node, which tvboptim integrates in process through its HeterogeneousNetwork engine, and that path times nothing. Time a network of one dynamics, or remove `execution.timing`."
                     )
                 return run_heterogeneous_tvboptim(self, **kwargs)
 
@@ -1596,6 +1871,11 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                 kwargs.setdefault("network_realisations", _lanes)
 
             kwargs = {**handed_network(ns, self.network), **kwargs}
+            if mode in ("optimization", "all"):
+                _named = (
+                    p.name for p in inspect.signature(ns.run_experiment).parameters.values() if p.kind is not p.VAR_KEYWORD
+                )
+                kwargs.update(self._resolve_loss_datarefs(results_root, taken={*_named, *kwargs}) or {})
 
             # Run the experiment with optional per-step timing
             if benchmark:
@@ -2216,7 +2496,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         They are evaluated at the saved iterates of a single-stage fit, so the experiment has to fit in one stage and the optimization must not refine the front of an exploration, whose seeds each run a fit of their own; and each must name an observation the experiment declares.
         """
-        from tvbo.classes.optimization import optimization_stages
+        from tvbo.classes.optimization import optimization_stages, seed_name
 
         optimizations = keyed_items(self.optimizations, "optimizations")
         if not any(getattr(optimization, "trajectory_observations", None) for _, optimization in optimizations):
@@ -2232,8 +2512,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             observed = [str(o) for o in (getattr(optimization, "trajectory_observations", None) or [])]
             if not observed:
                 continue
-            seed = getattr(optimization, "depends_on", None)
-            seed = str(getattr(seed, "name", seed)) if seed is not None else None
+            seed = seed_name(optimization)
             if seed in fronts or n_stages > 1:
                 raise ValueError(
                     f"optimization {name!r}: trajectory_observations {observed!r} are observed at the saved iterates of a single-stage fit; "
@@ -2263,6 +2542,25 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                     f"optimization {name!r}: its loss calls {callee!r}, which no `functions:` entry declares and no `callable: {{module: ...}}` imports; declare {callee!r} under `functions:` or name the module on the loss's `callable:`."
                 )
 
+    def _validate_fit_controls(self) -> None:
+        """Hold each algorithm's wall-time budget to a positive number of seconds, its budget to a caller that does not trace it (`tvbo.classes.optimization.refuse_budget_under_a_trace`), its history interval and stage history to an algorithm that keeps such a history (`refuse_unkept_history`), and each optimization's gradient clip, wall-time budget, history interval and multi-start declaration to what its fit honours (`tvbo.classes.optimization.refuse_unhonoured_fit_controls`)."""
+        from tvbo.classes.optimization import (
+            refuse_budget_under_a_trace,
+            refuse_nonpositive_budget,
+            refuse_unhonoured_fit_controls,
+            refuse_unkept_history,
+        )
+
+        explorations = {str(name): exploration for name, exploration in keyed_items(self.explorations, "explorations")}
+        algorithms = {str(name): algorithm for name, algorithm in keyed_items(self.algorithms, "algorithms")}
+        for name, algorithm in algorithms.items():
+            refuse_nonpositive_budget(f"algorithm {name!r}", getattr(algorithm, "wall_time_budget", None))
+        refuse_budget_under_a_trace(algorithms, explorations, self.dataset_on_device())
+        refuse_unkept_history(algorithms, explorations, self.dataset_on_device())
+        optimizations = keyed_items(self.optimizations, "optimizations")
+        for name, optimization in optimizations:
+            refuse_unhonoured_fit_controls(str(name), optimization, explorations, algorithms, len(optimizations))
+
     def resolve_network_observations(self) -> dict:
         """Resolve network-sourced observations to their matrices.
 
@@ -2287,12 +2585,13 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def bound_observations(self) -> dict:
         """The value of each observation a run binds from data rather than simulates, by name.
 
-        The network's measures (:meth:`resolve_network_observations`) and, while a subject is active, that subject's dataset targets (:meth:`resolve_dataset_observations`) as arrays: what tvboptim's run hands its generated code as ``network_observations``.
+        The network's measures (:meth:`resolve_network_observations`) and, while a subject is active, that subject's dataset targets of the active session (:meth:`resolve_dataset_observations`) as arrays: what tvboptim's run hands its generated code as ``network_observations``.
         """
         bound = dict(self.resolve_network_observations())
         subject = getattr(self, "_active_subject", None)
         if subject:
-            bound.update({name: np.asarray(da.values) for name, da in self.resolve_dataset_observations(subject).items()})
+            targets = self.resolve_dataset_observations(subject, getattr(self, "_active_session", None))
+            bound.update({name: np.asarray(da.values) for name, da in targets.items()})
         return bound
 
     def connectome_observations(self) -> dict:
@@ -2418,15 +2717,14 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         """Yield (subject, path) for files whose parsed entities match *ents* + *suffix*."""
         return _cohort.match_subject_files(files, ents, suffix)
 
-    def _find_subject_file(self, root: Path, subject: str, query) -> Path:
-        """Resolve the single per-subject file under *root* matching *query*."""
-        ents, suffix = self._bids_query_dict(query)
-        return self._find_subject_file_by_entities(root, subject, ents, suffix)
+    def _find_subject_file(self, root: Path, subject: str, query, session=None) -> Path:
+        """Resolve the single per-subject file under *root* matching *query*, of the running *session* where the subject has several."""
+        return _cohort.subject_file(root, subject, *self._bids_query_dict(query), session=session)
 
     def _find_subject_file_by_entities(self, root: Path, subject: str, ents: dict, suffix: str | None) -> Path:
         """Resolve the single per-subject file under *root* matching *ents* + *suffix*.
 
-        The entity-level entry point behind :meth:`_find_subject_file`: callers that need to tighten or override the query entities (a kit bundling one atlas variant out of several) build the ``(ents, suffix)`` pair themselves.
+        The entity-level form of :meth:`_find_subject_file`, for a read that follows no running session: callers that need to tighten or override the query entities (a kit bundling one atlas variant out of several) build the ``(ents, suffix)`` pair themselves.
         """
         return _cohort.subject_file(root, subject, ents, suffix)
 
@@ -2472,10 +2770,10 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         mc = getattr(obs, "min_coverage", None)
         return 1.0 if mc is None else float(mc)
 
-    def resolve_dataset_observations(self, active_subject: str) -> dict:
+    def resolve_dataset_observations(self, active_subject: str, session=None) -> dict:
         """Resolve per-subject dataset-sourced targets for one subject.
 
-        For each observation whose ``source`` is ``dataset.subject.<measure>``: query ``dataset.bids_root`` for the subject's matching file, load it as a Network, read ``<measure>``, and reconcile its nodes to the model network. ``reconcile: by_label`` maps each target node to the model's canonical label (alias-aware — a divergent nomenclature such as ``THALAMUS_LEFT`` for ``L_Thalamus`` still matches via the atlas ``alternateName`` crosswalk), then selects the shared labels in the model's order. Alignment is by name on both the empirical target and the simulated observable — never by row index — so a differing node count or order (or a swapped hemisphere block) cannot silently misalign the comparison. The realised coverage is logged, and falls back to requiring full coverage unless the observation sets ``min_coverage``.
+        For each observation whose ``source`` is ``dataset.subject.<measure>``: query ``dataset.bids_root`` for the subject's matching file, of *session* where the subject has several (:func:`tvbo.data.cohort.subject_file`), load it as a Network, read ``<measure>``, and reconcile its nodes to the model network. ``reconcile: by_label`` maps each target node to the model's canonical label (alias-aware — a divergent nomenclature such as ``THALAMUS_LEFT`` for ``L_Thalamus`` still matches via the atlas ``alternateName`` crosswalk), then selects the shared labels in the model's order. Alignment is by name on both the empirical target and the simulated observable — never by row index — so a differing node count or order (or a swapped hemisphere block) cannot silently misalign the comparison. The realised coverage is logged, and falls back to requiring full coverage unless the observation sets ``min_coverage``.
 
         Returns ``{obs_name: xarray.DataArray}`` keyed by canonical node label on both axes, restricted to the labels shared with the model network. The model-side gather (which model nodes the shared labels are) is available via :meth:`dataset_reconcile_index` so the simulated observation selects the same sub-block.
         """
@@ -2488,7 +2786,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         resolved: dict = {}
         for name, measure in targets.items():
             obs = self.observations[name]
-            path = self._find_subject_file(root, active_subject, getattr(obs, "query", None))
+            path = self._find_subject_file(root, active_subject, getattr(obs, "query", None), session)
             target_net = _dm().Network.load(str(path))
             mat = np.asarray(target_net.matrix(measure, format="dense"))
             if mat.ndim != 2:
@@ -2592,7 +2890,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def dataset_reconcile_indices(self) -> dict:
         """Model-side gather index for each ``by_label`` dataset target (keyed).
 
-        For every observation sourced from ``dataset.subject.<measure>`` with ``reconcile: by_label``, returns the positions of the shared node labels within the model network's node order — derived from the labels, never from position. The shared label set is identical across the cohort, so it is resolved once from the first cohort subject (reading only its node labels, not its matrix). Codegen uses this to gather the simulated observable onto the same shared labels as the reconciled empirical target before comparing them. Returns ``{}`` (no gather) when nothing is dataset-sourced or the first subject's file is not there; every other error, a model network whose atlas the registry refuses among them, raises.
+        For every observation sourced from ``dataset.subject.<measure>`` with ``reconcile: by_label``, returns the positions of the shared node labels within the model network's node order — derived from the labels, never from position. The shared label set is identical across the cohort, so it is resolved once, reading only the node labels of one file and not its matrix: the running subject's, of the running session when there is one, and the first cohort subject's when no subject runs. Codegen uses this to gather the simulated observable onto the same shared labels as the reconciled empirical target before comparing them. Returns ``{}`` (no gather) when nothing is dataset-sourced or that file is not there; every other error, a model network whose atlas the registry refuses among them, raises.
         """
         targets = self.dataset_observation_targets
         subjects = self.dataset_subject_ids() if targets else []
@@ -2600,13 +2898,15 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             return {}
         root = self._dataset_bids_root()
         model_labels = self._resolve_model_node_labels()
+        session = getattr(self, "_active_session", None)
+        subject = getattr(self, "_active_subject", None) or subjects[0]
         out: dict = {}
         for name in targets:
             obs = self.observations[name]
             if self._reconcile_mode(obs) != "by_label":
                 continue
             try:
-                target = _dm().Network.load(str(self._find_subject_file(root, subjects[0], getattr(obs, "query", None))))
+                target = _dm().Network.load(str(self._find_subject_file(root, subject, getattr(obs, "query", None), session)))
             except FileNotFoundError:
                 return {}
             out[name] = self.dataset_reconcile_index(self._shared_labels(model_labels, target), model_labels).tolist()

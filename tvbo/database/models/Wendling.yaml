@@ -2,12 +2,14 @@ name: Wendling
 iri: tvbo:models/Wendling
 model_type: neural_mass
 label: Wendling neural mass model (Jansen-Rit with fast somatic GABA_A inhibition)
-description: 'Lumped-parameter model of a hippocampal (CA1) neuronal population that extends the Jansen-Rit model with a fourth subpopulation of fast somatic-projecting GABA_A interneurons (Wendling et al., 2002). Four subpopulations interact through excitatory, slow dendritic inhibitory and fast somatic inhibitory feedback loops: pyramidal cells, excitatory interneurons, slow dendritic-projecting GABA_A interneurons, and fast somatic-projecting GABA_A interneurons, which also receive inhibition from the slow ones. Each loop is a second-order linear pulse-to-wave filter followed by the sigmoid wave-to-pulse function. The three synaptic gains A (excitation), B (slow dendritic inhibition) and G (fast somatic inhibition) move the model between background activity and spikes; the low-voltage fast activity of Wendling et al. (2002) appears in this formulation only with C5 = 0.3C (see C5), not at the tabulated default; the model output is the pyramidal membrane potential y1 - y2 - y3. Equations follow Cai et al. (2024, Sect. 2.3) and Carvalho et al. (2021, Materials and methods); default values follow Cai et al. (2024, Supplementary Table 1) and Wendling et al. (2005, Table 1), converted from s^-1 to ms^-1. The network input enters the pyramidal sigmoid as in Cai et al. (2024), driven by the delayed y1 of connected nodes.'
+description: 'Lumped-parameter model of a hippocampal (CA1) neuronal population that extends the Jansen-Rit model with a fourth subpopulation of fast somatic-projecting GABA_A interneurons (Wendling et al., 2002). Four subpopulations interact through excitatory, slow dendritic inhibitory and fast somatic inhibitory feedback loops: pyramidal cells, excitatory interneurons, slow dendritic-projecting GABA_A interneurons, and fast somatic-projecting GABA_A interneurons, which also receive inhibition from the slow ones. Each loop is a second-order linear pulse-to-wave filter followed by the sigmoid wave-to-pulse function. The three synaptic gains A (excitation), B (slow dendritic inhibition) and G (fast somatic inhibition) move the model between background activity and spikes; the original standard set of Wendling et al. (2002, Table 1, p. 1503) is A 3.25 mV, B 22 mV, G 10 mV, g 500 s^-1 and C5 = 0.3C (see C5). For the parameter set of Wendling & Chauvel (2008), whose C5 = 0.1C the defaults here share, Touboul & Faugeras (2009, Sect. 5.3) find for most A a single stable focus in the region of (A, B, G) where Wendling & Chauvel place the fast activity, which there is the noise input moving the state around that focus, low in amplitude and broad in spectrum; deterministic fast cycles exist only for a narrow range of intermediate A (Touboul & Faugeras 2009, Fig. 23). The model output is the pyramidal membrane potential y1 - y2 - y3. Equations follow Cai et al. (2024, Sect. 2.3) and Carvalho et al. (2021, Materials and methods); default values follow Cai et al. (2024, Supplementary Table 1) and Wendling et al. (2005, Table 1), converted from s^-1 to ms^-1. The network input enters the pyramidal sigmoid as in Cai et al. (2024), driven by the delayed y1 of connected nodes.'
 references:
 - Wendling2002
 - Wendling2005
 - Cai2024
 - Carvalho2021
+- Touboul2009
+- WendlingChauvel2008
 parameters:
   A:
     label: Average excitatory synaptic gain
@@ -100,7 +102,7 @@ derived_parameters:
   C5:
     equation:
       rhs: 0.1*C
-    description: Pyramidal cells to fast somatic inhibitory interneurons (fast feedback inhibitory loop). 0.1C as in Wendling et al. (2005, Table 1), Cai et al. (2024, Supplementary Table 1) and Carvalho et al. (2021, Table 1); the simulation code of Carvalho et al. (2021) uses 0.3C, and only with 0.3C does this formulation reach low-voltage fast activity, above 20 Hz for G from 20 to 30 at low B, where 0.1C stays below 10 Hz.
+    description: Pyramidal cells to fast somatic inhibitory interneurons (fast feedback inhibitory loop). 0.1C as in Wendling et al. (2005, Table 1), Cai et al. (2024, Supplementary Table 1) and Carvalho et al. (2021, Table 1); Wendling et al. (2002, Table 1, p. 1503), which introduced the model, uses 0.3C within its own standard set, and so does the simulation code of Carvalho et al. (2021).
   C6:
     equation:
       rhs: 0.1*C

@@ -59,6 +59,20 @@ def _artifact_producer(path: Path) -> str:
     return Path(path).name.rsplit(".", 2)[0]
 
 
+def stage_array(values, directory=None) -> Path:
+    """The file that holds *values* as its one array ``value``, written when absent and named by a digest of the array, so the same values always land in one file whose name no other array shares: where a generated module reads an array bound with ``used:`` from (:class:`tvbo.data.matrix_io.StagedArray`). It is staged under ``$TVBO_CONSTANTS_DIR`` when that is set, else under *directory*, else in the produced-constant store."""
+    import hashlib
+    import os
+
+    values = np.ascontiguousarray(values)
+    digest = hashlib.sha256(f"{values.dtype.str}{values.shape}".encode() + values.tobytes()).hexdigest()[:16]
+    path = Path(os.environ.get("TVBO_CONSTANTS_DIR") or directory or _cache_root(None)).resolve() / f"bound.{digest}.h5"
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _write_bundle(path, {"value": values})
+    return path
+
+
 def clear_cache() -> None:
     """Drop every resolved array. Mainly for tests and long-lived processes."""
     _CACHE.clear()
@@ -358,7 +372,7 @@ def _reference_context(context: Any, ref: Any, where: str) -> dict:
         refs = context._reference_context()
     else:
         binding = net._binding() if is_network else {}
-        refs = {"subject": binding.get("subject"), "datasets": binding.get("datasets")}
+        refs = {key: binding.get(key) for key in ("subject", "session", "datasets")}
         refs["source_dir"] = binding.get("source_dir") or getattr(net, "_source_dir", None)
     if is_network:
         refs["results_root"] = net.reference_results_root(source_dir=refs["source_dir"])
@@ -601,13 +615,13 @@ def _write_bundle(path: Path, produced: Any) -> None:
 
     The whole bundle is written, not just one entry: a precompute typically emits every operator at once, so writing them together makes the next parameter naming a sibling output a cache hit rather than a re-run.
     """
-    import os
+    import uuid
 
     import h5py
 
     arrays = produced if isinstance(produced, dict) else {"value": produced}
-    # A temp path unique to this process: several cluster shards materialise the same artifact concurrently, and a shared temp would let one truncate another's file mid-write and then both rename, publishing a corrupt artifact that every later shard reads as a valid cache hit. The rename itself is atomic, so readers only ever see a complete file.
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    # A temp path unique to this writer, on whichever node it runs: several cluster shards materialise the same artifact concurrently in a store they may share, and a shared temp would let one truncate another's file mid-write and then both rename, publishing a corrupt artifact that every later shard reads as a valid cache hit. The rename itself is atomic, so readers only ever see a complete file.
+    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         with h5py.File(tmp, "w") as f:
             for k, v in arrays.items():

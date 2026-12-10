@@ -5,15 +5,11 @@ Transcribes the unit facts TVBO reasons about from QUDT rather than restating th
 - ``ontology/tvb-o-units.ttl`` — the semantic module merged into ``tvbo.owl``. Every
   ``UnitEnum`` value becomes an individual carrying the QUDT facts it was vendored
   from: ``qudt:conversionMultiplier``, ``qudt:hasDimensionVector``,
-  ``qudt:hasQuantityKind``, ``qudt:symbol`` and ``qudt:ucumCode``. A value QUDT
-  publishes directly is ``owl:sameAs`` its QUDT unit; a compound QUDT has no IRI for
-  is minted under the tvbo namespace with ``qudt:hasFactorUnit`` over vendored atoms,
-  and its facts are *computed* from those atoms, never invented.
+  ``qudt:hasQuantityKind``, ``qudt:symbol`` and ``qudt:ucumCode``. A value QUDT publishes directly is ``owl:sameAs`` its QUDT unit; a compound QUDT has no IRI for is minted under the tvbo namespace with ``qudt:hasFactorUnit`` over vendored atoms, and its facts are *computed* from those atoms, never invented.
 
-- ``tvbo/data/ontology/unit_facts.json`` — the compiled projection ``tvbo.utils.units``
-  loads at runtime (stdlib ``json``, no rdflib on the hot path).
+- ``tvbo/data/ontology/unit_facts.json`` — the compiled projection ``tvbo.utils.units`` loads at runtime (stdlib ``json``, no rdflib on the hot path).
 
-Only one thing here is authored by TVBO: ``DECOMPOSITIONS``, the factor-unit reading of the values QUDT publishes no IRI for. Everything else — multiplier, dimension vector, quantity kind, symbol, UCUM code — is copied or derived from the atoms: a compound's UCUM code is its atoms' codes multiplied and divided.
+Two things here are authored by TVBO: ``DECOMPOSITIONS``, the factor-unit reading of the values QUDT publishes no IRI for, and ``UCUM_CODES``, the UCUM codes of the values whose QUDT record states none. Everything else — multiplier, dimension vector, quantity kind, symbol, UCUM code — is copied or derived from the atoms: a compound's UCUM code is its atoms' codes multiplied and divided.
 
 That is also what makes a SymPy expression unnecessary to author. A unit is exactly ``multiplier x product(base_unit ** exponent)`` over the seven SI base units, and both halves come from QUDT, so ``mV`` is ``Rational(1,1000) * kilogram*meter**2 / (second**3 * ampere)`` — exact, canonical, and distinguishable from ``V``. An earlier draft of this work authored ``mV -> milli*volt`` by hand for every value; deriving it removes that table and the chance of it disagreeing with the dimension vector beside it.
 
@@ -78,6 +74,9 @@ DECOMPOSITIONS = {
     "kg_per_s": {"KiloGM": 1, "SEC": -1},
     "arbitrary_unit": {"UNITLESS": 1},
 }
+
+UCUM_CODES = {"dimensionless": "1", "arbitrary_unit": "[arb'U]"}
+"""The UCUM codes of the values whose QUDT record states none, since QUDT gives ``UNITLESS`` no ``qudt:ucumCode``: UCUM writes the unity as ``1`` and the arbitrary unit as ``[arb'U]``, which it keeps apart from every other unit."""
 
 UNCURATED = {
     "per_unit": "Per-unit is a power-systems normalisation, not a physical unit; QUDT "
@@ -242,7 +241,7 @@ def vendor() -> dict:
             "dimensions": {k: [v.numerator, v.denominator] for k, v in facts["dimensions"].items()},
             "quantity_kinds": facts.get("quantity_kinds") or [],
             "symbol": facts.get("symbol"),
-            "ucum_code": facts.get("ucum_code"),
+            "ucum_code": facts.get("ucum_code") or UCUM_CODES.get(name),
         }
 
     return {"units": units, "problems": problems, "broken_iris": sorted(broken)}

@@ -30,26 +30,45 @@ def rng():
 
 
 SOFTWARE_BASED = [
+    "ArrayDifference",
     "AtOptimum",
+    "BranchByStability",
+    "ChiSquareQuantile",
     "ConcordanceCorrelation",
     "ConsistencyThreshold",
     "Correlation",
+    "CurveDistance",
     "FalseDiscoveryControl",
+    "FCDDistribution",
+    "FCDMatrix",
+    "GridAgreement",
     "GroupedCorrelation",
     "HierarchicalClustering",
     "Histogram",
+    "HysteresisScan",
+    "KernelDensity",
+    "LagProfile",
     "LatticeField",
     "MatrixCorrelation",
+    "MeshGradient",
     "MeshOperators",
     "NodePermutations",
     "NonnegativeFactorization",
     "NonnegativeFactorizationCrossValidation",
+    "PairedAgreement",
+    "PairwiseCorrelation",
     "PhaseLagIndex",
     "PhaseLockingValue",
+    "Rank",
+    "ScanAgreement",
+    "SpecialPoints",
     "SpinPermutations",
     "SpreadBand",
+    "TableToArray",
+    "TwoSampleKS",
+    "ZeroCrossing",
 ]
-"""The curated functions that record a callable rather than an equation; ``tests/test_curated_statistics.py``, ``tests/test_curated_connectome.py``, ``tests/test_mesh_operators.py``, ``tests/test_resampling_tables.py``, ``tests/test_curated_connectome_factorization.py``, ``tests/test_phase_synchrony_reducers.py``, ``tests/test_optimum_and_concordance.py``, ``tests/test_spread_band.py``, ``tests/test_named_dimension_correlation.py``, ``tests/test_lattice_field.py`` and ``tests/test_hierarchical_clustering.py`` check what they compute."""
+"""The curated functions that record a callable rather than an equation; ``tests/test_curated_statistics.py``, ``tests/test_curated_connectome.py``, ``tests/test_mesh_operators.py``, ``tests/test_mesh_gradient.py``, ``tests/test_resampling_tables.py``, ``tests/test_curated_connectome_factorization.py``, ``tests/test_phase_synchrony_reducers.py``, ``tests/test_optimum_and_concordance.py``, ``tests/test_spread_band.py``, ``tests/test_named_dimension_correlation.py``, ``tests/test_lattice_field.py``, ``tests/test_hierarchical_clustering.py``, ``tests/test_curated_fcd_functions.py``, ``tests/test_curated_comparison.py`` and ``tests/test_curated_curves.py`` check what they compute."""
 
 
 def test_every_curated_function_resolves_by_iri():
@@ -57,7 +76,27 @@ def test_every_curated_function_resolves_by_iri():
     from tvbo.data.registry import database_dir
 
     names = sorted(path.stem for path in database_dir("Function").glob("*.yaml"))
-    assert names == sorted(["FCCorrelation", "SetCosine", "SetMean", "SoftPeakFrequency", "WelchPSD", *SOFTWARE_BASED])
+    equation_based = [
+        "AbsoluteDistance",
+        "CDFDistance",
+        "CDFSumDistance",
+        "CumulativeSumDistance",
+        "FCCorrelation",
+        "FCMatrix",
+        "FullMatrixFCCorrelation",
+        "KolmogorovSmirnovDistance",
+        "LogLogSlope",
+        "PeakFrequency",
+        "RootMeanSquareDistance",
+        "SetCosine",
+        "SetMean",
+        "SoftPeakFrequency",
+        "Spectrogram",
+        "SquaredDistance",
+        "Wasserstein1D",
+        "WelchPSD",
+    ]
+    assert names == sorted([*equation_based, *SOFTWARE_BASED])
     for name in names:
         function = Function.from_string(f"iri: tvbo:functions/{name}")
         assert function.name == name
@@ -98,6 +137,19 @@ def test_soft_peak_frequency_is_a_softmax_weighted_mean_frequency(fmt, beta, rng
     assert abs(got - want) < 1e-10
     if beta == 150.0:
         assert abs(got - 17.0) < 0.5, "a sharp softmax lands on the peak the leading bins would otherwise outweigh"
+
+
+@pytest.mark.parametrize("fmt", FORMATS)
+@pytest.mark.parametrize("columns", [(5,), (2, 3)])
+def test_soft_peak_frequency_takes_one_per_column_of_a_frequency_by_anything_array(fmt, columns, rng):
+    """A frequency-by-node array (and frequency by two more axes) gives each column's soft peak, the one-spectrum value of that column, as PeakFrequency gives each column's hard peak."""
+    freqs = np.fft.rfftfreq(256, 1 / 100.0)
+    psd = rng.random((freqs.size, *columns)) + 0.1
+    got = np.asarray(_curated("SoftPeakFrequency", fmt)(psd, freqs, 150.0, 3))
+    assert got.shape == columns
+    one = _curated("SoftPeakFrequency", fmt)
+    for column in np.ndindex(*columns):
+        assert abs(got[column] - float(one(psd[(slice(None), *column)], freqs, 150.0, 3))) < 1e-10
 
 
 @pytest.mark.parametrize("fmt", FORMATS)

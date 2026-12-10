@@ -43,7 +43,8 @@ tvbc:icd11-22 a skos:Concept ; skos:notation "22" ; skos:prefLabel "Injury, pois
 ### Node dynamical models ------------------------------------------------
 tvbc:model-Epileptor a tvbc:NodeDynamicsModel ; skos:prefLabel "Epileptor"@en .
 tvbc:model-ReducedWongWang a tvbc:NodeDynamicsModel ; skos:prefLabel "Reduced Wong-Wang / dynamic mean-field (Deco)"@en .
-tvbc:model-JansenRit a tvbc:NodeDynamicsModel ; skos:prefLabel "Jansen-Rit"@en .
+tvbc:model-JansenRit a tvbc:NodeDynamicsModel ; skos:prefLabel "Jansen-Rit"@en ;
+  skos:scopeNote "Jansen-Rit as published, and the modified Jansen-Rit of the dynamic causal model for ERPs that Penny et al. (2018) used."@en .
 tvbc:model-Wendling a tvbc:NodeDynamicsModel ; skos:prefLabel "Wendling (Jansen-Rit-derived)"@en .
 tvbc:model-StefanescuJirsa3D a tvbc:NodeDynamicsModel ; skos:prefLabel "Stefánescu-Jirsa 3D"@en .
 tvbc:model-DodyNextGen a tvbc:NodeDynamicsModel ; skos:prefLabel "next-generation NMM (Montbrió/Dody, aQIF-derived)"@en .
@@ -343,7 +344,7 @@ tvbc:study-Meier2022 a tvbc:ClinicalApplicationStudy ;
   bibo:doi "10.1016/j.expneurol.2022.114111" ;
   fabio:hasPubMedId "35569510" ;
   tvbc:studyKind "model-development" ;
-  tvbc:usesNodeDynamics tvbc:model-SpikingEI ;
+  tvbc:usesNodeDynamics tvbc:model-BasalGanglia ;
   tvbc:appliesToClinicalDomain tvbc:domain-Parkinson .
 tvbc:study-Monteverdi2022 a tvbc:ClinicalApplicationStudy ;
   dcterms:title "Subject-specific features of excitation/inhibition profiles in neurodegenerative diseases" ;
@@ -383,7 +384,7 @@ tvbc:study-Penny2018 a tvbc:ClinicalApplicationStudy ;
   bibo:doi "10.3233/jad-170405" ;
   fabio:hasPubMedId "29562504" ;
   tvbc:studyKind "patient-application" ;
-  tvbc:usesNodeDynamics tvbc:model-DynamicCausalModel ;
+  tvbc:usesNodeDynamics tvbc:model-JansenRit ;
   tvbc:appliesToClinicalDomain tvbc:domain-Alzheimer .
 tvbc:study-Proix2017 a tvbc:ClinicalApplicationStudy ;
   dcterms:title "Individual brain structure and modelling predict seizure propagation" ;

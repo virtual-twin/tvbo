@@ -6,8 +6,7 @@ The heavy per-step math is the SAME declarative DV chain the other observers use
 * the emitted reducer's three metrics are byte-identical (to f64) to a numpy reference of
   Koller's finalize (``cortical_wave_metrics``: nw/T, sum(sig & wave)/nw, median(corr[wave]));
 * the output is shaped ``(n_groups, 3)`` — per-group, not per-node;
-* a group that never has a wave (nw == 0) yields NaN for proportion_directed and rho, exactly
-  as the CPU detector's ``if nw else np.nan`` guards;
+* a group that never has a wave (nw == 0) yields NaN for proportion_directed and rho, exactly as the CPU detector's ``if nw else np.nan`` guards;
 * the fold is block-decomposition invariant across period-aligned blocks (the grid path).
 
 The per-step body here is synthetic (group-mean of the phase); the real detector plugs the gradient → angular-similarity → surrogate → HHD → correlation chain into the same output slots.

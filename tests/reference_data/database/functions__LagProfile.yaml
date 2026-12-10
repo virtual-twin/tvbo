@@ -1,0 +1,28 @@
+name: LagProfile
+label: FCD value by lag between windows
+description: The mean value of an FCD matrix at each lag between its windows, with
+  the standard error of that mean, and the baseline the profile settles to at long
+  lags, the shape a sliding window and step leave on the matrix. The values at lag
+  k are the finite entries of the k-th diagonal above the main one, for k from 1 to
+  one less than the number of windows. The standard error is their sample standard
+  deviation over the square root of their number, which treats the entries of one
+  diagonal as independent, and is NaN for a diagonal of fewer than two values. The
+  baseline is the mean over the lags above max_lag that hold at least half as many
+  values as there are windows, each weighted by its number of values; a matrix with
+  no such lag is refused. It returns mean, sem and n on `lag`, whose coordinate holds
+  the lags, and baseline.
+outputs:
+- mean
+- sem
+- n
+- baseline
+arguments:
+  fcd:
+    name: fcd
+    description: A square FCD matrix, windows by windows.
+  max_lag:
+    name: max_lag
+    description: The largest lag left out of the baseline.
+callable:
+  name: lag_profile
+  module: tvbo.analysis.connectivity_dynamics

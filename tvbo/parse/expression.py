@@ -8,7 +8,7 @@ Provides [`parse_eq`](expression.qmd#parse_eq) for turning an `Equation` (or a r
 
 **Every argument is positional.** SymPy's parser forwards `f(x, axis=0)` into `Basic`'s options and raises `ValueError: Unknown options`, so a primitive can never carry a keyword. Anything that would be one — a metric, an axis, a target range, a distribution, a seed — is a schema field on the DAG step and is lowered into a positional argument, which is why the `Procedural` graph-generator DAG is typed rather than free-form.
 
-The registry covers array manipulation with Python-specific semantics (`window_mean`, `subsample`), structural slice and shape ops so a pipeline that selects a variable of interest, trims a transient or downsamples is authored as declarative equations rather than `source_code`, general ops for per-timestep detectors and permutation-significance tests (`take`, `scatter_sum`, `sum_axis`, `pearson`, `spearman`), the graph-construction primitives a `Procedural` GraphGenerator lowers to, and the distribution samplers.
+The registry covers array manipulation with Python-specific semantics (`window_mean`, `subsample`), structural slice and shape ops so a pipeline that selects a variable of interest, trims a transient or downsamples is authored as declarative equations rather than `source_code`, general ops for per-timestep detectors and permutation-significance tests (`take`, `scatter_sum`, `sum_axis`, `pearson`, `spearman`), order statistics and element-wise tests (`median`, `percentile`, `sort`, `argmax`, `isclose`, …), the spectra and windows a study's signal analysis is declared with (`welch`, `spectrogram`, `histogram`, `hann`, `tukey`, `get_window`), the graph-construction primitives a `Procedural` GraphGenerator lowers to, and the distribution samplers.
 
 A sampler takes its PRNG state as the **first** argument, because JAX is functionally pure and a key cannot be threaded implicitly through a rendered expression; the trailing arguments are the sample shape. Draws are *not* bit-identical across backends — numpy's PCG64 is not jax's Threefry.
 
@@ -20,6 +20,7 @@ import re
 
 from sympy import Function, IndexedBase, Piecewise, Product, Sum, Symbol, parse_expr, sqrt, true
 from sympy.core.basic import Basic
+from sympy.logic.boolalg import Boolean
 from sympy.parsing.sympy_parser import (
     convert_xor,
     function_exponentiation,
@@ -81,6 +82,11 @@ class Mean(Function):
         return None
 
 
+def _predicate(name):
+    """An array function whose value is a truth value, so it can stand as a ``Piecewise`` condition and combine with ``&``, ``|`` and ``~``: ``Piecewise((0, isclose(a, b, rtol)), (1, True))``."""
+    return type(name, (Function, Boolean), {})
+
+
 ARRAY_FUNCTIONS = {
     "sum": Function("sum"),
     "mean": Function("mean"),
@@ -121,6 +127,9 @@ ARRAY_FUNCTIONS = {
     "sampled_convolve": Function(
         "sampled_convolve"
     ),  # sampled_convolve(X, k, s) → the samples of strided_convolve, on the route (direct or FFT) the printer's backend takes
+    "convolve": Function(
+        "convolve"
+    ),  # convolve(x, k) → 'valid' convolution of every column of x along its leading axis with k, always by FFT (scipy.signal.fftconvolve)
     # A 2-D gather, a single-axis reduction, and Pearson correlation.
     "take": Function("take"),  # take(x, idx) → gather x by an int index array (result has idx.shape)
     "scatter_sum": Function(
@@ -152,6 +161,51 @@ ARRAY_FUNCTIONS = {
     ),  # welch(x, window, fs, noverlap, nfft, detrend) → one-sided Welch PSD along the leading axis (scipy.signal.welch)
     "any": Function("any"),  # any(x) → True if any element is truthy ({np,jnp}.any); e.g. any(p_div <= sig)
     "all": Function("all"),  # all(x) → True if every element is truthy ({np,jnp}.all)
+    # Order statistics and one-axis operations, each with numpy's positional arguments and defaults; an axis is an integer literal or an axis name.
+    "median": Function("median"),  # median(x[, axis]) → {np,jnp}.median
+    "percentile": Function(
+        "percentile"
+    ),  # percentile(x, q[, axis]) → q-th percentile, linear interpolation ({np,jnp}.percentile)
+    "nanmean": Function("nanmean"),  # nanmean(x[, axis]) → mean of the entries that are not NaN
+    "nanmedian": Function("nanmedian"),  # nanmedian(x[, axis]) → median of the entries that are not NaN
+    "sort": Function("sort"),  # sort(x[, axis]) → x sorted ascending along axis, the last by default
+    "argmax": Function(
+        "argmax"
+    ),  # argmax(x[, axis]) → index of the largest entry, the first of a tie; without an axis, of the flattened array
+    "argmin": Function(
+        "argmin"
+    ),  # argmin(x[, axis]) → index of the smallest entry, the first of a tie; without an axis, of the flattened array
+    "squeeze": Function("squeeze"),  # squeeze(x[, axis]) → x without the named length-1 axis, or without every length-1 axis
+    "diff": Function(
+        "diff"
+    ),  # diff(x[, n[, axis]]) → n-th difference along axis, n 1 and the last axis by default ({np,jnp}.diff)
+    # Element-wise tests and transforms.
+    "round": Function("round"),  # round(x[, decimals]) → rounded half to even ({np,jnp}.round)
+    "isclose": _predicate(
+        "isclose"
+    ),  # isclose(a, b[, rtol[, atol]]) → |a - b| <= atol + rtol |b|, rtol 1e-5 and atol 1e-8 by default
+    "isfinite": _predicate("isfinite"),  # isfinite(x) → True where x is neither NaN nor infinite
+    "log10": Function("log10"),  # log10(x) → base-10 logarithm
+    # Matrix parts.
+    "corrcoef": Function(
+        "corrcoef"
+    ),  # corrcoef(M) → Pearson correlation between the ROWS of M ({np,jnp}.corrcoef); the FC of a time-by-node series is corrcoef(transpose(x))
+    "off_diagonal": Function(
+        "off_diagonal"
+    ),  # off_diagonal(M) → the entries of square M off its main diagonal, flat and row by row (M[~eye(n)])
+    # Spectra and windows.
+    "histogram": Function(
+        "histogram"
+    ),  # histogram(x, n_bins, lower, upper, density) → counts (or density) in n_bins equal bins on [lower, upper] ({np,jnp}.histogram), traceable
+    "spectrogram": Function(
+        "spectrogram"
+    ),  # spectrogram(x, window, fs, noverlap, nfft, detrend) → one-sided density of each segment along the leading axis (scipy.signal.spectrogram)
+    "tukey": Function(
+        "tukey"
+    ),  # tukey(n, alpha) → periodic Tukey window of n samples (scipy.signal.windows.tukey(n, alpha, sym=False))
+    "get_window": Function(
+        "get_window"
+    ),  # get_window('name', n[, param]) → the periodic window scipy.signal.get_window names: 'hann', 'boxcar' or 'tukey'
     # Graph-construction primitives: the vocabulary a `Procedural` GraphGenerator's DAG lowers to.
     "grid_positions": Function(
         "grid_positions"
@@ -357,9 +411,11 @@ def parse_eq(
     def _update_from_names_or_map(container, factory):
         if not container:
             return
-        # Mapping case - user values override everything
+        # Mapping case - user values override everything; an array bound with `used:` is the module constant it spells
         if isinstance(container, dict):
-            local_dict.update(container)
+            from tvbo.data.matrix_io import StagedArray
+
+            local_dict.update({k: Symbol(v.name) if isinstance(v, StagedArray) else v for k, v in container.items()})
             return
         # Iterable of names/objects
         try:

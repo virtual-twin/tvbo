@@ -63,10 +63,8 @@ class DynamicsRuntime(Catalogued, Copyable):
         """Create a model populated from an ontology class.
 
         Args:
-            ontoclass: An owlready2 model class, or a label string that is
-                resolved against the `NeuralMassModel` ontology branch.
-            **kwargs: Extra fields forwarded to the constructor and ontology
-                population.
+            ontoclass: An owlready2 model class, or a label string that is resolved against the `NeuralMassModel` ontology branch.
+            **kwargs: Extra fields forwarded to the constructor and ontology population.
 
         Returns:
             A populated instance.
@@ -299,8 +297,7 @@ class DynamicsRuntime(Catalogued, Copyable):
         """Search this model's ontology subtree for a term.
 
         Args:
-            search_str: Text to search for among the model's ontology
-                labels and synonyms.
+            search_str: Text to search for among the model's ontology labels and synonyms.
             **kwargs: Forwarded to the underlying ontology search.
 
         Returns:
@@ -370,8 +367,7 @@ class DynamicsRuntime(Catalogued, Copyable):
             value: Numeric default value.
             unit: Physical unit.
             description: Human-readable description.
-            domain: Valid range as a `Range`, `(lo, hi[, step])` tuple, or
-                dict.
+            domain: Valid range as a `Range`, `(lo, hi[, step])` tuple, or dict.
             definition: Formal definition or ontology reference.
             symbol: Display symbol.
 
@@ -476,8 +472,7 @@ class DynamicsRuntime(Catalogued, Copyable):
             boundaries: Legacy hard-clamp range, folded into `domain`.
             initial_value: Default initial condition.
             unit: Physical unit.
-            coupling_variable: Mark this variable as observed for network
-                coupling.
+            coupling_variable: Mark this variable as observed for network coupling.
             stimulation_variable: Mark this variable as a stimulation target.
             symbol: Display symbol.
 
@@ -523,10 +518,8 @@ class DynamicsRuntime(Catalogued, Copyable):
 
         Args:
             name: Derived-variable name (also its dict key).
-            expression: RHS expression; accepts a string, `sympy.Eq`/`Expr`,
-                or `Equation`.
-            conditionals: Optional list of `(expression, condition)` pairs
-                defining a piecewise/conditional variable.
+            expression: RHS expression; accepts a string, `sympy.Eq`/`Expr`, or `Equation`.
+            conditionals: Optional list of `(expression, condition)` pairs defining a piecewise/conditional variable.
             unit: Physical unit.
             description: Human-readable description.
             symbol: Display symbol.
@@ -564,8 +557,7 @@ class DynamicsRuntime(Catalogued, Copyable):
 
         Args:
             name: Function name (also its dict key).
-            expression: Function body; accepts a string, `sympy.Eq`/`Expr`,
-                or `Equation`.
+            expression: Function body; accepts a string, `sympy.Eq`/`Expr`, or `Equation`.
             arguments: Argument names as a sequence, or a mapping of name to
                 `Parameter`.
             description: Human-readable description.
@@ -608,8 +600,7 @@ class DynamicsRuntime(Catalogued, Copyable):
         Args:
             name: Coupling-input name (also its dict key).
             description: Human-readable description.
-            unit: Accepted for backward compatibility; not currently stored on
-                the coupling input.
+            unit: Accepted for backward compatibility; not currently stored on the coupling input.
             dimension: Number of components the input carries.
             keys: Optional sub-keys addressed by the coupling input.
 
@@ -665,8 +656,7 @@ class DynamicsRuntime(Catalogued, Copyable):
 
         Args:
             name: Derived-parameter name (also its dict key).
-            expression: RHS expression; accepts a string, `sympy.Eq`/`Expr`,
-                or `Equation`.
+            expression: RHS expression; accepts a string, `sympy.Eq`/`Expr`, or `Equation`.
             unit: Physical unit.
             description: Human-readable description.
             symbol: Display symbol.
@@ -735,8 +725,7 @@ class DynamicsRuntime(Catalogued, Copyable):
 
         Resolved through the symbolic layer, so rendering an element reuses the expression already parsed for it rather than parsing its metadata again — the reason a second `render_code` on the same model costs nothing. Falls back to the element's own `Equation` for anything the model does not declare (a stimulus, a caller's ad-hoc element); `parse_eq` accepts either, so the caller does not need to know which.
 
-        *evaluate* must match what the caller would have parsed with. A backend that
-        preserves authored term order needs the unevaluated form: SymPy canonicalises `a + V*b + c*V**2` out of the order its author wrote it in, and the emitted source is compared against a frozen reference.
+        *evaluate* must match what the caller would have parsed with. A backend that preserves authored term order needs the unevaluated form: SymPy canonicalises `a + V*b + c*V**2` out of the order its author wrote it in, and the emitted source is compared against a frozen reference.
         """
         name = str(obj.name) if getattr(obj, "name", None) else ""
         if name:
@@ -751,11 +740,9 @@ class DynamicsRuntime(Catalogued, Copyable):
         Handles conditional derived variables (converting `conditionals` to a SymPy `Piecewise`) and can optionally inline the model's function definitions.
 
         Args:
-            obj: A model element exposing an `equation` (state/derived
-                variable, derived parameter, …).
+            obj: A model element exposing an `equation` (state/derived variable, derived parameter, …).
             format: Output format, e.g. `"latex"`, `"numpy"`, `"julia"`.
-            inline_functions: If `True`, substitute model function bodies
-                inline instead of emitting function calls.
+            inline_functions: If `True`, substitute model function bodies inline instead of emitting function calls.
             **kwargs: Forwarded to `tvbo.codegen.code.render_equation`.
 
         Returns:
@@ -829,14 +816,11 @@ class DynamicsRuntime(Catalogued, Copyable):
         Nodes are the model's symbols; each edge points from a dependency to the quantity whose equation uses it (dependencies → dependents). State equations are excluded by default to avoid cycles in discrete systems.
 
         Args:
-            ontomapping: If `True`, also build an ontology-class version of
-                the graph and the symbol↔ontology-class mappings.
-            include_state_equations: If `True`, include state equations in
-                the graph.
+            ontomapping: If `True`, also build an ontology-class version of the graph and the symbol↔ontology-class mappings.
+            include_state_equations: If `True`, include state equations in the graph.
 
         Returns:
-            The dependency graph, or — when `ontomapping` is `True` — the
-            tuple `(graph, ontology_graph, symbol_to_onto, onto_to_symbol)`.
+            The dependency graph, or — when `ontomapping` is `True` — the tuple `(graph, ontology_graph, symbol_to_onto, onto_to_symbol)`.
         """
         import sympy
 
@@ -896,11 +880,9 @@ class DynamicsRuntime(Catalogued, Copyable):
         """Plot the model's equation dependency graph.
 
         Args:
-            ax: Existing matplotlib axis to draw into; if omitted, a new
-                figure is created and returned.
+            ax: Existing matplotlib axis to draw into; if omitted, a new figure is created and returned.
             edgecolor: Node edge color.
-            color_nodes_by: Ontology attribute used to color nodes by
-                category.
+            color_nodes_by: Ontology attribute used to color nodes by category.
             pos: Node layout, `"graphviz"` (hierarchical) or otherwise a
                 Kamada–Kawai layout.
             edgekwargs: Extra keyword arguments for edge drawing.
@@ -987,10 +969,8 @@ class DynamicsRuntime(Catalogued, Copyable):
 
         Args:
             format: Target backend, e.g. `"tvb"`, `"jax"`, `"numpy"`,
-                `"tvboptim"`, `"julia"`, `"bifurcation-julia"`, `"pde-fem"`,
-                or `"neuroml"`. The template-rendered ones are declared in
-                [`CODE_FORMATS`](#tvbo.codegen.templater.CODE_FORMATS); the rest
-                are built by an adapter.
+                `"tvboptim"`, `"julia"`, `"bifurcation-julia"`, `"pde-fem"`, or `"neuroml"`. The template-rendered ones are declared in
+                [`CODE_FORMATS`](#tvbo.codegen.templater.CODE_FORMATS); the rest are built by an adapter.
             alt_label: Optional alternative label for the generated model.
             **kwargs: Forwarded to the template/adapter (e.g. `continuation`).
 
@@ -1101,15 +1081,13 @@ class DynamicsRuntime(Catalogued, Copyable):
         Args:
             format: Backend to execute, e.g. `"tvb"`, `"tvboptim"`, `"c"`,
                 `"bifurcation-auto7p"`, or a code format yielding a dfun.
-            **kwargs: Constructor/runtime arguments forwarded to the executed
-                code.
+            **kwargs: Constructor/runtime arguments forwarded to the executed code.
 
         Returns:
             The executed object, whose type depends on `format`.
 
         Raises:
-            ValueError: If `format` declares no entry point, so nothing can be
-                re-entered from the rendered source.
+            ValueError: If `format` declares no entry point, so nothing can be re-entered from the rendered source.
         """
         if format == "tvb":
             rendered_code = model_helpers.clean_code(self.render_code(format=format, **kwargs))
@@ -1422,14 +1400,12 @@ class DynamicsRuntime(Catalogued, Copyable):
                 `"bifurcation-julia"`, or `"c"`.
             verbose: Verbosity level.
             save: If `True`, cache results under a deterministic run filename.
-            run_kwargs: Extra arguments forwarded to the integrated dfun
-                (e.g. `stimulus`).
+            run_kwargs: Extra arguments forwarded to the integrated dfun (e.g. `stimulus`).
             **kwargs: Simulation settings such as `duration`, `dt`, `t`, and
                 `u_0`; for `"python"`, `integration`, the `Integrator` whose method the run steps by (the schema's default where none is given) on `t`, or on `0, dt, …` short of `duration`, from `u_0` at the first time.
 
         Returns:
-            A [`TimeSeries`](#tvbo.data.types.TimeSeries) for time-domain
-            runs, or a `BifurcationResult` for bifurcation formats.
+            A [`TimeSeries`](#tvbo.data.types.TimeSeries) for time-domain runs, or a `BifurcationResult` for bifurcation formats.
 
         Raises:
             ValueError: If `format` is not supported, or a `"python"` run's method has no update expression to step by, or its `t` is not evenly spaced.
@@ -1607,9 +1583,7 @@ class DynamicsRuntime(Catalogued, Copyable):
         Args:
             stimulus: A
                 [`Stimulus`](#tvbo.classes.perturbation.Stimulus) to apply.
-            as_derived_variable: If `True`, inline the stimulus as a `stim_t`
-                derived variable; if `False`, store the `Stimulus` object
-                directly.
+            as_derived_variable: If `True`, inline the stimulus as a `stim_t` derived variable; if `False`, store the `Stimulus` object directly.
         """
         if not any([sv.stimulation_variable for sv in self.state_variables.values()]) and not any(
             ["stim_t" in sv.equation.rhs for sv in self.state_variables.values()]
@@ -1635,8 +1609,7 @@ class DynamicsRuntime(Catalogued, Copyable):
         """Find sibling periodic-orbit output files for a run.
 
         Args:
-            f: Path to the base run file whose periodic-orbit companions
-                (`<base>_po*`) are searched for in the same directory.
+            f: Path to the base run file whose periodic-orbit companions (`<base>_po*`) are searched for in the same directory.
 
         Returns:
             The list of matching periodic-orbit file paths.
@@ -1671,12 +1644,10 @@ class DynamicsRuntime(Catalogued, Copyable):
         Args:
             ICS: Name of the continuation/bifurcation parameter to vary.
             VOI: Variable of interest to plot.
-            n_runs: Number of parameter values sampled for the time-series
-                panel.
+            n_runs: Number of parameter values sampled for the time-series panel.
             t: Time vector for the time-series simulations.
             offset: Vertical offset between successive time-series traces.
-            ax1: Axis for the bifurcation panel; a new layout is made if
-                omitted.
+            ax1: Axis for the bifurcation panel; a new layout is made if omitted.
             ax2: Axis for the time-series panel.
             **kwargs: Forwarded to the bifurcation run.
 
@@ -1787,16 +1758,9 @@ from tvb.basic.neotraits.api import NArray, List, Range, Final""")
             template_name: Base name of the report Mako template.
             outputfile: If given, path the report is written to.
             derivative_notation: Notation for time derivatives, e.g. `"dot"`.
-            baseline: Another `Dynamics` to diff against. When given, the report
-                lists only the state variables, parameters, derived variables and
-                couplings that are new or changed relative to it (a "relative to"
-                note replaces the shared rows) — e.g. a controlled variant shown
-                against its uncontrolled base without repeating every shared term.
-            citeformat: How references are emitted. Default (`None`) renders a
-                formatted **References** section at the end (a standalone report).
-                `"quarto"` instead emits inline `@key` citations in the fulltext and
-                omits the list, so the report can be embedded in a Quarto document
-                whose own `bibliography:` resolves the citations into one bibliography.
+            baseline: Another `Dynamics` to diff against. When given, the report lists only the state variables, parameters, derived variables and couplings that are new or changed relative to it (a "relative to" note replaces the shared rows) — e.g. a controlled variant shown against its uncontrolled base without repeating every shared term.
+            citeformat: How references are emitted. Default (`None`) renders a formatted **References** section at the end (a standalone report).
+                `"quarto"` instead emits inline `@key` citations in the fulltext and omits the list, so the report can be embedded in a Quarto document whose own `bibliography:` resolves the citations into one bibliography.
 
         Returns:
             The rendered Markdown report string.
@@ -1832,8 +1796,7 @@ from tvb.basic.neotraits.api import NArray, List, Range, Final""")
         Args:
             opath: Directory the report file is written to (as
                 `<name>.<ext>`).
-            format: Report format passed to `generate_report` — `"markdown"`
-                (written as `.md`) or `"pdf"`.
+            format: Report format passed to `generate_report` — `"markdown"` (written as `.md`) or `"pdf"`.
         """
         self.report_path = opath
         if format in ("markdown", "md"):

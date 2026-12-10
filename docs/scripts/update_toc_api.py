@@ -37,6 +37,7 @@ SKIP_TITLES = {
 
 # Display-name overrides for individual module files. Anything not listed here falls back to ``basename.replace("_", " ").title()`` (e.g. ``base`` → ``Base``). Use this map to preserve product casings that ``.title()`` would mangle (``Tvb`` → ``TVB``, ``Pyrates`` → ``PyRates`` …).
 MODULE_DISPLAY_NAMES: dict[str, str] = {
+    "bep034": "BEP034",
     "bids": "BIDS",
     "tvb": "TVB",
     "tvboptim": "tvboptim",
@@ -46,6 +47,7 @@ MODULE_DISPLAY_NAMES: dict[str, str] = {
     "networkdynamics": "NetworkDynamics",
     "neuroml": "NeuroML",
     "openminds": "openMINDS",
+    "fhir": "FHIR",
     "bifurcationkit": "BifurcationKit",
     "numcont": "NumCont",
     "diffeq": "DiffEq",

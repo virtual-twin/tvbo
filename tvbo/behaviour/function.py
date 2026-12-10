@@ -13,6 +13,8 @@ One declared function had two runtime classes — one in ``classes/function`` th
 from __future__ import annotations
 
 import importlib
+import importlib.util
+import sys
 from collections.abc import Callable
 
 import sympy
@@ -75,11 +77,20 @@ class FunctionBehaviour(Catalogued):
             if part == "<locals>":
                 # Skip '<locals>' artifacts from nested function names
                 continue
-            obj = getattr(obj, part)
+            obj = getattr(obj, part, None)
+            if obj is None:  # a function local to another is not reachable by name
+                return None
 
         if callable(obj):
             return obj
         return None
+
+    @property
+    def _requirements(self) -> list:
+        """The packages this function's own ``environment`` lists."""
+        from tvbo.utils import environment_requirements
+
+        return environment_requirements(self)
 
     def _reconstruct_function_from_source(self):
         """Reconstruct function from stored source code."""
@@ -87,26 +98,14 @@ class FunctionBehaviour(Catalogued):
         local_namespace = {}
         global_namespace = globals().copy()
 
-        # Import required modules into the namespace
-        if hasattr(self, "requirements") and self.requirements:
-            for module_name, req in self.requirements.items():
-                # Skip local/interactive modules
-                if module_name in ("__main__", "builtins"):
-                    continue
-                # Determine full module name safely
-                sub = None
-                if hasattr(req, "modules") and req.modules:
-                    first = req.modules[0]
-                    sub = first if first else None
-                full_module_name = f"{module_name}.{sub}" if sub else module_name
-
-                # Import the module and add to namespace
-                module = importlib.import_module(full_module_name)
-                global_namespace[module_name] = module
-
-                # Also import the alias of the last path segment for convenience
-                last_segment = full_module_name.split(".")[-1]
-                global_namespace[last_segment] = module
+        for req in self._requirements:
+            for name in req.modules or [req.name]:
+                top = name.split(".")[0]
+                if importlib.util.find_spec(top) is None:
+                    continue  # a distribution name no module is imported as, such as `scikit-learn`
+                module = importlib.import_module(name)
+                global_namespace[top] = sys.modules[top]
+                global_namespace[name.rpartition(".")[2]] = module
 
         # Execute the source code to define the function
         exec(self.source_code, global_namespace, local_namespace)
@@ -141,8 +140,7 @@ class FunctionBehaviour(Catalogued):
         A function that declares none has none: an empty collection reads as ``{}`` on one generated form and ``None`` on the other, so both are read through here.
 
         Args:
-            key_as_symbol: When `True`, use SymPy `Symbol` objects as keys
-                instead of plain parameter-name strings.
+            key_as_symbol: When `True`, use SymPy `Symbol` objects as keys instead of plain parameter-name strings.
 
         Returns:
             Mapping from each parameter name (or `Symbol`) to its value.
@@ -327,12 +325,9 @@ class FunctionBehaviour(Catalogued):
         Args:
             format: Target backend for `lambdify` (e.g. `"python"`/`"numpy"`,
                 `"jax"`); also selects the module used for numeric evaluation.
-            fill_in_parameters: When `True`, substitute the function's stored
-                parameter values into the expression before compiling.
-            parameters: Extra parameter values to substitute; entries whose
-                symbol is absent from the equation are ignored.
-            **kwargs: Backend options; for `format="jax"`, `jit=True` wraps the
-                result in `jax.jit` with `stepsize` treated as static.
+            fill_in_parameters: When `True`, substitute the function's stored parameter values into the expression before compiling.
+            parameters: Extra parameter values to substitute; entries whose symbol is absent from the equation are ignored.
+            **kwargs: Backend options; for `format="jax"`, `jit=True` wraps the result in `jax.jit` with `stepsize` treated as static.
 
         Returns:
             A callable evaluating the function over its arguments.
@@ -415,12 +410,10 @@ class FunctionBehaviour(Catalogued):
         Builds a directed graph linking the function node to its equation, software requirements and arguments, then renders it with a radial layout.
 
         Args:
-            ax: Matplotlib axes to draw into; a new figure is created and
-                returned when omitted.
+            ax: Matplotlib axes to draw into; a new figure is created and returned when omitted.
             node_kwargs: Keyword arguments forwarded to the node renderer.
             edge_kwargs: Keyword arguments reserved for edge styling.
-            edge_labels: When `True`, annotate edges with their relation
-                labels; otherwise fold the relation into the node labels.
+            edge_labels: When `True`, annotate edges with their relation labels; otherwise fold the relation into the node labels.
 
         Returns:
             The created figure when `ax` is not provided, otherwise `None`.
@@ -456,16 +449,16 @@ class FunctionBehaviour(Catalogued):
             )
             G.add_edge(func_name, "equation", label="equation")
 
-        for req, details in self.requirements.items():
-            label = f"${req}$\n{','.join(details.modules)}\n{details['version']}"
+        for req in self._requirements:
+            label = f"${req.name}$\n{','.join(req.modules or [])}\n{req.version or req.version_spec or ''}"
             if not edge_labels:
                 label = f"requires:\n{label}"
 
             G.add_node(
-                req,
+                req.name,
                 label=label,
             )
-            G.add_edge(func_name, req, label="requires")
+            G.add_edge(func_name, req.name, label="requires")
 
         for arg in self.argument_names:
             label = f"${arg}$"
@@ -556,12 +549,7 @@ class LossFunctionBehaviour(FunctionBehaviour):
         Examples:
         --------
         >>> loss = LossFunction.from_string(loss_yaml)
-        >>> print(loss.render_code(inner_func_names=['correlation']))
-        def spectral_loss(sim, target):
-            def _per_element_loss(sim, target):
-                return 1 - correlation(sim, target)
-            per_element_losses = jax.vmap(_per_element_loss)(sim, target)
-            return jnp.mean(per_element_losses)
+        >>> print(loss.render_code(inner_func_names=['correlation'])) def spectral_loss(sim, target): def _per_element_loss(sim, target): return 1 - correlation(sim, target) per_element_losses = jax.vmap(_per_element_loss)(sim, target) return jnp.mean(per_element_losses)
         """
         # Lazy import to avoid circular dependency
         from tvbo.codegen.functions import generate_loss_function

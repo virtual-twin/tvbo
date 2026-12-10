@@ -3,10 +3,8 @@
 `strided_convolve(X, k, s)` computes the ``'valid'`` convolution of ``X`` (leading time axis) with kernel ``k``, evaluated ONLY at the ``[s::s]`` output indices — the samples that survive TR subsampling. It fuses ``fftconvolve(X, k, 'valid')`` and ``subsample data[s::s]`` into one windowed matmul, so the BOLD forward model never materialises the full-length FFT (the transient-memory peak of the online fit).
 
 The numeric contract, asserted below:
-  * BYTE-IDENTICAL to a direct full ``'valid'`` convolution then ``[s::s]`` — same
-    arithmetic, discarded outputs skipped.
-  * Equal to the FFT path to FFT roundoff (~1e-12 float64) — a different algorithm,
-    never bit-for-bit.
+  * BYTE-IDENTICAL to a direct full ``'valid'`` convolution then ``[s::s]`` — same arithmetic, discarded outputs skipped.
+  * Equal to the FFT path to FFT roundoff (~1e-12 float64) — a different algorithm, never bit-for-bit.
 """
 
 import numpy as np

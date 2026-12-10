@@ -22,22 +22,11 @@ print(w, h, h / w)  # 1611 889 0.5518  -> a single landscape row, not a portrait
 
 `height = width * (h/w)`, with `trim_margins: false`, and the mosaic laid out the way the paper lays it out. Herzog2024 declared `layout: "ab/cc"` at aspect 1.10 against an original at 0.55 and carried the wrong shape through every review, because nothing ever put the two side by side.
 
-Stage the composites from a `code/compare_figures.py` the study runs itself, not only from the report's internal build:
-
-```python
-os.environ.setdefault("QUARTO_DOCUMENT_FILE", "report_internal.qmd")  # the internal-build marker report_figure checks
-for figure in study.figures:
-    report_figure(rendered / f"{figure.name}.png", reference_image_for(figure, ROOT), credit="<Authors> <year> (c)")
-```
+Stage the composites with `tvbo figure ab <Study>.yaml` (one figure: `--figure <name>`), not only from the report's internal build. It composes every figure that declares a `reference_image:`, the original left and ours right, with the credit taken from the figure's `provenance.how_to_acknowledge` or else the study's `authors` and `year`.
 
 Composites land in the layout's `figures_restricted` role — `sourcedata/original_study/fig_comparisons/` — which the `sourcedata/*` ignore rule already covers, so the publisher's material never enters the repository. Run it after every `tvbo figure render` and look at the result.
 
-**Guard the binding, because its failure is silent.** `reference_image_for` falls back to a file named after our figure at the study root; no replication has one, so an undeclared binding returns `None` and every consumer reads that as "no original to show" rather than "the binding is missing". Put it in the standing harness:
-
-```python
-unbound = [f.name for f in study.figures if (p := reference_image_for(f, ROOT)) is None or not Path(p).is_file()]
-rep.check("every figure names the published original it reproduces", "identity", not unbound, ...)
-```
+**Guard the binding, because its failure is silent.** `reference_image_for` falls back to a file named after our figure at the study root; no replication has one, so an undeclared binding returns `None` and every consumer reads that as "no original to show" rather than "the binding is missing". `tvbo validate study` fails on a declared reference image that is not on disk, and `tvbo figure ab` lists every figure that declares none, so read that list against the paper's figures.
 
 Assert the binding, not the composite — the harness also runs inside the public build, where opening the publisher's material is exactly what must not happen. Composing stays in the command a person runs.
 

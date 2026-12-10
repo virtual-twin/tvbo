@@ -12,14 +12,13 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
 import tvbo.datamodel.pydantic as P
 from tvbo.adapters import bsplot
 from tvbo.adapters import figure_workflow as fw
-from tvbo.data.dataref import resolve_dim
+from tvbo.data.dataref import HOLDS, resolve_dim
 
 # --------------------------------------------------------------------------- fixtures / gating
 
@@ -546,11 +545,9 @@ def test_render_code_band_mark():
     fig = _cartesian_figure()
     fig.panels["a"].layers[0].mark = "band"
     code = bsplot.render_code(fig, TAHER_BASE, "out.png")
-    assert "_b = _bounds(_da, _x," in code
+    assert "_x, *_b = _edges(_ds, _da," in code
     assert "ax.fill_between(_x, _b[0], _b[1]," in code
     assert "ax.plot(_x," not in code
-    # x is taken from the swept (non-pair) axis, not hardcoded axis 0 — else a pair-first (2, n) output with no x coord makes _x length 2 and the band collapses to two points.
-    assert "_da.shape[0] != 2" in code
 
 
 def test_render_code_errorbar_mark():
@@ -561,7 +558,7 @@ def test_render_code_errorbar_mark():
     fig = _cartesian_figure()
     fig.panels["a"].layers[0].mark = "errorbar"
     code = bsplot.render_code(fig, TAHER_BASE, "out.png")
-    assert "_b = _bounds(_da, _x," in code
+    assert "_x, *_b = _edges(_ds, _da," in code
     assert "ax.vlines(_x, _b[0], _b[1]," in code
     assert "ax.fill_between(_x, _b[0], _b[1]," not in code
     assert "ax.plot(_x," not in code
@@ -604,20 +601,23 @@ def test_a_band_whose_output_is_not_a_pair_of_edges_is_rejected():
     import re
 
     import numpy as np
+    import xarray as xr
 
     code = bsplot.render_code(_cartesian_figure(), TAHER_BASE, "out.png")
-    source = re.search(r"^def _bounds\(.*?(?=^def |\Z)", code, re.S | re.M).group(0)
-    scope: dict = {}
-    exec(source, {"np": np}, scope)
+    scope: dict = {"np": np, "_resolve_dim": resolve_dim}
+    for name in ("_coord", "_channel", "_along", "_edges"):
+        exec(re.search(rf"^def {name}\(.*?(?=^def |\Z)", code, re.S | re.M).group(0), scope)
     x = np.arange(5.0)
-    pair = SimpleNamespace(values=np.stack([x - 1, x + 1], axis=1))
-    lo, hi = scope["_bounds"](pair, x, "r_band")
-    assert lo[0] == -1.0 and hi[0] == 1.0
-    # Transposed the other way round, the swept axis still decides which axis is which.
-    lo, hi = scope["_bounds"](SimpleNamespace(values=pair.values.T), x, "r_band")
-    assert lo[0] == -1.0 and hi[0] == 1.0
+    pair = xr.DataArray(np.stack([x - 1, x + 1], axis=1), dims=("time", "bound"), coords={"time": x})
+    for stored in (pair, pair.T, pair.expand_dims(variable=["v"])):
+        # Stored either way round, or beside a length-1 axis such as an observation's single variable, the axis the layer names comes first.
+        at, lo, hi = scope["_edges"](None, stored, "time", "r_band")
+        assert list(at) == list(x) and lo[0] == -1.0 and hi[0] == 1.0
+        # A layer that names no axis finds the swept one past a length-1 axis and the pair's.
+        at, lo, hi = scope["_edges"](None, stored, None, "r_band")
+        assert len(at) == 5 and lo[0] == -1.0 and hi[0] == 1.0
     with pytest.raises(ValueError, match="two edges"):
-        scope["_bounds"](SimpleNamespace(values=x), x, "r_band")
+        scope["_edges"](None, pair.isel(bound=0), "time", "r_band")
 
 
 def test_render_code_annotation_text_kwargs():
@@ -1302,7 +1302,7 @@ def test_annotation_binds_a_computed_number():
 
     code = bsplot.render_code(figure, TAHER_BASE, "out.png")
     ast.parse(code)
-    assert "'r = {:.2f}'.format(_load_scalar(" in code
+    assert "_format_fields('r = {:.2f}', " in code
     assert "_txt = 'literal'" in code
 
 
@@ -1691,6 +1691,45 @@ def test_declared_colorbar_ticks_survive_the_shared_format_pass():
     assert shared < restore, "the declared ticks must be re-applied AFTER the pass that overwrites them"
 
 
+def _drawn_image_figure():
+    """A figure whose one panel is the image ``drawn.png``, drawn by the script ``draw.py``."""
+    return P.Figure(
+        name="fig_drawn",
+        layout="a",
+        panels={"a": P.Panel(panel_key="a", kind="image", path="drawn.png", source="draw.py")},
+    )
+
+
+def test_an_image_source_is_rendered_by_the_script_not_by_writing_it(tmp_path):
+    """Writing a figure's script, as freezing a workflow kit does, runs no image source; running the script renders the image before placing it."""
+    (tmp_path / "draw.py").write_text(
+        "import sys\nimport matplotlib.pyplot as plt\nplt.imsave(sys.argv[1], [[0.0, 1.0], [1.0, 0.0]])\n"
+    )
+    fig = _drawn_image_figure()
+    code = bsplot.render_code(fig, tmp_path, str(tmp_path / "out.png"))
+    assert "_capture('draw.py', " in code
+    assert not (tmp_path / "drawn.png").exists(), "generating the script ran the image's source"
+    bsplot.render(fig, tmp_path, str(tmp_path / "out.png"))
+    assert (tmp_path / "drawn.png").is_file() and (tmp_path / "out.png").is_file()
+
+
+def test_a_figure_drawn_on_its_own_lands_where_a_study_run_puts_it(tmp_path):
+    """``Figure.render`` with only a study root writes the image and its script into that study's figures directory, as ``tvbo figure render`` does."""
+    from tvbo.run.study import study_path_for
+
+    (tmp_path / "draw.py").write_text("import sys\nimport matplotlib.pyplot as plt\nplt.imsave(sys.argv[1], [[0.0, 1.0]])\n")
+    image = _drawn_image_figure().render(base_dir=tmp_path)
+    assert image.path.parent == study_path_for("figures", tmp_path)
+    assert image.path.is_file() and image.script.is_file()
+
+
+def test_an_image_source_resolves_from_any_directory_the_script_runs_in(tmp_path, monkeypatch):
+    """A study root given relative to where the script is generated reaches the script absolute, as the image's `path` does."""
+    monkeypatch.chdir(tmp_path)
+    code = bsplot.render_code(_drawn_image_figure(), "study", "out.png")
+    assert f"base_dir={str(tmp_path.resolve() / 'study')!r}" in code
+
+
 # --------------------------------------------------------------------------- animation
 
 
@@ -1759,6 +1798,7 @@ def _frame_positions_fn(code: str):
         "_open": lambda container: None,
         "_output_array": lambda ds, container, output: da,
         "_resolve_dim": resolve_dim,
+        "_HOLDS": HOLDS,
     }
     exec(source, namespace)
     return namespace["_frame_positions"]
@@ -1806,6 +1846,24 @@ def test_the_still_is_saved_before_the_movie():
     code = bsplot.render_code(_animated_figure(still=3), TAHER_BASE, "out.gif")
     ast.parse(code)
     assert code.index("_frame(min(3, len(_POS) - 1))") < code.index("_FuncAnimation(fig, _frame")
+
+
+def test_a_movie_draws_ahead_only_the_panels_whose_axes_the_frames_move():
+    """A network map spans the same brain on every frame, so only the course its cursor sweeps is drawn ahead of the frames to pin its axes, and the first frame is not drawn a second time as the animation's init."""
+    ctx = bsplot.build_context(_animated_figure(), TAHER_BASE, "out.gif")
+    assert ctx["measured_panels"] == ["b"]
+    code = bsplot.render_code(_animated_figure(), TAHER_BASE, "out.gif")
+    ast.parse(code)
+    measure = code[code.index("def _measure(") : code.index("return _extents(_m)")]
+    assert "_panel_b(" in measure and "_panel_a(" not in measure
+    assert "init_func=lambda: []" in code
+
+    fig = _animated_figure()
+    del fig.panels["b"]
+    fig.layout = "a"
+    code = bsplot.render_code(fig, TAHER_BASE, "out.gif")
+    ast.parse(code)
+    assert "def _measure(" not in code and "_PINNED = {}" in code, "a movie of fixed extents measures nothing"
 
 
 def test_frame_roles_are_emitted_per_layer():
@@ -1956,7 +2014,7 @@ def test_every_axis_directive_the_adapter_applies_comes_from_a_declared_slot():
     classes = yaml.safe_load((Path(__file__).resolve().parent.parent / "schema" / "figure.yaml").read_text())["classes"]
     declared = {*bsplot._AXIS_SLOTS, *bsplot._TICK_SLOTS, "legend"}
     for name in ("Panel", "Inset"):
-        missing = declared - set(classes[name]["attributes"])
+        missing = declared - set(classes[name]["attributes"]) - set(classes[name].get("slots", []))
         assert not missing, f"the adapter reads {sorted(missing)} off a {name} the schema does not declare them on"
     assert declared <= set(bsplot.retired_options()) | set(bsplot._RESHAPED_OPTS), (
         "a promoted directive still written as an option must be refused by name, not passed into the emitted script"
@@ -1983,6 +2041,7 @@ def test_each_kinds_vocabulary_is_the_schemas():
         ("grid", "Grid"),
         ("colorbar", "Colorbar"),
         ("legend", "Legend"),
+        ("table", "Table"),
     ):
         assert set(bsplot._KIND_ATTRS[kind]) == declared(cls), (
             f"{cls} and the adapter's vocabulary for `{kind}:` have drifted apart"

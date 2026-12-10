@@ -7,10 +7,7 @@ This script creates two brain-lobe–level networks:
     SC-only network with weights and tract lengths from the dTOR tractogram.
 
 **Lobar8 SCFC (16 nodes, rec-avgMatrix)**
-    SC+FC network where both structural (weight, length) and functional
-    connectivity are aggregated from the DesikanKilliany 84-node avgMatrix
-    (tvboptim dk_average).  BrainStem is excluded (no DK parcellation)
-    giving 8 lobes × 2 hemispheres = 16 nodes.
+    SC+FC network where both structural (weight, length) and functional connectivity are aggregated from the DesikanKilliany 84-node avgMatrix (tvboptim dk_average).  BrainStem is excluded (no DK parcellation) giving 8 lobes × 2 hemispheres = 16 nodes.
 
 Pipeline:
 1. Building a lobar atlas NIfTI from the DesikanKilliany (DKT31) segmentation in MNI152NLin2009cAsym space (from TemplateFlow) 2. Running MRtrix ``tck2connectome`` to compute streamline counts (weights) and mean tract lengths between lobes → Lobar SC 3. Aggregating the DK 84-node avgMatrix SC+FC to lobar level → Lobar8 SCFC 4. Writing tvbo-compliant HDF5+YAML networks into ``tvbo/database/networks/``
@@ -771,8 +768,7 @@ def build_surface_network(
     Parameters
     ----------
     _precomputed : tuple, optional
-        (vertices, triangles, hemi_index, region_mapping) to skip
-        reloading and remapping.
+        (vertices, triangles, hemi_index, region_mapping) to skip reloading and remapping.
     """
     from tvbo.classes.network import Network
     from tvbo.datamodel import tvbo_datamodel

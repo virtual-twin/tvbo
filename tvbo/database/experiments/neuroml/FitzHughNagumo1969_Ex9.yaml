@@ -1,25 +1,11 @@
 # NeuroML2 LEMS: FitzHugh-Nagumo 1969 Cell
-# ==========================================
-# Matches the fitzHughNagumo1969Cell ComponentType from NeuroML2 Cells.xml.
-# Uses parameterised form with explicit a, b, phi, V0, W0.
-# Reference: FitzHugh R.[1969], Chapter 1 in Biological Engineering.
-#
-# Equations (using TS = 1ms as in the original ComponentType):
-#   F  = V - V^3/3                       (DerivedVariable in NML2)
-#   dV/dt = (F - W + I) / TS
-#   dW/dt = phi*(V + a - b*W) / TS
-#
-# Parameter values from the canonical NeuroML2 example instance:
-#   NML2_AbstractCells.nml:
-#   <fitzHughNagumo1969Cell id="fn1969" a="0.7" b="0.08" I="1.0"
-#                           phi="0.08" V0="0.0" W0="0.0"/>
 
 id: 902
 label: "NeuroML: FitzHugh-Nagumo 1969"
 description: >
-  FitzHugh-Nagumo 1969 model matching NeuroML2 fitzHughNagumo1969Cell.
-  Parameters from canonical NML2_AbstractCells.nml example.
-  Uses TS=1ms (time_unit: ms) as defined in the ComponentType.
+  FitzHugh-Nagumo 1969 model matching NeuroML2 fitzHughNagumo1969Cell. Parameters from canonical NML2_AbstractCells.nml example. Uses TS=1ms (time_unit: ms) as defined in the ComponentType.
+
+  The ComponentType from NeuroML2 Cells.xml uses the parameterised form with explicit a, b, phi, V0, W0 (FitzHugh R. [1969], Chapter 1 in Biological Engineering): F = V - V^3/3 (a DerivedVariable in NML2); dV/dt = (F - W + I) / TS; dW/dt = phi*(V + a - b*W) / TS. The example instance in NML2_AbstractCells.nml is <fitzHughNagumo1969Cell id="fn1969" a="0.7" b="0.08" I="1.0" phi="0.08" V0="0.0" W0="0.0"/>.
 
 dynamics:
   name: FitzHughNagumo1969

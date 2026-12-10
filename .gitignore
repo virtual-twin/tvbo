@@ -25,6 +25,9 @@ docs/auto_examples/
 docs/**/*.ipynb
 docs/**/*.py
 !docs/Replication/**/*.py
+# The Figures pages' gallery: the helper that shows each spec, and the study's own figure code.
+!docs/2-specify/Figures/_gallery.py
+!docs/2-specify/Figures/study/code/*.py
 # Hand-written build toolchain (TOC generators, prerender helpers, quartodoc's renderer). These are source, not quartodoc-generated output, and must be tracked — the replication publication gate lives here and is ineffective if it does not reach CI, and the API reference cannot build at all without the renderer.
 !docs/scripts/*.py
 !docs/_renderer.py

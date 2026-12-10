@@ -1,4 +1,4 @@
-"""Codegen registry: pipeline reducer callable -> backend streaming reducer.
+"""Codegen registry: pipeline reducer -> backend streaming reducer.
 
 A *streaming reducer* replaces the ``O(window * N^2)``/step rolled-buffer recompute of a sliding-window source observation (e.g. ``compute_fc`` recomputed over the whole BOLD window every online-tuning iteration) with an incremental ``O(N^2)``/step reducer over the ``(add, evict, emit, resync)`` protocol. The reducer is authored declaratively (:class:`StreamingReducerSpec`) and lowered to backend source by :mod:`tvbo.codegen.reducers`, so tvbo emits the realization into the generated experiment — no backend ships one.
 
@@ -44,39 +44,37 @@ _REGISTRY: dict[str, dict[str, StreamingReducerSpec]] = {}
 
 
 def register_streaming_reducer(backend: str, reducer: str, spec: StreamingReducerSpec) -> None:
-    """Register *spec* as *backend*'s streaming form of the *reducer* callable.
+    """Register *spec* as *backend*'s streaming form of the pipeline step *reducer* identifies.
 
     Args:
         backend: Codegen backend key (e.g. ``"tvboptim"``).
-        reducer: Fully-qualified pipeline reducer callable the spec replaces (e.g. ``"tvboptim.observations.observation.compute_fc"``). The bare callable name is also matched as a fallback.
+        reducer: Identity of the pipeline step the spec replaces, as :func:`tvbo.templates.tvboptim.utils.step_identity` gives it: a callable's ``module.name`` (e.g. ``"tvboptim.observations.observation.compute_fc"``) or a curated function's ``iri`` (e.g. ``"tvbo:functions/FCMatrix"``).
         spec: The streaming reducer descriptor.
     """
     _REGISTRY.setdefault(backend, {})[reducer] = spec
 
 
-def _registered(backend: str, reducer_module: str | None, reducer_name: str) -> StreamingReducerSpec | None:
-    """The spec *backend* registers for a pipeline reducer, by its qualified name first and its bare name second, or ``None``."""
-    backend_map = _REGISTRY.get(backend) or {}
-    qualified = f"{reducer_module}.{reducer_name}" if reducer_module else reducer_name
-    return backend_map.get(qualified) or backend_map.get(reducer_name)
+def by_identity(table: dict, identity: str):
+    """The entry *table* keys under a pipeline step's *identity*, else under its bare name, the part after the last dot, else ``None``."""
+    return table.get(identity) or table.get(identity.rpartition(".")[2])
 
 
-def lookup_streaming_reducer(backend: str, reducer_module: str | None, reducer_name: str):
-    """Return the :class:`StreamingReducerSpec` for a pipeline reducer, or ``None``.
+def lookup_streaming_reducer(backend: str, reducer: str):
+    """Return the :class:`StreamingReducerSpec` for the pipeline step whose identity is *reducer*, or ``None``.
 
     Returns ``None`` (-> recompute fallback) when the backend registers nothing for this reducer, or when streaming is disabled via the ``TVBO_STREAMING_REDUCERS=0`` environment switch (used to codegen the recompute reference for validation and as an escape hatch). The reducer realization is tvbo-emitted, so there is no external factory to resolve.
     """
     if os.environ.get("TVBO_STREAMING_REDUCERS", "1") == "0":
         return None
-    return _registered(backend, reducer_module, reducer_name)
+    return by_identity(_REGISTRY.get(backend) or {}, reducer)
 
 
-def is_windowed_reducer(reducer_module: str | None, reducer_name: str, backend: str = "tvboptim") -> bool:
-    """True when a pipeline reducer has a registered ``window`` recipe for *backend*.
+def is_windowed_reducer(reducer: str, backend: str = "tvboptim") -> bool:
+    """True when the pipeline step whose identity is *reducer* has a registered ``window`` recipe for *backend*.
 
     The windowed reducer (``compute_fc`` for ``tvboptim``) is a correlation reduction — undefined over a ``< 2``-sample window, where ``jnp.corrcoef`` collapses to a scalar — so codegen routes it through a degenerate-window guard. A ``run`` recipe folds the whole run and is not windowed. Unlike :func:`lookup_streaming_reducer`, this is a registry test with no ``TVBO_STREAMING_REDUCERS`` gating: the guard applies whether or not the streaming *path* is active. It reads the one registered reducer set so the guard's routing and the streaming lookup cannot drift.
     """
-    spec = _registered(backend, reducer_module, reducer_name)
+    spec = by_identity(_REGISTRY.get(backend) or {}, reducer)
     return spec is not None and spec.emit_kind == "window"
 
 

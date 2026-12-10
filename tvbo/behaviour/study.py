@@ -154,7 +154,7 @@ class SimulationStudyBehaviour(Catalogued):
 
         The document is read once, through `yaml_loader.load_as_dict`, which resolves anchors and `!include` fragments and normalises exactly as every other load path does, and it serves three readers. The study is constructed from a copy of it. Its raw experiment dicts are kept, so an experiment can be materialised through `SimulationExperiment.from_dict`, the path that iri-sources dynamics and coupling from the registry, which constructing the record does not, and that keeps every mapping in its declared order. And the nested studies are wired from it rather than by reloading each recipe: `!include` has already read every one of them, and a tree of twenty-odd studies parsed twice costs seconds on every command that only wants to know what it contains.
 
-        The resolved absolute path is stored on the returned instance so that experiments materialised later can locate sibling data files, and the recipe's callable code is made importable — an explicit `code_source` when declared, else the `code/` directory beside the YAML — so custom builders and callables resolve by bare module name.
+        The resolved absolute path is stored on the returned instance so that experiments materialised later can locate sibling data files, and the recipe's callable code is made importable — an explicit `code_source` when declared, else the `code/` directory beside the YAML — so custom builders and callables resolve by bare module name. A value an experiment of the tree takes through `used:` from its own result, through any chain of analyses and experiments, is refused here (:func:`tvbo.run.workflow.refuse_circular_bindings`).
 
         Args:
             filepath: Path to the study YAML file.
@@ -164,6 +164,7 @@ class SimulationStudyBehaviour(Catalogued):
         """
         import copy
 
+        from tvbo.run.workflow import refuse_circular_bindings
         from tvbo.utils import register_recipe_code_paths, yaml_loader
 
         raw = yaml_loader.load_as_dict(filepath) or {}
@@ -175,6 +176,8 @@ class SimulationStudyBehaviour(Catalogued):
         object.__setattr__(study, "_raw_experiments", raw_experiments)
         _wire_nested(study, raw)
         hand_down_theme(study)
+        for _, member in study.walk_studies():
+            refuse_circular_bindings(member)
         return study
 
     def cite(self):
@@ -246,28 +249,12 @@ class SimulationStudyBehaviour(Catalogued):
 
         Reading the outcome is separated from causing it so that a nested study, whose run this object did not drive, is described by exactly the same code as the study that owns it.
         """
-        from tvbo.adapters.bsplot import compose_caption
-        from tvbo.classes.study import FigureImage, StudyResult
-        from tvbo.run.study import figure_outputs, study_path_for
+        from tvbo.classes.study import StudyResult
+        from tvbo.run.study import figure_image, study_path_for
         from tvbo.utils import as_list
 
         fig_dir = study_path_for("figures", base)
-        drawn = []
-        for fig in as_list(getattr(self, "figures", None)):
-            name, image, script = figure_outputs(fig, fig_dir)
-            if image.is_file():
-                try:
-                    caption = compose_caption(fig, base) or None
-                except (OSError, LookupError):  # a caption number whose container or output is absent drops the caption only
-                    caption = None
-                drawn.append(
-                    FigureImage(
-                        name=name,
-                        path=image,
-                        script=script if script.is_file() else None,
-                        caption=caption,
-                    )
-                )
+        drawn = [image for fig in as_list(getattr(self, "figures", None)) if (image := figure_image(fig, fig_dir, base))]
         return StudyResult(
             self,
             base,

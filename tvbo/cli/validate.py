@@ -109,10 +109,7 @@ def bids(
     path: Path = typer.Argument(..., exists=True, file_okay=False, dir_okay=True, readable=True, help="BIDS dataset root."),
 ) -> None:
     """Validate a BIDS dataset directory using the `bids_validator` package."""
-    try:
-        from bids_validator import BIDSValidator  # type: ignore
-    except ImportError:
-        _common.die("bids_validator not installed. Install with: uv pip install bids-validator")
+    from bids_validator import BIDSValidator  # type: ignore
 
     v = BIDSValidator()
     bad: list[str] = []
@@ -271,16 +268,23 @@ def _templates_of(root: Path, name: str, record) -> tuple[str, ...]:
     return layout_rules.templates_of(gate.read_text(encoding="utf-8")) if gate.is_file() else ()
 
 
-@app.command("study", help="Validate a study dataset against the layout record.")
+@app.command("study", help="Validate a study dataset against the layout record and against what it declares.")
 def study(
     path: Path = typer.Argument(
         Path(), exists=True, file_okay=False, dir_okay=True, readable=True, help="Study dataset root."
     ),
     template: list[str] = typer.Option([], "--template", "-t", help="Layout variant the study was built with."),
+    native: bool = typer.Option(
+        False,
+        "--native",
+        help="Also fail on anything that is not tvbo: a source_code body, a callable outside `tvbo.`, a declared code_source, or a file in the study's code directory.",
+    ),
 ) -> None:
-    """Check a study dataset against the one layout record.
+    """Check a study dataset against the one layout record, and its recipe against what the study holds.
 
-    Four things, none of which any other check catches: the entry recipe loads, the tree matches the record (:mod:`tvbo.utils.study_layout`), each spec fragment's BIDS suffix agrees with the class its envelope declares, and its entity values are legal BIDS. Every rule the record generates must still be present in the ignore files; a study may add its own rules and order them as git requires, but silently dropping one of the record's is reported. A DataLad dataset (a ``.datalad/`` directory at the root) is held to the ignore rules of an annexed study.
+    The layout: the entry recipe loads, the tree matches the record (:mod:`tvbo.utils.study_layout`), each spec fragment's BIDS suffix agrees with the class its envelope declares, and its entity values are legal BIDS. Every rule the record generates must still be present in the ignore files; a study may add its own rules and order them as git requires, but silently dropping one of the record's is reported. A DataLad dataset (a ``.datalad/`` directory at the root) is held to the ignore rules of an annexed study.
+
+    The content (:mod:`tvbo.utils.study_checks`), once the recipe loads: every spec fragment is referenced, every container an analysis binds is declared and, where it has run, gives the output it names, no analysis container was written from an older declaration, every declared reference image exists, no report source types a display equation or narrates its own history, and a replication-pairs container keeps the contract. A container that has not been produced yet is waited for, not failed. ``--native`` adds :func:`tvbo.utils.study_checks.non_native`.
     """
     import json
 
@@ -302,11 +306,12 @@ def study(
             problems.append(f"{rel}: required by the layout but missing")
 
     recipe = root / layout_rules.file_relpath("recipe", name, record)
+    loaded = None
     if recipe.is_file():
         from tvbo import SimulationStudy
 
         try:
-            SimulationStudy.from_file(recipe)
+            loaded = SimulationStudy.from_file(recipe)
         except Exception as exc:
             problems.append(f"{recipe.name} does not load: {str(exc) or type(exc).__name__}")
 
@@ -355,10 +360,31 @@ def study(
             n_results += 1
             problems.extend(f"{fp.relative_to(root)}: {p}" for p in _entity_problems(fp.name))
 
+    read = waiting = 0
+    if loaded is not None:
+        from tvbo.utils import study_checks as checks
+
+        bindings, read, waiting = checks.binding_problems(loaded, results_dir)
+        documents = checks.reader_documents(root, recipe)
+        problems += [
+            *checks.unreferenced_fragments(recipe, root),
+            *bindings,
+            *checks.stale_analyses(loaded, results_dir),
+            *checks.missing_reference_images(loaded, recipe),
+            *checks.typed_equations(documents, root),
+            *checks.self_history(documents, root),
+            *checks.pairs_problems(loaded, results_dir),
+        ]
+        if native:
+            problems += [f"not native: {finding}" for finding in checks.non_native(loaded, root)]
+
     if problems:
         for p in problems:
             typer.echo(f"  {p}", err=True)
         _common.die(f"{len(problems)} problem(s) in {root}.")
     typer.echo(
-        f"OK — {recipe.name} loads and {root} conforms to the layout ({n_spec} spec fragment(s), {n_results} result file(s))."
+        f"OK — {recipe.name} loads and {root} conforms to the layout ({n_spec} spec fragment(s), {n_results} result file(s))"
+        + (f"; {read} binding(s) read, {waiting} waiting for a container not produced yet" if read or waiting else "")
+        + ("; it is tvbo-native" if native else "")
+        + "."
     )

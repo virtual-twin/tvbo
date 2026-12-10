@@ -1,0 +1,357 @@
+"""The content checks of ``tvbo validate study``: what a study declares, against what it holds.
+
+The layout half of the command asks whether the tree has the shape the layout record gives it. These ask whether what the study states is whole and current: every fragment under ``spec/`` is part of the recipe, every ``used:`` an analysis binds names something that is there, no container was written from an older declaration, every published original a figure names is on disk, the report types no equation and narrates no history of its own drafting, and the replication pairs keep the portfolio contract. :func:`non_native` is the gate ``--native`` adds: the study holds no code of its own and calls no library outside tvbo.
+
+Each check returns the problems it found as lines a person can act on, and an empty list where the study passes, so the command reports every check in one pass.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+from contextlib import ExitStack
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from tvbo.utils import as_list
+from tvbo.utils.study_layout import study_path
+from tvbo.utils.yaml_loader import _INCLUDE_TAG
+
+SELF_HISTORY_PATTERNS = (
+    r"earlier version",
+    r"previously (?:argued|claimed|said)",
+    r"we (?:first|initially|originally)",
+    r"an earlier claim",
+    r"do not re-?introduce",
+    r"now corrected",
+)
+"""Whole phrases (regular expressions, matched as words and case aside) by which a document narrates its own drafting instead of stating what is true; a generic word a scientific statement also uses ("no longer", "previously") is never one alone. A report states the current result; how it got there belongs in the changelog."""
+
+_SELF_HISTORY = [re.compile(rf"\b{pattern}\b", re.IGNORECASE) for pattern in SELF_HISTORY_PATTERNS]
+
+
+def _composed_nodes(path: Path):
+    """Every node of the YAML file at *path*, its ``!include`` directives included as tagged scalars, composed without constructing anything."""
+    root = yaml.compose(path.read_text(encoding="utf-8"), Loader=yaml.SafeLoader)
+    stack, seen = [root], set()
+    while stack:
+        node = stack.pop()
+        if node is None or id(node) in seen:
+            continue
+        seen.add(id(node))
+        yield node
+        if isinstance(node, yaml.MappingNode):
+            stack.extend(part for pair in node.value for part in pair)
+        elif isinstance(node, yaml.SequenceNode):
+            stack.extend(node.value)
+
+
+def _is_file(path: Path) -> bool:
+    """Whether *path* is a file, for a string that may be any scalar of a YAML document (a sentence, a number) rather than a path."""
+    try:
+        return path.is_file()
+    except (OSError, ValueError):
+        return False
+
+
+def referenced_files(recipe: Path, root: Path) -> set[Path]:
+    """Every file the recipe reaches: through ``!include``, or as a string value naming a file relative to the including file or to the study root, followed transitively through the YAML files among them."""
+    found, queue = set(), [recipe.resolve()]
+    while queue:
+        path = queue.pop()
+        if path in found:
+            continue
+        found.add(path)
+        if path.suffix not in (".yaml", ".yml"):
+            continue
+        for node in _composed_nodes(path):
+            if not isinstance(node, yaml.ScalarNode):
+                continue
+            tag, value = node.tag, str(node.value)
+            bases = [path.parent] if tag == _INCLUDE_TAG else [path.parent, root]
+            queue.extend(c.resolve() for c in (b / value for b in bases) if "\n" not in value and _is_file(c))
+    return found
+
+
+def unreferenced_fragments(recipe: Path, root: Path) -> list[str]:
+    """The spec fragments the recipe never reaches (:func:`referenced_files`): dead specification that reads as part of the study but is never run."""
+    spec_dir = study_path("spec", root)
+    if not spec_dir.is_dir():
+        return []
+    reached = referenced_files(recipe, root)
+    return [
+        f"{p.relative_to(root)}: not referenced by {recipe.name}"
+        for p in sorted(spec_dir.rglob("*.yaml"))
+        if p.resolve() not in reached
+    ]
+
+
+def undeclared_source(study, used) -> str | None:
+    """Why the reference *used* names nothing the study declares: an analysis or an experiment it does not declare; None where it names a declared one, an ``iri`` or a cohort."""
+    from tvbo.data.analysis_io import analysis_name, study_analyses
+    from tvbo.data.dataref import experiment_id
+
+    if used.analysis is not None and str(used.analysis) not in {analysis_name(a) for a in study_analyses(study)}:
+        return f"reads analysis {str(used.analysis)!r}, which the study does not declare"
+    if used.experiment is not None and experiment_id(used.experiment) not in {
+        experiment_id(e.id) for e in as_list(study.experiments)
+    }:
+        return f"reads experiment {used.experiment!r}, which the study does not declare"
+    return None
+
+
+def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
+    """Every container ``used:`` of an analysis argument, checked against the study and the containers present.
+
+    Every DataRef an argument reads is checked: its ``used``, and the ``used`` of each entry of a ``stack`` where the grammar has one (:func:`tvbo.data.analysis_io.argument_refs`). A reference must name an experiment or an analysis the study declares. Where its container is on disk, the output it names must be one :func:`tvbo.data.dataref.output_array` finds there and its ``sel`` one the array takes, each container opened lazily and once, so nothing is loaded; where it is not, the reference waits for its run. Returns ``(problems, checked, waiting)``.
+    """
+    import xarray as xr
+
+    from tvbo.data.analysis_io import _arg_items, analysis_name, argument_refs, study_analyses
+    from tvbo.data.dataref import locate_container, network_trial, output_array, sel_dict, select_labeled
+
+    analyses = study_analyses(study)
+    datasets: dict[Path, Any] = {}
+    problems, checked, waiting = [], 0, 0
+    with ExitStack() as opened:
+        for analysis in analyses:
+            for argument, value in _arg_items(analysis.arguments):
+                for used in argument_refs(value):
+                    if used is None or (used.experiment is None and used.analysis is None):
+                        continue
+                    label = f"analysis {analysis_name(analysis)}, argument {argument}"
+                    undeclared = undeclared_source(study, used)
+                    if undeclared is not None:
+                        problems.append(f"{label}: {undeclared}")
+                        continue
+                    try:
+                        path = locate_container(used, results_root=results_root)
+                    except FileNotFoundError:
+                        waiting += 1
+                        continue
+                    except LookupError as error:
+                        problems.append(f"{label}: {error}")
+                        continue
+                    checked += 1
+                    if used.output is None:
+                        continue
+                    try:
+                        if path not in datasets:
+                            datasets[path] = opened.enter_context(xr.open_dataset(path, engine="h5netcdf"))
+                        trial, sel = network_trial(used.output, sel_dict(used))
+                        select_labeled(output_array(datasets[path], path, used.output, trial), sel)
+                    except Exception as error:  # noqa: BLE001 — a reference that cannot be read is this check's finding, whatever raised
+                        problems.append(
+                            f"{label}: {Path(path).name} does not give {used.output!r} ({type(error).__name__}: {error})"
+                        )
+    return problems, checked, waiting
+
+
+def stale_analyses(study, results_root: Path) -> list[str]:
+    """The analysis and target containers written from a declaration other than the one the study holds now, by the digest each records."""
+    from tvbo.data.study_manifest import stale_or_missing_analyses
+
+    source = getattr(study, "_source_file", None)
+    return stale_or_missing_analyses(study, results_root, Path(source) if source else None, missing=False)
+
+
+def missing_reference_images(study, recipe: Path) -> list[str]:
+    """Every figure whose declared ``reference_image:`` is not on disk, so its A/B has no published side; a figure included from another study resolves it against that study's root."""
+    from tvbo.cli.figures import figure_origins, reference_image_for
+
+    origins = figure_origins(recipe)
+    return [
+        f"figure {f.name}: reference_image {f.reference_image} does not exist"
+        for f in as_list(study.figures)
+        if f.reference_image and not reference_image_for(f, origins.get(f.name, recipe.parent)).is_file()
+    ]
+
+
+def reader_documents(root: Path, recipe: Path) -> list[Path]:
+    """The documents a reader of the study is handed: the recipe, its fragments, the READMEs, and the report sources under ``docs/``, except the study's own notes and the generated figures and captions."""
+    skipped = [study_path(role, root) for role in ("notes", "figures")]
+    reports = [
+        p
+        for p in sorted(study_path("docs", root).rglob("*"))
+        if p.suffix in (".qmd", ".md")
+        and not any(p.is_relative_to(s) for s in skipped)
+        and not any(part.startswith(".") for part in p.relative_to(root).parts)
+    ]
+    readmes = [root / "README.md", study_path("sourcedata", root) / "README.md"]
+    return [p for p in (recipe, *readmes) if p.is_file()] + sorted(study_path("spec", root).rglob("*.yaml")) + reports
+
+
+def self_history(paths, root: Path) -> list[str]:
+    """Every line of *paths* that narrates the study's own drafting (:data:`SELF_HISTORY_PATTERNS`), as ``path:line`` relative to *root* with the phrase it uses."""
+    return [
+        f"{path.relative_to(root)}:{n}: narrates its own history ({found.group(0)!r})"
+        for path in paths
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1)
+        for found in filter(None, (pattern.search(line) for pattern in _SELF_HISTORY))
+    ]
+
+
+def typed_equations(paths, root: Path) -> list[str]:
+    """Every display equation typed into a report source (``.qmd``) rather than rendered from the recipe (:func:`tvbo.utils.report.unrendered_equations`)."""
+    from tvbo.utils.report import unrendered_equations
+
+    return [
+        f"{path.relative_to(root)}:{line}: hand-written display equation $${eq}$$"
+        for path in paths
+        if path.suffix == ".qmd"
+        for line, eq in unrendered_equations(path)
+    ]
+
+
+def pairs_problems(study, results_root: Path) -> list[str]:
+    """What the replication-pairs container lacks to keep the portfolio contract (:func:`tvbo.analysis.replication.conforms`), where the study declares ``targets:`` or that analysis and the container has been written."""
+    import h5py
+
+    from tvbo.analysis.replication import ANALYSIS_NAME, conforms
+    from tvbo.data.analysis_io import analysis_name, container_path, study_analyses
+
+    declared = as_list(getattr(study, "targets", None)) or ANALYSIS_NAME in {analysis_name(a) for a in study_analyses(study)}
+    if not declared:
+        return []
+    path = container_path(ANALYSIS_NAME, results_root)
+    if not path.is_file():
+        return []
+    with h5py.File(path, "r") as container:
+        missing = conforms(container)
+    return [f"{path.name}: lacks the replication-pairs field(s) {missing}"] if missing else []
+
+
+def is_native_module(module: str) -> bool:
+    """Whether *module* is part of tvbo itself."""
+    return module == "tvbo" or module.startswith("tvbo.")
+
+
+def _label(item: Any, index: int) -> str:
+    """How a list entry is named in a location: its ``id`` or ``name``, else its position."""
+    for slot in ("id", "name"):
+        value = getattr(item, slot, None)
+        if value is not None:
+            return str(value)
+    return str(index)
+
+
+def _slots(node: yaml.MappingNode) -> dict:
+    """The value node of each key of a composed mapping, what its ``<<`` merge keys bring included under the keys it states itself."""
+    own, merged = {}, {}
+    for key, value in node.value:
+        if key.tag == "tag:yaml.org,2002:merge":
+            for source in reversed(value.value if isinstance(value, yaml.SequenceNode) else [value]):
+                if isinstance(source, yaml.MappingNode):
+                    merged.update(_slots(source))
+        elif isinstance(key, yaml.ScalarNode):
+            own[key.value] = value
+    return {**merged, **own}
+
+
+def declared_statements(recipe: Path, root: Path) -> set[tuple]:
+    """What the study's own spec text (the recipe and every YAML file it reaches, :func:`referenced_files`) states of the kinds :func:`non_native` judges: ``("callable", module, name)`` for every mapping with a ``name`` (``module`` ``""`` where it states none), ``("module", m)`` for every ``code_modules`` entry and ``("source_code", body)`` for every ``source_code`` body."""
+    found: set[tuple] = set()
+    for path in referenced_files(recipe, root):
+        if path.suffix not in (".yaml", ".yml"):
+            continue
+        for node in _composed_nodes(path):
+            if not isinstance(node, yaml.MappingNode):
+                continue
+            slots = _slots(node)
+            scalar = {key: str(value.value) for key, value in slots.items() if isinstance(value, yaml.ScalarNode)}
+            if "name" in scalar:
+                found.add(("callable", scalar.get("module", ""), scalar["name"]))
+            if "source_code" in scalar:
+                found.add(("source_code", scalar["source_code"]))
+            if isinstance(slots.get("code_modules"), yaml.SequenceNode):
+                found.update(("module", str(item.value)) for item in slots["code_modules"].value)
+    return found
+
+
+def _models(obj: Any, where: str, path: tuple = ()):
+    """``(location, model)`` for every datamodel object inside *obj*, depth first, following declared slots only."""
+    from pydantic import BaseModel
+
+    if isinstance(obj, BaseModel):
+        if id(obj) in path:
+            return
+        path = (*path, id(obj))
+        yield where, obj
+        for slot in type(obj).model_fields:
+            yield from _models(getattr(obj, slot, None), f"{where}.{slot}", path)
+    elif isinstance(obj, dict):
+        for key, value in obj.items():
+            yield from _models(value, f"{where}[{key}]", path)
+    elif isinstance(obj, (list, tuple)):
+        for i, value in enumerate(obj):
+            yield from _models(value, f"{where}[{_label(value, i)}]", path)
+
+
+def non_native(study, root: Path) -> list[str]:
+    """Everything the study itself declares that keeps it from being tvbo-native, one line per distinct finding with its count and first location.
+
+    Four kinds: a declared ``code_source``; every file in the study's code directory (the layout record's ``code_source`` role), its placeholders and caches aside; a ``source_code`` body; and a callable, a class reference or a figure ``code_modules`` entry whose module is not tvbo's, called a study callable when the module is one of the study's code directory and a library callable otherwise. A callable without a module is a library callable unless it names a function the study declares, since the backend calls the bare name as it is written. A callable that declares a ``command`` imports nothing; the command itself is judged instead (:func:`tvbo.run.command.study_code`), a study command when it runs inline code, or a program or path inside the study but outside ``sourcedata/``. A call of an analysis that declares an ``environment`` into a module that environment has installed is its comparator's, a released package's, and no library callable, while one into the interpreter's own library is judged as any other; the environment is judged too (:func:`tvbo.run.environment.environment_code`), the study's own when its prefix or image, a module a call imports or a file a call step is passed lies inside the study but outside ``sourcedata/``, and a finding when it cannot be judged, being absent, an image, or failing its module lookup.
+
+    The gate judges what the study itself declares. A record the study reaches through a tvbo ``iri`` (a curated model, observation model, graph generator, pipeline step or experiment) is tvbo's implementation of that primitive, so what it states, its library bindings included, is not the study's to answer for. Where the study merges or overrides part of such a record, whatever its own spec text adds is the study's and is judged. Both follow from one test: a finding counts when the study's own text states it (:func:`declared_statements`), and a study built in Python, which has no text, answers for everything it holds.
+    """
+    from tvbo.datamodel.pydantic import Analysis, Callable, Figure, Function
+    from tvbo.run.command import study_code
+    from tvbo.run.environment import environment_code
+
+    code_dir = study_path("code_source", root)
+    own = {p.stem for p in code_dir.iterdir()} if code_dir.is_dir() else set()
+    source = getattr(study, "_source_file", None)
+    stated = declared_statements(Path(source), root) if source else None
+    nodes = list(_models(study, "study"))
+    functions = {str(node.name) for _, node in nodes if isinstance(node, Function) and node.name}
+    judged = {id(node): environment_code(node, root) for _, node in nodes if isinstance(node, Analysis) and node.environment}
+    released = {
+        id(call)
+        for _, node in nodes
+        if id(node) in judged
+        for _, call in _models(node, "")
+        if isinstance(call, Callable) and str(call.module or "") in judged[id(node)][1]
+    }
+    counts: Counter = Counter()
+    first: dict[str, str] = {}
+
+    def record(finding: str, where: str, statement: tuple) -> None:
+        if stated is not None and statement not in stated:
+            return
+        counts[finding] += 1
+        first.setdefault(finding, where)
+
+    for where, node in nodes:
+        body = getattr(node, "source_code", None) if "source_code" in type(node).model_fields else None
+        if body:
+            record(f"source_code in {getattr(node, 'name', None) or type(node).__name__}", where, ("source_code", str(body)))
+        if isinstance(node, Analysis) and node.callable is not None:
+            for finding in study_code(node, root):
+                record(f"study command {node.callable.name} {finding}", where, ("callable", "", str(node.callable.name)))
+        for finding in judged.get(id(node), ([], set()))[0]:
+            record(f"study environment of {node.name} {finding}", where, ("callable", "", str(node.name)))
+        targets = []
+        if (
+            isinstance(node, Callable)
+            and node.command is None
+            and id(node) not in released
+            and (node.module or str(node.name) not in functions)
+        ):
+            module = str(node.module or "")
+            targets = [(f"{module}.{node.name}" if module else str(node.name), ("callable", module, str(node.name)))]
+        elif isinstance(node, Figure):
+            targets = [(str(m), ("module", str(m))) for m in node.code_modules or []]
+        for target, statement in targets:
+            if not is_native_module(target):
+                kind = "study callable" if target.split(".")[0] in own else "library callable"
+                record(f"{kind} {target}", where, statement)
+    declared = ["the study declares a code_source"] if getattr(study, "code_source", None) is not None else []
+    files = [
+        f"{path.relative_to(root)}: a file in the study's code directory"
+        for path in sorted(code_dir.rglob("*"))
+        if path.is_file()
+        and not any(part == "__pycache__" or part.startswith(".") for part in path.relative_to(code_dir).parts)
+    ]
+    return declared + files + [f"{finding}: {n} use(s), first at {first[finding]}" for finding, n in sorted(counts.items())]

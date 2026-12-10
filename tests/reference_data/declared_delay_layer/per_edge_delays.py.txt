@@ -372,6 +372,11 @@ def _refill_history(state):
     )
 
 
+_HANDED_DELAYS = "this script's network states its delays itself, and the network the script loads on its own holds weights and tract lengths only; run it through `tvbo run`, which hands the delays over, or call run_experiment(weights, delays=...)"
+_PASS_DELAYS = "this network states its delays itself, so the graph is built from the delay matrix it gives (Network.integrated_delays with the integration step and its unit) and nothing stands in for it; pass delays="
+"""Why the script stops without the delays its network states: nothing stands in for them."""
+
+
 def create_network(
     weights: jnp.ndarray,
     delays: jnp.ndarray = None,
@@ -382,9 +387,9 @@ def create_network(
     max_delay: float = None,
 ) -> Network:
 
-    # Per-edge delays used directly; non-edge entries arrive as NaN, so zero-fill first.
     if delays is None:
-        delays = jnp.zeros_like(weights)
+        raise ValueError(f"create_network: {_PASS_DELAYS}")
+    # Per-edge delays used directly; non-edge entries arrive as NaN, so zero-fill first.
     delays = jnp.nan_to_num(delays)
     graph = DenseDelayGraph(
         weights, delays, region_labels=region_labels, max_delay_bound=max_delay
@@ -890,15 +895,10 @@ def run_experiment(
 
     _log("STEP 1: Running simulation...")
 
-    # explicit per-edge delays → DenseDelayGraph over the delay matrix directly.
+    # The delays the network states → a delay graph over the delay matrix directly.
     if delays is None:
-        delays = (
-            jnp.array(distances) / 2.0
-            if (distances is not None and 2.0 > 0)
-            else jnp.zeros_like(weights)
-        )
-    else:
-        delays = jnp.array(delays)
+        raise ValueError(f"run_experiment: {_PASS_DELAYS}")
+    delays = jnp.array(delays)
     network = create_network(
         weights, delays=delays, region_labels=region_labels, noise_sigma=0.0
     )
@@ -1015,6 +1015,7 @@ def run_experiment(
 
 
 if __name__ == "__main__":
+    raise SystemExit(_HANDED_DELAYS)
     import pickle
     from pathlib import Path
     from tvbo.data.types import ExperimentResult

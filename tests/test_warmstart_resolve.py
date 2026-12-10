@@ -1,13 +1,9 @@
 """End-to-end for `Experiment._resolve_from_experiment_params` — the consumer side of the from_experiment parameter warm-start.
 
 Covers, against a source result `.h5`:
-  * a dynamics VECTOR sourced from a tuned estimate (``estimate__J_i``), reconciled by
-    node label;
-  * a coupling per-edge MATRIX sourced from a tuned estimate (``estimate__wLRE``),
-    reconciled on BOTH node axes;
-  * the legacy path — a dynamics vector sourced from a recorded OBSERVATION
-    (``observation__control_mask``, unlabelled) — the Taher `g` case, taken in model
-    order with no reconcile.
+  * a dynamics VECTOR sourced from a tuned estimate (``estimate__J_i``), reconciled by node label;
+  * a coupling per-edge MATRIX sourced from a tuned estimate (``estimate__wLRE``), reconciled on BOTH node axes;
+  * the legacy path — a dynamics vector sourced from a recorded OBSERVATION (``observation__control_mask``, unlabelled) — the Taher `g` case, taken in model order with no reconcile.
 """
 
 from __future__ import annotations

@@ -25,6 +25,7 @@ from typing import Any, NamedTuple
 
 from tvbo.codegen.dims import shape_terms
 from tvbo.data import db
+from tvbo.data.dataref import _reference_text as _dataref_text
 from tvbo.utils import as_list, delay_declaration, keyed_items, normalize_params
 from tvbo.utils.yaml_loader import looks_like_path
 
@@ -181,8 +182,7 @@ def read_md_tables(source) -> list[MarkdownTable]:
         source: A path to a markdown file, or the markdown text itself.
 
     Returns:
-        One `MarkdownTable` per table found, each row a `{header: cell}` dict and
-        each table tagged with the nearest preceding heading.
+        One `MarkdownTable` per table found, each row a `{header: cell}` dict and each table tagged with the nearest preceding heading.
     """
     text = source
     if isinstance(source, (str, Path)):
@@ -374,8 +374,7 @@ def crossref_div(identifier: str, content: str, caption: str) -> str:
     Quarto's `tbl-cap`/`fig-cap` cell options take a literal string, so a caption holding a computed value has to use the cross-reference div instead: the div's last paragraph is the caption, and it is ordinary markdown. This is what gives a printed table a real "Table N" number and a `@tbl-…` target rather than leaving it captionless in the flow.
 
     Args:
-        identifier: Reference id, e.g. ``"tbl-scorecard"``. Must carry a float prefix
-            (``tbl-``, ``fig-``, ``lst-``) or Quarto will not number it.
+        identifier: Reference id, e.g. ``"tbl-scorecard"``. Must carry a float prefix (``tbl-``, ``fig-``, ``lst-``) or Quarto will not number it.
         content: The table or figure markdown.
         caption: One sentence saying what the reader is looking at.
     """
@@ -569,20 +568,14 @@ def report_figure(
 
     Args:
         ours: Our rendered figure. A missing file returns None rather than a blank slot.
-        theirs: The published original — one path, or several stacked vertically when the
-            paper splits one quantity across scans. None embeds ours alone.
-        stage: Where to compose the A/B. Defaults to the layout's own place for it, which
-            sits under the original-study directory whose figure it embeds, so a composite is covered by the
-            rule that keeps the original out of the repository.
+        theirs: The published original — one path, or several stacked vertically when the paper splits one quantity across scans. None embeds ours alone.
+        stage: Where to compose the A/B. Defaults to the layout's own place for it, which sits under the original-study directory whose figure it embeds, so a composite is covered by the rule that keeps the original out of the repository.
         credit: Attribution over the original, e.g. ``"Pang et al. 2023 (c)"``.
         label: Qualifier after "TVBO replication", e.g. the parcellation or backend.
-        missing: Drawn in the original's pane when it cannot be found, so the A/B still shows
-            which side is absent instead of silently rendering as a single panel.
+        missing: Drawn in the original's pane when it cannot be found, so the A/B still shows which side is absent instead of silently rendering as a single panel.
         width: Composite width in inches — the report's text-block width.
         dpi: Raster resolution of the composite.
-        cleared: True only when the study holds documented copyright clearance for the
-            published figure. Without it, composing an original outside the INTERNAL build
-            raises rather than shipping it.
+        cleared: True only when the study holds documented copyright clearance for the published figure. Without it, composing an original outside the INTERNAL build raises rather than shipping it.
 
     Returns:
         The staged path to embed, or None when our figure has not been rendered.
@@ -646,28 +639,93 @@ the table is counting two things or one.
 """
 
 
+SCORED_VERDICTS = {"met": "met", "short": "short", "not run": "out", "out": "out", "blocked": "blocked"}
+"""The outcome of :data:`VERDICTS` each status of a scorecard container (:mod:`tvbo.analysis.targets`) reads as: a target not run yet is not attempted."""
+
+
+def _target_order(target_id: str) -> tuple[str, int]:
+    """A target id's sort key: its letters, then its number (``T2`` before ``T12`` before ``V1``)."""
+    digits = "".join(c for c in target_id if c.isdigit())
+    return "".join(c for c in target_id if not c.isdigit()), int(digits) if digits else 0
+
+
 class Scorecard:
-    """A replication's targets, read from the `targets.md` written before anything ran.
+    """A replication's targets: declared in the study's ``targets:`` and scored from its containers (:meth:`from_study`), or read from a `targets.md`, the legacy form.
 
-    Owns the vocabulary, the tally, the reason register and the figure join, so a report can state a verdict only where the targets file supports one — the tally, the per-figure callout and the shortfall prose all come from this single reading of that file.
+    Owns the vocabulary, the tally, the reason register and the figure join, so a report can state a verdict only where the targets support one — the tally, the per-target table, the per-figure callout and the shortfall prose all come from this single reading.
 
-    The file's shape is fixed by the replicating-studies skill: one or more tables carrying a `Status` column, plus a register table carrying a `Why it falls short` column keyed by `ID`.
+    A `targets.md` has the shape the replicating-studies skill fixes: one or more tables carrying a `Status` column, plus a register table carrying a `Why it falls short` column keyed by `ID`. :meth:`from_study` builds the same rows from the declaration, so every method reads both alike.
     """
 
     def __init__(self, source, verdicts: dict | None = None, tiers: Sequence[str] = TIERS):
         tables = read_md_tables(source)
+        self._adopt(
+            [r for t in tables if "Status" in t.headers for r in t.rows],
+            {r["ID"]: r[self.WHY] for t in tables if self.WHY in t.headers for r in t.rows},
+            verdicts,
+            tiers,
+        )
+
+    def _adopt(self, rows, reasons, verdicts, tiers) -> None:
         self.verdicts = dict(verdicts or VERDICTS)
         self.tiers = list(tiers)
-        self.rows = [r for t in tables if "Status" in t.headers for r in t.rows]
-        self.reasons = {r["ID"]: r[self.WHY] for t in tables if self.WHY in t.headers for r in t.rows}
+        self.rows = rows
+        self.reasons = reasons
         # Whether a short form names its row alone is a question about the whole table, so the table answers it once.
         self._short_forms = [self._shorten(r["Target"].strip()) for r in self.rows if "Target" in r]
 
     WHY = "Why it falls short"
 
-    def _key(self, row) -> int:
-        digits = "".join(c for c in row["ID"] if c.isdigit())
-        return int(digits) if digits else 0
+    COLUMNS = (
+        "ID",
+        "Target",
+        "Result",
+        "Fig(s)",
+        "Key params (verbatim)",
+        "Validation criterion (pass/fail)",
+        "Scope",
+        "Fidelity",
+        "Kind",
+        "Status",
+    )
+    """Every column :meth:`from_study` fills, the full criteria table a report embeds with ``target_table(Scorecard.COLUMNS)``."""
+
+    @classmethod
+    def from_study(
+        cls, study, results_root, source_dir=None, verdicts: dict | None = None, tiers: Sequence[str] = TIERS
+    ) -> "Scorecard":
+        """The scorecard of *study*'s declared ``targets:``, each scored now from the containers under *results_root* (:func:`tvbo.analysis.targets.score`), so neither an edited declaration nor a refreshed container leaves an outcome behind.
+
+        A row's `Status` is the scored status as :data:`SCORED_VERDICTS` reads it, its `Kind` the target's kind, and its reason the scored detail, followed by the target's own ``description`` where it states one.
+        """
+        from tvbo.analysis.targets import _text, score
+
+        scored = {r["target"]: r for r in score(study, results_root, source_dir)}
+        rows, reasons = [], {}
+        for target in as_list(study.targets):
+            status, detail = scored[str(target.id)]["status"], scored[str(target.id)]["detail"]
+            rows.append(
+                {
+                    "ID": str(target.id),
+                    "Target": str(target.label or ""),
+                    "Result": str(target.locus or ""),
+                    "Fig(s)": ", ".join(as_list(target.figures)),
+                    "Key params (verbatim)": str(target.key_parameters or ""),
+                    "Validation criterion (pass/fail)": str(target.pass_criterion or ""),
+                    "Scope": _text(target.tier) or "",
+                    "Fidelity": _text(target.fidelity) or "",
+                    "Kind": _text(target.kind) or "measured",
+                    "Status": SCORED_VERDICTS[status],
+                }
+            )
+            reasons[str(target.id)] = " ".join(p for p in (f"{status.capitalize()}: {detail}.", target.description) if p)
+        card = cls.__new__(cls)
+        card._adopt(rows, reasons, verdicts, tiers)
+        return card
+
+    def _key(self, row) -> tuple[str, int]:
+        """A target's place in order: the letters of its id, then its number, so T12 and V12 are two places."""
+        return _target_order(row["ID"])
 
     def of(self, *verdicts) -> list[dict]:
         """Every target with one of *verdicts*, in target-number order."""
@@ -712,20 +770,36 @@ class Scorecard:
         return self.reasons.get(row["ID"], "No reason is recorded in `targets.md` — that is a gap.")
 
     def tally_table(self, tier_column: str = "Scope") -> str:
-        """Targets counted by tier against outcome — each target in exactly one cell."""
-        counts = {tier: {v: 0 for v in self.verdicts} for tier in self.tiers}
+        """Targets counted by tier against outcome, each target in exactly one cell; the targets of kind ``configured`` (a register of source conflicts settled by twin sets, not a claim of the paper) are counted in a ``register`` row of their own, below the paper's total.
+
+        A target whose tier is none of :attr:`tiers`, which only a ``targets.md`` table can hold since a recipe's ``targets:`` load with a declared tier, is counted in a ``no tier`` row that names it, within the paper's total.
+        """
+        register, untiered = "register", "no tier"
+        counts = {tier: {v: 0 for v in self.verdicts} for tier in (*self.tiers, untiered, register)}
+        unknown = []
         for row in self.rows:
-            tier, status = row[tier_column].strip(), row["Status"].strip()
-            if tier in counts and status in counts[tier]:
+            tier = row[tier_column].strip()
+            if row.get("Kind") == "configured":
+                tier = register
+            elif tier not in self.tiers:
+                tier = untiered
+                unknown.append(row["ID"])
+            status = row["Status"].strip()
+            if status in counts[tier]:
                 counts[tier][status] += 1
-        body = [
-            [tier, *(counts[tier][v] for v in self.verdicts), sum(counts[tier].values())]
-            for tier in self.tiers
-            if sum(counts[tier].values())
-        ]
-        totals = [sum(counts[t][v] for t in self.tiers) for v in self.verdicts]
+
+        def line(label, cells):
+            return [label, *cells, sum(cells)]
+
+        body = [line(t, [counts[t][v] for v in self.verdicts]) for t in self.tiers if sum(counts[t].values())]
+        if unknown:
+            names = ", ".join(sorted(unknown, key=_target_order))
+            body.append(line(f"{untiered} ({names})", [counts[untiered][v] for v in self.verdicts]))
+        totals = [sum(counts[t][v] for t in (*self.tiers, untiered)) for v in self.verdicts]
         # Total is the sum of the cells, not the row count: a target whose Status is still blank belongs to no outcome, and a row reading 4 + 1 + 0 + 0 = 37 contradicts itself while a study is part-way scored.
-        body.append(["**all**", *totals, sum(totals)])
+        body.append(line("**all**", totals))
+        if sum(counts[register].values()):
+            body.append(line(register, [counts[register][v] for v in self.verdicts]))
         return md_table(["Tier", *self.verdicts.values(), "Total"], body, aligns=["l"] + ["r"] * (len(self.verdicts) + 1))
 
     def target_table(self, columns: Sequence[str] = ("ID", "Target", "Fig(s)", "Scope", "Fidelity", "Status")) -> str:
@@ -747,7 +821,7 @@ class Scorecard:
         """
 
         def names(rows):
-            ids = sorted((r["ID"] for r in rows), key=lambda s: int("".join(c for c in s if c.isdigit()) or 0))
+            ids = sorted((r["ID"] for r in rows), key=_target_order)
             return ids[0] if len(ids) == 1 else ", ".join(ids[:-1]) + f" and {ids[-1]}"
 
         by = {}
@@ -812,6 +886,46 @@ class Scorecard:
             if rows:
                 blocks.append(f"**{title} ({len(rows)}).** {lead} {sentences(rows)}\n")
         return "\n".join(blocks)
+
+
+def published_values_table(study, results_root, source_dir=None, digits: int = 4) -> str:
+    """Every published number *study*'s ``targets:`` declare, beside the reproduced one, both read now from the containers under *results_root* (:func:`tvbo.analysis.targets.pairs`).
+
+    One row per quantity with a published side, in declaration order: its target, the published value (a literal as printed, a reading as read, ``pending`` while its container is missing), the unit, where it is published, its provenance, and the reproduced value with its relative deviation (:func:`tvbo.analysis.replication.pairs_payload`), or ``pending`` while a container either side reads is missing, ``unsourced`` where no reproduced side is declared and ``unreadable`` where a side cannot be read as one number. Numbers keep *digits* significant digits.
+    """
+    from tvbo.analysis.replication import pairs_payload
+    from tvbo.analysis.targets import _text, pairs, quantities
+
+    rows, _, unsourced, unreadable = pairs(study, results_root, source_dir)
+    deviations = pairs_payload(rows)["deviation"] if rows else []
+    joined = {r["quantity"]: (r, d) for r, d in zip(rows, deviations, strict=True)}
+    body = []
+    for name, (target, q) in quantities(study).items():
+        published = q.published
+        if published is None:
+            continue
+        row, deviation = joined.get(name, (None, None))
+        number = row["published"] if row is not None else published.value
+        state = "unsourced" if name in unsourced else "unreadable" if name in unreadable else "pending"
+        if row is not None:
+            state = f"{row['reproduced']:.{digits}g}"
+        body.append(
+            [
+                name,
+                str(target.id),
+                f"{number:.{digits}g}" if number is not None else "pending",
+                q.unit or "",
+                published.locus or "",
+                _text(published.provenance),
+                state,
+                f"{deviation:.{digits}g}" if deviation is not None else "",
+            ]
+        )
+    return md_table(
+        ["Quantity", "Target", "Published", "Units", "Where published", "Provenance", "Reproduced", "Deviation"],
+        body,
+        aligns=["l", "l", "r", "l", "l", "l", "r", "r"],
+    )
 
 
 def embed_path(path) -> str:
@@ -1048,8 +1162,7 @@ def model_equation_groups(model, delta=None):
 
     Args:
         model: The `Dynamics` to read.
-        delta: Optional `model_delta` result; state and derived variables are narrowed to
-            the ones it reports as changed, so a derived model shows only its own additions.
+        delta: Optional `model_delta` result; state and derived variables are narrowed to the ones it reports as changed, so a derived model shows only its own additions.
     """
     groups = model.get_equations(format="dict")
     equations = {name: list(groups.get(key, [])) for name, key in EQUATION_GROUPS.items()}
@@ -1329,11 +1442,8 @@ def param_table(collection, name_header="Parameter", symbolic=True, flags=None, 
         collection: A name->obj map or a list of parameter-like objects.
         name_header: Title of the first (name) column, e.g. ``Term``.
         symbolic: Render the name as inline-LaTeX ``$symbol$`` when true, else plain.
-        flags: ``(attr, label)`` pairs for :func:`flag_text`; defaults to the
-            standard parameter flags.
-        derived: ``name -> unit`` the dimensional check *forced* rather than read,
-            from :func:`derived_units`. Such a unit renders parenthesised, so a
-            reader can tell what the model states from what its equations imply.
+        flags: ``(attr, label)`` pairs for :func:`flag_text`; defaults to the standard parameter flags.
+        derived: ``name -> unit`` the dimensional check *forced* rather than read, from :func:`derived_units`. Such a unit renders parenthesised, so a reader can tell what the model states from what its equations imply.
     """
 
     def _name(name, p):
@@ -1483,8 +1593,7 @@ def model_delta(model, baseline):
 
     Returns a :class:`~types.SimpleNamespace` with:
 
-    - ``eq_svars`` — state variables whose *equation* is new or changed (shown
-      in *State Equations*).
+    - ``eq_svars`` — state variables whose *equation* is new or changed (shown in *State Equations*).
     - ``new_svars`` — state variables absent from the baseline (shown in the
       *State Variables* table; a merely re-tuned equation is not a new variable).
     - ``dvars`` — derived variables that are new or redefined.
@@ -1536,8 +1645,7 @@ def experiment_models(experiment):
     def _resolve_standard_type(model):
         """A component whose equations live behind a standard `neuroml:` iri, made symbolic.
 
-        Such a component (an ``expOneSynapse`` AMPA/GABA receptor) declares parameters only;
-        rendered as-is its model card shows a symbol table with no mathematics. When the canonical LEMS dynamics of its type are indexed, return an enriched copy carrying them — state, current, spike affect — under the component's own name and parameters.
+        Such a component (an ``expOneSynapse`` AMPA/GABA receptor) declares parameters only; rendered as-is its model card shows a symbol table with no mathematics. When the canonical LEMS dynamics of its type are indexed, return an enriched copy carrying them — state, current, spike affect — under the component's own name and parameters.
         """
         iri = str(slot(model, "iri", "") or "")
         if not iri.startswith("neuroml:"):
@@ -1800,15 +1908,18 @@ def _safe_latex(expression, scope=None):
 
 
 def _axis_range(axis):
-    """An exploration axis's extent, whether it lists values, bounds a domain, or builds them.
+    """An exploration axis's extent, whether it lists values, bounds a domain, reads them from another result, or builds them.
 
-    An axis whose values come from a ``builder`` has no list to print and no domain to bound; naming the builder is the only honest extent, and saying nothing left the sentence reading "sweeping $ppb$ over , $f_ibf$ over ,".
+    An axis whose values come from a ``builder`` or a referenced array (``values``) has no list to print and no domain to bound; naming the builder or the reference read is the only honest extent, and saying nothing left the sentence reading "sweeping $ppb$ over , $f_ibf$ over ,".
     """
     if present(slot(axis, "explored_values")):
         return range_text(axis)
     text = range_text(slot(axis, "domain"))
     if text:
         return text
+    values = slot(axis, "values", None)
+    if present(values):
+        return f"the values read from {_dataref_text(values)}"
     builder = slot(axis, "builder", None)
     if present(builder):
         name = slot(builder, "name", None) or slot(slot(builder, "callable", None), "name", None)
@@ -1877,15 +1988,16 @@ def _edge_delay_text(net, unit=None):
 
     A connectome states one conduction speed and derives delays from distance; a small circuit states the delay on the edge itself, and there the delay is what the backend integrates. Reading only the speed left the comparison table blank for exactly the studies whose experiments differ in nothing else -- eleven corticothalamic sweeps separated solely by their edge delay came out as eleven identical rows.
 
-    Tract lengths win over edge delays, which is the rule :func:`tvbo.templates.tvboptim.utils.graph_selection` lowers by: a network that measures lengths derives its delays from the conduction speed, so a delay it also happens to declare is not what runs and is not what the table reports.
+    The edges are read only where they are the source the run integrates (`Network.delay_source`, for a network that can be asked), so a distance stated beside a delay delays nothing and the table does not report it.
 
     Read through :func:`tvbo.utils.edge_param`, the one reader every backend goes through, so the recipe may spell the delay as an ``Edge`` slot or as a ``parameters:`` entry and the table says the same thing either way.
     """
     from tvbo.utils import edge_param
 
-    edges = slot(net, "edges", None) or []
-    if any(edge_param(e, "distance") for e in edges):
+    source = getattr(net, "delay_source", None)
+    if callable(source) and source() != "edges":
         return ""
+    edges = slot(net, "edges", None) or []
     delays = sorted({float(d) for d in (edge_param(e, "delay") for e in edges) if d is not None})
     if not delays:
         return ""
@@ -2101,13 +2213,10 @@ def observation_table(experiments):
 
     Three things keep the grid dense, measured across the studies that have the widest ones (Deco2014's 29 observations, Schirner2023's 34):
 
-    - **Shared settings are lifted out.** A sampling setting every observation agrees on
-      is stated once instead of per row. The one that matters is ``time_unit``: a study declares its clock once, so the same value repeated on every one of those 63 rows said nothing that the line above the table could not.
-    - **Sampling and pipeline are one column.** Each was under half full and they are
-      complementary: both answer *how the raw state becomes the reported quantity*.
+    - **Shared settings are lifted out.** A sampling setting every observation agrees on is stated once instead of per row. The one that matters is ``time_unit``: a study declares its clock once, so the same value repeated on every one of those 63 rows said nothing that the line above the table could not.
+    - **Sampling and pipeline are one column.** Each was under half full and they are complementary: both answer *how the raw state becomes the reported quantity*.
       Apart they left a 34 %-empty grid; merged, ``Reduction`` fills 66–91 %.
-    - **Descriptions become prose.** They are paragraphs — the Balloon–Windkessel note
-      runs to four lines — in a column filled by 12 % of Schirner2023's rows. As a cell they widen the table for everyone; below it they read as text.
+    - **Descriptions become prose.** They are paragraphs — the Balloon–Windkessel note runs to four lines — in a column filled by 12 % of Schirner2023's rows. As a cell they widen the table for everyone; below it they read as text.
     """
     rows = {}
     for exp in experiments:
@@ -2153,10 +2262,8 @@ class Equations:
 
     ``style`` is the caller's choice, per the ``equations=`` argument:
 
-    - ``semantic`` — anchor from the model and the variable (``#eq-jansenrit-y3``), so a
-      reference survives an experiment being added or reordered ahead of it.
-    - ``sequential`` — anchor is the number (``#eq-4``); reads naturally in raw markdown
-      but silently repoints every reference when an equation is inserted before it.
+    - ``semantic`` — anchor from the model and the variable (``#eq-jansenrit-y3``), so a reference survives an experiment being added or reordered ahead of it.
+    - ``sequential`` — anchor is the number (``#eq-4``); reads naturally in raw markdown but silently repoints every reference when an equation is inserted before it.
     - ``none`` — no numbering at all.
 
     ``format`` picks the syntax: ``qmd`` emits Quarto's ``{#eq-...}``, everything else emits ``\\tag{n}`` inside the math, which MathJax and pandoc-to-LaTeX both honour.
@@ -2228,8 +2335,7 @@ def unrendered_equations(source):
         source: Path to a ``.qmd``/``.md`` file, or its text.
 
     Returns:
-        ``(line number, equation source)`` for each hand-written display equation, in
-        document order. Empty when the report renders all of its mathematics.
+        ``(line number, equation source)`` for each hand-written display equation, in document order. Empty when the report renders all of its mathematics.
     """
     text = Path(source).read_text(encoding="utf-8") if looks_like_path(source) else str(source)
     prose = _PYTHON_CELL.sub(lambda m: "\n" * m.group(0).count("\n"), text)

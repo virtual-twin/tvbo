@@ -1,0 +1,21 @@
+name: CDFDistance
+label: Mean absolute difference of two cumulative distributions
+equation:
+  rhs: mean(abs(cumsum(p) / sum(p) - cumsum(q) / sum(q)))
+  latex: false
+description: The distance between two distributions given on the same grid, the mean
+  over the grid points of the absolute difference of their cumulative distributions,
+  each the cumulative sum of its values divided by their total, so densities and unnormalised
+  histograms give the same result and the distance lies between 0 and 1. It is the
+  FCD loss of Pille et al. (2026), Eq. 11, and does not depend on the grid's spacing.
+  tvboptim's wasserstein_1d (tvboptim.observations.observation) multiplies the summed
+  difference by the grid spacing instead of dividing it by the number of points, so
+  it is this distance times the number of points times the spacing, twice this distance
+  on tvboptim's default grid of 100 points spaced 0.02 apart.
+arguments:
+  p:
+    name: p
+    description: A density or histogram on a grid.
+  q:
+    name: q
+    description: The density or histogram it is compared with, on the same grid.

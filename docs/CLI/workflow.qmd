@@ -14,7 +14,7 @@ Sub-tree that turns a Study or Experiment into a self-contained, portable reprod
 | `tvbo workflow nextflow` | Emit a Nextflow kit |
 | `tvbo workflow run` | Emit a kit **and** execute/submit it with the engine |
 | `tvbo workflow submit` | Submit an **already-emitted** kit — no recipe, no re-emit |
-| `tvbo workflow finalize` | Reassemble an array run's shard outputs into one result |
+| `tvbo workflow finalize` | Gather an array run's shards or a fan-out's pinned cells into one result |
 | `tvbo workflow backends` | List backends and their ontology-derived capabilities |
 
 The three emitters (`slurm`/`snakemake`/`nextflow`) share the same flag surface and just write a kit; `run` and `submit` also launch it. The kit layout is documented on its own page: see [Workflow kits anatomy](../3-generate/workflows/workflow-kits.qmd).
@@ -118,7 +118,7 @@ ssh hpc 'cd ~/runs && tvbo workflow submit kit.tar.gz'           # extracts, the
 
 `submit` takes a kit directory or a `.tar.gz`/`.tgz`/`.tar`/`.zip` of one — an archive is extracted next to itself first (and an already-extracted copy is reused, so a re-submit never clobbers an in-progress `results/`). `--array 0` submits a single smoke task; `--engine` overrides the auto-detection.
 
-**`tvbo workflow finalize`** reassembles an array run's per-shard outputs into one keyed `<stem>.h5` (+ `.yaml` sidecar). `run`/`submit` chain it automatically; call it by hand only to re-gather.
+**`tvbo workflow finalize`** gathers an array run's shards, or the pinned cells of a sweep fanned over some of its axes, into one keyed `<stem>.h5`, and with the spec the parts ran also its recipe (`<stem>.yaml`), its frozen network and the directory's `dataset_description.json`, as a run of the whole sweep writes them. Pinned cells are placed on the axes the frozen spec declares, so give `--spec` (and `--experiment` for a study); without it, `finalize` takes the one experiment or study spec in the kit's `spec/` (`<key>.yaml`, or `<key>/experiment.yaml` in a Snakemake kit), passing over the frozen networks and subject listings beside it, and refuses to guess among several. Name the parts as a directory, as files, or in a `--parts-from` file with one per line; `--results-root` says where the network's result references resolve. `run`/`submit` and the Snakemake gather rule run it automatically; call it by hand only to re-gather. A re-gather of an experiment that reads a `used:` transform registered by a study's figure code needs the module that registers it, passed as `--code-module`, with the kit's `code/` on `PYTHONPATH`, as the kit's gather rule passes and sets them.
 
 ## Choosing an engine
 

@@ -1,20 +1,13 @@
 # =============================================================================
 # TBPTT: Truncated Backprop-Through-Time for whole-brain gradient fitting
 # =============================================================================
-# 1:1 with tvboptim docs/workflows/TBPTT.qmd. Jansen-Rit in the chaotic regime;
-# the exact reverse-mode gradient of the FC-RMSE loss w.r.t. global coupling G
-# breaks past the bifurcation. A truncated-BPTT window (integration.differentiation
-# .truncation_window -> Heun(grad_horizon)) restores a usable descent direction.
-# Diagnostics (AD gradient, seed-averaged finite-difference gradient, top Lyapunov
-# exponent) are declared as analysis observations.
-# =============================================================================
 
 id: 7
 label: "TBPTT Jansen-Rit FC Fitting"
 description: >
-  Truncated backprop-through-time for a chaotic Jansen-Rit network. Fits global
-  coupling G to empirical FC; contrasts full-BPTT vs windowed (grad_horizon)
-  gradients. Based on tvboptim TBPTT.qmd.
+  Truncated backprop-through-time for a chaotic Jansen-Rit network. Fits global coupling G to empirical FC; contrasts full-BPTT vs windowed (grad_horizon) gradients. Based on tvboptim TBPTT.qmd.
+
+  1:1 with tvboptim docs/workflows/TBPTT.qmd. Jansen-Rit in the chaotic regime: the exact reverse-mode gradient of the FC-RMSE loss w.r.t. global coupling G breaks past the bifurcation, and a truncated-BPTT window (integration.differentiation.truncation_window -> Heun(grad_horizon)) restores a usable descent direction. Diagnostics (AD gradient, seed-averaged finite-difference gradient, top Lyapunov exponent) are declared as analysis observations.
 
 dynamics:
   name: JansenRit
@@ -136,7 +129,8 @@ functions:
       duration: {value: 20000.0}
   temporal_average:
     description: "Downsample by the mean of each complete window of `period_samples` samples, counted from the first sample, as tvboptim's TemporalAverage averages them."
-    source_code: "jnp.mean(data[: (data.shape[0] // period_samples) * period_samples].reshape((-1, period_samples) + data.shape[1:]), axis=1)"
+    equation:
+      rhs: "complete_window_mean(data, period_samples)"
     arguments:
       data: {}
       period_samples: {value: 4}
@@ -151,7 +145,8 @@ functions:
       data: {}
   subsample_bold:
     description: "Sample at end of each BOLD TR (anchored, uncapped)"
-    source_code: "data[step::step]"
+    equation:
+      rhs: "subsample(data, step, step)"
     arguments:
       data: {}
       step: {value: 180}
@@ -178,13 +173,12 @@ observations:
         arguments:
           data: {value: integration.result}
           period_samples: {value: 4}
-      - output: bold_convolve
-        callable: {module: jax.scipy.signal, name: fftconvolve}
-        apply_on_dimension: node
+      - name: bold_convolve
+        output: bold_convolve
+        input: downsampled_data
+        equation: {rhs: "convolve(X, kernel)"}
         arguments:
-          in1: {value: downsampled_data}
-          in2: {value: hrf_kernel}
-          mode: {value: valid}
+          kernel: {value: hrf_kernel}
       - function: volterra_transform
         arguments:
           data: {value: bold_convolve}
@@ -195,7 +189,7 @@ observations:
     label: "Simulated Functional Connectivity"
     source: [bold]
     pipeline:
-      - callable: {name: compute_fc, module: tvboptim.observations.observation}
+      - iri: tvbo:functions/FCMatrix
         arguments:
           timeseries: {value: bold}
           skip_t: {value: 25}
@@ -264,16 +258,13 @@ observations:
 # =============================================================================
 # OPTIMIZATION: fit G to empirical FC (the payoff — full-AD vs TBPTT)
 # =============================================================================
-# integration.differentiation drives the descent: {truncation_window: 100,
-# mode: reverse} -> Heun(grad_horizon=100) + reverse-mode == the TBPTT run;
-# {mode: forward} with no window -> the exact untruncated full-AD run (forward-mode
-# AD == full reverse-mode BPTT for a scalar parameter).
 optimizations:
   fit_G:
     label: "Fit global coupling G to empirical FC"
     description: >
-      Minimize FC-RMSE w.r.t. global coupling G with Adam. The differentiation mode
-      (reverse=TBPTT / forward=full AD) is taken from integration.differentiation.
+      Minimize FC-RMSE w.r.t. global coupling G with Adam. The differentiation mode (reverse=TBPTT / forward=full AD) is taken from integration.differentiation.
+
+      {truncation_window: 100, mode: reverse} gives Heun(grad_horizon=100) with reverse-mode AD, the TBPTT run; {mode: forward} with no window gives the exact untruncated full-AD run (forward-mode AD equals full reverse-mode BPTT for a scalar parameter).
     loss:
       function: rmse
       arguments:

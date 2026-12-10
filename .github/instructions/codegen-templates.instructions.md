@@ -39,22 +39,15 @@ Two separate concerns, two separate homes — don't merge them:
 
 **1. Resolution / parsing → the Python adapter layer** (`tvbo/adapters/<backend>.py`
 `prepare_context()`, or a helper it owns such as `tvbo/templates/tvboptim/utils.py`).
-Turn stringly-typed metadata into clean, typed context ONCE: resolve dotted refs to
-state paths, decode transforms, compute bounds, look up observation names. `source:
-[network.observations.X]` is resolved at load into typed data, not re-parsed in
-template + utils + runtime. Pure functions returning small strings/dicts (e.g.
+Turn stringly-typed metadata into clean, typed context ONCE: resolve dotted refs to state paths, decode transforms, compute bounds, look up observation names. `source:
+[network.observations.X]` is resolved at load into typed data, not re-parsed in template + utils + runtime. Pure functions returning small strings/dicts (e.g.
 `resolve_solver_kwargs`, `resolve_optimizer_mode`) are ideal — testable in isolation.
 
 **2. Code structure / layout → a Mako `<%def>` partial, NOT Python string-building.**
-The *shape* of generated code (a whole function body, a class, a branching block) is laid
-out with Mako `% for` / `${...}` over the clean context — never assembled by a Python
-helper doing `emit()`/`"".join()`/string concatenation. Building a 30–60-line body in
-Python is the anti-pattern (fragile indentation, unreadable, un-diffable). Reserve Python
-helpers for resolution and *small* one-line fragments; move anything structural to Mako.
+The *shape* of generated code (a whole function body, a class, a branching block) is laid out with Mako `% for` / `${...}` over the clean context — never assembled by a Python helper doing `emit()`/`"".join()`/string concatenation. Building a 30–60-line body in
+Python is the anti-pattern (fragile indentation, unreadable, un-diffable). Reserve Python helpers for resolution and *small* one-line fragments; move anything structural to Mako.
 
-**Modular partials** — for non-trivial or conditional codegen, factor it out of the
-monolithic experiment template into its own partial and insert it conditionally (keeps the
-big template readable and the feature self-contained):
+**Modular partials** — for non-trivial or conditional codegen, factor it out of the monolithic experiment template into its own partial and insert it conditionally (keeps the big template readable and the feature self-contained):
 
 ```mako
 ## top of the experiment template
@@ -70,15 +63,9 @@ ${search.nsga2_body(expl)}
 % endif
 ```
 
-The partial holds parameterized `<%def name="nsga2_body(expl)">…</%def>` blocks that lay
-out the code from `expl` (already resolved: `expl['nsga2_axes']` with `path`/`transform`,
-etc.). Reference implementation: `tvbo/templates/tvboptim/tvbo-tvboptim-search.py.mako`
-(NSGA-II + Pareto-seed refinement). Heavy imports gated by `has_<feature>` at the module
-top — never `import` inside a generated function body.
+The partial holds parameterized `<%def name="nsga2_body(expl)">…</%def>` blocks that lay out the code from `expl` (already resolved: `expl['nsga2_axes']` with `path`/`transform`, etc.). Reference implementation: `tvbo/templates/tvboptim/tvbo-tvboptim-search.py.mako` (NSGA-II + Pareto-seed refinement). Heavy imports gated by `has_<feature>` at the module top — never `import` inside a generated function body.
 
-**Why:** the adapter can dedup/harmonize and its resolution reuses across backends
-(jax/julia/matlab); the Mako partial keeps codegen readable and maintainable. A verbatim
-function body with heavy `% if/for` branching buried in the 3000-line experiment template,
+**Why:** the adapter can dedup/harmonize and its resolution reuses across backends (jax/julia/matlab); the Mako partial keeps codegen readable and maintainable. A verbatim function body with heavy `% if/for` branching buried in the 3000-line experiment template,
 *or* a Python routine string-building that same body, are both smells — split them.
 
 ## Generated code runs at grid scale — count what it does per cell

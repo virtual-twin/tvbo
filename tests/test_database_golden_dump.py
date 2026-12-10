@@ -1,18 +1,15 @@
 """Freeze what TVBO serializes every database file back out as.
 
-The database is TVBO's published record. Schema validation says each file is *permitted*;
-it says nothing about what TVBO makes of it. A slot silently dropped on load, a default materialised where the author wrote nothing, an `inf` turned into `null` by a serializer setting — each leaves every file still valid and still passing, while changing the record.
+The database is TVBO's published record. Schema validation says each file is *permitted*; it says nothing about what TVBO makes of it. A slot silently dropped on load, a default materialised where the author wrote nothing, an `inf` turned into `null` by a serializer setting — each leaves every file still valid and still passing, while changing the record.
 
 This corpus freezes the canonical dump of every file and fails on any difference, so such a change has to be re-baselined under ``--regenerate-golden`` in its own commit and reviewed as what it is: an edit to the published record.
 
 Building it found three gaps that had nothing to do with serialization:
 
 * 121 network sidecars open with the ``tvbo_class`` envelope TVBO's own dumper writes, and
-  TVBO's LinkML loader rejected it — the key was stripped in three other places and not in
-  the one both load paths share;
+  TVBO's LinkML loader rejected it — the key was stripped in three other places and not in the one both load paths share;
 * all five ``coordinate_spaces`` files carry a ``description`` their class did not declare;
-* ``reducers`` had no class at all, so its one recipe was read as a raw dict and validated
-  by nothing.
+* ``reducers`` had no class at all, so its one recipe was read as a raw dict and validated by nothing.
 
 With those fixed the corpus is 443/443 with no expected failures, which is why there are none here: a gap that has to be written down as an ``xfail`` is a gap that could instead be closed.
 """

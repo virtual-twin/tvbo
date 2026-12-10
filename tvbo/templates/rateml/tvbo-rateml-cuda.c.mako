@@ -48,9 +48,9 @@ global_coupling_terms = _global_ct or coupling_terms
 if 'swept_params' not in context.keys():
     swept_params = ['global_speed', 'global_coupling']
 
-# Each state variable's noise amplitude, by the reader every backend shares.
-sigmas = dict(zip(model.state_variables, _experiment.noise_sigma_array)) if _experiment is not None else {}
-noisepresent = any(sigma > 0 for sigma in sigmas.values())
+# Each driven state variable's noise amplitude, by the reader every backend shares.
+sigmas = _experiment.noise_driven if _experiment is not None else {}
+noisepresent = bool(sigmas)
 
 # Variables of interest (exposures)
 exposures = [(name, sv) for name, sv in state_vars if getattr(sv, 'record', True)]
@@ -227,7 +227,7 @@ extern "C" __global__ void ${model_name}(
 
             // Update state: the Euler step, plus sigma * sqrt(dt) * N(0, 1) where the state declares noise.
             % for sv_name, sv in state_vars:
-            % if sigmas.get(sv_name, 0.0) > 0:
+            % if sv_name in sigmas:
             ${sv_name} += ${sigmas[sv_name]}f * sqrt_dt * curand_normal(&crndst) + d${sv_name};
             % else:
             ${sv_name} += d${sv_name};

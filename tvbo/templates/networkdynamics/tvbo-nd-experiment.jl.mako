@@ -30,11 +30,11 @@ coupling_vars, outdim, outsym_names, \
 n_nodes, nodes, weight_matrix, \
 coupling_splits, edge_split, graph_form, graph_edges, edge_weights, edge_parameters, event_edges, edge_event_names, line_partners, node_rows, dealias, \
 vertex_layouts, node_states, node_overrides, hold_coupling, hold_rows, held_inputs, \
-sv_names, n_sv, is_heterogeneous, is_stochastic, \
+sv_names, n_sv, is_heterogeneous, is_stochastic, noise_sigmas, \
 dt, duration, solver_method, solve_kwargs, needs_stiff, \
 dist_info, needs_random, dist_seed, initial_draws, \
 all_events, has_events, coupling_observed, find_fixpoint, \
-is_static, parse_node_parameters, get_noise_sigmas"/>
+is_static, parse_node_parameters"/>
 <%!
 from tvbo.adapters.julia_model import (
     equation_rhs_text, julia_ode_package, needs_nanmath, needs_special_functions,
@@ -384,12 +384,8 @@ hold_cb = DiscreteCallback((u, t, integrator) -> true, hold_coupling!; initializ
 ## ── Problem + solve ─────────────────────────────────────────────────────────
 tspan = (0.0, ${duration})
 % if is_stochastic:
-<%
-sigma_vals = get_noise_sigmas(model)
-%>
-
 function nw_noise!(du, u, p, t)
-    sigma = [${", ".join(str(s) for s in sigma_vals)}]
+    sigma = [${", ".join(str(s) for s in noise_sigmas)}]
     for node in 1:${n_nodes}
         for i in eachindex(sigma)
             du[(node - 1) * ${n_sv} + i] = sigma[i]

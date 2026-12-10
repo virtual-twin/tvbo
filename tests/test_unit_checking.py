@@ -2,8 +2,7 @@
 
 Three-valued by design: `consistent`, `inconsistent`, `underdetermined`. Collapsing the last two is how a checker becomes noise — 24 of the 39 curated models declare no units at all, and calling those "wrong" would pressure fake declarations into the published record, which is worse than no units.
 
-Treating an undeclared quantity as dimensionless is the specific failure being excluded:
-it silently corrupts the answer rather than reporting that it cannot be computed.
+Treating an undeclared quantity as dimensionless is the specific failure being excluded: it silently corrupts the answer rather than reporting that it cannot be computed.
 """
 
 from __future__ import annotations

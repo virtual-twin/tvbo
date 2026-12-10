@@ -19,7 +19,7 @@ Context: Pre-computed dict from BaseAdapter.prepare_context()
 </%doc>
 <%page args="experiment, model, integration, \
 dynamics_dict, sv_names, n_sv, \
-is_stochastic, dt, duration, solver_method, solve_kwargs, needs_stiff, \
+dt, duration, solver_method, solve_kwargs, needs_stiff, \
 tstops, \
 **kwargs"/>
 <%!
@@ -121,11 +121,7 @@ using DynamicQuantities
 % else:
 using ModelingToolkit: t_nounits as t, D_nounits as Dt
 % endif
-% if is_stochastic:
-using StochasticDiffEq
-% else:
 using ${julia_ode_package(solver_method)}
-% endif
 % if needs_stiff:
 using OrdinaryDiffEqSDIRK
 % endif

@@ -1,17 +1,13 @@
 """An ``Observation.dynamics`` observer that declares a ``period`` is a streaming monitor.
 
 The schema has always said an observer's output is "read at the final step for a reduction
-... or, when ``period`` is set, sub-sampled over time for a monitor". Only the first half
-was implemented: every observer collapsed time into one value per node, so a hemodynamic forward model — an ODE whose whole point is the time course it produces — could not be declared as one. These tests pin the second half:
+... or, when ``period`` is set, sub-sampled over time for a monitor". Only the first half was implemented: every observer collapsed time into one value per node, so a hemodynamic forward model — an ODE whose whole point is the time course it produces — could not be declared as one. These tests pin the second half:
 
 * the resolver reads ``period`` against the integration grid and tags the reduction
   ``monitor`` (axes ``time x node``), leaving a period-less observer folding as before;
-* a curated observer writes its input as the canonical ``x`` and is bound to whatever the
-  study's ``source`` names, so an observation model is authored once, not per model;
-* an observer state's declared ``initial_value`` is honoured — hemodynamics rest at 1.0,
-  not at an accumulator's 0.0;
-* the emitted reducer equals tvboptim's ``BalloonWindkesselBold`` monitor, under any
-  period-aligned block decomposition, while holding O(nodes) instead of O(time x nodes).
+* a curated observer writes its input as the canonical ``x`` and is bound to whatever the study's ``source`` names, so an observation model is authored once, not per model;
+* an observer state's declared ``initial_value`` is honoured — hemodynamics rest at 1.0, not at an accumulator's 0.0;
+* the emitted reducer equals tvboptim's ``BalloonWindkesselBold`` monitor, under any period-aligned block decomposition, while holding O(nodes) instead of O(time x nodes).
 """
 
 import jax

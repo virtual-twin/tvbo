@@ -1,13 +1,11 @@
 # TVBO → NeuroML: Wilson-Cowan
-# ==============================
-# Uses the TVBO database WilsonCowan model.
-# 2 state variables (E, I), 6 derived variables, coupling inputs.
 
 id: 907
 label: "TVBO WilsonCowan as LEMS"
 description: >
-  Export the Wilson-Cowan model from the TVBO database as LEMS XML.
-  Demonstrates derived variables and coupling inputs in LEMS.
+  Export the Wilson-Cowan model from the TVBO database as LEMS XML. Demonstrates derived variables and coupling inputs in LEMS.
+
+  The model has 2 state variables (E, I), 6 derived variables and coupling inputs.
 
 dynamics:
   name: WilsonCowan

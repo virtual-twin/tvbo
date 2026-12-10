@@ -82,7 +82,7 @@ A table that compares several dimensions rather than indexing pages — the [int
 
 `_static/usecase_slots.yml` says which page owns which specification slot. `scripts/build_usecase_tags.py` reads the hand-authored recipes of the use-case corpus, records the slots each study actually writes, and emits two committed artifacts:
 
-- `_static/usecase_tags.lua`, which `filters/usecase-tags.lua` renders as the **Used in published replications** block at the foot of an owning page.
+- `_static/usecase_tags.lua`, which `filters/usecase-tags.lua` renders as the **Used to replicate published studies** block at the foot of an owning page.
 - `_static/usecase_studies.yml`, the catalogue [Replication studies](../Replication/index.qmd) renders.
 
 The corpus lives in a separate repository, so this is a maintainer step rather than part of the build:

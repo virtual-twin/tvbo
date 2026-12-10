@@ -335,7 +335,7 @@ begin
 
     local _opts_c2 = ContinuationPar(${c2['codim2_cp_str']})
 
-    for _bif_idx in _bif_indices
+    for (_k, _bif_idx) in enumerate(_bif_indices)
         try
 % if c2['is_fold']:
             # Detection without bisection stores the step past the fold, so the curve starts from the fold newton_fold locates from there.
@@ -350,7 +350,7 @@ begin
                 _opts_c2;
                 ${c2['codim2_kwargs_str']},
             )
-            push!(codim2_results, _report_codim2_points!(_br_c2, :${ICS}, "${src_type} $_bif_idx"))
+            push!(codim2_results, (name = "${c2['curve_name']}", branch = _report_codim2_points!(_br_c2, :${ICS}, "${src_type} $_bif_idx")))
         catch e
             @warn "Codim-2 continuation from ${src_type} $_bif_idx failed" exception=(e, catch_backtrace())
         end

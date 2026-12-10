@@ -10,8 +10,7 @@ parameters:
   k: { datatype: integer,   description: "Number of edges per new node" }
   seed: { datatype: integer, required: false }
 
-# Per-backend bindings. Keys are backend identifiers; each maps to the
-# native library function. n_nodes is passed first by convention.
+# Per-backend bindings: each backend key maps to its native library function, which takes n_nodes first.
 bindings:
   julia:
     library: Graphs

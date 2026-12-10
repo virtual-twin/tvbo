@@ -1,0 +1,15 @@
+name: AbsoluteDistance
+label: Summed absolute difference of two arrays
+equation:
+  rhs: sum(abs(p - q))
+  latex: false
+description: The sum over the entries of the absolute difference of two arrays of
+  one shape, the L1 distance, such as two densities on the same grid. For two densities
+  of unit area on a grid of spacing dx it is at most 2 / dx.
+arguments:
+  p:
+    name: p
+    description: One array, such as a density on a grid.
+  q:
+    name: q
+    description: The array it is compared with, of the same shape.

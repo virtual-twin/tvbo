@@ -1,4 +1,4 @@
-"""A pipeline argument takes a value, never data bound with ``used:``; one bound to data is refused at codegen by observation, step and argument, rather than leaving the observation out of the run without a word."""
+"""A pipeline argument bound with ``used:`` to a run's output is read when the code is rendered; one of an experiment outside a study, which has no results directory to read the run from, is refused by the path of the argument, rather than leaving the observation out of the run without a word."""
 
 import numpy as np
 import pytest
@@ -9,7 +9,7 @@ from tvbo.datamodel import Argument, DataRef
 pytestmark = pytest.mark.backend_tvboptim
 
 
-def test_a_data_bound_pipeline_argument_is_refused_by_name():
+def test_a_pipeline_argument_bound_to_an_absent_result_is_refused_by_name():
     observation = Observation.from_db("BOLD_HRF_strided")
     observation.source = ["S"]
     step = next(s for s in observation.pipeline if str(s.function) == "strided_hrf")
@@ -23,6 +23,7 @@ def test_a_data_bound_pipeline_argument_is_refused_by_name():
         observations=[observation],
     )
     with pytest.raises(
-        ValueError, match=r"Observation 'BOLD_HRF_strided', pipeline step 'strided_hrf': argument 'kernel' is bound to data"
+        ValueError,
+        match=r"argument `observations\.BOLD_HRF_strided\.pipeline\.2\.arguments\.kernel` of experiment \d+: .*no results directory is known",
     ):
         experiment.render_code("tvboptim")

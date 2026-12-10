@@ -24,10 +24,12 @@ SKIPPED = ("datamodel", "templates/archive")
 CORE = frozenset(
     {
         "adapters/base",
+        "adapters/bep034",
         "adapters/bids",
         "adapters/bsplot",
         "adapters/bsplot_distributions",
         "adapters/colormaps",
+        "adapters/fhir",
         "adapters/figure_workflow",
         "adapters/observation_sampling",
         "adapters/openminds",

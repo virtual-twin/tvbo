@@ -7,14 +7,15 @@ from tvbo.adapters.observation_sampling import last_sampling_kind, tvb_iround as
 from tvbo.templates.tvboptim.utils import (
     get_attr, to_numeric, get_recorded_variable_names,
     adapt_class_reference_for_tvboptim, resolve_reduction, iter_parameter_values, resolve_tail_samples,
-    equation_constants, equation_step_code, observation_scalars as _observation_scalars,
+    equation_constants, equation_step_code, literal_arguments, observation_scalars as _observation_scalars,
     equation_dims as _equation_dims, observation_dims as _observation_dims,
-    reduction_dims as _reduction_dims, _PIPELINE_STEP_KINDS,
+    reduction_dims as _reduction_dims, step_kind as _step_kind,
     edge_label as _edge_label, edge_const as _edge_const, collect_network_edge_arrays,
     node_label as _node_label, node_const as _node_const, collect_network_node_arrays,
+    used_const as _used_const, collect_used_argument_arrays,
     functions_by_name as _functions_by_name, reduction_has_memory, pipeline_step_name, kernel_support_steps as _kernel_support_steps, kernel_sample_count as _kernel_sample_count,
     _assert_transient_on_sample_grid, assert_measured_window_is_stable, streaming_time_periods,
-    monitor_class_name, kernel_arguments,
+    monitor_class_name, kernel_arguments, render_jax_default, obs_sources, obs_equation,
 )
 
 model = experiment.dynamics
@@ -31,35 +32,17 @@ _duration = settle['duration']
 n_measured = settle['n_measured']
 
 
-def resolve_var_index(source, label: str) -> int:
-    """Resolve an observation source to its column in result.data / solution.ys.
+def resolve_source_columns(sources, label: str) -> tuple:
+    """The columns of result.data / solution.ys that an observation's *sources* name, in the order it lists them.
 
-    Returns the index of ``source`` within the recorded variable layout
-    (states + auxiliaries-in-VOI). ``source`` may be a single name (legacy
-    scalar form) or a list of names (multivalued); for lists the first
-    state-variable-shaped entry wins. Network/edge/class-reference sources
-    and missing sources fall back to ``0`` to preserve prior behavior for
-    the external-monitor and BIDS paths.
+    Every source is a recorded variable (a state or an auxiliary in VOI), so an observation over several reads every one of them. A single ``network.*`` or ``dataset.*`` source, and no source at all, resolve to ``(0,)``, the column the external-monitor and BIDS paths read.
     """
-    if not source:
-        return 0
-    candidates = source if isinstance(source, (list, tuple)) else [source]
-    plain_names = []
-    for item in candidates:
-        s = item.name if hasattr(item, 'name') else item
-        s = str(s)
-        if s.startswith('network.') or s.startswith('dataset.'):
-            return 0
-        if s in var_names:
-            return var_names.index(s)
-        plain_names.append(s)
-    if not plain_names:
-        return 0
-    raise ValueError(
-        f"Observation '{label}' source '{plain_names}' not in recorded "
-        f"variables {var_names}. Add it to model.output or reference it "
-        f"from an observation so the solver records it."
-    )
+    if not sources or (len(sources) == 1 and sources[0].startswith(('network.', 'dataset.'))):
+        return (0,)
+    missing = [s for s in sources if s not in var_names]
+    if missing:
+        raise ValueError(f"Observation '{label}' source {missing} not in recorded variables {var_names}. Add it to model.output or reference it from an observation so the solver records it.")
+    return tuple(var_names.index(s) for s in sources)
 
 def is_numeric_string(s):
     """Check if string represents a number."""
@@ -133,7 +116,7 @@ functions_by_name = _functions_by_name(experiment)
 # User-defined function names for expression rendering
 user_functions = {name: name for name in functions_by_name.keys()}
 from tvbo.codegen.templater import canonical_observation_ref as _canonical_observation_ref, is_derived as _is_derived
-from tvbo.templates.base.utils import docstring_text
+from tvbo.templates.base.utils import docstring_text, renders_equation
 _obs_raw = get_attr(experiment, 'observations', {})
 if hasattr(_obs_raw, 'items'):
     _all_observations = dict(_obs_raw.items())
@@ -160,8 +143,10 @@ def parse_step(func, step_name):
         'equation_params': {},  # Local equation constants, not function args
         'source_code': get_attr(func, 'source_code'),
         'arguments': {},
+        'used': {},  # argument name -> the module constant holding the array its `used:` reads
         'arg_names': [],
         'apply_on_dimension': None,
+        'kind': _step_kind(func),  # the reduction kind a named step declares, which sets its axes
     }
 
     # Parse apply_on_dimension (for vmap generation)
@@ -273,16 +258,20 @@ def kernel_call(step, scalars):
     values = kernel_arguments(functions_by_name.get(step['name']), step.get('arguments'), scalars)
     return f"{step['name']}({', '.join(f'{name}={value!r}' for name, value in values.items())})"
 
+def observation_equation_code(equation, input_var, obs, obs_name, what, bound):
+    """The expression an observation's *equation* (its ``equation`` or ``time_stamps``, named *what* in errors) emits over *input_var*, its symbols read from the locals *bound* names, in the authored operation order."""
+    literals, derived = equation_constants(equation)
+    return equation_step_code(
+        get_attr(equation, 'rhs'), input_var, {**obs['agg_params'], **literals}, derived, observation_scalars(obs),
+        f"Observation {obs_name!r} {what}", user_functions, bound=bound,
+    )
+
 def time_stamps_code(obs, obs_name):
-    """The expression an observation's declared ``time_stamps`` emits for its output's ``ts``, over ``_time`` (the measured window's stamps) and ``_n_out`` (the output length), in the authored operation order; None when it declares none."""
+    """The expression an observation's declared ``time_stamps`` emits for its output's ``ts``, over ``_time`` (the measured window's stamps) and ``_n_out`` (the output length); None when it declares none."""
     equation = obs.get('time_stamps')
     if equation is None or not get_attr(equation, 'rhs'):
         return None
-    literals, derived = equation_constants(equation)
-    return equation_step_code(
-        get_attr(equation, 'rhs'), '_final', {**obs['agg_params'], **literals}, derived, observation_scalars(obs),
-        f"Observation {obs_name!r} time_stamps", user_functions, bound={'t': '_time', 'n': '_n_out'},
-    )
+    return observation_equation_code(equation, '_final', obs, obs_name, 'time_stamps', {'t': '_time', 'n': '_n_out'})
 
 def step_output_var(step):
     """The local an emitted step assigns its (last) output to."""
@@ -370,25 +359,20 @@ for obs_name, obs in observations.items():
             for extra_module, extra_name in info['class_reference'].get('extra_imports', []):
                 class_ref_imports.setdefault(extra_module, set()).add(extra_name)
 
-    # Source for this observation. The slot is multivalued; for raw
-    # observations (the path this template handles) there is exactly one
-    # entry, a state-variable or `network.*` reference. Take the first
-    # entry verbatim.
-    src = get_attr(obs, 'source')
-    if isinstance(src, (list, tuple)):
-        src = src[0] if src else None
-    if src:
-        info['source'] = get_attr(src, 'name', str(src)) if hasattr(src, 'name') else str(src)
+    # Every source in the order listed: the recorded variables the observation reads, or one `network.*` / `dataset.*` reference, which the first decides.
+    info['sources'] = obs_sources(obs)
+    # The observed signal as an equation over the sources, evaluated at every step; None records the sources themselves.
+    info['equation'] = obs_equation(obs)
 
     # Parse pipeline - handle FunctionCall objects
-    for func_call in (get_attr(obs, 'pipeline') or []):
+    for step_index, func_call in enumerate(get_attr(obs, 'pipeline') or []):
         # FunctionCall can have:
         # 1. function: reference to a defined Function
         # 2. callable: inline callable specification (no function reference needed)
 
         func_ref = get_attr(func_call, 'function')
         inline_callable = get_attr(func_call, 'callable')
-        step_name = pipeline_step_name(func_call)
+        step_name = pipeline_step_name(func_call, step_index)
 
         if func_ref:
             # Look up the actual Function definition
@@ -410,6 +394,8 @@ for obs_name, obs in observations.items():
                 step['arguments'][str(name)] = val
                 if str(name) not in step['arg_names']:
                     step['arg_names'].append(str(name))
+            elif name and get_attr(arg, 'used') is not None:
+                step['used'][str(name)] = _used_const(arg.used)
 
         info['pipeline'].append(step)
 
@@ -433,8 +419,8 @@ for fname, fdef in functions_by_name.items():
 # Identify observations that reference network.observations.* and extract the keys
 network_obs_keys = set()
 for obs in obs_list:
-    src = obs.get('source')
-    if src and str(src).startswith('network.observations.'):
+    src = next(iter(obs['sources']), None)
+    if src and src.startswith('network.observations.'):
         key = str(src).split('network.observations.')[1]
         network_obs_keys.add(key)
 
@@ -443,6 +429,9 @@ network_edge_arrays = collect_network_edge_arrays(experiment)
 
 # The node-level analogue of the connectome matrices above.
 network_node_arrays = collect_network_node_arrays(experiment)
+
+# The arrays pipeline arguments read through `used:`, resolved here and embedded like the connectome matrices.
+used_argument_arrays = collect_used_argument_arrays(experiment)
 
 # Get BIDS directory from experiment network (resolve to absolute path)
 bids_dir = None
@@ -867,7 +856,11 @@ ${render_observer_states(red['states'], _vc, ' ' * 8)}\
             _st = jax.lax.scan(_step, _st, block[_n_full * _period:])[0]
         return (*_st, _out, _count + _n_full)
     def _finalize(acc):
+% if red.get('variable_axis'):
+        return acc[-2][skip // _every:][:, None, :]   # the samples past the transient
+% else:
         return acc[-2][skip // _every:]   # the sample buffer, past the transient
+% endif
     return (_init, _update, _finalize)
 % else:
 <% _counters = "jnp.array(0), jnp.array(0)" + (", jnp.maximum(jnp.array(n_steps) - %d, 0)" % tail if tail else "") %>\
@@ -1146,6 +1139,13 @@ ${_node_const(_label)} = ${'jnp' if _numeric else 'np'}.array(${repr(network_nod
 % endfor
 % endif
 
+% if used_argument_arrays:
+# Read through `used:` by pipeline arguments, embedded when the code was generated.
+% for _const in sorted(used_argument_arrays):
+${_const} = jnp.array(${repr(used_argument_arrays[_const])})
+% endfor
+% endif
+
 % for module in sorted(callable_imports.keys()):
 % if module not in ('jax', 'numpy', 'np', 'jnp', 'equinox', 'eqx'):
 import ${module}
@@ -1164,7 +1164,7 @@ from ${module} import ${class_name} as _Ext${class_name}
 % for obs in obs_list:
 <%
     obs_name = obs['name']
-    obs_source = obs['source']
+    obs_source = next(iter(obs['sources']), None)
     # Regular observations don't have source_observation - that's only for DerivedObservation
     pipeline = obs['pipeline']
     class_ref = obs.get('class_reference')
@@ -1185,9 +1185,12 @@ from ${module} import ${class_name} as _Ext${class_name}
     # The axes the first pipeline step reads, so an equation step may name one (`sum_axis(x, node)`): a sourced observation's own, the (time, variable, node) trajectory otherwise, unknown for an embedded constant.
     _pipeline_input_dims = None if (network_edge_label or is_network_observation or is_dataset_target) else (_all_obs_dims.get(str(obs_source)) or ('time', 'variable', 'node'))
 
-    # Resolve source to its column in the recorded variable layout (states + recorded aux).
-    # Returns 0 for network/dataset/external/empty sources (back-compat for external monitors).
-    state_idx = resolve_var_index(obs_source, obs_name)
+    # A monitor's `voi`: the one source column, or every source column in the listed order.
+    source_cols = resolve_source_columns(obs['sources'], obs_name)
+    state_idx = source_cols[0]
+    voi = state_idx if len(source_cols) == 1 else source_cols
+    if obs['reduction'] is not None and (len(source_cols) > 1 or obs['equation']):
+        raise ValueError(f"Observation {obs_name!r} reads the sources {obs['sources']} together or through an equation, but it is computed by a streamed reducer, which reads one recorded variable as recorded. Declare it without the reduction, so its monitor computes it.")
 %>
 % if obs['reduction'] is not None:
 ## The (init, update, finalize) triple serves both paths: the host run scans the whole trajectory as one block, the grid folds it in-carry with none held.
@@ -1216,6 +1219,8 @@ ${obs_name} = jnp.asarray(_bids_network.observations['${network_obs_key}'])
 ## Class Reference Observation (direct external class usage)
 ## =============================================================================
 <%
+    if obs['equation']:
+        raise ValueError(f"Observation {obs_name!r} declares an equation over the sources {obs['sources']}, but it is computed by its class_reference, which reads the recorded variables as recorded. Declare the class's computation as pipeline steps instead, which run on the equation's value.")
     ext_class_name = class_ref['name']
     ext_module = class_ref['module']
     constructor_args = class_ref['constructor_args']
@@ -1223,8 +1228,8 @@ ${obs_name} = jnp.asarray(_bids_network.observations['${network_obs_key}'])
     call_args = class_ref['call_args']
     if class_ref.get('accepts_voi') and 'voi' not in constructor_arg_codes:
         constructor_arg_codes['voi'] = 'voi'
-    # An external monitor records every variable unless the observation narrows it, which is what `voi=None` means to these classes and what TVB's own monitors do. Defaulting to column 0 instead recorded one state variable of a multi-variable model and returned a well-formed series of it, so the same declaration produced a 2-variable series on tvb and jax and a 1-variable series here.
-    _ref_voi = state_idx if obs_source else None
+    # An external monitor records every variable unless the observation narrows it to its sources, as `voi=None` means to these classes and to TVB's own monitors.
+    _ref_voi = voi if obs_source else None
     # The settle's share of THIS monitor's output grid, counted from the declared reporting period rather than from a time axis that is a tracer under jit. A period below one step, or one that is not a number, reports on the integration grid.
     _ext_period = to_numeric(constructor_args.get('period') or obs.get('period'))
     _ext_grid = max(1, int(round(float(_ext_period) / dt))) if isinstance(_ext_period, (int, float)) else 1
@@ -1381,7 +1386,7 @@ class ${class_name}(AbstractMonitor):
 <% _ts_code = time_stamps_code(obs, obs_name) %>\
 % if _ts_code:
         # A declared time axis makes the readout a solution laid out [time, variable, node], the readout its one variable.
-        _final = _finalize(_acc)[:, None, :]
+        _final = _finalize(_acc)${'' if _red.get('variable_axis') else '[:, None, :]'}
         _time = result.time[_skip:] if getattr(result, "time", None) is not None else None
         _n_out = _final.shape[0]
         _ts = ${_ts_code}
@@ -1456,9 +1461,6 @@ class ${class_name}(AbstractMonitor):
             "window this pipeline is handed. A kernel's warm-up is supplied from it automatically, at the input, "
             "so drop the history reference (and any `prepend_history` step) and read `integration.result`."
         )
-
-    # Resolve source to its column in the recorded variable layout.
-    state_idx = resolve_var_index(obs_source, obs_name)
 
     # Declarative observation attributes (language-independent)
     tail_samples = obs.get('tail_samples')  # Last N samples before aggregation
@@ -1535,6 +1537,15 @@ class ${class_name}(AbstractMonitor):
                     "the steps before the kernel run on the history as well as the window, so they may read only the source and "
                     "earlier steps. Read it after the kernel, or declare history_join: continuous."
                 )
+    # What the monitor reads of a solution, how many variables that holds and what they are named: its source columns or every recorded variable, or the one variable its equation evaluates them into.
+    _observed = 'result.data[:, self.voi, :]' if obs_source else 'result.data'
+    n_observed = len(source_cols) if obs_source else len(var_names)
+    _variable_names_code = f"_kept_variable_names(result, {'self.voi' if obs_source else 'slice(None)'}, {obs['output_variable_name']!r})"
+    if obs['equation']:
+        _observed, n_observed = 'self._observe(result.data)', 1
+        _variable_names_code = repr((obs['output_variable_name'].format(name=obs_name),))
+        # Each source binds by its name; a generic input name (`X`, `data`) only to the one source there is.
+        _observe_code = observation_equation_code(obs['equation'], f"_{obs['sources'][0]}" if len(obs['sources']) == 1 else None, obs, obs_name, 'equation', {_s: f'_{_s}' for _s in obs['sources']})
 %>
 
 class ${class_name}(AbstractMonitor):
@@ -1562,7 +1573,7 @@ class ${class_name}(AbstractMonitor):
     _warmup: jax.Array = None
 % endif
 
-    def __init__(self, voi: int = ${state_idx}, period: float = None, dt: float = ${dt}${''.join([f", {step['name']}_params=None" for step in static_steps])}${', history=None' if _segmented else (', warmup=None' if _carries_warmup else '')}):
+    def __init__(self, voi=${repr(voi)}, period: float = None, dt: float = ${dt}${''.join([f", {step['name']}_params=None" for step in static_steps])}${', history=None' if _segmented else (', warmup=None' if _carries_warmup else '')}):
         self.voi = self._normalize_voi(voi)
         self.period = period if period is not None else dt
         self.dt = dt
@@ -1577,8 +1588,17 @@ class ${class_name}(AbstractMonitor):
 
 
 % for ref_obs in referenced_observations:
-        self._${ref_obs}_monitor = ${monitor_class_name(ref_obs)}(voi=voi, dt=dt)
+        self._${ref_obs}_monitor = ${monitor_class_name(ref_obs)}(dt=dt)
 % endfor
+% if obs['equation']:
+
+    def _observe(self, data):
+        """The observed signal ``${docstring_text(get_attr(obs['equation'], 'rhs'))}`` at every step of *data*, the recorded trajectory, reading ${', '.join(obs['sources'])} from their own columns."""
+% for _src, _col in zip(obs['sources'], source_cols):
+        _${_src} = data[:, ${_col}:${_col + 1}, :]
+% endfor
+        return ${_observe_code}
+% endif
 
 % if _segmented:
     @staticmethod
@@ -1594,7 +1614,7 @@ class ${class_name}(AbstractMonitor):
 
     def _window(self, result):
         """The trajectory this pipeline reads, whole."""
-        return result.data${'[:, self.voi, :]' if obs_source else ''}
+        return ${_observed}
 
     def cold(self):
         """A copy holding no history, neither carried nor handed, which a loop reopens on its cold start."""
@@ -1602,7 +1622,7 @@ class ${class_name}(AbstractMonitor):
 
     def open_warmup(self, n_nodes):
         """A copy whose kernel opens on zeros and carries its history forward, for a caller whose windows bring no settle of their own."""
-        return eqx.tree_at(lambda _m: _m._warmup, self, jnp.zeros((${_kernel_rows}, ${1 if obs_source else len(var_names)}, n_nodes)), is_leaf=lambda _x: _x is None)
+        return eqx.tree_at(lambda _m: _m._warmup, self, jnp.zeros((${_kernel_rows}, ${n_observed}, n_nodes)), is_leaf=lambda _x: _x is None)
 
     def carry_warmup(self, result):
         """A copy carrying this window, processed on its own, as the next window's history."""
@@ -1623,7 +1643,7 @@ class ${class_name}(AbstractMonitor):
 
     def _window(self, result):
         """The trajectory this pipeline reads, whole: a settle it carries is its head, not something taken off it."""
-        return result.data${'[:, self.voi, :]' if obs_source else ''}
+        return ${_observed}
 
     def cold(self):
         """A copy holding no history, which a loop reopens on its cold start."""
@@ -1631,7 +1651,7 @@ class ${class_name}(AbstractMonitor):
 
     def open_warmup(self, n_nodes):
         """A copy whose kernel opens on zeros and carries its warm-up forward, for a caller whose windows bring no settle of their own."""
-        return eqx.tree_at(lambda _m: _m._warmup, self, jnp.zeros((${_warmup_steps}, ${1 if obs_source else len(var_names)}, n_nodes)), is_leaf=lambda _x: _x is None)
+        return eqx.tree_at(lambda _m: _m._warmup, self, jnp.zeros((${_warmup_steps}, ${n_observed}, n_nodes)), is_leaf=lambda _x: _x is None)
 
     def carry_warmup(self, result):
         """A copy carrying this window's tail, so the next window's convolution opens where this one ended."""
@@ -1651,16 +1671,12 @@ class ${class_name}(AbstractMonitor):
 % if network_edge_label:
         # The embedded constant is the pipeline input rather than a trajectory, and an argument naming the source binds to `_data` below.
         _data = ${_edge_const(network_edge_label)}
-% elif _carries_warmup:
-        _data = self._window(result)
-% elif obs_source:
-        _data = result.data[:, self.voi, :]
 % else:
-        _data = result.data
+        _data = ${_observed}
 % endif
         _time = result.time
 % if not network_edge_label:
-        _variable_names = _kept_variable_names(result, ${'self.voi' if obs_source else 'slice(None)'}, ${repr(obs['output_variable_name'])})
+        _variable_names = ${_variable_names_code}
 % endif
 % if _takes_settle:
 <% assert_measured_window_is_stable(experiment, obs_name) %>\
@@ -1699,7 +1715,7 @@ class ${class_name}(AbstractMonitor):
 % endfor
         _data = self._window(result)
         _time = result.time
-        _variable_names = _kept_variable_names(result, ${'self.voi' if obs_source else 'slice(None)'}, ${repr(obs['output_variable_name'])})
+        _variable_names = ${_variable_names_code}
 % if not _takes_settle:
         _head = self._held()
 % else:
@@ -1759,7 +1775,7 @@ class ${class_name}(AbstractMonitor):
         input_var = f"_{prev_parts[-1]}"
     if not step.get('equation'):
         # A named step's axes are those of its reduction kind, if it declares one; an equation step sets its own below, once rendered.
-        _kind = _PIPELINE_STEP_KINDS.get(str((step_callable or {}).get('name') or step_name).lower())
+        _kind = step['kind']
         _step_dims = (_reduction_dims({'kind': _kind}) or None) if _kind else None
 %>
 % if is_static:
@@ -1770,8 +1786,6 @@ class ${class_name}(AbstractMonitor):
 <%
     full_call = step_callable['full_call']
     args = step.get('arguments', {})
-    # An argument naming one of these refers to the source time series bound above as `_data`, not to a string.
-    _src_vars = [str(s) for s in (obs_source if isinstance(obs_source, (list, tuple)) else [obs_source])] if obs_source else []
 
     # Build call arguments
     call_parts = []
@@ -1780,7 +1794,7 @@ class ${class_name}(AbstractMonitor):
             if arg_val in var_names:
                 # An argument naming any recorded variable binds to that variable's own column.
                 call_parts.append(f"{arg_name}=result.data[:, {var_names.index(arg_val)}, :]")
-            elif arg_val in _src_vars:
+            elif arg_val in obs['sources']:
                 # Source variable not in the recorded layout resolves to the bound slice.
                 call_parts.append(f"{arg_name}=_data")
             elif arg_val in step_names or arg_val == 'data':
@@ -1823,6 +1837,7 @@ class ${class_name}(AbstractMonitor):
                 call_parts.append(f"{arg_name}='{arg_val}'")
         else:
             call_parts.append(f"{arg_name}={repr(arg_val)}")
+    call_parts += [f"{_a}={_c}" for _a, _c in step['used'].items()]
 
     # Handle vmap for node dimension
     # For 3D data (time, state, node), use double vmap: outer over states, inner over nodes
@@ -1852,8 +1867,9 @@ class ${class_name}(AbstractMonitor):
         ${prefixed_output} = ${callable_code}
 % elif step_name in functions_by_name:
 <%
-    # User-defined function call
+    # User-defined function call; an equation computes on its arguments as arrays, so a list value is handed to it as one.
     args = step.get('arguments', {})
+    _literal = render_jax_default if renders_equation(functions_by_name[step_name]) else repr
     call_parts = []
     for arg_name, arg_val in args.items():
         if isinstance(arg_val, str):
@@ -1895,7 +1911,8 @@ class ${class_name}(AbstractMonitor):
                 # String literal
                 call_parts.append(f"{arg_name}='{arg_val}'")
         else:
-            call_parts.append(f"{arg_name}={repr(arg_val)}")
+            call_parts.append(f"{arg_name}={_literal(arg_val)}")
+    call_parts += [f"{_a}={_c}" for _a, _c in step['used'].items()]
     if not call_parts:
         call_parts.append(input_var)
 %>
@@ -1905,9 +1922,9 @@ class ${class_name}(AbstractMonitor):
 % elif step.get('equation'):
 <%
     _emitted = equation_step_code(
-        step['equation'], input_var, {**obs['agg_params'], **(step.get('equation_params') or {})}, step.get('equation_derived'),
+        step['equation'], input_var, {**obs['agg_params'], **literal_arguments(step['arguments']), **(step.get('equation_params') or {})}, step.get('equation_derived'),
         observation_scalars(obs), f"Observation {obs_name!r} step {step_name!r}", user_functions, _step_dims,
-        bound={_a: f"_{_v}" for _a, _v in (step.get('arguments') or {}).items() if isinstance(_v, str) and _v in step_names},
+        bound={**{_a: f"_{_v}" for _a, _v in (step.get('arguments') or {}).items() if isinstance(_v, str) and _v in step_names}, **step['used']},
     )
     _step_dims = _equation_dims(step['equation'], _step_dims)
 %>\
@@ -2062,7 +2079,7 @@ class ${class_name}(AbstractMonitor):
 % endfor
 <%
     # Lets the exploration grid stream recorded observables with no trajectory held.
-    _streaming = [(o['name'], resolve_var_index(o['source'], o['name']))
+    _streaming = [(o['name'], resolve_source_columns(o['sources'], o['name'])[0])
                   for o in obs_list if o.get('reduction') is not None]
     _warmed_streams = [o['name'] for o in obs_list
                        if (o.get('reduction') or {}).get('kind') == 'convolution']

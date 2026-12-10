@@ -1,0 +1,8 @@
+name: TableToArray
+label: Long table as an array over its key columns
+description: One value column of a long table as an array over its key columns, one dimension per key column, labelled by that column's values in sorted order, NaN where the table has no row for a combination; text labels stay text. The table is the one an analysis that returned a table is read back as. A combination of the key columns that occurs in more than one row is refused, since it would hold two values.
+arguments:
+  table: {description: 'The long table, one row per cell.'}
+  fields: {description: 'The key columns, in the order of the dimensions of the result.'}
+  value: {description: 'The column the array holds.'}
+callable: {name: table_to_array, module: tvbo.analysis.statistics}

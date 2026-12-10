@@ -41,6 +41,7 @@ explorations:
     n_trials: 1
     sweep_seeding: independent
     sweep_direction: up
+    each_cell: simulation
 description: 'Reproducing MEG Resting-State Frequency Gradients with Network Dynamics.
   This experiment fits region-specific Jansen-Rit parameters to reproduce the empirical
   frequency gradient from visual cortex (11 Hz) to association areas (7 Hz).
@@ -324,32 +325,23 @@ observations:
           name: data
           description: Input time series from simulation
           value: integration.result
-    - callable:
-        name: transpose
-        module: jax.numpy
-      output: transposed
-      arguments:
-        a:
-          name: a
-          description: Subsampled time series
-          value: subsample
-    - callable:
-        name: welch
-        module: jax.scipy.signal
-      output: frequencies, psd
-      arguments:
-        x:
-          name: x
-          description: Transposed time series (nodes, time)
-          value: transposed
-        fs:
-          name: fs
-          description: Sampling frequency (Hz)
-          value: 100.0
-        nperseg:
-          name: nperseg
-          description: Segment length for Welch
-          value: 256
+    - name: frequencies
+      equation:
+        description: Frequency of each Welch bin at 100 Hz, for segments of 256 samples
+          or of the whole series where it is shorter
+        rhs: rfftfreq(Min(256, shape(X, 0)), 1 / 100.0)
+        latex: false
+      output: frequencies
+    - name: psd
+      equation:
+        description: Welch's density at 100 Hz over Hann segments of 256 samples,
+          or of the whole series where it is shorter, overlapping by half, nodes leading,
+          as jax.scipy.signal.welch(x, fs=100, nperseg=256) computes it
+        rhs: transpose(welch(X, hann(Min(256, shape(X, 0))), 100.0, floor(Min(256,
+          shape(X, 0)) / 2), Min(256, shape(X, 0)), 1))
+        latex: false
+      input: subsample
+      output: psd
   y0_trace:
     name: y0_trace
     label: Pyramidal Membrane Potential
@@ -385,17 +377,11 @@ observations:
     history_join: per_segment
     reconcile: by_label
     pipeline:
-    - callable:
-        name: mean
-        module: jax.numpy
+    - name: y0_mean
+      equation:
+        rhs: mean(y0_trace, 0)
+        latex: false
       output: y0_mean
-      arguments:
-        a:
-          name: a
-          value: y0_trace
-        axis:
-          name: axis
-          value: 0
   psd_frequencies:
     name: psd_frequencies
     label: PSD Frequency Axis
@@ -409,9 +395,7 @@ observations:
     history_join: per_segment
     reconcile: by_label
     pipeline:
-    - callable:
-        name: asarray
-        module: jax.numpy
+    - function: as_array
       output: psd_frequencies
       arguments:
         a:
@@ -432,10 +416,17 @@ observations:
       arguments:
         lengths:
           name: lengths
-          value: network.edges.tractLength
-        labels:
-          name: labels
-          value: network.nodes.labels
+          description: Rows of the seed regions the gradient is measured from (bilateral
+            lateral occipital), picked by label
+          used:
+            output: network.tractLength
+            sel:
+              node_i:
+                name: node_i
+                value:
+                - L.LOG
+                - R.LOG
+            reconcile: none
     - function: compute_target_frequencies
       output: target_peak_frequencies
       arguments:
@@ -476,19 +467,12 @@ observations:
     history_join: per_segment
     reconcile: by_label
     pipeline:
-    - callable:
-        name: mean
-        module: jax.numpy
+    - name: avg_psd
+      equation:
+        description: Average over the regions axis of the power spectrum
+        rhs: mean(simulated_psd, 0)
+        latex: false
       output: avg_psd
-      arguments:
-        a:
-          name: a
-          description: Power spectrum from simulated_psd observation
-          value: simulated_psd.psd
-        axis:
-          name: axis
-          description: Average over regions dimension
-          value: 0
   peak_frequencies:
     name: peak_frequencies
     label: Peak Frequencies per Region
@@ -500,38 +484,26 @@ observations:
     history_join: per_segment
     reconcile: by_label
     pipeline:
-    - callable:
-        name: argmax
-        module: jax.numpy
-      output: peak_indices
+    - function: spectrum_by_frequency
+      output: psd_by_frequency
       arguments:
-        a:
-          name: a
+        psd:
+          name: psd
           description: PSD array (regions, 1, frequencies)
           value: simulated_psd.psd
-        axis:
-          name: axis
-          description: Find max along frequency axis
-          value: -1
-    - callable:
-        name: squeeze
-        module: jax.numpy
-      output: peak_indices_squeezed
-      arguments:
-        a:
-          name: a
-          value: peak_indices
-    - function: index_at
+    - function: peak_frequency_of
       output: peak_frequencies
       arguments:
-        arr:
-          name: arr
+        psd:
+          name: psd
+          value: psd_by_frequency
+        freqs:
+          name: freqs
           description: Frequency array from PSD
           value: simulated_psd.frequencies
-        idx:
-          name: idx
-          description: Indices of peak frequencies per region
-          value: peak_indices_squeezed
+        skip:
+          name: skip
+          value: 0
   peak_frequency:
     name: peak_frequency
     label: Peak Frequency
@@ -542,28 +514,31 @@ observations:
     history_join: per_segment
     reconcile: by_label
     pipeline:
-    - callable:
-        name: argmax
-        module: jax.numpy
-      output: peak_idx
+    - function: spectrum_by_frequency
+      output: avg_by_frequency
       arguments:
-        a:
-          name: a
-          description: Average power spectrum (output of jnp.mean)
+        psd:
+          name: psd
+          description: Average power spectrum
           value: avg_spectrum
-    - function: index_at
+    - function: peak_frequency_of
       arguments:
-        arr:
-          name: arr
+        psd:
+          name: psd
+          value: avg_by_frequency
+        freqs:
+          name: freqs
           description: Frequency array from PSD
           value: simulated_psd.frequencies
-        idx:
-          name: idx
-          description: Index of peak frequency
-          value: peak_idx
+        skip:
+          name: skip
+          value: 0
 functions:
   subsample:
     name: subsample
+    equation:
+      rhs: subsample(data, 0, step)
+      latex: false
     description: Downsample array by step factor
     arguments:
       data:
@@ -573,9 +548,11 @@ functions:
         name: step
         description: Downsample factor (1ms * 10 = 10ms period = 100 Hz)
         value: 10
-    source_code: data[::step]
   index_at:
     name: index_at
+    equation:
+      rhs: take(arr, idx)
+      latex: false
     description: Index into array at given position
     arguments:
       arr:
@@ -584,7 +561,6 @@ functions:
       idx:
         name: idx
         description: Index position
-    source_code: arr[idx]
   compute_target_frequencies:
     name: compute_target_frequencies
     equation:
@@ -607,6 +583,9 @@ functions:
         value: 11.0
   cauchy_pdf:
     name: cauchy_pdf
+    equation:
+      rhs: 1.0 / (pi * gamma * (1.0 + ((x - outer(x0, 1)) / gamma) ** 2))
+      latex: false
     description: Cauchy-Lorentz density of x about each peak in x0, one row per peak
     arguments:
       x:
@@ -619,27 +598,63 @@ functions:
         name: gamma
         description: Scale parameter (half-width at half-maximum)
         value: 1.0
-    source_code: 1.0 / (3.141592653589793 * gamma * (1.0 + ((x[None, :] - x0[:, None])
-      / gamma) ** 2))
   distance_from_seed:
     name: distance_from_seed
-    description: Mean tract length from the seed regions to every region, seeds picked
-      BY LABEL
+    equation:
+      rhs: mean(lengths, 0)
+      latex: false
+    description: Mean tract length from the seed regions to every region, the mean
+      of the seeds' rows
     arguments:
       lengths:
         name: lengths
-        description: Tract-length matrix (n_regions, n_regions)
-      labels:
-        name: labels
-        description: Region label of each network node
-      seeds:
-        name: seeds
-        description: Seed regions the gradient is measured from (bilateral lateral
-          occipital)
-        value:
-        - L.LOG
-        - R.LOG
-    source_code: lengths[[list(labels).index(s) for s in seeds], :].mean(axis=0)
+        description: Tract-length rows of the seed regions (n_seeds, n_regions)
+  spectrum_by_frequency:
+    name: spectrum_by_frequency
+    equation:
+      rhs: transpose(squeeze(psd))
+      latex: false
+    description: A spectrum with frequency on the leading axis and its length-1 axes
+      dropped
+    arguments:
+      psd:
+        name: psd
+        description: Power spectrum, frequency on the trailing axis
+  peak_frequency_of:
+    name: peak_frequency_of
+    label: Peak frequency
+    iri: tvbo:functions/PeakFrequency
+    equation:
+      rhs: take(slice_from(freqs, 0, skip), argmax(slice_from(psd, 0, skip), 0))
+      latex: false
+    description: The frequency of the largest bin of each spectrum, the leading skip
+      bins left out, which drops the DC bin and the slow drift a finite record leaves
+      at the lowest frequencies. The spectra lie along the leading axis, one per column,
+      so a frequency-by-node array gives one frequency per node; of two equal bins
+      the lower frequency is taken. The result is a bin of the grid, so it moves in
+      steps of the frequency resolution and has no gradient; SoftPeakFrequency is
+      the differentiable estimate.
+    arguments:
+      psd:
+        name: psd
+        description: The power at each frequency bin, frequency on the leading axis.
+      freqs:
+        name: freqs
+        description: The frequency of each bin, e.g. rfftfreq(nfft, 1 / fs) for a
+          WelchPSD.
+      skip:
+        name: skip
+        description: Number of leading bins left out, an integer.
+  as_array:
+    name: as_array
+    equation:
+      rhs: a
+      latex: false
+    description: The array it is handed, unchanged, as jnp.asarray returns a JAX array
+    arguments:
+      a:
+        name: a
+        description: Input array
   correlation:
     name: correlation
     equation:
@@ -672,13 +687,9 @@ optimizations:
   spectral_gradient_fit:
     name: spectral_gradient_fit
     label: Spectral Gradient Fitting
-    description: 'Fit region-specific a and b parameters to reproduce the MEG frequency
+    description: Fit region-specific a and b parameters to reproduce the MEG frequency
       gradient. Target frequencies range from 11 Hz (visual cortex) to 7 Hz (most
       distant regions from lateral occipital gyrus).
-
-      # Free parameters to optimize (references to dynamics.parameters by name)
-
-      '
     free_parameters:
     - parameter: JansenRit.a
       heterogeneous: true

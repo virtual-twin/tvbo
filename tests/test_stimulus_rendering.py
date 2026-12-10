@@ -4,8 +4,7 @@ TVBO used to render a stimulus three different ways depending on how its equatio
 
 * a `Piecewise` stated in `rhs` was printed as a Python `a if c else b`, which `numexpr` —
   TVB's evaluator — refuses, and left the time symbol as `t` when TVB binds `var`;
-* an equation stated as `conditionals` was post-processed into `where(...)` by a regex over
-  the printed Python, keeping the `and` that `numexpr` also refuses.
+* an equation stated as `conditionals` was post-processed into `where(...)` by a regex over the printed Python, keeping the `and` that `numexpr` also refuses.
 
 Only the third, a plain right-hand side, worked. The single stimulus in the database is of the first kind, so the code TVBO emitted for it could not run.
 

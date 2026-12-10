@@ -217,14 +217,17 @@ def test_a_delay_layer_in_a_unit_that_is_no_time_is_refused():
         exp.render("tvboptim")
 
 
-@pytest.mark.parametrize("form", FORMS)
-def test_a_script_run_on_its_own_stops_before_it_loads_a_network_without_the_declared_delays(form, tmp_path):
-    """Run as ``python script.py`` the script could only load weights and tract lengths, so it stops up front instead of failing inside `run_experiment`."""
+@pytest.mark.parametrize("form", (*FORMS, "per-edge delays"))
+def test_a_script_run_on_its_own_stops_before_it_loads_a_network_without_the_delays_it_states(form, tmp_path):
+    """Run as ``python script.py`` the script could only load weights and tract lengths, so it stops up front instead of failing inside `run_experiment` or integrating no delay."""
     weights, steps = _connectome()
-    declaration, _ = _declared(form, steps)
-    code = _experiment(weights, steps * SPEED * DT, **declaration).render("tvboptim")
+    if form == "per-edge delays":
+        exp = _experiment(weights, edge_delay=steps * DT)
+    else:
+        exp = _experiment(weights, steps * SPEED * DT, **_declared(form, steps)[0])
+    code = exp.render("tvboptim")
     script = tmp_path / "script.py"
-    with pytest.raises(SystemExit, match="declares its delays itself"):
+    with pytest.raises(SystemExit, match="states its delays itself"):
         exec(compile(code, str(script), "exec"), {"__name__": "__main__", "__file__": str(script)})
 
 
@@ -486,9 +489,9 @@ def test_a_stored_delay_layer_converts_to_the_unit_asked_for():
     np.testing.assert_allclose(np.asarray(exp.network.calculate_delays(output_unit="s")), other * DT / 1000.0, rtol=1e-12)
 
 
-def _seconds(weights, lengths=None, **kwargs):
+def _seconds(weights, lengths=None, spec=None, **kwargs):
     """`_experiment` on an integration clock of seconds: step, duration and the node's time constant are a thousandth of their millisecond numbers, so the run takes the steps of the millisecond one."""
-    spec = copy.deepcopy(SPEC)
+    spec = copy.deepcopy(spec or SPEC)
     spec["integration"].update({"time_unit": "s", "step_size": DT / 1000.0, "duration": N_STEPS * DT / 1000.0})
     spec["dynamics"]["parameters"]["tau"]["value"] = TAU / 1000.0
     return _experiment(weights, lengths, spec=spec, **kwargs)
@@ -943,18 +946,29 @@ def test_the_pyrates_export_takes_a_network_that_cannot_be_asked_for_a_clock_fac
     assert "delay: 4.0" in to_pyrates_yaml_string(dynamics=exp.dynamics, network=plain)
 
 
-def test_a_write_to_the_tract_lengths_past_the_scaling_onto_the_clock_is_refused():
-    """The lengths tvboptim is built with are scaled; an axis that writes the leaf afterwards would enter unscaled."""
+def test_a_write_to_the_tract_lengths_is_scaled_onto_the_clock_as_the_built_lengths_are():
+    """The lengths tvboptim is built with are scaled onto the clock, and an axis that writes the leaf afterwards is scaled by the same factor, also over a network that holds no lengths yet; on the network's own clock nothing is scaled."""
     weights, steps = _connectome()
     axis = {"sweep": {"space": {"network.edges.length": {"domain": {"lo": 1.0, "hi": 2.0, "n": 2}}}}}
-    with pytest.raises(
-        NotImplementedError,
-        match="the exploration axis network.edges.length of sweep.*a time unit that is 0.001 units of the integration's clock",
-    ):
-        _seconds(weights, steps * SPEED * DT, explorations=axis).render_code("tvboptim")
-    with pytest.raises(NotImplementedError, match="0.001 units of the integration's clock"):
-        _seconds(weights, explorations=axis).render("tvboptim")
-    _experiment(weights, steps * SPEED * DT, explorations=axis).render_code("tvboptim")
+    for lengths in (steps * SPEED * DT, None):
+        assert "_lengths_on_clock = lambda _v: _v * 0.001" in _seconds(weights, lengths, explorations=axis).render("tvboptim")
+    assert "_lengths_on_clock" not in _experiment(weights, steps * SPEED * DT, explorations=axis).render("tvboptim")
+
+
+@pytest.mark.parametrize("source_point", ["branch", "endpoint"])
+def test_a_tract_length_axis_restarted_over_a_recorded_branch_writes_the_lengths_unscaled(source_point):
+    """A restart over another experiment's recorded branch sets the leaf to each branch value as stated, as a warm-started scan does, so it is named among the writers the clock factor refuses; a grid seeded from an endpoint is scaled."""
+    from types import SimpleNamespace
+
+    from tvbo.templates.tvboptim.utils import _unscaled_writers
+
+    exp = SimpleNamespace(
+        explorations={"sweep": SimpleNamespace(space={"network.edges.length": {}})},
+        optimizations=None,
+        initial_state=SimpleNamespace(method="from_experiment", source_point=source_point),
+    )
+    named = ["the exploration axis network.edges.length of sweep"] if source_point == "branch" else []
+    assert _unscaled_writers(exp, "lengths") == named
 
 
 def test_a_transform_on_a_layer_the_network_holds_is_read():
@@ -1116,3 +1130,109 @@ def test_a_lane_integrates_the_tract_lengths_its_network_gives():
     lane = _lane(weights, steps * SPEED * DT, transforms=[{"name": "length", "equation": {"rhs": "length * 2"}}])
     assert np.abs(lane - _lane(weights, steps * SPEED * DT)).max() > 1e-4, "the lane is the one of the lengths as stored"
     np.testing.assert_allclose(lane, _lane(weights, 2 * steps * SPEED * DT), rtol=1e-6)
+
+
+LAST = {**SPEC, "observations": {"x_last": {"label": "Final x", "source": ["x"], "aggregation": "last"}}}
+"""`SPEC` with every node's final state observed."""
+
+LENGTH_AXIS = {
+    "sweep": {
+        "name": "sweep",
+        "mode": "product",
+        "space": [{"parameter": "network.edges.length", "explored_values": [2 * SPEED * DT, 5 * SPEED * DT]}],
+    }
+}
+"""A sweep of the tract lengths, written across the edges, that delays every connection by two steps and then by five."""
+
+
+def test_a_tract_length_axis_on_a_clock_of_seconds_sweeps_the_delays_of_the_millisecond_one():
+    """The axis states lengths in the network's own unit, and the run brings them onto its clock as it brings the network's own, so the sweep on a clock of seconds integrates the delays of the one on ms, and its history holds the longest of them."""
+    weights, steps = _connectome()
+
+    def final_states(clock):
+        result = clock(weights, steps * SPEED * DT, spec=LAST, explorations=LENGTH_AXIS).run(format="tvboptim")
+        return np.asarray(result.explorations["sweep"].observations["x_last"]).reshape(2, -1)
+
+    in_ms, in_s = final_states(_experiment), final_states(_seconds)
+    assert np.abs(in_ms[0] - in_ms[1]).max() > 1e-6, "the two lengths gave one run"
+    np.testing.assert_allclose(in_s, in_ms, rtol=0, atol=1e-9)
+
+
+DELAY_AXIS = {
+    "sweep": {
+        "name": "sweep",
+        "mode": "product",
+        "space": [{"parameter": "network.edges.delay", "explored_values": [2 * DT, 5 * DT]}],
+    }
+}
+"""A sweep of the delays themselves, in ms and written across the edges, that delays every connection by two steps and then by five."""
+
+DELAY_FIT = {
+    "optimizations": {
+        "fit": {"name": "fit", "free_parameters": [{"parameter": "network.edges.delay", "domain": {"lo": DT, "hi": 9 * DT}}]}
+    }
+}
+"""A fit freeing the delays stated on the edges, within one to nine steps."""
+
+
+def test_a_delay_axis_on_a_clock_of_seconds_sweeps_the_delays_of_the_millisecond_one():
+    """The axis states delays in the network's time unit, and the run brings them onto its clock as it brings the edges' own, so the sweep on a clock of seconds integrates the delays of the one on ms."""
+    weights, steps = _connectome()
+
+    def final_states(clock):
+        exp = clock(weights, spec=LAST, edge_delay=steps * DT, explorations=DELAY_AXIS, time_unit="ms")
+        return np.asarray(exp.run(format="tvboptim").explorations["sweep"].observations["x_last"]).reshape(2, -1)
+
+    in_ms, in_s = final_states(_experiment), final_states(_seconds)
+    assert np.abs(in_ms[0] - in_ms[1]).max() > 1e-6, "the two delays gave one run"
+    np.testing.assert_allclose(in_s, in_ms, rtol=0, atol=1e-9)
+
+
+def test_fitted_delays_on_another_clock_are_refused_by_name():
+    """The fit would start, bound and report the delays on the integration's clock, a thousandth of the ms the network states them in."""
+    weights, steps = _connectome()
+    exp = _seconds(weights, spec={**SPEC, **DELAY_FIT}, edge_delay=steps * DT, time_unit="ms")
+    with pytest.raises(
+        NotImplementedError, match="the free parameter network.edges.delay of fit.*0.001 units of the integration's clock"
+    ):
+        exp.render("tvboptim")
+
+
+def test_fitted_delays_size_the_buffer_from_their_upper_bound():
+    """The buffer holds the longest delay the fit's domain allows, nine steps, where the edges state at most six."""
+    weights, steps = _connectome()
+    code = "".join(_experiment(weights, spec={**SPEC, **DELAY_FIT}, edge_delay=steps * DT).render("tvboptim").split())
+    assert f"max_delay=max(float(jnp.nanmax(delays)),{9 * DT!r})*(1.0+1e-4)" in code
+
+
+def _edges_and_lengths(weights, steps, spec=None):
+    """The experiment *spec* over the network of `_connectome` with each connection's delay stated on its edge and a distance stated beside it that would give other delays."""
+    exp = _experiment(weights, edge_delay=steps * DT, spec=spec)
+    for edge in exp.network.edges:
+        delay = edge.parameters["delay"]
+        edge.parameters["distance"] = type(delay)(name="distance", value=(7.0 - delay.value / DT) * SPEED * DT)
+    return exp
+
+
+def test_per_edge_delays_beside_tract_lengths_are_what_every_reader_integrates():
+    """A network that states a delay on its edges and a distance beside it has one source of delays, its edges (`Network.delay_source`): the tvboptim graph, the longest delay, the run and the report all read them, and the distances delay nothing."""
+    from tvbo.adapters.tvboptim import _build_graph
+    from tvbo.templates.tvboptim.utils import graph_selection
+    from tvbo.utils.report import experiment_facts
+
+    weights, steps = _connectome()
+    exp = _edges_and_lengths(weights, steps)
+    assert exp.network.carries("length") and exp.network.delay_source() == "edges"
+    assert graph_selection(exp.network, True) == (False, True)
+    assert not hasattr(_build_graph(exp.network, dt=DT, time_unit="ms"), "lengths")
+    assert exp.max_delay == steps.max() * DT
+    assert experiment_facts(exp)["Delays"] == "1 ms-6 ms"
+    np.testing.assert_allclose(_run(_edges_and_lengths(weights, steps)), _euler(weights, steps), rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize("leaf", LEAVES)
+def test_per_edge_delays_beside_tract_lengths_leave_no_speed_or_length_to_sweep_or_fit(leaf):
+    """The run integrates the delays the edges state, so a conduction speed or tract length swept or fitted beside them would move nothing and is refused by name."""
+    weights, steps = _connectome()
+    with pytest.raises(NotImplementedError, match="by a delay on its edges"):
+        _edges_and_lengths(weights, steps, spec={**SPEC, **LEAVES[leaf]}).render("tvboptim")

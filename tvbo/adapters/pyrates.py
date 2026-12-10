@@ -221,8 +221,7 @@ class PyRatesAdapter(BaseAdapter):
         outputs : list[str], optional
             Variables to monitor. If None, monitors all state variables.
         matrix_edge_threshold : int, optional
-            For networks with N > threshold nodes, use add_edges_from_matrix instead
-            of YAML edges for efficiency. Default is 100.
+            For networks with N > threshold nodes, use add_edges_from_matrix instead of YAML edges for efficiency. Default is 100.
         **kwargs
             Additional kwargs passed to circuit.run() / grid_search().
 
@@ -424,6 +423,10 @@ class PyRatesAdapter(BaseAdapter):
                     if getattr(domain, "log_scale", False)
                     else np.linspace(lo, hi, n)
                 )
+            elif getattr(axis, "values", None) is not None:
+                raise NotImplementedError(
+                    f"Exploration '{getattr(expl, 'name', '')}': the axis '{ref}' takes its points from another result's array (`values`), and the pyrates backend sweeps only the points an axis lists or bounds. List them under `explored_values`, or run the exploration on tvboptim."
+                )
             else:
                 continue
 
@@ -469,8 +472,7 @@ class PyRatesAdapter(BaseAdapter):
         """Build ``ExplorationResult`` from PyRates ``grid_search`` output DataFrames.
 
         PyRates returns:
-        * ``results_df``: MultiIndex columns ``(output_var, condition_name)``,
-          rows = time points.
+        * ``results_df``: MultiIndex columns ``(output_var, condition_name)``, rows = time points.
         * ``results_map``: rows indexed by condition_name, columns = param names.
 
         The resulting ``ExplorationResult`` stores a ``(n_conditions, n_time, n_vars)`` time-series array together with axes metadata.

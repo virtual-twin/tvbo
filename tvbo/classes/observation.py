@@ -3,9 +3,10 @@
 This module provides [`Function`](#tvbo.classes.observation.Function), a named symbolic transformation, and [`ObservationModel`](#tvbo.classes.observation.ObservationModel), a directed graph that chains such functions (e.g. BOLD HRF, filtering, functional connectivity) into an observation pipeline. Helper routines convert Python callables and curated ontology instances into the underlying datamodel shape.
 """
 
-import importlib
 import inspect
 import logging
+from importlib.metadata import packages_distributions
+from importlib.metadata import version as distribution_version
 from types import FunctionType
 from typing import Any
 
@@ -30,8 +31,7 @@ def expand_to_4d(array):
 def functioninstance2metadata(function_instance, **kwargs):
     """Normalize a function/ontology instance into datamodel kwargs.
 
-    - For Python callables: infer arguments/parameters, capture source code,
-      record callable path (module + qualname), and infer software requirements.
+    - For Python callables: infer arguments/parameters, capture source code, record the callable's module and qualified name, and list the installed distribution that provides its module, pinned to its installed version, in the function's ``environment``, unless that distribution is tvbo itself.
     - For ontology instances: map fields from the ontology to datamodel shape.
     """
     # Python callable path
@@ -62,36 +62,27 @@ def functioninstance2metadata(function_instance, **kwargs):
             source_code = None
         merged["source_code"] = source_code.strip() if isinstance(source_code, str) else None
 
-        # Callable path metadata (module + qualname)
-        qualname = getattr(function_instance, "__qualname__", getattr(function_instance, "__name__", None))
-        merged["callable"] = {
-            "module": getattr(function_instance, "__module__", None),
-            "qualname": qualname,
-            "name": getattr(function_instance, "__name__", None),
-        }
-
-        # Software requirements based on the callable's module
         module_name = getattr(function_instance, "__module__", None)
-        if module_name:
-            module = importlib.import_module(module_name)
-            base_module = module.__name__.split(".")[0]
-            # Skip local/interactive/builtins
-            if base_module not in ("__main__", "builtins"):
-                version = getattr(importlib.import_module(base_module), "__version__", None)
-                prefix = base_module + "."
-                submodule = module.__name__[len(prefix) :] if module.__name__.startswith(prefix) else ""
-
-                requirements = dict(kwargs.get("requirements", {}))
-                requirements.update(
-                    {
-                        base_module: tvbo_datamodel.SoftwareRequirement(
-                            name=base_module,
-                            version=version,
-                            modules=([submodule] if submodule else []),
-                        )
-                    }
-                )
-                merged["requirements"] = requirements
+        # The dotted name the callable resolves by, one part at a time
+        merged["callable"] = {"module": module_name, "name": getattr(function_instance, "__qualname__", merged["name"])}
+        distributions = set(packages_distributions().get(module_name.split(".")[0], [])) if module_name else set()
+        # None for stdlib, local and interactive modules; several for a namespace package
+        if len(distributions) == 1 and "tvbo" not in distributions:
+            (distribution,) = distributions
+            environment = kwargs.get("environment") or {}
+            environment = {
+                "name": merged["name"],
+                **(environment.model_dump(exclude_none=True) if hasattr(environment, "model_dump") else environment),
+            }
+            environment["requirements"] = [
+                *(environment.get("requirements") or []),
+                tvbo_datamodel.SoftwareRequirement(
+                    name=distribution,
+                    version_spec=f"=={distribution_version(distribution)}",
+                    modules=[module_name],
+                ),
+            ]
+            merged["environment"] = environment
 
         return merged
 
@@ -128,8 +119,7 @@ def instance2metadata(instance, **kwargs):
     Args:
         instance: Ontology instance exposing `name`, `has_argument`,
             `equation`, `has_parameter` and `acronym` accessors.
-        **kwargs: Extra keyword arguments merged into the result; keys produced
-            here take precedence over same-named incoming keys.
+        **kwargs: Extra keyword arguments merged into the result; keys produced here take precedence over same-named incoming keys.
 
     Returns:
         The merged keyword-argument mapping describing the transformation.
@@ -216,8 +206,7 @@ class ObservationModel:
 
         Args:
             function: The `Function` to add as a node.
-            argument_mapping: Mapping from each function argument name to the
-                graph node supplying that argument.
+            argument_mapping: Mapping from each function argument name to the graph node supplying that argument.
             function_type: Role of the function (e.g. `"derivative"`,
                 `"projection"`); non-derivatives are chained into `Output`.
             select_state: Optional state-variable index sliced from inputs.
@@ -226,8 +215,7 @@ class ObservationModel:
             ensure_4d: When `True`, expand inputs to four dimensions.
             apply_on_time: When `True`, apply the function to the time axis.
             alt_name: Alternative name/acronym used for the node.
-            **kwargs: Parameter values; entries matching equation parameters
-                override the function's stored values.
+            **kwargs: Parameter values; entries matching equation parameters override the function's stored values.
         """
         if argument_mapping is None:
             argument_mapping = {}
@@ -309,8 +297,7 @@ class ObservationModel:
         Lays out the directed graph (falling back to a spring layout when Graphviz is unavailable) and annotates edges with their argument names and any selected state index.
 
         Args:
-            ax: Matplotlib axes to draw into; a new figure is created and
-                returned when omitted.
+            ax: Matplotlib axes to draw into; a new figure is created and returned when omitted.
             plot_edge_labels: When `True`, draw argument/state labels on edges.
             node_kwargs: Keyword arguments forwarded to the node renderer.
             edge_kwargs: Keyword arguments forwarded to the edge renderer;
@@ -394,8 +381,7 @@ class ObservationModel:
         Feeds the input into the `Input` node, evaluates every node in topological order, propagates each function's output to its successors, and trims the final `Output` back to the input's shape.
 
         Args:
-            timeseries: A `TimeSeries` or array-like of simulation output; a raw
-                array is wrapped in a `TimeSeries` with an integer time axis.
+            timeseries: A `TimeSeries` or array-like of simulation output; a raw array is wrapped in a `TimeSeries` with an integer time axis.
             mode: Mode index (currently unused in slicing).
 
         Returns:
@@ -475,8 +461,7 @@ class ObservationModel:
             node: Name of the graph node to read.
 
         Returns:
-            A `TimeSeries` pairing the node's data with its time axis (a
-            generated integer axis is used when none was stored).
+            A `TimeSeries` pairing the node's data with its time axis (a generated integer axis is used when none was stored).
         """
         data = self.graph.nodes[node].get("data", None)
         time = self.graph.nodes[node].get(
@@ -512,8 +497,7 @@ class ObservationModel:
         Iterates the nodes in topological order (skipping the raw input nodes) and overlays each node's time series, highlighting the `Output` trace.
 
         Args:
-            ax: Matplotlib axes to draw into; a new figure is created and
-                returned when omitted.
+            ax: Matplotlib axes to draw into; a new figure is created and returned when omitted.
 
         Returns:
             The created figure when `ax` is not provided, otherwise `None`.

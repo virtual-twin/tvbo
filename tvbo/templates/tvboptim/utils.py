@@ -29,6 +29,7 @@ from typing import Any
 
 from tvbo.export.registry import StartKind
 from tvbo.templates.base.utils import (  # noqa: F401  re-exported for the mako templates
+    array_literal,
     distribution_family,
     initial_state_distribution,
     parse_list_elements,
@@ -39,8 +40,8 @@ from tvbo.templates.base.utils import (  # noqa: F401  re-exported for the mako 
 from tvbo.templates.base.utils import safe_name as _base_safe_name
 from tvbo.utils import (  # noqa: F401  re-exported for the mako templates
     _NETWORK_EDGE_ALIASES,
+    NOISE_SCOPE,
     as_list,
-    delay_declaration,
     edge_label,
     is_array_valued,
     keyed_items,
@@ -134,8 +135,8 @@ def forward_traced_observations(observations: dict, functions: Mapping | None = 
     """
     functions = functions or {}
 
-    def is_host(stage):
-        return pipeline_stage_is_host(stage) or pipeline_stage_is_host(functions.get(pipeline_step_name(stage)))
+    def is_host(index, stage):
+        return pipeline_stage_is_host(stage) or pipeline_stage_is_host(functions.get(pipeline_step_name(stage, index)))
 
     return {
         str(name)
@@ -144,7 +145,7 @@ def forward_traced_observations(observations: dict, functions: Mapping | None = 
         and not getattr(obs, "class_reference", None)
         and not getattr(obs, "dynamics", None)
         and not getattr(obs, "reduce", None)
-        and not any(is_host(stage) for stage in obs.pipeline)
+        and not any(is_host(index, stage) for index, stage in enumerate(obs.pipeline))
     }
 
 
@@ -211,6 +212,29 @@ def get_attr(obj: Any, name: str, default: Any = None) -> Any:
     return getattr(obj, name, default) if obj else default
 
 
+def spells_literal(value: Any) -> bool:
+    """Whether an argument *value* is a literal, passed as written: a number, boolean or list, or a string spelling a number. Any other string names an observation or is a string of its own."""
+    if not isinstance(value, str):
+        return True
+    try:
+        float(value)
+    except ValueError:
+        return False
+    return True
+
+
+def literal_code(value: Any) -> str:
+    """The code of a literal *value* (:func:`spells_literal`): a string as it spells, anything else as its ``repr``, and NaN or an infinity, which have no literal, as ``float('nan')`` or ``float('-inf')``."""
+    if isinstance(value, (str, float)) and not math.isfinite(float(value)):
+        return f"float({str(value)!r})"
+    return value if isinstance(value, str) else repr(value)
+
+
+def kwargs_code(kwargs: Mapping[str, Any]) -> str:
+    """*kwargs* as the code that continues a call's argument list: ``, name=value`` per entry, in order, each value as its ``repr``."""
+    return "".join(f", {name}={value!r}" for name, value in kwargs.items())
+
+
 def get_param_info(parameters: dict) -> tuple[list[str], dict[str, float], dict[str, str]]:
     """Extract parameter names, defaults, and shapes from a parameters collection.
 
@@ -275,13 +299,11 @@ def get_mode_layout(model: Any) -> tuple[int, list[str], dict[str, list[int]]]:
 def render_jax_default(value: Any) -> str:
     """Render a parameter default as a JAX-ready source literal.
 
-    Array-valued constants (mode-coupling matrices, Gaussian-quadrature vectors) must be wrapped in ``jnp.array(...)`` so the generated dfun's arithmetic broadcasts; emitting the bare Python list would make ``scalar * list`` raise ``TypeError`` at runtime. Scalars render as their full-precision ``repr`` literal (``str``/``repr`` of a float are equivalent in Python 3, so no precision is lost).
+    Array-valued constants (mode-coupling matrices, Gaussian-quadrature vectors) must be wrapped in ``jnp.array(...)`` so the generated dfun's arithmetic broadcasts; emitting the bare Python list would make ``scalar * list`` raise ``TypeError`` at runtime (:func:`array_literal`). A list of labels stays the list it is, and a scalar renders as its full-precision ``repr`` literal (``str``/``repr`` of a float are equivalent in Python 3, so no precision is lost).
     """
     if hasattr(value, "tolist") and not isinstance(value, (str, bytes)):
         value = value.tolist()
-    if isinstance(value, (list, tuple)):
-        return f"jnp.array({list(value)!r})"
-    return repr(value)
+    return array_literal(value, "jnp") or repr(value)
 
 
 def stochastic_moments(info: Mapping[str, Any]) -> tuple[float, float]:
@@ -575,6 +597,76 @@ def free_parameter_ref(free: dict[str, Any]) -> str:
     return f"{scope}.{free['name']}" if scope else free["name"]
 
 
+def resolve_optimization_starts(
+    optimization: Any, stage: dict[str, Any], explorations: dict[str, dict], keypath: Callable[[str], str], has_noise: bool
+) -> dict[str, Any]:
+    """What the code generator emits for the `starts` of *optimization* (`OptimizationStarts`), or a refusal naming what cannot be honoured.
+
+    *stage* is its one parsed stage (`parse_free_param` entries under ``free_parameters``), *explorations* the parsed explorations by name, *keypath* the experiment's `parameter_keypath`. The result holds the optimization's ``name``, the start ``source`` (``exploration``: the best cells of the grid exploration ``exploration``, by ``criterion``, ``mode`` and ``count`` or ``fraction``, with ``ranks_observable`` true where the criterion is the exploration's observable, which its result holds under its own label; ``uniform``: ``count`` draws over every free parameter's bounds; ``declared``: one start at the declared values), ``repetitions``, ``n_parallel`` and the ``free_parameters``, each with its ``path``, ``name``, bounds (``lo``, ``hi``) and for an exploration the ``axis`` whose cell values start it, or None where it keeps its declared start.
+
+    Refused: an exploration axis that is no scalar sweep of one of the free parameters, a draw for a free parameter without finite bounds, and repetitions on an experiment without noise, where every repetition would integrate the same trajectory.
+    """
+    from tvbo.classes.optimization import seed_name
+
+    starts = optimization.starts
+    name = str(optimization.name)
+    seed = seed_name(optimization)
+    seed = safe_name(seed) if seed is not None else None
+    exploration = explorations.get(seed)
+    if starts.repetitions > 1 and not has_noise:
+        raise ValueError(
+            f"optimization {name!r}: starts.repetitions {starts.repetitions} repeat each start with its own noise realisation, and the experiment declares no noise, so every repetition would be the same fit."
+        )
+    free = [
+        {
+            "path": keypath(free_parameter_ref(fp)),
+            "name": fp["name"],
+            "lo": fp.get("lower_bound"),
+            "hi": fp.get("upper_bound"),
+            "axis": None,
+        }
+        for fp in stage["free_parameters"]
+    ]
+    by_path = {fp["path"]: fp for fp in free}
+    info = {
+        "name": name,
+        "repetitions": starts.repetitions,
+        "n_parallel": normalize_n_parallel(starts),
+        "free_parameters": free,
+        "count": starts.n,
+    }
+    if exploration is not None:
+        for axis in exploration["axes"]:
+            label = axis.get("label", axis["name"])
+            scalar = (
+                not any(axis.get(flag) for flag in ("builder_expr", "is_seed", "is_ic", "is_branch"))
+                and axis.get("element_idx") is None
+            )
+            path = axis_keypath(axis) if scalar else None
+            if path not in by_path:
+                raise ValueError(
+                    f"optimization {name!r} starts from the cells of exploration {seed!r}, and its axis {label!r} is not a free parameter of the fit swept one value per cell; sweep only free parameters, or fit the axis's parameter too."
+                )
+            by_path[path]["axis"] = label
+        return {
+            **info,
+            "source": "exploration",
+            "exploration": seed,
+            "criterion": str(starts.criterion),
+            "ranks_observable": str(starts.criterion) == exploration.get("observable_func"),
+            "mode": starts.mode,
+            "fraction": starts.fraction,
+        }
+    if starts.n is None:
+        return {**info, "source": "declared"}
+    for fp in free:
+        if fp["lo"] is None or fp["hi"] is None or not math.isfinite(fp["lo"]) or not math.isfinite(fp["hi"]):
+            raise ValueError(
+                f"optimization {name!r}: starts.n {starts.n} draws every start uniformly over each free parameter's domain, and free parameter {fp['name']!r} declares no finite domain (lo and hi)."
+            )
+    return {**info, "source": "uniform"}
+
+
 def refuse_initial_value_on_parameter_start(
     stages: list[dict[str, Any]], groups: list[dict[str, Any]], keypath: Callable[[str], str]
 ) -> None:
@@ -612,6 +704,22 @@ def refuse_trial_starts_under_algorithms(exploration: str, groups: list[dict[str
             f"exploration {exploration!r}: {', '.join(drawn)} is drawn per trial, and the wired algorithm tunes each cell once, from the cell's draw, so each trial would integrate a start the tuning never saw. "
             "Declare `axis: space` to tune and measure one draw per cell, or run the trial ensemble without the algorithm."
         )
+
+
+def one_noise_sigma(driven: dict) -> float:
+    """The one sigma at which tvboptim's `AdditiveNoise` drives every state of *driven* (state name to positive amplitude); ``0.0`` when it is empty.
+
+    Raises:
+        ValueError: *driven* holds different amplitudes, which one sigma cannot carry without losing the declared ratio between them.
+    """
+    if len(set(driven.values())) > 1:
+        from tvbo.export import noise_backends
+
+        raise ValueError(
+            f"The noise drives {driven} at different amplitudes, and tvboptim's AdditiveNoise takes one sigma for every state it drives. "
+            f"Declare one sigma shared by the driven state variables, or run the experiment on a backend that takes a per-state amplitude ({noise_backends('per_state')})."
+        )
+    return next(iter(driven.values()), 0.0)
 
 
 _SEED_RANGE = 2**32
@@ -832,39 +940,18 @@ def _shape_ndim(shape_str) -> int:
 
 
 def graph_selection(network, has_delay: bool) -> tuple[bool, bool]:
-    """Pick the tvboptim graph type for a (possibly delayed) network.
+    """Pick the tvboptim graph type for a (possibly delayed) network, by the source `Network.delay_source` names for its delays.
 
     Returns ``(use_length_graph, use_delay_graph)``:
 
-    - **delays the network declares** (`Network.declares_delays`: a stored ``delay`` layer, or a transform on ``delay``) → a delay graph over `Network.integrated_delays`, whatever else the network measures → ``(False, True)``.
-    - **tract lengths present** → ``DenseLengthGraph`` (delays = lengths / conduction_speed, so the conduction speed is a live, sweepable and differentiable graph leaf) → ``(True, False)``.
-    - **only explicit per-edge ``delay`` attributes** (no lengths) → ``DenseDelayGraph`` over those delays → ``(False, True)``.
+    - **delays the network states** (`Network.states_delays`: a ``delay`` layer, a transform on ``delay``, or a delay on its explicit edges) → a delay graph over `Network.integrated_delays`, whatever else the network measures → ``(False, True)``.
+    - **otherwise** → ``DenseLengthGraph`` (delays = lengths / conduction_speed, so the conduction speed is a live, sweepable and differentiable graph leaf) → ``(True, False)``.
     - **no delays** (``has_delay`` False) → ``DenseGraph`` → ``(False, False)``.
-
-    Lengths win over edge delays: a network that measures tract lengths derives its delays from the swept/optimised conduction speed.
     """
     if not has_delay:
         return False, False
-    if network_declares_delays(network):
-        return False, True
-    has_lengths = False
-    try:
-        lengths = network.matrix("length")
-        if lengths is not None:
-            has_lengths = bool(float(lengths.max()) > 0)
-    except Exception:
-        has_lengths = False
-    try:
-        has_edge_delays = network._delays_from_edges() is not None
-    except Exception:
-        has_edge_delays = False
-    use_delay_graph = has_edge_delays and not has_lengths
-    return (not use_delay_graph), use_delay_graph
-
-
-def network_declares_delays(network) -> bool:
-    """Whether *network* declares its delays (`Network.declares_delays`); false for an object that cannot be asked."""
-    return delay_declaration(network) is not None
+    use_delay_graph = network.states_delays()
+    return not use_delay_graph, use_delay_graph
 
 
 def refuse_interpolated_delay_function(network, every_coupling: bool = False) -> None:
@@ -893,10 +980,12 @@ def refuse_interpolated_delay_function(network, every_coupling: bool = False) ->
     )
 
 
-def _writers_of_graph_leaves(experiment, leaves: tuple) -> list[str]:
-    """The exploration axes and free parameters of *experiment* that write one of the graph *leaves* (``speed``, ``lengths``), each named for a message."""
+def _writers_of_graph_leaves(experiment, leaves: tuple, sweeps=lambda exploration: True) -> list[str]:
+    """The exploration axes and free parameters of *experiment* that write one of the graph *leaves* (``speed``, ``lengths``), each named for a message; the axes only of the explorations *sweeps* admits."""
     asked = []
     for name, exploration in keyed_items(get_attr(experiment, "explorations", None), "explorations"):
+        if not sweeps(exploration):
+            continue
         for key, axis in keyed_items(get_attr(exploration, "space", None), "space"):
             ref = get_attr(axis, "parameter", None) or key
             if network_axis_leaf(str(ref)) in leaves:
@@ -911,52 +1000,101 @@ def _writers_of_graph_leaves(experiment, leaves: tuple) -> list[str]:
 
 
 def length_clock_factor(experiment) -> float:
-    """The factor the emitted code scales tract lengths by, so that length over conduction speed is a delay on the integration's clock (`SimulationExperiment.derived_delay_clock_factor`).
+    """The factor that brings tract lengths onto the integration's clock, so that length over conduction speed is a delay on it (`SimulationExperiment.derived_delay_clock_factor`).
 
-    The graph's ``lengths`` leaf then holds the scaled lengths and its ``speed`` leaf the speed as declared, so a swept or fitted conduction speed stays in its own unit. Where the factor is not 1, a write to the ``lengths`` leaf that does not pass through `create_network` would enter unscaled and is refused: an exploration axis or free parameter on the tract lengths, and a network realised per trial. With such a writer the units alone decide the factor (`Network.length_over_speed_factor`), since the lengths the run integrates are not the ones the network holds when it is rendered.
+    The graph's ``lengths`` leaf holds lengths on that clock and its ``speed`` leaf the speed as declared, so a swept or fitted conduction speed stays in its own unit. Every writer of the ``lengths`` leaf scales by this factor: `create_network`, a grid exploration axis on the tract lengths, and each trial's realisation of a network built anew per trial; a writer that does not (`_unscaled_writers`) is refused where the factor is not 1. With such a writer the units alone decide the factor (`Network.length_over_speed_factor`), since the lengths the run integrates are not the ones the network holds when it is rendered.
     """
     from tvbo.classes.network import realised_per_trial
 
     network = get_attr(experiment, "network", None)
-    asked = _writers_of_graph_leaves(experiment, ("lengths",))
-    if realised_per_trial(network):
-        asked.append("`realisation: trial`")
-    factor = network.length_over_speed_factor(experiment._clock()) if asked else experiment.derived_delay_clock_factor()
-    if asked and factor != 1.0:
-        raise NotImplementedError(
-            f"{', '.join(asked)}: the units of {network} state tract length over conduction speed in a time unit that is {factor:g} units of the integration's clock, and tvboptim scales the tract lengths it is built with onto that clock, which these write past. "
-            "State the conduction speed in distance per unit of the integration's clock, or integrate in the unit length over speed gives."
-        )
+    if not (realised_per_trial(network) or _writers_of_graph_leaves(experiment, ("lengths",))):
+        return experiment.derived_delay_clock_factor()
+    factor = network.length_over_speed_factor(experiment._clock())
+    _refuse_unscaled(
+        experiment,
+        "lengths",
+        factor,
+        f"the units of {network} state tract length over conduction speed",
+        "Sweep the tract lengths on a grid, state the conduction speed in distance per unit of the integration's clock, or integrate in the unit length over speed gives.",
+    )
     return factor
 
 
-def refuse_unrenderable_declared_delays(experiment) -> None:
-    """Raise where *experiment* runs a network that declares its delays (`Network.declares_delays`) and the declaration cannot be read, or leaves no room for something else the experiment asks.
+def edge_delay_clock_factor(experiment) -> float:
+    """The factor that brings a delay stated on an edge, in the network's time unit, onto the integration's clock (`Network.edge_delay_clock_factor`), which the graph's ``delays`` leaf is on; a grid exploration axis on ``network.edges.delay`` is scaled by it, and a writer that does not scale (`_unscaled_writers`) is refused where it is not 1."""
+    network = experiment.network
+    factor = network.edge_delay_clock_factor(experiment._clock())
+    _refuse_unscaled(
+        experiment,
+        "delays",
+        factor,
+        f"{network} states its delays",
+        "Sweep the delays on a grid, or integrate in the network's time unit.",
+    )
+    return factor
 
-    The emitted graph of such a network holds the declared delays themselves, computed once before it is built, so they are read here once as the experiment integrates them (`SimulationExperiment.network_delays`): a ``delay`` layer in a unit that is no time, or one without values, is refused where the code is rendered and not met as an undelayed run. A layer read through a ``used:`` reference has no values until a run binds it and is read then. A network built anew for each trial (``realisation: trial``) is refused, because every trial would integrate the delays read from the first realisation. A `network.conduction_speed` or tract-length exploration axis, or a fitted conduction speed, would write a graph leaf that does not exist and move nothing. And a transform on ``delay`` under `interpolate_delays` is refused by `refuse_interpolated_delay_function`. A network that declares no delay is not asked anything, and neither is one none of whose couplings is delayed, since nothing then reads a delay.
+
+def _refuse_unscaled(experiment, leaf: str, factor: float, stated: str, remedy: str) -> None:
+    """Raise, naming each, where the graph's *leaf* has writers that do not scale it (`_unscaled_writers`) and *factor* is not 1; *stated* says what states the unit, *remedy* what to do instead."""
+    if factor != 1.0 and (unscaled := _unscaled_writers(experiment, leaf)):
+        raise NotImplementedError(
+            f"{', '.join(unscaled)}: {stated} in a time unit that is {factor:g} units of the integration's clock, and these would set or report the {leaf} on that clock rather than in the unit the network states, as a grid axis is scaled. {remedy}"
+        )
+
+
+def restarts_over_a_branch(experiment) -> bool:
+    """Whether *experiment* restarts over another experiment's recorded branch (``initial_state: {method: from_experiment, source_point: branch}``), so that each exploration cell is seeded from one branch point."""
+    initial = get_attr(experiment, "initial_state", None)
+    return (
+        str(get_attr(initial, "method", None) or "") == "from_experiment"
+        and str(get_attr(initial, "source_point", None) or "") == "branch"
+    )
+
+
+def bypasses_grid(experiment, exploration) -> bool:
+    """Whether *exploration* runs a body that never reaches the grid binding: a strategy other than ``grid`` (``nsga2``, ``adiabatic_scan``), a sequential scan (``sweep_seeding: from_previous``), or a restart over a recorded branch (`restarts_over_a_branch`)."""
+    return (
+        restarts_over_a_branch(experiment)
+        or str(get_attr(exploration, "strategy", None) or "grid") != "grid"
+        or str(get_attr(exploration, "sweep_seeding", None) or "") == "from_previous"
+    )
+
+
+def _unscaled_writers(experiment, leaf: str) -> list[str]:
+    """The writers of the graph's per-edge *leaf* (``lengths`` or ``delays``) that do not keep its values in the unit the network states, each named for a message: an axis of an exploration that bypasses the grid binding (`bypasses_grid`), which sets the leaf as stated, and a free parameter on the leaf, whose fitted values and history the result reports as the leaf holds them."""
+    return _writers_of_graph_leaves(experiment, (leaf,), sweeps=lambda exploration: bypasses_grid(experiment, exploration))
+
+
+def refuse_unrenderable_declared_delays(experiment) -> None:
+    """Raise where *experiment* runs a network that states its delays (`Network.states_delays`) and the statement cannot be read, or leaves no room for something else the experiment asks.
+
+    The emitted graph of such a network holds the stated delays themselves, computed once before it is built. A declared delay (`Network.declares_delays`) is read here once as the experiment integrates it (`SimulationExperiment.network_delays`): a ``delay`` layer in a unit that is no time, or one without values, is refused where the code is rendered and not met as an undelayed run. A layer read through a ``used:`` reference has no values until a run binds it and is read then. A network that declares its delays and is built anew for each trial (``realisation: trial``) is refused, because every trial would integrate the delays read from the first realisation. A `network.conduction_speed` or tract-length exploration axis, or a fitted conduction speed or tract length, would write a graph leaf that does not exist and move nothing, whether the delays are declared or stated on the edges. And a transform on ``delay`` under `interpolate_delays` is refused by `refuse_interpolated_delay_function`. A network that states no delay is not asked anything, and neither is one none of whose couplings is delayed, since nothing then reads a delay.
     """
     from tvbo.classes.network import realised_per_trial
     from tvbo.utils import network_couplings
 
     network = get_attr(experiment, "network", None)
-    if not network_declares_delays(network):
+    states_delays = get_attr(network, "states_delays", None)
+    if not (callable(states_delays) and states_delays()):
         return
     if not any(get_attr(coupling, "delayed", False) for coupling in network_couplings(network).values()):
         return
     declared = network.delay_declaration()
-    if realised_per_trial(network):
-        raise NotImplementedError(
-            f"{network} declares its delays itself, by {declared}, and `realisation: trial`: the declared delays are read once before the graph is built, so every trial would integrate those of the first realisation. "
-            "Drop `realisation: trial`, or drop the declaration to derive each trial's delays as length over conduction_speed."
-        )
-    if not network.delays_await_binding():
-        experiment.network_delays()
+    if declared is not None:
+        if realised_per_trial(network):
+            raise NotImplementedError(
+                f"{network} declares its delays itself, by {declared}, and `realisation: trial`: the declared delays are read once before the graph is built, so every trial would integrate those of the first realisation. "
+                "Drop `realisation: trial`, or drop the declaration to derive each trial's delays as length over conduction_speed."
+            )
+        if not network.delays_await_binding():
+            experiment.network_delays()
 
+    stated = " and ".join(s for s in ("a delay on its edges" if network.delay_source() == "edges" else None, declared) if s)
     asked = _writers_of_graph_leaves(experiment, ("speed", "lengths"))
     if asked:
         raise NotImplementedError(
-            f"{', '.join(asked)}: {network} declares its delays itself, by {declared}, so they do not follow the conduction_speed or the tract lengths while a run is under way. "
-            "Sweep or fit the delays themselves (network.edges.delay), or drop the declaration to derive them as length over conduction_speed."
+            f"{', '.join(asked)}: {network} states its delays itself, by {stated}, so they do not follow the conduction_speed or the tract lengths while a run is under way. "
+            f"Sweep or fit the delays themselves (network.edges.delay), or drop {stated} to derive them as length over conduction_speed."
         )
     refuse_interpolated_delay_function(network)
 
@@ -1604,10 +1742,25 @@ def time_argument_ms(argument: Any, default: float) -> float:
     return value
 
 
+def obs_sources(obs: Any) -> list[str]:
+    """Every ``source`` entry of an observation as a string, in the order it lists them."""
+    return [str(s) for s in as_list(get_attr(obs, "source"))]
+
+
 def obs_source(obs: Any) -> str | None:
     """An observation's first ``source`` entry as a string, or None when it declares none."""
-    src = as_list(get_attr(obs, "source"))
-    return str(src[0]) if src else None
+    return next(iter(obs_sources(obs)), None)
+
+
+def obs_equation(obs: Any) -> Any:
+    """The ``equation`` an observation computes over its sources, or None when it declares none with a right-hand side."""
+    equation = get_attr(obs, "equation")
+    return equation if get_attr(equation, "rhs") else None
+
+
+def monitor_computed(obs: Any) -> bool:
+    """True when only *obs*'s generated monitor computes it: a ``pipeline``, an ``equation`` or a second ``source`` stands between its value and one recorded column, so no shortcut that reads that column may stand in for it."""
+    return bool(as_list(get_attr(obs, "pipeline")) or obs_equation(obs) is not None or len(obs_sources(obs)) > 1)
 
 
 def is_streaming(obs: Any) -> bool:
@@ -1773,7 +1926,8 @@ def _streamed_step_code(step: Any, obs: Any, name: str, fns: dict[str, Any], dt:
 
     A step naming a declared Function is that function's call, as the materialised pipeline calls it; any other is its own equation in the authored operation order (:func:`equation_step_code`). Either way the streamed value is the materialised one bit for bit. An argument the reducer cannot supply, anything but the step's input or a literal, raises rather than being guessed.
     """
-    step_name = pipeline_step_name(step)
+    position = next(i for i, st in enumerate(pipeline) if st is step)
+    step_name = pipeline_step_name(step, position)
     where = f"Observation {name!r} step {step_name!r}"
     if step_name in fns:
         fdef = fns[step_name] if get_attr(step, "function") else None
@@ -1782,12 +1936,11 @@ def _streamed_step_code(step: Any, obs: Any, name: str, fns: dict[str, Any], dt:
             for key, argument in keyed_items(source, "arguments"):
                 if get_attr(argument, "value") is not None:
                     arguments[str(key)] = get_attr(argument, "value")
-        position = next(i for i, st in enumerate(pipeline) if st is step)
         before = pipeline[position - 1] if position else None
         feeds = {"data"}
         for fed in (
             get_attr(step, "input"),
-            before is not None and (get_attr(before, "output") or pipeline_step_name(before)),
+            before is not None and (get_attr(before, "output") or pipeline_step_name(before, position - 1)),
         ):
             if fed:
                 feeds.add(str(fed))
@@ -1813,7 +1966,11 @@ def _streamed_step_code(step: Any, obs: Any, name: str, fns: dict[str, Any], dt:
     return equation_step_code(
         get_attr(equation, "rhs"),
         "_conv",
-        {**dict(iter_parameter_values(get_attr(obs, "parameters"))), **literals},
+        {
+            **dict(iter_parameter_values(get_attr(obs, "parameters"))),
+            **literal_arguments(argument_values(get_attr(step, "arguments"))),
+            **literals,
+        },
         derived,
         observation_scalars(dt, get_attr(obs, "period"), get_attr(obs, "downsample_period")),
         where,
@@ -1821,15 +1978,15 @@ def _streamed_step_code(step: Any, obs: Any, name: str, fns: dict[str, Any], dt:
     )
 
 
-def pipeline_step_name(func_call: Any) -> str | None:
-    """The name a pipeline step goes by: the function it references, else its inline callable's output or name, else its own name (``None`` when it declares one without a value)."""
+def pipeline_step_name(func_call: Any, index: int) -> str:
+    """The name the pipeline step at position *index* goes by: the function it references, else its inline callable's output or name, else its own name, else ``step<index>``, its place in the pipeline."""
     func_ref = get_attr(func_call, "function")
     if func_ref:
         return str(func_ref) if isinstance(func_ref, str) else str(get_attr(func_ref, "name", func_ref))
     inline_callable = get_attr(func_call, "callable")
     if inline_callable:
         return str(get_attr(func_call, "output") or get_attr(inline_callable, "name") or "callable_step")
-    return get_attr(func_call, "name", "step")
+    return get_attr(func_call, "name", "step") or f"step{index}"
 
 
 def functions_by_name(experiment: Any) -> dict[str, Any]:
@@ -2128,18 +2285,12 @@ def _resolve_stat_stream(obs: Any) -> dict[str, Any]:
     }
 
 
-def streaming_recipe(reducer_module: str | None, reducer_name: str, emit_kind: str) -> Any:
-    """The tvboptim streaming spec registered for a pipeline reducer when its ``emit_kind`` is *emit_kind* (``"window"`` emits every step), else ``None``: a spec of another kind, an unregistered reducer and ``TVBO_STREAMING_REDUCERS=0`` all keep the recompute path."""
+def streaming_recipe(step: Any, emit_kind: str) -> Any:
+    """The tvboptim streaming spec registered for the pipeline *step* (:func:`step_identity`) when its ``emit_kind`` is *emit_kind* (``"window"`` emits every step), else ``None``: a spec of another kind, an unregistered step and ``TVBO_STREAMING_REDUCERS=0`` all keep the recompute path."""
     from tvbo.codegen.streaming_reducers import lookup_streaming_reducer
 
-    spec = lookup_streaming_reducer("tvboptim", reducer_module, reducer_name)
+    spec = lookup_streaming_reducer("tvboptim", step_identity(step))
     return spec if spec is not None and spec.emit_kind == emit_kind else None
-
-
-def _step_recipe(step: Any, emit_kind: str):
-    """The reducer recipe registered for the callable a pipeline *step* names, when its ``emit_kind`` is *emit_kind*, else ``None``."""
-    call = get_attr(step, "callable")
-    return streaming_recipe(str(get_attr(call, "module", "") or ""), str(get_attr(call, "name", "") or ""), emit_kind)
 
 
 def _resolve_fc_stream(obs: Any) -> dict[str, Any] | None:
@@ -2158,7 +2309,7 @@ def _resolve_fc_stream(obs: Any) -> dict[str, Any] | None:
             f"Observation {name!r} declares a compute_fc pipeline + reduce: streaming but has no source to reduce over."
         )
     step = as_list(get_attr(obs, "pipeline"))[0]
-    spec = _step_recipe(step, "window")
+    spec = streaming_recipe(step, "window")
     if spec is None:
         return None
 
@@ -2191,7 +2342,7 @@ def _resolve_run_stream(obs: Any) -> dict[str, Any] | None:
     """
     from tvbo.codegen.reducers import resolve_streaming_reducer
 
-    spec = _step_recipe(as_list(get_attr(obs, "pipeline"))[0], "run")
+    spec = streaming_recipe(as_list(get_attr(obs, "pipeline"))[0], "run")
     if spec is None:
         return None
     lowered = resolve_streaming_reducer(spec, "jax")
@@ -2202,6 +2353,22 @@ def _resolve_run_stream(obs: Any) -> dict[str, Any] | None:
         "add": lowered["add"],
         "emit": lowered["emit"],
     }
+
+
+def step_identity(step: Any) -> str:
+    """What a pipeline *step* computes, the one key the streaming-reducer registry (:mod:`tvbo.codegen.streaming_reducers`) and :data:`_PIPELINE_STEP_KINDS` are looked up by: ``module.name`` for a ``callable``, the ``iri`` of the curated function a step without one names, else the name of its operation (:func:`_step_reducer_name`). A table falls back from the identity to its bare name, the part after the last dot (:func:`tvbo.codegen.streaming_reducers.by_identity`)."""
+    call = get_attr(step, "callable")
+    if get_attr(call, "name"):
+        module = get_attr(call, "module")
+        return f"{module}.{call.name}" if module else str(call.name)
+    return str(get_attr(step, "iri") or _step_reducer_name(step))
+
+
+def step_kind(step: Any) -> str | None:
+    """The reduction kind :data:`_PIPELINE_STEP_KINDS` records for the pipeline *step* (:func:`step_identity`), else ``None``."""
+    from tvbo.codegen.streaming_reducers import by_identity
+
+    return by_identity(_PIPELINE_STEP_KINDS, step_identity(step))
 
 
 def _step_reducer_name(step: Any) -> str:
@@ -2348,26 +2515,34 @@ def streaming_time_periods(obs_list: list[dict[str, Any]]) -> dict[str, int | No
 def reduction_dims(red: dict[str, Any] | None) -> tuple:
     """The axis names a reduction's output carries.
 
-    A reduction's output shape is fixed by its kind, so its axes are named here — where the reducer is chosen — and travel with it to the result container. Naming them at the point of production is what keeps a reduced observation keyed like every other tvbo array without anyone re-deriving the axes from shape afterwards, which cannot distinguish (say) a frequency-by-node spectrum from a node-by-node matrix.
+    A reduction's output shape is fixed by its kind, so its axes are named here — where the reducer is chosen — and travel with it to the result container. Naming them at the point of production is what keeps a reduced observation keyed like every other tvbo array without anyone re-deriving the axes from shape afterwards, which cannot distinguish (say) a frequency-by-node spectrum from a node-by-node matrix. A monitor that stamps its samples reports a solution, so its readout keeps the variable axis of :data:`TRAJECTORY_DIMS`, in the materialised monitor and in a streamed fold alike.
     """
     if not red:
         return ()
+    if red.get("kind") == "monitor" and red.get("variable_axis"):
+        return TRAJECTORY_DIMS
     return _REDUCTION_DIMS.get(str(red.get("kind")), ())
 
 
 _PIPELINE_STEP_KINDS = {
     "compute_fc": "comoment",
+    "tvbo:functions/FCMatrix": "comoment",
 }
-"""Reduction kind a NAMED pipeline step computes, for the steps that do not preserve their input's axes.
+"""Reduction kind a pipeline step computes, keyed by its :func:`step_identity`, for the steps that do not preserve their input's axes.
 
 Keyed to a KIND rather than to axis names, so a step and the streaming reducer that replaces it (``compute_fc`` / ``windowed_fc``, which declares ``comoment``) cannot end up naming the same node-by-node matrix's axes differently. :data:`_REDUCTION_DIMS` stays the one place a kind's axes are spelled.
 
-A step carrying only an ``equation`` has the axes :func:`equation_dims` follows by name through its expression. A named step (``callable``/``function``, or a bare ``name``) is an opaque operation of the same rank or another: ``compute_fc`` turns a ``(time, node)`` trajectory into a node-by-node matrix, so propagating the source's axes through it would hang the node labels on the column axis and call the row axis ``time``. A named step absent from this table leaves the derived observation unlabelled rather than guessed.
+A step carrying only an ``equation`` has the axes :func:`equation_dims` follows by name through its expression, unless its identity has a kind here, as the curated ``FCMatrix`` has. A named step (``callable``/``function``, or a bare ``name``) is an opaque operation of the same rank or another: ``compute_fc`` turns a ``(time, node)`` trajectory into a node-by-node matrix, so propagating the source's axes through it would hang the node labels on the column axis and call the row axis ``time``. A named step absent from this table leaves the derived observation unlabelled rather than guessed.
 """
 
 
 TRAJECTORY_DIMS = ("time", "variable", "node")
 """The axes of the trajectory window a monitor reads, ``data[:, voi, :]``: a mode-coupled model's modes are folded into the variable axis, so the rank is three whatever the model."""
+
+
+def _source_names(obs: Any) -> list[str]:
+    """The names *obs* declares in its ``source``, in order."""
+    return [str(get_attr(s, "name", s)) for s in as_list(get_attr(obs, "source"))]
 
 
 def reads_trajectory(obs: Any, obs_by_name: Mapping[str, Any]) -> bool:
@@ -2380,30 +2555,39 @@ def reads_trajectory(obs: Any, obs_by_name: Mapping[str, Any]) -> bool:
         or as_list(get_attr(obs, "dims"))
     ):
         return False
-    sources = [str(get_attr(s, "name", s)) for s in as_list(get_attr(obs, "source"))]
+    sources = _source_names(obs)
     return bool(sources) and not any(s in obs_by_name or "." in s for s in sources)
 
 
-def trajectory_dims(obs: Any, obs_by_name: Mapping[str, Any]) -> tuple:
-    """:data:`TRAJECTORY_DIMS` for a plain materialised observation, one that :func:`reads_trajectory` and has no pipeline, else ``()``.
+def trajectory_dims(obs: Any, obs_by_name: Mapping[str, Any]) -> tuple | None:
+    """The axes an observation that :func:`reads_trajectory` leaves on the :data:`TRAJECTORY_DIMS` window it reads, else None.
 
-    These axes are what a derived observation's equation reads, so they are followed by name from here; the plain observation itself stays undeclared and the container names it positionally, as it always did.
+    Its pipeline is followed step by step (:func:`_derived_dims`); without one, its own ``equation`` is followed by name (:func:`equation_dims`), and a bare monitor is the window itself. None also where a step or the equation leaves the axes unknown.
     """
-    if as_list(get_attr(obs, "pipeline")) or not reads_trajectory(obs, obs_by_name):
-        return ()
-    return TRAJECTORY_DIMS
+    if not reads_trajectory(obs, obs_by_name):
+        return None
+    if as_list(get_attr(obs, "pipeline")):
+        return _derived_dims(obs, TRAJECTORY_DIMS)
+    rhs = get_attr(get_attr(obs, "equation"), "rhs")
+    if not rhs:
+        return TRAJECTORY_DIMS
+    try:
+        return equation_dims(rhs, TRAJECTORY_DIMS, _source_names(obs))
+    except ValueError as error:
+        raise ValueError(f"Observation {get_attr(obs, 'name', '?')!r}: {error}") from None
 
 
 def _derived_dims(obs: Any, src_dims: tuple) -> tuple | None:
     """Axes *obs*'s pipeline leaves on a source carrying *src_dims*, or None when unknown.
 
-    A step carrying its OWN ``equation`` has the axes :func:`equation_dims` follows through the expression by name; every other step is a named operation whose reduction kind is looked up in :data:`_PIPELINE_STEP_KINDS` and whose axes then come from :func:`reduction_dims`. A step neither can name makes the whole derived observation unknown, and its author declares ``dims:``.
+    A step whose reduction kind :func:`step_kind` finds has the axes :func:`reduction_dims` gives that kind; any other step carrying an ``equation`` has the axes :func:`equation_dims` follows through the expression by name. A step neither can name makes the whole derived observation unknown, and its author declares ``dims:``.
     """
     dims: tuple | None = src_dims
-    sources = [str(get_attr(s, "name", s)) for s in as_list(get_attr(obs, "source"))]
+    sources = _source_names(obs)
     for step in as_list(get_attr(obs, "pipeline")):
         equation = get_attr(step, "equation")
-        if equation is not None:
+        kind = step_kind(step)
+        if equation is not None and kind is None:
             try:
                 dims = equation_dims(get_attr(equation, "rhs"), dims, sources)
             except ValueError as error:
@@ -2413,7 +2597,6 @@ def _derived_dims(obs: Any, src_dims: tuple) -> tuple | None:
             if dims is None:
                 return None
             continue
-        kind = _PIPELINE_STEP_KINDS.get(_step_reducer_name(step).lower())
         dims = reduction_dims({"kind": kind}) if kind else None
         if not dims:
             return None
@@ -2456,7 +2639,7 @@ def _aggregation_dims(obs: Any, obs_by_name: dict[str, Any]) -> tuple:
         or get_attr(obs, "class_reference") is not None
     ):
         return ()
-    sources = [str(get_attr(s, "name", s)) for s in as_list(get_attr(obs, "source"))]
+    sources = _source_names(obs)
     if not sources or any(s in obs_by_name or "." in s for s in sources):
         return ()
     return ("variable", "node")
@@ -2465,9 +2648,9 @@ def _aggregation_dims(obs: Any, obs_by_name: dict[str, Any]) -> tuple:
 def observation_dims(experiment: Any, reductions: dict[str, Any] | None = None) -> dict[str, tuple]:
     """Every observation's declared axis names, keyed by observation name.
 
-    An observation's own ``dims:`` wins wherever it is declared: a ``pipeline`` of user functions has an output shape only its author knows, and nothing here may infer one from a length. Otherwise :func:`reduction_dims` names the axes of ONE reduction, asked of the observation's own, and :func:`_aggregation_dims` those of a post-scan aggregation. A monitor pipeline over the model trajectory (:func:`reads_trajectory`) is then followed step by step from :data:`TRAJECTORY_DIMS` exactly as a derived observation's is (:func:`_derived_dims`), so a reshaping equation step declares the axes it leaves.
+    An observation's own ``dims:`` wins wherever it is declared: a ``pipeline`` of user functions has an output shape only its author knows, and nothing here may infer one from a length. Otherwise :func:`reduction_dims` names the axes of ONE reduction, asked of the observation's own, and :func:`_aggregation_dims` those of a post-scan aggregation. An observation over the model trajectory (:func:`reads_trajectory`) then has the axes :func:`trajectory_dims` follows from :data:`TRAJECTORY_DIMS` through its pipeline or its own equation, so a bare monitor is ``(time, variable, node)`` and a reshaping equation step declares the axes it leaves.
 
-    Derived observations are then given the axes their pipeline leaves on the observations they source (:func:`_derived_dims`): followed by name through an ``equation`` step, re-declared by a named step that reshapes (:data:`_PIPELINE_STEP_KINDS`). A plain materialised source lends its trajectory axes (:func:`trajectory_dims`) to that derivation without being declared itself. Sources that disagree, sources that are not observations, and steps nothing here can name leave the derived observation absent, for its author to declare.
+    Derived observations are then given the axes their pipeline leaves on the observations they source (:func:`_derived_dims`): followed by name through an ``equation`` step, re-declared by a named step that reshapes (:data:`_PIPELINE_STEP_KINDS`). Sources that disagree, sources that are not observations, and steps nothing here can name leave the derived observation absent, for its author to declare.
 
     *reductions* is :func:`resolve_reductions` of the same experiment, for a caller that already holds it; without it each undeclared observation's reduction is resolved here.
     """
@@ -2478,11 +2661,11 @@ def observation_dims(experiment: Any, reductions: dict[str, Any] | None = None) 
         if declared:
             d = tuple(str(x) for x in declared)
         else:
-            d = reduction_dims(
-                reductions.get(n) if reductions is not None else resolve_reduction(o, experiment)
-            ) or _aggregation_dims(o, obs_by_name)
-            if not d and as_list(get_attr(o, "pipeline")) and reads_trajectory(o, obs_by_name):
-                d = _derived_dims(o, TRAJECTORY_DIMS)
+            d = (
+                reduction_dims(reductions.get(n) if reductions is not None else resolve_reduction(o, experiment))
+                or _aggregation_dims(o, obs_by_name)
+                or trajectory_dims(o, obs_by_name)
+            )
         if d:
             dims[str(n)] = d
     changed = True
@@ -2492,11 +2675,11 @@ def observation_dims(experiment: Any, reductions: dict[str, Any] | None = None) 
             n = str(n)
             if n in dims:
                 continue
-            srcs = [str(get_attr(s, "name", s)) for s in as_list(get_attr(o, "source"))]
+            srcs = _source_names(o)
             obs_srcs = [s for s in srcs if s in obs_by_name]
             if not obs_srcs or len(obs_srcs) != len(srcs):
                 continue
-            src_dims = {dims.get(s) or trajectory_dims(obs_by_name[s], obs_by_name) or None for s in obs_srcs}
+            src_dims = {dims.get(s) for s in obs_srcs}
             if len(src_dims) == 1 and None not in src_dims:
                 d = _derived_dims(o, src_dims.pop())
                 if d:
@@ -3010,6 +3193,8 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
         # 'monitor' emits every period_steps into a time series; 'recurrence' folds the whole run into one value per node. Both render from the same observer context.
         "kind": "monitor" if period_steps else "recurrence",
         "period_steps": period_steps,
+        # A monitor that stamps its samples reports a solution, its readout the one variable of [time, variable, node].
+        "variable_axis": bool(period_steps and get_attr(get_attr(obs, "time_stamps"), "rhs")),
         "observer_step": observer_step,  # the step the observer advances on and reads as `dt`, or None for the integration step
         "substeps": substeps,  # observer steps inside each integration step (its input repeated)
         "stride": stride,  # integration steps per observer step (every stride-th input taken)
@@ -3118,16 +3303,13 @@ def streaming_post_eval_plan(experiment: Any, reductions: dict[str, Any] | None 
     if reductions is None:
         reductions = resolve_reductions(experiment)
 
-    def _obs_sources(o):
-        return [str(get_attr(s, "name", s)) for s in as_list(get_attr(o, "source"))]
-
     streaming = {}
     for n, o in obs_by_name.items():
         r = reductions.get(n)
         # Fold in-carry reducers: a reduce: streaming observation (BOLD / stat stream) OR a `partition` grouped reduction (kind 'wave'), which writes per-group metrics into a sample-indexed carry the same way — so the base/post-eval run never materialises the trajectory to vmap every frame at once. A plain dynamics observer stays materialised. An observation whose every source is another observation or a static network/dataset reference is never a fold, whatever it declares: only the raw trajectory has reducers, so such an observation is served by the deliverables closure below, computed from the streamed values it sources.
         if r is None or r.get("windowed") or not (is_streaming(o) or r.get("kind") == "wave"):
             continue
-        srcs = _obs_sources(o)
+        srcs = _source_names(o)
         if srcs and all(s in obs_by_name or s.startswith("network.") or s.startswith("dataset.") for s in srcs):
             continue
         streaming[str(n)] = r
@@ -3149,7 +3331,7 @@ def streaming_post_eval_plan(experiment: Any, reductions: dict[str, Any] | None 
             n = str(n)
             if n in available:
                 continue
-            srcs = _obs_sources(o)
+            srcs = _source_names(o)
             obs_srcs = [s for s in srcs if s in obs_by_name]
             # Trajectory-free only when EVERY source is an available observation or a static network/dataset ref; a bare state/column source needs the trajectory.
             if obs_srcs and all(s in available or s.startswith("network.") or s.startswith("dataset.") for s in srcs):
@@ -3337,11 +3519,20 @@ def resolve_config_access(dotted: str, coupling_keys: set[str], external_keys: s
 
 _REQUIRED = object()
 
+RUN_NOISE_KEY = "run"
+"""The ``seeds`` value of a finite-difference analysis that is taken once, under the noise key the run it analyses holds, where a number draws that many keys from ``seed_base``."""
+
+
+def _fd_seeds(value: Any) -> int | str:
+    """A finite-difference analysis's ``seeds``: the number of noise keys it draws, or :data:`RUN_NOISE_KEY`."""
+    return RUN_NOISE_KEY if value == RUN_NOISE_KEY else int(value)
+
+
 _ANALYSIS_SETTINGS: dict[str, dict[str, tuple[Any, Any, str | None]]] = {
     "lyapunov": {"segment_time": (float, _REQUIRED, None), "n_steps": (int, 10, "n"), "n_exponents": (int, 1, "k")},
     "finite_difference": {
         "delta": (float, 0.3, None),
-        "seeds": (int, 8, None),
+        "seeds": (_fd_seeds, 8, None),
         "seed_base": (int, 0, None),
         "stat": (str, "mean", None),
     },
@@ -3471,6 +3662,29 @@ def _lr_analysis_spec(lr_obs, model, events, op_constraint, time_si_factor, dt):
     }
 
 
+def _refuse_unhonoured_run_key(name: str, analysis: Any, settings: dict[str, Any], has_noise: bool) -> None:
+    """Refuse a finite-difference analysis that declares ``seeds: run`` beside something one difference on the run's own noise key cannot honour.
+
+    Such an analysis draws no keys, so a ``seed_base`` would seed nothing; it takes one difference, so ``stat: sem`` has no spread to report; and a run without noise holds no key to take it on.
+
+    Raises:
+        ValueError: Naming the analysis and the declaration that cannot be honoured.
+    """
+    declares = (
+        f"finite_difference analysis {name!r} declares `seeds: {RUN_NOISE_KEY}`, one difference under the run's own noise key,"
+    )
+    if "seed_base" in (getattr(analysis, "parameters", None) or {}):
+        raise ValueError(f"{declares} and `seed_base`, which seeds keys it does not draw; drop `seed_base`.")
+    if settings["stat"] == "sem":
+        raise ValueError(
+            f"{declares} and `stat: sem`, the spread over keys, which one key does not have; declare a number of `seeds` or drop `stat`."
+        )
+    if not has_noise:
+        raise ValueError(
+            f"{declares} on an experiment with no noise, whose run holds no noise key; declare a number of `seeds`."
+        )
+
+
 def render_analysis_observations(
     analysis_obs: dict[str, Any],
     coupling_keys: set[str],
@@ -3482,6 +3696,7 @@ def render_analysis_observations(
     events: dict[str, Any] | None = None,
     op_constraint: dict[str, Any] | None = None,
     external_keys: set[str] = frozenset(),
+    has_noise: bool = True,
 ) -> str:
     """Render the body of the generated ``compute_analysis_observations()`` function.
 
@@ -3565,6 +3780,9 @@ def render_analysis_observations(
             ]
         elif atype == "finite_difference":
             delta, seeds, seed_base = params["delta"], params["seeds"], params["seed_base"]
+            on_run_key = seeds == RUN_NOISE_KEY
+            if on_run_key:
+                _refuse_unhonoured_run_key(name, an, params, has_noise)
             # `stat` selects the reduction over the per-seed central differences: 'mean' (default) = the seed-averaged gradient estimate; 'sem' = its standard error (std / sqrt(seeds)). A mean/sem pair on the same settings shares the single per-seed map below, so the seeds are computed once (as in the reference).
             stat = params["stat"]
             sig = _fd_signature(name, aobs)
@@ -3575,7 +3793,8 @@ def render_analysis_observations(
                     f"# per-seed central differences of '{target}' wrt {wrt[0]} (shared across its reductions)",
                     f"_asolve_{gid}, _ = prepare(network, get_solver(solver_kwargs=dict({solver_kwargs})), {window})",
                     f"_delta_{gid} = {delta}",
-                    f"_keys_{gid} = jax.random.split(jax.random.key({seed_base}), {seeds})",
+                    f"_keys_{gid} = "
+                    + ("state.noise.key[None]" if on_run_key else f"jax.random.split(jax.random.key({seed_base}), {seeds})"),
                     f"_g0_{gid} = state.{access}",
                     f"def _fd_{gid}(_key):",
                     "    _cs = eqx.tree_at(lambda _s: _s.noise.key, state, _key)",
@@ -3585,8 +3804,9 @@ def render_analysis_observations(
                 ]
                 fd_emitted.add(sig)
             reduce = f"jnp.std({arr}) / jnp.sqrt({seeds})" if stat == "sem" else f"jnp.mean({arr})"
+            over = "on the run's noise key, " if on_run_key else "seed-averaged "
             lines += [
-                f"# {name}: seed-averaged central finite-difference {stat} of '{target}' wrt {wrt[0]}",
+                f"# {name}: {over}central finite-difference {stat} of '{target}' wrt {wrt[0]}",
                 f"obs.{name} = {reduce}",
             ]
         else:
@@ -3626,16 +3846,17 @@ def render_recorded_observable(
     analysis_names: list[str],
     only_obs: list[str] | None = None,
     recorded_var_names: list[str] | None = None,
+    hands_opening: bool = False,
 ) -> str:
     """Render the body of an exploration ``observable_fn`` that records a `record:` list.
 
-    Each recorded name resolves to one of three sources: an ``analysis`` diagnostic (Lyapunov, gradients) from ``compute_analysis_observations``; a raw model channel — a state variable or a recorded auxiliary/derived variable in ``recorded_var_names`` — read from ``result.data`` at its channel index; or a declared observation from ``compute_all_observations``. The observable returns a ``Bunch`` of the named values, which the exploration stacks over the grid into one array per name. Kept in the adapter (not the template) so the same routing serves any backend. Returns the function-body string (8-space indented for ``def observable_fn(s):`` inside the exploration function).
+    Each recorded name resolves to one of three sources: an ``analysis`` diagnostic (Lyapunov, gradients) from ``compute_analysis_observations``; a raw model channel — a state variable or a recorded auxiliary/derived variable in ``recorded_var_names`` — read from ``result.data`` at its channel index; or a declared observation from ``compute_all_observations``. The observable returns a ``Bunch`` of the named values, which the exploration stacks over the grid into one array per name. Kept in the adapter (not the template) so the same routing serves any backend. Returns the function-body string (8-space indented for ``def observable_fn(s):`` inside the exploration function). With ``hands_opening`` the cell runs its own settle and returns the settled state its window opened from as a third value; the analysis diagnostics are then taken on that state with the cell's settle, as the main run takes them on its own. Without it the cell runs no settle, so the state it is given is the one its window opens from.
     """
     analysis_set = set(analysis_names)
     channel = {n: i for i, n in enumerate(recorded_var_names or [])}
     # A declared observation is a recorded name that is neither an analysis diagnostic nor a raw model channel; only those need compute_all_observations.
     obs_names = [n for n in record_names if n not in analysis_set and n not in channel]
-    lines = ["result, settle = _expl_cell(s)"]
+    lines = ["result, settle, _opened = _expl_cell(s)" if hands_opening else "result, settle = _expl_cell(s)"]
     if obs_names:
         # Restrict the per-cell computation to the recorded observations and their closure (passed by the caller), so non-recorded — possibly non-jittable — observations never execute inside this jitted observable.
         if only_obs is not None:
@@ -3644,7 +3865,11 @@ def render_recorded_observable(
         else:
             lines.append("_all_obs = compute_all_observations(result, s, settle=settle)")
     if any(n in analysis_set for n in record_names):
-        lines.append("_an_obs = compute_analysis_observations(s, _network)")
+        lines.append(
+            "_an_obs = compute_analysis_observations(_opened, _network, settle=settle)"
+            if hands_opening
+            else "_an_obs = compute_analysis_observations(s, _network)"
+        )
     entries = []
     for n in record_names:
         if n in analysis_set:
@@ -3980,6 +4205,111 @@ def derived_equation_sample_period(dobs: Any, all_observations: Any, step_size: 
     return periods.pop() if periods else float(step_size)
 
 
+def derived_equation_arguments(obs_name: str, rhs: Any, arguments: Any, params: dict, sources: list, canonical: Any) -> dict:
+    """The names a derived observation's ``equation`` stage reads beyond its sources' own names, each mapped to the source observation that holds it.
+
+    A curated function named by ``iri`` merges its equation and its argument declarations into the stage, so the equation speaks of its own parameters (``x``, ``psd``, ``beta``, ``skip``) and the stage gives them as argument values. A literal argument value is added to *params* as a constant, an equation parameter of the same name taking precedence; an argument naming a source observation, through *canonical*, maps to that source; and the conventional input names of :data:`SOURCE_ARG_NAMES` the equation uses map to the sole source. An argument naming anything else, and an input name over several sources, is refused by name, since either would otherwise reach the generated monitor undefined.
+    """
+    where = f"Observation {obs_name!r}"
+    names = {}
+    values = argument_values(arguments)
+    literals = literal_arguments(values)
+    for arg_name, value in literals.items():
+        params.setdefault(arg_name, value)
+    for arg_name, value in values.items():
+        if value is None or arg_name in literals:
+            continue
+        ref = canonical(value)
+        if ref not in sources:
+            raise ValueError(
+                f"{where}: argument {str(arg_name)!r} names {str(value)!r}, which is neither a number nor one of the observation's sources {list(sources)}. List the observation it reads under `source:`."
+            )
+        if str(arg_name) != ref:
+            names[str(arg_name)] = ref
+    used = set(re.findall(r"[A-Za-z_][A-Za-z_0-9]*", str(rhs)))
+    for alias in SOURCE_ARG_NAMES:
+        if alias not in used or alias in params or alias in names or alias in sources:
+            continue
+        if len(sources) != 1:
+            raise ValueError(
+                f"{where}: the equation reads its input as {alias!r}, but the observation has {len(sources)} sources {list(sources)}. Name the source it means, or give {alias!r} as an argument naming one."
+            )
+        names[alias] = sources[0]
+    return names
+
+
+def equation_stage_bindings(
+    obs_name: str, stage: Any, sources: list, canonical: Any, defaults: Mapping | None = None
+) -> tuple[Any, dict, dict]:
+    """A derived observation's ``equation`` stage as it is rendered: its ``rhs``, the constants it is rendered with and the names it reads beyond its sources' own, each bound to the source holding it.
+
+    The constants are the equation's own parameters, then each of *defaults* the equation does not set, such as the sampling period ``dt``, then the stage's literal arguments (:func:`derived_equation_arguments`, which also binds the names, *canonical* resolving an argument value to an observation).
+    """
+    equation = get_attr(stage, "equation")
+    rhs = get_attr(equation, "rhs")
+    params = dict(iter_parameter_values(get_attr(equation, "parameters")))
+    for name, value in (defaults or {}).items():
+        params.setdefault(name, value)
+    return rhs, params, derived_equation_arguments(obs_name, rhs, get_attr(stage, "arguments"), params, sources, canonical)
+
+
+def per_node_equation_stage(obs_name: str, stage: Any, node_arrays: Any, call: str | None = None) -> bool:
+    """Whether a derived observation's stage is evaluated once per node, as its ``apply_on_dimension: node`` declares.
+
+    A curated function such as ``SoftPeakFrequency`` takes one spectrum, and a monitor's spectrum carries its variable and node axes behind the frequency axis, so an ``equation`` stage maps over both and leaves them last. A stage that calls *call*, a callable or a declared Function, is called once on the whole array and cannot map, so ``apply_on_dimension`` on it is refused by name, as are any other axis and a per-node network array beside the mapping, rather than evaluated over the whole array.
+    """
+    axis = getattr(stage, "apply_on_dimension", None)
+    if axis is None:
+        return False
+    axis = str(axis).split(".")[-1]
+    if call is not None:
+        raise ValueError(
+            f"Observation {obs_name!r}: the stage calling {call!r} declares `apply_on_dimension: {axis}`, and only an equation stage of a derived observation maps per node; a callable or function stage is called once on the whole array. Drop `apply_on_dimension` from the stage and map inside the function it calls, or write the stage as an equation."
+        )
+    if axis != "node":
+        raise ValueError(f"Observation {obs_name!r}: an equation stage maps over `node` only, not {axis!r}.")
+    if node_arrays:
+        raise ValueError(
+            f"Observation {obs_name!r}: an equation stage applied per node cannot also read the per-node network arrays {sorted(node_arrays)}, whose node axis the mapping would not follow."
+        )
+    return True
+
+
+def refuse_unbound_equation_names(rhs: Any, bound: Any, user_functions: Iterable[str] = ()) -> None:
+    """Refuse an equation that reads a name nothing binds, naming it, rather than emitting a monitor that raises ``NameError`` on its first call.
+
+    The equation is parsed with the function vocabulary its renderer has (`tvbo.codegen.code.render_expression`), the experiment's *user_functions* and the JAX array functions, so a call such as ``cumsum(x)`` is a call and not the product of an unbound ``cumsum``.
+    """
+    from tvbo.codegen.code import ARRAY_FUNCTION_MAPPINGS
+    from tvbo.codegen.dims import axis_symbols
+    from tvbo.parse.expression import parse_eq
+
+    bound = {str(b) for b in bound}
+    functions = [*user_functions, *ARRAY_FUNCTION_MAPPINGS["jax"]]
+    expr = parse_eq(str(rhs), parameters=sorted(bound), functions=functions, evaluate=False)
+    free = {str(s) for s in expr.free_symbols} - bound - {str(a) for a in axis_symbols(expr)}
+    if free:
+        raise ValueError(
+            f"{sorted(free)} left unresolved in {str(rhs)!r}. Give each a `value` among the stage's arguments or as an equation parameter, or name a source observation."
+        )
+
+
+def refuse_argument_expression(where: str, arg_name: str, value: str, bound: Any) -> None:
+    """Refuse a pipeline argument value written as an expression over names the pipeline binds, such as ``fcd[upper]``, naming it.
+
+    An argument value is a literal or names one observation or earlier stage output, with an optional ``.<key>`` (``Argument.value``), so an expression would otherwise reach the callable as a string. Only a value that subscripts or calls is taken for an expression: a path (``results/fc.csv``) and a hyphenated label (``bold-fc``) also parse as Python and read bound names, and they are string literals. A value that does not parse, or reads none of the *bound* names, passes as well.
+    """
+    try:
+        nodes = list(ast.walk(ast.parse(value, mode="eval")))
+    except SyntaxError:
+        return
+    read = sorted({node.id for node in nodes if isinstance(node, ast.Name)} & {str(b) for b in bound})
+    if read and any(isinstance(node, (ast.Subscript, ast.Call)) for node in nodes):
+        raise ValueError(
+            f"{where}: argument {arg_name!r} is the expression {value!r} over {read}, but an argument value is a literal or names one observation or earlier stage output. Compute the expression in a stage of its own and give that stage's `output:` name here."
+        )
+
+
 def is_network_observation(obs: Any) -> bool:
     """Check if observation is bound from data rather than the simulation state.
 
@@ -4025,6 +4355,18 @@ SOURCE_ARG_NAMES = ("data", "X", "x", "input", "timeseries", "a")
 """Names by which a pipeline step's first argument refers to the series it is handed rather than to a constant."""
 
 
+def argument_values(arguments: Any) -> dict[str, Any]:
+    """Each of a pipeline stage's *arguments* by name, to its ``value``, ``None`` where it declares none."""
+    return {str(name): get_attr(argument, "value") for name, argument in keyed_items(arguments, "arguments")}
+
+
+def literal_arguments(values: Mapping) -> dict[str, Any]:
+    """The entries of *values*, an argument name to its value, whose value is a number, a boolean or an array bound with ``used:`` (:class:`tvbo.data.matrix_io.StagedArray`, which spells itself as the module constant it is read into): the constants a pipeline stage's literal arguments give its equation by name."""
+    from tvbo.data.matrix_io import StagedArray
+
+    return {str(name): value for name, value in values.items() if isinstance(value, (int, float, StagedArray))}
+
+
 def equation_constants(equation: Any) -> tuple[dict[str, Any], dict[str, str]]:
     """The constants an equation binds by name, as ``(literals, derived)``.
 
@@ -4047,7 +4389,7 @@ def resolve_step_expression(
 
     A monitor states what it computes as an equation over its input, and this is what makes that statement generatable instead of decorative. The source binds to whichever local holds the previous step's output; the experiment's own scalars bind to their values; a constant declared with a ``value`` binds to it; and a constant declared as an EXPRESSION -- ``window_size = period / dt`` -- is evaluated here against the experiment's own scalars. That last case is the one that matters: without it the relationship can only be written as a number, correct for one integration grid and silently wrong on every other, or as a ``description`` no code reads, which is how these monitors came to need a Python class to stand in for their own declaration.
 
-    ``bound`` maps further symbols to the locals the monitor emits for them, as a time equation's ``t`` binds to the measured window's time stamps.
+    ``bound`` maps further symbols to the locals the monitor emits for them, as a time equation's ``t`` binds to the measured window's time stamps. An *input_var* of None binds no generic input name, for an equation over several sources each named on its own.
 
     Returns a backend-independent sympy expression. How ``window_mean`` is spelled is the printer's decision, not this one, which is what lets the same declaration emit for tvboptim, TVB or anything else. With ``preserve_order`` it is instead the equation's own Python-syntax text with every binding in place, for :func:`~tvbo.codegen.code.render_verbatim` to print in the authored operation order; the derived constants are still folded to numbers. An equation that is not plain Python arithmetic falls back to the sympy expression, parsed and bound unevaluated, as does one that names an axis (``sum_axis(X, node)``), since only the sympy expression carries an axis name to the printer.
     """
@@ -4089,6 +4431,8 @@ def resolve_step_expression(
         subs.setdefault(sp.Symbol(pname), value)
 
     bound = {str(k): str(v) for k, v in (bound or {}).items()}
+    generic = () if input_var is None else SOURCE_ARG_NAMES
+    resolved = {*bound.values(), *([] if input_var is None else [str(input_var)])}
 
     def unresolved_error(unresolved):
         return ValueError(
@@ -4103,19 +4447,19 @@ def resolve_step_expression(
         from tvbo.codegen.code import bind_names
 
         values = {str(k): (int(v) if v.is_Integer else float(v)) if isinstance(v, sp.Basic) else v for k, v in subs.items()}
-        bound_source = bind_names(str(rhs), {**dict.fromkeys(SOURCE_ARG_NAMES, str(input_var)), **values, **bound})
+        bound_source = bind_names(str(rhs), {**dict.fromkeys(generic, str(input_var)), **values, **bound})
         if bound_source is not None:
             text, free = bound_source
-            if free - {str(input_var), *bound.values()}:
-                raise unresolved_error(free - {str(input_var), *bound.values()})
+            if free - resolved:
+                raise unresolved_error(free - resolved)
             return text
 
     with sp.evaluate(not preserve_order):
         expr = expr.subs(subs)
-        expr = expr.subs({sp.Symbol(n): sp.Symbol(str(input_var)) for n in SOURCE_ARG_NAMES})
         expr = expr.subs({sp.Symbol(n): sp.Symbol(v) for n, v in bound.items()})
+        expr = expr.subs({sp.Symbol(n): sp.Symbol(str(input_var)) for n in generic})
 
-    unresolved = {str(s) for s in expr.free_symbols} - {str(input_var), *bound.values()} - axes
+    unresolved = {str(s) for s in expr.free_symbols} - resolved - axes
     if unresolved:
         raise unresolved_error(unresolved)
     return expr
@@ -4148,48 +4492,58 @@ def equation_step_code(rhs, input_var, constants, derived, scalars, where, user_
         raise ValueError(f"{where}: {error}") from None
 
 
-def obs_has_all_args(obs: Any, name: str | None = None) -> bool:
-    """Check if observation has all required arguments satisfied.
+def _unvalued_arguments(step: Any) -> list[str]:
+    """The arguments of a pipeline *step* that declare no value: no ``value``, no ``used:``, and no binding on the step's own equation, whose parameter of the same name gives it a literal ``value`` or an ``equation`` over the experiment's scalars."""
+    args = getattr(step, "arguments", None) or {}
+    items = args.items() if hasattr(args, "items") else [(getattr(a, "name", None), a) for a in args]
+    on_equation = getattr(getattr(step, "equation", None), "parameters", None) or {}
+    unvalued = []
+    for name, arg in items:
+        if not name or getattr(arg, "value", None) is not None or getattr(arg, "used", None) is not None:
+            continue
+        named = on_equation.get(name) if hasattr(on_equation, "get") else None
+        if named is None or (getattr(named, "equation", None) is None and getattr(named, "value", None) is None):
+            unvalued.append(str(name))
+    return unvalued
 
-    Returns True if all pipeline step arguments either have values or are implicitly satisfied by source. An argument bound to data (``used:``) instead of a value raises, naming the observation (*name*, else its own), the step and the argument, since leaving it out would drop the observation without a word.
-    """
+
+def obs_has_all_args(obs: Any) -> bool:
+    """Whether every argument of the observation's pipeline steps has a value, reads data through ``used:``, which the generated code embeds (:func:`collect_used_argument_arrays`), or is the series the step is handed: a data-named argument (:data:`SOURCE_ARG_NAMES`) of the first step when the observation has a source, and of a later step, which :func:`refuse_unbound_stage_arguments` holds to its one input."""
     if getattr(obs, "class_reference", None):
         return True
-
-    pipeline = getattr(obs, "pipeline", None) or []
     has_source = getattr(obs, "source", None) or getattr(obs, "source_observation", None)
+    return all(
+        name in SOURCE_ARG_NAMES and (has_source or index > 0)
+        for index, step in enumerate(getattr(obs, "pipeline", None) or [])
+        for name in _unvalued_arguments(step)
+    )
 
-    for step_idx, func in enumerate(pipeline):
-        is_first_step = step_idx == 0
-        # Function arguments are keyed by name (dict); tolerate a legacy list too.
-        args = getattr(func, "arguments", None) or {}
-        arg_items = args.items() if hasattr(args, "items") else [(getattr(a, "name", None), a) for a in args]
-        for arg_name, arg in arg_items:
-            arg_name = arg_name or getattr(arg, "name", None)
-            if arg_name and getattr(arg, "value", None) is None:
-                # First step's data-like args are satisfied by source
-                if is_first_step and has_source and arg_name in SOURCE_ARG_NAMES:
-                    continue
-                # So is an argument the step's own equation binds by name, whether as a literal `value` or as an expression over the experiment's scalars: it has a value, it is simply declared on the equation rather than on the argument.
-                _eq = getattr(func, "equation", None)
-                _eqp = (getattr(_eq, "parameters", None) or {}) if _eq is not None else {}
-                _named = _eqp.get(arg_name) if hasattr(_eqp, "get") else None
-                if _named is not None and (
-                    getattr(_named, "equation", None) is not None or getattr(_named, "value", None) is not None
-                ):
-                    continue
-                if getattr(arg, "used", None) is not None:
-                    raise ValueError(
-                        f"Observation {name or getattr(obs, 'name', None)!r}, pipeline step {pipeline_step_name(func)!r}: "
-                        f"argument {arg_name!r} is bound to data with `used:`, which a pipeline argument does not read. "
-                        "Give it a `value`, or an equation parameter of the step that derives it."
-                    )
-                return False
-    return True
+
+def refuse_unbound_stage_arguments(name: str, obs: Any) -> None:
+    """Refuse an ``equation`` step after the first of the observation *name*'s pipeline that leaves an argument without a value besides its input.
+
+    A later step is handed one series, the output of the step before, and its input names it: a data-named symbol (:data:`SOURCE_ARG_NAMES`) its equation reads without declaring it as an argument, else its one data-named argument without a value. The equation would bind any other data-named argument without a value to the same series and leave any other unresolved, so each is refused by name. A step that calls a function binds an argument without a value to the function's default, and an observation a class realises (``class_reference``) binds its own.
+    """
+    if getattr(obs, "class_reference", None):
+        return
+    for index, step in enumerate((getattr(obs, "pipeline", None) or [])[1:], start=1):
+        if get_attr(step, "equation") is None:
+            continue
+        unvalued = _unvalued_arguments(step)
+        args = getattr(step, "arguments", None) or {}
+        declared = {str(key) for key in args} if hasattr(args, "items") else {str(getattr(a, "name", None)) for a in args}
+        read = set(re.findall(r"[A-Za-z_][A-Za-z_0-9]*", str(get_attr(get_attr(step, "equation"), "rhs") or "")))
+        implicit = read & set(SOURCE_ARG_NAMES) - declared
+        inputs = [arg for arg in unvalued if arg in SOURCE_ARG_NAMES]
+        refused = unvalued if implicit or len(inputs) != 1 else [arg for arg in unvalued if arg != inputs[0]]
+        if refused:
+            raise ValueError(
+                f"Observation {name!r}, step {getattr(step, 'name', None) or index!r}: {refused} declare no value, but a step after the first is handed one series, the output of the step before, which its one input names. Give each of them a value."
+            )
 
 
 def get_observation_refs(observations_dict: dict[str, Any]) -> tuple[set[str], list[str]]:
-    """Categorize observations into network vs simulation-derived.
+    """Categorize observations into network vs simulation-derived, after refusing a pipeline step that leaves an argument unbound (:func:`refuse_unbound_stage_arguments`).
 
     Returns:
         (network_observation_names, observation_names_with_all_args)
@@ -4198,9 +4552,10 @@ def get_observation_refs(observations_dict: dict[str, Any]) -> tuple[set[str], l
     valid_obs = []
 
     for name, obs in observations_dict.items():
+        refuse_unbound_stage_arguments(name, obs)
         if is_network_observation(obs):
             network_obs.add(name)
-        if obs_has_all_args(obs, name):
+        if obs_has_all_args(obs):
             valid_obs.append(name)
 
     return network_obs, valid_obs
@@ -4270,21 +4625,10 @@ def parse_loss_arguments(loss_call: Any) -> tuple[list[dict], set[str]]:
             continue
 
         if arg_value is not None:
-            val_str = str(arg_value)
-
-            # Check if numeric constant
-            try:
-                float(arg_value)
-                parsed_args.append(
-                    {
-                        "name": arg_name,
-                        "type": "constant",
-                        "value": arg_value,
-                    }
-                )
+            if spells_literal(arg_value):
+                parsed_args.append({"name": arg_name, "type": "constant", "value": arg_value})
                 continue
-            except (ValueError, TypeError):
-                pass
+            val_str = str(arg_value)
 
             # Parse observation references
             if val_str.startswith("observations."):
@@ -4370,6 +4714,76 @@ def parse_loss_function(opt: Any) -> dict | None:
         "agg_over": agg_over,
         "agg_type": agg_type,
     }
+
+
+def is_simple_callable(function: Any) -> bool:
+    """Whether *function* only names a callable, which the generated script then imports under the function's name: no ``apply_on_dimension``, equation or source code asks for a definition around it. Argument defaults in the recipe are documentation there, not code to generate."""
+    return bool(function.callable) and not (function.apply_on_dimension or function.equation or function.source_code)
+
+
+def positional_parameters(callee: str, module: str | None, functions: Mapping[str, Any]) -> list[str] | None:
+    """The parameters the generated script's *callee* takes by position, in order, or None where they cannot be read while the code is rendered.
+
+    A Function the experiment declares (*functions*, by name) is defined in the script with the signature ``function-def.mako`` writes from its arguments, those without a value first, so the helpers that write it answer here. One that only names a callable (`is_simple_callable`) is imported instead, like a call's own ``callable`` from *module*, and answers with the signature of what is imported. None for a callable that does not import here or has no readable signature, for one taking ``*args``, which binds by position on purpose, and for a kernel generator, whose signature its ``time_range`` shapes.
+    """
+    import importlib
+
+    from tvbo.templates import lookup
+
+    function = functions.get(callee)
+    if function is not None and not is_simple_callable(function):
+        if function.time_range:
+            return None
+        signature = lookup.get_template("base/function-def.mako").module
+        return signature.get_func_args(function) + [name for name, _ in signature.get_func_params_with_defaults(function)]
+    if function is not None:
+        module, callee = function.callable.module, function.callable.name or function.callable.qualname
+    try:
+        parameters = inspect.signature(getattr(importlib.import_module(module), callee)).parameters.values()
+    except Exception:
+        return None
+    if any(parameter.kind is inspect.Parameter.VAR_POSITIONAL for parameter in parameters):
+        return None
+    positional = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+    return [parameter.name for parameter in parameters if parameter.kind in positional]
+
+
+def refuse_misbound_arguments(experiment: Any) -> None:
+    """Raise where a call the generated script makes by position would hand an argument to another parameter than the one its key names.
+
+    An optimization's loss and an exploration's scoring function are called with their ``arguments`` in the order the mapping declares them, and an ``iri`` overlay merges a curated call's arguments with the recipe's own, in an order neither function has. So in a call that names a positional parameter of its function (`positional_parameters`), every argument has to name one and be declared at that parameter's position; the leading parameters may be declared and the rest left to their defaults. A call none of whose keys is a parameter labels its arguments, as ``rmse(x, y)`` called with ``simulated_fc`` and ``empirical_fc``: the order is all that binds them, so there is nothing to hold it to. A function whose parameters cannot be read is not checked either.
+
+    Raises:
+        ValueError: Naming the optimization or exploration, the function with its parameters, and the first argument that is no positional parameter or is declared at another position than its parameter's.
+    """
+    from tvbo.classes.optimization import loss_callee
+
+    functions = functions_by_name(experiment)
+    calls = [
+        (f"optimization {name!r}: its loss", fit.loss, parse_loss_arguments(fit.loss)[0])
+        for name, fit in keyed_items(get_attr(experiment, "optimizations"), "optimizations")
+        if get_attr(fit, "loss")
+    ] + [
+        (f"exploration {name!r}: its observable", sweep.observable, parse_observable_args(sweep.observable.arguments))
+        for name, sweep in keyed_items(get_attr(experiment, "explorations"), "explorations")
+        if get_attr(get_attr(sweep, "observable"), "arguments")
+    ]
+    for owner, call, passed in calls:
+        callee, module = loss_callee(call)
+        parameters = positional_parameters(callee, module, functions)
+        names = [argument["name"] for argument in passed]
+        if parameters is None or not set(names) & set(parameters):
+            continue
+        signature = f"{callee}({', '.join(parameters)})"
+        for position, name in enumerate(names):
+            if name not in parameters:
+                raise ValueError(
+                    f"{owner} passes {name!r} to {signature}, which takes no parameter of that name by position, beside arguments that name its parameters; the arguments are passed in the order they are declared, so declare only the function's parameters, in its order, and drop one inherited through `iri` with `{name}: null`."
+                )
+            if parameters.index(name) != position:
+                raise ValueError(
+                    f"{owner} declares {name!r} as argument {position + 1}, and it is parameter {parameters.index(name) + 1} of {signature}; the arguments are passed in the order they are declared, so its value would reach {parameters[position]!r}. Declare them in the function's order, leaving out none before the last one declared."
+                )
 
 
 # Parameter Parsing
@@ -4606,7 +5020,7 @@ def parse_free_param(fp: Any, coupling_keys: set[str], model: Any = None, all_co
 
 
 def normalize_n_parallel(expl: Any):
-    """Normalise an ``Exploration.n_parallel`` to an int chunk size or ``"auto"``.
+    """Normalise an ``n_parallel`` (an ``Exploration``'s or ``OptimizationStarts``') to an int chunk size or ``"auto"``.
 
     ``"auto"`` (the schema default) defers the vmap chunk width to runtime, where the grid size is known — the generated script resolves it via :func:`tvbo.templates.tvboptim.callbacks.resolve_n_vmap`. An explicit integer is passed through unchanged (``1`` = fully sequential).
 
@@ -4623,8 +5037,35 @@ def normalize_n_parallel(expl: Any):
         try:
             return int(s)  # numeric string (e.g. schema.py coerces an explicit int → "4")
         except ValueError:
-            raise ValueError(f"Exploration.n_parallel must be a positive integer or 'auto', got {v!r}.") from None
+            raise ValueError(f"{type(expl).__name__}.n_parallel must be a positive integer or 'auto', got {v!r}.") from None
     return int(v)
+
+
+def refuse_untimed_parts(explorations: list[dict[str, Any]], forward_run: bool) -> None:
+    """Raise where a declared timing record (``execution.timing``) has a part the generated script cannot time, or no part at all.
+
+    *explorations* are the experiment's resolved explorations and *forward_run* whether its run integrates the base simulation, which a run with algorithms does not. An exploration is timed at its one mapped execution. A search (``strategy: nsga2``), a warm-started sweep (``sweep_seeding: from_previous``, which an adiabatic scan is) and a branch restart have none: each is a host loop over many compiled calls, compiled anew when repeated. The forward run is recorded as the part ``integration``, a name no timed exploration can take.
+    """
+    untimed = [
+        x["name"]
+        for x in explorations
+        if x["strategy"] == "nsga2" or x.get("branch_seed") or x["sweep_seeding"] == "from_previous"
+    ]
+    if untimed:
+        raise NotImplementedError(
+            f"`execution.timing` times an exploration at its one mapped execution, and {', '.join(map(repr, untimed))} has none: a search, a warm-started sweep and a branch restart are host loops over many compiled calls. "
+            "Time such an exploration in an experiment that declares it as a grid, or remove `execution.timing`."
+        )
+    if any(x["name"] == "integration" for x in explorations):
+        raise NotImplementedError(
+            "`execution.timing` records the forward run as the part `integration` and each exploration under its own name, so an exploration named `integration` cannot be told from the forward run. "
+            "Rename the exploration, or remove `execution.timing`."
+        )
+    if not forward_run and not explorations:
+        raise NotImplementedError(
+            "`execution.timing` times the forward run and the explorations, and this experiment has neither: its algorithms tune in place of the forward run and it declares no exploration, so a pass would evaluate nothing. "
+            "Time the forward run in an experiment without algorithms, or remove `execution.timing`."
+        )
 
 
 def jax_platform(accelerator: Any) -> str | None:
@@ -4639,7 +5080,7 @@ def jax_platform(accelerator: Any) -> str | None:
 def parse_observable_args(arguments: Any) -> list[dict[str, Any]]:
     """A scoring function call's arguments, each as ``{name, literal}`` or ``{name, obs, key}``.
 
-    A numeric value is a literal passed to the function as written. Any other value names an observation, ``obs.key`` selecting one of its outputs and a bare name its ``data``. An argument without a value is a runtime input the caller passes by name (``obs`` and ``key`` None).
+    A number, boolean or list, or a string spelling a number, is a literal passed to the function as written. Any other string names an observation, ``obs.key`` selecting one of its outputs and a bare name its ``data``. An argument without a value is a runtime input the caller passes by name (``obs`` and ``key`` None).
     """
     parsed = []
     for name, arg in keyed_items(arguments, "arguments"):
@@ -4648,10 +5089,10 @@ def parse_observable_args(arguments: Any) -> list[dict[str, Any]]:
         if value is None or str(value) == "":
             parsed.append({"name": name, "obs": None, "key": None})
             continue
-        try:
-            parsed.append({"name": name, "literal": value if isinstance(value, (int, float)) else float(str(value))})
-        except ValueError:
-            obs, _, key = str(value).partition(".")
+        if spells_literal(value):
+            parsed.append({"name": name, "literal": float(value) if isinstance(value, str) else value})
+        else:
+            obs, _, key = value.partition(".")
             parsed.append({"name": name, "obs": obs, "key": key or "data"})
     return parsed
 
@@ -5003,7 +5444,6 @@ def network_axis_leaf(ref: Any) -> str | None:
     return leaf
 
 
-_NOISE_SCOPE = "noise."
 _NOISE_PARAM_LEAVES = ("sigma",)
 
 
@@ -5017,13 +5457,13 @@ def noise_axis_param(ref: Any) -> str | None:
     Raises:
         ValueError: the reference is ``noise.``-scoped but names no sweepable noise parameter — failing at codegen rather than silently writing the axis into the dynamics scope, where it would sweep nothing.
     """
-    if not isinstance(ref, str) or not ref.startswith(_NOISE_SCOPE):
+    if not isinstance(ref, str) or not ref.startswith(NOISE_SCOPE):
         return None
-    attr = ref[len(_NOISE_SCOPE) :]
+    attr = ref[len(NOISE_SCOPE) :]
     if attr not in _NOISE_PARAM_LEAVES:
         raise ValueError(
             f"exploration axis '{ref}': unknown noise parameter '{attr}' "
-            f"(sweepable: {', '.join(_NOISE_SCOPE + p for p in _NOISE_PARAM_LEAVES)})."
+            f"(sweepable: {', '.join(NOISE_SCOPE + p for p in _NOISE_PARAM_LEAVES)})."
         )
     return attr
 
@@ -5103,7 +5543,7 @@ def parameter_keypath(ref: Any, *, couplings: Any = (), coupling_key: Any = None
     if prefix in (external or ()):
         return f"external.{prefix}.{leaf}"
     if prefix in _NOISE_SCOPE_ALIASES:
-        return f"noise.{noise_axis_param(f'{_NOISE_SCOPE}{leaf}')}"
+        return f"noise.{noise_axis_param(f'{NOISE_SCOPE}{leaf}')}"
     if text.startswith(_NETWORK_SCOPE):
         return f"graph.{network_axis_leaf(text)}"
     if text.startswith(_INITIAL_CONDITIONS_SCOPE):
@@ -5218,4 +5658,41 @@ def collect_network_node_arrays(experiment: Any) -> dict[str, list]:
 
     for ref in _network_const_refs(experiment, observer_params=True):
         add(ref)
+    return arrays
+
+
+def used_const(ref: Any) -> str:
+    """Module-constant identifier holding the array a pipeline argument's ``used:`` reference *ref* reads: its ``output`` and a digest of the whole reference, so arguments that read one array share a constant and arguments that read two never do."""
+    import json
+    import zlib
+
+    output = re.sub(r"\W", "_", str(get_attr(ref, "output")))
+    digest = zlib.crc32(json.dumps(ref.model_dump(mode="json", exclude_none=True), sort_keys=True).encode())
+    return f"_used_{output}_{digest:08x}"
+
+
+def collect_used_argument_arrays(experiment: Any) -> dict[str, list]:
+    """Embed the arrays pipeline-step arguments read through ``used:`` as ``{constant: nested list}``, keyed by :func:`used_const`.
+
+    Each reference is resolved when the code is generated, through :func:`tvbo.data.dataref.resolve_dataref` with what the experiment's references resolve against, and the script carries the array as a module constant, as it carries a connectome matrix, so neither a run nor a kit's frozen script reads the network file or the database. A reference to another run's or an analysis's output, a cohort or a file has been read into the argument's ``value`` before the code is generated (:meth:`SimulationExperiment.arguments_bound`), so what reaches here names a network's array: its ``iri`` names a network, or it names no WHERE and its ``output`` is ``network.<name>``, this experiment's own network (:func:`tvbo.data.dataref.network_reference_array`). Any other local reference names an output of this run and raises, naming the observation, the step and the argument.
+    """
+    import numpy as np
+
+    from tvbo.data import dataref
+
+    context = experiment._reference_context() if hasattr(experiment, "_reference_context") else {}
+    arrays: dict[str, list] = {}
+    for obs_name, obs in keyed_items(get_attr(experiment, "observations", None), "observations"):
+        for index, step in enumerate(as_list(get_attr(obs, "pipeline", None))):
+            for arg_name, arg in keyed_items(get_attr(step, "arguments", None), "arguments"):
+                ref = get_attr(arg, "used")
+                if ref is None or used_const(ref) in arrays:
+                    continue
+                where = f"Observation {obs_name!r}, pipeline step {pipeline_step_name(step, index)!r}: argument {arg_name!r}"
+                values = dataref.network_reference_array(ref, get_attr(experiment, "network", None), where, **context)
+                if values is None:
+                    raise ValueError(
+                        f"{where} reads data with `used:` that is not a network's array. A reference that names no experiment, analysis, cohort or `iri` is an output of this run, which a pipeline argument binds with `value: <observation>`, unless its `output` is `network.<name>`, an array of this experiment's own network."
+                    )
+                arrays[used_const(ref)] = np.asarray(values.values).tolist()
     return arrays

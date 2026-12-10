@@ -108,12 +108,10 @@ def import_lems_model(lems_file, model_name):
 
     Args:
         lems_file: Path to the LEMS/XML file to import.
-        model_name: Name and label used for the created model class and its
-            derived acronym.
+        model_name: Name and label used for the created model class and its derived acronym.
 
     Returns:
-        A tuple `(model_class, cf_class)` of the created model class and the
-        last coupling-function class registered for it.
+        A tuple `(model_class, cf_class)` of the created model class and the last coupling-function class registered for it.
     """
     onto = ontology.onto
     data = load_lems_model(lems_file)
@@ -128,12 +126,9 @@ def import_lems_model(lems_file, model_name):
 
         Args:
             name: Name of the new ontology class.
-            base_class: Ontology base class the new class specialises
-                (e.g. `StateVariable`, `Parameter`).
-            properties: Mapping of property name to value(s) to set on the
-                new class.
-            model_class: The owning model class the new class also derives
-                from.
+            base_class: Ontology base class the new class specialises (e.g. `StateVariable`, `Parameter`).
+            properties: Mapping of property name to value(s) to set on the new class.
+            model_class: The owning model class the new class also derives from.
 
         Returns:
             The newly created ontology class.

@@ -20,8 +20,7 @@ Each array is stored at the precision it was computed at, which is the precision
 Cache invalidation
 ------------------
 
-- ``provenance.experiment_yaml_hash`` — SHA-256 of the normalised YAML
-  that produced this sidecar.
+- ``provenance.experiment_yaml_hash`` — SHA-256 of the normalised YAML that produced this sidecar.
 - ``provenance.inputs`` — for each ``aux_data`` reference, a
   ``ReferenceFingerprint`` ``{iri, field, mtime, size, hash}``.
 
@@ -86,19 +85,13 @@ def save_sidecar(
     Parameters
     ----------
     parameters
-        ``{name: ndarray}`` — the fitted parameter arrays to cache.
-    yaml_path
-        Target ``.yaml`` path. ``.h5`` companion sits next to it (same
-        stem).
-    experiment_yaml_hash
+        ``{name: ndarray}`` — the fitted parameter arrays to cache. yaml_path
+        Target ``.yaml`` path. ``.h5`` companion sits next to it (same stem). experiment_yaml_hash
         SHA-256 hex digest of the producing experiment's normalised
         YAML (see :func:`hash_yaml`).
     inputs
-        List of ``ReferenceFingerprint`` dicts for each ``aux_data``
-        reference the producing experiment consumed.
-    extra_metadata
-        Free-form dict merged into the yaml under ``metadata:``.
-    provenance_comment
+        List of ``ReferenceFingerprint`` dicts for each ``aux_data`` reference the producing experiment consumed. extra_metadata
+        Free-form dict merged into the yaml under ``metadata:``. provenance_comment
         Optional ``#``-prefixed block prepended to the yaml.
     """
     yaml_path = Path(yaml_path)
@@ -141,8 +134,7 @@ def load_sidecar(yaml_path: str | os.PathLike) -> tuple[dict, dict]:
     Returns:
     -------
     parameters
-        ``{name: ndarray}`` — eagerly loaded numeric arrays.
-    descriptor
+        ``{name: ndarray}`` — eagerly loaded numeric arrays. descriptor
         The parsed yaml descriptor (provenance + metadata).
     """
     yaml_path = Path(yaml_path).resolve()
@@ -183,12 +175,8 @@ def check_cache(
     sidecar_yaml
         Path to the candidate ``.yaml`` descriptor.
     expected_yaml_hash
-        Hash of the *current* experiment YAML. If this differs from the
-        sidecar's recorded ``experiment_yaml_hash``, cache miss.
-    input_paths
-        ``{ref_iri_or_field: path}`` mapping each input fingerprint's
-        identifier to its current on-disk path. For each fingerprint in
-        the sidecar, the matching ``path`` is fingerprinted and compared.
+        Hash of the *current* experiment YAML. If this differs from the sidecar's recorded ``experiment_yaml_hash``, cache miss. input_paths
+        ``{ref_iri_or_field: path}`` mapping each input fingerprint's identifier to its current on-disk path. For each fingerprint in the sidecar, the matching ``path`` is fingerprinted and compared.
 
     Returns:
     -------

@@ -23,8 +23,8 @@ Standalone usage (no model context):
 </%doc>
 <%!
 from tvbo.codegen import render_expression, parse_eq
-from tvbo.codegen.code import render_verbatim
-from tvbo.templates.base.utils import docstring_text
+from tvbo.codegen.code import get_printer, render_verbatim
+from tvbo.templates.base.utils import array_literal, docstring_text, renders_equation
 
 # =============================================================================
 # Helper Functions (Python code block - available to all defs)
@@ -78,6 +78,12 @@ def get_func_params_with_defaults(func):
                 params.append((name, param.value))
 
     return params
+
+
+def array_defaults(params, format):
+    """*params* with each default :func:`array_literal` prints as an array of *format*'s array module printed so, since an equation computes on its arguments as arrays; any other default as given."""
+    module = getattr(get_printer(format), '_module', '')
+    return [(name, array_literal(value, module) or value) for name, value in params]
 
 
 def get_equation_rhs(func):
@@ -177,6 +183,9 @@ def ${func.name}(${signature}):\
 
     args = get_func_args(func)
     params = get_func_params_with_defaults(func)
+    equation_body = renders_equation(func)
+    if equation_body:
+        params = array_defaults(params, format)
     param_strs = [f"{name}={value}" for name, value in params]
     all_args = args + param_strs
     signature = ', '.join(all_args)
@@ -212,7 +221,7 @@ def ${func.name}(${signature}):\
     body = None
     cse_setup = None
     cse_final = None
-    if rhs and not source and not has_time_range and not has_callable:
+    if equation_body:
         is_slicing = '[' in rhs and ('::' in rhs or ':' in rhs)
         if render_func_cse is not None and not is_slicing:
             cse_setup, cse_final = render_func_cse(func)

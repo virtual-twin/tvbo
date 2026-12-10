@@ -69,18 +69,21 @@ network:
 
 functions:
   welch_psd:
-    description: "Per-node Welch PSD of the subsampled x trajectory (returns Pxx only)."
-    source_code: "jax.scipy.signal.welch(data[::subsample, 0, :].T, fs=fs_obs, nperseg=512, nfft=2048)[1]"
+    description: "Per-node Welch PSD of the subsampled x trajectory (returns Pxx only), over Hann segments of 512 samples, or of the whole subsampled series where it is shorter, overlapping by half and zero-padded to 2048 points, as jax.scipy.signal.welch(x, fs, nperseg=512, nfft=2048) computes it."
+    equation:
+      rhs: "transpose(welch(squeeze(slice_axis(subsample(data, 0, step), 1, 0, 1), 1), hann(Min(512, shape(squeeze(slice_axis(subsample(data, 0, step), 1, 0, 1), 1), 0))), fs_obs, floor(Min(512, shape(squeeze(slice_axis(subsample(data, 0, step), 1, 0, 1), 1), 0)) / 2), 2048, 1))"
     arguments:
       data:
         description: "Raw trajectory (time, states, nodes)."
-      subsample:
+      step:
         value: 10
+        description: "Every step-th sample of the trajectory is kept."
       fs_obs:
         value: 100.0
   soft_peak_freqs:
     description: "Soft-argmax peak frequency per node over the Welch PSD (transient=3, beta=150)."
-    source_code: "jnp.sum(jax.nn.softmax(beta * (data[:, transient:] / (jnp.max(data[:, transient:], axis=1, keepdims=True) + 1e-12)), axis=1) * jnp.linspace(0.0, fs_obs / 2.0, data.shape[1])[transient:][None, :], axis=1)"
+    equation:
+      rhs: "matmul(slice_from(rfftfreq(2 * (shape(data, 1) - 1), 1 / fs_obs), 0, transient), exp(beta * (transpose(slice_from(data, 1, transient)) / (max(transpose(slice_from(data, 1, transient)), 0) + 1e-12)) - max(beta * (transpose(slice_from(data, 1, transient)) / (max(transpose(slice_from(data, 1, transient)), 0) + 1e-12)), 0)) / sum(exp(beta * (transpose(slice_from(data, 1, transient)) / (max(transpose(slice_from(data, 1, transient)), 0) + 1e-12)) - max(beta * (transpose(slice_from(data, 1, transient)) / (max(transpose(slice_from(data, 1, transient)), 0) + 1e-12)), 0)), 0))"
     arguments:
       data:
         description: "Per-node Welch PSD (nodes, freqs)."
@@ -92,28 +95,32 @@ functions:
         value: 100.0
   psd_mae_fn:
     description: "Mean absolute error of per-node peak frequencies to a uniform 9 Hz target."
-    source_code: "jnp.mean(jnp.abs(data - target))"
+    equation:
+      rhs: "mean(abs(data - target))"
     arguments:
       data: {}
       target:
         value: 9.0
   freq_grad_corr_fn:
     description: "Pearson correlation of fitted peak frequencies to the spatial target gradient."
-    source_code: "jnp.corrcoef(data, jnp.asarray(target))[0, 1]"
+    equation:
+      rhs: "pearson(data, target)"
     arguments:
       data: {}
       target:
         value: [8.92746819691952, 7.620200907781877, 7.964167165458072, 10.690334866262178, 8.851259404869964, 10.269236076290579, 10.505812505142227, 9.76379389576897, 10.673280311751467, 11.0, 7.37924959743708, 10.644133235075676, 8.357730682801266, 9.194365808996785, 9.630460568349429, 7.914106146211562, 7.296174715300806, 8.16449303018939, 7.534080895797578, 10.830211940700337, 8.421542865493976, 8.519987102019346, 8.16593611374706, 10.188201008907724, 8.044708933869686, 7.144952367730832, 7.431933324359154, 10.41080817957289, 8.539026082706304, 8.474749430779026, 8.460044313522943, 7.885578545176086, 8.904284475874277, 8.810142168302237, 8.02172178727513, 9.277500124744053, 8.560265703723893, 8.950865169309282, 8.911996829616033, 9.853704814100315, 8.68051693048463, 9.191525875908386, 9.267343825435502, 8.631830867910352, 9.042917010498238, 8.831899660097404, 9.744638762290615, 8.742789693945733, 8.851189149019357, 8.77978489911699, 7.58623007504824, 7.867043419579339, 10.631858899285088, 8.878025996882396, 10.195288475889358, 10.532117874591977, 9.75701072887562, 10.668166501930594, 11.0, 7.3597949363006965, 10.654219349499128, 7.39109604671127, 9.139164722692307, 9.630417900339149, 8.147364795742424, 7.291814949460363, 7.363463852943505, 7.227006056240606, 10.79274925026052, 8.38422388020313, 8.612778403777316, 8.162568090848266, 10.276841378567042, 7.814625990717268, 7.0, 7.470805389741448, 10.42461691378556, 8.626775285286877, 8.370485313134186, 7.702266128186324, 7.85257905280122, 8.927214495236772, 8.891844045317685, 7.978681030676393]
   select_voi:
     description: "Select the variable-of-interest slice (keepdim) from (time, vars, nodes)."
-    source_code: "data[:, voi:voi + 1, :]"
+    equation:
+      rhs: "slice_axis(data, 1, voi, voi + 1)"
     arguments:
       data: {}
       voi:
         value: 0
   temporal_average:
     description: "Downsample by the mean of each complete window of `period_samples` samples, counted from the first sample, as tvboptim's TemporalAverage averages them."
-    source_code: "jnp.mean(data[: (data.shape[0] // period_samples) * period_samples].reshape((-1, period_samples) + data.shape[1:]), axis=1)"
+    equation:
+      rhs: "complete_window_mean(data, period_samples)"
     arguments:
       data: {}
       period_samples:
@@ -147,25 +154,30 @@ functions:
       data: {}
   subsample_bold:
     description: "Sample convolved signal at each BOLD TR (step = round(TR/downsample_period))."
-    source_code: "data[step::step]"
+    equation:
+      rhs: "subsample(data, step, step)"
     arguments:
       data: {}
       step:
         value: 1000
   fc_corr_fn:
-    description: "Upper-triangle Pearson correlation between two FC matrices."
-    callable:
-      name: fc_corr
-      module: tvboptim.observations.observation
+    description: "Pearson correlation of two FC matrices over all their entries, as tvboptim's fc_corr computes it."
+    equation:
+      rhs: "pearson(fc1, fc2)"
+    arguments:
+      fc1: {}
+      fc2: {}
   one_minus_fc_fn:
     description: "1 - FC correlation (lower-is-better FC objective; fc_corr = upper-tri corrcoef)."
-    source_code: "1.0 - jnp.corrcoef(fc.flatten(), empirical_fc.flatten())[0, 1]"
+    equation:
+      rhs: "1.0 - pearson(fc, empirical_fc)"
     arguments:
       fc: {}
       empirical_fc: {}
   combined_loss_fn:
     description: "Competing-objective loss: -rho_FC - rho_freq-grad (lower is better)."
-    source_code: "-fc_corr_val - freq_grad_corr"
+    equation:
+      rhs: "-fc_corr_val - freq_grad_corr"
     arguments:
       fc_corr_val: {}
       freq_grad_corr: {}
@@ -217,18 +229,14 @@ observations:
             value: _voi_data
           period_samples:
             value: 1
-      - output: bold_convolve
-        callable:
-          module: jax.scipy.signal
-          name: fftconvolve
-        apply_on_dimension: node
+      - name: bold_convolve
+        output: bold_convolve
+        input: downsampled_data
+        equation:
+          rhs: "convolve(X, kernel)"
         arguments:
-          in1:
-            value: downsampled_data
-          in2:
+          kernel:
             value: hrf_kernel
-          mode:
-            value: valid
       - function: volterra_transform
         arguments:
           data:
@@ -243,9 +251,7 @@ observations:
     label: "Simulated FC"
     source: [bold]
     pipeline:
-      - callable:
-          name: compute_fc
-          module: tvboptim.observations.observation
+      - iri: tvbo:functions/FCMatrix
         arguments:
           timeseries:
             value: bold
@@ -256,9 +262,7 @@ observations:
     source: [fc]
     pipeline:
       - output: fc_corr_val
-        callable:
-          name: fc_corr
-          module: tvboptim.observations.observation
+        function: fc_corr_fn
         arguments:
           fc1:
             value: fc

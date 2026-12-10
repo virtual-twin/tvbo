@@ -461,14 +461,17 @@ def _run_kwargs(**over):
         rendered=None,
         limit=None,
         subject=None,
+        session=None,
         duration=None,
         max_iterations=None,
         smoke=False,
         set_=[],
         pin=[],
+        code_module=[],
         container=None,
         datalad=False,
         out_dir=None,
+        targets=False,
     )
     base.update(over)
     return base
@@ -493,6 +496,20 @@ def test_analysis_is_refused_on_a_non_local_engine(monkeypatch, tmp_path: Path):
     assert dispatched is False
 
 
+def test_a_session_is_refused_on_a_non_local_engine(monkeypatch, tmp_path: Path):
+    """A kit fans out one task per subject, so the session would be dropped and every task would read whichever file the query happens to select."""
+    _die_raises(monkeypatch)
+    monkeypatch.setattr(run_cli, "_dispatch_to_engine", lambda *a, **k: pytest.fail("dispatched"))
+
+    with pytest.raises(SystemExit, match="--session is a local-only flag"):
+        run_cli.run(str(tmp_path / "Study.yaml"), analysis=None, **_run_kwargs(engine="slurm", subject="01", session="pre"))
+
+
+def test_the_session_reaches_the_run_beside_its_subject():
+    options = study_run.RunOptions(subject="01", session="pre")
+    assert options.backend_kwargs() == {"active_subject": "01", "active_session": "pre"}
+
+
 def test_analysis_is_refused_beside_any_simulation_flag(monkeypatch, tmp_path: Path):
     """Every flag that selects or reshapes simulation work, not just the first three; ``--pin`` is not one of them here, since it holds an axis of the analysis named."""
     _die_raises(monkeypatch)
@@ -501,6 +518,7 @@ def test_analysis_is_refused_beside_any_simulation_flag(monkeypatch, tmp_path: P
     for flag, over in (
         ("--limit", {"limit": 4}),
         ("--subject", {"subject": "100610"}),
+        ("--session", {"session": "pre"}),
         ("--smoke", {"smoke": True}),
         ("--set", {"set_": ["integration.duration=8"]}),
     ):

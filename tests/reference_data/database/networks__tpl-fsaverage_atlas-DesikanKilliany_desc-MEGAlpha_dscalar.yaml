@@ -1,14 +1,16 @@
 label: Desikan-Killiany 68 cortical parcels with MEG alpha amplitudes per region
 description: "Per-region MEG alpha-band amplitude values aligned with the 68 cortical\
-  \ parcels\nof the Desikan-Killiany atlas. Sourced from\ntvb-ontology-optim-workshop/notebooks/data/{lh,rh}_megalpha_parc.csv.\n\
-  \nThe measure exhibits the canonical cortical-hierarchy gradient:\n  - unimodal\
-  \ sensory regions (pericalcarine, cuneus, lateraloccipital,\n    transversetemporal)\
-  \ score high  (~0.40)\n  - transmodal regions       (rostralanteriorcingulate, frontalpole,\n\
-  \    temporalpole, medialorbitofrontal) score low (~0.15)\n\nUsed as a per-region\
-  \ cortical-gradient signal in experiments that need\nto ground a hierarchy (e.g.\
-  \ reservoir-computing frequency-gradient\ntargets, JR-MEG peak-frequency optimisation).\
-  \ The values are\ndimensionless normalised amplitudes; downstream consumers rescale\n\
-  to a task-appropriate range (e.g. omega in Hz).\n"
+  \ parcels of the Desikan-Killiany atlas. Sourced from tvb-ontology-optim-workshop/notebooks/data/{lh,rh}_megalpha_parc.csv,\
+  \ where per-region amplitudes are averaged across vertices within each DK parcel;\
+  \ the LH source file's 'unknown' row (medial wall, value 0.0) is excluded, so the\
+  \ 68 cortical parcels of DK68 are retained.\n\nThe measure exhibits the canonical\
+  \ cortical-hierarchy gradient:\n  - unimodal sensory regions (pericalcarine, cuneus,\
+  \ lateraloccipital, transversetemporal) score high (~0.40)\n  - transmodal regions\
+  \ (rostralanteriorcingulate, frontalpole, temporalpole, medialorbitofrontal) score\
+  \ low (~0.15)\n\nUsed as a per-region cortical-gradient signal in experiments that\
+  \ need to ground a hierarchy (e.g. reservoir-computing frequency-gradient targets,\
+  \ JR-MEG peak-frequency optimisation). The values are dimensionless normalised amplitudes;\
+  \ downstream consumers rescale to a task-appropriate range (e.g. omega in Hz).\n"
 time_unit: ms
 nodes:
 - id: 0

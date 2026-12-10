@@ -4,6 +4,12 @@ description: 'Reproduces NeuroML2 LEMS canonical example 2, izhikevichCell (2003
   Tonic spiking variant simulated for 200ms at 0.005ms step. Uses constant I_ext=14
   (original has pulseGeneratorDL with 20ms delay).
 
+  Reproduces LEMS_NML2_Ex2_Izh.xml with the 2003 izhikevichCell formulation, not izhikevich2007Cell:
+  dv/dt = (0.04*v^2 + 5*v + 140 - U + I_ext) / MSEC; dU/dt = a*(b*v - U) / MSEC; OnCondition
+  v .gt. thresh → v = c, U = U + d; OnStart v = v0, U = v0*b. The tonic-spiking variant
+  is izTonic from the NeuroML example; the original pulseGeneratorDL (delay=20ms,
+  amplitude=14) becomes a constant I_ext=14, ignoring the 20ms delay.
+
   '
 label: 'NeuroML Ex2: Izhikevich (tonic spiking)'
 dynamics:

@@ -15,6 +15,10 @@ description: 'Fitting functional connectivity using the two-population Reduced W
   network connectivity. Supports both iterative (FIC+EIB) and gradient-based optimization
   approaches.
 
+  Based on Schirner, M., Deco, G., & Ritter, P. (2023). Learning how network structure
+  shapes decision-making for bio-inspired computing. Nature Communications, 14(1),
+  Article 1.
+
   '
 label: 'EI Tuning: Functional Connectivity Fitting'
 dynamics:
@@ -175,8 +179,9 @@ dynamics:
   coupling_inputs:
     EIBLinearCoupling:
       name: EIBLinearCoupling
-      description: 'Multi-output coupling: long-range excitation (c_lre) and feedforward
-        inhibition (c_ffi)'
+      description: 'Multi-output coupling: long-range excitation (c_lre, index 0)
+        and feedforward inhibition (c_ffi, index 1). Its key must match the network.coupling
+        key, which becomes the class name.'
       dimension: 2
       keys:
       - c_lre
@@ -347,21 +352,16 @@ observations:
         period_samples:
           name: period_samples
           value: 1
-    - callable:
-        name: fftconvolve
-        module: jax.scipy.signal
+    - name: bold_convolve
+      equation:
+        rhs: convolve(X, kernel)
+        latex: false
+      input: downsampled_data
       output: bold_convolve
-      apply_on_dimension: node
       arguments:
-        in1:
-          name: in1
-          value: downsampled_data
-        in2:
-          name: in2
+        kernel:
+          name: kernel
           value: hrf_kernel
-        mode:
-          name: mode
-          value: valid
     - function: volterra_transform
       arguments:
         data:
@@ -433,12 +433,27 @@ observations:
     history_join: per_segment
     reconcile: by_label
     pipeline:
-    - callable:
-        name: compute_fc
-        module: tvboptim.observations.observation
+    - label: Functional connectivity matrix
+      equation:
+        rhs: fill_diagonal(corrcoef(transpose(squeeze(slice_axis(slice_from(timeseries,
+          0, skip_t), 1, 0, 1), 1))), 0)
+        latex: false
+      description: The functional connectivity of a monitor series (time, variable,
+        node), the Pearson correlation of every two nodes' series of its first variable
+        after its first skip_t samples, with the diagonal set to 0, as tvboptim's
+        compute_fc(timeseries, skip_t) computes it with its default s_var=0 and under
+        the same argument names. Leaving out the leading samples drops the part of
+        a simulated BOLD signal the haemodynamic response is still rising over. A
+        node whose series is constant has no correlation, and its row and column are
+        NaN off the diagonal; over fewer than two samples no pair has one, and every
+        entry off the diagonal is NaN. Inside a tuning loop's sliding window it is
+        streamed by the windowed_fc reducer, as compute_fc is.
+      iri: tvbo:functions/FCMatrix
       arguments:
         timeseries:
           name: timeseries
+          description: The series, time on the leading axis, then the variables, then
+            one column per node.
           value: bold
         skip_t:
           name: skip_t
@@ -458,12 +473,27 @@ observations:
     history_join: per_segment
     reconcile: by_label
     pipeline:
-    - callable:
-        name: compute_fc
-        module: tvboptim.observations.observation
+    - label: Functional connectivity matrix
+      equation:
+        rhs: fill_diagonal(corrcoef(transpose(squeeze(slice_axis(slice_from(timeseries,
+          0, skip_t), 1, 0, 1), 1))), 0)
+        latex: false
+      description: The functional connectivity of a monitor series (time, variable,
+        node), the Pearson correlation of every two nodes' series of its first variable
+        after its first skip_t samples, with the diagonal set to 0, as tvboptim's
+        compute_fc(timeseries, skip_t) computes it with its default s_var=0 and under
+        the same argument names. Leaving out the leading samples drops the part of
+        a simulated BOLD signal the haemodynamic response is still rising over. A
+        node whose series is constant has no correlation, and its row and column are
+        NaN off the diagonal; over fewer than two samples no pair has one, and every
+        entry off the diagonal is NaN. Inside a tuning loop's sliding window it is
+        streamed by the windowed_fc reducer, as compute_fc is.
+      iri: tvbo:functions/FCMatrix
       arguments:
         timeseries:
           name: timeseries
+          description: The series, time on the leading axis, then the variables, then
+            one column per node.
           value: bold
         skip_t:
           name: skip_t
@@ -482,12 +512,27 @@ observations:
     history_join: per_segment
     reconcile: by_label
     pipeline:
-    - callable:
-        name: compute_fc
-        module: tvboptim.observations.observation
+    - label: Functional connectivity matrix
+      equation:
+        rhs: fill_diagonal(corrcoef(transpose(squeeze(slice_axis(slice_from(timeseries,
+          0, skip_t), 1, 0, 1), 1))), 0)
+        latex: false
+      description: The functional connectivity of a monitor series (time, variable,
+        node), the Pearson correlation of every two nodes' series of its first variable
+        after its first skip_t samples, with the diagonal set to 0, as tvboptim's
+        compute_fc(timeseries, skip_t) computes it with its default s_var=0 and under
+        the same argument names. Leaving out the leading samples drops the part of
+        a simulated BOLD signal the haemodynamic response is still rising over. A
+        node whose series is constant has no correlation, and its row and column are
+        NaN off the diagonal; over fewer than two samples no pair has one, and every
+        entry off the diagonal is NaN. Inside a tuning loop's sliding window it is
+        streamed by the windowed_fc reducer, as compute_fc is.
+      iri: tvbo:functions/FCMatrix
       arguments:
         timeseries:
           name: timeseries
+          description: The series, time on the leading axis, then the variables, then
+            one column per node.
           value: bold
         skip_t:
           name: skip_t
@@ -565,6 +610,9 @@ functions:
       log_scale: false
   temporal_average:
     name: temporal_average
+    equation:
+      rhs: complete_window_mean(data, period_samples)
+      latex: false
     description: Downsample by the mean of each complete window of `period_samples`
       samples, counted from the first sample, as tvboptim's TemporalAverage averages
       them.
@@ -576,8 +624,6 @@ functions:
         name: period_samples
         description: Samples per window = round(downsample_period / dt)
         value: 1
-    source_code: 'jnp.mean(data[: (data.shape[0] // period_samples) * period_samples].reshape((-1,
-      period_samples) + data.shape[1:]), axis=1)'
   volterra_transform:
     name: volterra_transform
     equation:
@@ -604,6 +650,9 @@ functions:
         description: Input neural activity data
   subsample_bold:
     name: subsample_bold
+    equation:
+      rhs: subsample(data, s, s)
+      latex: false
     description: 'Sample at the end of each BOLD TR: indices arange(s, N, s), anchored
       at the first full TR (index 0, the zero-padded warm-up, is skipped), uncapped.
 
@@ -616,7 +665,6 @@ functions:
         name: s
         description: Subsample factor (TR/dt = 720/4 = 180)
         value: 180
-    source_code: data[s::s]
   rmse:
     name: rmse
     equation:
@@ -869,8 +917,8 @@ optimizations:
       differentiation with modern optimizers. Loss combines FC error and activity
       deviation from FIC target.
 
-      # Integration settings for optimization (creates fresh model_fn with prepare())
-      # Original notebook uses: t1_opt = 5 * 60_000, dt_opt = 4.0
+      The optimization integrates with its own settings, creating a fresh model_fn
+      with prepare(); the original notebook uses t1_opt = 5 * 60_000, dt_opt = 4.0.
 
       '
     free_parameters:

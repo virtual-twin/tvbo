@@ -24,7 +24,7 @@ from tvbo.adapters.base import (
     run_seed,
 )
 from tvbo.adapters.smallscale.lowering import node_dynamics_name
-from tvbo.utils import keyed_items, network_couplings, noise_sigma, normalize_params
+from tvbo.utils import keyed_items, network_couplings, noise_sigmas, normalize_params
 
 if TYPE_CHECKING:
     from tvbo.classes.network import Network
@@ -71,7 +71,7 @@ class TvboptimAdapter(BaseAdapter):
     """Tract lengths build a ``DenseLengthGraph`` (delays = lengths / speed, differentiable); explicit per-edge delays build a ``DenseDelayGraph``."""
 
     READS_DECLARED_DELAYS = True
-    """A network that declares its delays builds a delay graph over `Network.integrated_delays` (`graph_selection`)."""
+    """A network that states its delays (`Network.states_delays`) builds a delay graph over `Network.integrated_delays` (`graph_selection`)."""
 
     def resolve_couplings(self):
         """The network's couplings, one key per distinct coupling.
@@ -155,9 +155,8 @@ def _build_graph(
 ):
     """Build a tvboptim graph from a tvbo Network, by what the network measures.
 
-    - delays the network declares (`Network.declares_delays`) → a delay graph over `Network.integrated_delays`, dense or sparse as the weights are;
+    - delays the network states (`Network.states_delays`: declared, or on its explicit edges) → a delay graph over `Network.integrated_delays`, dense or sparse as the weights are;
     - tract lengths present → ``DenseLengthGraph`` (delays = lengths / conduction_speed, so conduction speed is a live sweepable/differentiable leaf), the lengths scaled onto *time_unit* where the units of length and speed give another time (`Network.lengths_on_clock`);
-    - only explicit per-edge delays → ``DenseDelayGraph``;
     - no delays (or *delays* False) → ``DenseGraph``.
 
     ``max_delay`` sets the graph's ``max_delay_bound`` (static history-buffer size); ``None`` defaults it to the build-speed maximum delay. *dt* is the integration step and *time_unit* the clock it is in, which the declared delays are read with.
@@ -181,8 +180,19 @@ def _build_graph(
             return SparseGraph(weights, region_labels=labels)
         return DenseGraph(weights=weights, region_labels=labels)
 
-    declared = network.declares_delays()
-    lengths = None if declared else dense_matrix(network, "length")
+    if network.states_delays():
+        # The delays the network states, declared or on its edges.
+        delay_matrix = jnp.nan_to_num(jnp.asarray(network.integrated_delays(dt, time_unit), dtype=float))
+        if isinstance(weights, BCOO):
+            return SparseDelayGraph(weights, delay_matrix, region_labels=labels, max_delay_bound=max_delay)
+        return DenseDelayGraph(
+            weights=weights,
+            delays=delay_matrix,
+            region_labels=labels,
+            max_delay_bound=max_delay,
+        )
+
+    lengths = dense_matrix(network, "length")
     if lengths is not None and np.any(lengths > 0):
         lengths = jnp.asarray(network.lengths_on_clock(lengths, time_unit), dtype=float)
         cs = getattr(network, "conduction_speed", None)
@@ -202,60 +212,25 @@ def _build_graph(
             max_delay_bound=bound,
         )
 
-    # No tract lengths: the declared delays, else the per-edge delays of a network that states them.
-    edge_delays = network.integrated_delays(dt, time_unit) if network.states_delays() else None
-    if edge_delays is not None:
-        delay_matrix = jnp.nan_to_num(jnp.asarray(edge_delays, dtype=float))
-        if isinstance(weights, BCOO):
-            return SparseDelayGraph(weights, delay_matrix, region_labels=labels, max_delay_bound=max_delay)
-        return DenseDelayGraph(
-            weights=weights,
-            delays=delay_matrix,
-            region_labels=labels,
-            max_delay_bound=max_delay,
-        )
-
     return DenseGraph(weights=weights, region_labels=labels)
 
 
-def _extract_noise(dyn_obj):
-    """Extract tvboptim noise from tvbo dynamics state variable metadata.
+def _extract_noise(dynamics, noise=None):
+    """The tvboptim noise on the state variables of *dynamics* that `tvbo.utils.noise_sigmas` gives a positive amplitude under the integration-level *noise*, or ``None`` where it drives none.
 
-    Iterates state variables looking for noise definitions.  Returns a tvboptim ``AdditiveNoise`` or ``MultiplicativeNoise`` when found, ``None`` otherwise.
+    One sigma drives them all (`one_noise_sigma`, which refuses different amplitudes, as the codegen templates do), applied to every state variable or to those driven alone; the noise is ``MultiplicativeNoise`` where a driven state variable's noise, its own else *noise*, declares ``additive: false``, else ``AdditiveNoise``.
     """
-    svs = getattr(dyn_obj, "state_variables", None)
-    if not svs:
+    driven = {name: sigma for name, sigma in noise_sigmas(dynamics, noise).items() if sigma > 0}
+    if not driven:
         return None
+    from tvboptim.experimental.network_dynamics.noise import AdditiveNoise, MultiplicativeNoise
 
-    noisy_states = []
-    sigma = None
-    additive = True
+    from tvbo.templates.tvboptim.utils import one_noise_sigma
 
-    for sv_name, sv in svs.items():
-        # A state variable whose noise declares no amplitude (or zero) is not a noise target, exactly as in the codegen template; never a fabricated default.
-        sv_sigma = noise_sigma(getattr(sv, "noise", None))
-        if not sv_sigma:
-            continue
-        noisy_states.append(sv_name)
-        sigma = float(sv_sigma)
-        if getattr(sv.noise, "additive", True) is False:
-            additive = False
-
-    if not noisy_states:
-        return None
-
-    # Determine apply_to: None means all states
-    all_sv_names = list(svs.keys())
-    apply_to = noisy_states if set(noisy_states) != set(all_sv_names) else None
-
-    if additive:
-        from tvboptim.experimental.network_dynamics.noise import AdditiveNoise
-
-        return AdditiveNoise(apply_to=apply_to, sigma=sigma)
-    else:
-        from tvboptim.experimental.network_dynamics.noise import MultiplicativeNoise
-
-        return MultiplicativeNoise(apply_to=apply_to, sigma=sigma)
+    states = dynamics.state_variables
+    apply_to = list(driven) if len(driven) < len(states) else None
+    additive = all(getattr(getattr(states[name], "noise", None) or noise, "additive", True) is not False for name in driven)
+    return (AdditiveNoise if additive else MultiplicativeNoise)(apply_to=apply_to, sigma=one_noise_sigma(driven))
 
 
 def to_tvboptim(
@@ -481,6 +456,7 @@ def to_heterogeneous_network(
     max_delay: float | None = None,
     dt: float | None = None,
     time_unit: str | None = None,
+    noise=None,
 ):
     """Build a tvboptim ``HeterogeneousNetwork`` from a heterogeneous tvbo Network.
 
@@ -496,6 +472,8 @@ def to_heterogeneous_network(
         Name used for nodes that declare no ``dynamics`` of their own (``Node.dynamics`` is optional — the experiment's dynamics is the documented fallback).
     delays, max_delay, dt, time_unit : optional
         Forwarded to :func:`_build_graph`; ``delays=None`` auto-infers from the network's couplings (any ``delayed=True``).
+    noise : Noise, optional
+        The integration-level noise, which drives in each group the state variables it targets (:func:`_extract_noise`).
     """
     from tvboptim.experimental.network_dynamics import (
         HeterogeneousNetwork,
@@ -540,7 +518,7 @@ def to_heterogeneous_network(
         groups[dname] = NodeGroup(
             dynamics=D,
             nodes=np.asarray(idxs, dtype=int),
-            noise=_extract_noise(dyn_obj),
+            noise=_extract_noise(dyn_obj, noise),
         )
 
     # --- collapse edges into routes keyed by (coupling name, target_var, delayed)
@@ -723,7 +701,12 @@ def run_heterogeneous_tvboptim(experiment, *, dynamics_lib=None, seed=None, **kw
     window = adapter.get_integration_info()
     dt, method, n_transient = window["dt"], window["method"], window["n_transient"]
     het = to_heterogeneous_network(
-        network, dynamics_lib=lib, default_dynamics=default_dyn, dt=dt, time_unit=experiment._clock()
+        network,
+        dynamics_lib=lib,
+        default_dynamics=default_dyn,
+        dt=dt,
+        time_unit=experiment._clock(),
+        noise=getattr(experiment.integration, "noise", None),
     )
 
     n_steps = max(1, n_transient + window["n_measured"])

@@ -1,0 +1,22 @@
+name: Wasserstein1D
+label: Wasserstein distance between two distributions on one grid
+equation:
+  rhs: sum(abs(cumsum(p) / sum(p) - cumsum(q) / sum(q))) * dx
+  latex: false
+description: The first Wasserstein distance between two distributions given on the
+  same equally spaced grid, the sum over the grid points of the absolute difference
+  of their cumulative distributions times the grid spacing dx, each cumulative distribution
+  the cumulative sum of its values divided by their total, so densities and unnormalised
+  histograms give the same result. It is scipy's wasserstein_distance of the grid
+  points weighted by the two distributions, and tvboptim's wasserstein_1d (tvboptim.observations.observation).
+  It is `tvbo:functions/CDFDistance` times the number of grid points times dx.
+arguments:
+  p:
+    name: p
+    description: A density or histogram on a grid.
+  q:
+    name: q
+    description: The density or histogram it is compared with, on the same grid.
+  dx:
+    name: dx
+    description: The spacing of the grid.

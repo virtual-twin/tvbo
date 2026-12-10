@@ -5,8 +5,7 @@
 Tract lengths are the one combination sparse cannot express: delays there are ``lengths / conduction_speed`` recomputed each pass, which needs ``DenseLengthGraph``'s live ``speed`` leaf (swept by a ``network.conduction_speed`` axis, and differentiable).
 That is rejected at codegen instead of being silently downgraded.
 
-These pin the ``use_sparse`` gate in ``tvbo-tvboptim-experiment.py.mako``. ``render_code`` only needs the network metadata (the generated ``create_network`` takes ``weights`` as a runtime argument), so no connectivity source is required to check which class is emitted;
-one test additionally runs the emitted module so sparse/dense agreement is checked, not just the class name.
+These pin the ``use_sparse`` gate in ``tvbo-tvboptim-experiment.py.mako``. ``render_code`` only needs the network metadata (the generated ``create_network`` takes ``weights`` as a runtime argument), so no connectivity source is required to check which class is emitted; one test additionally runs the emitted module so sparse/dense agreement is checked, not just the class name.
 """
 
 import copy

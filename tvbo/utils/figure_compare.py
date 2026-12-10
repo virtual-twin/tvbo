@@ -2,8 +2,7 @@
 
 A replication's figure is meant to land on the published one's layout: same aspect, same panel grid, panels in the same places at the same relative sizes. Judging that by eye does not scale and does not produce a number you can put in a report, so this module reduces both images to their panel geometry and reports the differences.
 
-Panels are found by recursive XY-cut — the classic document-layout decomposition:
-project the ink onto each axis, split at runs of blank, recurse. It needs no knowledge of either figure's provenance, which is the point: the reference is a bitmap from a PDF and ours comes from a mosaic spec, and they are compared on equal terms.
+Panels are found by recursive XY-cut — the classic document-layout decomposition: project the ink onto each axis, split at runs of blank, recurse. It needs no knowledge of either figure's provenance, which is the point: the reference is a bitmap from a PDF and ours comes from a mosaic spec, and they are compared on equal terms.
 """
 
 from __future__ import annotations
@@ -92,10 +91,8 @@ def content_blocks(
 
     Args:
         mask: Boolean ink mask, ``(rows, cols)``.
-        min_gap_frac: Blank run, as a fraction of the page's smaller side, that counts
-            as a gutter. Below this, adjacent panels merge into one block.
-        min_size_frac: Blocks smaller than this fraction of the page in BOTH axes are
-            dropped as decorations (tick labels, a stray legend).
+        min_gap_frac: Blank run, as a fraction of the page's smaller side, that counts as a gutter. Below this, adjacent panels merge into one block.
+        min_size_frac: Blocks smaller than this fraction of the page in BOTH axes are dropped as decorations (tick labels, a stray legend).
         depth: Maximum alternating cut depth.
 
     Returns:
@@ -172,8 +169,7 @@ def compare(ours: Path, theirs: Path, **kwargs) -> dict:
     """Layout comparison of two figure images.
 
     Returns:
-        A dict with the page geometry of each, the matched panel pairs and their
-        offsets in percent of page, and summary statistics (mean/max offset, IoU).
+        A dict with the page geometry of each, the matched panel pairs and their offsets in percent of page, and summary statistics (mean/max offset, IoU).
     """
     a_boxes, a_size = page_boxes(Path(ours), **kwargs)
     b_boxes, b_size = page_boxes(Path(theirs), **kwargs)
@@ -246,11 +242,9 @@ class Pane(NamedTuple):
     """One side of an A/B row.
 
     Args:
-        images: The image to draw — a path, several paths stacked vertically (a paper that
-            splits one quantity over separate scans), or None.
+        images: The image to draw — a path, several paths stacked vertically (a paper that splits one quantity over separate scans), or None.
         title: Heading above the pane.
-        fallback: Drawn in place of a missing image, so the pane still holds its slot in the
-            layout instead of the row silently collapsing to one side.
+        fallback: Drawn in place of a missing image, so the pane still holds its slot in the layout instead of the row silently collapsing to one side.
     """
 
     images: Path | str | Sequence[Path | str] | None = None

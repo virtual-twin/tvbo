@@ -101,10 +101,24 @@ website:
                   - section: "Figures"
                     href: 2-specify/Figures/index.qmd
                     contents:
-                      - text: "Styling & colour"
-                        href: 2-specify/Figures/Styling.qmd
+                      - text: "Your first figure"
+                        href: 2-specify/Figures/FirstFigure.qmd
+                      - text: "Binding data to channels"
+                        href: 2-specify/Figures/Binding.qmd
+                      - text: "Marks and axes"
+                        href: 2-specify/Figures/Marks.qmd
+                      - text: "Multi-panel layouts"
+                        href: 2-specify/Figures/Layouts.qmd
+                      - text: "Brain maps"
+                        href: 2-specify/Figures/BrainMaps.qmd
+                      - text: "Animated figures"
+                        href: 2-specify/Figures/Animation.qmd
                       - text: "Custom figure panels"
                         href: 2-specify/Figures/custom-panels.qmd
+                      - text: "Styling & colour"
+                        href: 2-specify/Figures/Styling.qmd
+                      - text: "How it compares"
+                        href: 2-specify/Figures/Comparison.qmd
                       - text: "Plot a result directly"
                         href: 2-specify/Figures/Visualization.qmd
                   - section: "Solving a network of DDEs"
@@ -154,6 +168,8 @@ website:
                     href: Interoperability/BIDS/BIDS_comp_modelling.md
                   - text: "openMINDS"
                     href: Interoperability/OpenMINDS.qmd
+                  - text: "HL7 FHIR"
+                    href: Interoperability/FHIR.qmd
               - text: "EXAMPLES & USE-CASES"
               - section: "Quick examples"
                 href: examples/index.qmd
@@ -2445,6 +2461,8 @@ website:
                     contents:
                       - text: "Base"
                         href: api/adapters/base.qmd
+                      - text: "BEP034"
+                        href: api/adapters/bep034.qmd
                       - text: "BIDS"
                         href: api/adapters/bids.qmd
                       - text: "BifurcationKit"

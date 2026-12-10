@@ -1,6 +1,6 @@
 """The axes an expression's value carries, followed by name through the expression tree.
 
-A result is keyed by its axis names wherever they are known, so a step that reshapes its input (``sum_axis``, indexing, ``welch``) must say which axes it keeps rather than leave the container to guess from a shape. This module is that statement for the array vocabulary of :mod:`tvbo.parse.expression`: :func:`expression_dims` propagates a mapping of symbol names to axis names through one expression, and :func:`resolve_axis` lets a reduction name the axis it drops (``sum_axis(x, node)``) as well as number it. Both are backend-neutral; the printers in :mod:`tvbo.codegen.code` call them at codegen and the tvboptim observation layer uses them to declare a derived observation's axes.
+A result is keyed by its axis names wherever they are known, so a step that reshapes its input (``sum_axis``, indexing, ``welch``) must say which axes it keeps rather than leave the container to guess from a shape. This module is that statement for the array vocabulary of :mod:`tvbo.parse.expression`: :func:`expression_dims` propagates a mapping of symbol names to axis names through one expression, and :func:`resolve_axis` lets a reduction name the axis it drops (``sum_axis(x, node)``) as well as number it. Both are backend-neutral; the printers in :mod:`tvbo.codegen.code` call them at codegen and the tvboptim observation layer uses them to declare a derived observation's axes. :func:`expression_axes` follows the labels along each axis too, which is how an equation analysis keeps the coordinates of what it kept and lays a spectrum on its frequencies.
 
 It is also the one reader of a declared ``shape``: :func:`shape_terms` parses it, :func:`resolve_shape` sizes it, :func:`shape_code` writes it into generated code, :func:`dynamics_sizes` finds and checks the sizes a dynamics' shapes name, and :func:`per_node_dims` types a per-node equation by the element axes those shapes give its operands.
 """
@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 
+import numpy as np
 import sympy as sp
 
 Dims = tuple[str, ...]
@@ -21,11 +23,29 @@ AXIS_ARGUMENTS: dict[str, int] = {
     "slice_axis": 1,
     "slice_from": 1,
     "shape": 1,
+    "median": 1,
+    "percentile": 2,
+    "nanmean": 1,
+    "nanmedian": 1,
+    "sort": 1,
+    "argmax": 1,
+    "argmin": 1,
+    "squeeze": 1,
+    "diff": 2,
 }
 """For each primitive that takes an axis, the position of that argument. The axis is an integer literal or the name of one of its operand's axes."""
 
+NAME_ARGUMENTS: dict[str, int] = {"get_window": 0}
+"""For each primitive that takes a literal name, the position of that argument: a name fixed when the code is generated, not a variable."""
+
 FREQUENCY = "frequency"
 """The axis a spectrum lies along."""
+
+SEGMENT = "segment"
+"""The axis a spectrogram's segments lie along."""
+
+BIN = "bin"
+"""The axis a histogram's bins lie along."""
 
 
 def resolve_axis(axis, operand_dims: Dims | None, signature: str, name: str = "axis") -> int:
@@ -48,10 +68,11 @@ def resolve_axis(axis, operand_dims: Dims | None, signature: str, name: str = "a
 
 
 def axis_symbols(expr) -> set[str]:
-    """The names standing in an axis position anywhere in *expr*, which are axis names rather than free variables."""
+    """The names standing in an axis position (:data:`AXIS_ARGUMENTS`) or a name position (:data:`NAME_ARGUMENTS`) anywhere in *expr*, which are literals rather than free variables."""
     names: set[str] = set()
     for node in sp.preorder_traversal(expr):
-        at = AXIS_ARGUMENTS.get(getattr(getattr(node, "func", None), "__name__", ""))
+        name = getattr(getattr(node, "func", None), "__name__", "")
+        at = AXIS_ARGUMENTS.get(name, NAME_ARGUMENTS.get(name))
         if at is not None and len(node.args) > at and isinstance(node.args[at], sp.Symbol):
             names.add(str(node.args[at]))
     return names
@@ -70,20 +91,163 @@ def _broadcast(parts: list[Dims | None]) -> Dims | None:
     return out
 
 
-def _drop(dims: Dims | None, axis: int) -> Dims | None:
-    if dims is None or not -len(dims) <= axis < len(dims):
+@dataclass(frozen=True)
+class Unlabelled:
+    """The labels of an axis of *size* entries that no coordinate labels: an input axis that carries none, or an axis whose entries left the places their labels name (``sort``)."""
+
+    size: int
+
+
+class _StandIn:
+    """The labels of the length-one axis an operand is given where it lacks an axis the others carry, which broadcasts and so labels nothing."""
+
+    def __repr__(self):
+        return "STAND_IN"
+
+
+STAND_IN = _StandIn()
+
+Axes = tuple[tuple[str, object], ...]
+"""Each axis of a value by name, with its labels: the coordinate values along it (an array), :class:`Unlabelled`, :data:`STAND_IN`, or ``None`` where they cannot be followed. :func:`expression_dims` reads only the names."""
+
+
+def _names(axes: Axes) -> Dims:
+    return tuple(name for name, _ in axes)
+
+
+def _size(labels) -> int | None:
+    if labels is None:
         return None
-    at = axis % len(dims)
-    return dims[:at] + dims[at + 1 :]
+    if labels is STAND_IN:
+        return 1
+    return labels.size if isinstance(labels, Unlabelled) else len(labels)
 
 
-def _keep(d: Callable[[sp.Basic], Dims | None], args) -> Dims | None:
+def _same(a, b) -> bool:
+    return a is b or (
+        not isinstance(a, (Unlabelled, _StandIn)) and not isinstance(b, (Unlabelled, _StandIn)) and np.array_equal(a, b)
+    )
+
+
+def _merge_labels(seen: list):
+    """The labels of one axis of an elementwise combination: a length-one axis broadcasts and takes the longer operand's labels, and equal labels stay; labels that disagree, or an operand's axis that carries none, leave the axis :class:`Unlabelled`."""
+    if any(labels is None for labels in seen):
+        return None
+    real = [labels for labels in seen if labels is not STAND_IN] or [STAND_IN]
+    longer = [labels for labels in real if _size(labels) != 1] or real
+    if len({_size(labels) for labels in longer}) > 1:
+        return None
+    first = longer[0]
+    return first if all(_same(first, labels) for labels in longer[1:]) else Unlabelled(_size(first))
+
+
+def _merge(parts: list[Axes | None]) -> Axes | None:
+    """The axes of an elementwise combination of operands carrying *parts*, aligned by name as :func:`_broadcast` aligns them, each labelled by :func:`_merge_labels`."""
+    if any(p is None for p in parts):
+        return None
+    names = _broadcast([_names(p) for p in parts])
+    if names is None:
+        return None
+    return tuple((name, _merge_labels([dict(p)[name] for p in parts if name in _names(p)])) for name in names)
+
+
+def _axis_of(axes: Axes, axis, signature: str) -> int | None:
+    at = resolve_axis(axis, _names(axes), signature)
+    return at % len(axes) if -len(axes) <= at < len(axes) else None
+
+
+def _along(x: Axes | None, axis, edit: Callable, signature: str = "axis") -> Axes | None:
+    """*x* with the labels of one axis (a literal or a name) passed through *edit*; ``None`` where *x* is unknown, a scalar, or has no such axis."""
+    if not x:
+        return None
+    k = _axis_of(x, axis, signature)
+    return None if k is None else x[:k] + ((x[k][0], edit(x[k][1])),) + x[k + 1 :]
+
+
+def _without(x: Axes | None, axis, signature: str) -> Axes | None:
+    """*x* without one axis, which a reduction drops; ``None`` where *x* is unknown, a scalar, or has no such axis."""
+    if not x:
+        return None
+    k = _axis_of(x, axis, signature)
+    return None if k is None else x[:k] + x[k + 1 :]
+
+
+def is_static(expr) -> bool:
+    """Whether *expr* is known when the code is generated: built from literals and ``shape(x, axis)`` calls by arithmetic and SymPy's own functions (``Min``, ``Max``, ``floor``), with no symbol and no other array function. Every value in it is a number or the length of an axis, a Python number under ``jit``, so it can set a shape or a slice bound; the printers keep it one, and a dims rule reads its value (:func:`_bound`)."""
+    expr = sp.sympify(expr)
+    if getattr(expr.func, "__name__", "") == "shape":
+        return True
+    if expr.is_Symbol or isinstance(expr, sp.core.function.AppliedUndef):
+        return False
+    return all(is_static(arg) for arg in expr.args)
+
+
+def _value(d, node):
+    """*node* as the SymPy number it is when the code is generated, each ``shape(x, axis)`` in it sized from *x*'s labels: an integer, a rational, or a float at its own binary value, which ``sp.Rational`` reads exactly; ``None`` where it is not static (:func:`is_static`) or not a finite number."""
+    if not is_static(node):
+        return None
+    sizes = {}
+    for term in sp.preorder_traversal(node):
+        if getattr(term.func, "__name__", "") == "shape":
+            axes = d(term.args[0])
+            k = _axis_of(axes, term.args[1], "shape(x, axis)") if axes else None
+            size = None if k is None else _size(axes[k][1])
+            if size is None:
+                return None
+            sizes[term] = sp.Integer(size)
+    value = sp.sympify(node).xreplace(sizes)
+    return value if value.is_Number and value.is_finite else None
+
+
+def _bound(d, node) -> int | None:
+    """*node* as an integer (:func:`_value`); ``None`` where it is not one."""
+    value = _value(d, node)
+    return int(value) if value is not None and value.is_Integer else None
+
+
+def _slicing(signature: str, bounds: list):
+    """The edit that slices an axis' labels ``start[:stop[:step]]`` by *bounds* (:func:`_sliced`), or leaves them unknown where a bound is."""
+    return (lambda labels: None) if not bounds or None in bounds else (lambda labels: _sliced(labels, signature, *bounds))
+
+
+def _sliced(labels, signature: str, start, stop=None, step=None):
+    """*labels* sliced ``start:stop:step``; ``None`` where they are unknown. Where the axis' size is known, a bound outside ``[0, size]`` and a step below 1 are refused, naming the bound, since the printed gather reads such a bound otherwise than a Python slice does."""
+    size = _size(labels)
+    if size is None:
+        return None
+    for name, value in (("start", start), ("stop", stop)):
+        if value is not None and not 0 <= value <= size:
+            raise ValueError(f"{signature}: {name} {value} is outside an axis of {size} entries; a bound lies in [0, {size}].")
+    if step is not None and step < 1:
+        raise ValueError(f"{signature}: step {step} must be at least 1.")
+    cut = slice(start, stop, step)
+    return labels[cut] if isinstance(labels, np.ndarray) else Unlabelled(len(range(size)[cut]))
+
+
+def _keep(d, args) -> Axes | None:
     return d(args[0]) if args else None
 
 
-def _reduce(d, args, signature, name="axis"):
-    operand = d(args[0])
-    return _drop(operand, resolve_axis(args[1], operand, signature, name))
+def _relabelled(axis: int):
+    """The rule of a primitive that keeps its operand's axes and gathers, windows or contracts along *axis*, whose labels it leaves unknown."""
+
+    def rule(d, args):
+        x = d(args[0])
+        return _along(x, sp.Integer(axis), lambda labels: None) if x and -len(x) <= axis < len(x) else x
+
+    return rule
+
+
+def _reduce(signature: str):
+    """The rule of a reduction over its axis argument, which it drops; without the argument, where the signature makes it optional, every axis is reduced."""
+    return lambda d, args: _without(d(args[0]), args[1], signature) if len(args) > 1 else ()
+
+
+def _whole_or_literal_reduce(d, args):
+    """The rule of a module reduction (``sum``, ``mean``, …): every axis without an axis argument, and the axis an integer literal gives, which it drops; any other axis argument is printed as it is, so its axes are unknown."""
+    if len(args) == 1:
+        return ()
+    return _without(d(args[0]), args[1], "reduction(x, axis)") if getattr(args[1], "is_Integer", False) else None
 
 
 def _reversed(d, args):
@@ -101,56 +265,200 @@ def _outer(d, args):
     return None if a is None or b is None else a + b
 
 
-def _welch(d, args):
-    operand = d(args[0])
-    return None if operand is None or not operand else (FREQUENCY,) + operand[1:]
+def _frequencies(n, fs, d=sp.Integer(1)):
+    """The labels of a real FFT's :data:`FREQUENCY` axis of length *n* at sampling rate *fs* and sample spacing *d*, each a number :func:`_value` read: bin ``k`` at ``k * fs / (n * d)``, computed exactly and rounded once, so a frequency two FFT lengths or rates share is the same float in both and a sweep's cells line up on it. ``numpy.fft.rfftfreq`` rounds twice and may differ from these by one ulp. Unknown (``None``) where any of them is unknown or 0, as a traced sampling rate is."""
+    if not all((n, fs, d)):
+        return None
+    step = sp.Rational(fs) / (sp.Rational(n) * sp.Rational(d))
+    p, q = int(step.p), int(step.q)
+    return np.array([k * p / q for k in range(int(n) // 2 + 1)])
 
 
-def _same(d, args):
+def _spectral(*trailing: str):
+    """The rule of a spectrum of ``(x, window, fs, noverlap, nfft, detrend)`` along the leading axis: :data:`FREQUENCY` on its frequencies (:func:`_frequencies`), then the *trailing* axes it makes, then the operand's trailing axes."""
+
+    def rule(d, args):
+        x = d(args[0])
+        if not x:
+            return None
+        frequencies = _frequencies(_value(d, args[4]), _value(d, args[2])) if len(args) > 4 else None
+        return ((FREQUENCY, frequencies),) + tuple((name, None) for name in trailing) + x[1:]
+
+    return rule
+
+
+def _rfftfreq(d, args):
+    """``rfftfreq(n, d)`` lies on the frequencies it computes (:func:`_frequencies`). Its values come from the backend's ``rfftfreq``, ``jnp.fft.rfftfreq`` under tvboptim, which rounds twice, so they may differ from this exactly rounded coordinate by one ulp."""
+    return ((FREQUENCY, _frequencies(_value(d, args[0]), sp.Integer(1), _value(d, args[1])) if len(args) == 2 else None),)
+
+
+def _concatenated(d, args):
     parts = [d(a) for a in args if not getattr(a, "is_Integer", False)]
-    return parts[0] if parts and all(p == parts[0] for p in parts) else None
+    if not parts or any(p is None for p in parts) or len({_names(p) for p in parts}) > 1:
+        return None
+    return tuple((name, None) for name in _names(parts[0]))
+
+
+def _percentile(d, args):
+    """The axes of ``q`` first, then those the reduction leaves, as numpy orders a percentile's result."""
+    q = d(args[1])
+    rest = _without(d(args[0]), args[2], "percentile(x, q, axis)") if len(args) > 2 else ()
+    return None if q is None or rest is None else q + rest
+
+
+def _corrcoef(d, args):
+    """One axis per row of the operand, twice, named as a network's edge matrix is (``node_i``, ``node_j``) and labelled by the rows."""
+    operand = d(args[0])
+    if operand is None or len(operand) > 2:
+        return None
+    if len(operand) < 2:
+        return ()
+    (row, labels), _ = operand
+    return ((f"{row}_i", labels), (f"{row}_j", labels))
+
+
+def _slice_from(d, args):
+    signature = "slice_from(x, axis, start)"
+    return _along(d(args[0]), args[1], _slicing(signature, [_bound(d, b) for b in args[2:3]]), signature)
+
+
+def _slice_axis(d, args):
+    signature = "slice_axis(x, axis, start, stop[, step])"
+    return _along(d(args[0]), args[1], _slicing(signature, [_bound(d, b) for b in args[2:]]), signature)
+
+
+def _subsample(d, args):
+    signature = "subsample(x, step) or subsample(x, start, step)"
+    if len(args) < 2:
+        return None
+    start, step = (args[1], args[2]) if len(args) >= 3 else (args[1] - 1, args[1])
+    start, step = _bound(d, start), _bound(d, step)
+    edit = (lambda labels: None) if None in (start, step) else (lambda labels: _sliced(labels, signature, start, None, step))
+    return _along(d(args[0]), sp.Integer(0), edit, signature)
+
+
+def _diff(d, args):
+    """``diff(x[, n[, axis]])`` keeps the later sample of each difference, as xarray's ``label="upper"`` labels it: the labels from the ``n``-th on, along the last axis by default."""
+    signature = "diff(x[, n[, axis]])"
+    n = _bound(d, args[1]) if len(args) > 1 else 1
+    return _along(d(args[0]), args[2] if len(args) > 2 else sp.Integer(-1), _slicing(signature, [n]), signature)
+
+
+def _sort(d, args):
+    """``sort(x[, axis])`` moves the entries along its axis, the last by default, so their labels no longer name them."""
+    return _along(
+        d(args[0]),
+        args[1] if len(args) > 1 else sp.Integer(-1),
+        lambda labels: None if labels is None else Unlabelled(_size(labels)),
+        "sort(x[, axis])",
+    )
+
+
+def _convolve(d, args):
+    """``convolve(x, k)`` keeps the axes of ``x``; its leading axis keeps the label of the sample each window ends on, from the kernel's length on, where that length is known."""
+    signature = "convolve(x, k)"
+    kernel = d(args[1]) if len(args) > 1 else None
+    n = _size(kernel[0][1]) if kernel and len(kernel) == 1 else None
+    return _along(d(args[0]), sp.Integer(0), _slicing(signature, [None if n is None else n - 1]), signature)
+
+
+def _scalar(d, args):
+    return ()
+
+
+def _broadcast_axes(d, args):
+    """``broadcast_axes(x, held, to)`` (:func:`broadcast_by_name`): *x*'s axes in the order *to* names them, each it lacks of length one and labelled :data:`STAND_IN`."""
+    x = d(args[0])
+    if x is None:
+        return None
+    labels = dict(x)
+    return tuple((str(name), labels.get(str(name), STAND_IN)) for name in args[2])
 
 
 _RULES: dict[str, Callable] = {
-    "sum_axis": lambda d, args: _reduce(d, args, "sum_axis(x, axis)"),
+    "sum_axis": lambda d, args: _without(d(args[0]), args[1], "sum_axis(x, axis)"),
     "rankdata": _keep,
     "normalize": _keep,
-    "slice_axis": _keep,
-    "slice_from": _keep,
-    "window_mean": _keep,
-    "subsample": _keep,
-    "global_mean": _keep,
-    "node_mean": _keep,
-    "complete_window_mean": _keep,
-    "mode_sum": _keep,
-    "mode_dot": _keep,
-    "take": _keep,
     "zero_diagonal": _keep,
     "fill_diagonal": _keep,
     "minmax_rescale": _keep,
     "interp": _keep,
+    "slice_axis": _slice_axis,
+    "slice_from": _slice_from,
+    "subsample": _subsample,
+    "diff": _diff,
+    "sort": _sort,
+    "window_mean": _relabelled(0),
+    "complete_window_mean": _relabelled(0),
+    "take": _relabelled(0),
+    "global_mean": _relabelled(-2),
+    "node_mean": _relabelled(2),
+    "mode_sum": _relabelled(-1),
+    "mode_dot": _relabelled(-1),
     "transpose": _reversed,
     "pinv": _reversed,
     "matmul": _matmul,
     "outer": _outer,
-    "welch": _welch,
-    "rfftfreq": lambda d, args: (FREQUENCY,),
-    "pearson": lambda d, args: (),
-    "spearman": lambda d, args: (),
-    "shape": lambda d, args: (),
-    "concatenate": _same,
+    "convolve": _convolve,
+    "welch": _spectral(),
+    "spectrogram": _spectral(SEGMENT),
+    "rfftfreq": _rfftfreq,
+    "histogram": lambda d, args: ((BIN, None),),
+    "pearson": _scalar,
+    "spearman": _scalar,
+    "shape": _scalar,
+    "concatenate": _concatenated,
+    "median": _reduce("median(x[, axis])"),
+    "nanmean": _reduce("nanmean(x[, axis])"),
+    "nanmedian": _reduce("nanmedian(x[, axis])"),
+    "argmax": _reduce("argmax(x[, axis])"),
+    "argmin": _reduce("argmin(x[, axis])"),
+    "squeeze": lambda d, args: _without(d(args[0]), args[1], "squeeze(x[, axis])") if len(args) > 1 else None,
+    "percentile": _percentile,
+    "corrcoef": _corrcoef,
+    **dict.fromkeys(("sum", "mean", "std", "var", "max", "min", "prod", "any", "all"), _whole_or_literal_reduce),
+    "broadcast_axes": _broadcast_axes,
 }
-"""How each array primitive's axes follow from its operands'. A primitive of the vocabulary with no rule (``upper_triangle``, ``diag``, ``eigvals``, ``hann``, ``scatter_sum``, the samplers, the graph constructors) has axes no name describes, so its value is unknown here and an observation built on it declares its ``dims:``."""
+"""How each array primitive's axes, and the labels along them, follow from its operands'. A reduction drops its axis (``argmax``, ``median`` and the rest with no axis reduce every axis, as numpy's do, and ``sum``, ``mean``, … reduce every axis without an axis and the one an integer literal names with one); a slice keeps the labels it takes (:func:`_sliced`); ``diff`` keeps the later sample of each difference and ``sort`` leaves its axis :class:`Unlabelled`; a gather, window or contraction keeps its axis with labels unknown (:func:`_relabelled`). A primitive of the vocabulary with no rule (``upper_triangle``, ``off_diagonal``, ``diag``, ``eigvals``, the windows ``hann``, ``tukey`` and ``get_window``, ``scatter_sum``, the samplers, the graph constructors) has axes no name describes, so its value is unknown here and an observation built on it declares its ``dims:``. ``squeeze`` without an axis is unknown too, since which axes have length 1 is not in their names."""
+
+_ELEMENTWISE = frozenset({"abs", "clip", "round", "isclose", "isfinite", "log10"})
+"""The array primitives that act entry by entry, so their axes are those of an elementwise combination of their operands."""
+
+MOVING = frozenset(
+    {
+        "slice_axis",
+        "slice_from",
+        "subsample",
+        "diff",
+        "sort",
+        "window_mean",
+        "complete_window_mean",
+        "take",
+        "concatenate",
+        "welch",
+        "spectrogram",
+        "histogram",
+        "upper_triangle",
+        "off_diagonal",
+        "diag",
+        "strided_convolve",
+        "sampled_convolve",
+        "convolve",
+        "scatter_sum",
+    }
+)
+"""The primitives that move, drop or gather entries along an axis, so an input's labels no longer name the entries that axis holds once one of them has been applied."""
 
 
-def expression_dims(expr, env: Mapping[str, Dims | None]) -> Dims | None:
-    """The axes *expr*'s value carries, given *env*, the axes of each symbol it reads (``()`` for a scalar), or ``None`` where they cannot be followed.
+def expression_axes(expr, env: Mapping[str, Axes | None]) -> Axes | None:
+    """The axes of *expr*'s value with their labels (:data:`Axes`), given *env*, those of each symbol it reads (``()`` for a scalar), or ``None`` where they cannot be followed.
 
-    Numbers are scalars; an elementwise operation broadcasts its operands by name (:func:`_broadcast`); indexing drops one leading axis per index; the array primitives follow :data:`_RULES`; a symbol or a function the table does not know is unknown, as is any operand that is.
+    This is what keeps a result's coordinates: ``slice_from(bold, 0, shape(bold, 0) - 50)`` keeps the last 50 time stamps of ``bold``. A bound is an integer once each ``shape(x, axis)`` in it is sized, so every other symbol in a bound is substituted into *expr* first.
+
+    Numbers are scalars; indexing drops one leading axis per index; the array primitives follow :data:`_RULES`; a symbol or an array primitive the table does not know is unknown, as is any operand that is; any other operation, and an :data:`_ELEMENTWISE` primitive, combines its operands elementwise (:func:`_merge`, :func:`_combines`).
     """
-    from tvbo.parse.expression import ARRAY_FUNCTIONS
 
-    def d(node) -> Dims | None:
+    def d(node):
         if isinstance(node, sp.Symbol):
             return env.get(str(node))
         if getattr(node, "is_Number", False) or isinstance(node, sp.NumberSymbol) or node in (sp.true, sp.false):
@@ -161,19 +469,86 @@ def expression_dims(expr, env: Mapping[str, Dims | None]) -> Dims | None:
                 return None
             return base[len(node.indices) :]
         if isinstance(node, sp.Piecewise):
-            return _broadcast([d(pair.expr) for pair in node.args] + [d(pair.cond) for pair in node.args])
-        if isinstance(node, sp.Function):
-            name = node.func.__name__
-            rule = _RULES.get(name)
-            if rule is not None:
-                return rule(d, node.args)
-            if name in ARRAY_FUNCTIONS or name in AXIS_ARGUMENTS:
-                return None
-        if not node.args:
-            return None
-        return _broadcast([d(a) for a in node.args])
+            return _merge([d(pair.expr) for pair in node.args] + [d(pair.cond) for pair in node.args])
+        if isinstance(node, sp.Function) and node.func.__name__ in _RULES:
+            return _RULES[node.func.__name__](d, node.args)
+        return _merge([d(a) for a in node.args]) if _combines(node) else None
 
     return d(expr)
+
+
+def _combines(node) -> bool:
+    """Whether :func:`expression_axes` reads *node* as an elementwise combination of its arguments: an operation on arguments other than a symbol, an index and a ``Piecewise``, a function among them only where :data:`_RULES` has no rule for it and it is no array primitive outside :data:`_ELEMENTWISE`."""
+    from tvbo.parse.expression import ARRAY_FUNCTIONS
+
+    if not node.args or isinstance(node, (sp.Symbol, sp.Indexed, sp.Piecewise)):
+        return False
+    if isinstance(node, sp.Function):
+        name = node.func.__name__
+        return name not in _RULES and (name in _ELEMENTWISE or not (name in ARRAY_FUNCTIONS or name in AXIS_ARGUMENTS))
+    return True
+
+
+def _same_parts(parts, held) -> bool:
+    """Whether every one of *parts* is the very object *held* holds in its place, so nothing was laid among them."""
+    return all(a is b for a, b in zip(parts, held, strict=True))
+
+
+def broadcast_by_name(expr, env: Mapping[str, Dims | None]):
+    """*expr* with the operands of each elementwise combination laid on one set of axes by name, as xarray combines labelled arrays, given *env*, the axes of each symbol it reads.
+
+    Where the operands' axes differ, each array among them is wrapped in ``broadcast_axes(x, held, to)``, which moves its axes *held* into the order *to* and adds a length-one axis for each it lacks, so a value from which a reduction removed an axis meets another by name rather than by position. The combination's axes are its operands' together, in the order *env* first names them and any other after them in the order the operands do. A combination whose operands agree, or whose operands' axes cannot be followed and are beside scalars only, is left as it is, as is the whole expression where nothing is laid.
+
+    Raises:
+        ValueError: An operand whose axes cannot be followed (a primitive with no axis rule, such as ``diag`` or ``squeeze`` without an axis) is combined with one whose axes are known, which numpy would pair by position, naming the two.
+    """
+    order = list(dict.fromkeys(name for axes in env.values() if axes for name in axes))
+    names = {key: None if axes is None else tuple((name, None) for name in axes) for key, axes in env.items()}
+
+    def laid(parts):
+        held = [expression_axes(part, names) for part in parts]
+        unknown = [part for part, axes in zip(parts, held, strict=True) if axes is None]
+        known = next(((part, axes) for part, axes in zip(parts, held, strict=True) if axes), None)
+        if unknown and known:
+            raise ValueError(
+                f"`{unknown[0]}` has axes no name describes, beside `{known[0]}` on {list(_names(known[1]))}, so the two would be paired by position. Name the axis the primitive acts on where it takes one, or combine the operand with scalars only."
+            )
+        if unknown:
+            return parts
+        held = [_names(axes) for axes in held]
+        if len({axes for axes in held if axes}) < 2:
+            return parts
+        seen = list(dict.fromkeys(name for axes in held for name in axes))
+        to = tuple(sorted(seen, key=lambda name: order.index(name) if name in order else len(order) + seen.index(name)))
+        return [lay(part, axes, to) for part, axes in zip(parts, held, strict=True)]
+
+    def lay(part, held, to):
+        """*part*, which carries the axes *held*, on the axes *to*; a truth value other than a symbol (which SymPy also counts as one) through its operands, since a condition takes no array in its place."""
+        if not held or held == to:
+            return part
+        if isinstance(part, sp.logic.boolalg.Boolean) and not isinstance(part, sp.Symbol):
+            return part.func(*(lay(arg, _names(expression_axes(arg, names) or ()), to) for arg in part.args))
+        return sp.Function("broadcast_axes")(part, sp.Tuple(*map(sp.Symbol, held)), sp.Tuple(*map(sp.Symbol, to)))
+
+    def rewrite(node):
+        if isinstance(node, sp.Piecewise):
+            held = [part for pair in node.args for part in (pair.expr, pair.cond)]
+            parts = laid([rewrite(part) for part in held])
+            return node if _same_parts(parts, held) else sp.Piecewise(*zip(parts[::2], parts[1::2], strict=True))
+        if not node.args or isinstance(node, (sp.Symbol, sp.Indexed)):
+            return node
+        args = [rewrite(arg) for arg in node.args]
+        if _combines(node):
+            args = laid(args)
+        return node if _same_parts(args, node.args) else node.func(*args)
+
+    return rewrite(sp.sympify(expr))
+
+
+def expression_dims(expr, env: Mapping[str, Dims | None]) -> Dims | None:
+    """The axes *expr*'s value carries, given *env*, the axes of each symbol it reads (``()`` for a scalar), or ``None`` where they cannot be followed: the names of :func:`expression_axes` over unknown labels."""
+    axes = expression_axes(expr, {k: None if v is None else tuple((name, None) for name in v) for k, v in env.items()})
+    return None if axes is None else _names(axes)
 
 
 NODE = "node"

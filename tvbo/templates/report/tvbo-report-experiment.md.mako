@@ -21,10 +21,21 @@ Context Variables:
 - experiment: SimulationExperiment instance
 - derivative_notation: 'dot' or 'd' (default: 'dot')
 </%doc>
+<%def name="fit_controls(owner)">\
+% if getattr(owner, 'gradient_clip', None) is not None:
+| Gradient clip (global norm) | ${owner.gradient_clip} |
+% endif
+% if getattr(owner, 'wall_time_budget', None) is not None:
+| Wall-time budget | ${owner.wall_time_budget} s |
+% endif
+% if getattr(owner, 'save_every', None) is not None:
+| History interval | ${owner.save_every} steps |
+% endif
+</%def>\
 <%
 from pathlib import PurePath
 from sympy import latex, Eq, Symbol
-from tvbo.utils import as_list, parameters_acted_on, report, transform_target
+from tvbo.utils import as_list, noise_targets, parameters_acted_on, report, transform_target
 from tvbo.parse.expression import parse_eq
 
 # ── Short-hands ──
@@ -719,6 +730,8 @@ for attr, label in (('name', 'name'), ('noise_type', 'type'), ('axis', 'axis'), 
     value = _p(noise, attr, None)
     if value is not None:
         noise_bits.append(f"{label}={value}")
+if _p(noise, 'targets', None):
+    noise_bits.append(f"targets={', '.join(noise_targets(noise, getattr(model, 'state_variables', None) or ()))}")
 noise_distribution = _p(noise, 'distribution', None)
 if noise_distribution:
     noise_bits.append(report.distribution_text(noise_distribution))
@@ -1098,6 +1111,15 @@ Requires: ${', '.join([str(r) for r in requires])}
 % if apply_every:
 | Apply every | ${apply_every} steps |
 % endif
+% if _p(algo, 'wall_time_budget', None) is not None:
+| Wall-time budget | ${algo.wall_time_budget} s |
+% endif
+% if _p(algo, 'save_every', None) is not None:
+| History interval | ${algo.save_every} iterations |
+% endif
+% if _p(algo, 'history', None) is not None:
+| History | ${str(algo.history).replace('_', ' ')} |
+% endif
 
 % if hp_items:
 **Hyperparameters**
@@ -1158,6 +1180,7 @@ algorithm = _p(opt, 'algorithm', None)
 opt_lr = _p(opt, 'learning_rate', None)
 max_iter = _p(opt, 'max_iterations', None)
 opt_integ = _p(opt, 'integration', None)
+starts = _p(opt, 'starts', None)
 %>\
 
 *${opt_label}*
@@ -1202,6 +1225,25 @@ ${opt_desc.strip()}
 % if opt_integ:
 | Duration | ${_p(opt_integ, 'duration', '—')} ms |
 % endif
+${fit_controls(opt)}\
+% endif
+% if starts is not None:
+
+**Starts**
+
+| Setting | Value |
+|:--------|------:|
+% if starts.n is not None:
+| Starts | ${starts.n} |
+% endif
+% if starts.fraction is not None:
+| Share of the exploration's cells | ${starts.fraction} |
+% endif
+% if starts.criterion is not None:
+| Ranked by | ${starts.criterion} (${starts.mode}) |
+% endif
+| Repetitions | ${starts.repetitions} |
+| Fits in parallel | ${starts.n_parallel} |
 % endif
 
 % if stage_items:
@@ -1253,6 +1295,7 @@ Frozen: ${', '.join(['$' + latex(Symbol(str(p))) + '$' for p in s_freeze])}
 % if s_warmup:
 | Warm-up from | ${s_warmup} |
 % endif
+${fit_controls(stage)}\
 % for hp_name, hp in s_hp_items:
 | ${hp_name} | ${_p(hp, 'value', '—')} |
 % endfor
@@ -1289,9 +1332,9 @@ for attr, label in (('input', 'input'), ('output', 'output'), ('apply_on_dimensi
         func_meta.append((label, _name_text(value)))
 if _p(func, 'callable', None):
     func_meta.append(('callable', _callable_text(func)))
-requirements = as_list(_p(func, 'requirements') or None)
+requirements = as_list(_p(_p(func, 'environment'), 'requirements') or None)
 if requirements:
-    func_meta.append(('requirements', ', '.join([str(item) for item in requirements])))
+    func_meta.append(('requirements', ', '.join([str(_p(item, 'name', item)) for item in requirements])))
 aggregate = _p(func, 'aggregate', None)
 if aggregate:
     func_meta.append(('aggregate', f"{_p(aggregate, 'type', 'mean')} over {_p(aggregate, 'over', '?')}"))

@@ -1,14 +1,11 @@
 # TVBO → NeuroML: Epileptor 2D
-# ===============================
-# Uses the TVBO database Epileptor2D model.
-# 2 state variables, 3 conditional derived variables (Piecewise).
-# Demonstrates ConditionalDerivedVariable export.
 
 id: 909
 label: "TVBO Epileptor2D as LEMS"
 description: >
-  Export the 2D Epileptor model from the TVBO database as LEMS XML.
-  Demonstrates ConditionalDerivedVariable for Piecewise expressions.
+  Export the 2D Epileptor model from the TVBO database as LEMS XML. Demonstrates ConditionalDerivedVariable for Piecewise expressions.
+
+  The model has 2 state variables and 3 conditional derived variables (Piecewise).
 
 dynamics:
   name: Epileptor2D

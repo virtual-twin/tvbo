@@ -23,8 +23,8 @@ def dfun(current_state, t, cX, _p):
 
     # Derived variables
     I_ext = np.where(
-        np.logical_and.reduce(
-            (np.less_equal(pulse_delay, t), np.less(t, pulse_delay + pulse_duration))
+        np.logical_and(
+            np.less_equal(pulse_delay, t), np.less(t, pulse_delay + pulse_duration)
         ),
         I_amp,
         0.0,

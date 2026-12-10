@@ -992,7 +992,8 @@ class BaseAdapter:
         method = integration_info["method"]
 
         is_hetero = self.is_heterogeneous(dynamics_dict, node_dynamics_map)
-        is_stoch = self.is_stochastic_dynamics(dynamics_dict)
+        noise_sigmas = exp.noise_sigma_array.tolist()
+        is_stoch = bool(exp.noise_driven) or self.is_stochastic_dynamics(dynamics_dict)
 
         listed_edges = self.listed_edges()
         W = self.build_weight_matrix(listed_edges)
@@ -1060,6 +1061,7 @@ class BaseAdapter:
             "n_sv": len(model.state_variables),
             "is_heterogeneous": is_hetero,
             "is_stochastic": is_stoch,
+            "noise_sigmas": noise_sigmas,
             # Integration
             "dt": dt,
             "duration": integration_info["duration"],
@@ -1091,7 +1093,6 @@ class BaseAdapter:
             # Utilities (pass functions for template use)
             "is_static": self.is_static,
             "parse_node_parameters": self.parse_node_parameters,
-            "get_noise_sigmas": self.get_noise_sigmas,
         }
 
 
@@ -1463,6 +1464,14 @@ class ContinuationAdapter(BaseAdapter):
                 "'fold:<n>', 'hopf:<n>' or 'bp:<n>', or '<kind>:all' for every point of the kind."
             )
         return cls.parse_source_point(branch, declared)
+
+    @classmethod
+    def codim2_curve_name(cls, branch, point: str) -> str:
+        """The name a codim-2 curve of *branch* is kept and stored under, *point* the special point it starts from as its kind's canonical code and 1-based ordinal (``LP2``).
+
+        The branch's own name where its `source_point` selects one point, else that name suffixed ``_<point>``. A source point the backend cannot continue from is warned about and skipped, so a curve is told apart by this name, never by its position among the curves.
+        """
+        return str(branch.name) if cls.codim2_source(branch)[1] is not None else f"{branch.name}_{point}"
 
     @classmethod
     def parse_source_point(cls, branch, text) -> tuple[str, int | None]:

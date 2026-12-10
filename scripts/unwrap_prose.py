@@ -9,8 +9,7 @@ Safe to apply without reading every hunk, because each rewrite is checked agains
 - **The file still parses**, and its AST structure is unchanged apart from docstring contents.
 - **Deleting a comment cannot change behaviour** — it was already a comment.
 
-    python scripts/unwrap_prose.py --check tvbo/          # report, change nothing
-    python scripts/unwrap_prose.py --apply tvbo/data/param_io.py
+    python scripts/unwrap_prose.py --check tvbo/          # report, change nothing python scripts/unwrap_prose.py --apply tvbo/data/param_io.py
 """
 
 from __future__ import annotations

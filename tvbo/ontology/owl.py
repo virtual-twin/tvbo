@@ -387,8 +387,7 @@ def get_info(cls) -> str:
         cls: The ontology class, or a string naming it by IRI fragment or by label.
 
     Returns:
-        A multi-line string with the class label as a heading, its wrapped
-        definition when it has one, and a references section when it has references.
+        A multi-line string with the class label as a heading, its wrapped definition when it has one, and a references section when it has references.
 
     Raises:
         KeyError: If a string names no class in the ontology.
@@ -426,8 +425,7 @@ def ontology_info(print_info=True, return_info=False, return_df=False):
 
     Returns:
         A `Bunch` of component lists when `return_info` is set, or a count
-        `DataFrame` indexed by component name when `return_df` is set; otherwise
-        nothing is returned.
+        `DataFrame` indexed by component name when `return_df` is set; otherwise nothing is returned.
     """
     info = Bunch(
         classes=list(onto.classes()),
@@ -489,12 +487,10 @@ def search_in_model(
     Args:
         search_str: The text to search for.
         model: The TVB model to search within, or its label string.
-        wildcards: If True, wrap `search_str` in `*` wildcards; otherwise append
-            the model's suffix to the search string.
+        wildcards: If True, wrap `search_str` in `*` wildcards; otherwise append the model's suffix to the search string.
 
     Returns:
-        The single matching class when exactly one is found, `None` when none
-        match, or the list of matching classes otherwise.
+        The single matching class when exactly one is found, `None` when none match, or the list of matching classes otherwise.
     """
     if isinstance(model, str):
         model = get_model(model)
@@ -597,8 +593,7 @@ def get_def(cls, mode="short") -> str:
     cls : class
         The class for which the description or definition is being retrieved.
     mode : str, optional
-        The mode specifying the type of text to retrieve: 'short' for a brief description
-        or 'long' for a detailed definition. The default is 'short'.
+        The mode specifying the type of text to retrieve: 'short' for a brief description or 'long' for a detailed definition. The default is 'short'.
 
     Returns:
     -------
@@ -718,8 +713,7 @@ def get_integrator(integration_method="Heun") -> owlready2.ThingClass:
         integration_method: The label of the integration method to look up.
 
     Returns:
-        The matching integration-method class, or `None` if none is found. When
-        several match, the first is returned (with a message printed).
+        The matching integration-method class, or `None` if none is found. When several match, the first is returned (with a message printed).
     """
     search_res = _query_mod.label_search(integration_method)
 
@@ -750,8 +744,7 @@ def get_coupling_function(label="Linear", verbose=True) -> owlready2.ThingClass 
 
     Args:
         label: The label (or synonym) of the coupling function to retrieve.
-        verbose: If True, print the valid coupling functions when the label is
-            not found.
+        verbose: If True, print the valid coupling functions when the label is not found.
 
     Returns:
         The matching coupling-function class, or `None` if it is not found.
@@ -815,8 +808,7 @@ def replace_suffix(cls) -> str:
         cls: The ontology class, or its label string to look up in the ontology.
 
     Returns:
-        The class label with any matching ancestor suffix removed. The original
-        label (or string) is returned when no suffix matches.
+        The class label with any matching ancestor suffix removed. The original label (or string) is returned when no suffix matches.
     """
     if isinstance(cls, str):
         clsearch = onto.search(label=cls).first()
@@ -980,12 +972,10 @@ def get_model_constants(NMM, return_as_dict=True) -> dict[str, owlready2.ThingCl
 
     Args:
         NMM: The TVB model to retrieve the constants for, or its label string.
-        return_as_dict: If True, sort and key the constants by their label before
-            suffix stripping.
+        return_as_dict: If True, sort and key the constants by their label before suffix stripping.
 
     Returns:
-        A dictionary mapping each suffix-stripped constant label to its ontology
-        class object.
+        A dictionary mapping each suffix-stripped constant label to its ontology class object.
     """
     if isinstance(NMM, str):
         NMM = get_model(NMM)
@@ -1024,8 +1014,7 @@ def get_model_conditionals(NMM) -> dict[str, owlready2.ThingClass]:
         NMM: The TVB model to retrieve the conditionals for, or its label string.
 
     Returns:
-        A dictionary mapping each suffix-stripped conditional label to its
-        ontology class object.
+        A dictionary mapping each suffix-stripped conditional label to its ontology class object.
     """
     if isinstance(NMM, str):
         NMM = get_model(NMM)
@@ -1213,8 +1202,7 @@ def add_spaces_around_math_chars(s) -> str:
         s: The string to reformat.
 
     Returns:
-        The string with a space added on each side of every `+`, `-`, `*`, `/`,
-        or `=` that is not already surrounded by whitespace.
+        The string with a space added on each side of every `+`, `-`, `*`, `/`, or `=` that is not already surrounded by whitespace.
     """
     pattern = r"(?<!\s)([\+\-\*/=])(?!\s)"
 
@@ -1235,8 +1223,7 @@ def get_model_vois(model) -> tuple[str]:
         model: The TVB model to retrieve the VOIs for, or its label string.
 
     Returns:
-        A sorted tuple of unique VOI names, falling back to the model's state
-        variables when no VOIs are defined.
+        A sorted tuple of unique VOI names, falling back to the model's state variables when no VOIs are defined.
     """
     if isinstance(model, str):
         model = get_model(model)
@@ -1309,8 +1296,7 @@ def get_object_properties(ontology_class, include_restriction=True):
 
     Args:
         ontology_class: The ontology class to inspect.
-        include_restriction: If True, include `owl:someValuesFrom`-style
-            restriction relationships.
+        include_restriction: If True, include `owl:someValuesFrom`-style restriction relationships.
 
     Returns:
         A list of single-key dictionaries mapping each property name (or
@@ -1659,13 +1645,11 @@ def search_all(search_term, from_class=None, case_sensitive=False) -> owlready2.
 
     Args:
         search_term: The prefix to search for.
-        from_class: Restrict the search to this class's descendants; if `None`,
-            search all ontology classes.
+        from_class: Restrict the search to this class's descendants; if `None`, search all ontology classes.
         case_sensitive: If True, perform a case-sensitive search.
 
     Returns:
-        The class matching across the most search dimensions, or `None` if
-        nothing matches.
+        The class matching across the most search dimensions, or `None` if nothing matches.
     """
     if from_class is None:
         tree = list(onto.classes())

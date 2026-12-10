@@ -46,6 +46,7 @@ explorations:
     n_trials: 1
     sweep_seeding: independent
     sweep_direction: up
+    each_cell: simulation
 description: 'Fitting functional connectivity using the Reduced Wong-Wang model. Two-stage
   optimization: global parameters first, then regional heterogeneity. Based on tvboptim
   RWW.qmd tutorial.
@@ -249,21 +250,16 @@ observations:
         period_samples:
           name: period_samples
           value: 1
-    - callable:
-        name: fftconvolve
-        module: jax.scipy.signal
+    - name: bold_convolve
+      equation:
+        rhs: convolve(X, kernel)
+        latex: false
+      input: downsampled_data
       output: bold_convolve
-      apply_on_dimension: node
       arguments:
-        in1:
-          name: in1
-          value: downsampled_data
-        in2:
-          name: in2
+        kernel:
+          name: kernel
           value: hrf_kernel
-        mode:
-          name: mode
-          value: valid
     - function: volterra_transform
       arguments:
         data:
@@ -283,12 +279,27 @@ observations:
     history_join: per_segment
     reconcile: by_label
     pipeline:
-    - callable:
-        name: compute_fc
-        module: tvboptim.observations.observation
+    - label: Functional connectivity matrix
+      equation:
+        rhs: fill_diagonal(corrcoef(transpose(squeeze(slice_axis(slice_from(timeseries,
+          0, skip_t), 1, 0, 1), 1))), 0)
+        latex: false
+      description: The functional connectivity of a monitor series (time, variable,
+        node), the Pearson correlation of every two nodes' series of its first variable
+        after its first skip_t samples, with the diagonal set to 0, as tvboptim's
+        compute_fc(timeseries, skip_t) computes it with its default s_var=0 and under
+        the same argument names. Leaving out the leading samples drops the part of
+        a simulated BOLD signal the haemodynamic response is still rising over. A
+        node whose series is constant has no correlation, and its row and column are
+        NaN off the diagonal; over fewer than two samples no pair has one, and every
+        entry off the diagonal is NaN. Inside a tuning loop's sliding window it is
+        streamed by the windowed_fc reducer, as compute_fc is.
+      iri: tvbo:functions/FCMatrix
       arguments:
         timeseries:
           name: timeseries
+          description: The series, time on the leading axis, then the variables, then
+            one column per node.
           value: bold
         skip_t:
           name: skip_t
@@ -298,6 +309,9 @@ observations:
 functions:
   temporal_average:
     name: temporal_average
+    equation:
+      rhs: complete_window_mean(data, period_samples)
+      latex: false
     description: Downsample by the mean of each complete window of `period_samples`
       samples, counted from the first sample, as tvboptim's TemporalAverage averages
       them.
@@ -309,8 +323,6 @@ functions:
         name: period_samples
         description: Samples per averaging window = round(downsample_period / dt)
         value: 1
-    source_code: 'jnp.mean(data[: (data.shape[0] // period_samples) * period_samples].reshape((-1,
-      period_samples) + data.shape[1:]), axis=1)'
   hrf_kernel:
     name: hrf_kernel
     equation:
@@ -359,6 +371,9 @@ functions:
         description: Input data from previous step
   subsample_bold:
     name: subsample_bold
+    equation:
+      rhs: subsample(data, step, step)
+      latex: false
     description: 'Sample the convolved signal at the end of each BOLD TR. Takes indices
       arange(step, N, step) — anchored at the first full TR (index 0, the zero-padded
       warm-up, is skipped) and uncapped, so the output length follows the data length
@@ -373,7 +388,6 @@ functions:
         name: step
         description: Subsample factor = round(TR / downsample_period) = 1000/4 = 250
         value: 250
-    source_code: data[step::step]
   rmse:
     name: rmse
     equation:
@@ -389,10 +403,18 @@ functions:
         description: Second array (target)
   fc_corr:
     name: fc_corr
-    description: FC correlation (upper triangle)
-    callable:
-      name: fc_corr
-      module: tvboptim.observations.observation
+    equation:
+      rhs: pearson(fc1, fc2)
+      latex: false
+    description: Pearson correlation of two FC matrices over all their entries, as
+      tvboptim's fc_corr computes it
+    arguments:
+      fc1:
+        name: fc1
+        description: First FC matrix
+      fc2:
+        name: fc2
+        description: Second FC matrix
 optimizations:
   fc_fitting:
     name: fc_fitting

@@ -112,8 +112,7 @@ def read_mesh(path: str | Path, mesh_format: str | None = None):
 
     Args:
         path: The mesh file.
-        mesh_format: One of ``Mesh.mesh_format``'s values, overriding what the file name
-            implies. Needed only where the name is ambiguous or wrong.
+        mesh_format: One of ``Mesh.mesh_format``'s values, overriding what the file name implies. Needed only where the name is ambiguous or wrong.
 
     Returns:
         ``vertices`` (V, 3) float64 and ``faces`` (F, 3) int64.

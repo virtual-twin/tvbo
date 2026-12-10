@@ -212,8 +212,7 @@ def compute_midpoint(start, end, rad):
 def add_arrow(line, ax, position=None, direction="right", color=None, label=""):
     """Add an arrow to a line.
 
-    line:       Line2D object position:   x-position of the arrow. If None, mean of xdata is taken direction:  'left' or 'right' color:      if None, line color is taken.
-    label:      label for arrow
+    line:       Line2D object position:   x-position of the arrow. If None, mean of xdata is taken direction:  'left' or 'right' color:      if None, line color is taken. label:      label for arrow
     """
     if color is None:
         color = line.get_color()
@@ -326,12 +325,10 @@ def get_edge_info(n1, n2, adj_matrix):
     Args:
         n1: First node.
         n2: Second node.
-        adj_matrix: Adjacency mapping from `(source, target)` pairs to lists of
-            edge descriptors, as produced by `create_adj_matrix`.
+        adj_matrix: Adjacency mapping from `(source, target)` pairs to lists of edge descriptors, as produced by `create_adj_matrix`.
 
     Returns:
-        A 4-tuple `(num_edges_n1_n2, edges_n1_n2, num_edges_n2_n1, edges_n2_n1)`
-        giving the count and list of edges from `n1` to `n2` and from `n2` to `n1`.
+        A 4-tuple `(num_edges_n1_n2, edges_n1_n2, num_edges_n2_n1, edges_n2_n1)` giving the count and list of edges from `n1` to `n2` and from `n2` to `n1`.
     """
     # Get edges for n1 -> n2
     edges_n1_n2 = adj_matrix.get((n1, n2), [])
@@ -351,8 +348,7 @@ def create_adj_matrix(G):
         G: A networkx graph whose adjacency structure is traversed.
 
     Returns:
-        A dictionary mapping each `(node, neighbor)` pair to a list of dicts, one
-        per edge, each holding the edge `type` and a `direction` string.
+        A dictionary mapping each `(node, neighbor)` pair to a list of dicts, one per edge, each holding the edge `type` and a `direction` string.
     """
     # Initialize adjacency matrix dictionary
     adj_matrix = {}
@@ -374,8 +370,7 @@ def create_adj_matrix(G):
 def get_unique_node_pairs(G):
     """Return the set of unordered node pairs that share at least one edge.
 
-    Each pair is sorted so that `(a, b)` and `(b, a)` collapse to a single entry;
-    nodes are ordered by their string value or, for object nodes, their `name` attribute.
+    Each pair is sorted so that `(a, b)` and `(b, a)` collapse to a single entry; nodes are ordered by their string value or, for object nodes, their `name` attribute.
 
     Args:
         G: A networkx graph to extract edges from.
@@ -511,19 +506,13 @@ def draw_custom_arrows(
         edge_width (int, optional): Width of the edges. Defaults to 1.
         ax (matplotlib.axes.Axes, optional): Matplotlib axes object to draw the arrows on.
             If None, the current axes will be used. Defaults to None.
-        edge_colors (str or list, optional): Color(s) of the edges. If a single string,
-            all edges will have the same color. If a list, it should be the same length
-            as the number of edges. Defaults to "grey".
-        scatter_edges (bool, optional): If True, scatter multiple edges between nodes
-            to make them distinguishable. Defaults to False.
+        edge_colors (str or list, optional): Color(s) of the edges. If a single string, all edges will have the same color. If a list, it should be the same length as the number of edges. Defaults to "grey".
+        scatter_edges (bool, optional): If True, scatter multiple edges between nodes to make them distinguishable. Defaults to False.
         edge_labels (bool, optional): Annotate each arrow with its edge type. Defaults to False.
-        color_by (str, optional): Edge attribute whose value selects the colour. Defaults to None,
-            which uses `edge_colors` for every edge.
-        return_color_mapping (bool, optional): Return the attribute-value → colour dict
-            instead of None. Defaults to False.
+        color_by (str, optional): Edge attribute whose value selects the colour. Defaults to None, which uses `edge_colors` for every edge.
+        return_color_mapping (bool, optional): Return the attribute-value → colour dict instead of None. Defaults to False.
         radius (float, optional): Curvature of the arrows; negative bends left. Defaults to -0.3.
-        **kwargs (Any): Additional keyword arguments to customize arrow properties. This can include:
-            connectionstyle (str, optional): The connection style of the arrows.
+        **kwargs (Any): Additional keyword arguments to customize arrow properties. This can include: connectionstyle (str, optional): The connection style of the arrows.
                 More info: https://matplotlib.org/stable/gallery/userdemo/connectionstyle_demo.html.
                 Defaults to "arc3, rad=-0.3".
             arrowstyle (str, optional): The style of the arrow.
@@ -1589,8 +1578,7 @@ def plot_model(
     """Render a `Dynamics` model as a directed graph: parameters → equations → state vars.
 
     The graph layout is computed via a force-directed algorithm tuned by
-    *k_factor*. Node coloring is driven by the variable's `math_type`
-    (parameter / derived variable / state variable / function) unless overridden.
+    *k_factor*. Node coloring is driven by the variable's `math_type` (parameter / derived variable / state variable / function) unless overridden.
 
     Args:
         model: A `Dynamics` instance.
@@ -1765,8 +1753,7 @@ def plot_hierarchy(cls, hierarchy_type="ancestors", ax=None, **kwargs):
     Args:
         cls: The ontology class at the center of the hierarchy.
         hierarchy_type: Which related classes to include; one of `"ancestors"`,
-            `"parents"`/`"is_a"`/`"isa"`/`"superclasses"`, `"children"`/`"subclasses"`,
-            or `"descendants"`.
+            `"parents"`/`"is_a"`/`"isa"`/`"superclasses"`, `"children"`/`"subclasses"`, or `"descendants"`.
         ax: Existing matplotlib axes; a new figure is created if `None`.
         **kwargs: Additional keyword arguments forwarded to `hierarchy_pos`.
 
@@ -2105,8 +2092,7 @@ def plot_edge(edge, pos, bbox_positions_data, ax, **kwargs):
     Args:
         edge: A `(source, target)` node pair.
         pos: Mapping of nodes to `(x, y)` positions.
-        bbox_positions_data: Mapping of nodes to their bounding boxes, used to trim
-            the arrow so it stops at the target node's border.
+        bbox_positions_data: Mapping of nodes to their bounding boxes, used to trim the arrow so it stops at the target node's border.
         ax: Target matplotlib axes.
         **kwargs: Additional keyword arguments forwarded to `FancyArrowPatch`.
     """

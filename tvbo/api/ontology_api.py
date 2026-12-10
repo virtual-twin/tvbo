@@ -38,8 +38,7 @@ def label2symbol(node, delimiter=""):
 
     Args:
         node: Ontology class or individual to render.
-        delimiter: String placed on both sides of the LaTeX symbol, e.g. `"$"`
-            to produce inline math. Ignored when falling back to the label.
+        delimiter: String placed on both sides of the LaTeX symbol, e.g. `"$"` to produce inline math. Ignored when falling back to the label.
 
     Returns:
         The LaTeX symbol (wrapped in `delimiter`) or the node's label.

@@ -1,0 +1,60 @@
+name: overview
+layout: "abc/def"
+width: 180
+height: 105
+style: [nature]
+panels:
+  a:
+    kind: cartesian
+    title: "Lines"
+    xlabel: "Time (ms)"
+    ylabel: "mV"
+    xlim: [0, 500]
+    layers:
+      - used: {experiment: 3, output: observation__eeg, sel: {node: [ctx-lh-precuneus, left-thalamus]}}
+        mark: line
+        encoding: {x: time, color: node}
+  b:
+    kind: cartesian
+    title: "Scatter"
+    xlabel: "In-strength"
+    ylabel: "SD (mV)"
+    layers:
+      - used: {analysis: strength_vs_sd, output: y_mean}
+        mark: scatter
+        encoding: {x: x_mean}
+  c:
+    kind: cartesian
+    title: "Histogram"
+    xlabel: "mV"
+    ylabel: "Samples"
+    layers:
+      - used: {analysis: amplitude, output: count}
+        mark: bar
+        encoding: {x: center}
+  d:
+    kind: heatmap
+    title: "Heatmap"
+    xlabel: "Region"
+    ylabel: "Region"
+    layers:
+      - used: {experiment: 3, output: network.weight}
+        style: {opts: {norm: log}}
+  e:
+    kind: cartesian
+    title: "Template panel"
+    xlabel: "X label"
+    ylabel: "Y label"
+    placeholder: "to be drawn"
+  f:
+    kind: cartesian
+    title: "Error bars"
+    xlabel: "$\\mu$"
+    ylabel: "mV"
+    layers:
+      - used: {analysis: drive_summary, output: band}
+        mark: errorbar
+        encoding: {x: mu}
+      - used: {analysis: drive_summary, output: center}
+        mark: scatter
+        encoding: {x: mu}

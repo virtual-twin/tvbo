@@ -2,9 +2,17 @@ name: windowed_fc
 description: 'Windowed Pearson-correlation functional connectivity as a mean-centred
   streaming co-moment: Welford `add` update, exact reverse-Welford `evict` downdate,
   two-pass `resync`, and a zero-diagonal Pearson `emit`. Byte-identical to compute_fc,
-  including on a large DC baseline where a naive one-pass co-moment loses precision.'
+  including on a large DC baseline where a naive one-pass co-moment loses precision.
+
+  A declarative streaming-reducer recipe: the math is authored as symbolic assignment
+  recurrences over the state vars, the arriving/leaving sample `v`, and the window
+  `x`; tvbo lowers them per backend via the sympy printers and emits the reducer into
+  the generated experiment (no backend ships a reducer). Sequential reassignment encodes
+  the data flow, a later RHS seeing the value assigned to a state var above it, so
+  no `new_*` temporaries are needed. See tvbo/codegen/reducers.py (the general resolver).'
 replaces:
 - tvboptim.observations.observation.compute_fc
+- tvbo:functions/FCMatrix
 backends:
 - tvboptim
 emit_kind: window

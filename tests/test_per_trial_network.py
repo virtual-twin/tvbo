@@ -214,6 +214,27 @@ def test_the_history_buffer_covers_the_longest_delay_of_any_trial(load):
     np.testing.assert_array_equal(np.asarray(union.weights) != 0, (realised["weights"] != 0).any(axis=0))
 
 
+def test_trials_on_a_clock_of_seconds_integrate_the_delays_of_the_trials_on_milliseconds(load):
+    """Each trial's tract lengths, in mm over a speed in mm/ms, are brought onto a clock of seconds as the network's own are, so the ensemble on that clock, its rates a thousand times its millisecond ones, ends where the millisecond ensemble ends."""
+    in_seconds = (
+        _spec("stretched")
+        .replace('rhs: "a * x + c + 0.1 * g"', 'rhs: "1000.0 * (a * x + c + 0.1 * g)"')
+        .replace(
+            "step_size: 0.5, duration: 4.0, transient_time: 0.0, unit: ms",
+            "step_size: 0.0005, duration: 0.004, transient_time: 0.0, unit: s",
+        )
+    )
+    assert in_seconds.count("1000.0") == 1 and "unit: s}" in in_seconds
+
+    def final_states(spec):
+        observed = load(spec).run("tvboptim", quiet=True).explorations["trials"].observations["x_last"]
+        return np.asarray(observed).reshape(3, -1)
+
+    in_ms = final_states(_spec("stretched"))
+    assert np.unique(in_ms.round(12), axis=0).shape[0] == 3, "two trials integrated one network"
+    np.testing.assert_allclose(final_states(in_seconds), in_ms, rtol=0, atol=1e-9)
+
+
 def test_an_experiment_without_realisation_renders_none_of_its_code(load):
     absent = load(_spec(realisation="")).render_code("tvboptim")
     for name in ("_NETWORK_REALISATIONS", "_trial_network_lanes", "_union_graph", "_on_trial_network", "network_realisations"):

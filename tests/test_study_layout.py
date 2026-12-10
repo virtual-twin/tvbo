@@ -60,7 +60,7 @@ def test_unsanctioned_entries_state_their_expiry(record):
 def test_bidsignore_lists_exactly_the_entries_bids_does_not_know(record):
     """A hidden directory and a nested dataset need no line; everything unknown does."""
     lines = [line for line in layout_rules.bidsignore_lines(record, REPLICATION, "S") if not line.startswith("#")]
-    assert lines == ["LICENSES/", "spec/", "/AGENTS.md", "/REUSE.toml", "/S.yaml"]
+    assert lines == ["LICENSES/", "spec/", "derivatives/tvbo/constants/", "/AGENTS.md", "/REUSE.toml", "/S.yaml"]
 
 
 def test_gitignore_is_the_copyright_gate(record):
@@ -345,6 +345,33 @@ def test_init_splices_the_layout_into_the_readme(scaffold):
     readme = (scaffold / "README.md").read_text()
     assert layout_rules.LAYOUT_BEGIN in readme
     assert "derivatives/" in readme.split(layout_rules.LAYOUT_BEGIN)[1]
+
+
+def _add_target(scaffold, envelope="tvbo:ReplicationTarget"):
+    """*scaffold* with one target in `spec/tgt-T1_target.yaml`, its envelope declaring *envelope*, included under the recipe's `targets:`."""
+    (scaffold / "spec" / "tgt-T1_target.yaml").write_text(f"tvbo_class: {envelope}\nid: T1\nlabel: A target\ntier: core\n")
+    with (scaffold / "Demo1999.yaml").open("a") as recipe:
+        recipe.write("\ntargets:\n  - !include spec/tgt-T1_target.yaml\n")
+
+
+def test_a_target_fragment_validates_and_loads_as_one_target(scaffold):
+    """A `spec/tgt-<id>_target.yaml` holding one `ReplicationTarget` is named for what it declares, as every other fragment is, and the recipe's `targets:` reads it as that target."""
+    from tvbo import SimulationStudy
+
+    _add_target(scaffold)
+    result = CliRunner().invoke(app, ["validate", "study", str(scaffold)])
+    assert result.exit_code == 0, result.output
+    study = SimulationStudy.from_file(str(scaffold / "Demo1999.yaml"))
+    assert [(type(target).__name__, target.id) for target in study.targets] == [("ReplicationTarget", "T1")]
+
+
+def test_a_target_fragment_declaring_another_class_is_reported(scaffold):
+    _add_target(scaffold, envelope="tvbo:Analysis")
+    result = CliRunner().invoke(app, ["validate", "study", str(scaffold)])
+    assert result.exit_code != 0
+    assert "named `_target` (which means ReplicationTarget) but its envelope declares Analysis" in " ".join(
+        result.output.split()
+    )
 
 
 def test_a_fresh_scaffold_validates(scaffold):

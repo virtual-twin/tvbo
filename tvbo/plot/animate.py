@@ -42,8 +42,7 @@ def _extract_node_timeseries(data, max_points=200):
     """Extract a list of ``(var_name, vals[time, node], time)`` from data.
 
     Handles data that may or may not still have a *variable* dimension (e.g. after ``.sel(variable='V')``).  When the time axis has more than
-    *max_points* samples the arrays are downsampled so that animations
-    stay lightweight.
+    *max_points* samples the arrays are downsampled so that animations stay lightweight.
     """
     dims = data.dims if hasattr(data, "dims") else ()
     time = data.coords["time"].values if "time" in data.coords else np.arange(data.shape[0])
@@ -96,8 +95,7 @@ def animate_network(result, state=None, interval=50, cmap="viridis", node_size=1
     result : SimulationResult
         Simulation result, ideally linked to an experiment with a network.
     state : int, str or None
-        *Deprecated* — prefer ``.sel(variable=...)``.  If given, selects a
-        single variable by index or name.
+        *Deprecated* — prefer ``.sel(variable=...)``.  If given, selects a single variable by index or name.
     interval : int
         Milliseconds between frames.
     cmap : str
