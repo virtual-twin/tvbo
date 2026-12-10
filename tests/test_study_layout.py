@@ -347,6 +347,33 @@ def test_init_splices_the_layout_into_the_readme(scaffold):
     assert "derivatives/" in readme.split(layout_rules.LAYOUT_BEGIN)[1]
 
 
+def _add_target(scaffold, envelope="tvbo:ReplicationTarget"):
+    """*scaffold* with one target in `spec/tgt-T1_target.yaml`, its envelope declaring *envelope*, included under the recipe's `targets:`."""
+    (scaffold / "spec" / "tgt-T1_target.yaml").write_text(f"tvbo_class: {envelope}\nid: T1\nlabel: A target\ntier: core\n")
+    with (scaffold / "Demo1999.yaml").open("a") as recipe:
+        recipe.write("\ntargets:\n  - !include spec/tgt-T1_target.yaml\n")
+
+
+def test_a_target_fragment_validates_and_loads_as_one_target(scaffold):
+    """A `spec/tgt-<id>_target.yaml` holding one `ReplicationTarget` is named for what it declares, as every other fragment is, and the recipe's `targets:` reads it as that target."""
+    from tvbo import SimulationStudy
+
+    _add_target(scaffold)
+    result = CliRunner().invoke(app, ["validate", "study", str(scaffold)])
+    assert result.exit_code == 0, result.output
+    study = SimulationStudy.from_file(str(scaffold / "Demo1999.yaml"))
+    assert [(type(target).__name__, target.id) for target in study.targets] == [("ReplicationTarget", "T1")]
+
+
+def test_a_target_fragment_declaring_another_class_is_reported(scaffold):
+    _add_target(scaffold, envelope="tvbo:Analysis")
+    result = CliRunner().invoke(app, ["validate", "study", str(scaffold)])
+    assert result.exit_code != 0
+    assert "named `_target` (which means ReplicationTarget) but its envelope declares Analysis" in " ".join(
+        result.output.split()
+    )
+
+
 def test_a_fresh_scaffold_validates(scaffold):
     """`tvbo study init` must produce a study `tvbo validate study` accepts.
 

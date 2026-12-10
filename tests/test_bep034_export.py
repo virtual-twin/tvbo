@@ -12,10 +12,11 @@ import xarray as xr
 import yaml
 from typer.testing import CliRunner
 
-from tvbo import SimulationExperiment
+from tvbo import Network, SimulationExperiment
 from tvbo.adapters import bep034
 from tvbo.cli import app
 from tvbo.data.registry import DATABASE_ROOT
+from tvbo.datamodel import Dataset
 from tvbo.datamodel.pydantic import version as schema_version
 
 pytestmark = pytest.mark.backend_core
@@ -241,6 +242,45 @@ def test_subjects_that_ran_on_one_connectome_share_its_file(tmp_path):
     }
     described = str(out.resolve() / "spec" / "sim-7_network.json")
     assert bep034.read_description(out, "7", "02")["network"]["data_file"] == described
+
+
+@pytest.mark.parametrize("connectome", ["h5", "pconn"])
+def test_a_layer_the_run_read_by_reference_is_read_from_the_dataset(tmp_path, connectome):
+    """The cohort a `used:` names is no part of the dataset, so the description states the layer as the matrix the run froze, and the export lists the layer the run never read."""
+    if connectome == "pconn":
+        pytest.importorskip("nibabel")
+    weights = np.array([[0.0, 0.5], [0.5, 0.0]])
+    data, native, stem = tmp_path / "data", tmp_path / "native", "sub-01_exp-7_model-Hopf"
+    (data / "sub-01" / "dwi").mkdir(parents=True)
+    Network.from_matrix(weights, weights, labels=["A", "B"]).save(
+        data / "sub-01" / "dwi" / "sub-01_atlas-Toy_desc-SC_relmat.yaml"
+    )
+    used = {
+        "cohort": "all",
+        "query": {"atlas": "Toy", "desc": "SC", "suffix": "relmat"},
+        "output": "weight",
+        "reconcile": "by_label",
+    }
+    network = Network(
+        nodes=[{"id": i, "label": label} for i, label in enumerate("AB")],
+        edges=[{"label": "weight", "used": used}, {"label": "length", "used": used | {"output": "length"}}],
+    )
+    network.bind_references(
+        subject="01",
+        datasets=[Dataset(dataset_id="toy", bids_root=str(data), cohorts=[{"cohort_id": "all", "members": ["01"]}])],
+    )
+    network.matrix("weight")
+    _native(native, stem, RECORD, network=True)
+    network.save(native / f"{stem}_network.yaml")
+    assert "used" in yaml.safe_load((native / f"{stem}_network.yaml").read_text())["edges"][0]
+
+    out = tmp_path / "bids"
+    export = bep034.export_results(native, out, connectome=connectome)
+    described = out / "sub-01" / "spec" / "sub-01_sim-7_network.json"
+    weight, length = json.loads(described.read_text())["edges"]
+    assert "used" not in weight and length["used"]["output"] == "length"
+    assert export.references == {described: ["/edges/1"]}
+    np.testing.assert_array_equal(np.asarray(bep034.load_experiment(out, "7", "01").network.matrix("weight")), weights)
 
 
 def test_a_result_the_layout_cannot_name_is_reported(tmp_path):
