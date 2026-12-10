@@ -53,10 +53,11 @@ NETWORK_DATA = Path("sourcedata", "networks")
 
 
 class Export(NamedTuple):
-    """What an export wrote, and each native result it left out with the reason."""
+    """What an export wrote, each native result it left out with the reason, and each description that still reads by reference, with the places of its `used:` entries as JSON Pointers."""
 
     written: list[Path]
     skipped: dict[Path, str]
+    references: dict[Path, list[str]]
 
 
 def _leaves(node, path: tuple = ()):
@@ -222,7 +223,7 @@ def export_results(source: str | Path, out: str | Path, connectome: str = "h5") 
         connectome: How the arrays of a connectome are written: `h5`, the container the run wrote, or `pconn`, a CIFTI-2 parcellated connectivity file for each dense node-by-node layer and a CSV for every other array.
 
     Returns:
-        The files written, and every `_result.h5` left out with the reason.
+        The files written, every `_result.h5` left out with the reason, and every description that still reads by reference (`_references`).
 
     Raises:
         FileExistsError: `out` holds files already.
@@ -265,7 +266,8 @@ def export_results(source: str | Path, out: str | Path, connectome: str = "h5") 
 
     existed = out.exists()
     try:
-        return Export(_write_dataset(source, out, runs, connectome), skipped)
+        written = _write_dataset(source, out, runs, connectome)
+        return Export(written, skipped, _references(written))
     except BaseException:
         shutil.rmtree(out, ignore_errors=True)
         if existed:
@@ -273,24 +275,43 @@ def export_results(source: str | Path, out: str | Path, connectome: str = "h5") 
         raise
 
 
+def _references(written: list[Path]) -> dict[Path, list[str]]:
+    """Each description among `written` that reads by `used:`, with the JSON Pointer of every record that does."""
+    found = {}
+    for path in written:
+        if path.parent.name == "spec":
+            description = json.loads(path.read_text(encoding="utf-8"))
+            places = [_json_pointer(place) for place, node in _mappings(description) if isinstance(node.get("used"), dict)]
+            if places:
+                found[path] = places
+    return found
+
+
 def _write_network(source: Path, companion: str, out: Path, described: Path, connectome: str) -> list[Path]:
     """Write the connectome `companion` of `source` as the description `described` of the dataset `out`, and return the files written.
 
-    Its arrays go to `NETWORK_DATA` under the name of the description, which names each file by BIDS URI: the container as the run wrote it, or with `connectome` `pconn` the files a save in that format writes (`tvbo.data.network_io.save_network`). A network that states its nodes and edges in its sidecar has no such file.
+    Its arrays go to `NETWORK_DATA` under the name of the description, which names each file by BIDS URI: the container as the run wrote it, or with `connectome` `pconn` the files a save in that format writes (`tvbo.data.network_io.save_network`). A layer the run read by reference (`used:`) is stated as the matrix the container holds for it (`Network.hold_stored_layers`), since what the reference names is no part of the dataset. A network that states its nodes and edges in its sidecar has no such file.
     """
     native = source / companion
     stated = native.with_suffix(".yaml")
     folder = out / NETWORK_DATA
     if connectome == "pconn" and native.exists():
+        network = load_network(stated)
+        network.hold_stored_layers()
         saved = folder / described.name
         folder.mkdir(parents=True, exist_ok=True)
-        load_network(stated).save(saved, binary_format="pconn", sidecar_format="json")
+        network.save(saved, binary_format="pconn", sidecar_format="json")
         sidecar = json.loads(saved.read_text(encoding="utf-8"))
         saved.unlink()
     else:
         sidecar = yaml.safe_load(stated.read_text(encoding="utf-8"))
         if "data_file" not in sidecar and not native.exists():
             return [_write_json(described, sidecar)]
+        referenced = [edge for edge in sidecar.get("edges") or [] if edge.get("used")]
+        held = load_network(stated).hold_stored_layers() if referenced else []
+        for edge in referenced:
+            if edge.get("label") in held:
+                del edge["used"]
         sidecar["data_file"] = _copy(native, folder / described.with_suffix(".h5").name).name
     named = file_slots(sidecar)
     files = dict.fromkeys(folder / record[slot] for record, slot in named)
