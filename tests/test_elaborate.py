@@ -1,6 +1,6 @@
 """`elaborate` states what an experiment leaves implicit in a new record, and leaves the record it is given as it was.
 
-A coupling that declares no incoming states reads the states the model flags, else the one state of a one-state model, and is refused by name over a model of several states that flags none; a network without delays has its delay flags switched off. The elaborated record holds the arrays of the one it came from, and elaborating it again changes nothing.
+Construction keeps the record as written: a coupling takes its default post-expression, and the integrator its update step, only in the elaborated record. A coupling that declares no incoming states reads the states the model flags, else the one state of a one-state model, and is refused by name over a model of several states that flags none; a network without delays has its delay flags switched off. The elaborated record holds the arrays of the one it came from, and elaborating it again changes nothing.
 """
 
 from __future__ import annotations
@@ -76,3 +76,11 @@ def test_a_coupling_over_a_model_of_several_unflagged_states_is_refused_by_name(
         match=r"the coupling 'c' declares no `incoming_states`, and 'Leak' flags none of its states x, y `coupling_variable`",
     ):
         elaborate(experiment)
+
+
+def test_construction_keeps_the_record_as_written_and_elaborate_fills_it():
+    experiment = SimulationExperiment.from_string(FLAGGED.replace(', post_expression: {rhs: "gx"}', ""))
+    assert (experiment.network.coupling["c"].post_expression, experiment.integration.update_expression) == (None, None)
+    elaborated = elaborate(experiment)
+    assert elaborated.network.coupling["c"].post_expression.rhs == "gx"
+    assert elaborated.integration.update_expression is not None

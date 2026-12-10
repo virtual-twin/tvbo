@@ -56,7 +56,6 @@ def _codegen_context(exp, **kw) -> dict:
 
     integration = getattr(exp, "integration", None)
     if integration is not None:
-        integration.enrich()
         if getattr(integration, "update_expression", None) is None:
             canonical = integration_method(integration.method, strict=False)
             raise ValueError(

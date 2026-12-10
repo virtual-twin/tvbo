@@ -83,16 +83,6 @@ def _hoist_coupling_parameters(parameters) -> None:
         parameters["coupling"] = next(iter(couplings.values())) if len(couplings) == 1 else couplings
 
 
-def _fill_network_couplings(network):
-    """Fill each of *network*'s couplings from the function it names.
-
-    An entry is keyed by its role in the network ('excitatory', 'delayed'), so the function it instantiates is what its ``iri`` states — written ``iri:`` or under the older spelling ``type:``, which the schema declares as an alias of it. One that already carries its expressions names nothing to fill. The default post-expression of one that declares none is stated by `elaborate`, after this fill, so a curated function's own post-expression is the one its coupling takes. A parameter nothing reads is refused where a backend reads the couplings (`BaseAdapter.resolve_couplings`), not here, so an experiment or result saved with one still loads.
-    """
-    for coup in network_couplings(network).values():
-        if not getattr(coup, "pre_expression", None):
-            coup.enrich()
-
-
 NAMED_COLLECTIONS = {"events": "event", "observations": "observation", "functions": "function"}
 """Keyed slots whose key is a name — one the rest of the spec addresses and codegen emits.
 
@@ -264,9 +254,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def settle(self) -> None:
         """Give this experiment what it runs with, from what it declares; idempotent.
 
-        Every addressed name is held to being a name. ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. An observation naming a curated model by ``iri`` takes that model's pipeline, parameters and class reference where it states none of its own, and the helper functions the model ships join the experiment's. A network is given where none is declared, each of its couplings is filled from the function it names, and it is settled against the recipe's directory. An integrator is given where none is declared and populated from the ontology, so a loaded one ends up populated exactly like a defaulted one.
+        Every addressed name is held to being a name. ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. A network is given where none is declared, and it is settled against the recipe's directory. An integrator is given where none is declared.
 
-        Coupling resolution (incoming states, the default post-expression, the default network coupling) is left to `elaborate`, which states it in a new record that every render and run reads.
+        What the record leaves implicit is left to `elaborate`, which states it in a new record that every render and run reads: the helper functions a curated observation model ships, the expressions the ontology gives the coupling function a coupling names, its incoming states and default post-expression, the default network coupling, the integrator's update step from the ontology, and the checks of an optimization's observations, loss and fit controls.
         """
         _reject_unnamed_members(self)
 
@@ -278,12 +268,8 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         if getattr(self, "dynamics", None):
             self.model = self.dynamics.name
 
-        self._fill_curated_observations()
-
         if not getattr(self, "network", None):
             self.network = _dm().Network()
-
-        _fill_network_couplings(self.network)
 
         self._source_file = current_source_file()
         with drawing_from(_stated_seed(self)):
@@ -291,21 +277,6 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         if not getattr(self, "integration", None):
             self.integration = _dm().Integrator()
-        self.integration.enrich()
-        self._validate_trajectory_observations()
-        self._validate_optimization_losses()
-        self._validate_fit_controls()
-
-    @classmethod
-    def from_datamodel(cls, dm: _dm().SimulationExperiment) -> SimulationExperiment:
-        """A `SimulationExperiment` built from the slots *dm* states, through the one constructor every path shares.
-
-        Only the slots *dm* was given are passed on, so a default the record never stated is not restated; the network observations are then checked and the events lowered, as `elaborate` lowers them before a run.
-        """
-        obj = super().from_datamodel(dm)
-        obj._validate_network_observations()
-        obj._resolve_events()
-        return obj
 
     @classmethod
     def from_pyrates(cls, filepath: str) -> SimulationExperiment:
@@ -403,12 +374,6 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             exp = cls._from_document(filepath)
             exp._source_file = source_file
         return exp
-
-    def __setattr__(self, name, value):
-        """Fill reassigned observations as construction fills them: each one naming a curated model by ``iri`` is filled from it (:meth:`_fill_curated_observations`). A document being built as written is left as written, as its construction is."""
-        super().__setattr__(name, value)
-        if name == "observations" and not constructing_as_written():
-            self._fill_curated_observations()
 
     def _fill_curated_observations(self) -> None:
         """Fill each observation that names a curated model by ``iri`` from that model, and add the helper functions its pipeline calls to ``functions``.
@@ -1745,7 +1710,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         return out
 
     def _validate_network_observations(self) -> None:
-        """Load-time check: every ``network.observations.<measure>`` an observation references must be declared in the network's ``observational_measures``. Cheap (names only, no data load) and turns a runtime ``NameError`` deep in generated JAX into a clear message at experiment-resolution time."""
+        """Hold every ``network.observations.<measure>`` an observation references to the network's ``observational_measures``, where it declares any: names only, no data load, so a measure the network lacks is refused by name instead of failing as a ``NameError`` in generated JAX."""
         measures = self.network_observation_measures
         if not measures or self.network is None:
             return
@@ -2684,7 +2649,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         derivative_notation: str = "dot",
         mul_symbol: str | None = None,
     ) -> str:
-        r"""Render a human-readable report for this experiment.
+        r"""Render a human-readable report for this experiment, as it runs: the report reads the elaborated experiment (`elaborate`).
 
         - Reuses the model/dynamics report template via Mako include to avoid redundancy.
         - Summarizes integration, network/connectome, coupling, monitors, stimulation, and software info.
@@ -2716,7 +2681,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             raise ValueError("format must be one of: markdown, pdf")
 
         md_template = templates.lookup.get_template(f"report/{template_name}.md.mako")
-        md_render = md_template.render(experiment=self, derivative_notation=derivative_notation, mul_symbol=mul_symbol)
+        md_render = md_template.render(
+            experiment=self.elaborate(), derivative_notation=derivative_notation, mul_symbol=mul_symbol
+        )
 
         render = md_render
 
