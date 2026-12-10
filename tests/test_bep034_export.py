@@ -13,7 +13,7 @@ import yaml
 from typer.testing import CliRunner
 
 from tvbo import Network, SimulationExperiment
-from tvbo.adapters import bep034
+from tvbo.adapters import bep034, bids
 from tvbo.cli import app
 from tvbo.data.registry import DATABASE_ROOT
 from tvbo.datamodel import Dataset
@@ -114,7 +114,7 @@ def test_a_network_stated_in_its_sidecar_is_addressed_without_a_container(tmp_pa
 
     assert not (out / "sourcedata").exists()
     described = out.resolve() / "spec" / "sim-7_network.json"
-    assert bep034.read_description(out, "7")["network"]["data_file"] == str(described)
+    assert bids.read_description(out, "7")["network"]["data_file"] == str(described)
     assert json.loads(described.read_text()) == {"label": "Pair", "edges": [{"source": 0, "target": 1}]}
 
 
@@ -197,7 +197,7 @@ def test_an_exploration_axis_points_to_its_parameter(tmp_path):
         "noise.sigma": [f"/dynamics/state_variables/{variable}/noise/parameters/sigma" for variable in "xy"],
         "time": None,
     }
-    description = bep034.read_description(tmp_path / "bids", "7")
+    description = bids.read_description(tmp_path / "bids", "7")
     assert description["network"]["coupling"]["Linear"]["parameters"]["G"] == {"value": 1.0}
 
 
@@ -219,7 +219,7 @@ def test_subjects_share_one_description_and_state_only_what_differs(tmp_path):
     }
     for subject, record in records.items():
         record["network"]["data_file"] = str(out / f"sub-{subject}" / "spec" / f"sub-{subject}_sim-7_network.json")
-        assert bep034.read_description(out, "7", subject) == record
+        assert bids.read_description(out, "7", subject) == record
         assert (out / f"sub-{subject}" / f"sub-{subject}_sim-7_result.json").is_file()
 
 
@@ -241,7 +241,7 @@ def test_subjects_that_ran_on_one_connectome_share_its_file(tmp_path):
         "spec/sim-7_experiment.json",
     }
     described = str(out.resolve() / "spec" / "sim-7_network.json")
-    assert bep034.read_description(out, "7", "02")["network"]["data_file"] == described
+    assert bids.read_description(out, "7", "02")["network"]["data_file"] == described
 
 
 @pytest.mark.parametrize("connectome", ["h5", "pconn"])
@@ -280,7 +280,7 @@ def test_a_layer_the_run_read_by_reference_is_read_from_the_dataset(tmp_path, co
     weight, length = json.loads(described.read_text())["edges"]
     assert "used" not in weight and length["used"]["output"] == "length"
     assert export.references == {described: ["/edges/1"]}
-    np.testing.assert_array_equal(np.asarray(bep034.load_experiment(out, "7", "01").network.matrix("weight")), weights)
+    np.testing.assert_array_equal(np.asarray(SimulationExperiment.from_bids(out, "7", "01").network.matrix("weight")), weights)
 
 
 def test_a_result_the_layout_cannot_name_is_reported(tmp_path):
@@ -341,9 +341,9 @@ def test_a_subject_the_dataset_does_not_hold_is_refused(tmp_path):
     out = tmp_path / "bids"
     bep034.export_results(tmp_path / "native", out)
 
-    assert bep034.read_description(out, "7", "01") == RECORD
+    assert bids.read_description(out, "7", "01") == RECORD
     with pytest.raises(FileNotFoundError, match="no subject sub-02"):
-        bep034.read_description(out, "7", "02")
+        bids.read_description(out, "7", "02")
 
 
 def test_a_session_of_a_subject_is_written_below_the_subject_and_read_last(tmp_path):
@@ -370,19 +370,19 @@ def test_a_session_of_a_subject_is_written_below_the_subject_and_read_last(tmp_p
     }
     own = json.loads((out / "sub-01" / "ses-post" / "spec" / "sub-01_ses-post_sim-7_experiment.json").read_text())
     assert own == {"dynamics": {"parameters": {"a": {"value": 0.05}}}}
-    assert bep034.read_description(out, "7", "01", "post")["dynamics"]["parameters"]["a"]["value"] == 0.05
-    assert bep034.load_experiment(out, "7", "01", "pre").dynamics.parameters["a"].value == -0.02
+    assert bids.read_description(out, "7", "01", "post")["dynamics"]["parameters"]["a"]["value"] == 0.05
+    assert SimulationExperiment.from_bids(out, "7", "01", "pre").dynamics.parameters["a"].value == -0.02
 
     (out / "sub-01" / "spec").mkdir()
     (out / "sub-01" / "spec" / "sub-01_sim-7_experiment.json").write_text(json.dumps({"id": 8, "dynamics": {"name": "Other"}}))
-    merged = bep034.read_description(out, "7", "01", "post")
+    merged = bids.read_description(out, "7", "01", "post")
     assert merged["id"] == 8 and merged["dynamics"]["name"] == "Other"
     assert merged["dynamics"]["parameters"]["a"]["value"] == 0.05
 
     with pytest.raises(FileNotFoundError, match="no session sub-01/ses-rest"):
-        bep034.read_description(out, "7", "01", "rest")
+        bids.read_description(out, "7", "01", "rest")
     with pytest.raises(ValueError, match="name the subject too"):
-        bep034.read_description(out, "7", session="post")
+        bids.read_description(out, "7", session="post")
 
 
 def test_results_of_a_subject_with_and_without_a_session_are_refused(tmp_path):
@@ -422,7 +422,7 @@ def test_an_experiment_loads_from_the_dataset_with_its_connectome(tmp_path):
     experiment, native = _frozen(tmp_path)
     bep034.export_results(native, tmp_path / "bids")
 
-    loaded = bep034.load_experiment(tmp_path / "bids", str(experiment.id))
+    loaded = SimulationExperiment.from_bids(tmp_path / "bids", str(experiment.id))
     assert loaded.dynamics.name == "Kuramoto" and list(loaded.explorations) == ["speed_sweep"]
     for layer in ("weight", "length"):
         np.testing.assert_array_equal(np.asarray(loaded.network.matrix(layer)), np.asarray(experiment.network.matrix(layer)))
@@ -439,7 +439,7 @@ def test_a_connectome_written_as_cifti_loads_with_the_same_matrices(tmp_path):
     assert layers <= _files(out) and not any(file.endswith(".h5") and "network" in file for file in _files(out))
     described = json.loads((out / "spec" / f"{name}_network.json").read_text())
     assert {edge["data_file"] for edge in described["edges"]} == {f"bids::{layer}" for layer in layers}
-    loaded = bep034.load_experiment(out, str(experiment.id))
+    loaded = SimulationExperiment.from_bids(out, str(experiment.id))
     for layer in ("weight", "length"):
         np.testing.assert_array_equal(np.asarray(loaded.network.matrix(layer)), np.asarray(experiment.network.matrix(layer)))
 
@@ -452,7 +452,7 @@ def test_a_non_finite_number_is_spelled_by_name_and_read_back(tmp_path):
 
     written = json.loads((tmp_path / "bids" / "spec" / "sim-7_experiment.json").read_text(), parse_constant=pytest.fail)
     assert written["dynamics"]["domain"] == {"lo": "-Infinity", "hi": "Infinity", "grid": [0.0, "NaN"]}
-    domain = bep034.read_description(tmp_path / "bids", "7")["dynamics"]["domain"]
+    domain = bids.read_description(tmp_path / "bids", "7")["dynamics"]["domain"]
     assert domain["lo"] == float("-inf") and domain["hi"] == float("inf") and np.isnan(domain["grid"][1])
 
 
@@ -461,7 +461,7 @@ def test_a_text_that_only_begins_like_a_bids_uri_is_read_as_written(tmp_path):
     _native(tmp_path / "native", "exp-7_model-Hopf", RECORD | {"label": label})
     bep034.export_results(tmp_path / "native", tmp_path / "bids")
 
-    assert bep034.read_description(tmp_path / "bids", "7")["label"] == label
+    assert bids.read_description(tmp_path / "bids", "7")["label"] == label
 
 
 def test_a_bids_uri_names_a_file_of_its_dataset_or_of_a_linked_one(tmp_path):

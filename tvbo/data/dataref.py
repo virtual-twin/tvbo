@@ -308,7 +308,7 @@ def sidecar_path(container) -> Path:
 def result_record(container) -> dict | None:
     """The recipe the run of a result container was frozen as, or ``None`` when it has none.
 
-    It is the YAML beside the container (:func:`sidecar_path`), an empty one being a recipe that states nothing. A container named by ``sim-<id>`` in a dataset in the BEP034 layout has none beside it: its recipe is the description of that experiment in the dataset, with the values of its subject and of its session laid over it (:func:`tvbo.adapters.bep034.read_description`), and it has none when the nearest dataset above it describes no such experiment.
+    It is the YAML beside the container (:func:`sidecar_path`), an empty one being a recipe that states nothing. A container named by ``sim-<id>`` in a dataset in the BEP034 layout has none beside it: its recipe is the description of that experiment in the dataset, with the values of its subject and of its session laid over it (:func:`tvbo.adapters.bids.read_description`), and it has none when the nearest dataset above it describes no such experiment.
     """
     import yaml
 
@@ -322,7 +322,7 @@ def result_record(container) -> dict | None:
     entities = stem_entities(container.stem)
     if "sim" not in entities:
         return None
-    from tvbo.adapters.bep034 import read_description
+    from tvbo.adapters.bids import read_description
 
     try:
         return read_description(study_root(container), entities["sim"], entities.get("sub"), entities.get("ses"))
