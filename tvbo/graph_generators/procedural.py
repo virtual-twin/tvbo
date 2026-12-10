@@ -45,8 +45,7 @@ def _host_env() -> dict[str, Any]:
     """Operations available during eager materialisation that are NOT array primitives.
 
     Deliberately tiny, and deliberately not a parallel array vocabulary. Everything that
-    *is* array algebra — sampling, reductions, linear algebra, normalisation — is defined
-    once per backend in the printer tables and reached through them, so eager numpy and emitted JAX cannot drift. What remains here is the residue that no printer should ever emit:
+    *is* array algebra — sampling, reductions, linear algebra, normalisation — is defined once per backend in the printer tables and reached through them, so eager numpy and emitted JAX cannot drift. What remains here is the residue that no printer should ever emit:
 
     * ``load_matrix`` — resolves a Network IRI and reads a matrix from storage. I/O.
 
@@ -326,8 +325,7 @@ def materialize(
 ) -> dict[str, Any]:
     """Evaluate a Procedure's DAG eagerly, in numpy, and return its ``output`` values.
 
-    The evaluation goes through the SAME primitive tables the other backends emit from:
-    each step is rendered by the numpy printer and evaluated. There is deliberately no second numpy implementation of `sample`, `eigvals`, `normalize` and friends — one definition per backend is what keeps eager materialisation and emitted JAX from drifting apart, which a parallel evaluator cannot guarantee.
+    The evaluation goes through the SAME primitive tables the other backends emit from: each step is rendered by the numpy printer and evaluated. There is deliberately no second numpy implementation of `sample`, `eigvals`, `normalize` and friends — one definition per backend is what keeps eager materialisation and emitted JAX from drifting apart, which a parallel evaluator cannot guarantee.
 
     Only genuinely non-expression operations stay host-side (see ``_host_env``): resolving a Network IRI is I/O, not array algebra, and no printer should ever emit it.
     """

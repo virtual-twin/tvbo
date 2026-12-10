@@ -126,8 +126,7 @@ simulation_experiments:
       weights:
         x: { values: [0, 1] }
         y: { values: [0, 1] }
-        # Off-diagonals carry K-values; set explored ranges if desired
-        # Example default K1=K2=10; can be varied externally
+        # Off-diagonals carry the K-values (default K1=K2=10, variable externally); set explored ranges if desired
         values: [0, 10, 10, 0]   # [[0, K1],[K2, 0]]
       lengths:
         x: { values: [0, 1] }

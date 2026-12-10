@@ -7,16 +7,11 @@
 - **Docstring prose is not hand-wrapped.** A line broken mid-sentence serves the source file's column ruler and nobody else; it reflows badly in the rendered site and makes every later edit a multi-line diff. `E501` is already off, so a paragraph may be one long line.
 - **No commented-out code.** Git holds the history.
 
-Two modes, because the two surfaces are at different stages. Python is clear, so it is checked whole-file and all three rules apply. Templates and configuration still carry a backlog of stacked blocks, so there the comment rule is checked against the diff only:
-new code cannot add one, and the existing ones do not have to be cleared first. The rule is defined once either way — the convention covers `.mako`, `.yaml` and `.toml` as much as `.py`, so it must not depend on which file it lands in.
+Two modes, because the two surfaces are at different stages. Python is clear, so it is checked whole-file and all three rules apply. Templates and configuration still carry a backlog of stacked blocks, so there the comment rule is checked against the diff only: new code cannot add one, and the existing ones do not have to be cleared first. The rule is defined once either way — the convention covers `.mako`, `.yaml` and `.toml` as much as `.py`, so it must not depend on which file it lands in.
 
 Exit 1 on any violation.
 
-    python scripts/check_prose.py                    # whole-file sweep: tvbo/ tests/ scripts/ benchmarks/
-    python scripts/check_prose.py path/to/file.py    # pre-commit passes changed files
-    python scripts/check_prose.py path/to/x.py.mako  # a named template is read whole-file too
-    python scripts/check_prose.py --diff           # added lines only, vs the index
-    python scripts/check_prose.py --diff origin/dev  # added lines only, vs a ref (CI)
+    python scripts/check_prose.py                    # whole-file sweep: tvbo/ tests/ scripts/ benchmarks/ python scripts/check_prose.py path/to/file.py    # pre-commit passes changed files python scripts/check_prose.py path/to/x.py.mako  # a named template is read whole-file too python scripts/check_prose.py --diff           # added lines only, vs the index python scripts/check_prose.py --diff origin/dev  # added lines only, vs a ref (CI)
 """
 
 from __future__ import annotations
@@ -306,8 +301,7 @@ def check_diff(base: str | None) -> tuple[int, list[str]]:
     """Violations among the lines a diff adds, as `(exit_code, messages)`.
 
     Args:
-        base: Ref to compare against, or None to compare against the index — which is
-            what pre-commit stages.
+        base: Ref to compare against, or None to compare against the index — which is what pre-commit stages.
     """
     import subprocess
 

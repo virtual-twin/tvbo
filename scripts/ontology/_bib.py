@@ -3,8 +3,7 @@
 `tvbo/database/references.bib` is the single source of truth for bibliographic metadata (also loaded at runtime by `tvbo.data.db.load_bibliography`). Both generators consume this module so the source file, the citekey sanitiser and the field normalisation stay defined once:
 
 - `bib_to_studies.py` emits a slim `studies/<citekey>.yaml` pointer per entry.
-- `gen_abox.py` resolves the full bibliographic record by citekey when it emits
-  the study individuals into the knowledge-graph A-box.
+- `gen_abox.py` resolves the full bibliographic record by citekey when it emits the study individuals into the knowledge-graph A-box.
 
 Parsing is lenient (pybtex non-strict): a repeated citekey within a file warns and the first occurrence wins, matching the historical behaviour.
 """

@@ -13,13 +13,11 @@ Mapping rules:
 - virtualdbs → kept as-is (no atlas metadata)
 - Cohort: dTOR → HCPYA; MghUscHcp32 / PPMI85 → same as tractogram name
 
-The "tpl-MghUscHcp32" files in old naming were misusing tpl- for tractogram:
-  space-MNI152Nlin2009c_tpl-MghUscHcp32_atlas-DesikanKilliany_desc-ranked
+The "tpl-MghUscHcp32" files in old naming were misusing tpl- for tractogram: space-MNI152Nlin2009c_tpl-MghUscHcp32_atlas-DesikanKilliany_desc-ranked
   → tpl-MNI152NLin2009cAsym_cohort-MghUscHcp32_rec-MghUscHcp32_atlas-DesikanKilliany_seg-ranked_desc-SC_relmat
 
 Usage:
-    python scripts/rename_networks.py --dry-run   # Preview only
-    python scripts/rename_networks.py              # Execute renames
+    python scripts/rename_networks.py --dry-run   # Preview only python scripts/rename_networks.py              # Execute renames
 """
 
 import re

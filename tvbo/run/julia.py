@@ -93,8 +93,7 @@ def solution_to_dataarray(
     t : np.ndarray
         Time array, shape ``(n_t,)``.
     u : np.ndarray
-        Raw solution, shape ``(n_nodes * n_sv * n_modes, n_t)``. Multi-mode state
-        variables are laid out as contiguous length-``n_modes`` blocks (see the
+        Raw solution, shape ``(n_nodes * n_sv * n_modes, n_t)``. Multi-mode state variables are laid out as contiguous length-``n_modes`` blocks (see the
         Julia model template), so the flat index is ``sv * n_modes + mode``.
     sv_names : list[str]
         State variable names (length determines n_sv).

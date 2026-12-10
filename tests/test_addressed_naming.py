@@ -2,9 +2,7 @@
 
 Three keyed slots carry a name the rest of the spec refers to rather than displays, and every Python backend turns each into a definition or a binding:
 
-* an ``events`` key is the part before the dot in ``priors: {stimulus.amplitude: ...}``,
-  a free symbol in the right-hand side the author writes, and five separate positions in
-  the rendered module;
+* an ``events`` key is the part before the dot in ``priors: {stimulus.amplitude: ...}``, a free symbol in the right-hand side the author writes, and five separate positions in the rendered module;
 * an ``observations`` key is named by ``source:`` and rendered as a ``def`` under jax;
 * a ``functions`` key is named by the pipeline step that calls it, and likewise rendered.
 

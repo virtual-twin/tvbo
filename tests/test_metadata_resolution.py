@@ -2,10 +2,8 @@
 
 Covers the ``iri``-sourced-with-inline-override contract:
 - a spec referenced by ``iri`` is filled from the registry entry it points to;
-- inline metadata supervenes at the *leaf* (override only ``parameters.a.value``,
-  keep every sibling parameter and the equations from the source);
-- this holds for the top-level ``dynamics`` slot, the keyed ``network.dynamics``
-  entries, and a directly-constructed ``Dynamics`` / ``Coupling``.
+- inline metadata supervenes at the *leaf* (override only ``parameters.a.value``, keep every sibling parameter and the equations from the source);
+- this holds for the top-level ``dynamics`` slot, the keyed ``network.dynamics`` entries, and a directly-constructed ``Dynamics`` / ``Coupling``.
 """
 
 import pytest

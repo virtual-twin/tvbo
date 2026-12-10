@@ -5,10 +5,8 @@ The shipped centres had seven right-hemisphere medial parcels (``R_10r``, ``R_10
 
 Method
 ------
-- **cortical parcels** — mean vertex coordinate over each parcel's grayordinates, read from
-  the group midthickness surface of the matching hemisphere;
-- **subcortical / brainstem parcels** — mean voxel centre over each parcel's grayordinates,
-  from the dlabel's own volume model and affine.
+- **cortical parcels** — mean vertex coordinate over each parcel's grayordinates, read from the group midthickness surface of the matching hemisphere;
+- **subcortical / brainstem parcels** — mean voxel centre over each parcel's grayordinates, from the dlabel's own volume model and affine.
 
 Nothing here is keyed by position or by a hardcoded name list. The surface structures and their vertex counts come from the CIFTI's own brain-model axis, the surfaces are discovered in ``--surf-dir`` by hemisphere, and atlas entities are paired with dlabel labels through the ``alternateName`` crosswalk the atlas already carries (``L_V1`` -> ``L_V1_ROI``, ``L_Cerebellum`` -> ``CEREBELLUM_LEFT``, ``Brain-Stem`` -> ``BRAIN_STEM``).
 

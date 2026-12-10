@@ -119,8 +119,7 @@ class TVBOPlatform:
         """Upload a model specification to the platform.
 
         Args:
-            spec: The model to push, given as YAML text, a `dict`, or a `tvbo`
-                object (anything `_to_yaml` can serialize).
+            spec: The model to push, given as YAML text, a `dict`, or a `tvbo` object (anything `_to_yaml` can serialize).
             visibility: Access level for the created model, e.g. `"private"`,
                 `"shared"`, or `"public"`.
 

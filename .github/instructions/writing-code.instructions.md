@@ -80,18 +80,13 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 **Before hand-rolling a mechanism around a library, read what the library already exposes.**
 
-A helper that duplicates a dependency's feature is worse than no helper: it drifts from the
-library's semantics, misses its later fixes, and hides that the sanctioned path exists.
+A helper that duplicates a dependency's feature is worse than no helper: it drifts from the library's semantics, misses its later fixes, and hides that the sanctioned path exists.
 
-- Skim the module you are about to wrap. `optim/callbacks.py`, `types.py`, an `__init__`
-  export list — a minute of reading beats a plausible reimplementation.
-- Symptoms you are about to duplicate something: you are tracking "best so far", retrying,
-  logging progress, early-stopping, or caching. Frameworks almost always ship these.
-- If the library's version really does not fit, say why in the docstring, so the next
-  reader knows it was a decision rather than an oversight.
+- Skim the module you are about to wrap. `optim/callbacks.py`, `types.py`, an `__init__` export list — a minute of reading beats a plausible reimplementation.
+- Symptoms you are about to duplicate something: you are tracking "best so far", retrying, logging progress, early-stopping, or caching. Frameworks almost always ship these.
+- If the library's version really does not fit, say why in the docstring, so the next reader knows it was a decision rather than an oversight.
 
-**tvboptim specifically** — fitting goes through `OptaxOptimizer` and its callbacks; do not
-re-implement them:
+**tvboptim specifically** — fitting goes through `OptaxOptimizer` and its callbacks; do not re-implement them:
 
 | need | use |
 |---|---|
@@ -101,10 +96,7 @@ re-implement them:
 | stop at a target loss / wall-clock | `StopLossCallback`, `StopTimeCallback` |
 | record loss or parameter history | `SavingLossCallback`, `SavingParametersCallback` |
 
-`opt.run()` returns `(final_state, fitting_data)`. **`final_state` is the LAST state, not the
-best one.** Any non-monotone trajectory — an optimiser that overshoots, or a penalty term that
-trades one component for another — makes those different, and taking the last silently reports
-a worse model than the run found.
+`opt.run()` returns `(final_state, fitting_data)`. **`final_state` is the LAST state, not the best one.** Any non-monotone trajectory — an optimiser that overshoots, or a penalty term that trades one component for another — makes those different, and taking the last silently reports a worse model than the run found.
 
 ---
 

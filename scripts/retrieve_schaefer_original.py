@@ -6,8 +6,7 @@ https://github.com/ThomasYeoLab/CBIG
 
 Usage:
     python scripts/retrieve_schaefer_original.py
-    python scripts/retrieve_schaefer_original.py --scales 100 200 400 600 800 1000
-    python scripts/retrieve_schaefer_original.py --networks 17 --resolution 1mm
+    python scripts/retrieve_schaefer_original.py --scales 100 200 400 600 800 1000 python scripts/retrieve_schaefer_original.py --networks 17 --resolution 1mm
 """
 
 from __future__ import annotations

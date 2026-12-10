@@ -5,13 +5,9 @@ Transcribes the unit facts TVBO reasons about from QUDT rather than restating th
 - ``ontology/tvb-o-units.ttl`` — the semantic module merged into ``tvbo.owl``. Every
   ``UnitEnum`` value becomes an individual carrying the QUDT facts it was vendored
   from: ``qudt:conversionMultiplier``, ``qudt:hasDimensionVector``,
-  ``qudt:hasQuantityKind``, ``qudt:symbol`` and ``qudt:ucumCode``. A value QUDT
-  publishes directly is ``owl:sameAs`` its QUDT unit; a compound QUDT has no IRI for
-  is minted under the tvbo namespace with ``qudt:hasFactorUnit`` over vendored atoms,
-  and its facts are *computed* from those atoms, never invented.
+  ``qudt:hasQuantityKind``, ``qudt:symbol`` and ``qudt:ucumCode``. A value QUDT publishes directly is ``owl:sameAs`` its QUDT unit; a compound QUDT has no IRI for is minted under the tvbo namespace with ``qudt:hasFactorUnit`` over vendored atoms, and its facts are *computed* from those atoms, never invented.
 
-- ``tvbo/data/ontology/unit_facts.json`` — the compiled projection ``tvbo.utils.units``
-  loads at runtime (stdlib ``json``, no rdflib on the hot path).
+- ``tvbo/data/ontology/unit_facts.json`` — the compiled projection ``tvbo.utils.units`` loads at runtime (stdlib ``json``, no rdflib on the hot path).
 
 Two things here are authored by TVBO: ``DECOMPOSITIONS``, the factor-unit reading of the values QUDT publishes no IRI for, and ``UCUM_CODES``, the UCUM codes of the values whose QUDT record states none. Everything else — multiplier, dimension vector, quantity kind, symbol, UCUM code — is copied or derived from the atoms: a compound's UCUM code is its atoms' codes multiplied and divided.
 

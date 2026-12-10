@@ -95,18 +95,14 @@ def sympify_value(v, acronym="", evaluate=False):
         v: A metadata equation individual exposing `has_function`,
             `has_parameter`, `has_state_variable`, `value` and `label`.
         acronym: Model acronym to strip from the collected symbol names.
-        evaluate: Accepted for API symmetry; the expression is always parsed
-            unevaluated.
+        evaluate: Accepted for API symmetry; the expression is always parsed unevaluated.
 
     Returns:
         The parsed SymPy expression.
 
     Raises:
         ValueError: If the equation string cannot be parsed, or states a branch as a
-            `where(...)` call. A conditional belongs in the equation's `conditionals`,
-            the one spelling TVBO builds a `Piecewise` from; a hand-written `where` would
-            reach the printers as an opaque function application and silently lose its
-            branch semantics.
+            `where(...)` call. A conditional belongs in the equation's `conditionals`, the one spelling TVBO builds a `Piecewise` from; a hand-written `where` would reach the printers as an opaque function application and silently lose its branch semantics.
     """
     eq_parameters = v.has_function + v.has_parameter + v.has_state_variable
 
@@ -508,8 +504,7 @@ def substitute_function_in_state_equations(sv_eqs, funcs):
     For each state-variable equation, replaces any function symbol that appears in it with the function's defining expression.
 
     Args:
-        sv_eqs: Mapping of state-variable names to SymPy expressions; mutated in
-            place.
+        sv_eqs: Mapping of state-variable names to SymPy expressions; mutated in place.
         funcs: Mapping of function names to their defining SymPy expressions.
 
     Returns:
@@ -564,8 +559,7 @@ def update_class_relationships(s_cls, k_cls):
     Within the ontology world, adds `is_parameter_in` / `is_state_variable_of` / `has_derivative` / `is_derivative_of` axioms between the source variable class and the equation class where they do not already exist, then de-duplicates each class's `is_a` list.
 
     Args:
-        s_cls: The ontology class of the source variable (parameter, function,
-            state variable, and similar).
+        s_cls: The ontology class of the source variable (parameter, function, state variable, and similar).
         k_cls: The ontology class of the equation the variable appears in.
     """
     with ontology.onto:

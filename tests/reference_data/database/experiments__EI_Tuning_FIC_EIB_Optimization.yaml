@@ -15,6 +15,10 @@ description: 'Fitting functional connectivity using the two-population Reduced W
   network connectivity. Supports both iterative (FIC+EIB) and gradient-based optimization
   approaches.
 
+  Based on Schirner, M., Deco, G., & Ritter, P. (2023). Learning how network structure
+  shapes decision-making for bio-inspired computing. Nature Communications, 14(1),
+  Article 1.
+
   '
 label: 'EI Tuning: Functional Connectivity Fitting'
 dynamics:
@@ -175,8 +179,9 @@ dynamics:
   coupling_inputs:
     EIBLinearCoupling:
       name: EIBLinearCoupling
-      description: 'Multi-output coupling: long-range excitation (c_lre) and feedforward
-        inhibition (c_ffi)'
+      description: 'Multi-output coupling: long-range excitation (c_lre, index 0)
+        and feedforward inhibition (c_ffi, index 1). Its key must match the network.coupling
+        key, which becomes the class name.'
       dimension: 2
       keys:
       - c_lre
@@ -912,8 +917,8 @@ optimizations:
       differentiation with modern optimizers. Loss combines FC error and activity
       deviation from FIC target.
 
-      # Integration settings for optimization (creates fresh model_fn with prepare())
-      # Original notebook uses: t1_opt = 5 * 60_000, dt_opt = 4.0
+      The optimization integrates with its own settings, creating a fresh model_fn
+      with prepare(); the original notebook uses t1_opt = 5 * 60_000, dt_opt = 4.0.
 
       '
     free_parameters:

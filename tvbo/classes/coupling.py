@@ -29,9 +29,7 @@ def get_parameters(CF):
     """Extract parameter metadata from a coupling function ontology class.
 
     Args:
-        CF: A coupling function name or an owlready2 ontology class. If a
-            string is given, it is first resolved to the corresponding
-            ontology class via the ontology registry.
+        CF: A coupling function name or an owlready2 ontology class. If a string is given, it is first resolved to the corresponding ontology class via the ontology registry.
 
     Returns:
         A mapping from each ontology parameter to a dict of its properties:

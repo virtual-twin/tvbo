@@ -6,8 +6,7 @@ To implement:
   * ``prepare_workspace``: Codex reads ``AGENTS.md`` rather than ``.claude/skills``.
     Install the skills as an ``AGENTS.md`` index for skilled conditions via
     ``tvbo skills install --target agents-md --scope project`` (control: omit).
-  * ``run``: drive ``codex exec`` non-interactively with a JSON/experimental
-    output mode and parse tokens/cost/turns from its event log.
+  * ``run``: drive ``codex exec`` non-interactively with a JSON/experimental output mode and parse tokens/cost/turns from its event log.
 """
 
 from __future__ import annotations

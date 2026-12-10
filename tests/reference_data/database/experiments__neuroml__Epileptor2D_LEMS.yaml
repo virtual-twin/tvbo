@@ -3,6 +3,8 @@ part: main
 description: 'Export the 2D Epileptor model from the TVBO database as LEMS XML. Demonstrates
   ConditionalDerivedVariable for Piecewise expressions.
 
+  The model has 2 state variables and 3 conditional derived variables (Piecewise).
+
   '
 label: TVBO Epileptor2D as LEMS
 dynamics:

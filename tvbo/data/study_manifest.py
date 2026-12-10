@@ -2,11 +2,9 @@
 
 A study that nests ``studies`` is a study-of-studies: it aggregates the studies a paper reports and owns the paper's own demonstration content. Two capabilities belong to that shape, though any :class:`~tvbo.classes.study.SimulationStudy` may use them:
 
-* a **results manifest** (``results:``): the named numbers the prose cites, each bound to a
-  computed value (``used:`` a DataRef) or an authored constant (``value:`` + ``source:``).
+* a **results manifest** (``results:``): the named numbers the prose cites, each bound to a computed value (``used:`` a DataRef) or an authored constant (``value:`` + ``source:``).
   :func:`emit_manifest` resolves them into ``manuscript_results.yml`` — the file the document reads through Quarto ``metadata-files`` as ``{{< meta results.<key> >}}`` — so no reported figure is transcribed by hand.
-* the **completeness / staleness / coverage** checks :func:`verify` runs, so an edited-but-not-
-  rerun spec, an orphan figure, or a dead manifest key fails the build rather than silently printing a wrong number.
+* the **completeness / staleness / coverage** checks :func:`verify` runs, so an edited-but-not-rerun spec, an orphan figure, or a dead manifest key fails the build rather than silently printing a wrong number.
 
 The number resolution is shared: a manifest emit and a ``verify`` coverage pass resolve the same bindings the same way, so the two cannot disagree about whether a key is live.
 """
@@ -338,10 +336,8 @@ def verify(
     Structural checks run in both modes: every member recipe exists, every declared figure carries a cross-reference id, and every committed ``<figure>.caption.qmd`` still matches the caption its spec composes (a stale caption fails here, not silently in the rendered PDF).
     What differs is how the numbers are checked:
 
-    * **offline** (``manifest_path`` is None) — resolve every ``results:`` binding against its
-      run container and check analysis staleness. The full gate, run where the containers live.
-    * **build** (``manifest_path`` given) — the run containers are generated artifacts that are
-      never committed, so instead of resolving them this reads the committed manifest: the declared bindings and the prose's cited keys must both match its keys exactly. A binding added without regenerating the manifest, or a citation with no number, fails here without a single container present.
+    * **offline** (``manifest_path`` is None) — resolve every ``results:`` binding against its run container and check analysis staleness. The full gate, run where the containers live.
+    * **build** (``manifest_path`` given) — the run containers are generated artifacts that are never committed, so instead of resolving them this reads the committed manifest: the declared bindings and the prose's cited keys must both match its keys exactly. A binding added without regenerating the manifest, or a citation with no number, fails here without a single container present.
     """
     from tvbo.utils.study_layout import study_path
 

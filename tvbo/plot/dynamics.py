@@ -573,15 +573,12 @@ def plot_dynamics(
     ----------
     dynamics : Dynamics
     *dims : str
-        1-3 dimensions: state-variable name, derived-variable name, or any
-        sympy-parseable expression over them. Defaults: first SV (timeseries),
-        first 2 SVs (phase / vectorfield / phaseplane).
+        1-3 dimensions: state-variable name, derived-variable name, or any sympy-parseable expression over them. Defaults: first SV (timeseries), first 2 SVs (phase / vectorfield / phaseplane).
     kind : {"auto", "timeseries", "phase", "vectorfield", "phaseplane"}
         - ``timeseries``: stacked time series, one panel per dim.
         - ``phase``: 1D/2D/3D phase portrait.
         - ``vectorfield``: 2D vector field (stream- or quiver-plot).
-        - ``phaseplane``: vector field + nullclines + (optional) sample
-          trajectories + auto-detected fixed points.
+        - ``phaseplane``: vector field + nullclines + (optional) sample trajectories + auto-detected fixed points.
         - ``auto``: timeseries for 1 dim, phase for 2-3 dims.
     duration, dt : float
         Integration parameters in ms.
@@ -590,8 +587,7 @@ def plot_dynamics(
     u_0 : array-like, optional
         Explicit IC(s); shape ``(n_sv,)`` or ``(n_trials, n_sv)``.
     color_by : str, optional
-        Variable / expression to color trajectories by (phase). Defaults to
-        trial index for multi-trial plots, time for single-trial 2D/3D.
+        Variable / expression to color trajectories by (phase). Defaults to trial index for multi-trial plots, time for single-trial 2D/3D.
     cmap : str
         Matplotlib / bsplot colormap name.
     transient : float
@@ -610,8 +606,7 @@ def plot_dynamics(
         Toggles for ``kind="phaseplane"``.
     trajectory_color : str
         Color of overlaid sample trajectories on a ``kind="phaseplane"`` plot.
-        Defaults to ``"red"`` for clear contrast against the streamline /
-        nullcline overlay.
+        Defaults to ``"red"`` for clear contrast against the streamline / nullcline overlay.
 
     Returns:
     -------

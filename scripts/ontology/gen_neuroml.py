@@ -6,8 +6,7 @@ Walks the NeuroML2 core ``ComponentType`` definitions (the LEMS type system bund
   One ``owl:Class`` per ``ComponentType`` under the tvbo-scoped namespace ``https://w3id.org/tvbo/neuroml/``; ``extends`` becomes ``rdfs:subClassOf``;
   each class carries ``skos:exactMatch`` to its direct NeuroML IRI (``http://www.neuroml.org/schema/neuroml2#<name>``) so both identifiers denote the same type; local exposures / requirements / event ports / parameters are recorded as annotations. This is the "tvbo.owl references NeuroML-core" link, alongside the GO bridge.
 
-- ``tvbo/data/ontology/neuroml_contracts.json`` — the compiled, ``extends``-
-  accumulated contract index the NeuroML adapter loads at emit time (stdlib ``json``, no owlready2/rdflib/pylems on the hot path). It is a projection of the same ingested data: for each type, the full inherited set of exposures, requirements, parameters, event ports, attachments, children, and on-start assignments. This is what grounds the adapter's base-type contracts.
+- ``tvbo/data/ontology/neuroml_contracts.json`` — the compiled, ``extends``-accumulated contract index the NeuroML adapter loads at emit time (stdlib ``json``, no owlready2/rdflib/pylems on the hot path). It is a projection of the same ingested data: for each type, the full inherited set of exposures, requirements, parameters, event ports, attachments, children, and on-start assignments. This is what grounds the adapter's base-type contracts.
 
 Both outputs are checked in and CI-guarded against drift, exactly like the other generated ontology artifacts. Regenerate with ``make gen-neuroml`` (or directly) whenever the bundled jNeuroML version changes.
 
@@ -114,8 +113,7 @@ def _accumulate(component_types, name):
         A contract dict: ``extends``, ``chain``, and the accumulated
         ``exposures`` / ``requirements`` / ``parameters`` (name→dimension),
         ``event_ports`` (name→direction), ``attachments`` (name→type),
-        ``children`` (name→{type, multiple}), ``component_references``
-        (name→type), and ``on_start`` (var→value).
+        ``children`` (name→{type, multiple}), ``component_references`` (name→type), and ``on_start`` (var→value).
     """
     exposures, requirements, parameters = {}, {}, {}
     event_ports, attachments, children, on_start = {}, {}, {}, {}

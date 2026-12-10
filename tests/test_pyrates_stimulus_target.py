@@ -1,8 +1,7 @@
 """A PyRates stimulus drives the variable the recipe names, not `I_ext` by assumption.
 
 `_build_inputs` read `target_variable` off `experiment.stimulation`. That slot holds a `Stimulus`, which has no such attribute at all — TVBO names a stimulus target by the
-*event*, and `SimulationExperiment._resolve_events` lowers a declarative `target_variable`
-onto the event's `name`. So the read returned its `I_ext` default for every experiment ever run, and PyRates was handed an input key for a variable the model need not declare.
+*event*, and `SimulationExperiment._resolve_events` lowers a declarative `target_variable` onto the event's `name`. So the read returned its `I_ext` default for every experiment ever run, and PyRates was handed an input key for a variable the model need not declare.
 """
 
 import pytest
