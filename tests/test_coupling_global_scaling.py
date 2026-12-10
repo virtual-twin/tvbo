@@ -356,16 +356,16 @@ def test_a_gain_named_g_raises_no_warning():
 
 
 def test_two_declared_global_scalings_are_refused():
-    """A coupling declaring two parameters its global scaling is refused, naming both."""
+    """A coupling declaring two parameters its global scaling is refused where the experiment is elaborated, naming both."""
     with pytest.raises(ValueError, match=r"FactorCoupling.*\bA\b.*\bB\b"):
-        experiment(coupling_spec("x_j", None, parameter("A", 1.0, SCALING) | parameter("B", 2.0, SCALING)))
+        experiment(coupling_spec("x_j", None, parameter("A", 1.0, SCALING) | parameter("B", 2.0, SCALING))).elaborate()
 
 
 @pytest.mark.parametrize("term", ["tvbo:NoSuchClass", "tvbo:coupling_functions/Linear"])
 def test_an_instance_of_naming_no_ontology_class_is_refused(term):
-    """A coupling parameter declared an instance of a ``tvbo:`` term that is not a class of the ontology, a scoped record's IRI included, is refused, naming the coupling, the parameter and the term."""
+    """A coupling parameter declared an instance of a ``tvbo:`` term that is not a class of the ontology, a scoped record's IRI included, is refused where the experiment is elaborated, naming the coupling, the parameter and the term."""
     with pytest.raises(ValueError, match=rf"FactorCoupling.*\bK\b.*{re.escape(term)}"):
-        experiment(coupling_spec("x_j", None, parameter("K", 2.0, term)))
+        experiment(coupling_spec("x_j", None, parameter("K", 2.0, term))).elaborate()
 
 
 @pytest.mark.parametrize(
