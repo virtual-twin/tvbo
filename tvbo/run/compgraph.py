@@ -71,7 +71,7 @@ def coupling_transforms(model, coupling) -> CouplingTransforms:
     binding = bind(model, coupling.fill_post_expression())
     states = list(model.state_variables)
     gathered = [states.index(name) for name in binding.gathered]
-    local = [states.index(name) for name in binding.local or binding.gathered]
+    local = [states.index(name) for name in binding.x_i_states]
     bare = [states.index(name) for name in binding.bare]
     source_rows = [states.index(name) for name in binding.source]
     target_rows = [states.index(name) for name in binding.target]

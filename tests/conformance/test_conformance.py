@@ -41,6 +41,7 @@ REFUSES = {
     *(("stimulus", backend) for backend in ("networkdynamics", "modelingtoolkit", "julia")),
     *((fixture, backend) for fixture in NETWORK_FIXTURES for backend in ("modelingtoolkit", "julia")),
     ("delay", "networkdynamics"),
+    ("coupling_local_state", "tvb"),
 }
 
 DEFECTS = {
@@ -51,11 +52,9 @@ DEFECTS = {
     ("noise_integration", "python"): "integrates without the noise and returns the deterministic trajectory",
     ("window", "jax"): "ignores transient_time and returns the first duration of the run",
     ("observations", "jax"): "ignores transient_time and returns the first duration of the run",
-    ("coupling_local_state", "jax"): "reads the target state x_i from the source node",
     ("delay", "jax"): "integrates a delayed coupling to other values than tvboptim and tvb",
     ("stimulus", "jax"): "fails with a NameError on a stimulus event",
     ("two_inputs", "jax"): "fails with an AttributeError on a second coupling input",
-    ("coupling_local_state", "tvb"): "fails with a NameError on a pre-expression that reads the target state",
     ("stimulus", "tvb"): "fails with a NameError on a stimulus event",
     ("two_inputs", "tvb"): "fails with an IndexError on a second coupling input",
     ("window", "pyrates"): "ignores transient_time and returns the states before each step, from the initial one",

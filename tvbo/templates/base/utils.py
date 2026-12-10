@@ -253,7 +253,7 @@ def coupling_bindings(model, coupling):
         coupling: The coupling whose expressions are being emitted; its ``incoming_states`` and ``local_states`` declare the source and target-local state names.
 
     Returns:
-        dict: ``cvar_names`` (gather order, which is the order ``x_j`` holds its rows in, not ``vec_states`` order), ``cvar_index``, ``sv_index``, ``vec_states`` (the declared incoming then local names, as ``resolve_coupling_spec`` resolves them), ``bare`` (states read by bare name), ``pre_j``/``pre_i``/``post_i`` (alias, index) pairs, ``pre_rhs``, ``needs_x_i``/``needs_x_j`` (whether ``pre`` reads the target's own rows or the gathered ones), ``is_list_expr`` (whether ``pre`` is a list of components) and ``gx_indices`` (one per component of a multi-component ``pre``, which reduces to one ``gx_k`` each for ``post`` to address; empty for a single one).
+        dict: ``cvar_names`` (gather order, which is the order ``x_j`` holds its rows in, not ``vec_states`` order), ``cvar_index``, ``sv_index``, ``vec_states`` (the declared incoming then local names, as ``resolve_coupling_spec`` resolves them), ``bare`` (states read by bare name), ``pre_j``/``pre_i``/``post_i`` (alias, index) pairs, ``pre_rhs``, ``needs_x_i``/``needs_x_j`` (whether ``pre`` reads the target's own rows or the gathered ones), ``x_i_rows`` (the state indices of the target's rows ``x_i`` holds, the local states or else the gathered ones), ``post_needs_x_i`` (whether ``post`` reads them), ``is_list_expr`` (whether ``pre`` is a list of components) and ``gx_indices`` (one per component of a multi-component ``pre``, which reduces to one ``gx_k`` each for ``post`` to address; empty for a single one).
 
     Raises:
         ValueError: a local state the model does not declare, or a source state that is read but never transmitted — both of which would emit an unbound name.
@@ -276,6 +276,8 @@ def coupling_bindings(model, coupling):
         "pre_rhs": binding.pre,
         "needs_x_i": binding.reads_x_i,
         "needs_x_j": binding.reads_x_j,
+        "x_i_rows": [sv_index[s] for s in binding.x_i_states],
+        "post_needs_x_i": binding.post_reads_x_i,
         "is_list_expr": binding.is_list,
         "gx_indices": list(range(binding.components)) if binding.components > 1 else [],
     }

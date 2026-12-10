@@ -38,7 +38,7 @@ def transmitted_states(model, coupling=None) -> list[str]:
 class CouplingBinding:
     """One coupling bound to the model it couples, by the contract every backend translates (CS1).
 
-    ``x_j`` stands for the ``gathered`` states of the source node, row by row, and ``x_i`` for the same rows of the target node; ``local`` are the target states the coupling declares, and ``states`` the states it declares, incoming then local. The pre-expression reads a gathered state at the source by its bare name (``bare``) or as ``<state>_j`` (``source``), and a declared state at the target as ``<state>_i`` (``target``); the post-expression reads a declared state at the target as ``<state>_i`` (``post_target``). ``x_j`` and ``x_i`` are always the placeholders, so a state called ``x`` is reached as ``x_j[k]``. ``pre`` and ``post`` are the two expressions as written; a pre-expression of several ``components`` is a list, summed component by component into ``gx_0``, ``gx_1`` and so on. ``parameters`` are the coupling's parameter values, and ``delayed`` whether it reads delayed states.
+    ``x_j`` stands for the ``gathered`` states of the source node, row by row, and ``x_i`` for the ``local`` states of the target node, the gathered ones where the coupling declares no local states (`x_i_states`); and ``states`` the states it declares, incoming then local. The pre-expression reads a gathered state at the source by its bare name (``bare``) or as ``<state>_j`` (``source``), and a declared state at the target as ``<state>_i`` (``target``); the post-expression reads a declared state at the target as ``<state>_i`` (``post_target``), and ``x_i`` where ``post_reads_x_i``; ``reads_x_i`` and ``reads_x_j`` say whether the pre-expression reads the target's rows and the source's. ``x_j`` and ``x_i`` are always the placeholders, so a state called ``x`` is reached as ``x_j[k]``. ``pre`` and ``post`` are the two expressions as written; a pre-expression of several ``components`` is a list, summed component by component into ``gx_0``, ``gx_1`` and so on. ``parameters`` are the coupling's parameter values, and ``delayed`` whether it reads delayed states.
     """
 
     gathered: tuple[str, ...]
@@ -53,8 +53,14 @@ class CouplingBinding:
     components: int
     reads_x_i: bool
     reads_x_j: bool
+    post_reads_x_i: bool
     parameters: Mapping[str, Any]
     delayed: bool
+
+    @property
+    def x_i_states(self) -> tuple[str, ...]:
+        """The target states the rows of ``x_i`` hold: the local states, else the gathered ones."""
+        return self.local or self.gathered
 
     @property
     def is_list(self) -> bool:
@@ -124,6 +130,7 @@ def bind(model, coupling) -> CouplingBinding:
         components=len(parse_list_elements(pre.strip())) if _is_list(pre) else 1,
         reads_x_i=bool(referenced(["x_i"], pre)),
         reads_x_j=bool(referenced(["x_j"], pre) or bare or source),
+        post_reads_x_i=bool(referenced(["x_i"], post)),
         parameters=MappingProxyType({str(name): p.value for name, p in (coupling.parameters or {}).items()}),
         delayed=bool(getattr(coupling, "delayed", False)),
     )
