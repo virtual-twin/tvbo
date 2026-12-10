@@ -64,6 +64,8 @@ class ExportFormat:
     model_events: bool = False
     # Whether a run on this backend writes the timing record an experiment declares under `execution.timing` (`refuse_unhonoured_timing`).
     timing: bool = False
+    # How this backend draws a noise the experiment declares: "per_state" an amplitude per state variable, "shared" one amplitude for every state variable it drives, "none" no noise at all (`refuse_undrawn_noise`); None leaves it unchecked.
+    noise: str | None = None
 
     def to_public_dict(self) -> dict[str, Any]:
         """Serialisable view (without the renderer callable)."""
@@ -236,6 +238,27 @@ def refuse_unhonoured_timing(experiment, key: str) -> None:
         )
 
 
+#: `ExportFormat.noise` for the run-only backends, which no format registers.
+RUN_ONLY_NOISE = {"pyrates": "none"}
+
+
+def noise_backends(*draws: str) -> str:
+    """The keys of the formats whose `ExportFormat.noise` is one of *draws*, sorted and comma-separated, for a message that names where a refused noise runs."""
+    return ", ".join(sorted(f.key for f in list_formats() if f.noise in draws))
+
+
+def refuse_undrawn_noise(experiment, key: str) -> None:
+    """Raise where the backend *key* draws no noise (`ExportFormat.noise`, else `RUN_ONLY_NOISE`) and a noise of *experiment* drives a state variable (`SimulationExperiment.noise_driven`), which the backend would integrate without it: the one check `render` and the run path share."""
+    fmt = _REGISTRY.get(key.lower())
+    draws = RUN_ONLY_NOISE.get(key.lower()) if fmt is None else fmt.noise
+    driven = getattr(experiment, "noise_driven", None) if draws == "none" else None
+    if driven:
+        raise NotImplementedError(
+            f"the {key if fmt is None else fmt.key} backend draws no noise, so the noise this experiment declares on {', '.join(driven)} would be dropped. "
+            f"Run it on a backend that draws noise ({noise_backends('per_state', 'shared')})."
+        )
+
+
 def render(experiment, fmt_key: str, **kwargs) -> str:
     """Resolve *fmt_key*, lower *experiment* (:func:`tvbo.multiscale.lower`) for a format that integrates and refuse a transform aimed at a layer its network lacks (`Network.refuse_transforms_without_a_layer`), invoke its renderer with every bound argument holding its value (`SimulationExperiment.arguments_bound`), refuse a render that does not read a bound array into its module constant, prune its dead imports, and format it.
 
@@ -254,6 +277,7 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     refuse_undeclared_events(experiment, fmt.key)
     refuse_unapplied_model_events(experiment, fmt.key)
     refuse_unhonoured_timing(experiment, fmt.key)
+    refuse_undrawn_noise(experiment, fmt.key)
     refuse_unexpanded_run_cells(experiment)
     network = getattr(experiment, "network", None)
     if fmt.parameter_starts is not None and hasattr(network, "refuse_transforms_without_a_layer"):

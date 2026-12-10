@@ -564,7 +564,7 @@ def _pin_element(experiment, path: str, element: str, value) -> None:
     The axis's domain for that element is replaced by the one value (each ``element_domains`` entry for it gets ``explored_values: [value]``, one added where the axis declares none), never removed, and the node declares the parameter at *value* (``network.nodes[i].parameters``, the per-node value every backend reads), so the base run and every cell agree on it. A parameter per node only through the values its nodes declare is declared per node (``shape: '(n_nodes,)'``), since a pin at the shared value would leave no node differing and the generated code would sweep it in lockstep. Everything is checked before anything is written, so a refused pin leaves the experiment as it was.
 
     Raises:
-        StudyRunError: *value* is not a number, no exploration axis sweeps *path*, an axis that does takes its values from a ``builder`` (each point a value for every node, which no element domain overrides), the element is neither a node index of the network nor one of its node labels, *path* binds somewhere other than the dynamics (a coupling, an external input or a reserved scope, as :func:`tvbo.templates.tvboptim.utils.parameter_keypath` resolves it), or the parameter is not a per-node parameter of the dynamics.
+        StudyRunError: *value* is not a number, no exploration axis sweeps *path*, an axis that does takes its values from a ``builder`` or a referenced array (``values``), each point a value for every node, which no element domain overrides, the element is neither a node index of the network nor one of its node labels, *path* binds somewhere other than the dynamics (a coupling, an external input or a reserved scope, as :func:`tvbo.templates.tvboptim.utils.parameter_keypath` resolves it), or the parameter is not a per-node parameter of the dynamics.
     """
     from tvbo import datamodel as dm
 
@@ -572,9 +572,9 @@ def _pin_element(experiment, path: str, element: str, value) -> None:
     axes = [ax for ax in _exploration_axes(experiment) if str(getattr(ax, "parameter", "")) == path]
     if not axes:
         raise StudyRunError(f"{what}: no exploration axis sweeps {path!r}.")
-    if any(getattr(ax, "builder", None) is not None for ax in axes):
+    if any(getattr(ax, "builder", None) is not None or getattr(ax, "values", None) is not None for ax in axes):
         raise StudyRunError(
-            f"{what}: the axis sweeping {path!r} takes its values from a builder, each point a value for every node, so no element of it can be held. Pin the whole axis (--pin {path}=VALUE), or sweep it through `element_domains`."
+            f"{what}: the axis sweeping {path!r} takes its values from a builder or a referenced array, each point a value for every node, so no element of it can be held. Pin the whole axis (--pin {path}=VALUE), or sweep it through `element_domains`."
         )
     index = _node_index(experiment, element, what)
     leaf = path.rsplit(".", 1)[-1]

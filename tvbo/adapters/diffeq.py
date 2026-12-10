@@ -94,7 +94,9 @@ class DiffEqAdapter:
         # 1. Ensure required Julia packages, the declared method's solver among them
         from tvbo.adapters.julia_model import julia_solve
 
-        ensure_packages(*REQUIRED_PACKAGES, julia_solve(model, exp.integration, exp.integration.step_size)["package"])
+        ensure_packages(
+            *REQUIRED_PACKAGES, julia_solve(bool(exp.noise_driven), exp.integration, exp.integration.step_size)["package"]
+        )
 
         # 2. Generate Julia code, strip plotting
         code = self.render_code(**kwargs)

@@ -35,7 +35,7 @@ Context Variables:
 <%
 from pathlib import PurePath
 from sympy import latex, Eq, Symbol
-from tvbo.utils import as_list, parameters_acted_on, report, transform_target
+from tvbo.utils import as_list, noise_targets, parameters_acted_on, report, transform_target
 from tvbo.parse.expression import parse_eq
 
 # ── Short-hands ──
@@ -730,6 +730,8 @@ for attr, label in (('name', 'name'), ('noise_type', 'type'), ('axis', 'axis'), 
     value = _p(noise, attr, None)
     if value is not None:
         noise_bits.append(f"{label}={value}")
+if _p(noise, 'targets', None):
+    noise_bits.append(f"targets={', '.join(noise_targets(noise, getattr(model, 'state_variables', None) or ()))}")
 noise_distribution = _p(noise, 'distribution', None)
 if noise_distribution:
     noise_bits.append(report.distribution_text(noise_distribution))
