@@ -986,7 +986,7 @@ def render_tvboptim(analysis, kwargs):
 
     Output axes are followed by name and label through the expression (:func:`tvbo.codegen.dims.expression_axes`): ``apply_on_dimension`` first, then the axes the expression leaves, minus ``aggregate.over``, so a primitive that names what it keeps, as ``welch`` puts ``frequency`` in place of the leading axis, needs no help, and a slice keeps the coordinates of the entries it keeps (:func:`_coordinates`). An expression whose axes cannot be followed is read as ELEMENTWISE over the inputs' axes. Either is cross-checked against the result's rank, never read off its shape, and an expression that reshapes or reduces on its own (an outer product, a correlation) fails that check and must declare ``dims:``, which is honoured as written.
 
-    An integer argument, a literal or a 0-d integer array a ``used:`` reads, is a compile-time constant, bound into the expression as its number as an observation step binds a literal, since it may set the shape of the result (``WelchPSD``'s segment and FFT lengths), which a traced value cannot. Every other argument is traced, so the cells of a sweep over a float share one compiled kernel. A 0-d float's value is still read where the result's axes are followed, as the frequencies ``rfftfreq(nfft, 1 / fs)`` a spectrum lies on, without being bound into the kernel.
+    An integer argument, a literal or a 0-d integer array a ``used:`` reads, is a compile-time constant, bound into the expression as its number as an observation step binds a literal, since it may set the shape of the result (``WelchPSD``'s segment and FFT lengths), which a traced value cannot. Every other argument is traced, so the cells of a sweep over a float share one compiled kernel. A 0-d float's value is still read where the result's axes are followed, as the frequencies a spectrum lies on, bin ``k`` at ``k * fs / nfft`` exactly rounded, without being bound into the kernel.
 
     How that map is spread is declared too. By default it is one ``jit``-ed vmap on one device; ``execution.n_workers`` shards the mapped axis across devices and ``execution.batch_size`` bounds how many lanes are live per device, both through the same tvboptim machinery an experiment's grid uses (see :func:`_map_over`).
     ``execution.accelerator`` pins the platform when JAX has not yet initialised.
@@ -2006,7 +2006,7 @@ def _cell(analysis, axes, point, kwargs, curated):
 def _sweep(analysis, axes, kwargs, node_coords):
     """*analysis* evaluated at every cell of its sweep *axes* (:func:`swept_axes`, :func:`_cell`), laid out by value.
 
-    The exploration's ``mode`` makes the cells: ``product`` the full grid, its dims the axes in declaration order, each holding its values in the order declared (:func:`tvbo.data.types.point_grid`, the layout of an experiment's grid); ``zip`` the paired values on one ``point`` dim with each axis's value as a coordinate on it. An axis a cell's output carries with a coordinate is laid out by value, on the union of the cells' values, a cell holding NaN where it has no entry: spectra swept over their FFT length or sampling rate lie on the union of their frequencies, and a cell is read back with ``.sel(nfft=…).dropna("frequency")``. An axis without a coordinate is padded with NaN at its end to its longest length across the cells (:func:`_padded`), so an output whose length follows a swept value, a window, is kept whole in every cell.
+    The exploration's ``mode`` makes the cells: ``product`` the full grid, its dims the axes in declaration order, each holding its values in the order declared (:func:`tvbo.data.types.point_grid`, the layout of an experiment's grid); ``zip`` the paired values on one ``point`` dim with each axis's value as a coordinate on it. An axis a cell's output carries with a coordinate is laid out by value, on the union of the cells' values, a cell holding NaN where it has no entry: spectra swept over their FFT length or sampling rate lie on the union of their frequencies, which share every frequency they have in common since each is ``k * fs / nfft`` exactly rounded, and a cell is read back with ``.sel(nfft=…).dropna("frequency")``; cells that label an axis some others leave unlabelled are refused. An axis without a coordinate is padded with NaN at its end to its longest length across the cells (:func:`_padded`), so an output whose length follows a swept value, a window, is kept whole in every cell.
     """
     import itertools
 
@@ -2043,6 +2043,11 @@ def _sweep(analysis, axes, kwargs, node_coords):
                 f"analysis {name!r} returns an axis named {', '.join(map(repr, clash))}, a name its sweep lays the cells on; rename it."
             )
         cells.append(cell)
+    unlabelled = sorted({d for c in cells for d in c.indexes} & {d for c in cells for d in c.dims if d not in c.indexes})
+    if unlabelled:
+        raise ValueError(
+            f"analysis {name!r}: some cells of its sweep over {', '.join(map(repr, dims))} label {', '.join(map(repr, unlabelled))} and others do not, as a spectrum at a sampling rate of 0 has no frequencies, so they cannot be laid out by value."
+        )
     # On the point dim even where every cell holds one value, which concat would otherwise keep as a scalar; joined on the values of every axis that carries a coordinate.
     swept = xr.concat(_padded(cells), dim="point", join="outer").assign_coords(
         {d: ("point", list(column)) for d, column in zip(dims, zip(*points, strict=True), strict=True)}

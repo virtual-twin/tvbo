@@ -5,6 +5,7 @@ A derived observation that reshapes its input (``sum_axis``, ``transpose``, ``ma
 
 from __future__ import annotations
 
+from fractions import Fraction
 from types import SimpleNamespace
 
 import numpy as np
@@ -83,19 +84,33 @@ def _frequencies(rhs, **numbers):
     return dict(expression_axes(expr, {"x": (("time", None),), "fs": ()}))["frequency"]
 
 
+def _bins(n, rate):
+    """Bin k of an *n*-point real FFT at sampling *rate*, k * rate / n, computed exactly and rounded once."""
+    return np.array([float(Fraction(rate) * k / n) for k in range(n // 2 + 1)])
+
+
 @pytest.mark.parametrize("rhs", [WELCH, WELCH.replace("welch", "spectrogram")], ids=["welch", "spectrogram"])
 def test_a_spectrum_lies_on_the_frequencies_its_fft_length_and_sampling_rate_place(rhs):
-    """A spectrum lays its bins on `rfftfreq(nfft, 1 / fs)` once its FFT length and sampling rate are numbers."""
-    np.testing.assert_array_equal(_frequencies(rhs, fs=100.0), np.fft.rfftfreq(256, 1 / 100.0))
+    """A spectrum lays bin k at k * fs / nfft, exactly rounded, once its FFT length and sampling rate are numbers: within one ulp of `rfftfreq(nfft, 1 / fs)`, which rounds twice."""
+    np.testing.assert_array_equal(_frequencies(rhs, fs=100.0), _bins(256, 100.0))
+    np.testing.assert_array_max_ulp(_frequencies(rhs, fs=100.0), np.fft.rfftfreq(256, 1 / 100.0), maxulp=1)
+
+
+def test_a_frequency_two_fft_lengths_share_is_one_float():
+    """At 300 Hz, bin 1 of a 100-point and bin 3 of a 300-point spectrum are both 3.0, where `rfftfreq` gives 2.9999999999999996 and 3.0."""
+    short, long = (_frequencies(f"welch(x, hann(64), fs, 32, {n}, 1)", fs=300.0) for n in (100, 300))
+    assert short[1] == long[3] == 3.0
+    assert len(np.union1d(short, long)) == 151
 
 
 def test_rfftfreq_lies_on_the_frequencies_it_computes():
-    np.testing.assert_array_equal(_frequencies("rfftfreq(8, 0.5)"), np.fft.rfftfreq(8, 0.5))
+    """`rfftfreq(n, d)` lays bin k at k / (n * d), exactly rounded."""
+    np.testing.assert_array_equal(_frequencies("rfftfreq(10, 0.1)"), _bins(10, Fraction(0.1) ** -1))
 
 
 def test_a_slice_of_a_spectrum_keeps_the_frequencies_of_the_bins_it_keeps():
     """Dropping the DC and the first bin keeps the frequencies of the 127 bins left."""
-    np.testing.assert_array_equal(_frequencies(f"slice_from({WELCH}, 0, 2)", fs=100.0), np.fft.rfftfreq(256, 1 / 100.0)[2:])
+    np.testing.assert_array_equal(_frequencies(f"slice_from({WELCH}, 0, 2)", fs=100.0), _bins(256, 100.0)[2:])
 
 
 @pytest.mark.parametrize(

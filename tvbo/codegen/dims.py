@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from fractions import Fraction
 
 import numpy as np
 import sympy as sp
@@ -252,21 +253,32 @@ def _outer(d, args):
     return None if a is None or b is None else a + b
 
 
-def _frequencies(n, spacing):
-    """The labels of a real FFT's :data:`FREQUENCY` axis, ``rfftfreq(n, spacing)``, where its length *n* and sample *spacing* are numbers in the expression and the spacing is finite and not 0; unknown (``None``) otherwise, as for a traced sampling rate."""
-    if not all(getattr(a, "is_Number", False) and a.is_finite for a in (n, spacing)) or float(spacing) == 0:
+def _exact(x) -> Fraction | None:
+    """*x*, a number in the expression, as the fraction it holds exactly; ``None`` for anything else (a symbol, an infinity)."""
+    x = sp.sympify(x)
+    if not (x.is_Number and x.is_finite):
         return None
-    return np.fft.rfftfreq(int(n), float(spacing))
+    r = sp.Rational(x)
+    return Fraction(int(r.p), int(r.q))
+
+
+def _frequencies(n, fs, d=1):
+    """The labels of a real FFT's :data:`FREQUENCY` axis of length *n* at sampling rate *fs* and sample spacing *d*: bin ``k`` at ``k * fs / (n * d)``, computed exactly and rounded once, so a frequency two FFT lengths or rates share is the same float in both and a sweep's cells line up on it. ``numpy.fft.rfftfreq`` rounds twice and may differ from these by one ulp. Unknown (``None``) unless *n*, *fs* and *d* are numbers in the expression and none is 0, as for a traced sampling rate."""
+    n, fs, d = map(_exact, (n, fs, d))
+    if None in (n, fs, d) or 0 in (n, fs, d):
+        return None
+    step = fs / (n * d)
+    return np.array([k * step.numerator / step.denominator for k in range(int(n) // 2 + 1)])
 
 
 def _spectral(*leading: str):
-    """The rule of a spectrum of ``(x, window, fs, noverlap, nfft, detrend)`` along the leading axis: the *leading* axes it makes, the first on the frequencies ``rfftfreq(nfft, 1 / fs)`` (:func:`_frequencies`), then the operand's trailing axes."""
+    """The rule of a spectrum of ``(x, window, fs, noverlap, nfft, detrend)`` along the leading axis: the *leading* axes it makes, the first on the frequencies ``k * fs / nfft`` (:func:`_frequencies`), then the operand's trailing axes."""
 
     def rule(d, args):
         x = d(args[0])
         if not x:
             return None
-        frequencies = _frequencies(args[4], 1 / args[2]) if len(args) > 4 else None
+        frequencies = _frequencies(args[4], args[2]) if len(args) > 4 else None
         return ((leading[0], frequencies),) + tuple((name, None) for name in leading[1:]) + x[1:]
 
     return rule
@@ -373,7 +385,7 @@ _RULES: dict[str, Callable] = {
     "convolve": _convolve,
     "welch": _spectral(FREQUENCY),
     "spectrogram": _spectral(FREQUENCY, SEGMENT),
-    "rfftfreq": lambda d, args: ((FREQUENCY, _frequencies(*args) if len(args) == 2 else None),),
+    "rfftfreq": lambda d, args: ((FREQUENCY, _frequencies(args[0], 1, args[1]) if len(args) == 2 else None),),
     "histogram": lambda d, args: ((BIN, None),),
     "pearson": _scalar,
     "spearman": _scalar,
