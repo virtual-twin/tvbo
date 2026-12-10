@@ -77,10 +77,14 @@ def test_a_backend_is_selected_by_its_key_or_an_alias():
         Backend.of("nope")
 
 
-def test_every_backend_is_listed_once_under_its_own_key():
+def test_every_backend_is_listed_once_tool_by_tool():
+    """Each backend once, the tools in the order of their names and a tool's backends in the order its record declares them, so the backends one tool hosts sit together."""
     keys = [backend.key for backend in Backend.every()]
-    assert keys == sorted(set(keys))
+    assert len(keys) == len(set(keys))
     assert {"jax", "tvboptim", "tvb", "python", "pyrates", "networkdynamics", "julia", "modelingtoolkit"} <= set(keys)
+    tools = [SimulationTool.for_format(key).name for key in keys]
+    assert tools == sorted(tools, key=str.casefold)
+    assert keys[tools.index("TVB") :][:4] == ["tvb", "rateml", "rateml-cuda", "rateml-driver"]
 
 
 def test_a_backend_names_the_tool_that_declares_it():

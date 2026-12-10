@@ -74,9 +74,8 @@ class BackendBehaviour:
 
     @classmethod
     def every(cls) -> list:
-        """Every backend the curated tools declare, ordered by key."""
-        entries = sorted(set(_backend_index().values()), key=lambda entry: entry[1])
-        return [_tool_at(path).backends[key] for path, key in entries]
+        """Every backend the curated tools declare, tool by tool in the order of the tools' names, each tool's backends in the order its record declares them."""
+        return [_tool_at(path).backends[key] for path, key in dict.fromkeys(_backend_index().values())]
 
     def can_vectorize(self, axis_kind: str) -> bool:
         """Whether a sweep axis of *axis_kind* (a `SweepAxisKind`) stays inside one invocation of this backend."""
@@ -85,7 +84,7 @@ class BackendBehaviour:
 
 @cache
 def _backend_index() -> dict[str, tuple[str, str]]:
-    """Backend key or alias → the path of the tool record that declares it and the backend's key there.
+    """Backend key or alias → the path of the tool record that declares it and the backend's key there, inserted tool by tool in the order of the tools' names.
 
     Read as plain YAML, because loading all 60-odd records as models would cost seconds to answer a question about one of them.
 
@@ -96,7 +95,7 @@ def _backend_index() -> dict[str, tuple[str, str]]:
     from tvbo.utils.yaml_loader import load_as_dict
 
     index: dict[str, tuple[str, str]] = {}
-    for path in sorted(database_dir("SimulationTool").rglob("*.yaml")):
+    for path in sorted(database_dir("SimulationTool").rglob("*.yaml"), key=lambda path: path.stem.casefold()):
         if path.stem.startswith("_"):
             continue
         for key, backend in (load_as_dict(path).get("backends") or {}).items():
