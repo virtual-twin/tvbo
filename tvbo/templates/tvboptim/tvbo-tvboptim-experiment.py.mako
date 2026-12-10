@@ -693,19 +693,20 @@ for expl in exploration_list:
     # Schema: space is keyed by parameter (optional for trial-only explorations)
     axes_list = as_list(expl.space)
     from tvbo.utils import range_point_count as _resolve_n
+    from tvbo.behaviour.experiment import axis_values as _axis_values
     for axis in axes_list:
         domain = axis.domain
         explored_values = axis.explored_values
         _el_domains = getattr(axis, 'element_domains', None) or []
         _builder = getattr(axis, 'builder', None)
+        _values = _axis_values(axis)
         # Collapses the axis by a statistic instead of keeping it as a grid dim, carried into the axis metadata so the result knows which dim to reduce and how.
         _reduce = getattr(axis, 'reduce', None)
         _reduce_stat = (str(getattr(_reduce, 'statistic', None) or 'mean')
                         if _reduce is not None else None)
         # element_domains satisfy the axis with either explored_values or lo/hi/n bounds, the expansion below reading either.
-        assert domain or explored_values or _el_domains or _builder is not None or from_experiment_branch, \
-            (f"exploration axis requires domain, explored_values, element_domains, or builder for "
-             f"{axis.parameter} (or initial_state source_point='branch', which supplies the axis values)")
+        assert domain or explored_values or _el_domains or _builder is not None or _values is not None or from_experiment_branch, \
+            f"exploration axis requires domain, explored_values, values, element_domains, or builder for {axis.parameter} (or initial_state source_point='branch', which supplies the axis values)"
         pname = str(axis.parameter)
         # Dotted reference (== the Exploration.space key); the ExplorationResult axis
         # label uses this so grid coords are named consistently across backends, while
@@ -807,7 +808,7 @@ for expl in exploration_list:
                 f"and a swept weight matrix could change which entries are edges from cell to cell. Drop the axis, or declare the parameter without a distribution."
             )
         # The values come from the source run's recorded branch rather than a domain here, so the analysis restarts on exactly the points that were computed.
-        if from_experiment_branch and not (domain or explored_values or _el_domains or _builder is not None):
+        if from_experiment_branch and not (domain or explored_values or _el_domains or _builder is not None or _values is not None):
             exp_info['axes'].append({
                 'name': pname,
                 'label': _axis_label,
@@ -843,7 +844,16 @@ for expl in exploration_list:
                                getattr(_importlib.import_module(_bc.module), _bc.name)(**_bkwargs)]
             _builder = None
 
-        # A callable materialises the stacked values at runtime, routed through the normal grid path as a DataAxis so it inherits sharding and batching with no special case.
+        # Referenced values and a callable's stacked values materialise at runtime, routed through the normal grid path as a DataAxis so they inherit sharding and batching with no special case.
+        if _values is not None:
+            exp_info['axes'].append({
+                'name': pname,
+                'label': _axis_label,
+                'builder_expr': "_bdv(%r)" % str(axis.parameter),
+                'referenced': True,
+                **_scope_keys,
+            })
+            continue
         if _builder is not None:
             _bc = getattr(_builder, 'callable', None)
             assert _bc is not None and getattr(_bc, 'module', None) and getattr(_bc, 'name', None), \
@@ -3452,6 +3462,10 @@ ${sweep.warmstart_sweep_body(expl, dt, warmstart_solver_kwargs)}\
     % endif
     % endif
     % endfor
+    % if expl['mode'] == 'zip':
+    from tvbo.templates.tvboptim.callbacks import refuse_unequal_zip
+    refuse_unequal_zip(${repr(expl['name'])}, grid_state, _axis_label_by_id, ${repr([ax.get('label', ax['name']) for ax in expl['axes'] if ax.get('referenced')])})
+    % endif
     grid = Space(grid_state, mode="${expl['mode']}")
     _n_cells = len(grid)
     # A shard or a `--limit` sample is a strided slice of the grid this script built, still vectorised, reassembled by parameter value downstream; a slice that keeps every cell leaves the grid as built.

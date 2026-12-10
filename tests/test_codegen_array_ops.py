@@ -106,3 +106,22 @@ def test_new_ops_numerically_identical(fmt):
     assert gen("shape(x, 1)") == x.shape[1]
     # composition: select voi 0 then subsample == x[:, 0:1, :][999::1000]
     assert bool(xp.array_equal(gen("subsample(slice_axis(x, 1, 0, 1), 1000)"), x[:, 0:1, :][999::1000]))
+
+
+@pytest.mark.parametrize("fmt", ["numpy", "jax"])
+@pytest.mark.parametrize(
+    ("expr", "want"),
+    [
+        ("transpose(a * transpose(b))", lambda a, b: (a * b.T).T),
+        ("transpose(a ** 2)", lambda a, b: (a**2).T),
+        ("transpose(exp(b))", lambda a, b: np.exp(b).T),
+    ],
+)
+def test_transpose_of_a_compound_operand_transposes_all_of_it(fmt, expr, want):
+    """`transpose` applies to its whole operand: a product or a power is parenthesised before `.T`, which would otherwise bind to its last factor alone."""
+    import jax.numpy as jnp
+
+    a, b = np.arange(3.0) + 1.0, np.arange(6.0).reshape(3, 2)
+    code = render_expression(expr, format=fmt)
+    got = eval(code, {"np": np, "jnp": jnp, "a": a, "b": b})
+    np.testing.assert_allclose(np.asarray(got), want(a, b))

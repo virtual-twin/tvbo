@@ -1950,7 +1950,11 @@ def _streamed_step_code(step: Any, obs: Any, name: str, fns: dict[str, Any], dt:
     return equation_step_code(
         get_attr(equation, "rhs"),
         "_conv",
-        {**dict(iter_parameter_values(get_attr(obs, "parameters"))), **literals},
+        {
+            **dict(iter_parameter_values(get_attr(obs, "parameters"))),
+            **literal_arguments(argument_values(get_attr(step, "arguments"))),
+            **literals,
+        },
         derived,
         observation_scalars(dt, get_attr(obs, "period"), get_attr(obs, "downsample_period")),
         where,
@@ -4192,12 +4196,12 @@ def derived_equation_arguments(obs_name: str, rhs: Any, arguments: Any, params: 
     """
     where = f"Observation {obs_name!r}"
     names = {}
-    for arg_name, arg in keyed_items(arguments, "arguments"):
-        value = getattr(arg, "value", None)
-        if value is None:
-            continue
-        if isinstance(value, (int, float)):
-            params.setdefault(str(arg_name), value)
+    values = argument_values(arguments)
+    literals = literal_arguments(values)
+    for arg_name, value in literals.items():
+        params.setdefault(arg_name, value)
+    for arg_name, value in values.items():
+        if value is None or arg_name in literals:
             continue
         ref = canonical(value)
         if ref not in sources:
@@ -4335,6 +4339,18 @@ SOURCE_ARG_NAMES = ("data", "X", "x", "input", "timeseries", "a")
 """Names by which a pipeline step's first argument refers to the series it is handed rather than to a constant."""
 
 
+def argument_values(arguments: Any) -> dict[str, Any]:
+    """Each of a pipeline stage's *arguments* by name, to its ``value``, ``None`` where it declares none."""
+    return {str(name): get_attr(argument, "value") for name, argument in keyed_items(arguments, "arguments")}
+
+
+def literal_arguments(values: Mapping) -> dict[str, Any]:
+    """The entries of *values*, an argument name to its value, whose value is a number, a boolean or an array bound with ``used:`` (:class:`tvbo.data.matrix_io.StagedArray`, which spells itself as the module constant it is read into): the constants a pipeline stage's literal arguments give its equation by name."""
+    from tvbo.data.matrix_io import StagedArray
+
+    return {str(name): value for name, value in values.items() if isinstance(value, (int, float, StagedArray))}
+
+
 def equation_constants(equation: Any) -> tuple[dict[str, Any], dict[str, str]]:
     """The constants an equation binds by name, as ``(literals, derived)``.
 
@@ -4460,42 +4476,58 @@ def equation_step_code(rhs, input_var, constants, derived, scalars, where, user_
         raise ValueError(f"{where}: {error}") from None
 
 
-def obs_has_all_args(obs: Any) -> bool:
-    """Check if observation has all required arguments satisfied.
+def _unvalued_arguments(step: Any) -> list[str]:
+    """The arguments of a pipeline *step* that declare no value: no ``value``, no ``used:``, and no binding on the step's own equation, whose parameter of the same name gives it a literal ``value`` or an ``equation`` over the experiment's scalars."""
+    args = getattr(step, "arguments", None) or {}
+    items = args.items() if hasattr(args, "items") else [(getattr(a, "name", None), a) for a in args]
+    on_equation = getattr(getattr(step, "equation", None), "parameters", None) or {}
+    unvalued = []
+    for name, arg in items:
+        if not name or getattr(arg, "value", None) is not None or getattr(arg, "used", None) is not None:
+            continue
+        named = on_equation.get(name) if hasattr(on_equation, "get") else None
+        if named is None or (getattr(named, "equation", None) is None and getattr(named, "value", None) is None):
+            unvalued.append(str(name))
+    return unvalued
 
-    Returns True if all pipeline step arguments either have values, are implicitly satisfied by source, or read data through ``used:``, which the generated code embeds (:func:`collect_used_argument_arrays`).
-    """
+
+def obs_has_all_args(obs: Any) -> bool:
+    """Whether every argument of the observation's pipeline steps has a value, reads data through ``used:``, which the generated code embeds (:func:`collect_used_argument_arrays`), or is the series the step is handed: a data-named argument (:data:`SOURCE_ARG_NAMES`) of the first step when the observation has a source, and of a later step, which :func:`refuse_unbound_stage_arguments` holds to its one input."""
     if getattr(obs, "class_reference", None):
         return True
-
-    pipeline = getattr(obs, "pipeline", None) or []
     has_source = getattr(obs, "source", None) or getattr(obs, "source_observation", None)
+    return all(
+        name in SOURCE_ARG_NAMES and (has_source or index > 0)
+        for index, step in enumerate(getattr(obs, "pipeline", None) or [])
+        for name in _unvalued_arguments(step)
+    )
 
-    for step_idx, func in enumerate(pipeline):
-        is_first_step = step_idx == 0
-        # Function arguments are keyed by name (dict); tolerate a legacy list too.
-        args = getattr(func, "arguments", None) or {}
-        arg_items = args.items() if hasattr(args, "items") else [(getattr(a, "name", None), a) for a in args]
-        for arg_name, arg in arg_items:
-            arg_name = arg_name or getattr(arg, "name", None)
-            if arg_name and getattr(arg, "value", None) is None and getattr(arg, "used", None) is None:
-                # First step's data-like args are satisfied by source
-                if is_first_step and has_source and arg_name in SOURCE_ARG_NAMES:
-                    continue
-                # So is an argument the step's own equation binds by name, whether as a literal `value` or as an expression over the experiment's scalars: it has a value, it is simply declared on the equation rather than on the argument.
-                _eq = getattr(func, "equation", None)
-                _eqp = (getattr(_eq, "parameters", None) or {}) if _eq is not None else {}
-                _named = _eqp.get(arg_name) if hasattr(_eqp, "get") else None
-                if _named is not None and (
-                    getattr(_named, "equation", None) is not None or getattr(_named, "value", None) is not None
-                ):
-                    continue
-                return False
-    return True
+
+def refuse_unbound_stage_arguments(name: str, obs: Any) -> None:
+    """Refuse an ``equation`` step after the first of the observation *name*'s pipeline that leaves an argument without a value besides its input.
+
+    A later step is handed one series, the output of the step before, and its input names it: a data-named symbol (:data:`SOURCE_ARG_NAMES`) its equation reads without declaring it as an argument, else its one data-named argument without a value. The equation would bind any other data-named argument without a value to the same series and leave any other unresolved, so each is refused by name. A step that calls a function binds an argument without a value to the function's default, and an observation a class realises (``class_reference``) binds its own.
+    """
+    if getattr(obs, "class_reference", None):
+        return
+    for index, step in enumerate((getattr(obs, "pipeline", None) or [])[1:], start=1):
+        if get_attr(step, "equation") is None:
+            continue
+        unvalued = _unvalued_arguments(step)
+        args = getattr(step, "arguments", None) or {}
+        declared = {str(key) for key in args} if hasattr(args, "items") else {str(getattr(a, "name", None)) for a in args}
+        read = set(re.findall(r"[A-Za-z_][A-Za-z_0-9]*", str(get_attr(get_attr(step, "equation"), "rhs") or "")))
+        implicit = read & set(SOURCE_ARG_NAMES) - declared
+        inputs = [arg for arg in unvalued if arg in SOURCE_ARG_NAMES]
+        refused = unvalued if implicit or len(inputs) != 1 else [arg for arg in unvalued if arg != inputs[0]]
+        if refused:
+            raise ValueError(
+                f"Observation {name!r}, step {getattr(step, 'name', None) or index!r}: {refused} declare no value, but a step after the first is handed one series, the output of the step before, which its one input names. Give each of them a value."
+            )
 
 
 def get_observation_refs(observations_dict: dict[str, Any]) -> tuple[set[str], list[str]]:
-    """Categorize observations into network vs simulation-derived.
+    """Categorize observations into network vs simulation-derived, after refusing a pipeline step that leaves an argument unbound (:func:`refuse_unbound_stage_arguments`).
 
     Returns:
         (network_observation_names, observation_names_with_all_args)
@@ -4504,6 +4536,7 @@ def get_observation_refs(observations_dict: dict[str, Any]) -> tuple[set[str], l
     valid_obs = []
 
     for name, obs in observations_dict.items():
+        refuse_unbound_stage_arguments(name, obs)
         if is_network_observation(obs):
             network_obs.add(name)
         if obs_has_all_args(obs):

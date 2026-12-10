@@ -407,6 +407,7 @@ def extract_axes(experiment) -> list[SweepAxis]:
             _branch_axis
             or bool(getattr(ax, "element_domains", None))
             or getattr(ax, "builder", None) is not None
+            or getattr(ax, "values", None) is not None
             or _expands_per_node(experiment, param)
         )
         out.append(
