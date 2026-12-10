@@ -8,7 +8,7 @@ from tvbo.adapters.observation_sampling import last_sampling_kind, tvb_iround as
 from tvbo.templates.tvboptim.utils import (
     get_attr, to_numeric, get_recorded_variable_names,
     adapt_class_reference_for_tvboptim, resolve_reduction, iter_parameter_values, resolve_tail_samples,
-    equation_constants, equation_step_code, observation_scalars as _observation_scalars,
+    equation_constants, equation_step_code, literal_arguments, observation_scalars as _observation_scalars,
     equation_dims as _equation_dims, observation_dims as _observation_dims,
     reduction_dims as _reduction_dims, step_kind as _step_kind,
     edge_label as _edge_label, edge_const as _edge_const, collect_network_edge_arrays,
@@ -1932,7 +1932,7 @@ class ${class_name}(AbstractMonitor):
 % elif step.get('equation'):
 <%
     _emitted = equation_step_code(
-        step['equation'], input_var, {**obs['agg_params'], **(step.get('equation_params') or {})}, step.get('equation_derived'),
+        step['equation'], input_var, {**obs['agg_params'], **literal_arguments(step['arguments']), **(step.get('equation_params') or {})}, step.get('equation_derived'),
         observation_scalars(obs), f"Observation {obs_name!r} step {step_name!r}", user_functions, _step_dims,
         bound={**{_a: f"_{_v}" for _a, _v in (step.get('arguments') or {}).items() if isinstance(_v, str) and _v in step_names}, **step['used']},
     )

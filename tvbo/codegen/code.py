@@ -17,6 +17,7 @@ import sympy.printing.numpy as spn
 from sympy import Float, Function, N, S, Symbol, latex
 from sympy.printing import StrPrinter
 from sympy.printing.codeprinter import CodePrinter
+from sympy.printing.precedence import PRECEDENCE
 from sympy.printing.pycode import PythonCodePrinter as _PythonCodePrinter
 
 from tvbo.codegen.dims import is_static
@@ -290,7 +291,8 @@ def _afp_node_mean(p, expr):
 
 
 def _afp_transpose(p, expr):
-    return p._transpose(p._print(expr.args[0]))
+    """``transpose(X)`` -> *X* with its axes reversed; an operand that binds looser than a call (a product, a power) is parenthesised, since ``.T`` would bind to its last factor alone."""
+    return p._transpose(p.parenthesize(expr.args[0], PRECEDENCE["Func"], strict=True))
 
 
 def _afp_broadcast_axes(p, expr):

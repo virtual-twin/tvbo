@@ -140,6 +140,19 @@ def test_soft_peak_frequency_is_a_softmax_weighted_mean_frequency(fmt, beta, rng
 
 
 @pytest.mark.parametrize("fmt", FORMATS)
+@pytest.mark.parametrize("columns", [(5,), (2, 3)])
+def test_soft_peak_frequency_takes_one_per_column_of_a_frequency_by_anything_array(fmt, columns, rng):
+    """A frequency-by-node array (and frequency by two more axes) gives each column's soft peak, the one-spectrum value of that column, as PeakFrequency gives each column's hard peak."""
+    freqs = np.fft.rfftfreq(256, 1 / 100.0)
+    psd = rng.random((freqs.size, *columns)) + 0.1
+    got = np.asarray(_curated("SoftPeakFrequency", fmt)(psd, freqs, 150.0, 3))
+    assert got.shape == columns
+    one = _curated("SoftPeakFrequency", fmt)
+    for column in np.ndindex(*columns):
+        assert abs(got[column] - float(one(psd[(slice(None), *column)], freqs, 150.0, 3))) < 1e-10
+
+
+@pytest.mark.parametrize("fmt", FORMATS)
 def test_set_mean_is_numpys_weighted_average(fmt, rng):
     values = rng.standard_normal(30)
     for membership in (rng.integers(0, 2, 30).astype(float), rng.random(30)):
