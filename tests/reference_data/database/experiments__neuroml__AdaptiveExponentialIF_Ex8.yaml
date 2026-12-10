@@ -4,6 +4,15 @@ description: 'Reproduces NeuroML2 LEMS canonical example 8, adExIaFCell. Burstin
   variant (adExBurst2) simulated for 300ms at 0.025ms step. Uses constant I_ext=800
   pA matching the pulse generator amplitude (0.8 nA).
 
+  Reproduces LEMS_NML2_Ex8_AdEx.xml and matches the adExIaFCell ComponentType from
+  Cells.xml: iMemb = -gL*(v - EL) + gL*delT*exp((v - VT)/delT) - w + iSyn; dv/dt =
+  iMemb / C; dw/dt = (a*(v - EL) - w) / tauw; OnCondition v .gt. thresh → (regime
+  transition) v = reset, w = w + b.
+
+  The 2-spike bursting variant (adExBurst2) has refract=0ms (no refractory period).
+  The original Ex8 uses a pulseGenerator with delay=0ms and amplitude=0.8nA = 800pA.
+  All currents are in pA to match the pF/nS/mV unit system (pA/pF = mV/ms).
+
   '
 label: 'NeuroML Ex8: AdEx (bursting)'
 dynamics:

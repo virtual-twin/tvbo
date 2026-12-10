@@ -325,6 +325,9 @@ def edge_param(edge, name: str, default=None):
     return scalar if isinstance(scalar, (int, float)) else default
 
 
+NOISE_SCOPE = "noise."
+"""The prefix of an exploration axis that stands for every noise declaration of the experiment at once."""
+
 _NETWORK_EDGE_ALIASES = {
     "weight": "weight",
     "length": "length",

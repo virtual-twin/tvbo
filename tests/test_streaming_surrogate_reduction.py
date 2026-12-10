@@ -2,13 +2,10 @@
 
 A derived variable may declare a ``surrogate``: re-evaluate a named statistic under a fixed ``(n_perm, n)`` permutation table and report the per-element exceedance p-value. The resolver (``resolve_reduction``) interleaves the surrogate p-value DV back into the per-step chain at its declaration position, and the observation emitter renders it as a ``jax.vmap`` fold over the table — the ``(vmap(lambda p: stat(field[p]))(perms) <cmp> stat(field)).mean`` form the ``Surrogate`` schema documents. These tests pin:
 
-* the resolver carries the surrogate payload (statistic / permute / perms / compare /
-  family_reduce) and splices the p-value DV into ``derived`` in declaration order, so a downstream DV that consumes it is emitted after it;
-* the emitted fold is byte-identical (to f64) to a numpy reference under the SAME fixed
-  permutation table — both the symmetric per-element test and the Westfall–Young max-T FWE form (``family_reduce: nanmax``), whose permuted statistic is reduced over vertices to one family-wise null each observed element is tested against (Koller Fig-6 wave detection);
+* the resolver carries the surrogate payload (statistic / permute / perms / compare / family_reduce) and splices the p-value DV into ``derived`` in declaration order, so a downstream DV that consumes it is emitted after it;
+* the emitted fold is byte-identical (to f64) to a numpy reference under the SAME fixed permutation table — both the symmetric per-element test and the Westfall–Young max-T FWE form (``family_reduce: nanmax``), whose permuted statistic is reduced over vertices to one family-wise null each observed element is tested against (Koller Fig-6 wave detection);
 * the fold survives any block decomposition (the grid path feeds blocks, not one trajectory);
-* malformed surrogates (unknown permute symbol / undeclared permutation table / bad
-  family_reduce) are rejected at resolve time.
+* malformed surrogates (unknown permute symbol / undeclared permutation table / bad family_reduce) are rejected at resolve time.
 
 This is the reusable core of the jittable GPU wave detector: any permutation null — spatial nulls, FC significance, wave detection — emits through this one path.
 """

@@ -105,9 +105,7 @@ def plot_vector_field(
     trajectory : bool
         Overlay the simulation trajectory.
     inputs : dict, optional
-        Values for symbols the dfun expects but the phase plane does not supply —
-        typically coupling inputs such as ``c_glob``. Anything unspecified is
-        evaluated at ``0``, giving the isolated-node vector field. Pass e.g.
+        Values for symbols the dfun expects but the phase plane does not supply — typically coupling inputs such as ``c_glob``. Anything unspecified is evaluated at ``0``, giving the isolated-node vector field. Pass e.g.
         ``inputs={"c_glob": 0.3}`` to draw the field at a fixed coupling drive.
     **kwargs
         Forwarded to ``streamplot`` / ``quiver``.

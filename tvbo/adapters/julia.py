@@ -26,15 +26,13 @@ def get_julia(compiled_modules=True):
     Parameters
     ----------
     compiled_modules : bool
-        Ignored (kept for API compatibility). juliacall always uses
-        precompiled modules.
+        Ignored (kept for API compatibility). juliacall always uses precompiled modules.
 
     Returns:
     -------
     (None, Main)
         Tuple of ``(None, Main)`` for backward compatibility.
-        The first element was the pyjulia ``Julia`` instance;
-        with juliacall it is not needed.
+        The first element was the pyjulia ``Julia`` instance; with juliacall it is not needed.
     """
     global _julia_main
     if _julia_main is None:

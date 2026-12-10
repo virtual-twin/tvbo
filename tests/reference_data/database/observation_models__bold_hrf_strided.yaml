@@ -5,7 +5,23 @@ description: 'BOLD fMRI observation model identical to BOLD_TVB''s HRF+Volterra 
   convolution (strided_convolve): the convolution is evaluated only at the retained
   [stride::stride] output samples, avoiding the full-length FFT. Byte-identical to
   a direct full ''valid'' convolution + subsample; equal to the FFT path to FFT roundoff
-  (~1e-12 float64 / ~1e-6 float32); ~70x cheaper with no FFT buffer.'
+  (~1e-12 float64 / ~1e-6 float32); ~70x cheaper with no FFT buffer.
+
+  Measured on float input with kernel support 5000 and TR stride 180: byte-identical
+  to a direct full ''valid'' convolution followed by [s::s] subsampling, because strided_convolve
+  is that same arithmetic with the discarded outputs skipped, not a different algorithm;
+  equal to the FFT path (fftconvolve(..., ''valid'')[s::s]) to ~1e-12 (float64) /
+  ~1e-6 (float32), since FFT and direct convolution are different algorithms that
+  agree only to FFT roundoff, never bit-for-bit at any precision; ~70x fewer multiply-adds
+  per call and no FFT buffer (the FFT of the padded signal is otherwise the whole
+  transient-memory peak of the tuning loop).
+
+  Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batched
+  per-subject cohort fit, where the FFT buffer is the memory blocker and the ~1e-6/~1e-12
+  difference is far below the stochastic tuning noise floor. The convention is mode=''valid''
+  + subsample [s::s], matching the FIC+EIB fit pipeline (not the mode=''same'' centred
+  subsample of BOLD_TVB). When referenced by `iri`, the helper functions this file
+  declares merge into the experiment''s function table (see populate_observation_from_iri).'
 iri: tvbo:observation_models/bold_hrf_strided
 parameters:
   TR:

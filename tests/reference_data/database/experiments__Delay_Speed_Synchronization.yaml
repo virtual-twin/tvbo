@@ -38,6 +38,10 @@ description: 'Coupled Kuramoto phase oscillators on the Desikan-Killiany connect
   length / speed) and measures the Kuramoto order parameter, reproducing the non-monotonic
   delay-organised synchronization of Petkoski & Jirsa (2019).
 
+  A tvbo-native port of tvboptim''s docs/workflows/Delay_Speed_Synchronization.qmd.
+  The connectome carries tract lengths, so delays are derived (DenseLengthGraph) and
+  the swept conduction speed is a live graph leaf.
+
   '
 label: Delays Shape Synchronization
 dynamics:

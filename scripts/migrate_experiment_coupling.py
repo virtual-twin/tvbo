@@ -13,8 +13,7 @@ The rewrite is line-based, not a YAML round-trip. These recipes are hand-authore
 
 Reports by default and rewrites only under `--apply`. A site it cannot migrate unambiguously is reported and left alone rather than guessed at.
 
-    python scripts/migrate_experiment_coupling.py <path>...            # report
-    python scripts/migrate_experiment_coupling.py --apply <path>...    # rewrite
+    python scripts/migrate_experiment_coupling.py <path>...            # report python scripts/migrate_experiment_coupling.py --apply <path>...    # rewrite
 """
 
 from __future__ import annotations

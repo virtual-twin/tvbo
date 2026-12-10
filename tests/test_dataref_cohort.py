@@ -21,13 +21,18 @@ def _ref(**kw):
     return SimpleNamespace(**kw)
 
 
+def _shards(folder, prefixes):
+    """Experiment 30's shard for each of *prefixes* in *folder*, the n-th holding the per-node estimate n."""
+    for value, prefix in enumerate(prefixes, start=1):
+        ds = xr.Dataset({"estimate__J_i": (("node",), np.full(4, float(value)))}, coords={"node": list("ABCD")})
+        ds.to_netcdf(folder / f"{prefix}_exp-30_desc-Model_result.h5", engine="h5netcdf")
+    return folder
+
+
 @pytest.fixture
 def cohort(tmp_path):
     """Three subjects' shards of experiment 30, each holding a per-node estimate that identifies its subject."""
-    for k, sid in enumerate(("01", "02", "03")):
-        ds = xr.Dataset({"estimate__J_i": (("node",), np.full(4, float(k + 1)))}, coords={"node": list("ABCD")})
-        ds.to_netcdf(tmp_path / f"sub-{sid}_exp-30_desc-Model_result.h5", engine="h5netcdf")
-    return tmp_path
+    return _shards(tmp_path, ("sub-01", "sub-02", "sub-03"))
 
 
 def test_a_subject_reads_its_own_shard(cohort):
@@ -86,6 +91,56 @@ def test_cohort_shards_is_none_for_a_single_run(tmp_path, cohort):
     (tmp_path / "exp-5_desc-M_result.h5").write_bytes(b"")
     assert dr.cohort_shards(tmp_path, 5) is None
     assert list(dr.cohort_shards(cohort, 30)) == ["01", "02", "03"]
+
+
+@pytest.fixture
+def sessions(tmp_path):
+    """Experiment 30's shards of subject 01 for two sessions and of subject 02 for one, each holding an estimate that identifies its run."""
+    return _shards(tmp_path, ("sub-01_ses-pre", "sub-01_ses-6month", "sub-02_ses-pre"))
+
+
+def test_a_session_reads_its_own_shard_of_its_subject(sessions):
+    assert dr.locate_exp_container(sessions, 30, subject="01", session="pre").name.startswith("sub-01_ses-pre_")
+    da = dr.resolve_dataref(_ref(experiment=30, output="J_i"), results_root=sessions, subject="01", session="ses-6-month")
+    assert da.dims == ("node",)
+    np.testing.assert_array_equal(da.values, 2.0)
+
+
+def test_a_subject_with_one_session_is_read_without_naming_it(sessions):
+    assert dr.locate_exp_container(sessions, 30, subject="02").name.startswith("sub-02_ses-pre_")
+
+
+def test_several_sessions_of_a_subject_with_none_named_are_refused_by_name(sessions):
+    """Reading the first would bind one session's run to another's result."""
+    with pytest.raises(dr.AmbiguousContainerError, match="one per session \\(ses-6month, ses-pre\\)"):
+        dr.locate_exp_container(sessions, 30, subject="01")
+
+
+def test_a_session_without_a_shard_is_refused(sessions):
+    with pytest.raises(FileNotFoundError, match="no shard for session 'post' of subject '01'.*it has ses-6month, ses-pre"):
+        dr.locate_exp_container(sessions, 30, subject="01", session="post")
+    with pytest.raises(FileNotFoundError, match="no shard for session '6month' of subject '02'"):
+        dr.locate_exp_container(sessions, 30, subject="02", session="6month")
+
+
+def test_a_subjects_shard_without_a_session_serves_every_session_of_that_subject(cohort):
+    """As a group source serves every subject: a fit run once per subject warm-starts each of its sessions."""
+    assert dr.locate_exp_container(cohort, 30, subject="02", session="pre").name == "sub-02_exp-30_desc-Model_result.h5"
+
+
+def test_a_session_without_a_shard_reads_the_subjects_shard_without_a_session(sessions):
+    """A subject fitted once and again for one session: every other session, and a run of the subject as a whole, still reads the fit of the subject."""
+    shared = sessions / "sub-01_exp-30_desc-Model_result.h5"
+    (sessions / "sub-02_ses-pre_exp-30_desc-Model_result.h5").rename(shared)
+    assert dr.locate_exp_container(sessions, 30, subject="01", session="post") == shared
+    assert dr.locate_exp_container(sessions, 30, subject="01") == shared
+    assert dr.locate_exp_container(sessions, 30, subject="01", session="pre").name.startswith("sub-01_ses-pre_")
+
+
+def test_shards_by_session_are_one_run_and_are_not_stacked(sessions):
+    assert dr.saved_per_subject(sessions, 30)
+    with pytest.raises(dr.AmbiguousContainerError, match="stacking over subject and session is not supported"):
+        dr.resolve_dataref(_ref(experiment=30, output="J_i"), results_root=sessions)
 
 
 def test_source_producers_reads_the_declared_algorithm_order(tmp_path):

@@ -1,8 +1,7 @@
 """Dimensional analysis of a model's equations.
 
 The symbolic layer knows a quantity is *real*. This is what lets it know a quantity is
-*a voltage*: units travel **beside** the expression, as a map from the scope's own
-symbols to the unit each was declared in, and propagate through the equation rather than being multiplied into it.
+*a voltage*: units travel **beside** the expression, as a map from the scope's own symbols to the unit each was declared in, and propagate through the equation rather than being multiplied into it.
 
 Beside, not inside, for three reasons. 87% of quantities in the curated database declare no unit, so an expression carrying `Quantity` factors would be inconsistent by construction for almost every model; every consumer of the symbolic layer would have to strip those factors before printing; and the frozen codegen corpus would move. None of that buys anything a separate map does not.
 
@@ -298,15 +297,12 @@ def check_units(model, strictness: str = "dimensional", time_unit: str | None = 
 
     Args:
         model: A `Dynamics`, read through its symbolic projection.
-        strictness: `"dimensional"` compares base-dimension vectors, so `mV/ms` and `V/s`
-            agree. `"exact"` compares the whole quantity, so they do not, and the ratio
-            is reported.
+        strictness: `"dimensional"` compares base-dimension vectors, so `mV/ms` and `V/s` agree. `"exact"` compares the whole quantity, so they do not, and the ratio is reported.
         time_unit: The scope's time unit; resolved via `time_unit_of` when omitted.
 
     Returns:
         One `Verdict` per state equation, each `consistent`, `inconsistent` or
-        `underdetermined`, carrying the derived unit, any inferred units, and the exact
-        ratios of any disagreement.
+        `underdetermined`, carrying the derived unit, any inferred units, and the exact ratios of any disagreement.
     """
     if strictness not in ("dimensional", "exact"):
         raise ValueError(f"strictness must be 'dimensional' or 'exact', not {strictness!r}")

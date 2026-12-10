@@ -3,6 +3,9 @@ part: main
 description: 'Export the Jansen-Rit model from the TVBO database as LEMS XML. 6 state
   variables with derived variables.
 
+  Its 6 state variables and 3 derived variables are the most common neural mass model
+  architecture in the TVBO database.
+
   '
 label: TVBO JansenRit as LEMS
 dynamics:

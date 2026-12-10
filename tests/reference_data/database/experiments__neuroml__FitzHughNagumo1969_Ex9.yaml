@@ -4,6 +4,12 @@ description: 'FitzHugh-Nagumo 1969 model matching NeuroML2 fitzHughNagumo1969Cel
   Parameters from canonical NML2_AbstractCells.nml example. Uses TS=1ms (time_unit:
   ms) as defined in the ComponentType.
 
+  The ComponentType from NeuroML2 Cells.xml uses the parameterised form with explicit
+  a, b, phi, V0, W0 (FitzHugh R. [1969], Chapter 1 in Biological Engineering): F =
+  V - V^3/3 (a DerivedVariable in NML2); dV/dt = (F - W + I) / TS; dW/dt = phi*(V
+  + a - b*W) / TS. The example instance in NML2_AbstractCells.nml is <fitzHughNagumo1969Cell
+  id="fn1969" a="0.7" b="0.08" I="1.0" phi="0.08" V0="0.0" W0="0.0"/>.
+
   '
 label: 'NeuroML: FitzHugh-Nagumo 1969'
 dynamics:

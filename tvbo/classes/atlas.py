@@ -65,8 +65,7 @@ def create_atlas_metadata(fname_atlas, labels="freesurfer"):
 
     Args:
         fname_atlas: Path to the parcellation NIfTI file to derive metadata from.
-        labels: Reserved for a labelling scheme; currently unused (region labels
-            are read directly from the parcellation volume).
+        labels: Reserved for a labelling scheme; currently unused (region labels are read directly from the parcellation volume).
     """
     entities = atlas_data.parse_file_entities(fname_atlas)
     atlas_metadata = tvbo_datamodel.BrainAtlas(

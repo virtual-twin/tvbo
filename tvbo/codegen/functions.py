@@ -11,9 +11,7 @@ Usage
 
 From YAML string:
 
-    from tvbo.codegen.functions import generate_function, generate_loss_function
-    from tvbo.utils import yaml_loader
-    from tvbo.datamodel import Function, LossFunction
+    from tvbo.codegen.functions import generate_function, generate_loss_function from tvbo.utils import yaml_loader from tvbo.datamodel import Function, LossFunction
 
     # Load function from YAML
     func = yaml_loader.loads(yaml_string, Function)
@@ -32,8 +30,7 @@ From Function object directly:
 
     func = Function(
         name='correlation',
-        equation=Equation(rhs='mean((x - mean(x)) * (y - mean(y))) / (std(x) * std(y))'),
-        arguments=[Argument(name='x'), Argument(name='y')]
+        equation=Equation(rhs='mean((x - mean(x)) * (y - mean(y))) / (std(x) * std(y))'), arguments=[Argument(name='x'), Argument(name='y')]
     )
     code = generate_function(func)
 
@@ -143,12 +140,7 @@ def generate_loss_function(
     ...     equation=Equation(rhs='1 - correlation(sim, target)'),
     ...     aggregate=Aggregation(over='node', type='mean'),
     ... )
-    >>> print(generate_loss_function(loss, inner_func_names=['correlation']))
-    def spectral_loss(sim, target):
-        def _per_element_loss(sim, target):
-            return 1 - correlation(sim, target)
-        per_element_losses = jax.vmap(_per_element_loss)(sim, target)
-        return jnp.mean(per_element_losses)
+    >>> print(generate_loss_function(loss, inner_func_names=['correlation'])) def spectral_loss(sim, target): def _per_element_loss(sim, target): return 1 - correlation(sim, target) per_element_losses = jax.vmap(_per_element_loss)(sim, target) return jnp.mean(per_element_losses)
     """
     # Lazy import to avoid circular dependency
     from tvbo.templates import lookup

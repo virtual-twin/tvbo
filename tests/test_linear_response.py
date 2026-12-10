@@ -3,10 +3,8 @@
 The linear-response path builds the network Jacobian ``A`` from a model's dfun metadata and solves the Lyapunov equation ``A P + P A^T + Q = 0`` for the stationary covariance.
 Two things about that are metadata-driven and were not, until these tests, pinned:
 
-* ``Q`` must come from the noise each state variable DECLARES. A model whose noise enters
-  two of six equations — synaptic gating plus a haemodynamic cascade that is *driven*, not forced — gets noise injected into its haemodynamics under a uniform ``Q``.
-* the covariance that comes out must be of the DECLARED observable, which may be a derived
-  variable at the end of an observation cascade (a BOLD signal), not only the first state block.
+* ``Q`` must come from the noise each state variable DECLARES. A model whose noise enters two of six equations — synaptic gating plus a haemodynamic cascade that is *driven*, not forced — gets noise injected into its haemodynamics under a uniform ``Q``.
+* the covariance that comes out must be of the DECLARED observable, which may be a derived variable at the end of an observation cascade (a BOLD signal), not only the first state block.
 
 Both are checked against a NumPy/scipy reference, and the pre-existing uniform-``Q``, first-state-block behaviour is pinned so it cannot drift.
 """

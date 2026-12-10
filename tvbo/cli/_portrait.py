@@ -451,8 +451,7 @@ def compose(
 def _unclaimed(sources: dict, landed: list) -> list[tuple[str, int, int]]:
     """Spec glyphs no cortex cell asked for — they lift off and merge in anyway.
 
-    The cortex needs more glyphs than the spec has, so most letters multiply;
-    a few characters sit at a lighting the surface never reaches. Flying them into the stream is what lets the spec come apart completely.
+    The cortex needs more glyphs than the spec has, so most letters multiply; a few characters sit at a lighting the surface never reaches. Flying them into the stream is what lets the spec come apart completely.
     """
     claimed = {(sx, sy) for *_, sx, sy, _ in landed}
     return [(ch, x, y) for ch, spots in sources.items() for x, y in spots if (x, y) not in claimed]

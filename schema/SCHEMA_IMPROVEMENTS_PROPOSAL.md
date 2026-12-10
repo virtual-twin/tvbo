@@ -1,20 +1,16 @@
 # Schema Improvements Proposal for tvbo_datamodel.yaml
 
-Based on the comprehensive annotation of Schirner2023 using the tvbo-datamodel schema,
-the following improvements are proposed for 100% adherence and better usability.
+Based on the comprehensive annotation of Schirner2023 using the tvbo-datamodel schema, the following improvements are proposed for 100% adherence and better usability.
 
 ## CRITICAL: Schema vs Generated Code Mismatches
 
-During validation, the following mismatches were found between the LinkML schema
-definition and the generated Python datamodel:
+During validation, the following mismatches were found between the LinkML schema definition and the generated Python datamodel:
 
 ### Issue 1: ProcessingStep `operation_type` vs `type`
-The schema defines `operation_type` with `alias: type`, but the generated code
-uses `type` as the field name. YAML files must use `type` not `operation_type`.
+The schema defines `operation_type` with `alias: type`, but the generated code uses `type` as the field name. YAML files must use `type` not `operation_type`.
 
 ### Issue 2: ProcessingStep `function` vs `transformation`
-The schema defines `function` with `alias: transformation`, but the generated code
-uses `transformation` as the field name. YAML files must use `transformation`.
+The schema defines `function` with `alias: transformation`, but the generated code uses `transformation` as the field name. YAML files must use `transformation`.
 
 ### Issue 3: Missing `description` slot in Coupling class
 The `Coupling` class has slots `[name, label, parameters]` but NOT `description`.
@@ -23,16 +19,14 @@ Descriptions must be embedded in `label` field.
 ### Issue 4: Missing `description` slot in Parcellation class
 The `Parcellation` class only has `[label]` as a slot, no `description`.
 
-**Recommendation**: Either add `description` slot to these classes or regenerate
-the Python datamodel to properly handle aliases.
+**Recommendation**: Either add `description` slot to these classes or regenerate the Python datamodel to properly handle aliases.
 
 ---
 
 ## 1. SimulationStudy Top-Level Fields
 
 ### Issue
-The `SimulationStudy` class is missing some commonly needed metadata fields that are
-used in publications.
+The `SimulationStudy` class is missing some commonly needed metadata fields that are used in publications.
 
 ### Proposed Addition
 ```yaml
@@ -396,15 +390,12 @@ Sample:
 ## 10. Network Weights/Lengths Matrix Enhancement
 
 ### Issue
-The `Network` class has `Matrix` for weights/lengths in the old Connectome-style
-representation, but the current schema doesn't have explicit `weights` and `lengths`
-attributes.
+The `Network` class has `Matrix` for weights/lengths in the old Connectome-style representation, but the current schema doesn't have explicit `weights` and `lengths` attributes.
 
 ### Analysis
 Looking at the schema, the Network class uses:
 - `nodes` and `edges` for explicit representation
-- But lacks direct `weights` and `lengths` matrix attributes for the traditional
-  connectome representation used in TVB.
+- But lacks direct `weights` and `lengths` matrix attributes for the traditional connectome representation used in TVB.
 
 ### Proposed Addition
 ```yaml
@@ -459,5 +450,4 @@ Network:
 
 ## Validation
 
-After implementing these changes, the Schirner2023.yaml file should validate with
-full coverage of all concepts from the publication without workarounds.
+After implementing these changes, the Schirner2023.yaml file should validate with full coverage of all concepts from the publication without workarounds.

@@ -74,8 +74,7 @@ class SimulationStudies:
             key: Study key identifying the YAML file to load.
 
         Returns:
-            The loaded [`SimulationStudy`](../classes/study.qmd), which is also
-            stored as the `key` attribute on this registry.
+            The loaded [`SimulationStudy`](../classes/study.qmd), which is also stored as the `key` attribute on this registry.
         """
         from tvbo.classes.study import SimulationStudy
 
@@ -88,8 +87,7 @@ def load_study(citationkey: str):
     """Load a bundled study by its citation key.
 
     Args:
-        citationkey: Name of the study's YAML file (without extension), matching an
-            attribute of `study_metadata_files`.
+        citationkey: Name of the study's YAML file (without extension), matching an attribute of `study_metadata_files`.
 
     Returns:
         The [`SimulationStudy`](../classes/study.qmd) parsed from the matching file.

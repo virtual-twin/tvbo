@@ -6,6 +6,11 @@ description: 'Recover stimulus amplitude and excitability I of a pulse-driven Ge
   from one noisy recording, via numpyro NUTS/MCMC. Three prior scenarios steer the
   posterior along the amplitude/excitability degeneracy ridge. Replicates tvboptim.
 
+  1:1 with tvboptim Stimulation_with_Bayesian_Inference.qmd. A 1 ms pulse drives a
+  single-node Generic2dOscillator in the quiescent regime; from one noisy recording
+  of V both the stimulus amplitude and the excitability I are recovered (they trade
+  off along a degenerate ridge), and priors steer the posterior (scenarios A/B/C).
+
   '
 label: Bayesian Inference (Stimulation)
 dynamics:

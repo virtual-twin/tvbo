@@ -1,8 +1,7 @@
 """Every alias must be a true statement about the unit it maps to.
 
 `_LEGACY_TO_ENUM` translates what an author wrote into TVBO's curated name for it.
-A row is not a preference — it asserts that two spellings are the *same quantity* — so each one is checkable against the vendored facts, and six rows were not true:
-they dropped a milli prefix from a denominator, so `m/ms` was recorded as `m/s` (×1000), `kg/ms²` as `N/m` (×10⁶), and `mM` as `mmol/m³` (×1000).
+A row is not a preference — it asserts that two spellings are the *same quantity* — so each one is checkable against the vendored facts, and six rows were not true: they dropped a milli prefix from a denominator, so `m/ms` was recorded as `m/s` (×1000), `kg/ms²` as `N/m` (×10⁶), and `mM` as `mmol/m³` (×1000).
 
 Silent is the operative word. A rejected unit is a visible error, but a unit quietly rewritten to a neighbouring one leaves a model that loads, validates, renders and runs — a thousand times off.
 """

@@ -1,8 +1,7 @@
 """What :mod:`tvbo.codegen.prune` may and may not remove from generated source.
 
 The passes exist so backend templates can emit the imports and scaffolding a feature
-*may* need without each one growing a condition that drifts. That only works if they are
-trusted, and they are only trustworthy if the cases where removing something would change behaviour are pinned. Those cases are the point of this module: side-effecting imports and right-hand sides, names reached through a string, ``__future__``, star imports, closures, rebinding, and the ordering that ``JAX_PLATFORMS`` depends on.
+*may* need without each one growing a condition that drifts. That only works if they are trusted, and they are only trustworthy if the cases where removing something would change behaviour are pinned. Those cases are the point of this module: side-effecting imports and right-hand sides, names reached through a string, ``__future__``, star imports, closures, rebinding, and the ordering that ``JAX_PLATFORMS`` depends on.
 """
 
 from __future__ import annotations
