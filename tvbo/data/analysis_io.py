@@ -2006,7 +2006,7 @@ def _cell(analysis, axes, point, kwargs, curated):
 def _sweep(analysis, axes, kwargs, node_coords):
     """*analysis* evaluated at every cell of its sweep *axes* (:func:`swept_axes`, :func:`_cell`), laid out by value.
 
-    The exploration's ``mode`` makes the cells: ``product`` the full grid, its dims the axes in declaration order, each holding its values in the order declared (:func:`tvbo.data.types.point_grid`, the layout of an experiment's grid); ``zip`` the paired values on one ``point`` dim with each axis's value as a coordinate on it. An axis a cell's output carries without a coordinate is padded with NaN to its longest length across the cells (:func:`_padded`), so an output whose length follows a swept value, a window, is kept whole in every cell. Cells that hold a labelled axis at different values, such as spectra swept over their FFT length or sampling rate, are refused, since no one grid holds them and an outer join would interleave each cell's values with NaN.
+    The exploration's ``mode`` makes the cells: ``product`` the full grid, its dims the axes in declaration order, each holding its values in the order declared (:func:`tvbo.data.types.point_grid`, the layout of an experiment's grid); ``zip`` the paired values on one ``point`` dim with each axis's value as a coordinate on it. An axis a cell's output carries with a coordinate is laid out by value, on the union of the cells' values, a cell holding NaN where it has no entry: spectra swept over their FFT length or sampling rate lie on the union of their frequencies, and a cell is read back with ``.sel(nfft=…).dropna("frequency")``. An axis without a coordinate is padded with NaN at its end to its longest length across the cells (:func:`_padded`), so an output whose length follows a swept value, a window, is kept whole in every cell.
     """
     import itertools
 
@@ -2043,14 +2043,8 @@ def _sweep(analysis, axes, kwargs, node_coords):
                 f"analysis {name!r} returns an axis named {', '.join(map(repr, clash))}, a name its sweep lays the cells on; rename it."
             )
         cells.append(cell)
-    # On the point dim even where every cell holds one value, which concat would otherwise keep as a scalar.
-    try:
-        swept = xr.concat(_padded(cells), dim="point", join="exact")
-    except xr.AlignmentError as error:
-        raise ValueError(
-            f"analysis {name!r}: the cells of its sweep over {', '.join(map(repr, dims))} cannot be laid on one grid: {error}"
-        ) from None
-    swept = swept.assign_coords(
+    # On the point dim even where every cell holds one value, which concat would otherwise keep as a scalar; joined on the values of every axis that carries a coordinate.
+    swept = xr.concat(_padded(cells), dim="point", join="outer").assign_coords(
         {d: ("point", list(column)) for d, column in zip(dims, zip(*points, strict=True), strict=True)}
     )
     if mode == "zip":

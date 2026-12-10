@@ -250,9 +250,14 @@ def _spectrum(explorations=None, **arguments):
     )
 
 
-def _swept(argument, values):
-    """An exploration sweeping WelchPSD's *argument* over *values*."""
-    return {"lengths": {"space": {f"arguments.{argument}": {"parameter": f"arguments.{argument}", "explored_values": values}}}}
+def _swept(argument, values, mode="product"):
+    """An exploration sweeping WelchPSD's *argument* over *values*, laid out as *mode* lays its cells."""
+    return {
+        "lengths": {
+            "mode": mode,
+            "space": {f"arguments.{argument}": {"parameter": f"arguments.{argument}", "explored_values": values}},
+        }
+    }
 
 
 NPERSEG_SWEPT = _swept("nperseg", [128, 256])
@@ -299,11 +304,22 @@ def test_a_spectrum_of_a_network_signal_keeps_every_trailing_axis_with_its_label
     np.testing.assert_allclose(got.values, power, rtol=1e-10, atol=1e-14)
 
 
+@pytest.mark.parametrize("mode", ["product", "zip"])
 @pytest.mark.parametrize("argument,values", [("nfft", [256, 512]), ("fs", [100.0, 200.0])])
-def test_a_sweep_whose_cells_lie_on_different_frequencies_is_refused(argument, values, tmp_path):
-    """Laid on one grid, the cells of a sweep over the FFT length or the sampling rate would interleave each other's bins with NaN, so the sweep is refused naming the axis."""
-    with pytest.raises(ValueError, match=f"sweep over '{argument}' cannot be laid on one grid.*'frequency'"):
-        _computed(_spectrum(_swept(argument, values), nperseg=128, noverlap=64, nfft=256), tmp_path)
+def test_a_sweep_whose_cells_lie_on_different_frequencies_lays_them_on_the_union(argument, values, mode, tmp_path):
+    """The cells of a sweep over the FFT length or the sampling rate lie on the sorted union of their frequencies, keyed by the swept value in either mode: each cell holds its own spectrum, bit for bit, at its own frequencies and NaN at the frequencies only another cell has."""
+    lengths = {"nperseg": 128, "noverlap": 64, "nfft": 256, "fs": 1000.0}
+    got = _computed(_spectrum(_swept(argument, values, mode), **lengths), tmp_path / "swept")
+    if mode == "zip":
+        got = got.swap_dims(point=argument)
+    grids = [np.fft.rfftfreq(int(cell["nfft"]), 1 / cell["fs"]) for cell in ({**lengths, argument: v} for v in values)]
+    np.testing.assert_array_equal(got.coords["frequency"].values, np.union1d(*grids))
+    for value, grid in zip(values, grids, strict=True):
+        own = _computed(_spectrum(**{**lengths, argument: value}), tmp_path / f"alone-{value}")
+        cell = got.sel({argument: value}).transpose("frequency", "node")
+        np.testing.assert_array_equal(cell.dropna("frequency").coords["frequency"].values, grid)
+        np.testing.assert_array_equal(cell.sel(frequency=grid).values, own.transpose("frequency", "node").values)
+        assert cell.drop_sel(frequency=grid).isnull().all()
 
 
 @pytest.mark.parametrize("nperseg", [np.asarray(256), xr.DataArray(256)], ids=["array", "labelled"])
@@ -319,6 +335,7 @@ def test_a_sweep_over_an_integer_argument_generates_each_cell_with_its_value(tmp
     got = _computed(_spectrum(NPERSEG_SWEPT, nperseg=128, noverlap=64, nfft=512), tmp_path)
     assert set(got.dims) == {"nperseg", "frequency", "node"}
     np.testing.assert_array_equal(got.coords["frequency"].values, np.fft.rfftfreq(512, 1 / 100.0))
+    assert not got.isnull().any()
     for nperseg in (128, 256):
         cell = got.sel(nperseg=nperseg).transpose("frequency", "node")
         np.testing.assert_allclose(cell.values, _welch(nperseg=nperseg, noverlap=64, nfft=512), rtol=1e-10, atol=1e-14)
