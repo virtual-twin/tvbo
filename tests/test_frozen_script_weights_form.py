@@ -79,7 +79,7 @@ def test_the_case_is_a_dense_script_handed_a_bcoo_against_a_delayed_reference():
 
     assert "DenseLengthGraph(" in _experiment().render("tvboptim")
     configured = _experiment()
-    configured.configure()
+    configured = configured.elaborate()
     assert isinstance(solver_weights(configured.network), BCOO)
     assert "DenseLengthGraph(" in _experiment(FAST).render_code("tvboptim")
 

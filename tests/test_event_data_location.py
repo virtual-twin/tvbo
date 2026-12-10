@@ -51,7 +51,7 @@ def _experiment(spec_dir, **event_overrides):
     spec["events"]["drive"].update(event_overrides)
     exp = SimulationExperiment(**spec)
     exp._source_file = str(spec_dir / "study.yaml")
-    exp.configure()
+    exp = exp.elaborate()
     return exp
 
 

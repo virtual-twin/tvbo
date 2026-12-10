@@ -6,18 +6,90 @@
 from __future__ import annotations
 
 import copy
+import warnings
 
 import numpy as np
 
 
 def elaborate(experiment):
-    """A new experiment with *experiment*'s couplings, events and delay flags resolved, as a run or a render resolves them; *experiment* is left as it was.
+    """A new experiment with *experiment*'s couplings, events and delay flags resolved, as every render and run reads them; *experiment* is left as it was.
 
-    Each coupling reads the states the model flags when it declares none, a model whose coupling inputs need a coupling gets the default one, a declared stimulus is lowered to the names and node indices code generation reads, and the delay flags are switched off where the network has no delays. Elaborating an elaborated experiment changes nothing.
+    A model whose coupling inputs need a coupling gets the default one, and each coupling reads the states the model flags when it declares none (`_resolve_coupling`). Declarative stimulus events are lowered, turning `target_variable` into a name and `target_regions` into node indices, the fields code generation reads. An optimization's ``trajectory_observations``, its loss and its fit controls are checked, so one set after construction is refused before any backend renders it. The delay flags are switched off where the network has no delays (`_resolve_delay_flags`). Elaborating an elaborated experiment changes nothing.
+
+    Raises:
+        ValueError: A transform is aimed at a layer the network does not have, a declared stimulus or optimization does not resolve, or the delays of a network that declares them cannot be read.
     """
     elaborated = shared_copy(experiment)
-    elaborated.configure()
+    _resolve_coupling(elaborated)
+    elaborated._resolve_events()
+    elaborated._validate_trajectory_observations()
+    elaborated._validate_optimization_losses()
+    elaborated._validate_fit_controls()
+    _resolve_delay_flags(elaborated)
     return elaborated
+
+
+def _resolve_coupling(experiment) -> None:
+    """Give a network that needs a coupling one, and tell each coupling what it reads.
+
+    A coupling acts over a connectivity, so ``network.coupling`` is the only place one is declared: a model whose ``coupling_inputs`` declare coupling targets needs a coupling to compute them, and a network that names none gets ``Linear``. Each coupling that declares neither incoming nor local states reads the states the model flags ``coupling_variable``.
+    """
+    from tvbo.datamodel import Coupling
+    from tvbo.utils import network_couplings
+
+    dynamics = getattr(experiment, "dynamics", None)
+    network = getattr(experiment, "network", None)
+    if network is None:
+        return
+    if getattr(dynamics, "coupling_inputs", None) and not getattr(network, "coupling", None):
+        network.coupling["Linear"] = Coupling(iri="tvbo:Linear").enrich()
+    if dynamics:
+        flagged = [str(sv.name) for sv in dynamics.state_variables.values() if getattr(sv, "coupling_variable", False)]
+        if flagged:
+            for coupling in network_couplings(network).values():
+                if not getattr(coupling, "incoming_states", None) and not getattr(coupling, "local_states", None):
+                    coupling.incoming_states = list(flagged)
+
+
+def _resolve_delay_flags(experiment) -> None:
+    """Switch the integration's and every coupling's ``delayed`` off where the network has no delays or they are all zero, as with an infinite conduction speed.
+
+    The delays are those `Network.integrated_delays` gives for this experiment's integration step and clock. Tract lengths or a delay layer that depend on a ``used:`` reference, their own or an argument's of a transform on them (`Network.reads_references`), have no values until a run binds the network's references (`Network.bind_references`), so until then the declared delay flags stand, and once they are bound an error reading them is raised. So is an error reading the delays of a network that declares them (`Network.declares_delays`): a delay layer in a unit that is no time is refused, not answered with an undelayed run. Any other network is read best-effort, and its declared flags stand where the read fails. A transform aimed at a layer the network does not have is refused (`Network.refuse_transforms_without_a_layer`).
+    """
+    from tvbo.behaviour.network import NoDelays
+    from tvbo.datamodel import Network
+    from tvbo.utils import network_couplings
+
+    network = getattr(experiment, "network", None)
+    if network is None:
+        return
+    conn = network if isinstance(network, Network) else Network.from_datamodel(network)
+    conn.refuse_transforms_without_a_layer()
+
+    must_read = False
+    try:
+        step, clock = experiment._delay_step(), experiment._clock()
+        if conn.delays_await_binding():
+            return
+        integrates_delays = any(coup.delayed for coup in network_couplings(network).values())
+        must_read = conn.delays_read_references() or (integrates_delays and conn.delay_source() is not None)
+        try:
+            delays = conn.integrated_delays(step, clock)
+        except NoDelays:
+            delays = None
+        except Exception:
+            if must_read:
+                raise
+            delays = None
+        if delays is None or np.allclose(np.nan_to_num(delays, nan=0.0), 0):
+            if getattr(experiment, "integration", None) is not None:
+                experiment.integration.delayed = False
+            for coup in network_couplings(network).values():
+                coup.delayed = False
+    except Exception as e:
+        if must_read:
+            raise
+        warnings.warn(f"Could not configure delays: {e}", stacklevel=2)
 
 
 def shared_copy(record):

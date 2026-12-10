@@ -5701,7 +5701,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
 
         ``delay`` is a layer like the others with one more source behind the explicit edges: a network that stores none and declares none per edge answers with tract length over conduction speed (`calculate_delays` states the order and the units).
 
-        Two layers that are each computed from the other are refused, naming the chain (`_reading`). A declared transform whose target names no layer of this network is not looked for here: `SimulationExperiment.configure` refuses it once (`refuse_transforms_without_a_layer`).
+        Two layers that are each computed from the other are refused, naming the chain (`_reading`). A declared transform whose target names no layer of this network is not looked for here: `SimulationExperiment.elaborate` refuses it once (`refuse_transforms_without_a_layer`).
 
         Parameters
         ----------

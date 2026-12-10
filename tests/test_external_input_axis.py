@@ -74,7 +74,7 @@ def _experiment(tmp_path):
     spec = tmp_path / "t0_sweep.yaml"
     spec.write_text(_T0_SWEEP)
     exp = SimulationExperiment.from_file(str(spec))
-    exp.configure()
+    exp = exp.elaborate()
     return exp
 
 

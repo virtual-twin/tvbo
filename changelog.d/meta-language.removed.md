@@ -1,1 +1,2 @@
 - **`SimulationTool.codegen_format` is retired.** A record that still carries it is refused at load with a message that names `backends`, which replaces it.
+- **`SimulationExperiment.configure()` is removed.** `elaborate()` replaces it, and returns the resolved experiment as a new record instead of changing the one it is called on.

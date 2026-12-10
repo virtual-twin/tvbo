@@ -40,7 +40,7 @@ def _experiment(**event_overrides):
     spec = copy.deepcopy(DECAY_TO_DRIVE)
     spec["events"]["drive"].update(event_overrides)
     exp = SimulationExperiment(**spec)
-    exp.configure()
+    exp = exp.elaborate()
     return exp
 
 
@@ -59,7 +59,7 @@ def test_a_symbol_the_equations_already_carry_is_still_bound_plainly():
     spec["dynamics"]["state_variables"]["x"]["equation"]["rhs"] = "-a * x + I_ext"
     spec["events"]["drive"]["target_variable"] = "I_ext"
     exp = SimulationExperiment(**spec)
-    exp.configure()
+    exp = exp.elaborate()
     code = exp.render_code("tvboptim")
     assert "I_ext = jnp.atleast_1d(external.I_ext)" in code
     assert "dx_dt = (-a) * x + I_ext" in code

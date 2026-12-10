@@ -94,32 +94,6 @@ def _fill_network_couplings(network):
         coup.fill_post_expression()
 
 
-def _resolve_coupling(experiment):
-    """Give a network that needs a coupling one, and tell each coupling what it reads.
-
-    Single source of truth for both ``__init__`` and ``from_datamodel`` paths.
-
-    A coupling acts over a connectivity, so ``network.coupling`` is the only place one is declared and there is nothing to reconcile it against. What is left is supplying the default: a model whose ``coupling_inputs`` declare coupling targets needs a coupling to compute them, and a network that names none gets ``Linear``.
-
-    Each coupling is then told which states it reads, from the dynamics' ``state_variables[*].coupling_variable`` flag — but only when it declares neither incoming nor local states, so a vectorized flavour that states its own is left alone.
-    """
-    dyn = getattr(experiment, "dynamics", None)
-    network = getattr(experiment, "network", None)
-    if network is None:
-        return
-
-    if getattr(dyn, "coupling_inputs", None) and not getattr(network, "coupling", None):
-        # Backends need the expressions and parameters at codegen time, not just the name.
-        network.coupling["Linear"] = _dm().Coupling(iri="tvbo:Linear").enrich()
-
-    if dyn:
-        cvars = [str(sv.name) for sv in dyn.state_variables.values() if getattr(sv, "coupling_variable", False)]
-        if cvars:
-            for coup in network_couplings(network).values():
-                if not getattr(coup, "incoming_states", None) and not getattr(coup, "local_states", None):
-                    coup.incoming_states = list(cvars)
-
-
 NAMED_COLLECTIONS = {"events": "event", "observations": "observation", "functions": "function"}
 """Keyed slots whose key is a name — one the rest of the spec addresses and codegen emits.
 
@@ -293,7 +267,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         Every addressed name is held to being a name. ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. An observation naming a curated model by ``iri`` takes that model's pipeline, parameters and class reference where it states none of its own, and the helper functions the model ships join the experiment's. A network is given where none is declared, each of its couplings is filled from the function it names, and it is settled against the recipe's directory. An integrator is given where none is declared and populated from the ontology, so a loaded one ends up populated exactly like a defaulted one.
 
-        Coupling resolution (incoming states, the default network coupling) is deliberately left to `configure`, so it runs at the execution boundary across all backends and the resolved state is observable only once the experiment is explicitly prepared.
+        Coupling resolution (incoming states, the default network coupling) is left to `elaborate`, which states it in a new record that every render and run reads.
         """
         _reject_unnamed_members(self)
 
@@ -327,7 +301,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def from_datamodel(cls, dm: _dm().SimulationExperiment) -> SimulationExperiment:
         """A `SimulationExperiment` built from the slots *dm* states, through the one constructor every path shares.
 
-        Only the slots *dm* was given are passed on, so a default the record never stated is not restated; the network observations are then checked and the events lowered, as `configure` does before a run.
+        Only the slots *dm* was given are passed on, so a default the record never stated is not restated; the network observations are then checked and the events lowered, as `elaborate` lowers them before a run.
         """
         obj = super().from_datamodel(dm)
         obj._validate_network_observations()
@@ -818,56 +792,6 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         return elaborate(self)
 
-    def configure(self):
-        """Resolve coupling declarations and normalize delay flags.
-
-        Runs at the execution boundary and is backend-agnostic and idempotent: the resolved state persists on the experiment so YAML re-serialization and metadata export reflect what was actually executed. Delayed integration/coupling is disabled when the network has no delays (`Network.integrated_delays`, asked with this experiment's integration step and clock) or they are all zero, as with an infinite conduction speed. Tract lengths or a delay layer that depend on a ``used:`` reference, their own or an argument's of a transform on them (:meth:`Network.reads_references`), have no values until a run binds the network's references (:meth:`Network.bind_references`), so until then the declared delay flags stand, and once they are bound an error reading them is raised here. So is an error reading the delays of a network that declares them (:meth:`Network.declares_delays`): a delay layer in a unit that is no time is refused, not answered with an undelayed run. A transform aimed at a layer the network does not have is refused (:meth:`Network.refuse_transforms_without_a_layer`). Declarative stimulus events are lowered at the same boundary, turning `target_variable` into a name and `target_regions` into node indices — the fields codegen consumes. An optimization's ``trajectory_observations``, its loss and its fit controls are checked here too (`_validate_trajectory_observations`, `_validate_optimization_losses`, `_validate_fit_controls`), so one set after construction is refused before any backend renders it.
-        """
-        _resolve_coupling(self)
-        self._resolve_events()
-        self._validate_trajectory_observations()
-        self._validate_optimization_losses()
-        self._validate_fit_controls()
-
-        network = getattr(self, "network", None)
-        if network is None:
-            return
-        conn = network if isinstance(network, _dm().Network) else _dm().Network.from_datamodel(network)
-        conn.refuse_transforms_without_a_layer()
-
-        must_read = False
-        # Delayed logic is switched off where the network's delays are absent or all zero.
-        try:
-            step, clock = self._delay_step(), self._clock()
-
-            if conn.delays_await_binding():
-                # Tract lengths that read a reference are lengths even while no run has named what it resolves against: the declared delay flags stand.
-                return
-            integrates_delays = any(coup.delayed for coup in network_couplings(self.network).values())
-            must_read = conn.delays_read_references() or (integrates_delays and conn.delay_source() is not None)
-            try:
-                delays = conn.integrated_delays(step, clock)
-            except NoDelays:
-                delays = None
-            except Exception:
-                if must_read:
-                    raise
-                delays = None  # any other network is read best-effort: the declared flags stand where the read fails
-
-            if delays is None or np.allclose(np.nan_to_num(delays, nan=0.0), 0):
-                if getattr(self, "integration", None) is not None:
-                    self.integration.delayed = False
-                # A network with no delays has none for any of its couplings.
-                for coup in network_couplings(self.network).values():
-                    coup.delayed = False
-        except Exception as e:
-            if must_read:
-                raise
-            # Best-effort; keep defaults if anything goes wrong
-            import warnings
-
-            warnings.warn(f"Could not configure delays: {e}", stacklevel=2)
-
     def add_stimulus(self, stimulus):
         """Attach a stimulus to the experiment.
 
@@ -954,7 +878,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def execute(self, format="tvb", rendered_code=None, **kwargs):
         """Render and build the executable object for a backend without running it.
 
-        Calls `configure` to normalize coupling/delay metadata, renders the backend code, and executes it to produce a ready-to-run artefact. The return type depends on `format`:
+        Builds from the elaborated experiment (`elaborate`), whose couplings, events and delay flags are resolved: renders the backend code and executes it to produce a ready-to-run artefact. The return type depends on `format`:
 
         - `"tvb"`: a configured `tvb` `Simulator`.
         - `"tvboptim"` / `"tvb-optim"`: a `Bunch` namespace of the generated functions.
@@ -976,29 +900,30 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         from tvbo.codegen import templater
         from tvbo.data.types import TimeSeries
 
-        # Ensure coupling resolution / delay flags are normalized before any backend code generation. Idempotent — safe if called twice via run().
-        self.configure()
+        experiment = self.elaborate()
         key = Backend.of(format).key
         if key == "tvb":
-            code = rendered_code if rendered_code is not None else self.render_code(format=format)
+            code = rendered_code if rendered_code is not None else experiment.render_code(format=format)
             namespace = templater.exec_globals
             exec(code, namespace)
-            kwargs.setdefault("model_kwargs", self._node_parameter_arrays())
-            sim = namespace["define_simulation"](connectivity=self.network.execute("tvb", time_unit=self._clock()), **kwargs)
-            sim.initial_conditions = self.collect_initial_conditions().data
+            kwargs.setdefault("model_kwargs", experiment._node_parameter_arrays())
+            sim = namespace["define_simulation"](
+                connectivity=experiment.network.execute("tvb", time_unit=experiment._clock()), **kwargs
+            )
+            sim.initial_conditions = experiment.collect_initial_conditions().data
             sim.configure()
             return sim
 
         elif key == "tvboptim":
             namespace = {}
-            code = rendered_code if rendered_code is not None else self.render_code("tvboptim")
+            code = rendered_code if rendered_code is not None else experiment.render_code("tvboptim")
             exec(code, namespace)
             return Bunch(**namespace)
 
         elif key == "jax":
             _return_namespace = kwargs.pop("_return_namespace", False)
             jit = kwargs.get("jit", True)
-            code = rendered_code if rendered_code is not None else self.render_code(format=format, **kwargs)
+            code = rendered_code if rendered_code is not None else experiment.render_code(format=format, **kwargs)
             # Use a fresh namespace each time to avoid JAX tracer leaks between repeated executions (stale tracers in shared globals cause UnexpectedTracerError on re-runs).
             namespace = {"TimeSeries": TimeSeries}
             exec(code, namespace)
@@ -1010,7 +935,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             return jax_model
 
         elif key == "pde":
-            code = rendered_code if rendered_code is not None else self.render_code(format="pde")
+            code = rendered_code if rendered_code is not None else experiment.render_code(format="pde")
             namespace = templater.exec_globals
             exec(code, namespace)
             return namespace
@@ -1617,7 +1542,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             )
 
     def _run_backend(self, format, initial_conditions, results_root, rendered_code, **kwargs):
-        """The run on backend *format* that :meth:`run` documents, before its result is checked against the declared observations."""
+        """The run on backend *format* that :meth:`run` documents, of the elaborated experiment (`elaborate`), before its result is checked against the declared observations."""
         # The switch the CLI uses, so ``exp.run(...)`` and ``tvbo run`` log identically; a no-op once the embedding application has configured logging itself.
         ensure_configured()
 
@@ -1628,8 +1553,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             self._refuse_per_subject_reads_on_device(results_root)
         self._bind_network_references(results_root)
 
-        self.configure()
-        Bunch()
+        experiment = self.elaborate()
 
         # The experiment's own ``execution.backend`` selects the engine when the caller passed none (a spiking network declares ``brian2``).
         format = self._backend(format)
@@ -1641,16 +1565,16 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         from tvbo.run.runners import RUNNERS
         from tvbo.semantics import refuse_unsupported
 
-        lower(self)
-        refuse_unsupported(self, format)
+        lower(experiment)
+        refuse_unsupported(experiment, format)
         key = Backend.of(format).key
-        refuse_unexpanded_run_cells(self)
+        refuse_unexpanded_run_cells(experiment)
         runner = RUNNERS.get(key)
         if runner is None:
             raise ValueError(
                 f"the {key} backend renders code and has no run path; write the code out with `render_code({key!r})` and run it where its tool is installed."
             )
-        return runner(self, initial_conditions, results_root, rendered_code, **kwargs)
+        return runner(experiment, initial_conditions, results_root, rendered_code, **kwargs)
 
     def plot(self, layout=None, panels=None, run_kwargs=None, auto=True, **kwargs):
         """Plot experiment outputs directly or compose multi-panel layouts.
@@ -2623,11 +2547,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
     def render_code(self, format="tvb", **kwargs):
         """Render generated code in *format* (back-compat shim around the registry)."""
-        # Backend codegen requires resolved coupling/delay/stimulus metadata (configure lowers coupling + stimulus events; idempotent).
-        self.configure()
         from tvbo import export as _export
 
-        return _export.render(self, format, **kwargs)
+        return _export.render(self.elaborate(), format, **kwargs)
 
     def render(self, format="yaml", **kwargs) -> str:
         """Unified entry point for rendering the experiment in any output format.
