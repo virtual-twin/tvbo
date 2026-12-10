@@ -706,6 +706,22 @@ def refuse_trial_starts_under_algorithms(exploration: str, groups: list[dict[str
         )
 
 
+def one_noise_sigma(driven: dict) -> float:
+    """The one sigma at which tvboptim's `AdditiveNoise` drives every state of *driven* (state name to positive amplitude); ``0.0`` when it is empty.
+
+    Raises:
+        ValueError: *driven* holds different amplitudes, which one sigma cannot carry without losing the declared ratio between them.
+    """
+    if len(set(driven.values())) > 1:
+        from tvbo.export import noise_backends
+
+        raise ValueError(
+            f"The noise drives {driven} at different amplitudes, and tvboptim's AdditiveNoise takes one sigma for every state it drives. "
+            f"Declare one sigma shared by the driven state variables, or run the experiment on a backend that takes a per-state amplitude ({noise_backends('per_state')})."
+        )
+    return next(iter(driven.values()), 0.0)
+
+
 _SEED_RANGE = 2**32
 
 

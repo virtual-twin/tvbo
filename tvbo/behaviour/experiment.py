@@ -756,16 +756,26 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
     @property
     def noise_sigma_array(self) -> np.ndarray:
-        """Per-state-variable noise sigma, one entry per state variable in model order.
+        """Each state variable's noise amplitude, one entry per state variable in model order, as `tvbo.utils.noise_sigmas` reads it off the dynamics and the integration's noise.
 
-        Each state variable's own declared amplitude (an explicit ``0`` included), else the integration's, else ``0.0``, every one read by `tvbo.utils.noise_sigma`, so `sigma` and `nsig` mean here what they mean on every backend. A read only: nothing is written back into the record.
+        Raises:
+            ValueError: The integration's noise targets a name that is not a state variable of the model.
         """
-        from tvbo.utils import noise_sigma
+        from tvbo.utils import noise_sigmas
 
-        shared = noise_sigma(getattr(self.integration, "noise", None))
-        fallback = 0.0 if shared is None else shared
-        own = (noise_sigma(getattr(sv, "noise", None)) for sv in self.dynamics.state_variables.values())
-        return np.asarray([fallback if sigma is None else sigma for sigma in own], dtype=float)
+        return np.array(list(noise_sigmas(self.dynamics, getattr(self.integration, "noise", None)).values()))
+
+    @property
+    def noise_driven(self) -> dict[str, float]:
+        """The state variables a noise drives, each keyed by name to its positive amplitude, in model order: the positive entries of `noise_sigma_array`.
+
+        Raises:
+            ValueError: The integration's noise targets a name that is not a state variable of the model.
+        """
+        from tvbo.utils import noise_sigmas
+
+        sigmas = noise_sigmas(self.dynamics, getattr(self.integration, "noise", None))
+        return {name: sigma for name, sigma in sigmas.items() if sigma > 0}
 
     @property
     def run_noise(self):
@@ -1684,6 +1694,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         _export.refuse_undeclared_events(self, format)
         _export.refuse_unapplied_model_events(self, format)
         _export.refuse_unhonoured_timing(self, format)
+        _export.refuse_undrawn_noise(self, format)
         refuse_unexpanded_run_cells(self)
 
         if format.lower() == "tvb":

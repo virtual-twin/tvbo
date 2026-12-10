@@ -210,48 +210,26 @@ from tvbo.utils.units import time_unit_of, unit_to_si_factor
 time_unit = time_unit_of(integration, experiment)
 time_si_factor = unit_to_si_factor(time_unit)
 
-# Differentiation strategy -> native-solver kwargs, resolved in the tvboptim Python
-# layer (shared with the solver template) rather than duplicated across mako blocks.
-from tvbo.templates.tvboptim.utils import resolve_solver_kwargs, resolve_optimizer_mode, render_analysis_observations, render_recorded_observable, render_inference, render_adiabatic_signal, resolve_reductions, streaming_block_size, streaming_post_eval_plan, edge_label, edge_const, node_label, node_const, used_const
+# Differentiation strategy -> native-solver kwargs, resolved in the tvboptim Python layer (shared with the solver template) rather than duplicated across mako blocks.
+from tvbo.templates.tvboptim.utils import resolve_solver_kwargs, resolve_optimizer_mode, render_analysis_observations, render_recorded_observable, render_inference, render_adiabatic_signal, resolve_reductions, streaming_block_size, streaming_post_eval_plan, edge_label, edge_const, node_label, node_const, used_const, one_noise_sigma
 solver_kwargs_str = resolve_solver_kwargs(integration, dt)
 # A forward scan honours coupling_evaluation but not the gradient kwargs, so only this one is passed.
 _ce = getattr(integration, 'coupling_evaluation', None) if integration else None
 warmstart_solver_kwargs = 'recompute_coupling_per_stage=True' if str(_ce) == 'per_stage' else ''
 opt_mode = resolve_optimizer_mode(integration)
 
-# Noise configuration from state_variables or integration.
-# sigma is the standard deviation of the per-step Wiener increment, read through the shared reader so this template and the adapter cannot drift.
-from tvbo.utils import noise_sigma as _shared_noise_sigma
-def _noise_sigma(noise_obj):
-    return _shared_noise_sigma(noise_obj) or 0.0
-
-noise_sigma_per_state = []
-noise_targets = []
-for sv_name, sv in model.state_variables.items():
-    sigma = _noise_sigma(getattr(sv, 'noise', None))
-    if sigma > 0:
-        noise_targets.append(sv_name)
-    noise_sigma_per_state.append(sigma)
-
-# Integration-level noise applies to all states if no per-state noise
-if not any(s > 0 for s in noise_sigma_per_state):
-    sigma = _noise_sigma(getattr(integration, 'noise', None))
-    if sigma > 0:
-        noise_sigma_per_state = [sigma] * len(model.state_variables)
-        noise_targets = list(model.state_variables.keys())
-
-has_noise = any(s > 0 for s in noise_sigma_per_state)
-noise_sigma = noise_sigma_per_state if len(set(noise_sigma_per_state)) > 1 else [noise_sigma_per_state[0]] if noise_sigma_per_state else [0.0]
-# For targeted noise (apply_to), extract the sigma for the targeted states only
-# AdditiveNoise takes a single scalar sigma, so all targeted states share the same sigma
-noise_sigma_targeted = [s for s in noise_sigma_per_state if s > 0]
-noise_sigma_value = noise_sigma_targeted[0] if noise_sigma_targeted else 0.0
+# The standard deviation of each state's per-step Wiener increment, from the experiment's one reader of amplitudes and targets; the driven states are those with a positive one.
+noise_sigma_per_state = experiment.noise_sigma_array.tolist()
+noise_driven = experiment.noise_driven
+noise_sigma_targeted = list(noise_driven.values())
+has_noise = bool(noise_driven)
 
 # Over the state axis the amplitude varies along the mixed axis, where `L diag(sigma)` is not the declared `diag(sigma) C diag(sigma)`, so fold the amplitudes in and drive every state at unit amplitude.
 noise_cov_fold = bool(noise_cov) and str(noise_cov['axis']) == 'state'
 if noise_cov_fold:
-    noise_sigma_value = 1.0
-    noise_targets = list(model.state_variables.keys())
+    noise_sigma_value, noise_targets = 1.0, list(model.state_variables)
+else:
+    noise_sigma_value, noise_targets = one_noise_sigma(noise_driven), list(noise_driven)
 
 # Network metadata
 n_nodes = N_nodes = getattr(network, 'number_of_nodes', None) or getattr(network, 'number_of_regions', 1)
@@ -1777,11 +1755,7 @@ def create_network(
     _DELAY_LINES.update({_k: (list(getattr(_c, "SOURCE_STATE_NAMES", None) or _c.INCOMING_STATE_NAMES), _c.buffer_strategy) for _k, _c in coupling_dict.items() if isinstance(_c, DelayedCoupling)})
 
     % if has_noise:
-    % if noise_targets:
     noise = AdditiveNoise(sigma=noise_sigma, apply_to=${noise_targets}, key=jax.random.key(${random_seed})) if noise_sigma > 0 else None
-    % else:
-    noise = AdditiveNoise(sigma=noise_sigma, key=jax.random.key(${random_seed})) if noise_sigma > 0 else None
-    % endif
     % else:
     noise = None
     % endif
