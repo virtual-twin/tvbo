@@ -1,14 +1,10 @@
 # TVB-O Ontology
 
-Source modules for TVB-O (The Virtual Brain Ontology). Everything here merges
-into one artifact, `tvbo.owl`, which the runtime loads and which we submit
-upstream (W3C / community ontology hubs).
+Source modules for TVB-O (The Virtual Brain Ontology). Everything here merges into one artifact, `tvbo.owl`, which the runtime loads and which we submit upstream (W3C / community ontology hubs).
 
 ## Modules
 
-Two kinds of file live here: **generated** modules (rebuilt from the LinkML
-schema or the YAML database — never hand-edit them) and **hand-authored**
-modules (OWL statements LinkML cannot express).
+Two kinds of file live here: **generated** modules (rebuilt from the LinkML schema or the YAML database — never hand-edit them) and **hand-authored** modules (OWL statements LinkML cannot express).
 
 | File | Origin | Purpose |
 |------|--------|---------|
@@ -27,15 +23,12 @@ modules (OWL statements LinkML cannot express).
 
 ## Workflow
 
-1. Change the structural model in the LinkML schema (`schema/tvbo_datamodel.yaml`),
-   then regenerate with `make gen-owl` and `make gen-shacl`.
-2. For statements LinkML cannot express (equivalences, disjointness, axiomatised
-   taxonomies), edit `tvb-o-axioms.ttl` or add a dedicated module such as
+1. Change the structural model in the LinkML schema (`schema/tvbo_datamodel.yaml`), then regenerate with `make gen-owl` and `make gen-shacl`.
+2. For statements LinkML cannot express (equivalences, disjointness, axiomatised taxonomies), edit `tvb-o-axioms.ttl` or add a dedicated module such as
    `tvb-o-bifurcation.ttl`.
 3. Rebuild the A-box from the YAML database with `make gen-abox`.
 4. Merge everything into `tvbo.owl` with `make gen-merged`. That target runs the
-   ROBOT merge, applies the `.ru` updates, reasons with ELK, and copies the
-   result to the runtime path.
+   ROBOT merge, applies the `.ru` updates, reasons with ELK, and copies the result to the runtime path.
 5. Submit `ontology/` upstream.
 
 ## Generation
@@ -49,5 +42,4 @@ make gen-merged   # → tvbo.owl           (merge + reason; also packaged for ru
 ```
 
 The generated outputs are checked in so external consumers need no LinkML or
-ROBOT toolchain. CI rebuilds them on every PR and fails if a committed copy
-drifts from its regenerated form.
+ROBOT toolchain. CI rebuilds them on every PR and fails if a committed copy drifts from its regenerated form.

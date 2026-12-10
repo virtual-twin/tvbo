@@ -107,6 +107,11 @@ def run(
         "injects that subject's empirical target (e.g. their FC). Set per shard "
         "by the workflow fan-out.",
     ),
+    session: str = typer.Option(
+        None,
+        "--session",
+        help="Active session of --subject, for a subject whose data has several: the run reads that session's files and writes `sub-<subject>_ses-<session>_…`.",
+    ),
     rendered: Path = typer.Option(
         None,
         "--rendered",
@@ -217,6 +222,10 @@ def run(
             _common.die(
                 f"--code-module is a local-only flag: the emitted kit decides what its rules import, so --engine {engine} would drop it. Only a Snakemake kit passes the study's figure code_modules to its rules; run locally, or declare the module in a figure's code_modules."
             )
+        if session is not None:
+            _common.die(
+                f"--session is a local-only flag: a workflow kit fans out one task per subject and none per session, so --engine {engine} would drop it. Run the session locally with `tvbo run {spec} --subject <id> --session {session}`."
+            )
         _dispatch_to_engine(engine, spec=spec, backend=backend, experiment=experiment, container=container, out_dir=out_dir)
         return
 
@@ -242,6 +251,7 @@ def run(
             ("--rendered", rendered),
             ("--limit", limit),
             ("--subject", subject),
+            ("--session", session),
             ("--duration", duration),
             ("--max-iterations", max_iterations),
             ("--smoke", smoke or None),
@@ -321,6 +331,7 @@ def run(
         smoke=smoke,
         duration=duration,
         subject=subject,
+        session=session,
         results_root=results_root,
         rendered=rendered,
         limit=limit,
@@ -354,6 +365,7 @@ def _run_options(
     smoke: bool,
     duration: float | None,
     subject: str | None,
+    session: str | None,
     results_root: Path | None,
     rendered: Path | None,
     limit: int | None,
@@ -382,6 +394,7 @@ def _run_options(
         max_iterations=max_iterations if max_iterations is not None else (1 if smoke else None),
         duration=duration,
         subject=subject,
+        session=session,
         results_root=results_root,
         rendered_code=rendered_code,
         limit=limit,

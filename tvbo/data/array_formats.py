@@ -587,7 +587,7 @@ def import_table(path, variables) -> xr.Dataset:
 
 
 class CsvCompanionStore(_Store):
-    """A network's CSV companion: one space-separated CSV per array (`matrix_io.write_csv_array`), each named on the sidecar's record of what it holds (`matrix_io.csv_links`), which also gives the dtype, format and shape the file does not record. What it holds comes from those links, and a header answer from them and, where they state no shape, the file's line and field counts, no value parsed.
+    """A network's companion of one file per array, each named on the sidecar's record of what it holds (`matrix_io.csv_links`): a space-separated CSV (`matrix_io.write_csv_array`), for which the link also gives the dtype, format and shape the file does not record, or for a dense node-by-node layer a CIFTI-2 parcellated connectivity file (`matrix_io.write_pconn`), which records its own and is read onto the sidecar's node labels (`matrix_io.read_pconn`). What it holds comes from those links, and a header answer from them and, where a CSV's link states no shape, the file's line and field counts, no value parsed.
 
     A CSV companion no record names was written when a CSV held one matrix: that of the sidecar's first template edge, or ``weight`` when none is declared. A linked companion also holds ``nodes/coordinates`` when every node the sidecar lists has a position, which those positions are.
 
@@ -624,6 +624,12 @@ class CsvCompanionStore(_Store):
     def _coordinates(self, key: str):
         return self.positions if key == "nodes/coordinates" else None
 
+    @cached_property
+    def labels(self) -> list | None:
+        """The labels of the sidecar's nodes, which a file that names its rows is read onto; ``None`` unless every node it lists has one."""
+        found = [matrix_io._slot(node, "label") for node in self.meta.get("nodes") or []]
+        return found if found and all(label is not None for label in found) else None
+
     def _link(self, key: str) -> dict:
         if key not in self.links:
             raise KeyError(f"{self.path} holds no {key!r}")
@@ -651,6 +657,9 @@ class CsvCompanionStore(_Store):
             return ArrayInfo(key, coordinates.shape, coordinates.dtype, "dataset", int(coordinates.nbytes))
         link = self._link(key)
         dtype, fmt = np.dtype(link.get("dtype") or "float64"), link.get("format") or "dense"
+        if matrix_io.is_pconn(str(link["path"])):
+            shape, dtype = matrix_io.pconn_info(link["path"])
+            return ArrayInfo(key, shape, dtype, fmt, int(np.prod(shape)) * dtype.itemsize)
         if fmt in ("csr", "coo"):
             lines, _ = matrix_io._lines_and_fields(link["path"])
             return ArrayInfo(key, self._sparse_shape(key), dtype, fmt, lines * dtype.itemsize)
@@ -660,11 +669,13 @@ class CsvCompanionStore(_Store):
         )
 
     def read(self, key: str):
-        """The array from the CSV holding it, at the dtype, format and shape its link gives; ``OSError`` when that CSV cannot be read."""
+        """The array from the file holding it: a CSV's at the dtype, format and shape its link gives, a CIFTI-2 file's on the sidecar's node labels; ``OSError`` when that file cannot be read."""
         coordinates = self._coordinates(key)
         if coordinates is not None:
             return coordinates
         link = self._link(key)
+        if matrix_io.is_pconn(str(link["path"])):
+            return matrix_io.read_pconn(link["path"], self.labels)
         fmt = link.get("format")
         shape = self._sparse_shape(key) if fmt in ("csr", "coo") else matrix_io.parse_shape(link.get("shape"))
         return matrix_io.read_csv_array(link["path"], shape, link.get("dtype"), fmt)

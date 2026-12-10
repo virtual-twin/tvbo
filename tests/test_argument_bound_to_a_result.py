@@ -240,6 +240,22 @@ def test_a_value_saved_per_subject_is_read_for_the_running_subject_only(tmp_path
     assert "s_start=1.0" in experiment.render_code("tvboptim")
 
 
+def test_a_run_of_a_subject_and_session_binds_the_value_of_that_shard(tmp_path, observation_values):
+    """Exp 7 is one shard per session of sub-01: a run is told its subject and session before it reads its bound arguments, and a session spelled `ses-post` is the session `post`, in what it reads and in the name it writes."""
+    spec = _study(tmp_path, _EXPERIMENT.format(id=1, **{**_LITERAL, "s_start": _BOUND["s_start"]}))
+    results = study_path("results", root=tmp_path)
+    (results / "exp-7_model-Rotor_result.h5").unlink()
+    for session, value in (("pre", 2.0), ("post", 4.0)):
+        xr.Dataset({"observation__l_s": ((), value)}).to_netcdf(
+            results / f"sub-01_ses-{session}_exp-7_model-Rotor_result.h5", engine="h5netcdf"
+        )
+    experiment = _experiment(spec)
+    for session, value in (("pre", 2.0), ("ses-post", 4.0)):
+        observed = experiment.run("tvboptim", active_subject="01", active_session=session, quiet=True).observations
+        np.testing.assert_allclose(observation_values(observed.x_scaled), observation_values(observed.x_trace) / value)
+    assert experiment.get_result_stem().startswith("sub-01_ses-post_exp-1_")
+
+
 def test_a_result_of_another_study_is_not_checked_against_this_studys_shards(tmp_path):
     """This study's Exp 7 is saved per subject; a reference to Exp 7 of the study `Other` reads none of it, so it is not refused as per subject."""
     from types import SimpleNamespace

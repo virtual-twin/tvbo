@@ -1,8 +1,7 @@
 """The CUDA driver and the kernel it loads agree about the model.
 
 `compile_cuda` looked the kernel name up on `experiment.network.dynamics` — the network's
-*library* of models, a keyed dict — while the template renders the one model the kernel
-integrates, `experiment.dynamics`. So `exp.run("cuda")` raised `AttributeError: 'dict' object has no attribute 'name'` before it ever reached a GPU, and had it not, the name would have been the hemodynamic model rather than the integrated one. `n_states` sized the state buffer from the same wrong place.
+*library* of models, a keyed dict — while the template renders the one model the kernel integrates, `experiment.dynamics`. So `exp.run("cuda")` raised `AttributeError: 'dict' object has no attribute 'name'` before it ever reached a GPU, and had it not, the name would have been the hemodynamic model rather than the integrated one. `n_states` sized the state buffer from the same wrong place.
 
 None of this needs a GPU to check: the emitted source names the kernel, and the driver computes the name it will ask for. CI has no GPU, so this is the part that can be pinned.
 """

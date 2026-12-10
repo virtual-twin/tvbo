@@ -57,22 +57,4 @@ simulation_experiments:
           value: 0.56
           unit: mV^-1
 
-      # How would those be defined? @LeonMartin
-
-      # properties:
-      #   d: 12
-      #   m: 3
-      #   o: 1
-      #   n:
-      #     values: [2, 4, 6]
-      #     description: n1=2, n2=4, n3=4+2
-      #   Cvar:
-      #     values: ["V2", "V3", "V6"] # V2, V3 OR V6
-      #   Svar:
-      #     values: ["gamma1", "gamma2", "gamma4"] # gamma1, gamma2 OR gamma4
-      #   VOIBOLD:
-      #     values: ["V2-V3", "V4-V5", "V6 and V7"] # V2-V3, V4-V5 OR V6 and V7
-      #   VOiM/EEG:
-      #     values: ["V2-V3"]
-      #   alphabif:
-      #     value: ["P", "Q", "U"]
+      # Open (@LeonMartin): how to define the properties d=12, m=3, o=1, n one of [2, 4, 6] (n1=2, n2=4, n3=4+2), Cvar one of [V2, V3, V6], Svar one of [gamma1, gamma2, gamma4], VOIBOLD one of [V2-V3, V4-V5, V6 and V7], VOiM/EEG [V2-V3], alphabif [P, Q, U]?

@@ -687,13 +687,9 @@ optimizations:
   spectral_gradient_fit:
     name: spectral_gradient_fit
     label: Spectral Gradient Fitting
-    description: 'Fit region-specific a and b parameters to reproduce the MEG frequency
+    description: Fit region-specific a and b parameters to reproduce the MEG frequency
       gradient. Target frequencies range from 11 Hz (visual cortex) to 7 Hz (most
       distant regions from lateral occipital gyrus).
-
-      # Free parameters to optimize (references to dynamics.parameters by name)
-
-      '
     free_parameters:
     - parameter: JansenRit.a
       heterogeneous: true

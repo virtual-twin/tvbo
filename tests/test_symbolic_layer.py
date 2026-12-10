@@ -236,8 +236,7 @@ def test_the_analysis_view_is_a_system_of_odes(model: Dynamics):
     """`Derivative(y0(t), t)` must survive `doit()`, which pins the two `t`s together.
 
     The derivative is taken with respect to a symbol resolved from the scope, so it is the same object as the one inside `y0(t)`. Built fresh it is not, and SymPy then reads the left-hand side as a derivative with respect to an absent variable and evaluates it to
-    **zero** — while `str()` still prints `Derivative(y0(t), t)`, which is why nothing else
-    in this suite noticed. Every consumer that treats `symbolic` as a system of ODEs (`Matrix.jacobian`, `dsolve`, fixed-point `solve`) is handed `0 = rhs` instead.
+    **zero** — while `str()` still prints `Derivative(y0(t), t)`, which is why nothing else in this suite noticed. Every consumer that treats `symbolic` as a system of ODEs (`Matrix.jacobian`, `dsolve`, fixed-point `solve`) is handed `0 = rhs` instead.
     """
     equation = model.symbolic["state"][0]
 
@@ -250,8 +249,7 @@ def test_the_analysis_view_is_a_system_of_odes(model: Dynamics):
 def test_every_left_hand_side_is_the_symbol_the_equations_use(name: str):
     """A left-hand side is resolved from the scope, never minted beside it.
 
-    `Symbol("x") != Symbol("x", real=True)` and `Function("f") != Function("f", real=True)`;
-    both pairs `srepr` identically and `subs` across either does nothing rather than raising. So a derived parameter whose left-hand side was rebuilt substitutes into none of its own equations, and a function's formal argument does not occur in its own body.
+    `Symbol("x") != Symbol("x", real=True)` and `Function("f") != Function("f", real=True)`; both pairs `srepr` identically and `subs` across either does nothing rather than raising. So a derived parameter whose left-hand side was rebuilt substitutes into none of its own equations, and a function's formal argument does not occur in its own body.
     """
     model = Dynamics.from_file(str(MODEL_ROOT / f"{name}.yaml"))
     scope = model.get_symbolic_elements(time_dependent=True)
@@ -370,8 +368,7 @@ def test_an_unfilled_model_answers_rather_than_raising():
 def test_a_copy_gets_its_own_layer(model: Dynamics):
     """A layer holds the model it was built for, so it must not travel to a copy.
 
-    Carried over, the clone's edits would neither invalidate the cache nor reach the scope:
-    it would be answering questions about the original.
+    Carried over, the clone's edits would neither invalidate the cache nor reach the scope: it would be answering questions about the original.
 
     Every copy protocol is checked: `copy.copy` and Pydantic's `model_copy` both carry the attribute across with no hook to exclude it.
     """

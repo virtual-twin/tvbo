@@ -233,8 +233,7 @@ def render_claude_code(
     Parameters
     ----------
     managed
-        If True, stamp ``managed-by: tvbo`` and ``tvbo-version`` into the frontmatter so :func:`is_managed_file` can recognise our files.
-    use_install_name
+        If True, stamp ``managed-by: tvbo`` and ``tvbo-version`` into the frontmatter so :func:`is_managed_file` can recognise our files. use_install_name
         If True, use :attr:`Skill.install_name` (with the ``tvbo-`` prefix); otherwise use the raw canonical ``name`` (for in-repo rendering).
     """
     target_name = _target_name(skill, use_install_name)
@@ -257,8 +256,7 @@ def render_copilot(
     Parameters
     ----------
     managed
-        If True, stamp ``managed-by: tvbo`` and ``tvbo-version`` into the frontmatter so :func:`is_managed_file` can recognise our files.
-    use_install_name
+        If True, stamp ``managed-by: tvbo`` and ``tvbo-version`` into the frontmatter so :func:`is_managed_file` can recognise our files. use_install_name
         If True, use :attr:`Skill.install_name` (with the ``tvbo-`` prefix); otherwise use the raw canonical ``name`` (for in-repo rendering).
     """
     fm = {"applyTo": ",".join(skill.applies_to) if skill.applies_to else "**"}

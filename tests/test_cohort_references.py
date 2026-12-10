@@ -136,6 +136,64 @@ def test_a_query_matching_several_of_a_subjects_files_is_refused(root):
     assert cohort.subject_file(root, "sub-01", {"atlas": "Toy", "desc": "SC"}, "relmat").parent.name == "dwi"
 
 
+SESSION_SCALE = {"pre": 1.0, "post": 2.0}
+
+
+@pytest.fixture
+def two_sessions(tmp_path):
+    """Subject 01 with one connectome per session, the second session's weights doubled, and subject 02 with one that carries no session."""
+    data = tmp_path / "sessions"
+    w, length = _raw("01")
+    for session, scale in SESSION_SCALE.items():
+        folder = data / "sub-01" / f"ses-{session}" / "dwi"
+        folder.mkdir(parents=True)
+        net = Network.from_matrix(weights=scale * w, lengths=length, labels=LABELS)
+        net.save(folder / f"sub-01_ses-{session}_atlas-Toy_desc-SC_relmat.yaml")
+    _write_subject(data, "02")
+    return data
+
+
+def _both(root):
+    return Dataset(dataset_id="toy_sessions", bids_root=str(root), cohorts=[{"cohort_id": "four", "members": ["01", "02"]}])
+
+
+def test_a_run_of_a_session_reads_that_sessions_file_of_its_subject(two_sessions):
+    for session, scale in SESSION_SCALE.items():
+        one = dataref.resolve_dataref(
+            DataRef(**_member("weight")), datasets=[_both(two_sessions)], subject="01", session=session
+        )
+        np.testing.assert_array_equal(one.values, np.float32(scale) * _raw("01")[0])
+
+
+def test_a_file_without_a_session_serves_every_session_of_its_subject(two_sessions):
+    one = dataref.resolve_dataref(DataRef(**_member("weight")), datasets=[_both(two_sessions)], subject="02", session="post")
+    np.testing.assert_array_equal(one.values, _raw("02")[0])
+
+
+def test_a_query_that_fixes_the_session_is_read_as_written_whichever_session_runs(two_sessions):
+    """A follow-up session's run reads the baseline connectome by naming its session in the query."""
+    baseline = DataRef(**_member("weight", query={**QUERY, "session": "pre"}))
+    one = dataref.resolve_dataref(baseline, datasets=[_both(two_sessions)], subject="01", session="post")
+    np.testing.assert_array_equal(one.values, _raw("01")[0])
+
+
+def test_several_sessions_with_none_running_are_refused_naming_them(two_sessions):
+    with pytest.raises(ValueError, match="ambiguous for sub-01.*sessions post, pre.*--session"):
+        dataref.resolve_dataref(DataRef(**_member("weight")), datasets=[_both(two_sessions)], subject="01")
+
+
+def test_a_session_its_subject_has_no_file_of_is_refused(two_sessions):
+    with pytest.raises(FileNotFoundError, match="sub-01 of session 'rest'.*ses-post, ses-pre"):
+        dataref.resolve_dataref(DataRef(**_member("weight")), datasets=[_both(two_sessions)], subject="01", session="rest")
+
+
+def test_a_pinned_member_is_read_the_same_whichever_session_runs(two_sessions):
+    """The running session is its own subject's: it does not choose among another member's files."""
+    pinned = DataRef(**_member("weight", sel={"subject": "01"}))
+    with pytest.raises(ValueError, match="ambiguous for sub-01"):
+        dataref.resolve_dataref(pinned, datasets=[_both(two_sessions)], subject="02", session="post")
+
+
 def _analyses():
     common = {
         "execution": {"backend": "tvboptim"},
@@ -308,6 +366,14 @@ def _sourced_as_declared_weights(tmp_path, root, results):
     return Network(**spec, primary_weight="sc").bind_references(subject="01", datasets=[_dataset(root)], results_root=results)
 
 
+def _frozen_as_declared_weights(tmp_path, root, results):
+    """`_sourced_as_declared_weights` after its weights were read, saved, and loaded again with nothing bound."""
+    net = _sourced_as_declared_weights(tmp_path, root, results)
+    net.matrix("weight")
+    net.save(tmp_path / "frozen_network.yaml")
+    return Network.from_file(tmp_path / "frozen_network.yaml")
+
+
 def test_a_sourced_layer_replaces_the_companions_under_the_other_name_of_the_weights(root, results, tmp_path):
     """``sc`` is the weight layer, so the companion's ``weight`` leaves the edges and its other layers stay."""
     net = _sourced_as_declared_weights(tmp_path, root, results)
@@ -321,14 +387,24 @@ def test_a_run_materialises_the_sourced_layer_and_not_the_companions_other_name_
 
 
 def test_a_frozen_companion_holds_the_sourced_layer_and_not_the_one_it_replaced(root, results, tmp_path):
-    net = _sourced_as_declared_weights(tmp_path, root, results)
-    net.matrix("weight")
-    net.save(tmp_path / "frozen_network.yaml")
+    back = _frozen_as_declared_weights(tmp_path, root, results)
     with h5py.File(tmp_path / "frozen_network.h5") as companion:
         assert sorted(companion["edges"]) == ["length", "sc"]
-    back = Network.from_file(tmp_path / "frozen_network.yaml")
     back.bind_references(subject="01", datasets=[_dataset(root)], results_root=results)
     np.testing.assert_array_equal(back.materialize("weight").arrays["edges/weight"], _expected("01")[2])
+
+
+def test_a_frozen_network_holds_the_layers_its_companion_stores(root, results, tmp_path):
+    """Without the cohort at hand, a layer a run read is the matrix it froze; a reference the companion holds nothing for stays."""
+    back = _frozen_as_declared_weights(tmp_path, root, results)
+    with pytest.raises(LookupError, match="cohort 'four' is not declared"):
+        back.matrix("weight")
+    assert back.hold_stored_layers() == ["sc"] and back.unread_sourced_layers() == []
+    np.testing.assert_array_equal(back.materialize("weight").arrays["edges/weight"], _expected("01")[2])
+
+    Network(**_network_spec()).save(tmp_path / "spec_network.yaml")
+    spec = Network.from_file(tmp_path / "spec_network.yaml")
+    assert spec.hold_stored_layers() == [] and spec.unread_sourced_layers() == ["weight", "length"]
 
 
 def test_a_sourced_layer_beats_the_one_a_graph_generator_builds(root, results):
@@ -439,6 +515,22 @@ def test_a_per_subject_run_integrates_that_subjects_normalised_connectome(root, 
     weight = _expected(subject)[0]
     np.testing.assert_allclose(settled, np.linalg.solve(np.eye(4) - weight, np.ones(4)), rtol=1e-6)
     assert not np.allclose(settled, np.linalg.solve(np.eye(4) - _expected("02")[0], np.ones(4)), rtol=1e-3)
+
+
+def test_a_run_of_a_session_saves_a_shard_named_by_subject_and_session(root, results, tmp_path):
+    """The subject's connectome carries no session, so it serves the session that runs; the result is the session's own."""
+    pytest.importorskip("tvboptim")
+    from tvbo import SimulationStudy
+
+    experiment = SimulationStudy.from_file(str(_study_file(root, tmp_path))).get_experiment(1)
+    result = experiment.run(format="tvboptim", active_subject="01", active_session="pre", results_root=results)
+    settled = np.asarray(result.integration.data.isel(time=-1)).ravel()
+    np.testing.assert_allclose(settled, np.linalg.solve(np.eye(4) - _expected("01")[0], np.ones(4)), rtol=1e-6)
+
+    result.save(str(tmp_path / "out"))
+    name = "sub-01_ses-pre_exp-1_model-Relaxation_result.h5"
+    assert (tmp_path / "out" / name).is_file() and (tmp_path / "out" / name).with_suffix(".yaml").is_file()
+    assert dataref.locate_exp_container(tmp_path / "out", 1, subject="01", session="pre").name == name
 
 
 def test_a_run_with_no_subject_refuses_a_connectome_that_is_one_subjects(root, results, tmp_path):

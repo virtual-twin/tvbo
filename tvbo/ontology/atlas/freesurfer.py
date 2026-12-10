@@ -30,8 +30,7 @@ def fs_mapper(output: str = "label") -> dict[int | str, int | str]:
     """Create a mapping between FreeSurfer indices and labels.
 
     Args:
-        output (str, optional): If "label", return a mapping id → label. If "index",
-            return a mapping label → id. Defaults to "label".
+        output (str, optional): If "label", return a mapping id → label. If "index", return a mapping label → id. Defaults to "label".
 
     Returns:
         dict: Mapping between indices and labels according to the selected output mode.

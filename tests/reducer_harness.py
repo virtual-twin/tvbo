@@ -17,8 +17,7 @@ def reducer_namespace(**extra) -> dict:
     """A namespace holding the reducer's module-level dependencies, plus whatever the caller adds.
 
     Args:
-        extra: Names the reducer under test needs beyond the shared helpers -- a kernel
-            function, a loaded constant -- bound as the emitted module would bind them.
+        extra: Names the reducer under test needs beyond the shared helpers -- a kernel function, a loaded constant -- bound as the emitted module would bind them.
     """
     namespace = {"jnp": jnp, "jax": jax}
     exec(compile(OBS_TEMPLATE.get_def("render_clock_helpers").render(), "<clock_helpers>", "exec"), namespace)

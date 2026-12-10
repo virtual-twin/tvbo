@@ -237,6 +237,20 @@ def is_csv(path) -> bool:
     return isinstance(path, str) and path.lower().endswith(".csv")
 
 
+PCONN_SUFFIX = ".pconn.nii"
+"""The suffix of a CIFTI-2 parcellated connectivity file, a matrix with a named parcel for each row and each column."""
+
+
+def is_pconn(path) -> bool:
+    """Whether *path* names a CIFTI-2 parcellated connectivity file."""
+    return isinstance(path, str) and path.lower().endswith(PCONN_SUFFIX)
+
+
+def is_array_file(path) -> bool:
+    """Whether *path* names a file that holds one array of a network: a CSV, or a CIFTI-2 parcellated connectivity file."""
+    return is_csv(path) or is_pconn(path)
+
+
 def _slot(record, name):
     """The slot *name* of *record*, a sidecar mapping or a datamodel object."""
     return record.get(name) if isinstance(record, Mapping) else getattr(record, name, None)
@@ -268,7 +282,7 @@ def declared_arrays(network) -> dict:
 
 
 def csv_link_slots(network) -> list:
-    """``(path, record, slot, extra)`` for each CSV *network*, a sidecar mapping or a ``Network``, names on one of its records: a layer's on its template edge's ``data_file``, an edge parameter's on its ``source``, a declared array's (:func:`declared_arrays`) on its ``source``, and a mesh array's on the ``mesh`` field :data:`MESH_FIELDS` names. *path* is the array's path in an HDF5 companion, and *extra* what the file does not record: the ``dtype``, for a layer the sparse ``format``, and for a declared array the ``shape``."""
+    """``(path, record, slot, extra)`` for each file holding one array (:func:`is_array_file`) that *network*, a sidecar mapping or a ``Network``, names on one of its records: a layer's on its template edge's ``data_file``, an edge parameter's on its ``source``, a declared array's (:func:`declared_arrays`) on its ``source``, and a mesh array's on the ``mesh`` field :data:`MESH_FIELDS` names. *path* is the array's path in an HDF5 companion, and *extra* what the file does not record: the ``dtype``, for a layer the sparse ``format``, and for a declared array the ``shape``."""
     slots = []
     for edge in template_edges(_slot(network, "edges")):
         layer, fmt, dtype = edge_name(edge), _slot(edge, "format"), _slot(edge, "dtype")
@@ -289,15 +303,20 @@ def csv_link_slots(network) -> list:
     mesh = _slot(network, "mesh")
     if mesh is not None:
         slots.extend((path, mesh, field, {"dtype": dtype}) for path, (field, dtype) in MESH_FIELDS.items())
-    return [entry for entry in slots if is_csv(_slot(entry[1], entry[2]))]
+    return [entry for entry in slots if is_array_file(_slot(entry[1], entry[2]))]
+
+
+def file_slots(network) -> list:
+    """``(record, slot)`` for each file *network*, a sidecar mapping or a ``Network``, names: its ``data_file``, and the file of each array that has its own (:func:`csv_link_slots`)."""
+    return [(network, "data_file"), *((record, slot) for _, record, slot, _ in csv_link_slots(network))]
 
 
 def csv_links(meta: Mapping) -> dict:
-    """``{path: link}`` for each array the sidecar *meta* names a CSV for (:func:`csv_link_slots`), keyed by the path the array has in an HDF5 companion. A link holds the CSV's ``file``, relative to the sidecar, and what the file does not record. A layer whose ``data_file`` names any other file is refused."""
+    """``{path: link}`` for each array the sidecar *meta* names a file of its own for (:func:`csv_link_slots`), keyed by the path the array has in an HDF5 companion. A link holds the ``file``, relative to the sidecar, and what the file does not record. A layer whose ``data_file`` names any other file is refused."""
     for edge in template_edges(meta.get("edges")):
-        if edge.get("data_file") and not is_csv(edge["data_file"]):
+        if edge.get("data_file") and not is_array_file(edge["data_file"]):
             raise ValueError(
-                f"The layer {edge_name(edge)!r} names {edge['data_file']} as its `data_file`, which names the CSV holding that layer alone. An HDF5 or Zarr companion holds every layer under its path and is the network's own `data_file`."
+                f"The layer {edge_name(edge)!r} names {edge['data_file']} as its `data_file`, which names the file holding that layer alone: a CSV, or a CIFTI-2 parcellated connectivity file ({PCONN_SUFFIX}). An HDF5 or Zarr companion holds every layer under its path and is the network's own `data_file`."
             )
     return {path: {"file": _slot(record, slot), **extra} for path, record, slot, extra in csv_link_slots(meta)}
 
@@ -377,6 +396,73 @@ def read_csv_array(path, shape=None, dtype=None, fmt=None):
     return values.reshape(shape) if shape is not None else values
 
 
+def _cifti():
+    """The ``nibabel`` module, which reads and writes CIFTI-2 files."""
+    try:
+        import nibabel
+    except ImportError as exc:
+        raise ImportError(
+            f"A CIFTI-2 file ({PCONN_SUFFIX}) is read and written with nibabel. Install it with: pip install nibabel"
+        ) from exc
+    return nibabel
+
+
+def write_pconn(path, matrix, labels) -> None:
+    """Write the dense node-by-node *matrix* to *path* as a CIFTI-2 parcellated connectivity file whose rows and columns are the parcels *labels* name, at the matrix's own dtype.
+
+    A parcel is named and maps to no vertex and no voxel: the file states which node a row is, and the atlas of the network states where that node lies.
+    """
+    nibabel = _cifti()
+    matrix = np.asarray(matrix)
+    nowhere = [np.zeros((0, 3), dtype=int)] * len(labels)
+    parcels = nibabel.cifti2.ParcelsAxis(list(labels), nowhere, [{}] * len(labels), nvertices={})
+    image = nibabel.Cifti2Image(matrix, header=(parcels, parcels))
+    image.nifti_header.set_data_dtype(matrix.dtype)
+    image.nifti_header.set_intent("ConnParcels")
+    nibabel.save(image, str(path))
+
+
+def _pconn_parcels(image, path) -> list[list[str]]:
+    """The parcel names of the rows and of the columns of the CIFTI-2 *image* read from *path*; a file with any other kind of row or column is refused."""
+    axes = [image.header.get_axis(index) for index in range(image.ndim)]
+    if len(axes) != 2 or not all(isinstance(axis, _cifti().cifti2.ParcelsAxis) for axis in axes):
+        kinds = ", ".join(type(axis).__name__ for axis in axes)
+        raise ValueError(
+            f"{path} is no parcellated connectivity matrix: its axes are {kinds}, and a {PCONN_SUFFIX} file has parcels on both."
+        )
+    return [[str(name) for name in axis.name] for axis in axes]
+
+
+def read_pconn(path, labels=None):
+    """The matrix of the CIFTI-2 parcellated connectivity file at *path*, at the file's dtype.
+
+    With *labels*, the labels of the nodes of the network that reads it, the matrix comes back with a row and a column for each node in that order: as stored when the file names its parcels so, reordered when it names each label once in another order, and refused otherwise, naming the labels the file lacks and those only it has.
+    """
+    image = _cifti().load(str(path))
+    parcels = _pconn_parcels(image, path)
+    matrix = np.asarray(image.dataobj)
+    if labels is None:
+        return matrix
+    labels = [str(label) for label in labels]
+    for axis, names in enumerate(parcels):
+        if names == labels:
+            continue
+        if sorted(names) != sorted(labels) or len(set(names)) != len(names):
+            lacking, foreign = sorted(set(labels) - set(names)), sorted(set(names) - set(labels))
+            raise ValueError(
+                f"{path} names {len(names)} parcels that are not the {len(labels)} nodes of the network reading it, each once: it lacks {lacking[:5]} and has {foreign[:5]} beside them."
+            )
+        position = {name: index for index, name in enumerate(names)}
+        matrix = np.take(matrix, [position[label] for label in labels], axis=axis)
+    return matrix
+
+
+def pconn_info(path) -> tuple:
+    """The shape and the dtype of the matrix in the CIFTI-2 file at *path*, from its header."""
+    image = _cifti().load(str(path))
+    return tuple(image.shape), np.dtype(image.get_data_dtype())
+
+
 def _first_line(path) -> bytes:
     """The first line of the file at *path*, empty for an empty file."""
     with open(path, "rb") as f:
@@ -448,9 +534,9 @@ class LazyArrayStore:
         self._meta = meta_dict
         root = Path(current_source_dir() or self._path.parent)  # what a CSV's link is relative to
         self._files = {path: {**link, "path": root / link["file"]} for path, link in csv_links(meta_dict).items()}
-        if self._files and not is_csv(str(self._path)):
+        if self._files and not is_array_file(str(self._path)):
             raise ValueError(
-                f"The sidecar of {self._path.name} names CSVs for {sorted(self._files)}, and {self._path.name} holds every array under its path. A network keeps its arrays in one companion format: save it again with the format it is to have."
+                f"The sidecar of {self._path.name} names a file of its own for {sorted(self._files)}, and {self._path.name} holds every array under its path. A network keeps its arrays in one companion format: save it again with the format it is to have."
             )
         self._cache: dict[str, Any] = {}
         self._params_cache: dict[str, dict[str, Any]] = {}
@@ -462,7 +548,7 @@ class LazyArrayStore:
         """The format store on the companion, a CSV companion's its links (`tvbo.data.array_formats.CsvCompanionStore`), opened on first use. A path in no array format raises ``OSError``, as a file that cannot be opened does, so no reader takes it for a companion that lacks the array asked for."""
         from tvbo.data.array_formats import CsvCompanionStore, open_store
 
-        if is_csv(str(self._path)):
+        if is_array_file(str(self._path)):
             return CsvCompanionStore(self._path, self._files, self._meta)
         try:
             return open_store(self._path)

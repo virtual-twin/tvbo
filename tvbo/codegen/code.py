@@ -148,8 +148,7 @@ def inline_functions(expr, func_defs):
     >>> from sympy import symbols, Function, exp
     >>> A, x, y, e0, r, v0 = symbols('A x y e0 r v0')
     >>> func_defs = {'Sigm': (['v'], 2*e0/(1 + exp(r*(v0 - symbols('v')))))}
-    >>> inline_functions(A*Function('Sigm')(x - y), func_defs)
-    2*A*e0/(1 + exp(r*(v0 - x + y)))
+    >>> inline_functions(A*Function('Sigm')(x - y), func_defs) 2*A*e0/(1 + exp(r*(v0 - x + y)))
     """
     if not func_defs:
         return expr
@@ -292,6 +291,18 @@ def _afp_node_mean(p, expr):
 
 def _afp_transpose(p, expr):
     return p._transpose(p._print(expr.args[0]))
+
+
+def _afp_broadcast_axes(p, expr):
+    """``broadcast_axes(x, held, to)`` (:func:`tvbo.codegen.dims.broadcast_by_name`) -> *x*, whose axes are named *held*, with its axes moved into the order *to* names them and a length-one axis added for each it lacks."""
+    x, held, to = _afp_arity(expr, 3, "broadcast_axes(x, held, to)")
+    held, to = [str(name) for name in held], [str(name) for name in to]
+    order = tuple(held.index(name) for name in to if name in held)
+    printed = p._print(x)
+    if order != tuple(range(len(held))):
+        printed = f"{p._afn('transpose')}({printed}, {order})"
+    added = tuple(at for at, name in enumerate(to) if name not in held)
+    return f"{p._afn('expand_dims')}({printed}, {added})" if added else printed
 
 
 def _afp_mode_dot(p, expr):
@@ -483,6 +494,7 @@ _ARRAY_FUNCTION_PRINTERS = {
     "global_mean": _afp_global_mean,
     "node_mean": _afp_node_mean,
     "transpose": _afp_transpose,
+    "broadcast_axes": _afp_broadcast_axes,
     "mode_dot": _afp_mode_dot,
     "mode_sum": _afp_mode_sum,
     "outer": _afp_forward("_outer", 2, "outer(a, b)"),
@@ -986,7 +998,17 @@ class _ArrayFunctionPrinterMixin:
         return f"{rng}.astype(int)"
 
 
-class NumPyPrinter(_ArrayFunctionPrinterMixin, spn.NumPyPrinter):
+class _ElementwiseLogicMixin:
+    """``&`` and ``|`` taken entry by entry, as nested ``logical_and`` and ``logical_or``, for the array printers: SymPy's own form stacks the operands into one array and reduces it, which refuses two comparisons on different axes, such as a per-model test beside a per-step one, instead of broadcasting them."""
+
+    def _print_And(self, expr):
+        return self._minmax("logical_and", expr.args)
+
+    def _print_Or(self, expr):
+        return self._minmax("logical_or", expr.args)
+
+
+class NumPyPrinter(_ElementwiseLogicMixin, _ArrayFunctionPrinterMixin, spn.NumPyPrinter):
     """NumPy code printer for TVBO symbolic expressions.
 
     Extends SymPy's `NumPyPrinter` with the array-function vocabulary from `ARRAY_FUNCTION_MAPPINGS["numpy"]` and the backend-abstracted array primitives supplied by `_ArrayFunctionPrinterMixin`. Known functions and constants are module-qualified with `module`, and `erf`/`erfc` are routed to `scipy.special`.
@@ -1015,7 +1037,7 @@ class NumPyPrinter(_ArrayFunctionPrinterMixin, spn.NumPyPrinter):
         return formatted[1:] if not self._module and formatted.startswith(".") else formatted
 
 
-class JaxPrinter(_ArrayFunctionPrinterMixin, spn.JaxPrinter):
+class JaxPrinter(_ElementwiseLogicMixin, _ArrayFunctionPrinterMixin, spn.JaxPrinter):
     """JAX code printer for TVBO symbolic expressions.
 
     Extends SymPy's `JaxPrinter` with the array-function vocabulary from `ARRAY_FUNCTION_MAPPINGS["jax"]` and the mixin's array primitives, routing `erf`/`erfc`/`gamma` to `jsp.special`, where they take traced values. When broadcasting inference is enabled it analyzes the index usage of indexed subexpressions to insert explicit axes so that `jnp` operations broadcast correctly.

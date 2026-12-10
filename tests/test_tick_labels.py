@@ -86,10 +86,22 @@ def test_shortest_on_a_log_axis_writes_plain_powers(study):
     assert [t.get_text() for t in ax.get_xticklabels()] == ["1", "10", "100"]
 
 
+def test_repr_writes_each_tick_as_python_prints_the_float(study):
+    """`repr` prints a log axis's ticks as `str(float)` does, the labels seaborn draws from a float index: `1e-05`, `0.01`, `10.0`."""
+    ax = _axes(study, _series(), xscale="log", xticks=[1.0e-05, 0.01, 10.0], xtick_format="repr")
+    assert [t.get_text() for t in ax.get_xticklabels()] == ["1e-05", "0.01", "10.0"]
+
+
 def test_a_theme_writes_every_axis_shortest(study):
     """A theme's `tick_format: shortest` reaches every axis that states no format of its own."""
     ax = _axes(study, _boxes(), theme=P.Theme(tick_format="shortest"), yticks=[0.0, 12.5, 100.0])
     assert [t.get_text() for t in ax.get_yticklabels()] == ["0", "12.5", "100"]
+
+
+def test_a_theme_writes_every_axis_repr(study):
+    """A theme's `tick_format: repr` reaches every axis that states no format of its own, as `shortest` does."""
+    ax = _axes(study, _boxes(), theme=P.Theme(tick_format="repr"), yticks=[0.0, 12.5, 100.0])
+    assert [t.get_text() for t in ax.get_yticklabels()] == ["0.0", "12.5", "100.0"]
 
 
 def test_a_theme_writing_shortest_leaves_category_labels_as_printed(study):

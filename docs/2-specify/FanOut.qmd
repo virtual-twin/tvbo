@@ -68,6 +68,8 @@ tvbo run study.yaml --experiment 60 --subject 100206
 
 Use this first, always. A cohort array that fails on subject 700 has burned 699 jobs proving that the recipe was wrong on subject 1.
 
+For a subject whose data has several sessions, `--session <label>` names the one to run: the run reads that session's files, and a file without a `ses-` entity where the subject has none of that session, and writes `sub-100206_ses-<label>_exp-60_…_result.h5`. A `query` that fixes `session` itself is read as written, whichever session runs. The fan-out below runs one task per subject, not per session.
+
 ### The whole cohort
 
 ```bash

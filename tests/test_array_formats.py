@@ -186,9 +186,9 @@ def test_a_data_file_in_no_array_format_fails_on_read_not_on_load(tmp_path):
         store["weight"]
 
 
-def test_tvbo_writes_h5_zarr_and_csv_companions_only(tmp_path):
+def test_tvbo_writes_h5_zarr_csv_and_pconn_companions_only(tmp_path):
     from tvbo import Network
     from tvbo.data.network_io import save_network
 
-    with pytest.raises(ValueError, match="hdf5, zarr and csv companions, not 'npy'"):
+    with pytest.raises(ValueError, match="hdf5, zarr, csv and pconn companions, not 'npy'"):
         save_network(Network.from_matrix(S), tmp_path / "net.yaml", binary_format="npy")

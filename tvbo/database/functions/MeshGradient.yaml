@@ -1,0 +1,9 @@
+name: MeshGradient
+label: Gradient of a node field on a triangulated mesh, per vertex
+description: The gradient of a field with one number per network node on a triangulated mesh whose vertices are those nodes, one vector per vertex in the surface's tangent plane there, as a flow potential's gradient is drawn as arrows on a parcel mesh. On each face the field is the linear interpolation of its corners' values, whose gradient is constant on the face and lies in its plane, the gradient libigl's grad gives; a vertex takes the area-weighted mean of the gradients of the faces around it, less its component along the vertex normal, the area-weighted mean of those faces' unit normals. Values meet vertices by their node labels, never by position. A face with a corner the values hold no number for is left out, and a vertex left with no face gets NaN. It returns gradient on the dimensions of vertices, in units of the values per unit of the positions.
+outputs: [gradient]
+arguments:
+  vertices: {description: 'Positions, n by 3, labelled on `node`, in the length unit the gradient is wanted per; metres for a cortex.'}
+  faces: {description: 'Triangles, m by 3, indexing the rows of vertices.'}
+  values: {description: 'One number per node, labelled on `node`; a vertex whose label it lacks has none.'}
+callable: {name: mesh_gradient, module: tvbo.analysis.mesh}

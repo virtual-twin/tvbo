@@ -4,6 +4,9 @@ description: 'Export the full Generic2dOscillator model from the TVBO database a
   LEMS XML. This model generalises FitzHugh-Nagumo. All 13 parameters, coupling inputs,
   and 2 state variables (V, W) are exported.
 
+  It uses FHN-like parameters and shows that an existing TVBO database model renders
+  as LEMS without any modification.
+
   '
 label: TVBO Generic2dOscillator as LEMS
 dynamics:

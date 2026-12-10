@@ -51,12 +51,4 @@ simulation_experiments:
     monitors:
       Bold:
         imaging_modality: "BOLD"
-    # modelfitting:
-    #   - description: "Fit TVB model to empirical data"
-    #     targets:
-    #       - name: "Empirical FC"
-    #         symbol: "empirical_FC"
-    #         equation: "corr(simulated_BOLD, empirical_BOLD)"
-    #     cost_function:
-    #       name: "Least Squares"
-    #       equation: "sum((X - Y)^2)"
+    # Not yet declared: a model fit to empirical data, target "Empirical FC" (empirical_FC = corr(simulated_BOLD, empirical_BOLD)), cost "Least Squares" sum((X - Y)^2).

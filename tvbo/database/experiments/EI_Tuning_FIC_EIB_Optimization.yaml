@@ -1,19 +1,13 @@
 # =============================================================================
 # EI Tuning: Excitation-Inhibition Balance via FIC and EIB Algorithms
 # =============================================================================
-# Based on: Schirner, M., Deco, G., & Ritter, P. (2023). Learning how network
-# structure shapes decision-making for bio-inspired computing.
-# Nature Communications, 14(1), Article 1.
-# =============================================================================
 
 id: 3
 label: "EI Tuning: Functional Connectivity Fitting"
 description: >
-  Fitting functional connectivity using the two-population Reduced Wong-Wang
-  model with explicit excitatory and inhibitory populations. Combines Feedback
-  Inhibition Control (FIC) to maintain local E-I balance with EIB tuning to
-  globally optimize network connectivity. Supports both iterative (FIC+EIB)
-  and gradient-based optimization approaches.
+  Fitting functional connectivity using the two-population Reduced Wong-Wang model with explicit excitatory and inhibitory populations. Combines Feedback Inhibition Control (FIC) to maintain local E-I balance with EIB tuning to globally optimize network connectivity. Supports both iterative (FIC+EIB) and gradient-based optimization approaches.
+
+  Based on Schirner, M., Deco, G., & Ritter, P. (2023). Learning how network structure shapes decision-making for bio-inspired computing. Nature Communications, 14(1), Article 1.
 
 # =============================================================================
 # LOCAL DYNAMICS: Two-Population Reduced Wong-Wang with E-I Balance
@@ -115,8 +109,7 @@ dynamics:
 
     # --- DERIVED VARIABLES ---
   derived_variables:
-        # Shared NMDA-scaled intermediates (kept explicit so the generated dfun
-        # computes J_N*S_e and J_N*c_ffi once, matching the reference association).
+        # Shared NMDA-scaled intermediates, explicit so the generated dfun computes J_N*S_e and J_N*c_ffi once (the reference association).
     J_N_S_e:
       label: "NMDA-scaled excitatory gating"
       equation:
@@ -187,13 +180,11 @@ dynamics:
       description: "Fraction of open NMDA channels (inhibitory)"
 
     # --- COUPLING INPUTS ---
-    # Single coupling with 2 outputs: c_lre (index 0) and c_ffi (index 1)
-    # Key must match network.coupling key (which becomes class name)
   coupling_inputs:
     EIBLinearCoupling:
       dimension: 2
       keys: [c_lre, c_ffi]
-      description: "Multi-output coupling: long-range excitation (c_lre) and feedforward inhibition (c_ffi)"
+      description: "Multi-output coupling: long-range excitation (c_lre, index 0) and feedforward inhibition (c_ffi, index 1). Its key must match the network.coupling key, which becomes the class name."
 
 # =============================================================================
 # NETWORK: Structural connectivity with normalization
@@ -754,12 +745,9 @@ optimizations:
   gradient_eib:
     label: "Gradient-Based EI Tuning"
     description: >
-      Alternative to iterative FIC+EIB: define combined loss and use
-      automatic differentiation with modern optimizers. Loss combines
-      FC error and activity deviation from FIC target.
+      Alternative to iterative FIC+EIB: define combined loss and use automatic differentiation with modern optimizers. Loss combines FC error and activity deviation from FIC target.
 
-      # Integration settings for optimization (creates fresh model_fn with prepare())
-      # Original notebook uses: t1_opt = 5 * 60_000, dt_opt = 4.0
+      The optimization integrates with its own settings, creating a fresh model_fn with prepare(); the original notebook uses t1_opt = 5 * 60_000, dt_opt = 4.0.
     integration:
       method: heun
       step_size: 4.0

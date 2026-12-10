@@ -125,8 +125,7 @@ def entry_point_name(model, format: str) -> str:
     Raises:
         ValueError: If *format* is not declared, or emits something other than Python.
             A Julia module or a YAML document has no Python callable to bind, and
-            `exec`-ing one raises `SyntaxError` from inside the generated text rather
-            than naming the format that could never have worked.
+            `exec`-ing one raises `SyntaxError` from inside the generated text rather than naming the format that could never have worked.
     """
     spec = code_format(format)
     if spec is None:
@@ -182,8 +181,7 @@ def get_integrator_info(integrator):
 
     Returns:
         A dict with the integrator `class_name`, the number of derivative stages
-        `n_dx`, its `intermediate_steps`, and the `dX_expr` update expression
-        (`None` when unset).
+        `n_dx`, its `intermediate_steps`, and the `dX_expr` update expression (`None` when unset).
     """
     n_dx = len(integrator.intermediate_steps) + 1
     intermediade_steps = integrator.intermediate_steps if n_dx > 1 else []

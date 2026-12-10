@@ -4,8 +4,7 @@ Three subcommands:
 
 * ``tvbo skills sync``       — repo-side: regenerate ``.claude/skills/``,
   ``.github/instructions/``, ``.cursor/rules/`` and the index region of ``AGENTS.md`` from the canonical sources in ``skills/`` and ``tvbo/skills/canonical/``.
-* ``tvbo skills install``    — user-side: render canonical user skills onto
-  a user's machine (``~/.claude/skills/``, ``./.cursor/rules/``, stdout, …).
+* ``tvbo skills install``    — user-side: render canonical user skills onto a user's machine (``~/.claude/skills/``, ``./.cursor/rules/``, stdout, …).
 * ``tvbo skills uninstall``  — user-side: remove files previously written by
   ``install`` (detected via the ``managed-by: tvbo`` frontmatter marker).
 
@@ -59,8 +58,7 @@ class Target(StrEnum):
 class Audience(StrEnum):
     """Intended reader of a skill, used to filter which skills apply.
 
-    A skill declares an `audience` of `user`, `maintainer`, or `both`;
-    this enum selects the subset to act on, where `all` keeps every skill regardless of its declared audience.
+    A skill declares an `audience` of `user`, `maintainer`, or `both`; this enum selects the subset to act on, where `all` keeps every skill regardless of its declared audience.
     """
 
     user = "user"

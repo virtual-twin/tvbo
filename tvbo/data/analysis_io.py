@@ -735,7 +735,7 @@ A printer and the namespace its code runs in are one choice, not two: printing `
 def _expression_fn(analysis, names, constants, fmt="jax", dims=None):
     """Compile the declared ``equation:`` into a function of *names*, for backend *fmt*, with each ``(name, value)`` of *constants* bound in as its number: ``(function, printed source, parsed expression)``.
 
-    The RHS is parsed against the same vocabulary a streaming reducer uses — tvbo's array functions plus one symbol per declared argument — and printed by the *fmt* printer (:func:`_lowered`), so the one declaration lowers to whichever backend renders it. Nothing about the analysis is hard-coded here; the recipe is the data. *dims* gives the axes each argument carries as the expression reads it, so an axis argument may be a name (``median(x, time)``).
+    The RHS is parsed against the same vocabulary a streaming reducer uses — tvbo's array functions plus one symbol per declared argument — and printed by the *fmt* printer (:func:`_lowered`), so the one declaration lowers to whichever backend renders it. Nothing about the analysis is hard-coded here; the recipe is the data. *dims* gives the axes each argument carries as the expression reads it, so an axis argument may be a name (``median(x, time)``), and operands are combined by those names (:func:`tvbo.codegen.dims.broadcast_by_name`); an argument it does not name is a scalar.
     """
     name = analysis_name(analysis)
     rhs = _slot(_slot(analysis, "equation"), "rhs")
@@ -748,7 +748,10 @@ def _expression_fn(analysis, names, constants, fmt="jax", dims=None):
             "bindings alongside it, or render the analysis on a backend that is."
         )
     axes = tuple((key, tuple(value)) for key, value in (dims or {}).items())
-    return _lowered(str(rhs), tuple(names), str(fmt), tuple(constants), axes)
+    try:
+        return _lowered(str(rhs), tuple(names), str(fmt), tuple(constants), axes)
+    except ValueError as error:
+        raise ValueError(f"analysis {name!r}: {error}") from None
 
 
 @functools.lru_cache(maxsize=256)
@@ -766,6 +769,7 @@ def _lowered(
     import sympy as sp
 
     from tvbo.codegen.code import get_printer
+    from tvbo.codegen.dims import broadcast_by_name
     from tvbo.parse.expression import ARRAY_FUNCTIONS, array_syntax
 
     axis_names = {a for _, axes in dims for a in axes}
@@ -775,7 +779,7 @@ def _lowered(
         **{n: sp.Symbol(n) for n in (*axis_names, *names)},
         **{n: sp.Integer(v) for n, v in constants},
     }
-    expr = sp.sympify(array_syntax(rhs), locals=vocab)
+    expr = broadcast_by_name(sp.sympify(array_syntax(rhs), locals=vocab), {**dict.fromkeys(names, ()), **dict(dims)})
     printer = get_printer(fmt)
     printer.dims_env = dict(dims)
     src = printer.doprint(expr)
@@ -792,43 +796,37 @@ def _jitted(fn, in_axes: tuple | None):
     return jax.jit(jax.vmap(fn, in_axes=in_axes) if in_axes is not None else fn)
 
 
+def _held(value, inner) -> tuple:
+    """The axes of the *inner* axes the argument *value* carries, in their order: the axes it holds as the expression reads it (:func:`_aligned`)."""
+    return tuple(d for d in inner if d in _labelled(value)[0])
+
+
 def _labelled_axes(kwargs, names, inner) -> dict:
-    """Each argument's axes as the expression reads them, laid out on the *inner* axes (:func:`_aligned`), each labelled by the argument's own coordinate values, :class:`tvbo.codegen.dims.Unlabelled` where the argument carries none, and :data:`tvbo.codegen.dims.STAND_IN` where it lacks the axis; none for a scalar, and unknown for a bare array."""
+    """Each argument's axes as the expression reads them (:func:`_held`), each labelled by the argument's own coordinate values, :class:`tvbo.codegen.dims.Unlabelled` where the argument carries none; none for a scalar, and unknown for a bare array."""
     import numpy as np
 
-    from tvbo.codegen.dims import STAND_IN, Unlabelled
+    from tvbo.codegen.dims import Unlabelled
 
     def labels(value, d):
-        if d not in value.dims:
-            return STAND_IN
         return value.coords[d].values if d in value.coords else Unlabelled(value.sizes[d])
 
     def axes(value):
         if _labelled(value)[0]:
-            return tuple((d, labels(value, d)) for d in inner)
+            return tuple((d, labels(value, d)) for d in _held(value, inner))
         return () if np.ndim(value) == 0 else None
 
     return {key: axes(kwargs[key]) for key in names}
 
 
 def _aligned(value, arg_dims, dims, mapped):
-    """``(array, is_mapped)`` — one argument laid out on the expression's own axis order.
+    """``(array, is_mapped)`` — one argument with its own axes in the expression's axis order, the mapped axis first.
 
-    An elementwise expression combines its arguments positionally once they are arrays, but the containers they come from are keyed, so two inputs may carry the same axes in different orders — ``(node, time)`` and ``(time, node)`` are the same data. Ordering each argument by *dims* is what makes the expression mean what it reads as; without it numpy pairs the axes by position and silently multiplies node against time whenever the lengths happen to agree.
-
-    An axis an argument does not carry becomes a length-1 axis in the right place rather than being left to numpy's right-alignment, which would land a per-node vector on the time axis of a ``(node, time)`` result.
+    The containers the arguments come from are keyed, so two inputs may carry the same axes in different orders — ``(node, time)`` and ``(time, node)`` are the same data. Each argument keeps only the axes it carries, in the order of *dims*, and the expression combines its operands by those names (:func:`tvbo.codegen.dims.broadcast_by_name`), never by position, so a per-node vector meets a ``(node, time)`` array on its node axis whether or not a reduction came between.
     """
     import numpy as np
 
     order = tuple(d for d in dims if d in arg_dims)
-    is_mapped = bool(mapped) and mapped in arg_dims
-    arr = np.asarray(value.transpose(*order).values)
-    inner = dims[1:] if mapped else dims
-    rest = order[1:] if is_mapped else order
-    if rest != inner:
-        idx = ((slice(None),) if is_mapped else ()) + tuple(slice(None) if d in rest else None for d in inner)
-        arr = arr[idx]
-    return arr, is_mapped
+    return np.asarray(value.transpose(*order).values), bool(mapped) and mapped in arg_dims
 
 
 def _is_integer(value) -> bool:
@@ -1035,9 +1033,7 @@ def render_tvboptim(analysis, kwargs):
     mapped = str(mapped) if mapped else None  # as the container names it: a swept parameter by its whole path
     frame = _elementwise_dims(kwargs, mapped)
     lane = frame[1:] if mapped else frame
-    fn, src, expr = _expression_fn(
-        analysis, names, tuple(constants.items()), dims={k: lane if _labelled(kwargs[k])[0] else () for k in names}
-    )
+    fn, src, expr = _expression_fn(analysis, names, tuple(constants.items()), dims={k: _held(kwargs[k], lane) for k in names})
     floats = {sp.Symbol(key): sp.Rational(float(a)) for key, a in scalars.items() if a.dtype.kind == "f" and np.isfinite(a)}
     axes = expression_axes(expr.xreplace(floats), _labelled_axes(kwargs, names, lane))
     if axes is not None and mapped:

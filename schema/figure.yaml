@@ -49,6 +49,7 @@ enums:
       area:    {description: "Series filled down to the baseline (a density/pdf, a cumulative share). Distinct from `band`, which spans two series, and from `bar`, which asserts the x values are discrete categories."}
       bar:     {description: "Vertical bars, one per x (spectrum, per-category magnitude). Distinct from `line` because a spectrum read as a line implies interpolation between mode numbers that do not exist."}
       box:     {description: "One box per category along the layer's `x` channel, a labelled dimension of its output, summarising the values along every other dimension: the quartiles, the median, whiskers to the furthest value within 1.5 interquartile ranges of the box (matplotlib's default rule) and the values beyond them as points. Each box sits at its category's label. A `color` channel naming the same dimension fills each box in its entry's colour, as a line fan colours its lines; `Style.color` fills every box in one. The lines take the theme's `line_width`."}
+      arrow:   {description: "A vector field on a `surface` panel's mesh, one arrow per vertex: the layer holds one 3-D vector per vertex, labelled on `node` as the vertices are, beside an axis of three (a flow along the surface, the gradient of a potential), and is placed on the vertices by label. The arrows are drawn over the panel's painted layer, centred on their vertices and projected by the panel's camera, so an arrow foreshortens where the surface turns away and a vertex a nearer face hides carries none. All arrows of a layer share one scale: the longest is `size` of the mesh's longest side (`Style.opts`, unset 0.05), the shaft is `width` points wide (unset 0.5) and the head `head` shaft widths (unset 3), in `Style.color` (unset the theme's ink). Only on a `surface` panel."}
       stream:  {description: "The vector field of the experiment's own dynamics on the plane its `x` and `y` channels name (two state variables), drawn as streamlines coloured by speed with its equilibria marked. The model is read from the result's provenance sidecar and evaluated on a grid over the panel's `xlim`/`ylim`, or over the range the run covers; state variables off the plane are held at their initial values and a swept parameter takes the selected cell's value. So the arrows a phase plane is read against come from the model that traced the orbits, not from a second recording. Static under an animation."}
 
   FrameRole:
@@ -84,6 +85,7 @@ enums:
       sci: {description: "Scientific notation, always."}
       plain: {description: "Plain decimals, never scientific notation."}
       shortest: {description: "Each tick in the fewest digits that state it, never in scientific notation: an integer without a trailing `.0` beside a value that needs its decimals (`100, 47.6, 12.5, 0`), and `1, 10, 100` on a log axis."}
+      repr: {description: "Each tick as Python prints the float, `str(float(x))`: `10.0, 0.01, 1e-05`. These are the labels seaborn draws for a heatmap indexed by floats, so a figure made that way keeps its ticks."}
 
   AxisSide:
     description: "Which edge of the axes a label or tick row sits on."

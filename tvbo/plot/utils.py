@@ -88,8 +88,7 @@ def hex_to_sortable_hsv(hex_color):
         hex_color: Hexadecimal color string (e.g. `"#2E9795"`).
 
     Returns:
-        The `(hue, saturation, value)` components as a tuple, suitable as a
-        sort key for ordering colors by hue.
+        The `(hue, saturation, value)` components as a tuple, suitable as a sort key for ordering colors by hue.
     """
     # Convert hex color to RGB and then to HSV
     rgb_color = mcolors.hex2color(hex_color)
@@ -232,8 +231,7 @@ def multiview(data, cortex, suptitle="", figsize=(15, 10), **kwds):
             j: Number of subplot columns.
             k: Index of the subplot to draw into.
             viewkey: Key selecting the triangulation from `views`.
-            z: Per-vertex scalar values to color the surface; random values are
-                used when omitted.
+            z: Per-vertex scalar values to color the surface; random values are used when omitted.
             zlim: Symmetric color limit; sets the colormap range to `[-zlim, zlim]`.
             zthresh: Threshold below which `z` magnitudes are zeroed out.
             suptitle: Title drawn above this subplot.
