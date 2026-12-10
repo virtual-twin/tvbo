@@ -1,0 +1,1 @@
+- **A report lists its references in one order on every render.** The experiment and model reports collected reference names from a set and wrote them in the order it yielded, which differed from run to run; they are now sorted by name.

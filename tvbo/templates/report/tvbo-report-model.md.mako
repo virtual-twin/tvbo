@@ -119,6 +119,7 @@ if refs_src:
         name = getattr(r, 'name', None) or (r if isinstance(r, str) else None)
         if name:
             ref_names.append(name)
+    ref_names.sort()
 if not ref_names:
     raw_refs = getattr(model, 'references', None) or []
     if isinstance(raw_refs, str):

@@ -1419,7 +1419,7 @@ if model and hasattr(model, 'ontology') and model.ontology:
     model_refs = getattr(model.ontology, 'has_reference', None)
     if model_refs:
         all_refs.extend(list(model_refs))
-ref_names = [getattr(r, 'name', None) for r in all_refs if getattr(r, 'name', None)]
+ref_names = sorted(getattr(r, 'name', None) for r in all_refs if getattr(r, 'name', None))
 %>\
 % if ref_names or references:
 
