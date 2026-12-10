@@ -7,6 +7,7 @@ from tvbo.classes.dynamics import Dynamics
 from tvbo.classes.experiment import SimulationExperiment
 from tvbo.data.types import ExperimentResult, ExplorationResult, SimulationResult
 from tvbo.plot.experiment_layout import _auto_experiment_panels
+from tvbo.run.runners import python_explorations
 from tvbo.utils import Bunch
 
 LINEAR = """
@@ -179,7 +180,7 @@ def test_simulation_experiment_runs_declared_timeseries_exploration():
         ],
     )
 
-    explorations = exp._run_python_explorations(duration=20, dt=0.5)
+    explorations = python_explorations(exp, duration=20, dt=0.5)
 
     assert set(explorations) == {"sweep_a"}
     assert explorations["sweep_a"].is_timeseries
