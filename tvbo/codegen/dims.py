@@ -1,6 +1,6 @@
 """The axes an expression's value carries, followed by name through the expression tree.
 
-A result is keyed by its axis names wherever they are known, so a step that reshapes its input (``sum_axis``, indexing, ``welch``) must say which axes it keeps rather than leave the container to guess from a shape. This module is that statement for the array vocabulary of :mod:`tvbo.parse.expression`: :func:`expression_dims` propagates a mapping of symbol names to axis names through one expression, and :func:`resolve_axis` lets a reduction name the axis it drops (``sum_axis(x, node)``) as well as number it. Both are backend-neutral; the printers in :mod:`tvbo.codegen.code` call them at codegen and the tvboptim observation layer uses them to declare a derived observation's axes. :func:`expression_axes` follows the labels along each axis too, which is how an equation analysis keeps the coordinates of what it kept.
+A result is keyed by its axis names wherever they are known, so a step that reshapes its input (``sum_axis``, indexing, ``welch``) must say which axes it keeps rather than leave the container to guess from a shape. This module is that statement for the array vocabulary of :mod:`tvbo.parse.expression`: :func:`expression_dims` propagates a mapping of symbol names to axis names through one expression, and :func:`resolve_axis` lets a reduction name the axis it drops (``sum_axis(x, node)``) as well as number it. Both are backend-neutral; the printers in :mod:`tvbo.codegen.code` call them at codegen and the tvboptim observation layer uses them to declare a derived observation's axes. :func:`expression_axes` follows the labels along each axis too, which is how an equation analysis keeps the coordinates of what it kept and lays a spectrum on its frequencies.
 
 It is also the one reader of a declared ``shape``: :func:`shape_terms` parses it, :func:`resolve_shape` sizes it, :func:`shape_code` writes it into generated code, :func:`dynamics_sizes` finds and checks the sizes a dynamics' shapes name, and :func:`per_node_dims` types a per-node equation by the element axes those shapes give its operands.
 """
@@ -182,8 +182,8 @@ def is_static(expr) -> bool:
     return all(is_static(arg) for arg in expr.args)
 
 
-def _bound(d, node) -> int | None:
-    """*node* as an integer, each ``shape(x, axis)`` in it sized from *x*'s labels; ``None`` where it is not one (:func:`is_static`)."""
+def _value(d, node):
+    """*node* as the SymPy number it is when the code is generated, each ``shape(x, axis)`` in it sized from *x*'s labels: an integer, a rational, or a float at its own binary value, which ``sp.Rational`` reads exactly; ``None`` where it is not static (:func:`is_static`) or not a finite number."""
     if not is_static(node):
         return None
     sizes = {}
@@ -196,7 +196,13 @@ def _bound(d, node) -> int | None:
                 return None
             sizes[term] = sp.Integer(size)
     value = sp.sympify(node).xreplace(sizes)
-    return int(value) if value.is_Integer else None
+    return value if value.is_Number and value.is_finite else None
+
+
+def _bound(d, node) -> int | None:
+    """*node* as an integer (:func:`_value`); ``None`` where it is not one."""
+    value = _value(d, node)
+    return int(value) if value is not None and value.is_Integer else None
 
 
 def _slicing(signature: str, bounds: list):
@@ -259,9 +265,31 @@ def _outer(d, args):
     return None if a is None or b is None else a + b
 
 
-def _spectral(*leading: str):
-    """The rule of a spectrum along the leading axis: the *leading* axes it makes, then the operand's trailing axes."""
-    return lambda d, args: (lambda x: None if not x else tuple((name, None) for name in leading) + x[1:])(d(args[0]))
+def _frequencies(n, fs, d=sp.Integer(1)):
+    """The labels of a real FFT's :data:`FREQUENCY` axis of length *n* at sampling rate *fs* and sample spacing *d*, each a number :func:`_value` read: bin ``k`` at ``k * fs / (n * d)``, computed exactly and rounded once, so a frequency two FFT lengths or rates share is the same float in both and a sweep's cells line up on it. ``numpy.fft.rfftfreq`` rounds twice and may differ from these by one ulp. Unknown (``None``) where any of them is unknown or 0, as a traced sampling rate is."""
+    if not all((n, fs, d)):
+        return None
+    step = sp.Rational(fs) / (sp.Rational(n) * sp.Rational(d))
+    p, q = int(step.p), int(step.q)
+    return np.array([k * p / q for k in range(int(n) // 2 + 1)])
+
+
+def _spectral(*trailing: str):
+    """The rule of a spectrum of ``(x, window, fs, noverlap, nfft, detrend)`` along the leading axis: :data:`FREQUENCY` on its frequencies (:func:`_frequencies`), then the *trailing* axes it makes, then the operand's trailing axes."""
+
+    def rule(d, args):
+        x = d(args[0])
+        if not x:
+            return None
+        frequencies = _frequencies(_value(d, args[4]), _value(d, args[2])) if len(args) > 4 else None
+        return ((FREQUENCY, frequencies),) + tuple((name, None) for name in trailing) + x[1:]
+
+    return rule
+
+
+def _rfftfreq(d, args):
+    """``rfftfreq(n, d)`` lies on the frequencies it computes (:func:`_frequencies`). Its values come from the backend's ``rfftfreq``, ``jnp.fft.rfftfreq`` under tvboptim, which rounds twice, so they may differ from this exactly rounded coordinate by one ulp."""
+    return ((FREQUENCY, _frequencies(_value(d, args[0]), sp.Integer(1), _value(d, args[1])) if len(args) == 2 else None),)
 
 
 def _concatenated(d, args):
@@ -372,9 +400,9 @@ _RULES: dict[str, Callable] = {
     "matmul": _matmul,
     "outer": _outer,
     "convolve": _convolve,
-    "welch": _spectral(FREQUENCY),
-    "spectrogram": _spectral(FREQUENCY, SEGMENT),
-    "rfftfreq": lambda d, args: ((FREQUENCY, None),),
+    "welch": _spectral(),
+    "spectrogram": _spectral(SEGMENT),
+    "rfftfreq": _rfftfreq,
     "histogram": lambda d, args: ((BIN, None),),
     "pearson": _scalar,
     "spearman": _scalar,

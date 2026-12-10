@@ -5,13 +5,15 @@ A derived observation that reshapes its input (``sum_axis``, ``transpose``, ``ma
 
 from __future__ import annotations
 
+from fractions import Fraction
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 import sympy as sp
 
 from tvbo.codegen import render_expression
-from tvbo.codegen.dims import AXIS_ARGUMENTS, axis_symbols, expression_dims, resolve_axis
+from tvbo.codegen.dims import AXIS_ARGUMENTS, Unlabelled, axis_symbols, expression_axes, expression_dims, resolve_axis
 from tvbo.parse.expression import ARRAY_FUNCTIONS, parse_eq
 from tvbo.templates.tvboptim.utils import equation_dims, observation_dims, resolve_step_expression
 
@@ -69,6 +71,68 @@ def test_the_axes_of_an_expression_follow_its_operations(rhs, expected):
 def test_axes_nothing_can_name_are_unknown_not_guessed(rhs):
     """A primitive without a rule, an operand with unknown axes, or two operands whose axes disagree leave the value unknown, never a positional guess."""
     assert expression_dims(_expr(rhs, "x"), {"x": TVN}) is None
+
+
+WELCH = "welch(x, hann(128), fs, 64, 256, 1)"
+"""A Welch spectrum whose FFT length is a literal and whose sampling rate is the argument ``fs``."""
+
+
+def _frequencies(rhs, **numbers):
+    """The labels :func:`expression_axes` gives the `frequency` axis of *rhs* over a signal `x` on 1000 unlabelled `time` samples, each symbol *numbers* names first replaced by its number."""
+    expr = _expr(rhs, "x", "fs")
+    expr = expr.xreplace({s: sp.Float(numbers[s.name]) for s in expr.free_symbols if s.name in numbers})
+    return dict(expression_axes(expr, {"x": (("time", Unlabelled(1000)),), "fs": ()}))["frequency"]
+
+
+def _bins(nfft, fs):
+    """Bin k of an *nfft*-point real FFT at sampling rate *fs*, k * fs / nfft, computed exactly and rounded once."""
+    return np.array([float(Fraction(fs) * k / nfft) for k in range(nfft // 2 + 1)])
+
+
+@pytest.mark.parametrize("rhs", [WELCH, WELCH.replace("welch", "spectrogram")], ids=["welch", "spectrogram"])
+def test_a_spectrum_lies_on_the_frequencies_its_fft_length_and_sampling_rate_place(rhs):
+    """A spectrum lays bin k at k * fs / nfft, exactly rounded, once its FFT length and sampling rate are numbers: within one ulp of `rfftfreq(nfft, 1 / fs)`, which rounds twice."""
+    np.testing.assert_array_equal(_frequencies(rhs, fs=100.0), _bins(256, 100.0))
+    np.testing.assert_array_max_ulp(_frequencies(rhs, fs=100.0), np.fft.rfftfreq(256, 1 / 100.0), maxulp=1)
+
+
+@pytest.mark.parametrize(
+    "nfft,n", [("shape(x, 0)", 1000), ("Min(256, shape(x, 0))", 256), ("512.0", 512)], ids=["shape", "min-of-shape", "float"]
+)
+def test_an_fft_length_known_when_the_code_is_generated_places_the_frequencies(nfft, n):
+    """An FFT length written as the signal's length, a bound on it, or a float literal is a number once the signal's axes are sized, so its bins are labelled."""
+    np.testing.assert_array_equal(_frequencies(f"welch(x, hann(64), fs, 32, {nfft}, 1)", fs=100.0), _bins(n, 100.0))
+
+
+def test_a_frequency_two_fft_lengths_share_is_one_float():
+    """At 300 Hz, bin 1 of a 100-point and bin 3 of a 300-point spectrum are both 3.0, where `rfftfreq` gives 2.9999999999999996 and 3.0."""
+    short, long = (_frequencies(f"welch(x, hann(64), fs, 32, {n}, 1)", fs=300.0) for n in (100, 300))
+    assert short[1] == long[3] == 3.0
+    assert len(np.union1d(short, long)) == 151
+
+
+def test_rfftfreq_lies_on_the_frequencies_it_computes():
+    """`rfftfreq(n, d)` lays bin k at k / (n * d), exactly rounded."""
+    np.testing.assert_array_equal(_frequencies("rfftfreq(10, 0.1)"), _bins(10, Fraction(0.1) ** -1))
+
+
+def test_a_slice_of_a_spectrum_keeps_the_frequencies_of_the_bins_it_keeps():
+    """Dropping the DC and the first bin keeps the frequencies of the 127 bins left."""
+    np.testing.assert_array_equal(_frequencies(f"slice_from({WELCH}, 0, 2)", fs=100.0), _bins(256, 100.0)[2:])
+
+
+@pytest.mark.parametrize(
+    "rhs,numbers",
+    [
+        (WELCH, {}),
+        (WELCH, {"fs": 0.0}),
+        (f"{WELCH} - welch(x, hann(128), 50.0, 64, 256, 1)", {"fs": 100.0}),
+    ],
+    ids=["traced-sampling-rate", "zero-sampling-rate", "two-spectra-disagree"],
+)
+def test_frequencies_nothing_fixes_are_left_without_labels(rhs, numbers):
+    """A sampling rate that is not a number or is 0, or two spectra on different frequencies, labels no bin rather than guessing."""
+    assert not isinstance(_frequencies(rhs, **numbers), np.ndarray)
 
 
 def test_every_axis_taking_primitive_has_a_rule_or_is_unknown():
