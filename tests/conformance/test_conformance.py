@@ -44,11 +44,8 @@ REFUSES = {
 }
 
 DEFECTS = {
-    ("coupling_linear", "python"): "fails with a SyntaxError on a coupling that declares its pre-expression",
-    ("coupling_undeclared_states", "python"): "fails with a SyntaxError on a coupling that declares its pre-expression",
-    ("coupling_local_state", "python"): "fails with a SyntaxError on a coupling that declares its pre-expression",
-    ("delay", "python"): "fails with a SyntaxError on a coupling that declares its pre-expression",
-    ("two_inputs", "python"): "fails with a SyntaxError on a coupling that declares its pre-expression",
+    ("delay", "python"): "integrates a delayed coupling to other values than the reference",
+    ("two_inputs", "python"): "fails with a ValueError on a second coupling input",
     ("stimulus", "python"): "integrates without the stimulus and returns the undriven trajectory",
     ("noise_per_variable", "python"): "integrates without the noise and returns the deterministic trajectory",
     ("noise_integration", "python"): "integrates without the noise and returns the deterministic trajectory",

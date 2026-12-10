@@ -54,9 +54,9 @@ class CouplingTransforms(NamedTuple):
 
 
 def coupling_transforms(model, coupling) -> CouplingTransforms:
-    """*coupling*'s pre- and post-transform on *model*, each name bound as `coupling_bindings` binds it for the code-generating backends, the post-transform the default one where the coupling declares none (`Coupling.fill_post_expression`).
+    """*coupling*'s pre- and post-transform on *model*, each name bound by the coupling contract (`bind`), the post-transform the default one where the coupling declares none (`Coupling.fill_post_expression`).
 
-    ``pre(source, target)`` takes the two nodes' state vectors and reads the source's gathered states (the coupling's ``incoming_states``, else the model's coupling variables, in that order) as ``x_j``, the target's as ``x_i``, a gathered source state by its bare name or as ``<state>_j``, and the target's own value of a state as ``<state>_i``. ``post(gx, target)`` reads the weighted sum ``gx``, its rows ``gx_<k>`` where ``pre`` is a list, and ``<state>_i``. ``zero`` is an empty sum, shaped as ``pre``'s output, so a node without afferents receives the post-transform of zero, as on every array backend. ``inject(rows)`` places row ``k`` of the post-transform at the state the ``python-network`` derivative function reads the model's ``k``-th global coupling input from (`gathered_state_indices`).
+    ``pre(source, target)`` takes the two nodes' state vectors and reads the source's gathered states (the coupling's ``incoming_states``, else the model's coupling variables, in that order) as ``x_j``, the target's local states (its ``local_states``, else the gathered ones) as ``x_i``, a gathered source state by its bare name or as ``<state>_j``, and the target's own value of a state as ``<state>_i``. ``post(gx, target)`` reads the weighted sum ``gx``, its rows ``gx_<k>`` where ``pre`` is a list, ``x_i`` and ``<state>_i``. ``zero`` is an empty sum, shaped as ``pre``'s output, so a node without afferents receives the post-transform of zero, as on every array backend. ``inject(rows)`` places row ``k`` of the post-transform at the state the ``python-network`` derivative function reads the model's ``k``-th global coupling input from (`gathered_state_indices`).
 
     Raises:
         ValueError: The post-transform yields fewer rows than the model has global coupling inputs.
@@ -64,47 +64,44 @@ def coupling_transforms(model, coupling) -> CouplingTransforms:
     from sympy import Symbol, lambdify
 
     from tvbo.parse.expression import parse_eq
-    from tvbo.templates.base.utils import coupling_bindings, gathered_state_indices, get_coupling_terms
+    from tvbo.semantics.coupling import bind
+    from tvbo.templates.base.utils import gathered_state_indices, get_coupling_terms
     from tvbo.utils import initial_value
 
-    coupling = coupling.fill_post_expression()
-    bindings = coupling_bindings(model, coupling)
-    parameters = {str(name): p.value for name, p in (coupling.parameters or {}).items()}
-    gathered = [bindings["sv_index"][name] for name in bindings["cvar_names"]]
-    bare = [bindings["cvar_index"][name] for name in bindings["bare"]]
-    source_rows = [row for _, row in bindings["pre_j"]]
-    target_rows = [row for _, row in bindings["pre_i"]]
-    post_rows = [row for _, row in bindings["post_i"]]
+    binding = bind(model, coupling.fill_post_expression())
+    states = list(model.state_variables)
+    gathered = [states.index(name) for name in binding.gathered]
+    local = [states.index(name) for name in binding.local or binding.gathered]
+    bare = [states.index(name) for name in binding.bare]
+    source_rows = [states.index(name) for name in binding.source]
+    target_rows = [states.index(name) for name in binding.target]
+    post_rows = [states.index(name) for name in binding.post_target]
+    gx_rows = list(range(binding.components)) if binding.components > 1 else []
+    parameters = dict(binding.parameters)
 
     def compile_(rhs, names):
         names = [*names, *parameters]
         return lambdify([Symbol(name) for name in names], parse_eq(rhs, parameters=names), "numpy")
 
     pre_fn = compile_(
-        bindings["pre_rhs"],
-        [
-            "x_j",
-            "x_i",
-            *bindings["bare"],
-            *(alias for alias, _ in bindings["pre_j"]),
-            *(alias for alias, _ in bindings["pre_i"]),
-        ],
+        binding.pre,
+        ["x_j", "x_i", *binding.bare, *(f"{s}_j" for s in binding.source), *(f"{s}_i" for s in binding.target)],
     )
     post_fn = compile_(
-        str(coupling.post_expression.rhs),
-        ["gx", *(f"gx_{k}" for k in bindings["gx_indices"]), *(alias for alias, _ in bindings["post_i"])],
+        binding.post,
+        ["gx", *(f"gx_{k}" for k in gx_rows), "x_i", *(f"{s}_i" for s in binding.post_target)],
     )
     values = list(parameters.values())
 
     def pre(source, target):
-        xj = source[gathered]
         return np.asarray(
-            pre_fn(xj, target[gathered], *xj[bare], *xj[source_rows], *target[target_rows], *values), dtype=float
+            pre_fn(source[gathered], target[local], *source[bare], *source[source_rows], *target[target_rows], *values),
+            dtype=float,
         )
 
     def post(gx, target):
         gx = np.atleast_1d(gx)
-        return np.atleast_1d(np.asarray(post_fn(gx, *gx[bindings["gx_indices"]], *target[post_rows], *values), dtype=float))
+        return np.atleast_1d(np.asarray(post_fn(gx, *gx[gx_rows], target[local], *target[post_rows], *values), dtype=float))
 
     probe = np.array([initial_value(sv) for sv in model.state_variables.values()])
     with np.errstate(all="ignore"):

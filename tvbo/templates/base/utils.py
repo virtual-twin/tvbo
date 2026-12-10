@@ -7,7 +7,7 @@ import keyword
 import math
 from typing import Any
 
-from tvbo.utils import as_list, keyed_items
+from tvbo.utils import keyed_items
 
 
 def is_name(text: str) -> bool:
@@ -235,7 +235,7 @@ def parse_list_elements(rhs_str: str) -> list[str]:
 
 
 def coupling_bindings(model, coupling):
-    r"""Resolve which names a coupling's ``pre``/``post`` bodies must bind, and to what.
+    r"""The names a coupling's ``pre``/``post`` bodies bind, and to what: `tvbo.semantics.coupling.bind`'s binding as the index pairs the jax, tvb and python backends emit.
 
     A coupling expression may name a source state three ways, and they are distinct references, not spellings of one:
 
@@ -246,7 +246,7 @@ def coupling_bindings(model, coupling):
     ``u_i``
         the *target* node's own current value, ``current_state[i]``.
 
-    A difference coupling (``u_j - u_i``) needs the last two together, which is why the bare name cannot stand in for either. Word-boundary matching keeps the three apart: ``\\bu\\b`` does not match the ``u`` inside ``u_j``, so a pre-expression written only in subscripts binds no unread bare name. This mirrors ``state_aliases_j`` / ``state_aliases_i`` in :func:`tvbo.templates.tvboptim.utils.resolve_coupling_spec`.
+    A difference coupling (``u_j - u_i``) needs the last two together, which is why the bare name cannot stand in for either. Word-boundary matching keeps the three apart: ``\\bu\\b`` does not match the ``u`` inside ``u_j``, so a pre-expression written only in subscripts binds no unread bare name. ``x_j`` and ``x_i`` are always the placeholders, never the aliases of a state called ``x``.
 
     Args:
         model: The dynamics declaring the state variables, or ``None`` for a coupling rendered on its own, whose declared incoming and local states stand for them.
@@ -258,51 +258,26 @@ def coupling_bindings(model, coupling):
     Raises:
         ValueError: a local state the model does not declare, or a source state that is read but never transmitted — both of which would emit an unbound name.
     """
-    incoming = as_list(getattr(coupling, "incoming_states", None))
-    local = as_list(getattr(coupling, "local_states", None))
-    states = list(model.state_variables.keys()) if model is not None else list(dict.fromkeys(incoming + local))
+    from tvbo.semantics.coupling import bind
+
+    binding = bind(model, coupling)
+    states = list(model.state_variables) if model is not None else list(binding.states)
     sv_index = {name: i for i, name in enumerate(states)}
-    cvar_names = gathered_states(model, coupling)
-    cvar_index = {name: i for i, name in enumerate(cvar_names)}
-    vec_states = list(dict.fromkeys(incoming + local))
-
-    unknown = [s for s in local if s not in sv_index]
-    if unknown:
-        raise ValueError(
-            f"coupling `local_states` names {unknown}, which the model does not declare as "
-            f"state variables ({states}); a local state is the target node's own state, so "
-            "it must be one of them."
-        )
-
-    pre_rhs = str(coupling.pre_expression.rhs) if coupling.pre_expression else ""
-    post_rhs = str(coupling.post_expression.rhs) if coupling.post_expression else ""
-    read_bare = referenced(vec_states, pre_rhs)
-
-    ungathered = [s for s in read_bare if s not in cvar_index and s not in local]
-    if ungathered:
-        raise ValueError(
-            f"coupling `pre_expression` reads {ungathered} as a source state, but only "
-            f"{cvar_names} are transmitted, so there is no gathered row for them. List them "
-            "in the coupling's `incoming_states` (or mark them `coupling_variable: true` on "
-            f"the model), or read the target's own value as {[s + '_i' for s in ungathered]}."
-        )
-
-    is_list_expr = pre_rhs.strip().startswith("[") and pre_rhs.strip().endswith("]")
-    n_pre = len(parse_list_elements(pre_rhs.strip())) if is_list_expr else 1
+    cvar_index = {name: i for i, name in enumerate(binding.gathered)}
     return {
-        "cvar_names": cvar_names,
+        "cvar_names": list(binding.gathered),
         "cvar_index": cvar_index,
         "sv_index": sv_index,
-        "vec_states": vec_states,
-        "bare": [s for s in read_bare if s in cvar_index],
-        "pre_j": [(f"{s}_j", cvar_index[s]) for s in vec_states if f"{s}_j" in pre_rhs and s in cvar_index],
-        "pre_i": [(f"{s}_i", sv_index[s]) for s in vec_states if f"{s}_i" in pre_rhs and s in sv_index],
-        "post_i": [(f"{s}_i", sv_index[s]) for s in vec_states if f"{s}_i" in post_rhs and s in sv_index],
-        "pre_rhs": pre_rhs,
-        "needs_x_i": "x_i" in pre_rhs,
-        "needs_x_j": "x_j" in pre_rhs or any(str(name) in pre_rhs for name in vec_states),
-        "is_list_expr": is_list_expr,
-        "gx_indices": list(range(n_pre)) if n_pre > 1 else [],
+        "vec_states": list(binding.states),
+        "bare": list(binding.bare),
+        "pre_j": [(f"{s}_j", cvar_index[s]) for s in binding.source],
+        "pre_i": [(f"{s}_i", sv_index[s]) for s in binding.target],
+        "post_i": [(f"{s}_i", sv_index[s]) for s in binding.post_target],
+        "pre_rhs": binding.pre,
+        "needs_x_i": binding.reads_x_i,
+        "needs_x_j": binding.reads_x_j,
+        "is_list_expr": binding.is_list,
+        "gx_indices": list(range(binding.components)) if binding.components > 1 else [],
     }
 
 

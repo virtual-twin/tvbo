@@ -10,7 +10,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-import sympy
 
 from tvbo import SimulationExperiment
 from tvbo.adapters.base import BaseAdapter, dense_matrix
@@ -55,10 +54,13 @@ def test_the_plan_states_the_shared_answers():
     assert np.array_equal(planned.noise.sigma, elaborated.noise_sigma_array)
 
 
-def test_a_coupling_is_bound_to_the_states_it_gathers_and_parsed_once():
+def test_a_coupling_is_bound_to_the_states_it_gathers():
     coupling = plan(SimulationExperiment.from_file(str(DELAYED))).couplings["DelayedKuramotoCoupling"]
-    theta_i, theta_j, G, gx = sympy.symbols("theta_i theta_j G gx")
     assert coupling.gathered == ("theta",)
-    assert sympy.simplify(coupling.pre - sympy.sin(theta_j - theta_i)) == 0
-    assert coupling.post == G * gx
+    assert (coupling.source, coupling.target) == (("theta",), ("theta",))
+    assert (coupling.pre, coupling.post, dict(coupling.parameters).keys() >= {"G"}) == (
+        "sin(theta_j - theta_i)",
+        "G * gx",
+        True,
+    )
     assert coupling.delayed is True

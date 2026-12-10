@@ -1,6 +1,6 @@
 """The plan of an experiment: frozen, typed parts of derived values for one run, one part per concern.
 
-`plan` builds it from the elaborated experiment (`elaborate`): the window, the solver, each coupling bound, the connectivity, the per-node values, the noise process, the delays, and the observations, events and continuations each run of the experiment carries. A plan is never authored and never serialised; it is what a backend translates. Every value is the shared answer the backends read today (`BaseAdapter.get_integration_info`, `coupling_bindings`, `node_parameter_arrays`, `SimulationExperiment.noise_sigma_array`, `SimulationExperiment.network_delays`), computed once. Expressions are parsed once, through `parse_eq`. Arrays are read-only views, so no reader of a plan can write through one into the arrays it was derived from.
+`plan` builds it from the elaborated experiment (`elaborate`): the window, the solver, each coupling bound by the coupling contract (`bind`), the connectivity, the per-node values, the noise process, the delays, and the observations, events and continuations each run of the experiment carries. A plan is never authored and never serialised; it is what a backend translates. Every value is the shared answer the backends read today (`BaseAdapter.get_integration_info`, `bind`, `node_parameter_arrays`, `SimulationExperiment.noise_sigma_array`, `SimulationExperiment.network_delays`), computed once. Arrays are read-only views, so no reader of a plan can write through one into the arrays it was derived from.
 """
 
 from __future__ import annotations
@@ -11,6 +11,8 @@ from types import MappingProxyType
 from typing import Any
 
 import numpy as np
+
+from tvbo.semantics.coupling import CouplingBinding, bind
 
 
 @dataclass(frozen=True)
@@ -35,21 +37,6 @@ class Solver:
 
     method: str
     coupling_evaluation: str | None
-
-
-@dataclass(frozen=True)
-class CouplingBinding:
-    """One network coupling, bound to the model it couples.
-
-    ``gathered`` are the states the rows of ``x_j`` hold, in that order, and ``local`` the states ``x_i`` and ``<state>_i`` read of the target node. ``pre`` and ``post`` are the pre- and post-expression parsed against the coupling's parameters, ``x_j``, ``x_i``, ``gx``, the gathered states by bare name and as ``<state>_j``, and the local states as ``<state>_i``; a pre-expression of several components parses to a tuple. ``parameters`` are the coupling's parameter values, and ``delayed`` whether it reads delayed states.
-    """
-
-    gathered: tuple[str, ...]
-    local: tuple[str, ...]
-    pre: Any
-    post: Any
-    parameters: Mapping[str, Any]
-    delayed: bool
 
 
 @dataclass(frozen=True)
@@ -135,7 +122,7 @@ def plan(experiment) -> Plan:
     """The plan of *experiment*, built from its elaborated record; *experiment* is left as it was.
 
     Raises:
-        ValueError: The experiment does not elaborate (`elaborate`), or a coupling reads a state it does not transmit (`coupling_bindings`).
+        ValueError: The experiment does not elaborate (`elaborate`), or a coupling reads a state it does not transmit (`bind`).
     """
     from tvbo.adapters.base import BaseAdapter, coupling_evaluation_in_effect
     from tvbo.semantics.elaborate import elaborate
@@ -167,35 +154,10 @@ def plan(experiment) -> Plan:
 
 
 def _couplings(experiment) -> dict[str, CouplingBinding]:
-    """Each network coupling of *experiment* bound to its model (`CouplingBinding`)."""
-    from tvbo.parse.expression import parse_eq
-    from tvbo.templates.base.utils import coupling_bindings
-    from tvbo.utils import as_list, network_couplings
+    """Each network coupling of *experiment* bound to its model (`bind`)."""
+    from tvbo.utils import network_couplings
 
-    bound = {}
-    for key, coupling in network_couplings(experiment.network).items():
-        bindings = coupling_bindings(experiment.dynamics, coupling)
-        local = tuple(str(s) for s in as_list(coupling.local_states))
-        parameters = {str(name): parameter.value for name, parameter in (coupling.parameters or {}).items()}
-        names = [
-            "x_j",
-            "x_i",
-            "gx",
-            *(f"gx_{k}" for k in bindings["gx_indices"]),
-            *bindings["cvar_names"],
-            *(f"{state}_j" for state in bindings["cvar_names"]),
-            *(f"{state}_i" for state in bindings["vec_states"]),
-            *parameters,
-        ]
-        bound[str(key)] = CouplingBinding(
-            gathered=tuple(bindings["cvar_names"]),
-            local=local,
-            pre=_parsed(parse_eq(coupling.pre_expression, parameters=names)),
-            post=_parsed(parse_eq(coupling.post_expression, parameters=names)),
-            parameters=_frozen(parameters),
-            delayed=bool(coupling.delayed),
-        )
-    return bound
+    return {str(key): bind(experiment.dynamics, coupling) for key, coupling in network_couplings(experiment.network).items()}
 
 
 def _connectivity(experiment) -> Connectivity:
@@ -296,11 +258,6 @@ def _continuations(experiment) -> dict[str, ContinuationSetup]:
     }
 
 
-def _parsed(expression):
-    """*expression* as a plan holds it: a list `parse_eq` returns for an expression of several components becomes a tuple."""
-    return tuple(expression) if isinstance(expression, list) else expression
-
-
 def _frozen(mapping: dict) -> Mapping:
     """A read-only view of *mapping*."""
     return MappingProxyType(dict(mapping))
@@ -318,7 +275,6 @@ def _read_only(array):
 __all__ = [
     "Connectivity",
     "ContinuationSetup",
-    "CouplingBinding",
     "Delays",
     "NodeValues",
     "NoiseProcess",
