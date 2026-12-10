@@ -4,11 +4,13 @@
 
 A case is a recipe and a format. The recipes are every experiment under `tvbo/database/experiments` and `docs`, every experiment of every study under `tvbo/database/studies`, every curated model alone and wrapped in three synthetic experiments (one node, three nodes, three nodes with tract lengths), and every curated coupling function, integrator and observation model. A render that raises is a case too: its file holds the exception type and message, so a refusal that changes its wording or disappears is reported like any other difference.
 
+`compare --reworded` counts two refusals as identical when they raise the same exception type, so a commit that only rewords refusals proves it turns no refusal into a render and no render into a refusal.
+
 Each case loads its recipe afresh, so no render sees what an earlier one left on the record, and `render` runs under `PYTHONHASHSEED=0`, because a report lists a model's references in the order a set yields them.
 
 ```
 python scripts/differential_render.py render OUT [--like BASE] [--shard I/N] [--formats a,b] [--only TEXT]
-python scripts/differential_render.py compare BASE OTHER [--show N]
+python scripts/differential_render.py compare BASE OTHER [--show N] [--reworded]
 ```
 """
 
@@ -202,10 +204,15 @@ def render(out: Path, like: Path | None, shard: tuple[int, int], formats: set[st
     return 0
 
 
-def compare(base: Path, other: Path, show: int) -> int:
-    """Report every case *other* holds whose file differs from *base*'s or that *base* lacks."""
+def _refusal_type(text: str) -> str | None:
+    """The exception type a stored refusal names, or None for a render."""
+    return text[len(ERROR) :].split(":", 1)[0] if text.startswith(ERROR) else None
+
+
+def compare(base: Path, other: Path, show: int, reworded: bool = False) -> int:
+    """Report every case *other* holds whose file differs from *base*'s or that *base* lacks; with *reworded*, a refusal that raises the same exception type in both counts as identical."""
     cases = _held(other)
-    identical, refused, differing, missing = 0, 0, [], []
+    identical, refused, rewordings, differing, missing = 0, 0, 0, [], []
     for recipe, fmt in cases:
         a, b = _case_path(base, recipe, fmt), _case_path(other, recipe, fmt)
         if not a.exists():
@@ -215,10 +222,12 @@ def compare(base: Path, other: Path, show: int) -> int:
         if before == after:
             identical += 1
             refused += before.startswith(ERROR)
+        elif reworded and _refusal_type(before) is not None and _refusal_type(before) == _refusal_type(after):
+            rewordings += 1
         else:
             differing.append((recipe, fmt, before, after))
     print(
-        f"{len(cases)} cases: {identical} identical ({refused} of them refusals), {len(differing)} differing, {len(missing)} missing from the base"
+        f"{len(cases)} cases: {identical} identical ({refused} of them refusals), {rewordings} refusals reworded, {len(differing)} differing, {len(missing)} missing from the base"
     )
     for recipe, fmt in missing:
         print(f"MISSING: {recipe} [{fmt}]")
@@ -244,9 +253,10 @@ def main() -> int:
     c.add_argument("base", type=Path)
     c.add_argument("other", type=Path)
     c.add_argument("--show", type=int, default=5)
+    c.add_argument("--reworded", action="store_true")
     args = parser.parse_args()
     if args.command == "compare":
-        return compare(args.base, args.other, args.show)
+        return compare(args.base, args.other, args.show, args.reworded)
     if os.environ.get("PYTHONHASHSEED") != "0":
         os.execve(sys.executable, [sys.executable, *sys.argv], {**os.environ, "PYTHONHASHSEED": "0"})
     index, count = (int(part) for part in args.shard.split("/"))
