@@ -1,6 +1,6 @@
 """A run times itself where its experiment declares `execution.timing`, and stores the record in its result.
 
-A pass is one evaluation of a part of the run, the forward run or an exploration, by the program the backend built for it. Each part is evaluated `warmup` times off the clock and `repeats` times on it, from the same state, so the result of a timed run is the result of an untimed one. The record reaches the container as `timing__*` variables a `used:` reference reads. A backend that does not time a run refuses the declaration by name, and an experiment that declares none renders the script it always did.
+A pass is one evaluation of a part of the run, the forward run or an exploration, by the program the backend built for it. Each part is evaluated `warmup` times off the clock and `repeats` times on it, from the same state, so the result of a timed run is the result of an untimed one. The record reaches the container as `timing__*` variables a `used:` reference reads. A backend whose record does not list `RunTiming` refuses the declaration by name, every backend that lists it passes the check, and an experiment that declares none renders the script it always did.
 """
 
 from __future__ import annotations
@@ -15,6 +15,9 @@ import xarray as xr
 
 from tvbo import SimulationExperiment
 from tvbo.data import dataref
+from tvbo.semantics import refuse_unsupported
+
+from .refusals import lacking, listing, refuses
 
 MACHINE = {"peak_memory", "load_average", "n_cpus"}
 """The record's variables that describe the process and the machine, present whether or not a part was timed."""
@@ -379,19 +382,14 @@ def test_the_tvb_script_is_the_same_with_and_without_a_timing_record():
 # --------------------------------------------------------------------------- refusals
 
 
-@pytest.mark.parametrize("backend", ["jax", "julia", "networkdynamics", "brian2"])
-def test_a_backend_that_times_nothing_refuses_the_declaration_at_render(backend):
-    with pytest.raises(
-        NotImplementedError,
-        match=rf"the {backend} backend does not support RunTiming, needed by `execution\.timing` \(backends that support it: tvb, tvboptim\)",
-    ):
-        _probe(timing={"repeats": 2}).render_code(backend)
+@pytest.mark.parametrize("backend", lacking("RunTiming"))
+def test_a_backend_that_times_nothing_refuses_the_declaration(backend):
+    refuses(lambda: _probe(timing={"repeats": 2}), backend, "RunTiming", r"`execution\.timing`")
 
 
-@pytest.mark.parametrize("backend", ["python", "jax"])
-def test_a_backend_that_times_nothing_refuses_the_declaration_at_run(backend):
-    with pytest.raises(NotImplementedError, match=rf"the {backend} backend does not support RunTiming"):
-        _probe(timing={"repeats": 2}).run(backend)
+@pytest.mark.parametrize("backend", listing("RunTiming"))
+def test_a_backend_that_lists_run_timing_passes_the_check(backend):
+    refuse_unsupported(_probe(timing={"repeats": 2}), backend)
 
 
 @pytest.mark.parametrize("backend", ["tvboptim", "tvb", "jax"])

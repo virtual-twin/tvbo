@@ -2,7 +2,7 @@
 
 A `Parameter.distribution` sampled over space is drawn once per run: one value per node, or for a coupling parameter of the graph's shape one per connection, on the network's edges in row order with every other entry at the parameter's `value`. `Distribution.seed` overrides `execution.random_seed`, which keys every draw that declares none, so a run is reproducible, another seed is another start, and each cell of an `execution.random_seed` axis starts where a run declared at that seed starts. A `Parameter.equation` computes a parameter once from the other parameters of its owner, which is how two parameters share one draw (`p = 1 + u`, `q = 1 - u`). A tuning algorithm starts from these values and then updates them, one subject at a time or as one on-device cohort. The trials of an `n_trials` ensemble share their cell's draw unless the distribution declares `axis: trial`, which gives each trial its own, under the run's key with the trial index folded in; outside an ensemble that is the run's draw.
 
-What cannot be honoured is refused by name when the code is rendered: on tvboptim a parameter with a second definition of its value or a distribution that does not say what to draw, on every backend that draws no start the declaration itself, and on every backend that draws once per run a start drawn per trial.
+What cannot be honoured is refused by name: on tvboptim, when the code is rendered, a parameter with a second definition of its value or a distribution that does not say what to draw; on every backend whose record does not list the start, the declaration itself, at the render where a format renders the backend and else at the run.
 """
 
 import json
@@ -21,6 +21,9 @@ import jax.numpy as jnp  # noqa: E402
 
 from tvbo import SimulationExperiment  # noqa: E402
 from tvbo.run import study as study_run  # noqa: E402
+from tvbo.semantics import refuse_unsupported  # noqa: E402
+
+from .refusals import lacking, listing, per_backend, refuses  # noqa: E402
 
 pytestmark = pytest.mark.backend_tvboptim
 
@@ -638,46 +641,35 @@ def test_a_free_parameter_is_matched_to_a_start_by_the_keypath_it_binds():
         refuse_initial_value_on_parameter_start(stages, groups, parameter_keypath)
 
 
-RENDERED_WITHOUT_STARTS = [
-    "tvb",
-    "jax",
-    "pde",
-    "brian2",
-    "julia",
-    "modelingtoolkit",
-    "bifurcationkit",
-    "pyrates-bifurcation",
-    "numcont",
-    "neuroml",
-    "lems",
-    "rateml",
-    "rateml-cuda",
-    "rateml-driver",
-    "pyrates-yaml",
-]
+STARTS = {
+    "a distribution": (
+        "ParameterStartNode",
+        lambda: SimulationExperiment.from_string(_node(SAMPLED_K)),
+        r"parameter 'k' of dynamics 'Decay' \(a distribution sampled over space\)",
+    ),
+    "a distribution drawn per trial": (
+        "ParameterStartTrial",
+        lambda: SimulationExperiment.from_string(_node(PER_TRIAL_K)),
+        r"parameter 'k' of dynamics 'Decay' \(a distribution sampled over space, drawn per trial\)",
+    ),
+    "an equation": (
+        "ParameterStartEquation",
+        lambda: SimulationExperiment.from_string(_edge(TIED, pre="x_j * (p + q)")),
+        r"parameter 'p' of coupling 'LinearCoupling' \(an equation\)",
+    ),
+}
+"""Each declared start: the capability a backend lists to draw it, the experiment that declares it, and what the refusal says needs it."""
 
 
-@pytest.mark.parametrize("backend", RENDERED_WITHOUT_STARTS)
-@pytest.mark.parametrize("declared", ["a distribution", "a distribution drawn per trial", "an equation"])
-def test_a_backend_that_draws_no_start_refuses_the_declaration_by_name(backend, declared):
-    spec, name, what = {
-        "a distribution": (_node(SAMPLED_K), "k", "a distribution sampled over space"),
-        "a distribution drawn per trial": (_node(PER_TRIAL_K), "k", "a distribution sampled over space, drawn per trial"),
-        "an equation": (_edge(TIED, pre="x_j * (p + q)"), "p", "an equation"),
-    }[declared]
-    with pytest.raises(
-        NotImplementedError,
-        match=rf"the {backend} backend does not support ParameterStart\w+, needed by .*parameter '{name}' of \w+ '\w+' \({what}\)",
-    ):
-        SimulationExperiment.from_string(spec).render_code(backend)
+@pytest.mark.parametrize("declared, backend", per_backend(STARTS, lacking))
+def test_a_backend_that_draws_no_start_refuses_the_declaration_by_name(declared, backend):
+    capability, build, needs = STARTS[declared]
+    refuses(build, backend, capability, needs)
 
 
-@pytest.mark.parametrize("backend", ["python", "pyrates", "gillespie", "cuda"])
-def test_a_run_path_that_renders_nothing_refuses_it_too(backend):
-    with pytest.raises(
-        NotImplementedError, match="does not support ParameterStartNode, needed by parameter 'k' of dynamics 'Decay'"
-    ):
-        SimulationExperiment.from_string(_node(SAMPLED_K)).run(backend)
+@pytest.mark.parametrize("declared, backend", per_backend(STARTS, listing))
+def test_a_backend_that_draws_the_start_passes_the_check(declared, backend):
+    refuse_unsupported(STARTS[declared][1](), backend)
 
 
 def _bare(spec):
@@ -808,8 +800,8 @@ def test_another_process_draws_the_same_start():
     """Under another hash seed a fresh interpreter draws the same rates, so nothing in the key depends on Python's salted `hash`."""
     script = (
         "import json, sys\n"
-        f"sys.path.insert(0, {os.path.dirname(__file__)!r})\n"
-        "import test_parameter_start_from_distribution as t\n"
+        f"sys.path.insert(0, {os.path.dirname(os.path.dirname(__file__))!r})\n"
+        "import tests.test_parameter_start_from_distribution as t\n"
         "print(json.dumps(t._rate(t._node(t.SAMPLED_K)).tolist()))\n"
     )
     env = {**os.environ, "PYTHONHASHSEED": "777"}
@@ -1140,8 +1132,6 @@ def test_an_initial_condition_declared_per_trial_is_redrawn_as_under_space():
 
 def test_a_backend_that_draws_once_per_run_refuses_a_start_drawn_per_trial():
     """A backend that draws per node and not per trial, as NetworkDynamics.jl does, refuses a start drawn per trial."""
-    from tvbo.semantics import refuse_unsupported
-
     refuse_unsupported(SimulationExperiment.from_string(_node(SAMPLED_K)), "probe", supports=["ParameterStartNode"])
     with pytest.raises(
         NotImplementedError,
