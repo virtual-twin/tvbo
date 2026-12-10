@@ -5372,6 +5372,22 @@ class NetworkBehaviour(YamlDocument, Pytree):
             and _array_key(str(edge.label)) not in read
         ]
 
+    def hold_stored_layers(self) -> list[str]:
+        """Drop the ``used:`` reference of each layer the companion holds a matrix for, and return the labels of those layers.
+
+        For a network a run froze. The run writes each layer it read into the companion and leaves the reference on the edge, and a reference is read before the companion. Where the cohort, analysis or experiment the reference names is not at hand, as in a dataset exported on its own, this makes the layer the matrix the run read. On a network authored over a companion that stores another matrix under the label of a referenced edge, it would put that matrix in place of the reference.
+        """
+        store = getattr(self, "_store", None)
+        if store is None:
+            return []
+        held = []
+        for edge in self.edges or []:
+            label = str(getattr(edge, "label", "") or "")
+            if getattr(edge, "used", None) is not None and label in store:
+                edge.used = None
+                held.append(label)
+        return held
+
     def _referenced(self, where: str) -> list[str]:
         """The distinct names the ``used:`` references of this network give for *where* (``cohort``, ``analysis``), in declaration order."""
         return list(dict.fromkeys(str(name) for ref in self.declared_references() if (name := getattr(ref, where, None))))

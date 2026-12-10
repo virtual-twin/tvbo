@@ -248,14 +248,18 @@ tvbo study bep034 derivatives/tvbo bep034-dataset
 bep034-dataset/
 ├── dataset_description.json     ModelFormat: TVBO
 ├── spec/
-│   └── sim-3_experiment.json    the frozen recipe, as JSON
+│   ├── sim-3_experiment.json    the frozen recipe, as JSON
+│   └── sim-3_network.json       the connectome: nodes, coupling, and the files of its matrices
 ├── sim-3_result.h5
 ├── sim-3_result.json            Description, Units and Dimensions of each array
-├── sim-3_network.h5             the connectome companion, listed in .bidsignore
-└── sim-3_network.yaml
+└── sourcedata/
+    └── networks/
+        └── sim-3_network.h5     the matrices of the connectome
 ```
 
-`exp-<id>` becomes `sim-<id>`, and `model-<name>` is dropped because the description states the model. Results of one experiment for several subjects share the description in the top-level `spec/`, and `sub-<label>/spec/` states only the values that differ for that subject. A result of one session of a subject (`sub-<label>_ses-<label>_…`) is written to `sub-<label>/ses-<label>/`, whose `spec/` states what differs for that session. The description addresses the connectome by BIDS URI (`bids::sim-3_network.h5`). An analysis result (`ana-`) and an ungathered shard (`split-`) have no place in the layout, and the command lists each as skipped.
+`exp-<id>` becomes `sim-<id>`, and `model-<name>` is dropped because the description states the model. Results of one experiment for several subjects share the description in the top-level `spec/`, and `sub-<label>/spec/` states only the values that differ for that subject. A result of one session of a subject (`sub-<label>_ses-<label>_…`) is written to `sub-<label>/ses-<label>/`, whose `spec/` states what differs for that session. An analysis result (`ana-`) and an ungathered shard (`split-`) have no place in the layout, and the command lists each as skipped.
+
+The description of the experiment names the description of its connectome by BIDS URI (`bids::spec/sim-3_network.json`), and that one names the files of its matrices the same way, so the dataset needs no `.bidsignore`. `--connectome pconn` writes each dense node-by-node layer as a CIFTI-2 parcellated connectivity file (`sim-3_meas-weight_network.pconn.nii`) in place of the container. A layer the run read by reference (`used:`) is written as the matrix the run read, because the cohort, analysis or experiment the reference names is no part of the dataset. A reference that stays, such as a layer the run never read or an argument of a transform, is listed by the command as a `note`, and that part of the description reads only where what it names is at hand. In the sidecar of a result, the axis of a parameter exploration holds `Parameter`, the JSON Pointer to the parameter it varies in the description (`/network/parameters/conduction_speed`).
 
 ```python
 from tvbo.adapters.bep034 import load_experiment
