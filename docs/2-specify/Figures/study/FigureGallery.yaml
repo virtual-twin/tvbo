@@ -15,7 +15,7 @@ experiments:
       noise:
         noise_type: gaussian
         targets: [y4]
-        parameters: {sigma: {value: 0.002}}
+        parameters: {sigma: {value: 0.05}}
     observations: &observations
       eeg:
         label: "Pyramidal membrane potential"
@@ -61,8 +61,8 @@ analyses:
     iri: tvbo:functions/Histogram
     arguments:
       values: {used: {experiment: 3, output: observation__eeg}}
-      n_bins: 54
-      lower: -11.0
+      n_bins: 72
+      lower: -2.0
       upper: 16.0
   - name: drive_summary
     iri: tvbo:functions/SpreadBand
@@ -79,6 +79,17 @@ analyses:
     execution: {backend: tvboptim}
     arguments:
       values: {used: {experiment: 3, output: observation__eeg}}
+  - name: spectrum
+    label: "Power spectrum of the column's output at each drive"
+    iri: tvbo:functions/WelchPSD
+    apply_on_dimension: mu
+    execution: {backend: tvboptim}
+    arguments:
+      x: {used: {experiment: 2, output: eeg}}
+      fs: 2000.0
+      nperseg: 2048
+      noverlap: 1024
+      nfft: 4096
   - name: strength_vs_sd
     iri: tvbo:functions/GroupedCorrelation
     arguments:
@@ -104,3 +115,4 @@ figures:
   - !include spec/fig-13_desc-movie_figure.yaml
   - !include spec/fig-14_desc-custom_figure.yaml
   - !include spec/fig-15_desc-ensemble_figure.yaml
+  - !include spec/fig-16_desc-spectrum_figure.yaml

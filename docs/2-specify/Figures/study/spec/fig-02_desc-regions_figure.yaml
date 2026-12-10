@@ -8,7 +8,7 @@ panels:
     xlabel: "Time (ms)"
     ylabel: "$y_1 - y_2$ (mV)"
     xlim: [0, 1000]
-    ylim: [-8, 22]
+    ylim: [0, 18]
     legend: {loc: upper center, columns: 3, frame: false}
     layers:
       - used:

@@ -19,7 +19,7 @@ panels:
       xlabel: ""
       ylabel: ""
       xlim: [0, 500]
-      ylim: [-8, 18]
+      ylim: [-3, 14]
     layers:
       - {used: {experiment: 2, output: eeg, sel: {mu: 0.12}}, mark: line, encoding: {x: time}}
       - {used: {experiment: 2, output: eeg, sel: {mu: 0.17}}, mark: line, encoding: {x: time}}

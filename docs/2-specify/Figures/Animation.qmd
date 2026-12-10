@@ -55,7 +55,7 @@ When layers read different runs, every animated layer is measured and the shorte
 
 ## Colour limits over the whole movie
 
-A brain map that animates takes its colour limits from the whole window, not from the frame on screen. Limits recomputed per frame would make one colour mean a different value in every frame, and the movie would show activity spreading where only the scale moved. Panel a declares `vmin: -5` and `vmax: 13` anyway, so its scale is also fixed against reruns.
+A brain map that animates takes its colour limits from the whole window, not from the frame on screen. Limits recomputed per frame would make one colour mean a different value in every frame, and the movie would show activity spreading where only the scale moved. Panel a declares `vmin: 0` and `vmax: 13` anyway, so its scale is also fixed against reruns.
 
 ## Cost
 

@@ -12,7 +12,7 @@ panels:
     ylabel: "mV"
     hide_xticklabels: true
     xlim: [0, 2000]
-    ylim: [-7, 36]
+    ylim: [0, 24]
     layers:
       - used: {experiment: 3, output: observation__eeg, sel: {node: [ctx-lh-precuneus]}}
         mark: line

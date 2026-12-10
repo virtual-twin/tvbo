@@ -8,6 +8,7 @@ panels:
     xlabel: "Time (ms)"
     ylabel: "$y_1 - y_2$ (mV)"
     xlim: [0, 500]
+    ylim: [-2, 20]
     legend: {loc: upper center, columns: 2, frame: false}
     layers:
       - used: {experiment: 3, output: observation__eeg}

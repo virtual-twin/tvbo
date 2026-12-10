@@ -74,6 +74,18 @@ show("strength", root)
 
 `encoding: {x: x_mean}` names a variable, not a coordinate. A channel name is looked up as a coordinate of the layer's array first, then as one label of a coordinate (a state variable along a `variable` axis), then as another variable of the same container, and finally as a dimension, whose index then serves as the position. The `annotations` entry reads `r` from the same result and formats it through `text`, so the printed number is the computed one and changes when the run does.
 
+## An axis an analysis labels
+
+The [`WelchPSD`](../Analyses.qmd) analysis `spectrum` estimates the power spectrum of experiment 2's output at each drive, mapped over the swept `mu`. It labels its `frequency` axis with the frequency of each bin, from the sampling rate and FFT length it was given, so `x: frequency` reads Hz, and so do `xlim` and the axis label:
+
+```{python}
+#| echo: false
+#| output: asis
+show("spectrum", root)
+```
+
+Each drive's spectrum peaks at the column's rhythm, which rises with the drive and reaches the alpha band at the two strongest. `yscale: log` keeps both the peaks and the floor in view, and `ylim` is in the power's own units.
+
 ## The channels
 
 | Channel | Binds |

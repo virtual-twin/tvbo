@@ -43,12 +43,15 @@ def _digest() -> str:
 
 
 def run() -> Path:
-    """The root of the study, run in a scratch directory outside the docs tree that every page's kernel shares: the first page to need a run of the current study and code runs it, and every later one, in this build or the next, reads that run."""
+    """The root of the study, run in a scratch directory outside the docs tree that every page's kernel shares: the first page to need a run of the current study and code runs it, and every later one, in this build or the next, reads that run. A run missing the container of any analysis is refused, naming it, and not kept."""
     done = Path(tempfile.gettempdir()) / f"tvbo-FigureGallery-{_digest()}"
     if not done.is_dir():
         scratch = Path(tempfile.mkdtemp(prefix="tvbo-FigureGallery-running-"))
         shutil.copytree(HERE / "study", scratch / "study")
-        SimulationStudy.from_file(scratch / "study" / "FigureGallery.yaml").run(figures=False)
+        study = SimulationStudy.from_file(scratch / "study" / "FigureGallery.yaml")
+        result = study.run(figures=False)
+        for analysis in study.analyses:  # a run keeps its experiments when an analysis fails, and only warns
+            result.analysis(analysis.name)
         try:
             scratch.rename(done)
         except OSError:  # another kernel finished the same run first

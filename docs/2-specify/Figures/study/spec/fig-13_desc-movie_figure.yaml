@@ -14,7 +14,7 @@ panels:
       view: lateral
       colormap: viridis
       symmetric: false
-      vmin: -5
+      vmin: 0
       vmax: 13
     layers:
       - used: {experiment: 3, output: observation__eeg}

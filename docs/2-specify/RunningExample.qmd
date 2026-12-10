@@ -126,7 +126,7 @@ STAGE3 = grow(
   noise:
     noise_type: gaussian
     targets: [y4]
-    parameters: {sigma: {value: 0.002}}""",
+    parameters: {sigma: {value: 0.05}}""",
 )
 
 driven = SimulationExperiment.from_string(STAGE3).run()
@@ -177,7 +177,7 @@ column_hz = [peak_hz(cells[i]) for i in range(cells.shape[0])]
 print({mu: round(hz, 2) for mu, hz in zip(DRIVES, column_hz)})
 ```
 
-The column's rhythm rides on its drive, which is Jansen and Rit's own result: the same circuit sits in the theta band when weakly driven and climbs toward alpha as the input grows.
+The column's rhythm rides on its drive, which is Jansen and Rit's own result: the same circuit oscillates at a few hertz when weakly driven and reaches the alpha band as the input grows.
 
 ## Stage 5 — put it on a connectome
 

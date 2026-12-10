@@ -39,7 +39,7 @@ show("cortex", root)
 - **e, the volume.** The atlas's labelled volume seen from above (`view: horizontal`), each voxel taking its region's value. Unlike the surface, it includes the subcortical regions.
 - **f, the key.** A `kind: colorbar` panel in its own cell, under the panels it keys.
 
-Each painted panel declares `vmin: 4.0` and `vmax: 5.0`. Left to itself, each panel would derive its limits from the values it shows: the surface from the cortical regions it paints, the volume from all 87. The same colour would then mean different values on neighbouring panels, and one bar could not key them. Declared limits make the scale one scale.
+Each painted panel declares `vmin: 2.2` and `vmax: 3.6`. Left to itself, each panel would derive its limits from the values it shows: the surface from the cortical regions it paints, the volume from all 87. The same colour would then mean different values on neighbouring panels, and one bar could not key them. Declared limits make the scale one scale.
 
 ## Views
 

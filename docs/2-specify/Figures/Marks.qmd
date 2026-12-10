@@ -42,7 +42,7 @@ The band reads `band`, whose `bound` axis holds the lower and upper edge in one 
 
 ## Counts: bars and areas
 
-The `amplitude` analysis is a [`Histogram`](../Analyses.qmd) of every sample of every region, 54 bins of 0.5 mV from $-11$ mV to 16 mV. Its `count` array is on `bin`, which carries no coordinate of its own, and the bin centres are a second array, `center`, on the same dimension. `encoding: {x: center}` puts them on $x$:
+The `amplitude` analysis is a [`Histogram`](../Analyses.qmd) of every sample of every region, 72 bins of 0.25 mV from $-2$ mV to 16 mV. Its `count` array is on `bin`, which carries no coordinate of its own, and the bin centres are a second array, `center`, on the same dimension. `encoding: {x: center}` puts them on $x$:
 
 ```{python}
 #| echo: false
@@ -50,7 +50,7 @@ The `amplitude` analysis is a [`Histogram`](../Analyses.qmd) of every sample of 
 show("amplitude", root)
 ```
 
-Panel b draws the same counts as an `area` on a logarithmic $y$ axis (`yscale: log`), where the lower tail, falling to more than two orders of magnitude under the peak, becomes visible. `share_x: ["a,b"]` puts both panels on one $x$ range.
+Panel b draws the same counts as an `area` on a logarithmic $y$ axis (`yscale: log`), where both tails, falling to more than three orders of magnitude under the peak, become visible. `share_x: ["a,b"]` puts both panels on one $x$ range.
 
 ## Error bars over a sweep
 
