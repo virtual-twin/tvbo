@@ -15,7 +15,8 @@ import scipy.signal
 import xarray as xr
 
 from tests.test_equation_step_dims import _bins
-from tvbo.data.analysis_io import RENDERERS, render_tvboptim, run_analysis
+from tvbo.data.analysis_io import RENDERERS, _padded, render_tvboptim, run_analysis
+from tvbo.data.dataref import select_labeled
 from tvbo.datamodel import Analysis
 
 
@@ -314,20 +315,62 @@ def test_welch_psd_named_by_iri_is_scipys_welch_on_a_frequency_axis(signal, leng
     ],
     ids=["nfft", "fs", "nfft-zip"],
 )
-def test_a_sweep_whose_cells_lie_on_different_frequencies_lays_them_on_the_union(argument, values, nfft, fs, mode, tmp_path):
-    """The cells of a sweep over the FFT length or the sampling rate lie on the sorted union of their frequencies, keyed by the swept value in either mode: each cell holds its own spectrum, bit for bit, at its own frequencies and NaN at the frequencies only another cell has. A frequency two cells share is one label, since each is k * fs / nfft exactly rounded, so at 300 Hz bin 1 of 100 and bin 3 of 300 are one frequency, 3.0."""
+def test_a_sweep_whose_cells_lie_on_different_frequencies_keeps_each_cells_frequencies(
+    argument, values, nfft, fs, mode, tmp_path
+):
+    """The cells of a sweep over the FFT length or the sampling rate lie on different frequencies, so the bins are laid out by position on `frequency_index`, padded with NaN at its end to the longest cell, and `frequency` stays the coordinate along it on the swept axis: a cell read back by its swept value holds its own spectrum, bit for bit, at its own frequencies, a selection on `frequency` in that cell reads them in Hz, and the sweep holds the cells' bins, never the union of their frequencies."""
     lengths = {"nperseg": 64, "noverlap": 32, "nfft": nfft, "fs": fs}
     got = _computed(_spectrum(_swept(argument, values, mode), **lengths), tmp_path / "swept")
     if mode == "zip":
         got = got.swap_dims(point=argument)
     grids = [_bins(**{"nfft": nfft, "fs": fs, argument: v}) for v in values]
-    np.testing.assert_array_equal(got.coords["frequency"].values, np.union1d(*grids))
+    assert "frequency" not in got.dims and got.sizes["frequency_index"] == max(len(g) for g in grids)
+    assert set(got.coords["frequency"].dims) == {argument, "frequency_index"}
     for value, grid in zip(values, grids, strict=True):
-        own = _computed(_spectrum(**{**lengths, argument: value}), tmp_path / f"alone-{value}")
-        cell = got.sel({argument: value}).transpose("frequency", "node")
-        np.testing.assert_array_equal(cell.dropna("frequency").coords["frequency"].values, grid)
-        np.testing.assert_array_equal(cell.sel(frequency=grid).values, own.transpose("frequency", "node").values)
-        assert cell.drop_sel(frequency=grid).isnull().all()
+        own = _computed(_spectrum(**{**lengths, argument: value}), tmp_path / f"alone-{value}").transpose("frequency", "node")
+        cell = got.sel({argument: value}).transpose("frequency_index", "node")
+        np.testing.assert_array_equal(cell.coords["frequency"].values[: len(grid)], grid)
+        np.testing.assert_array_equal(cell.values[: len(grid)], own.values)
+        assert cell[len(grid) :].isnull().all() and np.isnan(cell.coords["frequency"].values[len(grid) :]).all()
+        by_hz = cell.dropna("frequency_index", how="all").swap_dims(frequency_index="frequency")
+        np.testing.assert_array_equal(by_hz.sel(frequency=grid).values, own.values)
+        tone = grid[len(grid) // 3]
+        np.testing.assert_array_equal(
+            select_labeled(got, {argument: value, "frequency": tone}).transpose("node").values, own.sel(frequency=tone).values
+        )
+    with pytest.raises(ValueError, match="'frequency' with 2 dimensions"):
+        select_labeled(got, {"frequency": grids[0][1]})
+
+
+def test_a_sweep_over_the_sampling_rate_holds_its_cells_bins_not_their_union(tmp_path):
+    """Twenty sampling rates share few frequencies, so laid out on their union the sweep would hold about twenty times the bins of its cells; laid out by bin it holds exactly the cells' bins."""
+    lengths = {"nperseg": 64, "noverlap": 32, "nfft": 256}
+    rates = [100.0 + 7.0 * k for k in range(20)]
+    got = _computed(_spectrum(_swept("fs", rates), fs=100.0, **lengths), tmp_path)
+    assert got.sizes["frequency_index"] == 256 // 2 + 1
+    assert got.sizes["fs"] == 20
+    assert not got.isnull().any()
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [([1.0, 2.0, 3.0], [3.0, 1.0, 2.0]), ([0, 1, 2], [0, 2]), ([1.0, np.nan], [1.0, np.nan])],
+    ids=["same-floats-reordered", "integer-ids", "nan-alike"],
+)
+def test_cells_whose_labels_are_one_set_or_not_floats_are_joined_by_label(labels):
+    """Only a floating-point grid whose values differ as a set between cells is laid out by position; cells holding the same labels in another order, integer labels such as node ids, and labels alike up to NaN keep their coordinate and are joined by label."""
+    cells = [xr.DataArray(np.arange(len(v), dtype=float), dims="k", coords={"k": v}) for v in labels]
+    out = _padded(cells, ["s"], [(0,), (1,)], "test", cells=True)
+    assert all("k" in o.indexes and "k_index" not in o.dims for o in out)
+
+
+def test_a_cell_already_holding_the_index_axis_name_is_refused():
+    """The position axis `<axis>_index` must not overwrite an axis or coordinate a cell already holds."""
+    cells = [
+        xr.DataArray(np.zeros(n), dims="k", coords={"k": np.linspace(0, 1, n), "k_index": ("k", np.arange(n))}) for n in (3, 4)
+    ]
+    with pytest.raises(ValueError, match="'k_index', a name a cell already holds"):
+        _padded(cells, ["s"], [(0,), (1,)], "test", cells=True)
 
 
 def test_a_sweep_whose_cells_label_an_axis_only_in_part_is_refused(tmp_path):

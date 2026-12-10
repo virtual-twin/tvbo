@@ -846,12 +846,12 @@ def select_labeled(da, sel: Mapping[str, object] | None):
                 )
             axis = coord.dims[0]
             if _is_numeric(value):
-                # Nearest match along the coordinate — for a scalar (drops the axis) AND for a list (keeps the axis, one nearest index per target), consistent with the dimension path's method="nearest". Exact np.isin would silently miss on a continuous sweep whose sampled values never match exactly.
+                # Nearest match along the coordinate, NaN padding never matching — for a scalar (drops the axis) AND for a list (keeps the axis, one nearest index per target), consistent with the dimension path's method="nearest". Exact np.isin would silently miss on a continuous sweep whose sampled values never match exactly.
                 cvals = np.asarray(coord.values, dtype=float)
                 if isinstance(value, (list, tuple)):
-                    da = da.isel({axis: [int(np.abs(cvals - float(t)).argmin()) for t in value]})
+                    da = da.isel({axis: [int(np.nanargmin(np.abs(cvals - float(t)))) for t in value]})
                 else:
-                    da = da.isel({axis: int(np.abs(cvals - float(value)).argmin())})
+                    da = da.isel({axis: int(np.nanargmin(np.abs(cvals - float(value))))})
             else:
                 wanted = value if isinstance(value, (list, tuple)) else [value]
                 mask = np.isin(np.asarray(coord.values), np.asarray(wanted))

@@ -679,6 +679,7 @@ def _stacked_results(analysis, results: list, axes: Mapping):
         list(axes),
         list(itertools.product(*axes.values())),
         f"analysis {name!r}",
+        cells=True,
     )
     for dim, labels in reversed(list(axes.items())):
         index = xr.DataArray(list(labels), dims=dim, name=dim)
@@ -687,18 +688,34 @@ def _stacked_results(analysis, results: list, axes: Mapping):
     return stacked.rename({key: str(key)[len("observation__") :] for key in stacked.data_vars})
 
 
-def _padded(objs: list, dims: list, points: list[tuple], where: str) -> list:
+def _padded(objs: list, dims: list, points: list[tuple], where: str, cells: bool = False) -> list:
     """*objs*, labelled arrays or datasets each laid out at its entry of *points*, its values on *dims*, with every axis none of them carries a coordinate for padded at its end to the longest it is in any of them, NaN filling the gap and an integer or boolean variable that is padded becoming floating point.
 
-    An axis some of them carry a coordinate for and others do not is refused, naming the entries that do not, since their values could be matched neither by label nor by position.
+    With *cells*, *objs* are the cells of one computation at different settings, and an axis they all label with floating-point numbers that differ as sets from cell to cell is a grid each cell samples at its own setting, such as the frequencies of spectra swept over their sampling rate. It is laid out by position on the axis ``<axis>_index``, padded the same way, and its labels stay the coordinate ``<axis>`` along it, so the cells take the room of their own values and never of the union of their labels, and a selection on ``<axis>`` reads the labels of the cell it is made in. Any other labelled axis keeps its coordinate, for the caller to join by label. An axis some of them carry a coordinate for and others do not is refused, naming the entries that do not, since their values could be matched neither by label nor by position.
     """
-    for d in dict.fromkeys(d for o in objs for d in o.dims):
+    import numpy as np
+
+    axes = list(dict.fromkeys(d for o in objs for d in o.dims))
+    for d in axes:
         missing = [point for o, point in zip(objs, points, strict=True) if d in o.dims and d not in o.coords]
         if missing and any(d in o.coords for o in objs):
             entries = "; ".join(", ".join(f"{k}={v}" for k, v in zip(dims, point, strict=True)) for point in missing)
             raise ValueError(
                 f"{where}: {d!r} carries a coordinate on some entries and not on those at {entries}, so their values could be matched neither by label nor by position."
             )
+    if cells:
+        grids = [d for d in axes if all(o[d].dtype.kind == "f" for o in objs if d in o.coords)]
+        unlike = [
+            d
+            for d in grids
+            if any(d in o.coords for o in objs) and len({np.unique(o[d].values).tobytes() for o in objs if d in o.dims}) > 1
+        ]
+        clash = sorted({f"{d}_index" for d in unlike} & {str(n) for o in objs for n in (*o.dims, *o.coords)})
+        if clash:
+            raise ValueError(
+                f"{where}: lays its cells' {', '.join(repr(c.removesuffix('_index')) for c in clash)} out by position on {', '.join(map(repr, clash))}, a name a cell already holds; rename it."
+            )
+        objs = [o.swap_dims({d: f"{d}_index" for d in unlike if d in o.dims}) for o in objs]
     bare = {d for o in objs for d in o.dims if not any(d in p.coords for p in objs)}
     longest = {d: max(o.sizes.get(d, 0) for o in objs) for d in bare}
     return [_pad_end(o, {d: longest[d] - o.sizes[d] for d in bare if o.sizes.get(d, longest[d]) < longest[d]}) for o in objs]
@@ -2008,7 +2025,7 @@ def _cell(analysis, axes, point, kwargs, curated):
 def _sweep(analysis, axes, kwargs, node_coords):
     """*analysis* evaluated at every cell of its sweep *axes* (:func:`swept_axes`, :func:`_cell`), laid out by value.
 
-    The exploration's ``mode`` makes the cells: ``product`` the full grid, its dims the axes in declaration order, each holding its values in the order declared (:func:`tvbo.data.types.point_grid`, the layout of an experiment's grid); ``zip`` the paired values on one ``point`` dim with each axis's value as a coordinate on it. An axis the cells' outputs carry a coordinate for is joined by value, on the union of the cells' values, a cell holding NaN where it has no entry, so spectra swept over their FFT length or sampling rate lie on the union of their frequencies (:func:`tvbo.codegen.dims._frequencies`). An axis without a coordinate is padded with NaN at its end to its longest length across the cells, so an output whose length follows a swept value, a window, is kept whole in every cell, and an axis some cells label and others do not is refused (:func:`_padded`).
+    The exploration's ``mode`` makes the cells: ``product`` the full grid, its dims the axes in declaration order, each holding its values in the order declared (:func:`tvbo.data.types.point_grid`, the layout of an experiment's grid); ``zip`` the paired values on one ``point`` dim with each axis's value as a coordinate on it. An axis the cells label alike keeps its coordinate. An axis they label with floating-point numbers that differ between cells, the frequencies of spectra swept over their FFT length or sampling rate (:func:`tvbo.codegen.dims._frequencies`), is laid out by position on ``<axis>_index`` and padded with NaN at its end to the longest cell, its labels kept as the coordinate ``<axis>`` on the swept axes and that axis, so the sweep holds the cells' bins and not the union of their frequencies, and a selection on ``<axis>`` in one cell reads that cell's frequencies; any other labelled axis is joined by label. An axis without a coordinate is padded the same way, so an output whose length follows a swept value, a window, is kept whole in every cell, and an axis some cells label and others do not is refused (:func:`_padded`).
     """
     import xarray as xr
 
@@ -2044,7 +2061,7 @@ def _sweep(analysis, axes, kwargs, node_coords):
             )
         cells.append(cell)
     # On the point dim even where every cell holds one value, which concat would otherwise keep as a scalar.
-    swept = xr.concat(_padded(cells, dims, points, f"analysis {name!r}"), dim="point", join="outer").assign_coords(
+    swept = xr.concat(_padded(cells, dims, points, f"analysis {name!r}", cells=True), dim="point", join="outer").assign_coords(
         {d: ("point", list(column)) for d, column in zip(dims, zip(*points, strict=True), strict=True)}
     )
     if mode == "zip":

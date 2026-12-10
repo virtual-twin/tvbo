@@ -682,7 +682,13 @@ def _channel(ds, da, name, axis=0):
 
 
 def _along(da, dim):
-    """*da*'s values with the axis *dim* first, other length-1 axes dropped by name and *dim* kept whatever its length, so a one-sample trail still plots against its one abscissa."""
+    """*da*'s values with the axis *dim* first, other length-1 axes dropped by name and *dim* kept whatever its length, so a one-sample trail still plots against its one abscissa.
+
+    A coordinate *dim* that varies along several axes of *da*, such as the `frequency` of spectra swept over their sampling rate on (`fs`, `frequency_index`), is refused: matplotlib would pair its columns with the values', drawing each line across the cells at one position.
+    """
+    coord = getattr(da, "coords", {}).get(dim)
+    if dim not in getattr(da, "dims", ()) and coord is not None and sum(da.sizes[d] > 1 for d in coord.dims) > 1:
+        raise ValueError(f"line abscissa {dim!r} varies along {tuple(coord.dims)}; select or colour the line by all but one of them, so each line takes its own abscissa.")
     keep = (dim,) if dim in getattr(da, "dims", ()) else ()
     return np.asarray(da.squeeze([d for d in da.dims if da.sizes[d] == 1 and d not in keep]).transpose(*keep, ...).values)
 
