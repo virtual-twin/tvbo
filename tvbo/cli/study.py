@@ -293,7 +293,7 @@ def bep034(
 ) -> None:
     """Write finished results as a BIDS dataset in the layout the revised BEP034 proposes.
 
-    Each result becomes `sim-<id>_result.h5` with a JSON sidecar that describes its arrays, its frozen recipe becomes `spec/sim-<id>_experiment.json`, and its connectome is described in `spec/sim-<id>_network.json`. Nothing in ``source`` is changed.
+    Each result becomes `sim-<id>_result.h5` with a JSON sidecar that describes its arrays, its frozen recipe becomes `spec/sim-<id>_experiment.json`, and its dynamics and its network are described once for the experiments that share them, in `spec/desc-<name>_dynamics.json` and `spec/desc-<label>_network.json`. Nothing in ``source`` is changed.
     """
     from tvbo.adapters.bep034 import export_results
 

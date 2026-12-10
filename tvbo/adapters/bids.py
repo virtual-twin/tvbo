@@ -116,7 +116,7 @@ def level_path(subject: str | None, session: str | None) -> tuple[str, str]:
 def read_description(dataset: str | Path, simulation: str, subject: str | None = None, session: str | None = None) -> dict:
     """The description of the experiment `sim-<simulation>` in a BEP034 dataset, as one mapping (`tvbo.SimulationExperiment.from_bids` builds the experiment from it).
 
-    The values `sub-<subject>/spec/` states replace those of the top-level `spec/`, and those `sub-<subject>/ses-<session>/spec/` states replace both; a value that is a BIDS URI (`bids::<path>`, or `bids:<name>:<path>` for a dataset its `DatasetLinks` give) becomes the absolute path of that file (`bids_uri_path`), and the name of a non-finite number (`Infinity`, `-Infinity`, `NaN`) becomes that number.
+    The values `sub-<subject>/spec/` states replace those of the top-level `spec/`, and those `sub-<subject>/ses-<session>/spec/` states replace both; a value that is a BIDS URI (`bids::<path>`, or `bids:<name>:<path>` for a dataset its `DatasetLinks` give) becomes the absolute path of that file (`bids_uri_path`), a record that names by `iri` the description it is stated in is that description with its own values over it, read the same way, where a network description (`_network.json`) leaves its connectivity to be loaded from it as the network's `data_file` (`tvbo.data.network_io.CONNECTIVITY_SLOTS`), and the name of a non-finite number (`Infinity`, `-Infinity`, `NaN`) becomes that number.
 
     Args:
         dataset: The root of the dataset.
@@ -128,6 +128,8 @@ def read_description(dataset: str | Path, simulation: str, subject: str | None =
         FileNotFoundError: The dataset has no `sub-<subject>` directory, or that subject no `ses-<session>` directory.
         ValueError: A session is named without its subject.
     """
+    from tvbo.data.network_io import CONNECTIVITY_SLOTS
+
     if session and not subject:
         raise ValueError(f"the session {session!r} is one of a subject's, so name the subject too.")
     dataset = Path(dataset).resolve()
@@ -144,14 +146,26 @@ def read_description(dataset: str | Path, simulation: str, subject: str | None =
         if own.exists():
             description = deep_merge(description, json.loads(own.read_text(encoding="utf-8")))
 
-    def read(value):
-        if not isinstance(value, str):
-            return value
-        if BIDS_URI.fullmatch(value):
-            return str(bids_uri_path(value, dataset))
-        return NON_FINITE.get(value, value)
+    def read(node):
+        if isinstance(node, dict):
+            uri = node.get("iri")
+            if not (isinstance(uri, str) and BIDS_URI.fullmatch(uri)):
+                return {name: read(value) for name, value in node.items()}
+            own = {name: value for name, value in node.items() if name != "iri"}
+            stated = json.loads(bids_uri_path(uri, dataset).read_text(encoding="utf-8"))
+            if uri.endswith("_network.json"):
+                stated = {name: value for name, value in stated.items() if name not in (*CONNECTIVITY_SLOTS, "data_file")}
+                stated["data_file"] = uri
+            return read(deep_merge(stated, own))
+        if isinstance(node, list):
+            return [read(value) for value in node]
+        if not isinstance(node, str):
+            return node
+        if BIDS_URI.fullmatch(node):
+            return str(bids_uri_path(node, dataset))
+        return NON_FINITE.get(node, node)
 
-    return map_scalars(description, read)
+    return read(description)
 
 
 def result_entities(experiment, extension: str = ".h5") -> dict:

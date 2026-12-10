@@ -351,7 +351,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def settle(self) -> None:
         """Give this experiment what it runs with, from what it declares; idempotent.
 
-        Every addressed name is held to being a name. ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. An observation naming a curated model by ``iri`` takes that model's pipeline, parameters and class reference where it states none of its own, and the helper functions the model ships join the experiment's. A network is given where none is declared, each of its couplings is filled from the function it names, and it is settled against the recipe's directory. An integrator is given where none is declared and populated from the ontology, so a loaded one ends up populated exactly like a defaulted one.
+        Every addressed name is held to being a name. ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. An observation naming a curated model by ``iri`` takes that model's pipeline, parameters and class reference where it states none of its own, and the helper functions the model ships join the experiment's. A network is given where none is declared and settled against the recipe's directory, and then each of its couplings, the ones its file states among them, is filled from the function it names. An integrator is given where none is declared and populated from the ontology, so a loaded one ends up populated exactly like a defaulted one.
 
         Coupling resolution (incoming states, the default network coupling) is deliberately left to `configure`, so it runs at the execution boundary across all backends and the resolved state is observable only once the experiment is explicitly prepared.
         """
@@ -370,11 +370,10 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         if not getattr(self, "network", None):
             self.network = _dm().Network()
 
-        _fill_network_couplings(self.network)
-
         self._source_file = current_source_file()
         with drawing_from(_stated_seed(self)):
             self.network.settle(source_dir=Path(self._source_file).parent if self._source_file else None)
+        _fill_network_couplings(self.network)
 
         if not getattr(self, "integration", None):
             self.integration = _dm().Integrator()

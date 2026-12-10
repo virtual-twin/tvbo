@@ -87,10 +87,11 @@ def test_a_result_becomes_a_dataset_with_its_description_in_spec(tmp_path):
     assert _files(out) == {
         "dataset_description.json",
         "spec/sim-7_experiment.json",
-        "spec/sim-7_network.json",
+        "spec/desc-Hopf_dynamics.json",
+        "spec/desc-DK_network.json",
         "sim-7_result.h5",
         "sim-7_result.json",
-        "sourcedata/networks/sim-7_network.h5",
+        "sourcedata/networks/desc-DK_network.h5",
     }
     assert {path.relative_to(out).as_posix() for path in export.written} == _files(out)
     assert export.skipped == {}
@@ -98,9 +99,17 @@ def test_a_result_becomes_a_dataset_with_its_description_in_spec(tmp_path):
     assert description["ModelFormat"] == "TVBO" and description["ModelFormatVersion"] == schema_version
     assert description["Name"] == "Native"
     experiment = json.loads((out / "spec" / "sim-7_experiment.json").read_text())
-    assert experiment["network"]["data_file"] == "bids::spec/sim-7_network.json"
-    network = json.loads((out / "spec" / "sim-7_network.json").read_text())
-    assert network == {"label": "DK", "data_file": "bids::sourcedata/networks/sim-7_network.h5"}
+    assert experiment["dynamics"] == {"iri": "bids::spec/desc-Hopf_dynamics.json"}
+    assert experiment["network"] == {"iri": "bids::spec/desc-DK_network.json"}
+    assert json.loads((out / "spec" / "desc-Hopf_dynamics.json").read_text()) == RECORD["dynamics"]
+    network = json.loads((out / "spec" / "desc-DK_network.json").read_text())
+    assert network == {"label": "DK", "data_file": "bids::sourcedata/networks/desc-DK_network.h5"} | RECORD["network"]
+    description = bids.read_description(out, "7")
+    assert description["dynamics"] == RECORD["dynamics"]
+    assert (
+        description["network"]
+        == {"label": "DK", "data_file": str(out.resolve() / "spec" / "desc-DK_network.json")} | RECORD["network"]
+    )
 
 
 def test_a_network_stated_in_its_sidecar_is_addressed_without_a_container(tmp_path):
@@ -113,9 +122,9 @@ def test_a_network_stated_in_its_sidecar_is_addressed_without_a_container(tmp_pa
     bep034.export_results(native, out)
 
     assert not (out / "sourcedata").exists()
-    described = out.resolve() / "spec" / "sim-7_network.json"
+    described = out.resolve() / "spec" / "desc-Pair_network.json"
     assert bids.read_description(out, "7")["network"]["data_file"] == str(described)
-    assert json.loads(described.read_text()) == {"label": "Pair", "edges": [{"source": 0, "target": 1}]}
+    assert json.loads(described.read_text()) == {"label": "Pair", "edges": [{"source": 0, "target": 1}]} | RECORD["network"]
 
 
 def test_the_sidecar_describes_every_array(tmp_path):
@@ -207,19 +216,22 @@ def test_subjects_share_one_description_and_state_only_what_differs(tmp_path):
         records[subject] = copy.deepcopy(RECORD)
         records[subject]["dynamics"]["parameters"]["a"]["value"] = a
         _native(tmp_path / "native", f"sub-{subject}_exp-7_model-Hopf", records[subject], network=True)
+    (tmp_path / "native" / "sub-02_exp-7_model-Hopf_network.h5").write_bytes(b"another connectome")
     out = tmp_path / "bids"
     bep034.export_results(tmp_path / "native", out)
 
     shared = json.loads((out / "spec" / "sim-7_experiment.json").read_text())
-    assert "value" not in shared["dynamics"]["parameters"]["a"] and "data_file" not in shared["network"]
-    assert shared["dynamics"]["parameters"]["a"]["unit"] == "per_ms"
+    assert shared["dynamics"] == {"iri": "bids::spec/desc-Hopf_dynamics.json"} and "network" not in shared
+    assert json.loads((out / "spec" / "desc-Hopf_dynamics.json").read_text()) == records["01"]["dynamics"]
     assert json.loads((out / "sub-02" / "spec" / "sub-02_sim-7_experiment.json").read_text()) == {
         "dynamics": {"parameters": {"a": {"value": 0.05}}},
-        "network": {"data_file": "bids::sub-02/spec/sub-02_sim-7_network.json"},
+        "network": {"iri": "bids::sub-02/spec/sub-02_sim-7_network.json"},
     }
+    described = {"01": out / "spec" / "desc-DK_network.json", "02": out / "sub-02" / "spec" / "sub-02_sim-7_network.json"}
     for subject, record in records.items():
-        record["network"]["data_file"] = str(out / f"sub-{subject}" / "spec" / f"sub-{subject}_sim-7_network.json")
-        assert bids.read_description(out, "7", subject) == record
+        description = bids.read_description(out, "7", subject)
+        assert description["dynamics"] == record["dynamics"]
+        assert description["network"]["data_file"] == str(described[subject].resolve())
         assert (out / f"sub-{subject}" / f"sub-{subject}_sim-7_result.json").is_file()
 
 
@@ -236,12 +248,118 @@ def test_subjects_that_ran_on_one_connectome_share_its_file(tmp_path):
     bep034.export_results(native, out)
 
     assert {name for name in _files(out) if "network" in name or "spec" in name} == {
-        "sourcedata/networks/sim-7_network.h5",
-        "spec/sim-7_network.json",
+        "sourcedata/networks/desc-DK_network.h5",
+        "spec/desc-DK_network.json",
+        "spec/desc-Hopf_dynamics.json",
         "spec/sim-7_experiment.json",
     }
-    described = str(out.resolve() / "spec" / "sim-7_network.json")
+    described = str(out.resolve() / "spec" / "desc-DK_network.json")
     assert bids.read_description(out, "7", "02")["network"]["data_file"] == described
+
+
+def test_experiments_share_one_dynamics_and_state_only_what_differs(tmp_path):
+    native, out = tmp_path / "native", tmp_path / "bids"
+    for simulation, a in ((7, -0.02), (8, -0.02), (9, 0.05)):
+        record = copy.deepcopy(RECORD) | {"id": simulation}
+        record["dynamics"]["parameters"]["a"]["value"] = a
+        _native(native, f"exp-{simulation}_model-Hopf", record)
+    bep034.export_results(native, out)
+
+    assert json.loads((out / "spec" / "desc-Hopf_dynamics.json").read_text())["parameters"]["a"]["value"] == -0.02
+    assert json.loads((out / "spec" / "sim-9_experiment.json").read_text())["dynamics"] == {
+        "iri": "bids::spec/desc-Hopf_dynamics.json",
+        "parameters": {"a": {"value": 0.05}},
+    }
+    for simulation, a in (("8", -0.02), ("9", 0.05)):
+        assert SimulationExperiment.from_bids(out, simulation).dynamics.parameters["a"].value == a
+
+
+def test_networks_share_a_file_only_where_they_hold_one_connectome(tmp_path):
+    native, out = tmp_path / "native", tmp_path / "bids"
+    for simulation, connectome in ((7, b"group"), (8, b"group"), (9, b"other")):
+        _native(native, f"exp-{simulation}_model-Hopf", RECORD | {"id": simulation}, network=True)
+        (native / f"exp-{simulation}_model-Hopf_network.h5").write_bytes(connectome)
+    bep034.export_results(native, out)
+
+    named = {
+        simulation: json.loads((out / "spec" / f"sim-{simulation}_experiment.json").read_text())["network"]["iri"]
+        for simulation in (7, 8, 9)
+    }
+    assert named == {
+        7: "bids::spec/desc-DK_network.json",
+        8: "bids::spec/desc-DK_network.json",
+        9: "bids::spec/sim-9_network.json",
+    }
+    assert (out / "sourcedata" / "networks" / "desc-DK_network.h5").read_bytes() == b"group"
+    assert (out / "sourcedata" / "networks" / "sim-9_network.h5").read_bytes() == b"other"
+
+
+def test_a_coupling_its_network_description_states_is_filled_from_its_function(tmp_path):
+    record = copy.deepcopy(RECORD)
+    record["network"]["coupling"] = {"long_range": {"name": "Scaled", "pre_expression": {"rhs": "x_j"}}}
+    _native(tmp_path / "native", "exp-7_model-Hopf", record)
+    bep034.export_results(tmp_path / "native", tmp_path / "bids")
+
+    stated = SimulationExperiment.from_dict(copy.deepcopy(record)).network.coupling["long_range"]
+    read = SimulationExperiment.from_bids(tmp_path / "bids", "7").network.coupling["long_range"]
+    assert read.post_expression is not None
+    assert (read.pre_expression, read.post_expression) == (stated.pre_expression, stated.post_expression)
+
+
+def _dumped(component) -> dict:
+    """A loaded dynamics or network as data, without the file a network was read from."""
+    dumped = component.model_dump(mode="json", exclude_none=True)
+    dumped.pop("data_file", None)
+    return dumped
+
+
+def _pair(simulation: int) -> dict:
+    """`RECORD` as experiment `simulation`, on a labelled network of three nodes that states its edges."""
+    record = copy.deepcopy(RECORD) | {"id": simulation}
+    record["dynamics"]["iri"] = "tvbo:Hopf"
+    record["network"] |= {"label": "Pair", "number_of_nodes": 3, "edges": [{"source": 0, "target": 1}]}
+    return record
+
+
+def test_an_experiment_that_changes_a_shared_network_keeps_the_rest_of_it(tmp_path):
+    native, out = tmp_path / "native", tmp_path / "bids"
+    records = {simulation: _pair(simulation) for simulation in (7, 8, 9)}
+    for simulation, record in records.items():
+        if simulation == 9:
+            record["network"]["coupling"] = {"Linear": {"iri": "tvbo:Linear", "parameters": {"G": {"value": 2.0}}}}
+            record["network"]["parameters"]["conduction_speed"]["value"] = 5.0
+        else:
+            record["network"]["coupling"] = {"Linear": {"iri": "tvbo:Linear", "parameters": {"G": {"value": 1.0}}}}
+        _native(native, f"exp-{simulation}_model-Hopf", record)
+    bep034.export_results(native, out)
+
+    assert json.loads((out / "spec" / "sim-9_experiment.json").read_text())["network"] == {
+        "iri": "bids::spec/desc-Pair_network.json",
+        "parameters": {"conduction_speed": {"value": 5.0}},
+        "coupling": {"Linear": {"parameters": {"G": {"value": 2.0}}}},
+    }
+    read = SimulationExperiment.from_bids(out, "9").network
+    assert _dumped(read) == _dumped(SimulationExperiment.from_dict(copy.deepcopy(records[9])).network)
+
+
+@pytest.mark.parametrize("change", ["a value left out", "another iri", "other edges"])
+def test_a_component_that_differs_beyond_its_values_gets_a_description_of_its_own(tmp_path, change):
+    native, out = tmp_path / "native", tmp_path / "bids"
+    records = {simulation: _pair(simulation) for simulation in (7, 8, 9)}
+    if change == "a value left out":
+        del records[9]["network"]["parameters"]["conduction_speed"]["description"]
+    elif change == "another iri":
+        records[9]["dynamics"]["iri"] = "tvbo:SupHopf"
+    else:
+        records[9]["network"]["edges"] = [{"source": 0, "target": 2}]
+    for simulation, record in records.items():
+        _native(native, f"exp-{simulation}_model-Hopf", record)
+    bep034.export_results(native, out)
+
+    part = "dynamics" if change == "another iri" else "network"
+    assert json.loads((out / "spec" / "sim-9_experiment.json").read_text())[part] == {"iri": f"bids::spec/sim-9_{part}.json"}
+    stated = SimulationExperiment.from_dict(copy.deepcopy(records[9]))
+    assert _dumped(getattr(SimulationExperiment.from_bids(out, "9"), part)) == _dumped(getattr(stated, part))
 
 
 @pytest.mark.parametrize("connectome", ["h5", "pconn"])
@@ -276,7 +394,7 @@ def test_a_layer_the_run_read_by_reference_is_read_from_the_dataset(tmp_path, co
 
     out = tmp_path / "bids"
     export = bep034.export_results(native, out, connectome=connectome)
-    described = out / "sub-01" / "spec" / "sub-01_sim-7_network.json"
+    described = out / "spec" / "sim-7_network.json"
     weight, length = json.loads(described.read_text())["edges"]
     assert "used" not in weight and length["used"]["output"] == "length"
     assert export.references == {described: ["/edges/1"]}
@@ -341,7 +459,9 @@ def test_a_subject_the_dataset_does_not_hold_is_refused(tmp_path):
     out = tmp_path / "bids"
     bep034.export_results(tmp_path / "native", out)
 
-    assert bids.read_description(out, "7", "01") == RECORD
+    description = bids.read_description(out, "7", "01")
+    assert description["dynamics"] == RECORD["dynamics"]
+    assert description["network"] == RECORD["network"] | {"data_file": str(out.resolve() / "spec" / "sim-7_network.json")}
     with pytest.raises(FileNotFoundError, match="no subject sub-02"):
         bids.read_description(out, "7", "02")
 
@@ -358,18 +478,17 @@ def test_a_session_of_a_subject_is_written_below_the_subject_and_read_last(tmp_p
     assert _files(out) == {
         "dataset_description.json",
         "spec/sim-7_experiment.json",
+        "spec/desc-Hopf_dynamics.json",
+        "spec/sim-7_network.json",
+        "sub-01/ses-pre/spec/sub-01_ses-pre_sim-7_experiment.json",
         *(
-            f"sub-01/ses-{session}/{name}"
+            f"sub-01/ses-{session}/sub-01_ses-{session}_sim-7_result.{extension}"
             for session in ("pre", "post")
-            for name in (
-                f"sub-01_ses-{session}_sim-7_result.h5",
-                f"sub-01_ses-{session}_sim-7_result.json",
-                f"spec/sub-01_ses-{session}_sim-7_experiment.json",
-            )
+            for extension in ("h5", "json")
         ),
     }
-    own = json.loads((out / "sub-01" / "ses-post" / "spec" / "sub-01_ses-post_sim-7_experiment.json").read_text())
-    assert own == {"dynamics": {"parameters": {"a": {"value": 0.05}}}}
+    own = json.loads((out / "sub-01" / "ses-pre" / "spec" / "sub-01_ses-pre_sim-7_experiment.json").read_text())
+    assert own == {"dynamics": {"parameters": {"a": {"value": -0.02}}}}
     assert bids.read_description(out, "7", "01", "post")["dynamics"]["parameters"]["a"]["value"] == 0.05
     assert SimulationExperiment.from_bids(out, "7", "01", "pre").dynamics.parameters["a"].value == -0.02
 
@@ -434,7 +553,8 @@ def test_a_connectome_written_as_cifti_loads_with_the_same_matrices(tmp_path):
     out = tmp_path / "bids"
     bep034.export_results(native, out, connectome="pconn")
 
-    name = f"sim-{experiment.id}"
+    uri = json.loads((out / "spec" / f"sim-{experiment.id}_experiment.json").read_text())["network"]["iri"]
+    name = uri.removeprefix("bids::spec/").removesuffix("_network.json")
     layers = {f"sourcedata/networks/{name}_meas-{layer}_network.pconn.nii" for layer in ("weight", "length")}
     assert layers <= _files(out) and not any(file.endswith(".h5") and "network" in file for file in _files(out))
     described = json.loads((out / "spec" / f"{name}_network.json").read_text())
@@ -450,8 +570,8 @@ def test_a_non_finite_number_is_spelled_by_name_and_read_back(tmp_path):
     _native(tmp_path / "native", "exp-7_model-Hopf", record)
     bep034.export_results(tmp_path / "native", tmp_path / "bids")
 
-    written = json.loads((tmp_path / "bids" / "spec" / "sim-7_experiment.json").read_text(), parse_constant=pytest.fail)
-    assert written["dynamics"]["domain"] == {"lo": "-Infinity", "hi": "Infinity", "grid": [0.0, "NaN"]}
+    written = json.loads((tmp_path / "bids" / "spec" / "desc-Hopf_dynamics.json").read_text(), parse_constant=pytest.fail)
+    assert written["domain"] == {"lo": "-Infinity", "hi": "Infinity", "grid": [0.0, "NaN"]}
     domain = bids.read_description(tmp_path / "bids", "7")["dynamics"]["domain"]
     assert domain["lo"] == float("-inf") and domain["hi"] == float("inf") and np.isnan(domain["grid"][1])
 

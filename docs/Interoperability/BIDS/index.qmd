@@ -249,18 +249,19 @@ tvbo study bep034 derivatives/tvbo bep034-dataset
 bep034-dataset/
 ├── dataset_description.json     ModelFormat: TVBO
 ├── spec/
-│   ├── sim-3_experiment.json    the frozen recipe, as JSON
-│   └── sim-3_network.json       the connectome: nodes, coupling, and the files of its matrices
+│   ├── sim-3_experiment.json                 the frozen recipe, as JSON, naming its dynamics and its network
+│   ├── desc-ReducedWongWang_dynamics.json    the dynamics
+│   └── desc-DK68_network.json                the network: nodes, coupling, and the files of its matrices
 ├── sim-3_result.h5
-├── sim-3_result.json            Description, Units and Dimensions of each array
+├── sim-3_result.json                         Description, Units and Dimensions of each array
 └── sourcedata/
     └── networks/
-        └── sim-3_network.h5     the matrices of the connectome
+        └── desc-DK68_network.h5              the matrices of the network
 ```
 
 `exp-<id>` becomes `sim-<id>`, and `model-<name>` is dropped because the description states the model. Results of one experiment for several subjects share the description in the top-level `spec/`, and `sub-<label>/spec/` states only the values that differ for that subject. A result of one session of a subject (`sub-<label>_ses-<label>_…`) is written to `sub-<label>/ses-<label>/`, whose `spec/` states what differs for that session. An analysis result (`ana-`) and an ungathered shard (`split-`) have no place in the layout, and the command lists each as skipped.
 
-The description of the experiment names the description of its connectome by BIDS URI (`bids::spec/sim-3_network.json`), and that one names the files of its matrices the same way, so the dataset needs no `.bidsignore`. `--connectome pconn` writes each dense node-by-node layer as a CIFTI-2 parcellated connectivity file (`sim-3_meas-weight_network.pconn.nii`) in place of the container. A layer the run read by reference (`used:`) is written as the matrix the run read, because the cohort, analysis or experiment the reference names is no part of the dataset. A reference that stays, such as a layer the run never read or an argument of a transform, is listed by the command as a `note`, and that part of the description reads only where what it names is at hand. In the sidecar of a result, the axis of a parameter exploration holds `Parameter`, the JSON Pointer to the parameter it varies in the description (`/network/parameters/conduction_speed`).
+The description of the experiment names its dynamics and its network by `iri`, each a BIDS URI (`iri: bids::spec/desc-DK68_network.json`), and states beside it only the values that differ for this experiment; the network description names the files of its matrices by BIDS URI too, so the dataset needs no `.bidsignore`. A dynamics is described once under its name, and a network under its label, for the experiments that use it, as most of them state it. A dynamics or network that differs from that description in more than its values, by another `iri`, other matrices, nodes or edges, or a value it leaves out, is described on its own as `sim-3_dynamics.json` or `sim-3_network.json`, and so is a network without a label. Where only some subjects or sessions of an experiment ran on a different connectome, each of them has its own network description in its `spec/`. `--connectome pconn` writes each dense node-by-node layer as a CIFTI-2 parcellated connectivity file (`desc-DK68_meas-weight_network.pconn.nii`) in place of the container. A layer the run read by reference (`used:`) is written as the matrix the run read, because the cohort, analysis or experiment the reference names is no part of the dataset. A reference that stays, such as a layer the run never read or an argument of a transform, is listed by the command as a `note`, and that part of the description reads only where what it names is at hand. In the sidecar of a result, the axis of a parameter exploration holds `Parameter`, the JSON Pointer to the parameter it varies in the description, read with each description it names by `iri` in its place (`/network/parameters/conduction_speed`).
 
 ```python
 from tvbo import SimulationExperiment

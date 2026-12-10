@@ -1596,7 +1596,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
         base = Path(source_dir) if source_dir else Path.cwd()
         if not data_file.is_absolute():
             data_file = (base / data_file).resolve()
-        from tvbo.data.network_io import load_network, read_embedded_metadata
+        from tvbo.data.network_io import CONNECTIVITY_SLOTS, load_network, read_embedded_metadata
 
         # A self-describing companion carries its own metadata, so it needs no sidecar.
         if data_file.suffix in (".h5", ".zarr") and read_embedded_metadata(data_file) is None:
@@ -1607,8 +1607,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
             sidecar = data_file
 
         loaded = load_network(sidecar)
-        # The sidecar is the authoritative source of connectivity. Replace connectivity-bearing fields unconditionally. Inline-authored coupling / transforms / parameters live in slots NOT listed here and are preserved on self.
-        for attr in ("nodes", "edges", "number_of_nodes", "descriptor"):
+        for attr in CONNECTIVITY_SLOTS:  # the file's connectivity wins; what the record states in any other slot stays
             val = getattr(loaded, attr, None)
             if val is not None:
                 setattr(self, attr, val)
@@ -2455,7 +2454,6 @@ class NetworkBehaviour(YamlDocument, Pytree):
             nodes=nodes,
             edges=[],  # Don't create Edge objects - too slow for large networks
             number_of_nodes=n_nodes,
-            number_of_regions=n_nodes,
             **ctor_kwargs,
         )
 
@@ -2530,7 +2528,6 @@ class NetworkBehaviour(YamlDocument, Pytree):
             nodes=[_dm().Node(id=i, label=labels[i]) for i in range(n_nodes)],
             edges=[],
             number_of_nodes=n_nodes,
-            number_of_regions=n_nodes,
             label=read.atlas or bids_dir.name,
             observational_measures=list(read.observations) or None,
             **kwargs,

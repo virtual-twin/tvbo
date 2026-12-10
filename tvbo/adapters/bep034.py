@@ -1,12 +1,14 @@
 """Write finished results as a BIDS dataset in the layout the revised BEP034 proposes; `tvbo.SimulationExperiment.from_bids` reads an experiment back from one.
 
-In that layout `spec/sim-<label>_experiment.json` describes a simulation experiment in the format `dataset_description.json` declares (`ModelFormat`, `ModelFormatVersion`), every result file carries the entity `sim-<label>`, and a `_result.h5` container has a JSON sidecar that describes each of its arrays and points from the axis of a parameter exploration to the parameter it varies. A description in the top-level `spec/` holds for all subjects, and one in `sub-<label>/[ses-<label>/]spec/` states only what differs for that subject, or for that session of it. The connectome of an experiment is described in `spec/` too, and that description names the files that hold its arrays, in TVB-O's container or as CIFTI-2 parcellated connectivity files, so the layout needs no connectivity format of its own. BEP034 is a proposal under revision, so the layout can still change.
+In that layout `spec/sim-<label>_experiment.json` describes a simulation experiment in the format `dataset_description.json` declares (`ModelFormat`, `ModelFormatVersion`), every result file carries the entity `sim-<label>`, and a `_result.h5` container has a JSON sidecar that describes each of its arrays and points from the axis of a parameter exploration to the parameter it varies. A description in the top-level `spec/` holds for all subjects, and one in `sub-<label>/[ses-<label>/]spec/` states only what differs for that subject, or for that session of it. The dynamics and the network of an experiment are described in `spec/` too, once for the experiments that share them, which name them by `iri`; the network description names the files that hold its arrays, in TVB-O's container or as CIFTI-2 parcellated connectivity files, so the layout needs no connectivity format of its own. BEP034 is a proposal under revision, so the layout can still change.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import re
 import shutil
 from pathlib import Path
 from typing import NamedTuple
@@ -17,10 +19,10 @@ import yaml
 from tvbo.adapters.bids import level_path, map_scalars
 from tvbo.data.dataref import experiment_id, sidecar_path
 from tvbo.data.matrix_io import file_slots
-from tvbo.data.network_io import load_network
+from tvbo.data.network_io import CONNECTIVITY_SLOTS, load_network
 from tvbo.data.registry import stem_entities
 from tvbo.datamodel.pydantic import version as schema_version
-from tvbo.utils import NOISE_SCOPE
+from tvbo.utils import NOISE_SCOPE, deep_merge
 from tvbo.utils.units import time_unit_of, unit_to_symbol
 
 MODEL_FORMAT = "TVBO"
@@ -196,7 +198,7 @@ def _array_descriptions(container: Path, record: dict) -> dict:
 def export_results(source: str | Path, out: str | Path, connectome: str = "h5") -> Export:
     """Write the results of the directory `source`, as a run left them, to `out` as a BEP034 derivative dataset.
 
-    Each `[sub-<label>_][ses-<label>_]exp-<id>_model-<name>_result.h5` becomes `[sub-<label>_][ses-<label>_]sim-<id>_result.h5` with a JSON sidecar, in `sub-<label>/[ses-<label>/]` when it has a subject, its frozen recipe becomes `spec/sim-<id>_experiment.json` (a non-finite number as its name, since JSON has no token for one), and the sidecar of its connectome companion becomes `spec/sim-<id>_network.json`, in the `spec/` of its subject or session when the results of the experiment ran on different connectomes, which the description of the experiment names by BIDS URI. The arrays of the connectome are an input of the simulation and go to `sourcedata/networks/`, where the network description names them by BIDS URI; a network that states its nodes and edges in its sidecar has none. Results of one experiment for several subjects or sessions share one description, and the file of each subject, or of each session of it, states only the values that differ; a connectome that every recipe names is written once, at the top level.
+    Each `[sub-<label>_][ses-<label>_]exp-<id>_model-<name>_result.h5` becomes `[sub-<label>_][ses-<label>_]sim-<id>_result.h5` with a JSON sidecar, in `sub-<label>/[ses-<label>/]` when it has a subject, its frozen recipe becomes `spec/sim-<id>_experiment.json` (a non-finite number as its name, since JSON has no token for one), and its dynamics and its network become `spec/desc-<name>_dynamics.json` (`_write_dynamics`) and a network description (`_write_networks`), which the description of the experiment names by `iri` as BIDS URIs, stating beside each only its own values. The arrays of a network are an input of the simulation and go to `sourcedata/networks/`, where the network description names them by BIDS URI; a network that states its nodes and edges in its sidecar has none. Results of one experiment for several subjects or sessions share one description, and the file of each subject, or of each session of it, states only the values that differ.
 
     Args:
         source: A directory of results with their frozen recipes and a `dataset_description.json`.
@@ -313,42 +315,154 @@ def _write_dataset(
     description = json.loads((source / "dataset_description.json").read_text(encoding="utf-8"))
     description |= {"DatasetType": "derivative", "ModelFormat": MODEL_FORMAT, "ModelFormatVersion": schema_version}
     written = [_write_json(out / "dataset_description.json", description)]
-    for simulation, containers in runs.items():
-        records = {}
-        networks: set[Path] = set()
-        natives = {
+    natives = {
+        simulation: {
             level: yaml.safe_load(sidecar_path(container).read_text(encoding="utf-8"))
             for level, container in containers.items()
         }
-        one_network = (
-            len(natives) > 1 and len({(record.get("network") or {}).get("data_file") for record in natives.values()}) == 1
-        )
+        for simulation, containers in runs.items()
+    }
+    for simulation, containers in runs.items():
         for level, container in containers.items():
             directory, prefix = level_path(*level)
-            home = out / directory
-            stem = f"{prefix}sim-{simulation}"
-            record = natives[level]
-            companion = (record.get("network") or {}).get("data_file")
-            if companion:
-                described = (
-                    out / "spec" / f"sim-{simulation}_network.json" if one_network else home / "spec" / f"{stem}_network.json"
+            stem = out / directory / f"{prefix}sim-{simulation}"
+            written.append(_copy(container, stem.with_name(f"{stem.name}_result.h5")))
+            written.append(
+                _write_json(
+                    stem.with_name(f"{stem.name}_result.json"), _array_descriptions(container, natives[simulation][level])
                 )
-                if described not in networks:
-                    networks.add(described)
-                    written += _write_network(source, companion, out, described, connectome)
-                record["network"]["data_file"] = OWN_DATASET + described.relative_to(out).as_posix()
-            written.append(_copy(container, home / f"{stem}_result.h5"))
-            written.append(_write_json(home / f"{stem}_result.json", _array_descriptions(container, record)))
-            records[level] = dict(_leaves(record))
-        first, *others = records.values()
-        shared = {
-            path: value for path, value in first.items() if all(path in leaves and leaves[path] == value for leaves in others)
-        }
+            )
+    written += _write_dynamics(out, natives)
+    written += _write_networks(source, out, natives, connectome)
+    for simulation, records in natives.items():
+        leaves = {level: dict(_leaves(record)) for level, record in records.items()}
+        first, *others = leaves.values()
+        shared = {path: value for path, value in first.items() if all(path in own and own[path] == value for own in others)}
         name = f"sim-{simulation}_experiment.json"
         written.append(_write_json(out / "spec" / name, _nested(shared)))
-        for level, leaves in records.items():
+        for level, own in leaves.items():
             directory, prefix = level_path(*level)
-            own = {path: value for path, value in leaves.items() if path not in shared}
-            if own:
-                written.append(_write_json(out / directory / "spec" / f"{prefix}{name}", _nested(own)))
+            differing = {path: value for path, value in own.items() if path not in shared}
+            if differing:
+                written.append(_write_json(out / directory / "spec" / f"{prefix}{name}", _nested(differing)))
     return written
+
+
+def _label(text) -> str:
+    """The `desc-` label that `text`, the name of a dynamics or the label of a network, gives its file: its words in CamelCase, alphanumeric only."""
+    return "".join(word[:1].upper() + word[1:] for word in re.findall(r"[0-9A-Za-z]+", str(text or "")))
+
+
+def _most_common(components: list[dict]) -> dict:
+    """The component that most of `components` equal, the first of them on a tie."""
+    spelled = [json.dumps(component, sort_keys=True, default=str) for component in components]
+    return components[max(range(len(components)), key=lambda index: (spelled.count(spelled[index]), -index))]
+
+
+class _Member(NamedTuple):
+    """One experiment's dynamics or network at one subject and session, and what a description it shares has to state as it does."""
+
+    simulation: str
+    level: tuple[str | None, str | None]
+    record: dict
+    component: dict
+    held: str
+
+
+def _states_over(component: dict, stated: dict) -> bool:
+    """Whether `component` states every value of `stated`, so that it reads as `stated` with its own values over it."""
+    return not set(dict(_leaves(stated))) - set(dict(_leaves(component)))
+
+
+def _places(out: Path, suffix: str, named: dict[str, list[_Member]]) -> dict[Path, tuple[dict, list[_Member]]]:
+    """Where each description of `named`, its members under the name of their file, goes, what it states, and the members that name it.
+
+    The file `spec/<name>_<suffix>.json` states the component most members state, and its members are those that hold what it holds (`_Member.held`) and state every value it does. Any other member gets a description of its own: `spec/sim-<id>_<suffix>.json` where all members of its experiment are such and state one component, else one in the `spec/` of each subject or session.
+    """
+    places: dict[Path, tuple[dict, list[_Member]]] = {}
+    for name, group in named.items():
+        common = _most_common([member.component for member in group])
+        held = next(member.held for member in group if member.component == common)
+        sharing = [member for member in group if member.held == held and _states_over(member.component, common)]
+        places[out / "spec" / f"{name}_{suffix}.json"] = (common, sharing)
+        rest = [member for member in group if not any(member is other for other in sharing)]
+        for simulation in dict.fromkeys(member.simulation for member in rest):
+            own = [member for member in rest if member.simulation == simulation]
+            top = out / "spec" / f"sim-{simulation}_{suffix}.json"
+            whole = len(own) == sum(member.simulation == simulation for member in group)
+            if (
+                whole
+                and top not in places
+                and len({json.dumps([m.component, m.held], sort_keys=True, default=str) for m in own}) == 1
+            ):
+                places[top] = (own[0].component, own)
+                continue
+            for member in own:
+                directory, prefix = level_path(*member.level)
+                places[out / directory / "spec" / f"{prefix}sim-{simulation}_{suffix}.json"] = (member.component, [member])
+    return places
+
+
+def _pointing(component: dict, stated: dict, uri: str) -> dict:
+    """`component` as the `iri` of the description `uri` that states `stated`, with each value of `component` that differs from it."""
+    own, theirs = dict(_leaves(component)), dict(_leaves(stated))
+    return {"iri": uri, **_nested({path: value for path, value in own.items() if path not in theirs or theirs[path] != value})}
+
+
+def _uri(out: Path, path: Path) -> str:
+    return OWN_DATASET + path.relative_to(out).as_posix()
+
+
+def _write_dynamics(out: Path, natives: dict[str, dict]) -> list[Path]:
+    """Write the dynamics of the experiments of `natives` to `spec/desc-<name>_dynamics.json`, one for those that share it (`_places`), and make each experiment name its file by `iri` and state only its own values; return the files written. A dynamics without a name stays in its experiment."""
+    named: dict[str, list[_Member]] = {}
+    for simulation, records in natives.items():
+        for level, record in records.items():
+            dynamics = record.get("dynamics")
+            if isinstance(dynamics, dict) and _label(dynamics.get("name")):
+                member = _Member(simulation, level, record, dynamics, json.dumps(dynamics.get("iri")))
+                named.setdefault(f"desc-{_label(dynamics['name'])}", []).append(member)
+    written = []
+    for path, (stated, members) in _places(out, "dynamics", named).items():
+        written.append(_write_json(path, stated))
+        for member in members:
+            member.record["dynamics"] = _pointing(member.component, stated, _uri(out, path))
+    return written
+
+
+def _write_networks(source: Path, out: Path, natives: dict[str, dict], connectome: str) -> list[Path]:
+    """Write the network of each experiment of `natives` to a network description, one for those that share it (`_places`), and make each experiment name its file by `iri` and state only its own values; return the files written.
+
+    A network is named `desc-<label>` by its label, as the experiment or the file the run wrote beside the result states it, and `sim-<id>` without one. Networks share a description where they hold one connectivity: the container the run wrote (`_write_network`), the file beside it, and the nodes and edges they state (`tvbo.data.network_io.CONNECTIVITY_SLOTS`), compared by their sha256.
+    """
+    named: dict[str, list[_Member]] = {}
+    for simulation, records in natives.items():
+        for level, record in records.items():
+            network = record.get("network")
+            if not isinstance(network, dict):
+                continue
+            block = {key: value for key, value in network.items() if key != "data_file"}
+            native = source / network["data_file"] if network.get("data_file") else None
+            beside = native.with_suffix(".yaml") if native else None
+            stated = (yaml.safe_load(beside.read_text(encoding="utf-8")) or {}) if beside and beside.exists() else {}
+            held = hashlib.sha256(native.read_bytes() if native and native.exists() else b"")
+            connectivity = {key: value for key, value in stated.items() if key != "data_file"}
+            held.update(
+                json.dumps(
+                    [connectivity, [block.get(key) for key in CONNECTIVITY_SLOTS]], sort_keys=True, default=str
+                ).encode()
+            )
+            label = _label(block.get("label") or stated.get("label"))
+            member = _Member(simulation, level, record, block, held.hexdigest())
+            named.setdefault(f"desc-{label}" if label else f"sim-{simulation}", []).append(member)
+    written = []
+    for path, (common, members) in _places(out, "network", named).items():
+        stated = common
+        companion = members[0].record["network"].get("data_file")
+        if companion:
+            written += _write_network(source, companion, out, path, connectome)
+            stated = deep_merge(json.loads(path.read_text(encoding="utf-8")), common)
+        written.append(_write_json(path, stated))
+        for member in members:
+            member.record["network"] = _pointing(member.component, common, _uri(out, path))
+    return list(dict.fromkeys(written))
