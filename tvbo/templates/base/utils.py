@@ -80,26 +80,20 @@ def get_coupling_terms(model):
 def gathered_states(model, coupling=None):
     """Names of the state variables transmitted to connected nodes, in gather order.
 
-    The coupling's ``incoming_states`` is the authority: the schema defines ``coupling_variable`` as the model's default, "used when omitted", and says the coupling "may override this via its incoming_states attribute". JansenRit1995 is the case that needs the override — it marks only ``y4`` a coupling variable, yet the inter-column coupling transmits the PSP difference ``y1 - y2``.
+    The coupling's ``incoming_states`` is the authority: the schema defines ``coupling_variable`` as the model's default, "used when omitted", and says the coupling "may override this via its incoming_states attribute". JansenRit1995 is the case that needs the override — it marks only ``y4`` a coupling variable, yet the inter-column coupling transmits the PSP difference ``y1 - y2``. A one-state model that flags nothing transmits its state. The rule is `tvbo.semantics.coupling.transmitted_states`, which `elaborate` also writes into the record.
 
     The delay history, the ``x_j`` gather and the history write-back must all agree on this one order, so all three read it from here. Disagreeing would not raise: a delayed source would silently be read from another state's row.
 
     Args:
         model: The :class:`~tvbo.classes.dynamics.Dynamics` declaring the states, or ``None`` for a coupling rendered on its own, whose ``incoming_states`` are then taken as declared.
-        coupling: The coupling whose ``incoming_states`` overrides the default, or ``None`` to use the model's ``coupling_variable`` states.
+        coupling: The coupling whose ``incoming_states`` overrides the default, or ``None`` for the model's default.
 
     Returns:
         list[str]: State-variable names, ordered as the gathered rows are.
     """
-    declared = as_list(getattr(coupling, "incoming_states", None))
-    declared = list(dict.fromkeys(s if isinstance(s, str) else getattr(s, "name", str(s)) for s in declared))
-    if model is None:
-        return declared
-    names = list(model.state_variables.keys())
-    declared = [s for s in declared if s in names]
-    if declared:
-        return declared
-    return [n for n, sv in model.state_variables.items() if sv.coupling_variable]
+    from tvbo.semantics.coupling import transmitted_states
+
+    return transmitted_states(model, coupling)
 
 
 def gathered_state_indices(model, coupling=None):

@@ -27,6 +27,7 @@ BACKENDS = {
 }
 NETWORK_FIXTURES = (
     "coupling_linear",
+    "coupling_undeclared_states",
     "coupling_local_state",
     "delay",
     "per_node",
@@ -44,6 +45,7 @@ REFUSES = {
 
 DEFECTS = {
     ("coupling_linear", "python"): "fails with a SyntaxError on a coupling that declares its pre-expression",
+    ("coupling_undeclared_states", "python"): "fails with a SyntaxError on a coupling that declares its pre-expression",
     ("coupling_local_state", "python"): "fails with a SyntaxError on a coupling that declares its pre-expression",
     ("delay", "python"): "fails with a SyntaxError on a coupling that declares its pre-expression",
     ("two_inputs", "python"): "fails with a SyntaxError on a coupling that declares its pre-expression",
@@ -63,6 +65,7 @@ DEFECTS = {
     ("solver_heun", "pyrates"): "returns the states before each step and integrates another scheme than Heun",
     ("solver_rk4", "pyrates"): "refuses the spelling rk4, which the schema admits",
     ("coupling_linear", "pyrates"): "ignores per-node initial states and the coupling's expressions",
+    ("coupling_undeclared_states", "pyrates"): "ignores per-node initial states and the coupling's expressions",
     ("coupling_local_state", "pyrates"): "ignores per-node initial states and the coupling's expressions",
     ("per_node", "pyrates"): "ignores per-node parameters and initial states",
     ("delay", "pyrates"): "ignores per-node initial states and the coupling's expressions",
@@ -74,6 +77,7 @@ DEFECTS = {
     ("solver_heun", "networkdynamics"): "returns the initial state as a first sample",
     ("solver_rk4", "networkdynamics"): "returns the initial state as a first sample",
     ("coupling_linear", "networkdynamics"): "returns the initial state as a first sample",
+    ("coupling_undeclared_states", "networkdynamics"): "returns the initial state as a first sample",
     ("coupling_local_state", "networkdynamics"): "fails with a JuliaError on a pre-expression that reads the target state",
     ("two_inputs", "networkdynamics"): "returns the initial state as a first sample and feeds the couplings to other inputs",
     ("per_node", "networkdynamics"): "fails with a JuliaError on a network that declares no coupling",

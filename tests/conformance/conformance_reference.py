@@ -7,6 +7,7 @@ The conventions they encode, which `tvbo.adapters.base.BaseAdapter.get_integrati
 - A run integrates `transient_time + duration` in one pass and hands back the last `duration`.
 - Sample `k` of the measured window is the state after step `k`, stamped `k * dt`, for `k = 1 .. duration / dt`.
 - An edge `source -> target` with weight `w` adds `w * pre(x_source, x_target)` to the target's sum, and the coupling keyed by an input's name feeds that input.
+- A coupling that declares no incoming state transmits the states the model flags `coupling_variable`, else the one state of a one-state model.
 - A delayed edge reads its source `length / conduction_speed` earlier, and before the run the source holds its initial state.
 - An event's equation is evaluated at the time a step starts from.
 - A noise amplitude `sigma` means `dx = f dt + sigma dW`.
@@ -160,6 +161,7 @@ EXPECTED = {
     "solver_heun": solver_heun,
     "solver_rk4": solver_rk4,
     "coupling_linear": coupling_linear,
+    "coupling_undeclared_states": coupling_linear,
     "coupling_local_state": coupling_local_state,
     "per_node": per_node,
     "delay": delay,

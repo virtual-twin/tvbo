@@ -32,9 +32,13 @@ def elaborate(experiment):
 def _resolve_coupling(experiment) -> None:
     """Give a network that needs a coupling one, and tell each coupling what it reads.
 
-    A coupling acts over a connectivity, so ``network.coupling`` is the only place one is declared: a model whose ``coupling_inputs`` declare coupling targets needs a coupling to compute them, and a network that names none gets ``Linear``. Each coupling that declares neither incoming nor local states reads the states the model flags ``coupling_variable``.
+    A coupling acts over a connectivity, so ``network.coupling`` is the only place one is declared: a model whose ``coupling_inputs`` declare coupling targets needs a coupling to compute them, and a network that names none gets ``Linear``. Each coupling that declares neither incoming nor local states transmits the states `transmitted_states` names: those the model flags ``coupling_variable``, else the one state of a one-state model.
+
+    Raises:
+        ValueError: A coupling declares no states over a model of several states that flags none, so which of them it transmits is not stated.
     """
     from tvbo.datamodel import Coupling
+    from tvbo.semantics.coupling import transmitted_states
     from tvbo.utils import network_couplings
 
     dynamics = getattr(experiment, "dynamics", None)
@@ -43,12 +47,17 @@ def _resolve_coupling(experiment) -> None:
         return
     if getattr(dynamics, "coupling_inputs", None) and not getattr(network, "coupling", None):
         network.coupling["Linear"] = Coupling(iri="tvbo:Linear").enrich()
-    if dynamics:
-        flagged = [str(sv.name) for sv in dynamics.state_variables.values() if getattr(sv, "coupling_variable", False)]
-        if flagged:
-            for coupling in network_couplings(network).values():
-                if not getattr(coupling, "incoming_states", None) and not getattr(coupling, "local_states", None):
-                    coupling.incoming_states = list(flagged)
+    if not dynamics:
+        return
+    for key, coupling in network_couplings(network).items():
+        if getattr(coupling, "incoming_states", None) or getattr(coupling, "local_states", None):
+            continue
+        states = transmitted_states(dynamics, coupling)
+        if not states:
+            raise ValueError(
+                f"the coupling {key!r} declares no `incoming_states`, and {dynamics.name!r} flags none of its states {', '.join(dynamics.state_variables)} `coupling_variable`, so which of them the coupling transmits is not stated. Declare `incoming_states` on the coupling or flag the transmitted states `coupling_variable: true`."
+            )
+        coupling.incoming_states = states
 
 
 def _resolve_delay_flags(experiment) -> None:

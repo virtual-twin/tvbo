@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from tvbo.export.registry import StartKind
+from tvbo.semantics.coupling import transmitted_states
 from tvbo.templates.base.utils import (  # noqa: F401  re-exported for the mako templates
     array_literal,
     distribution_family,
@@ -1122,7 +1123,7 @@ def emitted_graph(network, has_delay: bool | None = None) -> tuple[bool, bool, s
 def resolve_coupling_spec(coupling, coupling_key, model, coupling_inputs_info, func_to_ci, n_modes=1) -> dict[str, Any]:
     """Resolve every derived field a tvboptim coupling class needs from a Coupling.
 
-    Keeps the cfun mako template emission-only (resolution lives here, per the resolve-in-Python-not-mako convention). Covers: output dimension, incoming/local states (explicit, inferred from the pre-expression, or the model's coupling_variable states), the mode fold (a multi-mode cvar → its per-node mode slots, one output per mode), pre-expression term parsing (list decomposition + n_pre), vectorized-vs-per-edge selection, class/base names, the differentiable- delay kwarg, state-subscript aliases (``{state}_j``/``_i``) and post-recombination symbols, plus the symbol list for the JAX expression printer. Expression rendering (``jaxcode``) stays in the template.
+    Keeps the cfun mako template emission-only (resolution lives here, per the resolve-in-Python-not-mako convention). Covers: output dimension, incoming/local states (explicit, else `tvbo.semantics.coupling.transmitted_states`), the mode fold (a multi-mode cvar → its per-node mode slots, one output per mode), pre-expression term parsing (list decomposition + n_pre), vectorized-vs-per-edge selection, class/base names, the differentiable- delay kwarg, state-subscript aliases (``{state}_j``/``_i``) and post-recombination symbols, plus the symbol list for the JAX expression printer. Expression rendering (``jaxcode``) stays in the template.
     """
     ci_key = func_to_ci.get(coupling_key, coupling_key)
     ci_info = coupling_inputs_info.get(ci_key, {"dimension": 1, "keys": None})
@@ -1142,25 +1143,9 @@ def resolve_coupling_spec(coupling, coupling_key, model, coupling_inputs_info, f
     pre_expr = getattr(coupling, "pre_expression", None) or None
     post_expr = getattr(coupling, "post_expression", None) or None
 
-    # Infer incoming_states from the pre-expression when not explicit: match model state-variable names in the RHS, else fall back to the coupling_variable states.
+    # A coupling rendered without a model, or on a node of a network of several dynamics, may state nothing of what it transmits: the shared rule, else the pre-expression stands for the states its caller binds.
     if not incoming_states and not local_states and pre_expr:
-        svar_names = set()
-        if model and getattr(model, "state_variables", None):
-            svar_names = {
-                sv if isinstance(sv, str) else getattr(sv, "name", str(sv))
-                for sv in (model.state_variables.keys() if hasattr(model.state_variables, "keys") else model.state_variables)
-            }
-        pre_rhs = str(pre_expr.rhs) if pre_expr else ""
-        for sv in svar_names:
-            if sv in pre_rhs:
-                incoming_states.append(sv)
-        if not incoming_states:
-            cvars = []
-            if model and getattr(model, "state_variables", None):
-                for sv_name, sv_obj in model.state_variables.items():
-                    if getattr(sv_obj, "coupling_variable", False):
-                        cvars.append(sv_name)
-            incoming_states = cvars if cvars else [pre_rhs.strip()]
+        incoming_states = transmitted_states(model) or [str(pre_expr.rhs).strip()]
 
     # Mode fold (number_of_modes>1): a coupling reading a multi-mode cvar emits one coupled output per mode; resolve the source cvar to its n_modes per-node slots.
     mode_coupling = bool(n_modes > 1 and incoming_states and not local_states)
