@@ -1,0 +1,60 @@
+"""`elaborate` states what an experiment leaves implicit in a new record, and leaves the record it is given as it was.
+
+A coupling that declares no incoming states reads the states the model flags, and a network without delays has its delay flags switched off. The elaborated record holds the arrays of the one it came from, and elaborating it again changes nothing.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from tvbo import SimulationExperiment
+from tvbo.semantics import elaborate
+
+DELAYED = Path(__file__).resolve().parents[1] / "tvbo/database/experiments/Delay_Speed_Synchronization.yaml"
+FLAGGED = """
+label: Two coupled leaks
+dynamics:
+  name: Leak
+  parameters: {a: {value: -0.3}}
+  coupling_inputs: {c: {name: c}}
+  state_variables:
+    x: {equation: {rhs: "a * x + c"}, initial_value: 1.0, coupling_variable: true}
+    y: {equation: {rhs: "-y"}, initial_value: 0.0}
+network:
+  number_of_nodes: 2
+  edges: [{source: 0, target: 1, weight: 1.0}, {source: 1, target: 0, weight: 1.0}]
+  coupling:
+    c: {pre_expression: {rhs: "x_j"}, post_expression: {rhs: "gx"}, delayed: true}
+integration: {method: euler, step_size: 0.1, duration: 1.0}
+"""
+
+
+def _flagged():
+    return SimulationExperiment.from_string(FLAGGED)
+
+
+def test_the_elaborated_record_states_the_incoming_states_and_the_delay_flags():
+    elaborated = elaborate(_flagged())
+    coupling = elaborated.network.coupling["c"]
+    assert list(coupling.incoming_states) == ["x"]
+    assert coupling.delayed is False
+
+
+def test_the_record_elaborated_is_left_as_it_was():
+    experiment = _flagged()
+    before = experiment.model_dump()
+    elaborate(experiment)
+    assert experiment.model_dump() == before
+    assert not experiment.network.coupling["c"].incoming_states
+
+
+def test_elaborating_an_elaborated_record_changes_nothing():
+    once = elaborate(_flagged())
+    assert elaborate(once).model_dump() == once.model_dump()
+
+
+def test_the_elaborated_record_holds_the_arrays_of_the_one_it_came_from():
+    experiment = SimulationExperiment.from_file(str(DELAYED))
+    arrays = experiment.network._get_arrays()
+    elaborated = experiment.elaborate()
+    assert arrays and all(elaborated.network._get_arrays()[path] is array for path, array in arrays.items())

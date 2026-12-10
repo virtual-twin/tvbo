@@ -812,6 +812,12 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         """
         return self.to_yaml(filepath=None)
 
+    def elaborate(self):
+        """This experiment with what it leaves implicit stated, as a new record; this one is left as it was (`tvbo.semantics.elaborate`)."""
+        from tvbo.semantics import elaborate
+
+        return elaborate(self)
+
     def configure(self):
         """Resolve coupling declarations and normalize delay flags.
 
