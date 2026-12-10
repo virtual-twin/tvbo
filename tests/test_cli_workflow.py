@@ -10,40 +10,26 @@ from types import SimpleNamespace
 import pytest
 from typer.testing import CliRunner
 
+from tvbo.classes.software import Backend
 from tvbo.cli import app
-from tvbo.run.backends import (
-    BACKENDS,
-    axis_kind_of,
-    list_backends,
-    resolve_backend,
-)
+from tvbo.run.backends import axis_kind_of
 
 runner = CliRunner()
 EXP = "experiment:JR_MEG_FrequencyGradient_Optimization"
 
 
-# Backend table (ontology-derived)
-
-
-def test_backends_match_ontology_keys():
-    keys = {b.name for b in list_backends()}
-    assert keys == {"jax", "tvb", "pyrates", "tvboptim", "networkdynamics", "bifurcationkit", "numpy", "brian2"}
+# Backend records
 
 
 def test_jax_vectorizes_parameters_and_seeds():
-    jax = resolve_backend("jax")
+    jax = Backend.of("jax")
     assert jax.can_vectorize("parameters")
     assert jax.can_vectorize("noise_seed")
     assert jax.can_vectorize("initial_conditions")
 
 
 def test_tvb_does_not_vectorize_anything():
-    tvb = resolve_backend("tvb")
-    assert tvb.vectorize_axes == frozenset()
-
-
-def test_alias_resolution():
-    assert resolve_backend("nd").name == "networkdynamics"
+    assert Backend.of("tvb").vectorizes == []
 
 
 @pytest.mark.parametrize(
@@ -68,8 +54,7 @@ def test_workflow_backends_lists_all():
     import json
 
     data = json.loads(r.stdout)
-    names = {row["name"] for row in data}
-    assert names == set(BACKENDS)
+    assert [row["key"] for row in data] == [backend.key for backend in Backend.every()]
 
 
 def test_workflow_plan_jax_vectorizes_both_axes():
@@ -561,7 +546,7 @@ def _layer_plan(container="/w/tvbo-dev.sif", reqs=({"package": "igl"},), binds=(
         out_dir="out/S/fig6",
         reference_root="out/S/fig6",
         run_spec="experiment:fig6",
-        backend=SimpleNamespace(name="tvboptim"),
+        backend=Backend.of("tvboptim"),
         engine_block={
             "partition": "medium",
             "mem": "16G",
@@ -1190,7 +1175,7 @@ def test_nextflow_enables_the_container_runtime():
     plan = SimpleNamespace(
         container="docker://ghcr.io/virtual-twin/tvbo:dev",
         container_exec_flags="--bind /data/cephfs-1",
-        backend=SimpleNamespace(name="tvboptim"),
+        backend=Backend.of("tvboptim"),
         study_key="s",
         experiment_key="30",
         wildcards=[],
@@ -1246,7 +1231,7 @@ def test_study_readme_covers_every_experiment():
         return NS(
             study_key="Koller2024",
             experiment_key=key,
-            backend=NS(name="tvboptim", label="tvboptim"),
+            backend=Backend.of("tvboptim"),
             container=None,
             n_workflow_cells=jobs,
             n_vectorize_cells=vec_cells,

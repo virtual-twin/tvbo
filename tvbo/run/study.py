@@ -17,7 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from tvbo.run.backends import effective_backend, resolve_backend
+from tvbo.classes.software import Backend
+from tvbo.run.backends import effective_backend
 from tvbo.run.workflow import declared_requirements, dynamics_parameter, extract_axes, is_per_node, unmet_requirements
 
 logger = logging.getLogger(__name__)
@@ -787,19 +788,12 @@ def _run_one(experiment, backend: str, out_dir: Path, options: RunOptions, prov_
         _exec_one(experiment, backend, out_dir, options, prov_ctx)
         return
     option = "--shard" if shard is not None else "--limit"
-    # Sliceable in-process only where the backend vectorises every swept axis (BackendSpec.can_vectorize).
-    try:
-        capabilities = resolve_backend(backend)
-    except ValueError:
-        capabilities = None
+    # Sliceable in-process only where the backend vectorises every swept axis (Backend.can_vectorize).
+    capabilities = Backend.find(backend)
     fanned = [ax for ax in axes if capabilities is None or not capabilities.can_vectorize(ax.kind)]
     if fanned:
         names = ", ".join(f"{ax.parameter} ({ax.kind})" for ax in fanned)
-        why = (
-            "does not vectorise"
-            if capabilities is not None
-            else "is not in the backend capability registry, so it vectorises none of"
-        )
+        why = "does not vectorise" if capabilities is not None else "is declared by no tool record, so it vectorises none of"
         raise StudyRunError(
             f"{option} slices a sweep in the backend's vectorised batch, but backend {backend!r} {why}: {names}. Emit the kit with snakemake/nextflow (which fan these axes into per-cell tasks), or use a backend that vectorises them (e.g. tvboptim)."
         )

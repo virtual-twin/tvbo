@@ -1,9 +1,9 @@
 # Copyright © 2024 Charité Universitätsmedizin Berlin.
 # SPDX-License-Identifier: EUPL-1.2
 
-"""What each simulation backend can do, as a table or a figure, read from the table the workflow planner itself consults.
+"""What each simulation backend can do, as a table or a figure, read from the backend records the workflow planner and the refusals themselves consult.
 
-Rows are the backends of :data:`tvbo.run.backends.BACKENDS`, in registration order. Columns are grouped: the integration problems and study tasks a backend performs (``tvbo:SimulationTask`` individuals), the sweep axes it batches inside one job rather than fanning them out as separate jobs, and capability classes, each marked when the backend declares any of its members, so the comparison reads "compiled execution" rather than one toolbox's mechanism. A capability outside every class (how a backend is built rather than what it can do) is not shown. No mark is written by hand: the output is what the installed tvbo can do.
+Rows are the backends the curated tool records declare that perform a task (`tvbo.classes.software.Backend`), ordered by key. Columns are grouped: the integration problems and study tasks a backend performs (``tvbo:SimulationTask`` individuals), the sweep axes it batches inside one job rather than fanning them out as separate jobs, and capability classes, each marked when the backend declares any of its members, so the comparison reads "compiled execution" rather than one toolbox's mechanism. A capability outside every class (how a backend is built rather than what it can do) is not shown. No mark is written by hand: the output is what the installed tvbo can do.
 """
 
 from __future__ import annotations
@@ -42,17 +42,18 @@ SWEEP_GROUP = "Batched axes"
 
 def columns() -> tuple[list[str], list[tuple[str, list[tuple[str, list[bool]]]]]]:
     """The backend labels, and the matrix as ``(group, [(column, one flag per backend)])``."""
-    from tvbo.run.backends import AXIS_KINDS, list_backends
+    from tvbo.classes.software import Backend
+    from tvbo.datamodel import SweepAxisKind
 
-    backends = list_backends()
+    backends = [b for b in Backend.every() if b.performs]
     groups = [
-        (title, [(label, [task in b.tasks for b in backends]) for task, label in names.items()])
+        (title, [(label, [task in b.performs for b in backends]) for task, label in names.items()])
         for title, names in TASK_GROUPS.items()
     ]
-    axes = [a for a in AXIS_KINDS if any(a in b.vectorize_axes for b in backends)]
-    groups.append((SWEEP_GROUP, [(a.replace("_", " "), [a in b.vectorize_axes for b in backends]) for a in axes]))
+    axes = [a.value for a in SweepAxisKind if any(a.value in b.vectorizes for b in backends)]
+    groups.append((SWEEP_GROUP, [(a.replace("_", " "), [a in b.vectorizes for b in backends]) for a in axes]))
     groups += [
-        (title, [(name, [any(m in b.capabilities for m in members) for b in backends]) for name, members in classes.items()])
+        (title, [(name, [any(m in b.supports for m in members) for b in backends]) for name, members in classes.items()])
         for title, classes in CAPABILITIES.items()
     ]
     return [b.label for b in backends], groups

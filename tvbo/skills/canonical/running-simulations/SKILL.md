@@ -142,7 +142,7 @@ code = exp.render_code("jax")  # render code WITHOUT executing (export)
 | `numpy` | in core | Reference / debugging |
 | `neuroml` | `pip install tvbo[neuroml]` | Multi-compartment models via NEURON/LEMS |
 
-Discover installed backends with `from tvbo.run.backends import list_backends`.
+List every backend, with what it performs and supports, with `tvbo workflow backends` or `from tvbo.classes.software import Backend; Backend.every()`.
 
 ## Zero-Python: the `tvbo` CLI
 

@@ -15,9 +15,9 @@ from typing import Annotated, Any
 
 import typer
 
+from tvbo.classes.software import Backend
 from tvbo.run import study as _study_run
 from tvbo.run import workflow as _wf
-from tvbo.run.backends import list_backends
 from tvbo.utils import as_list
 
 from . import _common
@@ -161,7 +161,7 @@ def _plan_payload(plan) -> dict:
     return {
         "study": plan.study_key,
         "experiment": plan.experiment_key,
-        "backend": plan.backend.name,
+        "backend": plan.backend.key,
         "engine": plan.engine,
         "container": plan.container,
         "out_dir": plan.out_dir,
@@ -185,7 +185,7 @@ def _print_plan_block(plan, *, show_study: bool = True) -> None:
     if show_study:
         typer.echo(f"study      : {plan.study_key}")
     typer.echo(f"experiment : {plan.experiment_key}")
-    typer.echo(f"backend    : {plan.backend.name} ({plan.backend.label})")
+    typer.echo(f"backend    : {plan.backend.key} ({plan.backend.label})")
     typer.echo(f"engine     : {plan.engine}")
     typer.echo(f"container  : {plan.container or '(none)'}")
     typer.echo(f"out_dir    : {plan.out_dir}")
@@ -911,7 +911,7 @@ def _emit_kit(*, engine: str, plan, experiment, out_dir: Path, bundle_select: di
         _common.info(f"(could not snapshot YAML spec: {exc})")
     _stage_reference_containers(experiment, out_dir / plan.out_dir, plan.depends_on, written=written)
 
-    script_relpath = _freeze_backend_script(experiment, out_dir, plan.backend.name, plan.experiment_key)
+    script_relpath = _freeze_backend_script(experiment, out_dir, plan.backend.key, plan.experiment_key)
 
     artefact = out_dir / _ARTEFACT_NAME[engine]
     # BIDS result stem (no subject) so the engine can declare the exact output a per-subject `tvbo run` writes (sub-<subject>_<stem>.h5), not a bare result.h5.
@@ -1381,7 +1381,7 @@ def _emit_snakemake_study(
             inputs = sorted(str(f.relative_to(out_dir)) for f in edir.rglob("*") if f.is_file())
             # Freeze the pre-rendered backend script ALONGSIDE the spec, so the SAME kit runs either way: `--code-source frozen` runs `scripts/<key>.<ext>` with no codegen on the node. A render failure is non-fatal — the spec path still works; the rule falls back to it when the script is absent.
             if not _spec_only:
-                scripts_relpath = _freeze_backend_script(exp, out_dir, plan.backend.name, key)
+                scripts_relpath = _freeze_backend_script(exp, out_dir, plan.backend.key, key)
                 _common.info(f"froze experiment {key} ({len(plan.workflow_axes)} fan-out axes)")
             elif _fanned_parameter:
                 _fanned = "axis(es) of whole-run cells" if _whole_run else "fanned parameter axis(es)"
@@ -1410,7 +1410,7 @@ def _emit_snakemake_study(
                 "binds_arguments": bool(exp.bound_arguments()),
                 "select": select,
                 # The plan resolves an unset backend to the experiment's execution.backend (else tvboptim); emit that resolved name, never the raw None — otherwise the rule renders `--backend=None` and every cell dies at backend resolution.
-                "backend": plan.backend.name,
+                "backend": plan.backend.key,
                 # Smoke iteration cap threaded to the rule's `tvbo run --max-iterations` (None => uncapped).
                 "max_iterations": max_iterations,
                 # Snakemake's native `benchmark:` directive (a near-zero-overhead resource TSV per cell); on unless --no-benchmark / --set benchmark=false.
@@ -2506,30 +2506,23 @@ def _provision_env_layer(kit: Path, *, dry_run: bool) -> None:
         )
 
 
-@app.command("backends", help="List backends and their ontology-derived capabilities.")
+@app.command("backends", help="List backends and what each performs, supports and batches.")
 def backends(
     json: bool = typer.Option(False, "--json"),
 ) -> None:
-    """List execution backends and their ontology-derived capabilities (continuous/spiking/jit/etc.)."""
-    rows = []
-    for spec in list_backends():
-        rows.append(
-            {
-                "name": spec.name,
-                "label": spec.label,
-                "tasks": sorted(spec.tasks),
-                "capabilities": sorted(spec.capabilities),
-                "vectorize_axes": sorted(spec.vectorize_axes),
-            }
-        )
+    """List the backends the curated tool records declare, each with the tasks it performs, the capabilities it supports and the sweep axes it batches."""
+    rows = [
+        backend.model_dump(include={"key", "label", "aliases", "performs", "supports", "vectorizes"}, mode="json")
+        for backend in Backend.every()
+    ]
     if json:
         import json as _json
 
         typer.echo(_json.dumps(rows, indent=2))
         return
     for r in rows:
-        typer.echo(f"{r['name']}  ({r['label']})")
-        typer.echo(f"  tasks         : {', '.join(r['tasks'])}")
-        typer.echo(f"  capabilities  : {', '.join(r['capabilities'])}")
-        typer.echo(f"  vectorize_axes: {', '.join(r['vectorize_axes']) or '(none — workflow handles all)'}")
+        typer.echo(f"{r['key']}  ({r['label']})")
+        typer.echo(f"  performs  : {', '.join(r['performs'])}")
+        typer.echo(f"  supports  : {', '.join(r['supports'])}")
+        typer.echo(f"  vectorizes: {', '.join(r['vectorizes']) or '(none — workflow handles all)'}")
         typer.echo("")

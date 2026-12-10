@@ -49,7 +49,7 @@ tvbo run Deco2014 --backend jax --duration 10000 -o out/
 
 ## Simulation backends
 
-These integrate the model forward. Capabilities for the first block are the workflow planner's set (`tvbo.run.backends.BACKENDS`, named after the individuals of `ontology/tvb-o-axioms.ttl §4.1`).
+These integrate the model forward. Capabilities are the ones each backend's tool record lists under `supports` (`tvbo.classes.software.Backend`, named after the individuals of `ontology/tvb-o-axioms.ttl §4.1`).
 
 | `format=` (aliases) | Engine | Best for | Key capabilities |
 |---|---|---|---|
@@ -142,7 +142,7 @@ See [`tvbo workflow plan`](../CLI/workflow.qmd) to preview placement, and [Repro
 
 ## Source of truth
 
-The capability matrix the workflow planner reads lives in **code** (`tvbo.run.backends.BACKENDS`, a fast `dict[str, BackendSpec]` with no RDFLib import); the **ontology** (`ontology/tvb-o-axioms.ttl §4.1`) declares the same vocabulary for reasoners and the platform UI. The table is written by hand, not read from the ontology, and no test compares the two, so they can disagree: the vectorisable axes exist only in code. Run `tvbo workflow backends` for the live table.
+What each backend performs, supports and batches is declared on the record of its tool under `tvbo/database/software` (`backends:`), and the workflow planner, the refusal of an unsupported declaration (`tvbo.semantics.refuse_unsupported`) and this page's matrix all read it there. The vocabulary is the schema's `SimulationTask`, `BackendCapability` and `SweepAxisKind`; the **ontology** (`ontology/tvb-o-axioms.ttl §4.1`) states the backend individuals for reasoners and the platform UI, and a test holds each record to what the ontology states of its backend. Run `tvbo workflow backends` for the live table.
 
 ## See also
 

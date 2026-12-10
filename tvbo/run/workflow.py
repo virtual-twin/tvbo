@@ -6,7 +6,7 @@ Given a Study + Experiment + workflow spec + (resolved) backend, produce a :clas
 * which axes the workflow engine must fan out as wildcards / array tasks,
 * the resulting cell count, chunking, and per-cell command line.
 
-The planner is backend-aware. It consults the capability table in :mod:`tvbo.run.backends`, so the same ``study.yaml`` produces a *different* DAG when re-rendered against a different backend. `tvbo workflow` emits the plan as a Slurm, Snakemake or Nextflow kit, and `tvbo run --shard` / `--limit` read its sweep axes to decide whether the backend can slice a run in process.
+The planner is backend-aware. It consults what each backend batches on the record of its tool (`tvbo.classes.software.Backend`), so the same ``study.yaml`` produces a *different* DAG when re-rendered against a different backend. `tvbo workflow` emits the plan as a Slurm, Snakemake or Nextflow kit, and `tvbo run --shard` / `--limit` read its sweep axes to decide whether the backend can slice a run in process.
 """
 
 from __future__ import annotations
@@ -23,7 +23,8 @@ from typing import Any
 
 import numpy as np
 
-from tvbo.run.backends import BackendSpec, axis_kind_of, effective_backend, resolve_backend
+from tvbo.classes.software import Backend
+from tvbo.run.backends import axis_kind_of, effective_backend
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +139,7 @@ class WorkflowPlan:
 
     study_key: str
     experiment_key: str
-    backend: BackendSpec
+    backend: Backend
     engine: str  # local | slurm | snakemake | nextflow
     out_dir: str  # template; may contain ``{wildcard}``
     container: str | None
@@ -1055,7 +1056,7 @@ def plan(
     from tvbo.utils import as_list
 
     spec = dict(workflow_spec or {})
-    bk = resolve_backend(effective_backend(experiment, backend))
+    bk = Backend.of(effective_backend(experiment, backend))
 
     distribute = dict(spec.get("distribute") or {})
     explicit_vec = set(distribute.get("vectorize") or [])
@@ -1102,7 +1103,7 @@ def plan(
         if forced_vec:
             if not bk.can_vectorize(ax.kind):
                 raise ValueError(
-                    f"Backend {bk.name!r} cannot vectorize axis kind {ax.kind!r} "
+                    f"Backend {bk.key!r} cannot vectorize axis kind {ax.kind!r} "
                     f"(parameter {ax.parameter!r}). Drop it from distribute.vectorize "
                     f"or pick a different backend."
                 )
