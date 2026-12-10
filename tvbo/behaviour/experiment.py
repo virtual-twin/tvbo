@@ -703,23 +703,26 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
     @property
     def noise_sigma_array(self) -> np.ndarray:
-        """Per-state-variable noise sigma, one entry per state variable in model order.
-
-        Each state variable's own declared amplitude (an explicit ``0`` included), else the integration's where its noise targets that state variable (`tvbo.utils.noise_targets`: every one when it names none), else ``0.0``, every amplitude read by `tvbo.utils.noise_sigma`, so `sigma` and `nsig` mean here what they mean on every backend. A read only: nothing is written back into the record.
+        """Each state variable's noise amplitude, one entry per state variable in model order, as `tvbo.utils.noise_sigmas` reads it off the dynamics and the integration's noise.
 
         Raises:
             ValueError: The integration's noise targets a name that is not a state variable of the model.
         """
-        from tvbo.utils import noise_sigma, noise_targets
+        from tvbo.utils import noise_sigmas
 
-        noise = getattr(self.integration, "noise", None)
-        states = self.dynamics.state_variables
-        shared = noise_sigma(noise) or 0.0
-        targeted = noise_targets(noise, states)
-        own = ((name, noise_sigma(getattr(sv, "noise", None))) for name, sv in states.items())
-        return np.asarray(
-            [(shared if name in targeted else 0.0) if sigma is None else sigma for name, sigma in own], dtype=float
-        )
+        return np.array(list(noise_sigmas(self.dynamics, getattr(self.integration, "noise", None)).values()))
+
+    @property
+    def noise_driven(self) -> dict[str, float]:
+        """The state variables a noise drives, each keyed by name to its positive amplitude, in model order: the positive entries of `noise_sigma_array`.
+
+        Raises:
+            ValueError: The integration's noise targets a name that is not a state variable of the model.
+        """
+        from tvbo.utils import noise_sigmas
+
+        sigmas = noise_sigmas(self.dynamics, getattr(self.integration, "noise", None))
+        return {name: sigma for name, sigma in sigmas.items() if sigma > 0}
 
     @property
     def run_noise(self):
@@ -1629,6 +1632,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         _export.refuse_undeclared_events(self, format)
         _export.refuse_unapplied_model_events(self, format)
         _export.refuse_unhonoured_timing(self, format)
+        _export.refuse_undrawn_noise(self, format)
         refuse_unexpanded_run_cells(self)
 
         if format.lower() == "tvb":

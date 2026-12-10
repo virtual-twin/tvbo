@@ -1,7 +1,8 @@
 ## -*- coding: utf-8 -*-
 <%!
-from tvbo.adapters.base import BaseAdapter, run_seed
+from tvbo.adapters.base import run_seed
 from tvbo.adapters.julia_model import build_model_context, initial_state_stream, julia_solve
+from tvbo.utils import noise_sigmas
 %>
 <%
 experiment = context.get('experiment', None)
@@ -14,9 +15,9 @@ fout = context.get('fout', False)
 # All metadata→Julia translation is prepared here; the includes only emit syntax.
 seed, draws = initial_state_stream(model, run_seed(experiment) if experiment is not None else 0, "DifferentialEquations.jl")
 mc = build_model_context(model, draws=draws)
-# Each state variable's noise amplitude: the experiment's, which applies an integration-level noise to the states it targets, else the bare model's own.
-sigmas = [float(s) for s in (experiment.noise_sigma_array if experiment is not None else BaseAdapter.get_noise_sigmas(model))]
-solve = julia_solve(sigmas, experiment.integration if experiment is not None else None, dt)
+# Each state variable's noise amplitude: its own, else the integration noise's on the states it targets; a bare model carries its own alone.
+sigmas = noise_sigmas(model, experiment.integration.noise if experiment is not None else None)
+solve = julia_solve(any(sigmas.values()), experiment.integration if experiment is not None else None, dt)
 %>
 % if draws:
 using Random

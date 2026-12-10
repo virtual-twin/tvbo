@@ -414,8 +414,7 @@ def noise_targets(noise, state_names) -> list[str]:
         ValueError: A target is not one of *state_names*.
     """
     state_names = list(state_names)
-    targets = getattr(noise, "targets", None) or ()
-    named = list(targets) if isinstance(targets, dict) else [getattr(t, "name", t) for t in targets]
+    named = list(getattr(noise, "targets", None) or ())
     unknown = [name for name in named if name not in state_names]
     if unknown:
         where = (
@@ -425,6 +424,21 @@ def noise_targets(noise, state_names) -> list[str]:
         )
         raise ValueError(f"Noise targets {unknown}, which {where}.")
     return [name for name in state_names if name in named] if named else state_names
+
+
+def noise_sigmas(dynamics, noise) -> dict[str, float]:
+    """Each state variable of *dynamics*'s noise amplitude, keyed by name in model order: its own declared amplitude (an explicit ``0`` included), else that of *noise*, an integration-level ``Noise``, where it targets the state variable (`noise_targets`: every one when it names none), else ``0.0``.
+
+    The one reader of per-state amplitudes, each read by `noise_sigma`, so ``sigma`` and ``nsig`` mean here what they mean on every backend. A dynamics with no state variables drives none. A read only: nothing is written back into either record.
+
+    Raises:
+        ValueError: *noise* targets a name that is not a state variable of *dynamics*.
+    """
+    states = getattr(dynamics, "state_variables", None) or {}
+    shared = noise_sigma(noise) or 0.0
+    targeted = noise_targets(noise, states)
+    own = ((name, noise_sigma(getattr(sv, "noise", None))) for name, sv in states.items())
+    return {name: (shared if name in targeted else 0.0) if sigma is None else sigma for name, sigma in own}
 
 
 INTEGRATION_METHODS = {

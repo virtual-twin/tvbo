@@ -1,5 +1,5 @@
 ## -*- coding: utf-8 -*-
-## SDEProblem setup (additive diagonal noise). ``mc`` = build_model_context(model); ``sigmas`` holds each state variable's noise standard deviation, in model order.
+## SDEProblem setup (additive diagonal noise). ``mc`` = build_model_context(model); ``sigmas`` maps each state variable to its noise standard deviation, in model order.
 <%page args="model, mc, duration, sigmas"/>
 using StochasticDiffEq
 <%include file="/tvbo-julia-model.jl.mako" args="mc=mc" />
@@ -16,7 +16,7 @@ tspan = (0.0, ${duration})
 
 # Per-state noise standard deviation (diagonal diffusion)
 sigma_vec = [
-    % for name, sigma in zip(model.state_variables, sigmas):
+    % for name, sigma in sigmas.items():
     ${sigma}, # ${name}
     % endfor
 ]

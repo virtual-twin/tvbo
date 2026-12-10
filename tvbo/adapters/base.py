@@ -992,8 +992,8 @@ class BaseAdapter:
         method = integration_info["method"]
 
         is_hetero = self.is_heterogeneous(dynamics_dict, node_dynamics_map)
-        noise_sigmas = [float(s) for s in exp.noise_sigma_array]
-        is_stoch = any(s > 0 for s in noise_sigmas) or self.is_stochastic_dynamics(dynamics_dict)
+        noise_sigmas = exp.noise_sigma_array.tolist()
+        is_stoch = bool(exp.noise_driven) or self.is_stochastic_dynamics(dynamics_dict)
 
         listed_edges = self.listed_edges()
         W = self.build_weight_matrix(listed_edges)

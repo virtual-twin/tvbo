@@ -72,21 +72,6 @@ class ModelingToolkitAdapter(BaseAdapter):
             self._input_dynamics = None
         super().__init__(source)
 
-    def refuse_unrenderable(self) -> None:
-        """`BaseAdapter.refuse_unrenderable`, and noise on any state variable (`noise_sigma_array`): the template builds a deterministic ODEProblem, which would integrate a driven state variable without its noise."""
-        experiment = self.experiment
-        driven = [
-            name
-            for name, sigma in zip(experiment.dynamics.state_variables, experiment.noise_sigma_array, strict=True)
-            if sigma > 0
-        ]
-        if driven:
-            raise NotImplementedError(
-                f"the ModelingToolkit.jl template builds a deterministic ODEProblem, so the noise this experiment declares on {', '.join(driven)} would be dropped. "
-                "Run it on a backend that draws noise (tvboptim, tvb, jax, cuda, julia, networkdynamics)."
-            )
-        super().refuse_unrenderable()
-
     def run(self, **kwargs) -> ExperimentResult:
         """Run simulation using pure ModelingToolkit.jl.
 

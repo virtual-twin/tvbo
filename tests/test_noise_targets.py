@@ -31,6 +31,9 @@ integration:
 """
 
 
+TARGETS = pytest.mark.parametrize("targets", [["y4"], None], ids=["targets-y4", "no-targets"])
+
+
 def _column(targets=None) -> SimulationExperiment:
     """The one-node Jansen-Rit column, its integration noise targeting *targets*, or naming no target when ``None``."""
     return SimulationExperiment.from_string(COLUMN + ("" if targets is None else f"    targets: {targets}\n"))
@@ -93,14 +96,14 @@ AMPLITUDES = {
 }
 
 
-@pytest.mark.parametrize("targets", [["y4"], None], ids=["targets-y4", "no-targets"])
+@TARGETS
 def test_the_amplitude_reaches_the_targeted_state_variables_alone(targets):
     """The shared array gives the integration's sigma to the targets; a noise naming none drives every state variable."""
     assert list(_column(targets).noise_sigma_array) == pytest.approx(_profile(targets))
 
 
 @pytest.mark.parametrize("backend", list(AMPLITUDES))
-@pytest.mark.parametrize("targets", [["y4"], None], ids=["targets-y4", "no-targets"])
+@TARGETS
 def test_every_backend_emits_the_targeted_amplitudes(backend, targets):
     """The code each noise-taking backend emits drives the targets at the declared sigma and nothing else."""
     code = _column(targets).render_code(backend)
@@ -121,7 +124,9 @@ def test_a_state_variable_s_own_amplitude_wins_and_tvboptim_refuses_two():
     experiment = _column(["y4"])
     experiment.dynamics.state_variables["y0"].noise = Noise(parameters={"sigma": {"value": 0.01}})
     assert list(experiment.noise_sigma_array) == pytest.approx([0.01, 0.0, 0.0, 0.0, SIGMA, 0.0])
-    with pytest.raises(ValueError, match="different amplitudes"):
+    with pytest.raises(
+        ValueError, match=r"different amplitudes.*per-state amplitude \(jax, julia, networkdynamics, rateml-cuda, tvb\)"
+    ):
         experiment.render_code("tvboptim")
 
 
@@ -131,15 +136,15 @@ def test_a_noise_rendered_without_its_model_refuses_a_target():
         Noise(parameters={"sigma": {"value": SIGMA}}, targets=["y4"]).render_code("tvb")
 
 
-@pytest.mark.parametrize("targets", [["y4"], None], ids=["targets-y4", "no-targets"])
-def test_modelingtoolkit_refuses_the_noise_by_name(targets):
-    """The ModelingToolkit.jl template builds a deterministic ODEProblem, so it refuses a noise, naming the state variables the noise drives and the backends that draw it, rather than write a script that drops it."""
+@pytest.mark.parametrize("backend", ["modelingtoolkit", "neuroml", "lems", "pyrates"])
+@TARGETS
+def test_a_backend_that_draws_no_noise_refuses_it_by_name(backend, targets):
+    """ModelingToolkit.jl, NeuroML and PyRates draw no noise, so each refuses one, naming the state variables it drives and the backends that draw it (`ExportFormat.noise`), rather than integrate the model without it; a run-only backend refuses on the run path."""
     driven = ", ".join(name for name in STATES if targets is None or name in targets)
-    with pytest.raises(
-        NotImplementedError,
-        match=rf"noise .* on {driven} would be dropped.*\(tvboptim, tvb, jax, cuda, julia, networkdynamics\)",
-    ):
-        _column(targets).render_code("modelingtoolkit")
+    message = rf"the {backend} backend draws no noise, so the noise this experiment declares on {driven} would be dropped\. Run it on a backend that draws noise \(jax, julia, networkdynamics, rateml-cuda, tvb, tvboptim\)"
+    experiment = _column(targets)
+    with pytest.raises(NotImplementedError, match=message):
+        experiment.run(backend) if backend == "pyrates" else experiment.render_code(backend)
 
 
 def test_the_report_states_the_targets():
