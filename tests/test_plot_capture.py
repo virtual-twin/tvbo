@@ -8,7 +8,7 @@ import os
 import pytest
 
 from tvbo.adapters.bsplot import _recipe_dict
-from tvbo.plot.capture import _recipe, _url, capture, is_stale
+from tvbo.plot.capture import PROGRAMS, _recipe, _url, capture, is_stale
 
 
 class _Spec:
@@ -115,6 +115,17 @@ def test_a_script_in_another_language_is_run_with_the_path_to_write(tmp_path, na
     script.chmod(mode)
     assert capture(name, out, base_dir=tmp_path) == out
     assert out.read_text() == "drawn"
+
+
+def test_a_script_that_fails_or_cannot_run_says_why(tmp_path, monkeypatch):
+    """A failing script is refused with the end of what it printed, and a script whose program is not on this machine with that program's name."""
+    (tmp_path / "draw.py").write_text("print('no data for panel b')\nraise SystemExit(3)\n")
+    with pytest.raises(RuntimeError, match="no data for panel b"):
+        capture("draw.py", tmp_path / "drawn.png", base_dir=tmp_path)
+    (tmp_path / "draw.r").write_text("")
+    monkeypatch.setitem(PROGRAMS, ".r", "no-such-program")
+    with pytest.raises(FileNotFoundError, match="no-such-program is not on this machine"):
+        capture("draw.r", tmp_path / "drawn.png", base_dir=tmp_path)
 
 
 def test_a_source_that_is_neither_a_page_nor_a_runnable_script_is_refused(tmp_path):

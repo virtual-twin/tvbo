@@ -82,13 +82,13 @@ Aliases come out under their canonical names: `dt` is written `step_size`, and `
 
 ## The script it compiles to
 
-`render` draws the figure and returns it, with the path of the script that drew it in `script`. Every resolved choice is written into that script as a literal: the container's absolute path, the output, the encoding, the axis limits. Here is the function that draws panel `a`, with the study's directory shortened to `<study>`:
+`render` draws the figure into the study's figures directory and returns it, with the path of the script that drew it in `script`. Every resolved choice is written into that script as a literal: the container's absolute path, the output, the encoding, the axis limits. Here is the function that draws panel `a`, with the study's directory shortened to `<study>`:
 
 ```{python}
 from tvbo import Figure
 
 figure = Figure.from_file(root / "spec" / "fig-01_desc-activity_figure.yaml")
-script = figure.render(root / "docs" / "figures", base_dir=root).script.read_text()
+script = figure.render(base_dir=root).script.read_text()
 start = script.index("def _panel_a(")
 print(script[start:script.index("\n\n\n", start)].replace(str(root.resolve()), "<study>"))
 print(f"\n… {len(script.splitlines())} lines in all")

@@ -545,11 +545,9 @@ def test_render_code_band_mark():
     fig = _cartesian_figure()
     fig.panels["a"].layers[0].mark = "band"
     code = bsplot.render_code(fig, TAHER_BASE, "out.png")
-    assert "_b = _bounds(_da, _x," in code
+    assert "_x, *_b = _edges(_ds, _da," in code
     assert "ax.fill_between(_x, _b[0], _b[1]," in code
     assert "ax.plot(_x," not in code
-    # x is taken from the swept (non-pair) axis, not hardcoded axis 0 — else a pair-first (2, n) output with no x coord makes _x length 2 and the band collapses to two points.
-    assert "_swept(_da))" in code
 
 
 def test_render_code_errorbar_mark():
@@ -560,7 +558,7 @@ def test_render_code_errorbar_mark():
     fig = _cartesian_figure()
     fig.panels["a"].layers[0].mark = "errorbar"
     code = bsplot.render_code(fig, TAHER_BASE, "out.png")
-    assert "_b = _bounds(_da, _x," in code
+    assert "_x, *_b = _edges(_ds, _da," in code
     assert "ax.vlines(_x, _b[0], _b[1]," in code
     assert "ax.fill_between(_x, _b[0], _b[1]," not in code
     assert "ax.plot(_x," not in code
@@ -606,24 +604,20 @@ def test_a_band_whose_output_is_not_a_pair_of_edges_is_rejected():
     import xarray as xr
 
     code = bsplot.render_code(_cartesian_figure(), TAHER_BASE, "out.png")
-    scope: dict = {"np": np}
-    for name in ("_along", "_bounds", "_swept"):
+    scope: dict = {"np": np, "_resolve_dim": resolve_dim}
+    for name in ("_coord", "_channel", "_along", "_edges"):
         exec(re.search(rf"^def {name}\(.*?(?=^def |\Z)", code, re.S | re.M).group(0), scope)
     x = np.arange(5.0)
-    pair = xr.DataArray(np.stack([x - 1, x + 1], axis=1), dims=("time", "bound"))
-    lo, hi = scope["_bounds"](pair, x, "time", "r_band")
-    assert lo[0] == -1.0 and hi[0] == 1.0
-    # Stored the other way round, the axis the layer's x names still comes first.
-    lo, hi = scope["_bounds"](pair.T, x, "time", "r_band")
-    assert lo[0] == -1.0 and hi[0] == 1.0
-    # A length-1 axis beside them, such as an observation's single variable, is dropped by name.
-    lo, hi = scope["_bounds"](pair.expand_dims(variable=["v"]), x, "time", "r_band")
-    assert lo[0] == -1.0 and hi[0] == 1.0
+    pair = xr.DataArray(np.stack([x - 1, x + 1], axis=1), dims=("time", "bound"), coords={"time": x})
+    for stored in (pair, pair.T, pair.expand_dims(variable=["v"])):
+        # Stored either way round, or beside a length-1 axis such as an observation's single variable, the axis the layer names comes first.
+        at, lo, hi = scope["_edges"](None, stored, "time", "r_band")
+        assert list(at) == list(x) and lo[0] == -1.0 and hi[0] == 1.0
+        # A layer that names no axis finds the swept one past a length-1 axis and the pair's.
+        at, lo, hi = scope["_edges"](None, stored, None, "r_band")
+        assert len(at) == 5 and lo[0] == -1.0 and hi[0] == 1.0
     with pytest.raises(ValueError, match="two edges"):
-        scope["_bounds"](xr.DataArray(x, dims=("time",)), x, "time", "r_band")
-    # A layer that names no axis finds the swept one past a length-1 axis and the pair's.
-    assert scope["_swept"](pair.expand_dims(variable=["v"])) == 1
-    assert scope["_swept"](pair.T) == 1
+        scope["_edges"](None, pair.isel(bound=0), "time", "r_band")
 
 
 def test_render_code_annotation_text_kwargs():
@@ -1697,16 +1691,21 @@ def test_declared_colorbar_ticks_survive_the_shared_format_pass():
     assert shared < restore, "the declared ticks must be re-applied AFTER the pass that overwrites them"
 
 
+def _drawn_image_figure():
+    """A figure whose one panel is the image ``drawn.png``, drawn by the script ``draw.py``."""
+    return P.Figure(
+        name="fig_drawn",
+        layout="a",
+        panels={"a": P.Panel(panel_key="a", kind="image", path="drawn.png", source="draw.py")},
+    )
+
+
 def test_an_image_source_is_rendered_by_the_script_not_by_writing_it(tmp_path):
     """Writing a figure's script, as freezing a workflow kit does, runs no image source; running the script renders the image before placing it."""
     (tmp_path / "draw.py").write_text(
         "import sys\nimport matplotlib.pyplot as plt\nplt.imsave(sys.argv[1], [[0.0, 1.0], [1.0, 0.0]])\n"
     )
-    fig = P.Figure(
-        name="fig_drawn",
-        layout="a",
-        panels={"a": P.Panel(panel_key="a", kind="image", path="drawn.png", source="draw.py")},
-    )
+    fig = _drawn_image_figure()
     code = bsplot.render_code(fig, tmp_path, str(tmp_path / "out.png"))
     assert "_capture('draw.py', " in code
     assert not (tmp_path / "drawn.png").exists(), "generating the script ran the image's source"
@@ -1714,15 +1713,20 @@ def test_an_image_source_is_rendered_by_the_script_not_by_writing_it(tmp_path):
     assert (tmp_path / "drawn.png").is_file() and (tmp_path / "out.png").is_file()
 
 
+def test_a_figure_drawn_on_its_own_lands_where_a_study_run_puts_it(tmp_path):
+    """``Figure.render`` with only a study root writes the image and its script into that study's figures directory, as ``tvbo figure render`` does."""
+    from tvbo.run.study import study_path_for
+
+    (tmp_path / "draw.py").write_text("import sys\nimport matplotlib.pyplot as plt\nplt.imsave(sys.argv[1], [[0.0, 1.0]])\n")
+    image = _drawn_image_figure().render(base_dir=tmp_path)
+    assert image.path.parent == study_path_for("figures", tmp_path)
+    assert image.path.is_file() and image.script.is_file()
+
+
 def test_an_image_source_resolves_from_any_directory_the_script_runs_in(tmp_path, monkeypatch):
     """A study root given relative to where the script is generated reaches the script absolute, as the image's `path` does."""
-    fig = P.Figure(
-        name="fig_drawn",
-        layout="a",
-        panels={"a": P.Panel(panel_key="a", kind="image", path="drawn.png", source="draw.py")},
-    )
     monkeypatch.chdir(tmp_path)
-    code = bsplot.render_code(fig, "study", "out.png")
+    code = bsplot.render_code(_drawn_image_figure(), "study", "out.png")
     assert f"base_dir={str(tmp_path.resolve() / 'study')!r}" in code
 
 
@@ -1850,7 +1854,8 @@ def test_a_movie_draws_ahead_only_the_panels_whose_axes_the_frames_move():
     assert ctx["measured_panels"] == ["b"]
     code = bsplot.render_code(_animated_figure(), TAHER_BASE, "out.gif")
     ast.parse(code)
-    assert "_draw_panels(fig, _m, _p, ['b'])" in code
+    measure = code[code.index("def _measure(") : code.index("return _extents(_m)")]
+    assert "_panel_b(" in measure and "_panel_a(" not in measure
     assert "init_func=lambda: []" in code
 
     fig = _animated_figure()

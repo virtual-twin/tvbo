@@ -658,20 +658,3 @@ body:has(.tvbo-home) .tvbo-phase { display: none; }
   font-size: 0.85rem;
   color: var(--bs-secondary-color, #6c757d);
 }
-
-/* The Figures hub: one card per gallery figure, its thumbnail scaled whole into a common frame. */
-.figure-gallery { margin-bottom: 1.5rem; }
-.figure-gallery > div {
-  border: 1px solid var(--bs-border-color, #dee2e6);
-  border-radius: 8px;
-  padding: 0.75rem;
-  background: var(--bs-body-bg, #fff);
-}
-.figure-gallery img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  object-fit: contain;
-}
-.figure-gallery p { margin: 0.6rem 0 0; font-size: 0.9rem; line-height: 1.4; }
-.figure-gallery p:first-child { margin: 0; }

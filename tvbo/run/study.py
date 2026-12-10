@@ -1264,6 +1264,8 @@ def render_figures(figures, base_dir: Path, out_dir: Path, origins: dict[str, Pa
 
     The image lands directly in ``out_dir`` — the one place the report and every other consumer reads a figure from — while its self-contained, editable ``plot_<name>.py`` goes to ``out_dir/scripts/``. Both are regenerable and gitignored together; separating them just keeps a study with many figures from interleaving twice as many files in the directory people actually browse. The subdirectory is deliberately NOT called ``code``: in a study that name means the authored, tracked, importable code the recipe references by bare module name, which this is not.
     """
+    import matplotlib.pyplot as plt
+
     from tvbo.adapters import bsplot
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1280,11 +1282,12 @@ def render_figures(figures, base_dir: Path, out_dir: Path, origins: dict[str, Pa
         for stale in filter(None, (outfile, figure_still(figure, outfile))):
             stale.unlink(missing_ok=True)  # a render that fails must leave no earlier image to be read as this run's
         try:
-            bsplot.render(figure, base_dir=str(base), outfile=str(outfile), script_path=str(script_path))
+            drawn = bsplot.render(figure, base_dir=str(base), outfile=str(outfile), script_path=str(script_path))
         except Exception as e:  # noqa: BLE001 — every figure is attempted, then the whole set of failures is raised at once
             failed.append(f"{name}: {type(e).__name__}: {e}")
             logger.info(f"{name} FAILED ({type(e).__name__}: {e})")
             continue
+        plt.close(drawn)  # written, so a long-lived kernel holds no drawn figure
         logger.info(f"wrote {outfile}")
         logger.info(f"wrote {script_path}")
         written.append(outfile)

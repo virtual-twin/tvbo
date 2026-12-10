@@ -48,12 +48,6 @@ def _built(source, cls):
     return built, loaded
 
 
-def test_a_figure_builds_the_record_its_yaml_loads():
-    """Keyed panels, a selection, a display factor, a terse legend and style options all arrive as the loader reads them."""
-    built, loaded = _built(FIGURE, dm.Figure)
-    assert built == loaded
-
-
 def test_a_keyed_collection_is_the_list_of_its_members_each_stating_its_key():
     """A panel is written once with its key, not as a mapping key and again inside the member."""
     code = python_source(FIGURE, dm.Figure)
@@ -88,8 +82,8 @@ def test_every_class_the_expression_calls_is_imported():
     ]
 
 
-@pytest.mark.parametrize("spec", FIGURE_SPECS, ids=lambda p: p.stem)
-def test_every_documented_figure_builds_the_record_its_yaml_loads(spec):
-    """Every figure the documentation shows in YAML and Python is one record in both, so the two tabs cannot drift."""
+@pytest.mark.parametrize("spec", [FIGURE, *FIGURE_SPECS], ids=lambda p: getattr(p, "stem", "inline"))
+def test_a_figure_builds_the_record_its_yaml_loads(spec):
+    """Keyed panels, a selection, a display factor, a terse legend and style options arrive as the loader reads them, and every figure the documentation shows in YAML and Python is one record in both, so the two tabs cannot drift."""
     built, loaded = _built(spec, dm.Figure)
     assert built == loaded

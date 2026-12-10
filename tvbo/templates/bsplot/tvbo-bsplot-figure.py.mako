@@ -375,24 +375,20 @@ def _by_position(ax, axis, values):
     return index
 
 
-def _bounds(da, x, dim, output):
-    """The two edges of a ``band`` or ``errorbar`` layer, as ``(lower, upper)`` over *x*, the positions along *dim*.
+def _edges(ds, da, name, output):
+    """The positions of a ``band`` or ``errorbar`` layer along the channel *name* and its two edges there, as ``(positions, lower, upper)``.
 
-    A band or a row of error bars spans two series, so its output carries a length-2 axis beside the swept one: the analysis returns the pair in ONE labelled array rather than the figure binding two outputs and trusting them to stay in step. The array is read through :func:`_along`, as a line's is, so length-1 axes such as an observation's single ``variable`` are dropped by name and *dim* comes first; an *x* that is not one of the array's dimensions leaves the orientation to the shape.
+    A band or a row of error bars spans two series, so its output carries a length-2 axis beside the swept one: the analysis returns the pair in ONE labelled array rather than the figure binding two outputs and trusting them to stay in step. The array is read through :func:`_along`, as a line's is, so length-1 axes such as an observation's single ``variable`` are dropped by name and the axis *name* names comes first. A channel that names no axis of the array leaves the orientation to the shape: the swept axis is the first one longer than one that is not the pair's length-2 axis.
     """
-    v = _along(da, dim)
-    v = v if v.shape[0] == len(x) else v.T
-    if v.shape != (len(x), 2):
-        raise ValueError(
-            f"band/errorbar layer {output!r}: needs a (n, 2) output holding the two edges over its {len(x)} points, got shape {np.shape(da.values)}."
-        )
-    return v[:, 0], v[:, 1]
-
-
-def _swept(da):
-    """The position of the axis a band's two edges run along, for a channel that names no axis of its own: the first axis longer than one that is not the pair's length-2 axis, else the last axis longer than one, so a length-1 axis such as an observation's single ``variable`` is passed over."""
     sizes = [(i, n) for i, n in enumerate(da.shape) if n != 1]
-    return next((i for i, n in sizes if n != 2), sizes[-1][0] if sizes else 0)
+    at = _channel(ds, da, name, next((i for i, n in sizes if n != 2), sizes[-1][0] if sizes else 0))
+    v = _along(da, name)
+    v = v if v.shape[0] == len(at) else v.T
+    if v.shape != (len(at), 2):
+        raise ValueError(
+            f"band/errorbar layer {output!r}: needs a (n, 2) output holding the two edges over its {len(at)} points, got shape {np.shape(da.values)}."
+        )
+    return at, v[:, 0], v[:, 1]
 
 
 def _shortest(v, pos=None):
@@ -689,7 +685,8 @@ def _channel(ds, da, name, axis=0):
 
 
 def _along(da, dim):
-    """*da*'s values with the axis *dim* first, other length-1 axes dropped by name and *dim* kept whatever its length, so a one-sample trail still plots against its one abscissa."""
+    """*da*'s values with the axis *dim* first, other length-1 axes dropped by name and *dim* kept whatever its length, so a one-sample trail still plots against its one abscissa; *dim* may be the declared or the stored spelling of the axis, as in :func:`_coord`."""
+    dim = _resolve_dim(da, str(dim)) if dim else dim
     keep = (dim,) if dim in getattr(da, "dims", ()) else ()
     return np.asarray(da.squeeze([d for d in da.dims if da.sizes[d] == 1 and d not in keep]).transpose(*keep, ...).values)
 
@@ -1008,12 +1005,10 @@ ${load_layer(L)}\
     _x = _channel(_ds, _da, ${repr(L['x'])}, 0)
     ax.fill_between(_x, np.asarray(_da.values).squeeze(), **${repr(L['style'])})
 % elif L['mark'] == 'errorbar' and L['y'] and not L['x']:
-    _y = _channel(_ds, _da, ${repr(L['y'])}, _swept(_da))  # placed on y: each bar lies across x
-    _b = _bounds(_da, _y, ${repr(L['y'])}, ${repr(L['output'])})
+    _y, *_b = _edges(_ds, _da, ${repr(L['y'])}, ${repr(L['output'])})  # placed on y: each bar lies across x
     ax.hlines(_y, _b[0], _b[1], **${repr(L['style'])})
 % elif L['mark'] in ('band', 'errorbar'):
-    _x = _channel(_ds, _da, ${repr(L['x'])}, _swept(_da))
-    _b = _bounds(_da, _x, ${repr(L['x'])}, ${repr(L['output'])})
+    _x, *_b = _edges(_ds, _da, ${repr(L['x'])}, ${repr(L['output'])})
 % if L['mark'] == 'band':
     ax.fill_between(_x, _b[0], _b[1], **${repr(L['style'])})
 % else:
@@ -1155,11 +1150,10 @@ ${guarded(ins, '_iax', '_' + str(ins['key']))}\
 % for p in panels:
 ${emit(p, '_panel_' + str(p['key']), 'Panel')}\
 % endfor
-def _draw_panels(fig, axd, _pos=None, keys=None):
-    """Draw the panels *keys* names, every panel when it is ``None``, into *axd* at position ``_pos`` along the animated dimension, without the figure-wide passes."""
+def _draw_panels(fig, axd, _pos=None):
+    """Draw every panel into *axd* at position ``_pos`` along the animated dimension, without the figure-wide passes."""
 % for p in panels:
-    if keys is None or ${repr(p['key'])} in keys:
-${guarded(p, 'axd[' + repr(p['key']) + ']', '_panel_' + str(p['key']), '        ')}\
+${guarded(p, 'axd[' + repr(p['key']) + ']', '_panel_' + str(p['key']))}\
 % endfor
 
 
@@ -1295,9 +1289,14 @@ ${layout_engine_call('        ')}\
         return fig.subplot_mosaic(**${repr(mosaic_kwargs)})
 
 % if measured_panels:
-    def _measure(_p):
+    def _measure(_pos):
+        """The extents of the panels whose axes the frames move, drawn at ``_pos``; every other panel spans the same extent on every frame."""
         _m = _mosaic()
-        _draw_panels(fig, _m, _p, ${repr(measured_panels)})   # the panels whose extent the frames move; the rest span the same extent on every frame
+% for p in panels:
+% if p['key'] in measured_panels:
+${guarded(p, '_m[' + repr(p['key']) + ']', '_panel_' + str(p['key']), '        ')}\
+% endif
+% endfor
         return _extents(_m)
 
     _PINNED = _union_extents(_measure(_POS[_k]) for _k in np.unique(np.linspace(0, len(_POS) - 1, 60).round().astype(int)))   # every frame shares one set of axes, measured on at most 60 frames from the first to the last

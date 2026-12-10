@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 DEFAULT_WIDTH = 1600
@@ -27,7 +27,7 @@ _REMOTE = ("http://", "https://", "file://")
 PAGES = (".html", ".htm", ".xhtml", ".svg")
 """Suffixes of a local source the browser renders; any other local source is a script."""
 
-INTERPRETERS = {".py": sys.executable, ".r": "Rscript", ".jl": "julia", ".sh": "bash"}
+PROGRAMS = {".py": sys.executable, ".r": "Rscript", ".jl": "julia", ".sh": "bash"}
 """The program that runs a script, by its lower-cased suffix; a Python script runs under the interpreter drawing the figure, so it sees the same packages."""
 
 
@@ -77,7 +77,7 @@ def is_stale(path, source_path, recipe: dict | None = None) -> bool:
 def capture(source: str, path, spec=None, *, base_dir=None, force: bool = False) -> Path:
     """Render *source* to *path* and return the path written: a URL or a local page (:data:`PAGES`) is captured with a headless Chromium honouring a ``RenderSpec``, and any other local file is run as a script.
 
-    A script runs in its own directory with the absolute path to write as its one argument: under the program :data:`INTERPRETERS` names for its suffix, else on its own when it is executable, so a shebang picks the language; the recipe does not apply to it. A local source that does not exist, or a script with neither, is an error whether or not the output is stale. An output already newer than its local source is skipped, so re-running a build neither re-runs a script nor re-launches a browser for a source nothing has touched; *force* renders regardless. A remote source has no mtime to compare, so it is captured once and then only on *force*.
+    A script runs in its own directory with the absolute path to write as its one argument: under the program :data:`PROGRAMS` names for its suffix, else on its own when it is executable, so a shebang picks the language; the recipe does not apply to it. A local source that does not exist, or a script with neither, is an error whether or not the output is stale. An output already newer than its local source is skipped, so re-running a build neither re-runs a script nor re-launches a browser for a source nothing has touched; *force* renders regardless. A remote source has no mtime to compare, so it is captured once and then only on *force*.
     """
     out = Path(path)
     url, local = _url(str(source), base_dir)
@@ -131,21 +131,29 @@ def capture(source: str, path, spec=None, *, base_dir=None, force: bool = False)
 
 def _command(script: Path) -> list[str]:
     """The command that runs *script*, without the output path it is given."""
-    interpreter = INTERPRETERS.get(script.suffix.lower())
-    if interpreter:
-        return [interpreter, str(script.resolve())]
+    program = PROGRAMS.get(script.suffix.lower())
+    if program:
+        return [program, str(script.resolve())]
     if os.access(script, os.X_OK):
         return [str(script.resolve())]
     raise ValueError(
         f"{script} is neither a page ({', '.join(PAGES)}) nor a script: no program is known for {script.suffix or 'a file without a suffix'} "
-        f"({', '.join(INTERPRETERS)} are), and the file is not executable."
+        f"({', '.join(PROGRAMS)} are), and the file is not executable."
     )
 
 
 def _run_script(command: list[str], script: Path, out: Path) -> Path:
-    """Run *command* in *script*'s directory with the absolute path of *out* appended, and return *out*, which it must have written."""
+    """Run *command* in *script*'s directory with the absolute path of *out* appended, as :mod:`tvbo.run.command` runs a study's command, and return *out*, which it must have written: a program not on this machine is refused by name, and a failing script with the end of what it printed."""
+    from tvbo.run.command import _program, _run
+
     out.unlink(missing_ok=True)  # a script that writes nothing must not leave the last drawing to pass as this one
-    subprocess.run([*command, str(out.resolve())], cwd=script.parent, check=True)
+    with tempfile.TemporaryDirectory() as scratch:
+        _run(
+            str(script),
+            [_program(str(script), command[0]), *command[1:], str(out.resolve())],
+            script.parent,
+            Path(scratch) / "log",
+        )
     if not out.is_file():
         raise FileNotFoundError(f"{script} ran but did not write {out}, the path it was given.")
     return out
