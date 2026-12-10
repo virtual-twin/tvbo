@@ -149,6 +149,7 @@ The suffix is the part that says what kind of thing the file is — which every 
 | `_dataref` | one `DataRef` |
 | `_theme` | one `Theme` |
 | `_function` | one `Function` |
+| `_target` | one `ReplicationTarget` |
 
 <!-- END SPEC SUFFIXES -->
 

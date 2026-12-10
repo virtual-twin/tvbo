@@ -617,6 +617,7 @@ Everything in this section is generated from `schema/study_layout.yaml` and from
 | `_dataref` | one `DataRef` |
 | `_theme` | one `Theme` |
 | `_function` | one `Function` |
+| `_target` | one `ReplicationTarget` |
 
 <!-- END SPEC SUFFIXES -->
 

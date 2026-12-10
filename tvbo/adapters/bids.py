@@ -130,6 +130,7 @@ SPEC_SUFFIXES = {
     "dataref": "DataRef",
     "theme": "Theme",
     "function": "Function",
+    "target": "ReplicationTarget",
 }
 """BIDS suffix to the tvbo class a spec fragment of that suffix declares.
 
