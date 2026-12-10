@@ -43,7 +43,7 @@ print(f"```python\n{(root / 'code' / 'figures.py').read_text().strip()}\n```")
 print(f"```python\n{(root / 'code' / 'schematic.py').read_text().strip()}\n```")
 ```
 
-## The figure
+## A script image and a ridgeline
 
 ```{python}
 #| echo: false

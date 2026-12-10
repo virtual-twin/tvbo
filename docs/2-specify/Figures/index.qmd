@@ -1,90 +1,28 @@
 ---
 title: "Specify a figure"
-description: "A TVB-O figure is a record, not a plotting script: which results each panel reads, how their values become marks, where each panel sits and how large the page is. One adapter compiles that record into a standalone plotting script."
+description: "A gallery of every figure the Figures pages build, each linking to the section that declares it."
 aliases:
   - /Simulation/Figures.html
 ---
 
-A plotting script mixes three decisions into one file: which numbers to read, how to draw them, and how the page looks. A TVB-O `Figure` keeps the first two as data. Each panel names the result it reads (an experiment, an analysis, a curated network or a file), the dimension or coordinate each visual channel shows, and the mark that draws it; the figure states the panel arrangement and the printed size in millimetres. The look comes from a [theme](Styling.qmd) the figure points at.
+A TVB-O figure is a record, written in YAML or built in Python: which result each panel reads, how its values become marks, and where each panel sits on a page of a given printed size. The bsplot adapter compiles the record into a standalone matplotlib script. Every figure below is drawn from one study, `FigureGallery.yaml`, and links to the section that declares it. [Your first figure](FirstFigure.qmd) starts from the beginning.
 
-The record is written in YAML or built in Python, and both are the same object. The bsplot adapter compiles it into a self-contained matplotlib script, `plot_<name>.py`, which reads the result containers and draws the figure. The script is a build product: it can be opened, edited and run on its own, and a new one is written whenever the record changes.
+```{python}
+#| label: setup
+#| echo: false
+#| output: false
+from _gallery import gallery, run
 
-## What a record buys over a script
-
-- **Every number is traceable.** A layer's `used:` names the result it reads, and that reference is typed `prov:used`. The figure is a node in the study's provenance graph and a step in its [workflow](../../3-generate/workflows/index.qmd), scheduled after the runs it reads.
-- **Data is selected by label.** `sel: {node: [ctx-lh-precuneus]}` picks a region by name. A reordered or shortened node list raises an error instead of plotting the wrong region.
-- **Mistakes surface before drawing.** The record is validated against the [schema](../../datamodel/classes/Figure.qmd): a misspelled slot, a panel kind that does not exist or a surface view outside its six names is refused when the figure is loaded.
-- **The vocabulary is the renderer's input, not its API.** A panel says `kind: surface` with `view: medial`; how that becomes pixels is the adapter's business. Today one adapter exists (bsplot, on matplotlib), so this is a property of the format rather than a second renderer you can switch to. Where the format has no word for something, `opts:` passes backend keywords through, and a figure that uses them is tied to that backend.
-- **YAML and Python cannot drift.** Every example on these pages shows the spec in a YAML tab and a Python tab. The Python is generated from the YAML by `tvbo.codegen.python_source`, and a test asserts both build the same record.
-
-## Figure, panel, layer
-
-```text
-Figure     the mosaic of panels, the printed size, the theme, an optional animation
-  Panel    one lettered cell: its kind, its axes, its legend, insets and annotations
-    Layer  one mark bound to one result: used (which data) + mark + encoding + style
+root = run()
 ```
 
-A **panel kind** says what the cell is: `cartesian` and `heatmap` panels are drawn from layers through the grammar; `surface`, `volume` and `network` paint a per-region quantity on a brain; `grid` tiles several cells under one letter; `colorbar` and `legend` are keys in their own cell; `image` places a file and `custom` calls code the study ships. The full list is [`PanelKind`](../../datamodel/enums/PanelKind.qmd).
-
-## Where a layer reads from
-
-| `used:` names | Reads | Example |
-|---|---|---|
-| `experiment: <id>` | that experiment's result container in the study's results directory | `{experiment: 3, output: observation__eeg}` |
-| `analysis: <name>` | that analysis's container | `{analysis: spread, output: band}` |
-| `iri: <iri or path>` | a curated network's layer, or a container file | `{iri: tvbo:networks/…, output: weight}` |
-| `cohort: <name>` | the same output for every subject of a cohort, stacked on `subject` | |
-
-`output` names the array inside the container and `sel` slices it by label. [Binding data to channels](Binding.qmd) covers both, and [Analyses](../Analyses.qmd#a-layer-of-a-network) covers what a network reference delivers.
-
-## Three ways to draw a figure
-
-A **study run** draws every figure in the study's `figures:` list once its experiments and analyses have finished, with `tvbo run MyStudy.yaml` or `SimulationStudy.run()`. Each image lands in the study's figures directory and its script in `scripts/` beside it.
-
-**`tvbo figure render`** draws figures from results a run has already written, so changing a figure never reruns a simulation:
-
-```bash
-tvbo figure render MyStudy.yaml -n activity          # one figure of the study
-tvbo figure render spec/fig-01_desc-activity_figure.yaml --base-dir .   # a figure file on its own
+```{python}
+#| echo: false
+#| output: asis
+gallery(root, ["FirstFigure.qmd", "Binding.qmd", "Marks.qmd", "Layouts.qmd", "BrainMaps.qmd", "Animation.qmd", "custom-panels.qmd"])
 ```
 
-**In Python**, a `Figure` draws itself and returns the image, which a notebook shows inline, with the path of the script that drew it:
-
-```python
-from tvbo import Figure
-
-image = Figure.from_file("spec/fig-01_desc-activity_figure.yaml").render("docs/figures", base_dir=".")
-image.script   # docs/figures/scripts/plot_activity.py
-```
-
-## The pages
-
-| Page | What it shows |
-|---|---|
-| [Your first figure](FirstFigure.qmd) | One panel from a running study, the Python it builds, and the script it compiles to |
-| [Binding data to channels](Binding.qmd) | `used`, label-keyed `sel`, colour fans over regions and sweep values, values read from a result |
-| [Marks and axes](Marks.qmd) | Lines, bands, bars, areas, error bars, scatter, heatmaps; scales, limits and legends |
-| [Multi-panel layouts](Layouts.qmd) | The mosaic string, spans and ratios, grids of small multiples, insets, shared scales, print size |
-| [Brain maps](BrainMaps.qmd) | Network, surface, volume and atlas-strip panels on one shared colour scale |
-| [Animated figures](Animation.qmd) | A figure over time: which layers move, which stay, and a cursor |
-| [Custom figure panels](custom-panels.qmd) | A panel drawn by the study's own code: a registered callable, a transform, a script that writes an image |
-| [Styling and colour](Styling.qmd) | The theme: type, colour roles, the axis rule, style sheets |
-| [How it compares](Comparison.qmd) | HoloViews, Vega-Lite, Plotly and ggplot2 against the same questions |
-| [Plot a result directly](Visualization.qmd) | The built-in plots, for a quick look rather than a figure |
-
-Every example on these pages comes from one study, [`FigureGallery.yaml`](FirstFigure.qmd#the-study), built from the blocks of the [running example](../RunningExample.qmd): one noise-driven Jansen-Rit column, the column swept over five values of its drive, and the 87-region Desikan-Killiany network, plus five analyses that reduce them. Each page runs the study in a scratch directory and draws its figures from that run.
-
-## What the format does not say yet
-
-| Need | Status | What to write instead |
-|---|---|---|
-| A logarithmic colour scale | No slot of the format; the scale words are `colormap`, `vmin`, `vmax`, `symmetric`, `percentile` | `style: {opts: {norm: log}}` on a heatmap layer, a matplotlib keyword ([Marks](Marks.qmd#a-matrix)) |
-| A second y axis on one panel | Not supported | Two panels with `share_x`, or a `custom` panel |
-| Lines joining an inset to the window it magnifies | Not supported | A `regions:` box marks the window ([Layouts](Layouts.qmd#spans-ratios-and-insets)) |
-| Sorting a layer, or keeping its top *n* entries | Not supported | An analysis that returns the sorted array, or a registered `transform` |
-| An interactive output | Not supported: images, PDF and GIF or MP4 movies only | |
-| A second renderer | Not available | |
+[Styling and colour](Styling.qmd) sets how all of them look. [How it compares](Comparison.qmd) sets the format beside HoloViews, Vega-Lite, Plotly and ggplot2 and lists what it cannot say yet. [Plot a result directly](Visualization.qmd) covers the built-in plots for a quick look.
 
 ## See also
 

@@ -15,6 +15,17 @@ from _gallery import run, show
 root = run()
 ```
 
+## Where a layer reads from
+
+| `used:` names | Reads | Example |
+|---|---|---|
+| `experiment: <id>` | that experiment's result container in the study's results directory | `{experiment: 3, output: observation__eeg}` |
+| `analysis: <name>` | that analysis's container | `{analysis: spread, output: band}` |
+| `iri: <iri or path>` | a curated network's layer, or a container file | `{iri: tvbo:networks/…, output: weight}` |
+| `cohort: <name>` | the same output for every subject of a cohort, stacked on `subject` | |
+
+`output` names the array inside the container, and `sel` slices it by label, as the sections below show. [Analyses](../Analyses.qmd#a-layer-of-a-network) covers what a network reference delivers.
+
 ## Selecting by label, fanning by colour
 
 Three of the 87 regions, chosen by name. `sel` slices the `node` dimension by its labels, and `color: node` draws one line per remaining entry, each with its own colour and legend entry:

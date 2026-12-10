@@ -1,4 +1,4 @@
---- Append the published studies that exercise the feature a page documents.
+--- Append the published studies TVB-O replicates with recipes that exercise the feature a page documents.
 ---
 --- The list comes from `_static/usecase_tags.lua`, derived by `scripts/build_usecase_tags.py` from the specification slots the use-case corpus actually writes. Nothing here is typed by hand, so a page cannot claim a study that stopped using its feature. A page may suppress the block with `usecase-tags: false`.
 
@@ -52,8 +52,8 @@ function Pandoc(doc)
 
   local html = string.format(
     '<div class="tvbo-usecases"><h2 class="tvbo-usecases__head">' ..
-    '<i class="fa-solid fa-flask-vial" aria-hidden="true"></i>Used in published replications</h2>' ..
-    '<p class="tvbo-usecases__lede">%d peer-reviewed %s whose TVB-O recipe writes what this page documents.</p>' ..
+    '<i class="fa-solid fa-flask-vial" aria-hidden="true"></i>Used to replicate published studies</h2>' ..
+    '<p class="tvbo-usecases__lede">TVB-O replicates %d peer-reviewed %s with recipes that use what this page documents.</p>' ..
     '<ul>%s</ul></div>',
     #entries, #entries == 1 and "study" or "studies", table.concat(items, ""))
 

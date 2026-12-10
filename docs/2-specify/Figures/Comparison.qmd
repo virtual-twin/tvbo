@@ -30,6 +30,8 @@ Every statement about another tool below is taken from that tool's official docu
 
 **Binding is by label, against labelled arrays.** Grammars of graphics bind channels to columns of a table. Simulation results are n-dimensional (time, region, swept parameter), so a TVB-O channel names a dimension or coordinate of an xarray container, and `sel` slices by label. A region that went missing raises an error instead of shifting every value by one.
 
+**Mistakes surface before drawing.** The record is checked against its [schema](../../datamodel/classes/Figure.qmd) when it is loaded. A misspelled slot, a panel kind that does not exist or a surface view outside its six names is refused there, not ignored by the renderer.
+
 **The output is a script, not a live object.** The other formats are drawn from the spec when they are displayed, or are code to begin with. TVB-O compiles the record into a standalone Matplotlib script with every resolved choice written into it, which a reviewer can read and an author can patch when the format falls short.
 
 **Print first.** Sizes are millimetres and type sizes points, the units journals state their limits in. ggplot2 and plotnine also take physical units; the browser-first tools think in pixels.
@@ -39,7 +41,16 @@ Every statement about another tool below is taken from that tool's official docu
 - **One renderer.** HoloViews draws the same object through three backends. TVB-O's vocabulary avoids Matplotlib terms, but only one adapter reads it today, and `opts:` and style sheets pass Matplotlib settings through.
 - **No interaction.** Vega-Lite, Plotly and HoloViews with Bokeh produce figures a reader can zoom, hover and filter. TVB-O produces images and movies.
 - **No computation in the figure.** Binning, averaging and fitting are [analyses](../Analyses.qmd), each stored with provenance of its own, and a figure only selects and draws. That is a choice, and it costs a separate declaration for every reduction a plotting library would do in one call.
-- **A smaller vocabulary.** The [open gaps](index.qmd#what-the-format-does-not-say-yet), such as a log colour scale or a second y axis, are listed on the hub with what to write instead.
+- **A smaller vocabulary.** The format has no word yet for the needs below. Where there is a way around one, the last column gives it.
+
+| Need | Status | What to write instead |
+|---|---|---|
+| A logarithmic colour scale | No slot of the format; the scale words are `colormap`, `vmin`, `vmax`, `symmetric`, `percentile` | `style: {opts: {norm: log}}` on a heatmap layer, a matplotlib keyword ([Marks](Marks.qmd#a-matrix)) |
+| A second y axis on one panel | Not supported | Two panels with `share_x`, or a `custom` panel |
+| Lines joining an inset to the window it magnifies | Not supported | A `regions:` box marks the window ([Layouts](Layouts.qmd#spans-ratios-and-insets)) |
+| Sorting a layer, or keeping its top *n* entries | Not supported | An analysis that returns the sorted array, or a registered `transform` |
+| An interactive output | Not supported: images, PDF and GIF or MP4 movies only | |
+| A second renderer | Not available | |
 
 ## Sources
 
