@@ -499,6 +499,7 @@ RETIRED_SLOTS: dict[str, dict[str, str]] = {
     "TimeSeries": {
         "software_environment": "the sidecar of the container holding the data records the environment that generated it, as `provenance.environment`"
     },
+    "SimulationTool": {"codegen_format": "declare the backend under the tool's `backends`, keyed by the format's name"},
 }
 """Slots a class no longer has, each with where its meaning is written now. None maps one to one onto a slot of its own class, so a record that still carries one is refused at load rather than renamed or dropped."""
 

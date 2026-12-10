@@ -1,0 +1,29 @@
+name: NumPy
+description: 'The array library of scientific Python: N-dimensional arrays, broadcasting, linear algebra and random number generation.'
+homepage: https://numpy.org
+repository: https://github.com/numpy/numpy
+doi: 10.1038/s41586-020-2649-2
+reference_publication: 10.1038/s41586-020-2649-2
+license: BSD-3-Clause
+is_accessible_for_free: true
+ecosystem:
+- pypi
+programming_language:
+- Python
+backends:
+  python:
+    label: NumPy
+    aliases:
+    - numpy
+    performs:
+    - ODEIntegration
+    - SDEIntegration
+    supports:
+    - NumPyExecution
+    - ExperimentEvents
+  gillespie:
+    label: Gillespie
+    aliases:
+    - ssa
+    supports:
+    - NumPyExecution

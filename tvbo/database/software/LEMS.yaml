@@ -37,7 +37,6 @@ keywords:
 - dynamics specification
 - simulator-neutral
 issue_tracker: https://github.com/LEMS/jLEMS/issues
-codegen_format: neuroml
 units:
   s:
     dimension: time
@@ -115,3 +114,24 @@ units:
     symbol: degC
   K:
     symbol: K
+backends:
+  neuroml:
+    label: NeuroML
+    aliases:
+    - nml
+    performs:
+    - ODEIntegration
+    - EventDrivenIntegration
+    supports:
+    - CodeGeneration
+    - ExperimentEvents
+    - ModelEvents
+  lems:
+    label: LEMS
+    performs:
+    - ODEIntegration
+    - EventDrivenIntegration
+    supports:
+    - CodeGeneration
+    - ExperimentEvents
+    - ModelEvents

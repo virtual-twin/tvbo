@@ -43,6 +43,29 @@ keywords:
 - neural network
 issue_tracker: https://github.com/JuliaDynamics/NetworkDynamics.jl/issues
 is_accessible_for_free: true
+backends:
+  networkdynamics:
+    key: networkdynamics
+    label: NetworkDynamics.jl
+    aliases:
+    - nd
+    - networkdynamics.jl
+    performs:
+    - ODEIntegration
+    - DDEIntegration
+    - SDEIntegration
+    - SDDEIntegration
+    - ParameterExploration
+    supports:
+    - JuliaJIT
+    - DiffEqIntegrators
+    - DelayHistoryBuffer
+    - StochasticSolver
+    - StiffSolver
+    - ExperimentEvents
+    - ParameterStartNode
+    vectorizes:
+    - parameters
 modules:
 - NetworkDynamics
 interfaces:

@@ -1,0 +1,32 @@
+name: JAX
+description: 'A Python library for array computing with composable function transformations: automatic differentiation, just-in-time compilation to XLA, and vectorisation.'
+homepage: https://docs.jax.dev
+repository: https://github.com/jax-ml/jax
+license: Apache-2.0
+is_accessible_for_free: true
+ecosystem:
+- pypi
+programming_language:
+- Python
+backends:
+  jax:
+    label: JAX
+    aliases:
+    - autodiff
+    performs:
+    - ODEIntegration
+    - SDEIntegration
+    - ParameterExploration
+    - GradientBasedOptimization
+    supports:
+    - Autodiff
+    - JITCompilation
+    - GPUSupport
+    - VectorizedRNG
+    - CodeGeneration
+    - ExperimentEvents
+    - ModelEvents
+    vectorizes:
+    - parameters
+    - initial_conditions
+    - noise_seed

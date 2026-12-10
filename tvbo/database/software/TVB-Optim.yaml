@@ -376,3 +376,38 @@ interfaces:
     kind:
     - keyword
     checked_version: 0.5.1
+backends:
+  tvboptim:
+    label: tvboptim
+    aliases:
+    - tvb-optim
+    performs:
+    - ODEIntegration
+    - SDEIntegration
+    - DDEIntegration
+    - SDDEIntegration
+    - ParameterExploration
+    - GradientBasedOptimization
+    - ConductionSpeedInference
+    supports:
+    - Autodiff
+    - JITCompilation
+    - StochasticSolver
+    - CodeGeneration
+    - DelayHistoryBuffer
+    - InterpolatedDelays
+    - StaticDelayBuffer
+    - ExperimentEvents
+    - ModelEvents
+    - RunTiming
+    - ParameterStartNode
+    - ParameterStartCoupling
+    - ParameterStartEquation
+    - ParameterStartTrial
+    - ParameterStartTime
+    - ParameterStartStimulusTime
+    vectorizes:
+    - parameters
+    - initial_conditions
+    - noise_seed
+    - subjects

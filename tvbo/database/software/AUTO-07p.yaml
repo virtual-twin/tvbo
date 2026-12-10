@@ -37,3 +37,18 @@ keywords:
 - boundary value problems
 same_as:
 - https://www.wikidata.org/entity/Q4824289
+backends:
+  numcont:
+    label: AUTO-07p
+    aliases:
+    - auto
+    - auto-07p
+    - auto07p
+    - bifurcation-auto7p
+    - bifurcation-numcont
+    performs:
+    - NumericalContinuation
+    - BifurcationAnalysis
+    supports:
+    - ContinuationSolver
+    - CodeGeneration

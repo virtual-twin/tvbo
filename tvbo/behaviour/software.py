@@ -8,16 +8,15 @@
 """What a ``SimulationTool`` database entry does: its factory constructors, and its own unit vocabulary.
 
 A tool's unit vocabulary is a fact about the tool. LEMS calls ``Hz`` a ``per_time`` quantity and writes it ``per_s``; nothing else need agree, and the same unit means the same thing regardless. Keeping the vocabulary on the tool's own database entry is what lets a second backend declare its own without touching a shared table — and what retired ``PhysicalDimension``, which was LEMS's dimension names restated in TVBO's schema as though they were universal.
+
+A tool's record also declares the backends TVBO runs or emits through it (`backends`), each with the tasks it performs and the capabilities it provides. `Backend.of` selects one by key or alias, and that list is what an experiment's needs are held against (`tvbo.semantics.refuse_unsupported`).
 """
 
 from __future__ import annotations
 
-import re
-from functools import lru_cache
+from functools import cache
 
 from tvbo.behaviour._runtime import Catalogued
-
-_CODEGEN_FORMAT_RE = re.compile(r"^codegen_format:\s*(\S+)\s*$", re.MULTILINE)
 
 
 class SimulationToolBehaviour(Catalogued):
@@ -25,12 +24,12 @@ class SimulationToolBehaviour(Catalogued):
 
     @classmethod
     def for_format(cls, format_key: str):
-        """The tool TVBO emits *format_key* for, or `None` if no entry claims it.
+        """The tool that declares the backend *format_key* names, or `None` if no entry does.
 
-        `format_key` is an export-registry key (`tvbo formats`). `None` rather than a raise: most formats have no tool entry, and a caller asking how a tool spells a unit wants the same answer — "it does not say" — whether the entry is absent or merely silent on that unit.
+        `None` rather than a raise: most export formats are no tool's backend, and a caller asking how a tool spells a unit wants the same answer, "it does not say", whether the entry is absent or merely silent.
         """
-        path = _format_index().get(format_key.lower())
-        return None if path is None else cls.from_file(path)
+        entry = _backend_index().get(format_key.lower())
+        return None if entry is None else _tool_at(entry[0])
 
     def dimension_of(self, unit) -> str:
         """This tool's name for the dimension of *unit*, or `"none"`.
@@ -52,19 +51,65 @@ class SimulationToolBehaviour(Catalogued):
         return self.units.get(str(getattr(unit, "text", unit)).strip())
 
 
-@lru_cache(maxsize=1)
-def _format_index() -> dict[str, str]:
-    """Export-format key → path of the software entry declaring it.
+class BackendBehaviour:
+    """One backend of a tool's record: the name it is selected by, the tasks it performs and the capabilities it provides."""
 
-    Read straight from the file text rather than by loading all 60-odd entries through LinkML, which would cost seconds to answer a question about one line.
+    @classmethod
+    def find(cls, name: str):
+        """The backend *name* selects, by key or alias, or `None` when no curated tool declares one of that name."""
+        entry = _backend_index().get(str(name).lower())
+        return None if entry is None else _tool_at(entry[0]).backends[entry[1]]
+
+    @classmethod
+    def of(cls, name: str):
+        """The backend *name* selects, by key or alias.
+
+        Raises:
+            ValueError: No curated tool declares a backend of that name.
+        """
+        backend = cls.find(name)
+        if backend is None:
+            raise ValueError(f"Unknown backend {name!r}. Known: {', '.join(b.key for b in cls.every())}.")
+        return backend
+
+    @classmethod
+    def every(cls) -> list:
+        """Every backend the curated tools declare, ordered by key."""
+        entries = sorted(set(_backend_index().values()), key=lambda entry: entry[1])
+        return [_tool_at(path).backends[key] for path, key in entries]
+
+    def can_vectorize(self, axis_kind: str) -> bool:
+        """Whether a sweep axis of *axis_kind* (a `SweepAxisKind`) stays inside one invocation of this backend."""
+        return axis_kind in self.vectorizes
+
+
+@cache
+def _backend_index() -> dict[str, tuple[str, str]]:
+    """Backend key or alias → the path of the tool record that declares it and the backend's key there.
+
+    Read as plain YAML, because loading all 60-odd records as models would cost seconds to answer a question about one of them.
+
+    Raises:
+        ValueError: Two backends claim one name.
     """
     from tvbo.data.registry import database_dir
+    from tvbo.utils.yaml_loader import load_as_dict
 
-    index = {}
+    index: dict[str, tuple[str, str]] = {}
     for path in sorted(database_dir("SimulationTool").rglob("*.yaml")):
         if path.stem.startswith("_"):
             continue
-        match = _CODEGEN_FORMAT_RE.search(path.read_text(encoding="utf-8"))
-        if match:
-            index[match.group(1).lower()] = str(path)
+        for key, backend in (load_as_dict(path).get("backends") or {}).items():
+            entry = (str(path), key)
+            for name in (key, *((backend or {}).get("aliases") or ())):
+                if index.setdefault(name.lower(), entry) != entry:
+                    raise ValueError(f"the backend name {name!r} is declared by {index[name.lower()][0]} and by {path}")
     return index
+
+
+@cache
+def _tool_at(path: str):
+    """The tool record at *path*, loaded once per process: a database file does not change within one."""
+    from tvbo.datamodel import SimulationTool
+
+    return SimulationTool.from_file(path)

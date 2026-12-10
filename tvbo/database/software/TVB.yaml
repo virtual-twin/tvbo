@@ -256,3 +256,45 @@ interfaces:
     - base_class
     - import
     checked_version: 2.10.0
+backends:
+  tvb:
+    label: TVB
+    performs:
+    - ODEIntegration
+    - DDEIntegration
+    - SDEIntegration
+    - SDDEIntegration
+    - ParameterExploration
+    supports:
+    - NumPyExecution
+    - BuiltinModelLibrary
+    - DelayHistoryBuffer
+    - StochasticSolver
+    - ExperimentEvents
+    - RunTiming
+  rateml:
+    label: RateML (Python)
+    aliases:
+    - rateml-python
+    performs:
+    - ODEIntegration
+    supports:
+    - CodeGeneration
+  rateml-cuda:
+    label: RateML (CUDA)
+    aliases:
+    - cuda
+    performs:
+    - ODEIntegration
+    - ParameterExploration
+    supports:
+    - CodeGeneration
+    - GPUSupport
+  rateml-driver:
+    label: RateML (CUDA driver)
+    performs:
+    - ODEIntegration
+    - ParameterExploration
+    supports:
+    - CodeGeneration
+    - GPUSupport

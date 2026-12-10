@@ -51,5 +51,20 @@ same_as:
 - https://scicrunch.org/resolver/RRID:SCR_002998
 issue_tracker: https://github.com/brian-team/brian2/issues
 is_accessible_for_free: true
+backends:
+  brian2:
+    key: brian2
+    label: Brian2
+    aliases:
+    - brian
+    performs:
+    - ODEIntegration
+    - EventDrivenIntegration
+    supports:
+    - SpikingSimulation
+    - NumPyExecution
+    - CodeGeneration
+    - ExperimentEvents
+    - ModelEvents
 modules:
 - brian2

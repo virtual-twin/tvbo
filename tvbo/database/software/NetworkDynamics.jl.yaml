@@ -49,3 +49,25 @@ interfaces:
   NetworkDynamics:
     kind:
     - import
+backends:
+  networkdynamics:
+    label: NetworkDynamics.jl
+    aliases:
+    - nd
+    - networkdynamics.jl
+    performs:
+    - ODEIntegration
+    - DDEIntegration
+    - SDEIntegration
+    - SDDEIntegration
+    - ParameterExploration
+    supports:
+    - JuliaJIT
+    - DiffEqIntegrators
+    - DelayHistoryBuffer
+    - StochasticSolver
+    - StiffSolver
+    - ExperimentEvents
+    - ParameterStartNode
+    vectorizes:
+    - parameters

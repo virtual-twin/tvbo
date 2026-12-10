@@ -95,3 +95,17 @@ interfaces:
   StochasticDiffEq:
     kind:
     - import
+backends:
+  julia:
+    label: DifferentialEquations.jl
+    aliases:
+    - diffeq
+    - differentialequations
+    - differentialequations.jl
+    performs:
+    - ODEIntegration
+    - SDEIntegration
+    supports:
+    - JuliaJIT
+    - DiffEqIntegrators
+    - StochasticSolver

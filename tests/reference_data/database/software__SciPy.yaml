@@ -1,0 +1,23 @@
+name: SciPy
+description: 'Algorithms for scientific computing in Python: sparse linear algebra,
+  integration, optimisation, signal processing and statistics.'
+homepage: https://scipy.org
+license: BSD-3-Clause
+repository: https://github.com/scipy/scipy
+doi: 10.1038/s41592-019-0686-2
+ecosystem:
+- pypi
+programming_language:
+- Python
+reference_publication: 10.1038/s41592-019-0686-2
+is_accessible_for_free: true
+backends:
+  pde:
+    key: pde
+    label: PDE (finite elements)
+    aliases:
+    - pde-fem
+    - pde-python
+    supports:
+    - CodeGeneration
+    - ExperimentEvents

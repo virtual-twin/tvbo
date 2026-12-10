@@ -42,6 +42,40 @@ keywords:
 - graph-based
 issue_tracker: https://github.com/pyrates-neuroscience/PyRates/issues
 is_accessible_for_free: true
+backends:
+  pyrates:
+    key: pyrates
+    label: PyRates
+    performs:
+    - ODEIntegration
+    - DDEIntegration
+    supports:
+    - CodeGeneration
+    - NetworkXTopology
+    - DelayHistoryBuffer
+    - ExperimentEvents
+    vectorizes:
+    - parameters
+  pyrates-yaml:
+    key: pyrates-yaml
+    label: PyRates YAML
+    aliases:
+    - pyrates_yaml
+    supports:
+    - CodeGeneration
+  pyrates-bifurcation:
+    key: pyrates-bifurcation
+    label: PyRates continuation
+    aliases:
+    - pyrates-bif
+    - pycobi
+    - bifurcation-pyrates
+    performs:
+    - NumericalContinuation
+    - BifurcationAnalysis
+    supports:
+    - ContinuationSolver
+    - CodeGeneration
 modules:
 - pyrates
 interfaces:

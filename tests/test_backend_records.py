@@ -1,0 +1,101 @@
+"""The backends TVBO runs or emits through are declared on the curated tool records, and the declaration is complete.
+
+A backend is one entry of a `SimulationTool` record's `backends`: its key and aliases, the tasks it performs, the capabilities it provides and the sweep axes it batches. The export registry, the run dispatch, the workflow planner and the refusal of an experiment a backend cannot honour all read these entries, so each name has to resolve to one of them and the vocabulary has to hold every term the ontology states.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+from tvbo.classes.software import Backend, SimulationTool
+from tvbo.export import registry
+
+pytestmark = pytest.mark.backend_core
+
+AXIOMS = Path(__file__).resolve().parent.parent / "ontology" / "tvb-o-axioms.ttl"
+
+
+def _individuals(of_class: str) -> set[str]:
+    return set(re.findall(rf"^tvbo:(\w+)\s+a tvbo:{of_class} ;", AXIOMS.read_text(encoding="utf-8"), re.MULTILINE))
+
+
+def _enum(name: str) -> set[str]:
+    from tvbo import datamodel
+
+    return {member.value for member in getattr(datamodel, name)}
+
+
+@pytest.mark.parametrize(
+    ("enum", "ontology_class"), [("BackendCapability", "BackendCapability"), ("SimulationTask", "SimulationTask")]
+)
+def test_the_vocabulary_holds_every_individual_the_ontology_states(enum: str, ontology_class: str):
+    stated = _individuals(ontology_class)
+    assert stated, f"no tvbo:{ontology_class} individual was read from {AXIOMS.name}"
+    assert stated <= _enum(enum)
+
+
+def _ontology_backends() -> dict[str, dict[str, set[str]]]:
+    """Each `tvbo:Backend` individual of the axioms by its label, with the tasks and capabilities it is stated to have."""
+    stated = {}
+    for block in re.findall(
+        r"^tvbo:\w+ a tvbo:Backend ;\n(.*?)\.\n", AXIOMS.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL
+    ):
+        label = re.search(r'rdfs:label "([^"]+)"', block).group(1)
+        tasks, capabilities = (
+            set(
+                re.findall(
+                    r"tvbo:(\w+)",
+                    re.search(rf"tvbo:{relation}(.*?)[;.]?$", block, re.DOTALL).group(1).split("tvbo:providesCapability")[0],
+                )
+            )
+            for relation in ("supportsTask", "providesCapability")
+        )
+        stated[label] = {"performs": tasks, "supports": capabilities}
+    return stated
+
+
+def test_a_record_states_what_the_ontology_states_of_its_backend():
+    """The ontology's backend individuals restate the records, so each has to agree with the record of the same label on the tasks and on the engine capabilities, which are the ones the ontology names."""
+    engine = _individuals("BackendCapability")
+    by_label = {backend.label: backend for backend in Backend.every()}
+    stated = _ontology_backends()
+    assert len(stated) >= 7
+    for label, claims in stated.items():
+        backend = by_label[label]
+        assert set(backend.performs) == claims["performs"], label
+        assert set(backend.supports) & engine == claims["supports"], label
+
+
+def test_a_backend_is_selected_by_its_key_or_an_alias():
+    assert Backend.of("networkdynamics") is Backend.of("nd") is Backend.of("NetworkDynamics.jl")
+    assert Backend.of("numpy").key == "python"
+    assert Backend.find("yaml") is None
+    with pytest.raises(ValueError, match="Unknown backend 'nope'. Known: .*tvboptim"):
+        Backend.of("nope")
+
+
+def test_every_backend_is_listed_once_under_its_own_key():
+    keys = [backend.key for backend in Backend.every()]
+    assert keys == sorted(set(keys))
+    assert {"jax", "tvboptim", "tvb", "python", "pyrates", "networkdynamics", "julia", "modelingtoolkit"} <= set(keys)
+
+
+def test_a_backend_names_the_tool_that_declares_it():
+    assert SimulationTool.for_format("tvboptim").name == "TVB-Optim"
+    assert SimulationTool.for_format("cuda").name == "TVB"
+
+
+def test_a_backend_takes_every_name_its_export_format_takes():
+    """A format that is a backend is reached by the same names through `tvbo export --format` and `tvbo run --backend`."""
+    for fmt in registry.list_formats():
+        backend = Backend.find(fmt.key)
+        if backend is not None:
+            assert {alias.lower() for alias in fmt.aliases} <= set(backend.aliases), fmt.key
+
+
+def test_a_backend_states_the_axes_it_batches():
+    assert Backend.of("jax").can_vectorize("noise_seed")
+    assert not Backend.of("tvb").can_vectorize("parameters")

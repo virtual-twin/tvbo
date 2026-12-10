@@ -12,6 +12,7 @@ license: https://creativecommons.org/licenses/by/4.0/
 prefixes:
     linkml: https://w3id.org/linkml/
     tvbo_sw: https://w3id.org/tvbo/sw/
+    tvbo: https://w3id.org/tvbo/
     schema: http://schema.org/
     doap: http://usefulinc.com/ns/doap#
     prov: http://www.w3.org/ns/prov#
@@ -164,6 +165,112 @@ enums:
                 description: "Dynamical systems bifurcation / continuation analysis."
                 meaning: wd:Q858926
 
+    SimulationTask:
+        description: >-
+            A computational job a backend performs, the `tvbo:SimulationTask` individuals of `ontology/tvb-o-axioms.ttl`.
+        permissible_values:
+            ODEIntegration:
+                description: "Forward integration of a deterministic ordinary differential equation."
+            DDEIntegration:
+                description: "Forward integration of a delay differential equation."
+            SDEIntegration:
+                description: "Forward integration of a stochastic differential equation."
+            SDDEIntegration:
+                description: "Forward integration of a stochastic delay differential equation."
+            RDEIntegration:
+                description: "Forward integration with parameters drawn from a distribution."
+            EventDrivenIntegration:
+                description: "Spike-based or hybrid event-driven simulation."
+            NumericalContinuation:
+                description: "Tracking of equilibria or periodic orbits as a parameter is varied."
+            BifurcationAnalysis:
+                description: "Detection and classification of bifurcations along a continuation branch."
+            ParameterExploration:
+                description: "Evaluation of a model over a grid or sample of parameter values."
+            GradientBasedOptimization:
+                description: "Fitting of parameters by gradients of a loss through the simulation."
+            ConductionSpeedInference:
+                description: "Gradient-based optimisation or exploration of conduction speed or per-edge conduction delays."
+            CouplingDependentAuxiliaryRecording:
+                description: "Recording of a derived variable whose equation reads a coupling input, aligned to the state it is recorded beside."
+    BackendCapability:
+        description: >-
+            A feature a backend either provides or lacks. The first group describes the engine, and its values are the `tvbo:BackendCapability` individuals of `ontology/tvb-o-axioms.ttl`; the second names what an experiment can declare, and a backend that does not list a value an experiment uses refuses that experiment by name (`tvbo.semantics.refuse_unsupported`). Each description of the second group completes the sentence "the backend does not support ...".
+        permissible_values:
+            Autodiff:
+                description: "Automatic differentiation."
+            JITCompilation:
+                description: "Just-in-time compilation."
+            GPUSupport:
+                description: "GPU execution."
+            VectorizedRNG:
+                description: "Vectorised random number generation."
+            NumPyExecution:
+                description: "NumPy execution."
+            BuiltinModelLibrary:
+                description: "A built-in model library."
+            CodeGeneration:
+                description: "Symbolic code generation."
+            NetworkXTopology:
+                description: "The NetworkX topology API."
+            JuliaJIT:
+                description: "Julia's just-in-time compilation."
+            DiffEqIntegrators:
+                description: "The DifferentialEquations.jl integrators."
+            ContinuationSolver:
+                description: "A continuation solver."
+            DelayHistoryBuffer:
+                description: "A history buffer for delayed coupling."
+            StochasticSolver:
+                description: "A stochastic solver."
+            StiffSolver:
+                description: "A stiff solver."
+            SpikingSimulation:
+                description: "Spiking (point-neuron) simulation."
+            InterpolatedDelays:
+                description: "Delays read by interpolation between history steps."
+            StaticDelayBuffer:
+                description: "A delay buffer of fixed length."
+            SparseCoupling:
+                description: "Sparse coupling matrices."
+            DenseCoupling:
+                description: "Dense coupling matrices."
+            PerStageCouplingEvaluation:
+                description: "Coupling re-evaluated at every stage of a multi-stage integrator."
+            ExperimentEvents:
+                description: "an event the experiment declares, such as a stimulus"
+            ModelEvents:
+                description: "the affect of an event a model declares, such as a spike's reset"
+            RunTiming:
+                description: "the timing record `execution.timing` declares"
+            ParameterStartNode:
+                description: "a dynamics parameter drawn per node from a distribution"
+            ParameterStartCoupling:
+                description: "a coupling parameter drawn per node or per connection from a distribution"
+            ParameterStartEquation:
+                description: "a parameter whose value is an equation of its owner's other parameters"
+            ParameterStartTrial:
+                description: "a start drawn again, or a network realised again, for each trial of an ensemble"
+            ParameterStartTime:
+                description: "a dynamics parameter drawn again at every step"
+            ParameterStartCouplingTime:
+                description: "a coupling parameter drawn again at every step"
+            ParameterStartStimulusTime:
+                description: "a stimulus parameter drawn again at every step"
+            ParameterStartEventTime:
+                description: "an event parameter drawn again at every step"
+    SweepAxisKind:
+        description: >-
+            The kind of a sweep axis, as the workflow planner classifies it (`tvbo.run.backends.axis_kind_of`).
+        permissible_values:
+            parameters:
+                description: "A model, coupling or integrator parameter."
+            initial_conditions:
+                description: "An initial condition."
+            noise_seed:
+                description: "The seed of the noise."
+            subjects:
+                description: "A subject or sample."
     DevelopmentStatus:
         description: >-
             Development status of the software.
@@ -437,11 +544,12 @@ classes:
                 ifabsent: "true"
                 description: "Whether the tool is free/open-source."
             # ── What TVBO can emit for this tool ──
-            codegen_format:
-                range: string
+            backends:
+                range: Backend
+                multivalued: true
+                inlined: true
                 description: >-
-                    Export-registry key of the format TVBO emits for this tool
-                    (`tvbo formats`). Present only on tools TVBO generates code for.
+                    The backends TVBO runs or emits through this tool, keyed by the name `tvbo run --backend` and `tvbo export --format` take. Present only on tools TVBO generates code for.
             units:
                 range: ToolUnit
                 multivalued: true
@@ -461,6 +569,38 @@ classes:
                 description: >-
                     The public names of this tool that code calls, each with the version it was last checked against.
 
+    Backend:
+        description: >-
+            One way TVBO runs or emits an experiment through a tool: what it is called, the tasks it performs, and the features of an experiment it honours. An experiment that uses a feature its backend does not list under `supports` is refused by name.
+        class_uri: tvbo:Backend
+        attributes:
+            key:
+                range: string
+                key: true
+                annotations:
+                    collection_key: true
+                description: "The name the backend is selected by, lower case."
+            label:
+                range: string
+                description: "The name shown for the backend; the tool's name when absent."
+            aliases:
+                range: string
+                multivalued: true
+                description: "Further names the backend is selected by."
+            performs:
+                range: SimulationTask
+                multivalued: true
+                slot_uri: tvbo:supportsTask
+                description: "The tasks the backend performs."
+            supports:
+                range: BackendCapability
+                multivalued: true
+                slot_uri: tvbo:providesCapability
+                description: "The capabilities the backend provides."
+            vectorizes:
+                range: SweepAxisKind
+                multivalued: true
+                description: "The sweep axes the backend batches inside one job; the workflow planner fans every other axis out as separate jobs."
     SoftwareInterface:
         description: >-
             One public name a software package provides, as code reaches it: a module, a class, a function, or a keyword argument of one, written `callee(keyword=)`. It describes the package, so a name another package's code reaches is the same interface whichever code reaches it.

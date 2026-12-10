@@ -39,6 +39,42 @@ keywords:
 - whole-brain
 issue_tracker: https://github.com/virtual-twin/tvboptim/issues
 is_accessible_for_free: true
+backends:
+  tvboptim:
+    key: tvboptim
+    label: tvboptim
+    aliases:
+    - tvb-optim
+    performs:
+    - ODEIntegration
+    - SDEIntegration
+    - DDEIntegration
+    - SDDEIntegration
+    - ParameterExploration
+    - GradientBasedOptimization
+    - ConductionSpeedInference
+    supports:
+    - Autodiff
+    - JITCompilation
+    - StochasticSolver
+    - CodeGeneration
+    - DelayHistoryBuffer
+    - InterpolatedDelays
+    - StaticDelayBuffer
+    - ExperimentEvents
+    - ModelEvents
+    - RunTiming
+    - ParameterStartNode
+    - ParameterStartCoupling
+    - ParameterStartEquation
+    - ParameterStartTrial
+    - ParameterStartTime
+    - ParameterStartStimulusTime
+    vectorizes:
+    - parameters
+    - initial_conditions
+    - noise_seed
+    - subjects
 modules:
 - tvboptim
 interfaces:
