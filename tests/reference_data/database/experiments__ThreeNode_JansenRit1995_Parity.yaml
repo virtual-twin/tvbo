@@ -64,7 +64,13 @@ dynamics:
     is modeled by a PSP block (2nd-order linear filter) and a sigmoidal potential-to-firing-rate
     transformation. The model produces EEG-like output as the pyramidal PSP difference
     v_pyr = y1 - y2. Based on Lopes da Silva et al. (1974, 1976) and Jansen et al.
-    (1993).'
+    (1993).
+
+    This is the single-column model of Jansen & Rit (1995), Biol. Cybern. 73, 357-366:
+    Eq. 3 (sigmoid), Eq. 6 (6 state ODEs), derived Eq. 16 (C→C1-C4). For coupled-column
+    experiments, the coupling input c_intercolumn evaluates to zero when no network
+    is active. For delayed experiments, use JansenRit1995_Delayed (derived model in
+    study YAML).'
   derived_parameters:
     C1:
       name: C1

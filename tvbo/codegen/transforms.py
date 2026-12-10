@@ -134,12 +134,10 @@ def prepare(expr, what: str = "transform"):
 
     Returns:
         A ``(lowered, mask_bindings)`` pair, both ready for
-        :func:`tvbo.codegen.code.render_expression`. Bind each mask before the
-        expression that reads it.
+        :func:`tvbo.codegen.code.render_expression`. Bind each mask before the expression that reads it.
 
     Raises:
-        ValueError: A boolean subscript survived outside a reduction. Its output shape
-            depends on the data, so there is nothing static to emit.
+        ValueError: A boolean subscript survived outside a reduction. Its output shape depends on the data, so there is nothing static to emit.
     """
     lowered, bindings = lower_reductions(canonical_reductions(_plain(expr)))
     lowered = _plain(lowered)

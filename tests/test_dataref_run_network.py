@@ -114,7 +114,7 @@ def test_dynamics_reads_the_value_the_runs_recipe_declares(tmp_path):
     [
         (
             "network.tracts",
-            r"named 'tracts' \(edge matrices: \[.*'weight'.*\]; per-node quantities: \[.*'gradient_template'\]\)",
+            r"named 'tracts' \(edge matrices: \[.*'weight'.*\]; per-node quantities: \[.*'gradient_template'\]; network arrays: \[\]\)",
         ),
         (
             "dynamics.omega",

@@ -1,13 +1,7 @@
-# RateML Ground Truth: Reduced Wong-Wang Model
-# ==============================================
-# This experiment replicates the RateML-generated rwongwang.c CUDA kernel
-# for validation of tvbo CUDA code generation.
-#
-# Source: tvb_contrib/tvb/contrib/rateML/generatedModels/rwongwang.c
-# XML:    tvb_contrib/tvb/contrib/rateML/XMLmodels/rwongwang.xml
-
 id: 1
 label: "RateML rwongwang ground truth"
+description: >
+  RateML ground truth for the Reduced Wong-Wang model: replicates the RateML-generated rwongwang.c CUDA kernel to validate tvbo's CUDA code generation. Source: tvb_contrib/tvb/contrib/rateML/generatedModels/rwongwang.c; XML: tvb_contrib/tvb/contrib/rateML/XMLmodels/rwongwang.xml.
 
 # Network (small test network)
 network:

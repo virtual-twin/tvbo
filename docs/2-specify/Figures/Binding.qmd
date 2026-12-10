@@ -52,7 +52,7 @@ show("sweep", root)
 
 ## Grouping without colour
 
-`detail` splits a line layer the way `color` does, one line per entry of the dimension it names, but draws every line in the layer's one colour under one legend entry. Eighty-seven colours would say nothing about which region is which, so the regions are drawn as one pale group and their mean over regions, the `spread` analysis's `center`, goes on top:
+`detail` splits a line layer the way `color` does, one line per entry of the dimension it names, but draws every line in the layer's own style and keys them once, under the layer's `label`. Eighty-seven colours would say nothing about which region is which, so the regions are drawn as one pale group and their mean over regions, the `spread` analysis's `center`, goes on top:
 
 ```{python}
 #| echo: false
@@ -60,7 +60,7 @@ show("sweep", root)
 show("ensemble", root)
 ```
 
-Beside `color`, `detail` splits every coloured line again, such as one colour per condition and one line per repetition within it.
+`detail` and `color` on one layer are refused: one draws the parts alike, the other tells them apart.
 
 ## Two variables of one container
 
@@ -80,7 +80,7 @@ show("strength", root)
 |---|---|
 | `x`, `y`, `z` | The positions. A line or a bar names `x` and draws the layer's values on `y`; a scatter names both where neither is the layer's values; `z` is for `line3d` panels |
 | `color` | A dimension to fan over (one artist per entry), or a quantity to shade by (a scatter's third variable) |
-| `detail` | A dimension a line layer draws one line per entry of, all in one colour and under one legend entry |
+| `detail` | A dimension a line layer draws one line per entry of, each in the layer's style and keyed once; not beside `color` |
 | `display` | A factor each channel is printed at, such as a time stored in ms and read in s |
 
 `display` converts what the axis prints and nothing else. `sel` still selects in the stored values, and every number the panel declares about that axis (`xlim`, `xticks`, `rules`, an annotation in data coordinates) is in the printed ones:

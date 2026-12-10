@@ -88,8 +88,7 @@ def time_unit_factor(from_scope, to_scope):
     `Fraction`, not float: a subnetwork in `s` folding into a parent in `ms` is exactly 1000, and a factor of 1000 living only in a modeller's head is invisible in every backend's output — which is the error this exists to catch.
 
     Raises:
-        ValueError: If either unit is not time-valued, or they are dimensionally
-            incompatible — a silent conversion between them would be worse than none.
+        ValueError: If either unit is not time-valued, or they are dimensionally incompatible — a silent conversion between them would be worse than none.
     """
     source, target = (time_unit_of(*_chain(scope)) for scope in (from_scope, to_scope))
     ratios = []

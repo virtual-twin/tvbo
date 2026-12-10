@@ -262,8 +262,8 @@ def test_a_branch_is_codim2_when_its_continuation_frees_a_parameter_besides_the_
     assert ContinuationAdapter.is_codim2(branch, parent) is (second is not None)
 
 
-def _codim2_experiment(nested):
-    """Generic2dOscillator continued in ``I``, with a periodic-orbit branch and a Hopf curve whose continuation frees *nested*."""
+def _codim2_experiment(nested, source_point="hopf:all"):
+    """Generic2dOscillator continued in ``I``, with a periodic-orbit branch and a Hopf curve from *source_point* whose continuation frees *nested*."""
     domains = {"I": {"lo": -10, "hi": 20}, "b": {"lo": -20, "hi": 0}}
     spec = {
         "name": "eq_in_I",
@@ -271,7 +271,7 @@ def _codim2_experiment(nested):
         "branches": {
             "po_from_hopf": {"source_point": "hopf:all"},
             "hopf_curve_in_b": {
-                "source_point": "hopf:all",
+                "source_point": source_point,
                 "bothside": True,
                 "continuation": {
                     "name": "c2_hopf_in_b",
@@ -335,6 +335,22 @@ def test_auto_continues_both_spellings_in_the_primary_and_the_second(nested):
     assert [entry[:4] for entry in out] == [("hopf_curve_in_b_HB1", "hopf", "I", "b")]
 
 
+@pytest.mark.parametrize(("source_point", "stored"), [("hopf:1", "hopf_curve_in_b"), ("hopf:all", "hopf_curve_in_b_HB1")])
+def test_auto_names_a_codim2_curve_after_its_branch(source_point, stored):
+    """The branch's own name where its `source_point` selects one point, else suffixed with the point the curve starts from (`ContinuationAdapter.codim2_curve_name`)."""
+    from tvbo.adapters import numcont
+
+    experiment = _codim2_experiment(["b"], source_point)
+    cont = experiment.continuations["eq_in_I"]
+    auto = SimpleNamespace(run=lambda **kw: ["R"], sv=lambda *a: None, merge=lambda r: r)
+    bundle = _Bundle([SimpleNamespace(labels=SimpleNamespace(by_label={"HB": {3: None}}))])
+    kwargs_eq = {"RL0": -10.0, "RL1": 20.0}
+    out = numcont.NumContAdapter(experiment)._run_codim2_branches(
+        auto=auto, R_eq=bundle, cont=cont, fp_name="I", kwargs_eq=kwargs_eq, model=experiment.dynamics
+    )
+    assert [entry[0] for entry in out] == [stored]
+
+
 def test_auto_leaves_a_branch_freeing_only_the_primary_to_the_periodic_orbits():
     from tvbo.adapters import numcont
 
@@ -376,6 +392,34 @@ def test_pyrates_continues_both_spellings_in_the_primary_and_the_second(nested):
     assert [(kw["starting_point"], kw["ICP"], kw["RL0"], kw["RL1"], kw["UZSTOP"]) for kw in started] == [
         ("HB1", [names["I"], names["b"]], -10.0, 20.0, {names["b"]: [-20.0, 0.0]})
     ]
+
+
+@pytest.mark.parametrize(("source_point", "stored"), [("hopf:1", "hopf_curve_in_b"), ("hopf:all", "hopf_curve_in_b_HB1")])
+def test_pyrates_names_a_codim2_curve_after_its_branch(monkeypatch, source_point, stored):
+    """The branch's own name where its `source_point` selects one point, else suffixed with the point the curve starts from (`ContinuationAdapter.codim2_curve_name`)."""
+    from tvbo.adapters.pyrates_bifurcation import PyRatesBifurcationAdapter
+    from tvbo.analysis.bifurcation import BifurcationResult
+    from tvbo.codegen.pyrates import pyrates_names
+
+    experiment = _codim2_experiment(["b"], source_point)
+    cont = experiment.continuations["eq_in_I"]
+    monkeypatch.setattr(BifurcationResult, "from_pycobi", classmethod(lambda cls, **kw: cls(branch=None)))
+    adapter = PyRatesBifurcationAdapter(experiment)
+    adapter._find_special_points = lambda ode, name, kind: [f"{kind}1"]
+    names = pyrates_names(experiment.dynamics, fortran=True)
+    curves = adapter._run_codim2_branch(
+        SimpleNamespace(run=lambda **kw: (None, None)),
+        "param",
+        cont.branches["hopf_curve_in_b"],
+        cont,
+        names["I"],
+        -10.0,
+        20.0,
+        names=names,
+        model=experiment.dynamics,
+        param_idx={names["b"]: 3},
+    )
+    assert [curve.name for curve in curves] == [stored]
 
 
 @pytest.mark.parametrize("backend", ["bifurcationkit", "pyrates-bifurcation"])

@@ -1,15 +1,11 @@
 # TVBO → NeuroML: Generic 2D Oscillator (FitzHugh-Nagumo-like)
-# ==============================================================
-# Uses the TVBO database Generic2dOscillator model with FHN-like parameters.
-# Demonstrates that existing TVBO database models can be rendered as LEMS
-# without any modifications.
 
 id: 906
 label: "TVBO Generic2dOscillator as LEMS"
 description: >
-  Export the full Generic2dOscillator model from the TVBO database as LEMS XML.
-  This model generalises FitzHugh-Nagumo. All 13 parameters, coupling inputs,
-  and 2 state variables (V, W) are exported.
+  Export the full Generic2dOscillator model from the TVBO database as LEMS XML. This model generalises FitzHugh-Nagumo. All 13 parameters, coupling inputs, and 2 state variables (V, W) are exported.
+
+  It uses FHN-like parameters and shows that an existing TVBO database model renders as LEMS without any modification.
 
 dynamics:
   name: Generic2dOscillator

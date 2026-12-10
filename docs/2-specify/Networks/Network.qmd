@@ -216,14 +216,18 @@ Storage format is chosen automatically from matrix properties:
 | **HDF5** | `.h5` | Default; best compression and random access |
 | **Zarr** | `.zarr/` | Cloud-native storage (S3, GCS) |
 | **CSV** | `.csv` | Plain text: one file per array, named on the sidecar record of what it holds |
+| **CIFTI-2** | `.pconn.nii` | Exchange with HCP tools: one parcellated connectivity file per dense node-by-node layer, a CSV for every other array |
 
 ```python
 net.save("out.yaml", binary_format="zarr")    # Zarr companion
 net.save("out.yaml", binary_format="csv")     # one CSV per array
+net.save("out.yaml", binary_format="pconn")   # one .pconn.nii per dense layer
 net.save("out.yaml", sidecar_format="json")   # JSON sidecar + HDF5
 ```
 
 A CSV save names each file on the record of what it holds, with what the file does not record: a layer's CSV is its edge's `data_file` (with its `dtype` and sparse `format`; a sparse layer is one `row column value` line per stored entry), an edge parameter's is its `source`, a mesh array's is a field of `mesh`, and any other array's is the `source` of the parameter that declares it by `measure` (with its `dtype` and `shape`). Any other save drops these links, since its companion holds every array under its path.
+
+A `pconn` save is a CSV save in which each dense float32 or float64 layer with a row and a column for every node is a CIFTI-2 parcellated connectivity file instead, at the layer's own dtype. The file names a parcel for each row and column by the node's label, and a layer read from such a file is laid out on the network's nodes by those labels: a file that names them in another order is reordered, and one whose parcels are not the network's nodes is refused. It needs `nibabel`.
 
 Every format stores a text array (`<U`) as text and reads it back as text: HDF5 as UTF-8 strings, Zarr and CSV as they hold text. An array a format cannot store is refused before anything is written, naming the network, the array, its dtype and the formats that hold it:
 
@@ -389,6 +393,12 @@ Transmission delays are computed from the lengths matrix and conduction speed ($
 delays = sc.calculate_delays()
 print(f"Delay range: [{delays.min():.1f}, {delays.max():.1f}] ms")
 ```
+
+A network's delays come from one source, decided in this order by `Network.delay_source()`: a `delay` layer, then a delay stated on its explicit edges, then tract length over conduction speed. A transform on `delay` rewrites what that source gives. Every backend reads the same source, so a distance stated on an edge beside a delay delays nothing.
+
+Delays are brought onto the integration's clock from the units their source states. Tract lengths in mm over a speed in mm/ms, integrated on a clock of seconds, are scaled by 0.001 before the division, and so are the lengths a grid exploration axis or a network realised per trial writes. A `network.edges.delay` axis states delays in the network's time unit and is scaled onto the clock the same way.
+
+A run rounds each delay to whole integration steps. A delay that falls exactly between two steps can round to either one, depending on how the division is done. NumPy and TVB divide length by speed correctly rounded. tvboptim's `DenseLengthGraph` divides in JAX, which multiplies by the reciprocal of the speed, so the quotient can land just below the half step. For example, 16.45 mm at 7 mm/ms on a 0.1 ms step is 24 steps in NumPy and 23 in tvboptim. tvbo follows tvboptim here and hands it the tract lengths, so that the conduction speed stays a live leaf to sweep and fit.
 
 ## 7. Advanced: Multi-Layer Networks
 

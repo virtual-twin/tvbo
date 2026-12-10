@@ -98,13 +98,14 @@ def _exp_key_of(iri, keys) -> str | None:
 
 
 def _panel_bindings(panel) -> list:
-    """Every ``DataRef`` a panel's render opens: each layer's ``used``, each annotation's ``used``, ``significance.used`` and ``tail_used``, and the ``used`` naming a surface's mesh, the panel's own and those of every grid cell (``cells:``) and inset it draws, which are drawn as panels are. A grid's ``cell:`` template adds only its surface's mesh, which every cell draws; its layers and annotations are not drawn."""
+    """Every ``DataRef`` a panel's render opens: each layer's ``used`` and ``label_used``, each annotation's ``used``, ``significance.used`` and ``tail_used``, and the ``used`` naming a surface's mesh, the panel's own and those of every grid cell (``cells:``) and inset it draws, which are drawn as panels are. A grid's ``cell:`` template adds only its surface's mesh, which every cell draws; its layers and annotations are not drawn."""
     layers = getattr(panel, "layers", None) or []
     annotations = getattr(panel, "annotations", None) or []
     surfaces = (getattr(panel, "surface", None), getattr(getattr(panel, "cell", None), "surface", None))
     refs = [getattr(holder, "used", None) for holder in (*layers, *annotations, *surfaces)]
     refs += [getattr(getattr(a, "significance", None), "used", None) for a in annotations]
     refs += [getattr(a, "tail_used", None) for a in annotations]
+    refs += [getattr(layer, "label_used", None) for layer in layers]
     drawn = (*as_list(getattr(panel, "cells", None)), *as_list(getattr(panel, "insets", None)))
     return [ref for ref in refs if ref is not None] + [ref for part in drawn for ref in _panel_bindings(part)]
 
@@ -153,12 +154,19 @@ def _figure_inputs(figure, base_dir: Path, exp_plans_by_key: dict, made: dict) -
 def _has_unresolved_used(figure, base_dir: Path, exp_plans_by_key: dict, made: dict) -> bool:
     """True when a ``used`` edge names data neither the kit nor the author's tree holds.
 
-    ``_figure_inputs`` drops such an edge to an experiment, which is not one of the kit's, and names an analysis the kit does not run (*made*) by the path the analysis writes, which nothing in the kit writes. Read here with the lookup that finds only what exists, so the figure is kept out of the default target rather than added to it with a dependency nothing makes.
+    ``_figure_inputs`` drops such an edge to an experiment, which is not one of the kit's, and names an analysis the kit does not run (*made*) by the path the analysis writes, which nothing in the kit writes. Read here with the lookup that finds only what exists, so the figure is kept out of the default target rather than added to it with a dependency nothing makes. An edge to a network (:func:`~tvbo.data.dataref.names_a_network`) is read where the network is declared and names no container, so it is resolved.
     """
+    from tvbo.data.dataref import names_a_network
+
     for panel in as_list(getattr(figure, "panels", None)):
         for used in _panel_bindings(panel):
             iri = bsplot._used_ref(used)
-            if not iri or _exp_key_of(iri, exp_plans_by_key) is not None or _kit_analysis(used, made) is not None:
+            if (
+                not iri
+                or _exp_key_of(iri, exp_plans_by_key) is not None
+                or _kit_analysis(used, made) is not None
+                or names_a_network(used, base_dir)
+            ):
                 continue
             if not bsplot._container_path(iri, Path(base_dir)):
                 return True

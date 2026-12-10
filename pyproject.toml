@@ -18,6 +18,8 @@ dependencies = [
     "scipy>=1.15.0",
     "numpy>=2.0.0",
     "pandas>=2.2.3",
+    # Reads the `.xlsx` workbook an analysis's `table` converts, through pandas (`tvbo.data.array_formats.SpreadsheetStore`).
+    "openpyxl>=3.1.0",
     "xarray>=2025.0",
     # The generated datamodel sets `serialize_by_alias` and `validate_by_name`, which older Pydantic releases silently ignore.
     "pydantic>=2.11",
@@ -27,6 +29,8 @@ dependencies = [
     "rdflib>=7.0",
     # 6.0.4 lets the later mapping of a `<<: [*a, *b]` merge win for every key Python has not interned (yaml/pyyaml#1013).
     "pyyaml>=6.0,!=6.0.4",
+    # Checks the version of each package a study declares against the installed one before `tvbo run` starts; declared because we import it directly.
+    "packaging>=24.0",
     "h5py>=3.12.1",
     "h5netcdf>=1.3",
 

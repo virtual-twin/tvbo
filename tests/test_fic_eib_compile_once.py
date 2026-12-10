@@ -1,13 +1,8 @@
 """Regression guards for the fic_eib tuning codegen.
 
-- compile-once (Bug 2): a multi-stage `fic_eib` schedule routes its tuning ``lax.scan``
-  through ONE module-level ``_<algo>_tuning_core`` that XLA-compiles once across stages,
-  with per-stage-varying scalars (eta, resync period, ring window) threaded TRACED rather
-  than baked — otherwise the scan recompiles once per stage (the 47-min compile).
-- NaN guard: the host path fails loud on a non-finite estimate (a diverged fit must never
-  be written to disk as a success).
-- update_every: a batched-update cadence knob — absent leaves the rendered code
-  byte-identical (no gate); declared gates every update-rule write TRACED through the core.
+- compile-once (Bug 2): a multi-stage `fic_eib` schedule routes its tuning ``lax.scan`` through ONE module-level ``_<algo>_tuning_core`` that XLA-compiles once across stages, with per-stage-varying scalars (eta, resync period, ring window) threaded TRACED rather than baked — otherwise the scan recompiles once per stage (the 47-min compile).
+- NaN guard: the host path fails loud on a non-finite estimate (a diverged fit must never be written to disk as a success).
+- update_every: a batched-update cadence knob — absent leaves the rendered code byte-identical (no gate); declared gates every update-rule write TRACED through the core.
 """
 
 import pytest

@@ -91,12 +91,9 @@ class StimulusBehaviour(YamlDocument):
 
         Args:
             format: Target backend: `"tvb"`, `"python"`, or `"jax"`.
-            connectivity: Connectivity for the TVB `StimuliRegion`; a one-region
-                connectivity is created when omitted.
-            region_indices: Indices of the stimulated regions; when omitted, a random
-                permutation of all regions is used.
-            weighting: Per-region weights; defaults to 1 on `region_indices` and 0
-                elsewhere.
+            connectivity: Connectivity for the TVB `StimuliRegion`; a one-region connectivity is created when omitted.
+            region_indices: Indices of the stimulated regions; when omitted, a random permutation of all regions is used.
+            weighting: Per-region weights; defaults to 1 on `region_indices` and 0 elsewhere.
             **kwargs: Extra values forwarded to code rendering or audio loading (e.g.
                 `sampling_rate`, `duration`).
 
@@ -146,8 +143,7 @@ class StimulusBehaviour(YamlDocument):
         The one place a stimulus is parsed: the equation's parameters shadow the SymPy builtins they collide with, and `t` is the time symbol whichever spelling the metadata used — a right-hand side or a list of conditional branches.
 
         Returns:
-            tuple: ``(expression, parameters)`` — the symbolic expression of the equation
-            (or ``None``) and the resolved parameter substitution dict.
+            tuple: ``(expression, parameters)`` — the symbolic expression of the equation (or ``None``) and the resolved parameter substitution dict.
         """
         from sympy import Symbol
 
@@ -167,8 +163,7 @@ class StimulusBehaviour(YamlDocument):
         Args:
             duration: End of the time window in milliseconds.
             dt: Sampling step in milliseconds.
-            ax: Existing matplotlib axes to draw on; a new figure is created and returned
-                when omitted.
+            ax: Existing matplotlib axes to draw on; a new figure is created and returned when omitted.
             plot_onset: Whether to mark the `onset` parameter with a vertical line.
             cut_transient: Start of the time window in milliseconds.
             **kwargs: Extra keyword arguments forwarded to `ax.plot` (plus

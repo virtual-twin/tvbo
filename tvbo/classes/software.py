@@ -15,8 +15,7 @@ Usage
 >>> lems = SimulationTool.for_format("neuroml")
 >>> lems.name
 'LEMS'
->>> lems.dimension_of("mV"), lems.symbol_of("Hz")
-('voltage', 'per_s')
+>>> lems.dimension_of("mV"), lems.symbol_of("Hz") ('voltage', 'per_s')
 """
 
 from __future__ import annotations

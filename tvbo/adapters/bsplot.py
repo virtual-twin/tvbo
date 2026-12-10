@@ -312,14 +312,14 @@ def _one_map(da):
     return values
 
 
-def _labelled_vertex_values(da, vertex_labels):
-    """A layer's values on a mesh whose vertices are named, each placed on the vertex of its own name.
+def _labelled_vertex_values(values, da, vertex_labels):
+    """A layer's *values*, one row per label of its DataArray *da* (a number, or a vector of an ``arrow`` layer), on a mesh whose vertices are named, each placed on the vertex of its own name.
 
     A derived mesh's vertices can be regions — a parcel mesh has one vertex per parcel — and a layer over those regions may be stored in any order, so position says nothing about which vertex a value belongs to. A vertex the layer holds no value for stays NaN and is drawn as missing, which is how a layer over fewer regions than the mesh is placed; a value whose name is no vertex has nowhere to go and is refused.
     """
     import numpy as _np
 
-    values, names = _one_map(da), _region_labels(da)
+    names = _region_labels(da)
     if names is None:
         raise ValueError(
             "surface panel: the mesh's vertices are named, but the layer carries no region-label coordinate to place its values by."
@@ -331,7 +331,7 @@ def _labelled_vertex_values(da, vertex_labels):
             f"surface panel: {len(unknown)} of the layer's {len(names)} labels name no vertex of the mesh: {unknown[:5]}"
             f"{' …' if len(unknown) > 5 else ''}."
         )
-    full = _np.full(len(vertex_labels), _np.nan)
+    full = _np.full((len(vertex_labels), *_np.shape(values)[1:]), _np.nan)
     full[[index[name] for name in names]] = values
     return full
 
@@ -375,7 +375,7 @@ def surface_panel(fig, ax, ctx):
 
     A spec declares all of this as ``surface:`` — the `Surface` class names and documents every attribute, and ``_KIND_RENAMES`` says where one reaches this callable under a different word. What is only true here:
 
-    ``symmetric`` defaults to TRUE, because a cortical map is usually signed deviations and reading those on an off-centre scale is misleading in a way no axis label catches. ``percentile`` defaults to 100. Geometry comes from whichever of ``connectome`` / ``used`` / ``mesh`` / ``template`` is given (see :func:`_surface_mesh`); on a mesh whose vertices are named, which a ``used`` result can carry, the layer's values are placed on them by label. With no layer the panel draws the bare mesh; with ``geometry: true`` the layer supplies (V, 3) vertex COORDINATES, so what it shows is the surface a reconstruction rebuilt rather than a field living on a fixed one; with ``markers: true`` the layer is a dot at each vertex over the flat mesh (see :func:`_vertex_markers`); with ``shading: smooth`` each face is split into 16 before it is drawn, so a coarse mesh blends its colours and light across faces (see :func:`_smooth_mesh`).
+    ``symmetric`` defaults to TRUE, because a cortical map is usually signed deviations and reading those on an off-centre scale is misleading in a way no axis label catches. ``percentile`` defaults to 100. Geometry comes from whichever of ``connectome`` / ``used`` / ``mesh`` / ``template`` is given (see :func:`_surface_mesh`); on a mesh whose vertices are named, which a ``used`` result can carry, the layer's values are placed on them by label. With no layer the panel draws the bare mesh; with ``geometry: true`` the layer supplies (V, 3) vertex COORDINATES, so what it shows is the surface a reconstruction rebuilt rather than a field living on a fixed one; with ``markers: true`` the layer is a dot at each vertex over the flat mesh (see :func:`_vertex_markers`); with ``shading: smooth`` each face is split into 16 before it is drawn, so a coarse mesh blends its colours and light across faces (see :func:`_smooth_mesh`). A layer with ``mark: arrow`` is not painted but drawn over the rest as one arrow per vertex (see :func:`_vertex_arrows`).
     """
     import bsplot
     import numpy as _np
@@ -385,7 +385,10 @@ def surface_panel(fig, ax, ctx):
     opts, base = ctx.get("opts", {}), ctx.get("base_dir")
     verts, faces = _surface_mesh(ctx)
     vertex_labels = _result_mesh(str(opts["mesh_result"]))[2] if opts.get("mesh_result") else None
-    layers = ctx.get("layers") or []
+    layers, arrow_layers = [], []
+    for layer in ctx.get("layers") or []:
+        (arrow_layers if layer.get("mark") == "arrow" else layers).append(layer)
+    arrows = _vertex_arrows(arrow_layers, vertex_labels)
     geometry = bool(opts.get("geometry", False))
     if opts.get("markers") and (geometry or not layers):
         raise ValueError("surface panel: `markers` draws a layer's values as dots, so it needs a layer of values.")
@@ -401,7 +404,7 @@ def surface_panel(fig, ax, ctx):
     if not layers and not (opts.get("color") or opts.get("edgecolor")):
         raise ValueError(
             "surface panel: needs a layer supplying the per-vertex values, or a `color:` / "
-            "`edgecolor:` to draw the bare geometry."
+            "`edgecolor:` to draw the bare geometry; an `arrow` layer is drawn over either, not in place of them."
         )
 
     values, grey = None, None
@@ -452,7 +455,8 @@ def surface_panel(fig, ax, ctx):
                 f"({labels[:5]}{' …' if len(labels) > 5 else ''}). The panel would draw an empty mesh."
             )
     elif layers and vertex_labels is not None:
-        values = _labelled_vertex_values(load_layer(layers[0]), vertex_labels)
+        da = load_layer(layers[0])
+        values = _labelled_vertex_values(_one_map(da), da, vertex_labels)
         if opts.get("missing_color"):
             grey = _np.isnan(values)
     elif layers:
@@ -495,7 +499,12 @@ def surface_panel(fig, ax, ctx):
 
     vmin, vmax = _colour_limits(_limits_source(layers, values), opts, True)
     if smooth:
+        n_mesh = len(verts)
         verts, faces, values, grey = _smooth_mesh(verts, faces, values, grey)
+        if arrows:
+            arrows["arrows"] = _np.vstack(
+                [arrows["arrows"], _np.full((len(verts) - n_mesh, 3), _np.nan)]
+            )  # the split adds vertices after the mesh's own, which carry no arrow
 
     edges = (
         {"edgecolor": str(opts["edgecolor"]), "linewidth": float(opts.get("edge_linewidth", 0.08))}
@@ -527,11 +536,56 @@ def surface_panel(fig, ax, ctx):
         faces_kwargs=edges,
         **painted,
         **(parcels or {}),
+        **arrows,
     )
     ax.set_aspect("equal")  # a surface's frame is anatomy, not a coordinate system
     ax.axis("off")
     if opts.get("title"):
         ax.set_title(str(opts["title"]))
+
+
+_ARROW_STYLE = {"color": "arrow_colours", "size": "arrow_size", "width": "arrow_width", "head": "arrow_head"}
+"""What an ``arrow`` layer's style may state, and the ``bsplot.plot_surf`` keyword each one sets."""
+
+
+def _vertex_arrows(layers: list, vertex_labels) -> dict:
+    """The ``bsplot.plot_surf`` keywords that draw a surface panel's ``arrow`` layer, or none without one.
+
+    The layer holds one 3-D vector per vertex on ``node`` and a second dimension of three, read in ``x``, ``y``, ``z`` order by label when that dimension carries them, and each vector is placed on the vertex of its own label, which it names once, so the mesh must name its vertices; a vertex the layer holds no vector for gets no arrow. The style states the colour (unset the theme's ink) and ``size``, ``width`` and ``head`` (``_ARROW_STYLE``); any other key, and a second arrow layer, is refused rather than dropped.
+    """
+    import numpy as _np
+
+    if not layers:
+        return {}
+    if len(layers) > 1:
+        raise ValueError(f"surface panel: {len(layers)} `arrow` layers; a panel draws one vector field.")
+    if vertex_labels is None:
+        raise ValueError(
+            "surface panel: an `arrow` layer is placed on the vertices by label, and this mesh does not name its vertices; bind one through `surface.used` whose vertices carry a `node` coordinate."
+        )
+    style = dict(layers[0]["style"])
+    unknown = sorted(set(style) - set(_ARROW_STYLE))
+    if unknown:
+        raise ValueError(
+            f"surface panel: an `arrow` layer's style states {unknown}, which an arrow does not take; it takes {sorted(_ARROW_STYLE)}."
+        )
+    da = load_layer(layers[0])
+    if "node" not in da.dims or da.ndim != 2 or da.sizes[next(d for d in da.dims if d != "node")] != 3:
+        raise ValueError(
+            f"surface panel: an `arrow` layer holds one 3-D vector per node, on `node` and an axis of three; {layers[0]['output']!r} has dimensions {dict(da.sizes)}."
+        )
+    axis = next(d for d in da.dims if d != "node")
+    if axis in da.coords and set(map(str, da[axis].values)) == {"x", "y", "z"}:
+        da = da.sel({axis: ["x", "y", "z"]})
+    names = _region_labels(da) or []
+    if len(set(names)) != len(names):
+        raise ValueError("surface panel: the `arrow` layer names a vertex more than once; one vector belongs to each vertex.")
+    vectors = _labelled_vertex_values(_np.asarray(da.transpose("node", ...).values, dtype=float), da, vertex_labels)
+    return {
+        "arrows": vectors,
+        "arrow_colours": style.pop("color", None) or resolve_color("ink"),
+        **{_ARROW_STYLE[key]: float(value) for key, value in style.items()},
+    }
 
 
 def _vertex_markers(vertices, faces, values, missing, cmap, vmin, vmax, size=None) -> dict:
@@ -843,9 +897,10 @@ def volume_panel(fig, ax, ctx):
 
     Values are placed BY LABEL through the atlas crosswalk, never by array position — a per-region array ordered differently from the atlas would otherwise paint every region with its neighbour's number and still look like a brain.
 
-    A spec declares all of this as ``volume:`` — the `Volume` class names and documents every attribute. What is only true here: ``symmetric`` defaults to FALSE, because unlike a surface map of signed deviations a volume panel is as often a positive quantity such as a frequency; ``percentile`` defaults to 100 and ``intensity_projection`` to ``absmax``.
+    A spec declares all of this as ``volume:`` — the `Volume` class names and documents every attribute. What is only true here: ``symmetric`` defaults to FALSE, because unlike a surface map of signed deviations a volume panel is as often a positive quantity such as a frequency; ``percentile`` defaults to 100 and ``intensity_projection`` to ``absmax``. ``outline_color`` and ``outline_width`` draw every stroke of the brain outline and ``under_color`` paints the regions below ``vmin``; unset, each keeps bsplot's own.
     """
     import bsplot
+    import matplotlib
     import nibabel as nib
     import numpy as _np
 
@@ -890,14 +945,19 @@ def volume_panel(fig, ax, ctx):
     view = str(opts.get("view", "sagittal")).lower()
     if view not in ("sagittal", "coronal", "horizontal"):
         raise ValueError(f"volume panel: view {view!r} is not one of sagittal, coronal, horizontal.")
+    cmap = _resolve_cmap(resolve_colormap(opts.get("cmap")))
+    if opts.get("under_color") is not None:
+        cmap = (matplotlib.colormaps[cmap] if isinstance(cmap, str) else cmap).with_extremes(under=opts["under_color"])
+    outline = {"edgecolor": opts.get("outline_color"), "abs_linewidth": opts.get("outline_width")}
     bsplot.glass_brain(
         nib.Nifti1Image(painted, img.affine),
         ax=ax,
         view=view,
-        cmap=_resolve_cmap(resolve_colormap(opts.get("cmap"))),
+        cmap=cmap,
         intensity_projection=str(opts.get("intensity_projection", "absmax")),
         vmin=vmin,
         vmax=vmax,
+        **{k: v for k, v in outline.items() if v is not None},
     )
     ax.set_aspect("equal")  # a projection's frame is anatomy, not a coordinate system
     ax.axis("off")
@@ -1239,6 +1299,8 @@ def colorbar_panel(fig, ax, ctx):
 
     Panels that share one scale cannot each own the bar: attaching it to any one of them steals that panel's width and implies the scale is local to it. The paper puts it in an empty cell instead, and so does this.
 
+    ``shrink`` is the bar's length as a fraction of its slot, centred in it, and ``extend`` ends it in an arrow where its scale is clipped.
+
     A spec declares all of this as ``colorbar:`` — the `Colorbar` class names and documents every attribute. This is the one panel that states its own scale: a bar attached to another panel keys the field beside it and is refused a ``colormap`` of its own. With a layer bound, an end the bar does not declare is read from the data by the rule the surface, volume and network kinds follow (:func:`_colour_limits`): ``symmetric`` centres the scale on zero, ``percentile`` clips it, and without either it spans the data, so the bar cannot drift from what it describes. ``center`` resolves exactly as the mesh resolves its own, so a bar keying centred heatmaps is the scale they were drawn on. ``decimals`` writes every tick number to that many places. ``ticklabels`` without ``ticks`` are spread evenly from the bar's lower end to its upper end, so ``[low, high]`` labels a quantity in arbitrary units at its two ends rather than with numbers that mean nothing; with ``ticks`` they name those ticks one to one, and lists of different lengths are refused, as is ``decimals`` beside them, since the labels replace the numbers it would write.
 
     Returns the bar's own axes, so a declared frame (ticks, formats, label padding) lands on the scale rather than on the blanked slot behind it.
@@ -1260,8 +1322,10 @@ def colorbar_panel(fig, ax, ctx):
 
     vertical = str(opts.get("orientation", "vertical")) == "vertical"
     frac = float(opts.get("width", 0.22))
+    length = float(opts.get("shrink", 0.64))
+    start = (1.0 - length) / 2
     ax.axis("off")
-    box = [0.0, 0.18, frac, 0.64] if vertical else [0.18, 0.0, 0.64, frac]
+    box = [0.0, start, frac, length] if vertical else [start, 0.0, length, frac]
     lo, hi = float(vmin if vmin is not None else 0.0), float(vmax if vmax is not None else 1.0)
     norm = mpl.colors.Normalize(vmin=lo, vmax=hi)
     mappable = mpl.cm.ScalarMappable(norm=norm, cmap=scale_colormap(opts.get("cmap"), lo, hi, opts.get("center")))
@@ -1275,10 +1339,15 @@ def colorbar_panel(fig, ax, ctx):
         cax=ax.inset_axes(box),
         orientation="vertical" if vertical else "horizontal",
         format=None if decimals is None else f"{{x:z.{int(decimals)}f}}",  # z: a tick that rounds to zero prints 0, not -0
+        extend=str(opts.get("extend", "neither")),
     )
-    cb.outline.set_linewidth(0.6)
-    cb.ax.tick_params(direction="in", labelsize=plt.rcParams["ytick.labelsize"])
+    theme = ctx.get("theme", {})
+    cb.outline.set_linewidth(float(theme.get("axis_width", 0.6)))
+    cb.ax.tick_params(direction=str(theme.get("tick_direction", "in")), labelsize=plt.rcParams["ytick.labelsize"])
     ticks, ticklabels = opts.get("ticks"), opts.get("ticklabels")
+    count = tick_count(opts.get("tick_count"), ticks)
+    if count:
+        ticks = _np.linspace(lo, hi, count)
     if ticklabels is not None and ticks is None:
         ticks = _np.linspace(lo, hi, len(ticklabels))
     elif ticklabels is not None and len(ticklabels) != len(ticks):
@@ -1292,6 +1361,22 @@ def colorbar_panel(fig, ax, ctx):
     if opts.get("label"):
         label_colorbar(cb, str(opts["label"]))
     return cb.ax
+
+
+def tick_count(count, ticks) -> int | None:
+    """A colour bar's declared ``tick_count``, checked: that many ticks run evenly from the bar's lower end to its upper end.
+
+    Refused beside declared ``ticks``, which place the ticks a count would place, and below two, which span no range.
+    """
+    if count is None:
+        return None
+    if ticks is not None:
+        raise ValueError("colorbar: `tick_count` spaces the ticks a declared `ticks` list places; declare one of the two.")
+    if int(count) < 2:
+        raise ValueError(
+            f"colorbar: `tick_count` {count} spans no range; a counted bar needs at least 2 ticks, one at each end."
+        )
+    return int(count)
 
 
 @register_panel("legend")
@@ -1347,6 +1432,221 @@ def legend_panel(fig, ax, ctx):
         handlelength=float(opts.get("handlelength", 2.2)),
         **extra,
     )
+
+
+@register_panel("table")
+def table_panel(fig, ax, ctx):
+    """Numbers set as a table, every cell read from the panel's one bound container by label — the built-in ``kind: table``.
+
+    A column is a label along the table's ``dimension`` and a row's ``format`` names the outputs it prints (:func:`_table_cell`), so a column reads its numbers at its own label wherever the container stores it, and nothing but labels and formats is typed into the spec. Each heading is filled in its column's colour and each column's body cells in its ``fill``, both resolved against the palette in force. The text takes the figure's body size times ``text_scale`` and the rules its axis width and ink. The heading row is one body row tall where its headings fit one and otherwise just tall enough to hold them; the row labels stand left of the panel unless ``row_label_width`` gives them that share of it.
+    """
+    import matplotlib.pyplot as plt
+
+    opts = ctx["opts"]
+    ds = _open_ds(ctx["layers"][0]["container"])
+    columns, rows = opts["columns"], opts["rows"]
+    label_width = opts.get("row_label_width")
+    if label_width is not None and not 0.0 < label_width < 1.0:
+        raise ValueError(
+            f"table: row_label_width {label_width} is not a share of the panel between 0 and 1; the columns take what the row labels leave."
+        )
+    background = plt.rcParams["axes.facecolor"]
+    left = label_width or 0.0
+    fills = [resolve_color(col.get("fill")) or "w" for col in columns]
+    labels = [row["label"] for row in rows]
+    ax.axis("off")
+    table = ax.table(
+        cellText=[[_table_cell(ds, row["format"], opts["dimension"], col["label"]) for col in columns] for row in rows],
+        cellColours=[fills for _ in rows],
+        rowLabels=None if label_width else labels,
+        colLabels=[col.get("title") or col["label"] for col in columns],
+        colColours=[resolve_color(col.get("color")) or background for col in columns],
+        colWidths=[(1.0 - left) / len(columns)] * len(columns),
+        cellLoc="center",
+        bbox=[left, 0.0, 1.0 - left, 1.0],
+    )
+    for i, label in enumerate(labels if label_width else [], start=1):
+        table.add_cell(i, -1, left, table[i, 0].get_height(), text=label, loc="left")
+    if opts.get("corner"):
+        width = table[1, -1].get_width()
+        table.add_cell(0, -1, width, table[0, 0].get_height(), text=str(opts["corner"]), loc="center")
+    table.auto_set_font_size(False)
+    table.set_fontsize(plt.rcParams["font.size"] * opts.get("text_scale", 1.0))
+    for cell in table.get_celld().values():
+        cell.set_edgecolor(plt.rcParams["axes.edgecolor"])
+        cell.set_linewidth(plt.rcParams["axes.linewidth"])
+    _size_heading_when_drawn(ax, table, len(rows))
+    return None
+
+
+def _size_heading_when_drawn(ax, table, n_rows: int) -> None:
+    """Size the heading row of *table* each time it is drawn, to the height the figure's layout has given the panel by then.
+
+    A layout engine places the panels when the figure is drawn, after every panel is made, so the panel's final height is known only at draw time; the heading row is set to :func:`_heading_growth` body rows there, before the table scales its rows into the panel.
+    """
+    draw = table.draw
+
+    def sized(renderer):
+        cells = table.get_celld().items()
+        body = [cell.get_height() for (row, _), cell in cells if row > 0]
+        grow = _heading_growth(renderer, ax, table, n_rows)
+        for (row, _), cell in cells:
+            if row == 0 and body:
+                cell.set_height(grow * body[0])
+        draw(renderer)
+
+    table.draw = sized
+
+
+def _heading_growth(renderer, ax, table, n_rows: int) -> float:
+    """How many body rows tall the heading row of *table* must be to hold its tallest heading, at least one.
+
+    The heading needs its text's height plus one line of the table's type size as margin. Where that fits the body row a panel of ``n_rows + 1`` equal rows gives, the heading row is one row tall; otherwise it takes exactly what it needs and the body rows share the rest.
+    """
+    headings = [cell for (row, _), cell in table.get_celld().items() if row == 0]
+    pad = renderer.points_to_pixels(max(cell.get_text().get_fontsize() for cell in headings))
+    need = max(cell.get_text().get_window_extent(renderer).height for cell in headings) + pad
+    height = ax.get_window_extent(renderer).height
+    if need <= height / (n_rows + 1):
+        return 1.0
+    if need >= height:
+        raise ValueError(
+            f"table: the panel is {height * 72.0 / renderer.dpi:.0f} pt tall and its headings need {need * 72.0 / renderer.dpi:.0f} pt, leaving no room for the body rows; give the panel more height or the table a smaller `text_scale`."
+        )
+    return need * n_rows / (height - need)
+
+
+def _table_cell(ds, fmt: str, dim: str, label) -> str:
+    """One table cell: *fmt* with each named field replaced by that output of *ds* at *label* along *dim*.
+
+    A field is an output's name, matched as a layer's ``output`` is (``{mean}`` finds ``observation__mean``), and carries the format spec written after it. A positional field (``{}``, ``{0}``) is refused, since it would print whatever stands at a position, and so is a field that is not one number at the column's label.
+    """
+    from tvbo.data.dataref import match_output, select_labeled
+
+    def read(name):
+        if not name:
+            raise ValueError(
+                f"table format {fmt!r}: a positional field names no output; a cell reads each number by the name of the output holding it, as in '{{mean:.3f}}'."
+            )
+        if dim not in ds.dims:
+            raise KeyError(
+                f"table: the bound container has no dimension {dim!r} for the columns to run along (dims {list(ds.dims)})."
+            )
+        if str(label) not in [str(v) for v in ds[dim].values]:
+            raise KeyError(
+                f"table column {label!r} is not a label along {dim!r}, which holds {[str(v) for v in ds[dim].values]}."
+            )
+        value = select_labeled(ds[match_output(ds.data_vars, name)], {dim: label})
+        if value.size != 1:
+            raise ValueError(
+                f"table format {fmt!r}: output {name!r} holds {value.size} values at {dim}={label!r}, where a cell prints one; reduce it in the analysis."
+            )
+        return value.values.item()
+
+    return fill_fields(fmt, read)
+
+
+def fill_fields(text: str, read) -> str:
+    """*text* with each format field replaced by ``read(name)`` written to the field's format spec, *name* empty for a positional field (``{}``, ``{0}``).
+
+    The one reading of a format string every printed number takes, so a table cell, a panel annotation, a key entry and a caption sentence cannot parse the same field differently.
+    """
+    from string import Formatter
+
+    parts = []
+    for literal, name, spec, conversion in Formatter().parse(text):
+        parts.append(literal)
+        if name is None:
+            continue
+        value = read("" if not name or name.isdigit() else name)
+        parts.append(format({"r": repr, "s": str, "a": ascii}[conversion](value) if conversion else value, spec))
+    return "".join(parts)
+
+
+def format_fields(text: str, layer: dict) -> str:
+    """*text* with its format fields filled from the resolved *layer*, for a number a figure prints (public API, imported by the emitted script).
+
+    A positional field (``{:.2f}``) prints the layer's one number (:func:`load_scalar`); a named field (``{spearman:.2f}``) prints that output of the layer's container, matched as a layer's ``output`` is and read at the layer's selection, so one label can state several numbers of one result.
+    """
+    return fill_fields(text, lambda name: load_scalar({**layer, "output": name} if name else layer))
+
+
+def _refuse_table_extras(panel, key) -> None:
+    """Refuse what a ``table`` panel's binding states beyond its one container.
+
+    The rows name the outputs and the columns the labels, so a second layer, a layer's ``output``, ``sel`` or ``transform``, or a mark, encoding or style on it would be accepted and then ignored.
+    """
+    layers = list(getattr(panel, "layers", None) or [])
+    if len(layers) != 1:
+        raise ValueError(
+            f"panel {key}: a table reads the outputs its rows name from one container, bound by one layer; it has {len(layers)}."
+        )
+    layer = layers[0]
+    stated = [
+        k for k in ("mark", "encoding", "style", "transform", "label", "triangle", "frame", "twin") if getattr(layer, k, None)
+    ]
+    stated += [f"used.{k}" for k in ("output", "sel", "transform") if getattr(layer.used, k, None)]
+    if stated:
+        raise ValueError(
+            f"panel {key}: a table's layer names where its outputs are and nothing else, but states {', '.join(stated)}; the rows' formats name the outputs."
+        )
+
+
+def box_mark(ax, ds, da, layer: dict) -> None:
+    """Draw a resolved ``box`` layer on *ax* — public API, imported by the emitted plot script.
+
+    One box per category along the dimension the layer's ``x`` names, each at its category's label, over the finite values along every other dimension, by matplotlib's own quartile and 1.5 interquartile-range whisker rule. A ``color`` channel naming that dimension fills each box in its entry's colour (:func:`fan_entries`), and a colour that varies along another dimension is refused, since a box summarises its category; a layer ``color`` fills every box alike. Box, whiskers, caps, median and outliers are drawn in the theme's ink at the layer's ``linewidth`` option, or else at the theme's line width.
+    """
+    import matplotlib.pyplot as plt
+    import numpy as np
+
+    from tvbo.data.dataref import resolve_dim
+
+    dim = resolve_dim(da, str(layer["x"]))
+    if dim not in da.dims:
+        raise ValueError(
+            f"box layer {layer['output']!r}: x {layer['x']!r} names no dimension of its array (dims {list(da.dims)})."
+        )
+    labels = [str(v) for v in (da.coords[dim].values if dim in da.coords else range(da.sizes[dim]))]
+    groups = [np.asarray(da.isel({dim: i}).values, dtype=float).ravel() for i in range(len(labels))]
+    kw = dict(layer["style"])
+    fill, alpha, label = kw.pop("color", None), kw.pop("alpha", None), kw.pop("label", None)
+    fills = [fill] * len(labels)
+    if layer["color"]:
+        along, _labels, fills = fan_entries(ds, da, layer["color"], layer["cmap"], bool(layer.get("cmap_declared")))
+        if along != dim:
+            raise ValueError(
+                f"box layer {layer['output']!r}: colour {layer['color']!r} varies along {along!r}, and a box summarises one category of {dim!r}; colour by {dim!r}."
+            )
+    ink, width = plt.rcParams["axes.edgecolor"], kw.pop("linewidth", plt.rcParams["lines.linewidth"])
+    line = {"color": ink, "linewidth": width}
+    drawn = ax.boxplot(
+        [g[np.isfinite(g)] for g in groups],
+        positions=np.arange(len(labels)),
+        tick_labels=labels,
+        patch_artist=True,
+        boxprops={"edgecolor": ink, "linewidth": width},
+        whiskerprops=line,
+        capprops=line,
+        medianprops=line,
+        flierprops={"markeredgecolor": ink, "markeredgewidth": width},
+        **({"label": label} if label else {}),
+        **kw,
+    )
+    for patch, colour in zip(drawn["boxes"], fills, strict=True):
+        patch.set_facecolor("none" if colour is None else colour)
+        if alpha is not None:
+            patch.set_alpha(alpha)
+
+
+def network_layer(path: str, output: str, source_dir: str):
+    """The layer *output* of the network whose sidecar is *path*, as the network delivers it — public API, imported by the emitted plot script.
+
+    What a figure layer reads when its ``used:`` names a network (:func:`tvbo.data.dataref.names_a_network`): an edge layer with the network's own sources read and its transforms applied, or a per-node quantity, labelled by node, through :func:`tvbo.data.cohort.read_network`, the reader a study analysis uses. *source_dir* is the study root the network's own references resolve against. The layer's selection is applied afterwards, as on any other layer.
+    """
+    from tvbo.data.cohort import read_network
+
+    return read_network(SimpleNamespace(output=output, sel=None), Path(path), source_dir=source_dir)
 
 
 def heatmap_orientation(da, C, x, y, nx, ny):
@@ -1416,6 +1716,8 @@ COLOR_OPTS = frozenset(
         "node_edgecolor",
         "facecolor",
         "coupling_color",
+        "outline_color",
+        "under_color",
     }
 )
 """Every option whose value is a colour, and so the only ones a palette role is resolved in.
@@ -1660,10 +1962,17 @@ _THEME_RCPARAMS = {
 }
 """Which rcParams each Theme slot fixes, value unchanged. The one place the spec's vocabulary meets matplotlib's, so a second backend replaces this table rather than the schema."""
 
+_THEME_COLOUR_RCPARAMS = {
+    "marker_edge_color": ("lines.markeredgecolor", "scatter.edgecolors"),
+}
+"""Which rcParams each colour-valued Theme slot fixes, its palette role or hue resolved to the colour it names."""
+
 _THEME_RCPARAM_VALUES = {
     "tick_format": {
         "sci": {"axes.formatter.limits": [-2, 3], "axes.formatter.use_mathtext": True},
         "plain": {"axes.formatter.limits": [-99, 99], "axes.formatter.useoffset": False},
+        "shortest": {},
+        "repr": {},
     },
     "spines": {
         "box": {f"axes.spines.{side}": True for side in ("top", "right", "left", "bottom")},
@@ -1693,6 +2002,7 @@ _SCRIPT_LOOK = ("colorbar_outline", "panel_number_weight", "panel_number_case", 
 THEME_CONSUMERS = frozenset(
     {
         *_THEME_RCPARAMS,
+        *_THEME_COLOUR_RCPARAMS,
         *_THEME_RCPARAM_VALUES,
         *_TYPE_SCALES,
         *_FIGURE_LOOK,
@@ -1725,6 +2035,9 @@ def theme_rcparams(theme: dict) -> dict:
         if value is None:
             continue
         out.update(dict.fromkeys(params, value))
+    for slot, params in _THEME_COLOUR_RCPARAMS.items():
+        if theme.get(slot) is not None:
+            out.update(dict.fromkeys(params, resolve_color(theme[slot])))
     faces = [str(f) for f in (theme.get("font_family") or [])]
     if faces:
         if faces[0] in _GENERIC_FONT_FAMILIES:
@@ -1873,11 +2186,15 @@ _AXIS_ENUMS = frozenset({"xlabel_side", "ylabel_side", "xscale", "yscale"})
 _AXIS_LIMITS = frozenset({"xlim", "ylim", "zlim"})
 _TICK_SLOTS = (
     "tick_size",
+    "xtick_size",
+    "ytick_size",
     "tick_length",
     "tick_prune",
     "nbins",
     "xticks",
     "yticks",
+    "xticklabels",
+    "yticklabels",
     "hide_xticklabels",
     "hide_yticklabels",
     "xtick_rotation",
@@ -1899,12 +2216,22 @@ _FLAT_SLOTS = (*_TICK_SLOTS, *_AXIS_SLOTS, *_PANEL_SLOTS)
 
 _SLOT_ENUMS = _AXIS_ENUMS | _TICK_ENUMS
 _SLOT_FLOATS = _AXIS_LIMITS | {"xticks", "yticks"}
+_SLOT_TEXTS = frozenset({"xticklabels", "yticklabels"})
 
-_RULE_DECOR = ("color", "width", "dash", "label")
-_REGION_DECOR = ("color", "fill", "opacity")
+_RULE_DECOR = ("color", "width", "dash", "label", "above")
+_REGION_DECOR = ("color", "fill", "opacity", "width", "dash")
 _RULE_DIRECTIVES = tuple(f"{k}{s}" for k in ("axhline", "axvline", "axline") for s in ("", *(f"_{d}" for d in _RULE_DECOR)))
 _REGION_DIRECTIVES = ("region", *(f"region_{d}" for d in _REGION_DECOR))
-_LEGEND_DIRECTIVES = ("legend", "legend_frame", "legend_columns", "legend_title", "legend_handle_length")
+_LEGEND_DIRECTIVES = (
+    "legend",
+    "legend_frame",
+    "legend_columns",
+    "legend_title",
+    "legend_handle_length",
+    "legend_order",
+)
+_KEY_ENTRY_DIRECTIVES = ("legend_order", "key_markers", "key_texts")
+"""The directives that shape the key's entries rather than its placement, read by the template's ``_key_entries``: the labels the legend's ``order`` keys first, and, gathered from the layers, the labels keyed by their marker alone and the labels whose numbers are read from a result."""
 _DRAWER_DIRECTIVES = (*_LEGEND_DIRECTIVES, "xlabel", "ylabel", "xlabel_pad", "ylabel_pad")
 """What a custom panel declares about its axes that only the template can honour: its drawer owns the interior and gets no axis pass, so the labels and the legend go on once it has drawn."""
 _CAMERA_DIRECTIVES = ("elev", "azim", "zoom")
@@ -1956,7 +2283,7 @@ _POST_FORMAT_OPTS = {
 }
 
 
-_KIND_SLOTS = ("surface", "volume", "network", "grid", "colorbar", "spring")
+_KIND_SLOTS = ("surface", "volume", "network", "grid", "colorbar", "spring", "table")
 """The panel slots that carry a whole kind's options as one object. Ordered, so what a panel resolves to does not depend on the order its slots happen to be declared in."""
 
 _SCALE_ATTRS = ("colormap", "vmin", "vmax", "symmetric", "percentile")
@@ -1985,7 +2312,16 @@ _KIND_ATTRS = {
         "edge_color",
         "edge_width",
     ),
-    "volume": (*_SCALE_ATTRS, "atlas", "image", "view", "intensity_projection"),
+    "volume": (
+        *_SCALE_ATTRS,
+        "atlas",
+        "image",
+        "view",
+        "intensity_projection",
+        "outline_color",
+        "outline_width",
+        "under_color",
+    ),
     "network": (
         *_SCALE_ATTRS,
         "connectome",
@@ -2025,6 +2361,7 @@ _KIND_ATTRS = {
         "show",
         "label",
         "ticks",
+        "tick_count",
         "ticklabels",
         "decimals",
         "fraction",
@@ -2033,7 +2370,10 @@ _KIND_ATTRS = {
         "orientation",
         "location",
         "width",
+        "shrink",
+        "extend",
     ),
+    "table": ("dimension", "columns", "rows", "corner", "row_label_width", "text_scale"),
     "legend": (
         "show",
         "loc",
@@ -2046,6 +2386,7 @@ _KIND_ATTRS = {
         "markers",
         "handles",
         "handle_length",
+        "order",
     ),
 }
 """Every attribute of the object each built-in kind's loose options became, in the schema's own words. The one list per kind: what a panel may declare, what the drawing code is handed, and what the retired spelling was are all read off it below."""
@@ -2066,11 +2407,25 @@ _KIND_RENAMES = {
     },
     "grid": {},
     "spring": {},
+    "table": {},
     "colorbar": {
         "show": "colorbar",
         **{
             a: f"colorbar_{a}"
-            for a in ("label", "ticks", "ticklabels", "decimals", "fraction", "pad", "aspect", "orientation", "location")
+            for a in (
+                "label",
+                "ticks",
+                "tick_count",
+                "ticklabels",
+                "decimals",
+                "fraction",
+                "pad",
+                "aspect",
+                "orientation",
+                "location",
+                "shrink",
+                "extend",
+            )
         },
     },
     "legend": {"handle_length": "handlelength", "columns": "ncols", "frame": "frameon"},
@@ -2211,8 +2566,11 @@ def _declared_marks(panel) -> dict:
         out.update(_per_mark(regions, "region", _REGION_DECOR))
     for slot in _FLAT_SLOTS:
         raw = getattr(panel, slot, None)
-        if raw is None or (slot in _SLOT_FLOATS and len(raw) == 0):
-            continue  # a multivalued slot nobody declared arrives as [], which must not read as a declaration of nothing
+        if raw is None or (slot in _SLOT_FLOATS | _SLOT_TEXTS and len(raw) == 0):
+            continue  # a multivalued slot nobody declared arrives empty, which must not read as a declaration of nothing
+        if slot in _SLOT_TEXTS:
+            out[slot] = _tick_texts(raw)
+            continue
         out[slot] = (
             [float(v) for v in raw] if slot in _SLOT_FLOATS else (_enum_value(raw) if slot in _SLOT_ENUMS else _plain(raw))
         )
@@ -2223,6 +2581,13 @@ def _declared_marks(panel) -> dict:
         if camera.get(slot) is not None:
             out[key] = float(camera[slot])
     return out
+
+
+def _tick_texts(raw) -> dict:
+    """A tick-label slot as ``{printed label: text}``, from either spelling of the keyed collection."""
+    plain = _plain(raw)
+    pairs = plain.items() if isinstance(plain, dict) else ((member["label"], member) for member in plain)
+    return {str(key): member["text"] if isinstance(member, dict) else str(member) for key, member in pairs}
 
 
 def _declared_legend(panel) -> dict:
@@ -2246,6 +2611,10 @@ def _declared_legend(panel) -> dict:
         spec = {k: v for k, v in items if not k.startswith("_") and v is not None and v != []}
     if spec.get("show") is False:
         return {}
+    if _enum_value(getattr(panel, "kind", None)) == "legend" and spec.get("order"):
+        raise ValueError(
+            f"panel {getattr(panel, 'panel_key', '?')}: a free-standing key lists its `labels` in the order they are written, so `order` has nothing to reorder."
+        )
     if _enum_value(getattr(panel, "kind", None)) == "legend":
         return {  # the panel IS the key, so its drawer reads the entries and the placement unprefixed
             _KIND_DIRECTIVES["legend"].get(k, k): (_enum_value(v) if k == "loc" else _plain(v))
@@ -2258,6 +2627,7 @@ def _declared_legend(panel) -> dict:
         ("columns", "legend_columns"),
         ("title", "legend_title"),
         ("handle_length", "legend_handle_length"),
+        ("order", "legend_order"),
     ):
         if spec.get(slot) is not None:
             out[key] = _plain(spec[slot])
@@ -2275,6 +2645,8 @@ _NUMERIC_AXIS_OPTS = {
     "axline",
     "nbins",
     "tick_size",
+    "xtick_size",
+    "ytick_size",
     "tick_length",
     "xtick_rotation",
     "ytick_rotation",
@@ -2409,6 +2781,11 @@ def _annotations(panel, base_dir=Path(".")) -> list:
             text_kwargs["weight"] = _enum_value(a.font_weight)
         text_kwargs.setdefault("ha", "center")
         text_kwargs.setdefault("va", "center")
+        frame = bool(getattr(a, "frame", None))
+        if frame and (arrow or tail):
+            raise ValueError(
+                f"annotation {a.text!r} of panel {getattr(panel, 'panel_key', '?')!r}: `frame` boxes a label that stands alone, and this one points along an arrow."
+            )
         out.append(
             {
                 "text": a.text,
@@ -2420,6 +2797,7 @@ def _annotations(panel, base_dir=Path(".")) -> list:
                 "tail": tail,
                 "significance": _significance(a, base_dir),
                 "backdrop": getattr(a, "backdrop", None) is not False,
+                **({"frame": True} if frame else {}),
                 "kwargs": text_kwargs,
             }
         )
@@ -2513,7 +2891,7 @@ def _caption_annotations(panel, base_dir, any_value: bool = False) -> list[tuple
             continue
         placeholder = getattr(owner, "placeholder", None) or getattr(panel, "placeholder", None)
         if any_value:
-            sentence = _sentence(str(a.text).format(_AnyNumber()))
+            sentence = _sentence(fill_fields(str(a.text), lambda name: _AnyNumber()))
             sentences.append((key, f"{_MAYBE[0]}{sentence}{_MAYBE[1]}" if placeholder else sentence))
             continue
         layer = _resolve_layer(_UsedOnly(used), "cartesian", Path(base_dir))
@@ -2523,7 +2901,7 @@ def _caption_annotations(panel, base_dir, any_value: bool = False) -> list[tuple
             raise FileNotFoundError(
                 f"caption annotation {a.text!r} of panel {getattr(panel, 'panel_key', '?')!r} reads a container that is not under {base_dir}, and the panel declares no placeholder."
             )
-        sentences.append((key, _sentence(str(a.text).format(load_scalar(layer)))))
+        sentences.append((key, _sentence(format_fields(str(a.text), layer))))
     return sentences
 
 
@@ -2579,12 +2957,20 @@ def _container_path(iri, base_dir: Path, results_dir: Path | None = None, *, pla
 
     An IRI that names a study (``tvbo:exp/<study>/exp-N``) is resolved against that study's root rather than ``base_dir``, so a figure owned by a study-of-studies can read a member's run; the name is matched within the tree the referring study belongs to and an unmatched or ambiguous one raises.
 
+    An IRI that names a network (:func:`~tvbo.data.dataref.network_file`) names no container and returns ``""``: the layer reads the network where it is declared (:func:`network_layer`), and a render rule has no product of the study to wait for.
+
     Returns ``""`` when the container is not there, which a panel declaring a ``placeholder`` relies on: the generated script draws the honest label instead of a plot, so a partially-run study still renders. With *planned*, an analysis whose container is not there returns the path the analysis writes instead (:func:`~tvbo.data.dataref.analysis_container_path`, under the results directory the lookup read), so a script generated before the analysis ran reads its container once it is written and a render rule names the file it waits for; an experiment returns ``""`` either way, since its container's name carries its run's entities, which the reference does not give. The drawing of a figure and its rule's inputs pass *planned*; a reader that asks whether the container exists (a caption's number, whether a figure joins a kit's default target, which author path a kit rewrites) does not. A panel without a placeholder gets a named error from :func:`open_container` at render time. Several runs of one experiment raise :class:`~tvbo.data.dataref.AmbiguousContainerError` instead, since drawing whichever sorts first is how a figure comes to show one run's experiments against another run's analyses.
     """
     if not iri:
         return ""
     from tvbo.adapters.bids import entity_value
-    from tvbo.data.dataref import analysis_container_path, iri_scope, locate_analysis_container, locate_exp_container
+    from tvbo.data.dataref import (
+        analysis_container_path,
+        iri_scope,
+        locate_analysis_container,
+        locate_exp_container,
+        network_file,
+    )
     from tvbo.data.dataref import experiment_id as _experiment_id
     from tvbo.utils.study_layout import sibling_study_root, study_path
 
@@ -2595,6 +2981,8 @@ def _container_path(iri, base_dir: Path, results_dir: Path | None = None, *, pla
     _kind, owner, _name = iri_scope(iri)
     if owner:
         base_dir = sibling_study_root(owner, base_dir) or base_dir
+    if network_file(iri, base_dir) is not None:
+        return ""  # a network is read where it is declared (`network_layer`), not from a container
     key = re.split(r"[:/#]", str(iri))[-1]  # last IRI segment (e.g. "exp-3" or "fig3")
     results = (None if owner else results_dir) or study_path("results", root=base_dir)
     # Only an experiment reference (exp-N / expN / bare N) names a run. A digit-bearing but non-experiment IRI (e.g. rec-avgMatrix_atlas-HCPMMP1) must NOT be misread as exp-1 — the strict matcher DataRef.experiment_id already uses decides.
@@ -2616,19 +3004,22 @@ def _container_path(iri, base_dir: Path, results_dir: Path | None = None, *, pla
 def load_layer(layer: dict):
     """Open a custom panel's resolved layer into a DataArray (public API).
 
-    A registered ``custom`` panel receives ``ctx`` with a ``layers`` list of resolved-layer dicts (container path, output, transform, selector — all resolved by ``build_context``); it calls ``bsplot.load_layer(ctx["layers"][i])`` to open the i-th one as an xarray ``DataArray`` with the declared ``transform``, ``.sel`` and ``encoding.display`` already applied, the selection taken as every ``DataRef`` reader takes it (:func:`~tvbo.data.dataref.select_labeled`). A ``Layer.transform`` runs before the selection and a ``DataRef.transform`` after it, which is the order the two slots are documented in and the only thing that distinguishes them; the display conversion runs last (:func:`to_display`), so the selection reads the stored values. The shared container cache means opening the same file across panels is free.
+    A registered ``custom`` panel receives ``ctx`` with a ``layers`` list of resolved-layer dicts (container path, output, transform, selector — all resolved by ``build_context``); it calls ``bsplot.load_layer(ctx["layers"][i])`` to open the i-th one as an xarray ``DataArray`` with the declared ``transform``, ``.sel`` and ``encoding.display`` already applied, the selection taken as every ``DataRef`` reader takes it (:func:`~tvbo.data.dataref.select_labeled`). A layer whose ``used`` names a network reads that network's layer instead (:func:`network_layer`). A ``Layer.transform`` runs before the selection and a ``DataRef.transform`` after it, which is the order the two slots are documented in and the only thing that distinguishes them, and a ``Layer.transform`` over a container gathered from whole-run cells is refused where the selection would reach the gather's padding (:func:`~tvbo.data.dataref.refuse_padding`); the display conversion runs last (:func:`to_display`), so the selection reads the stored values. The shared container cache means opening the same file across panels is free.
 
     Under an animation the emitted script binds ``frame_dim``/``frame_pos`` onto each layer before handing the context over, so a drawer that knows nothing about animation still draws the frame the rest of the figure is at.
     """
     name, ref_name = layer.get("transform"), layer.get("ref_transform")
     fn = registered(TRANSFORMS, name, "transform") if name else None  # spec error before any IO
     ref_fn = registered(TRANSFORMS, ref_name, "transform") if ref_name else None
-    ds = _open_ds(layer["container"])
-    from tvbo.data.dataref import network_trial, output_array, select_labeled
+    from tvbo.data.dataref import network_trial, output_array, refuse_padding, select_labeled
 
-    trial, sel = network_trial(layer["output"], layer.get("sel"))
-    da = output_array(ds, layer["container"], layer["output"], trial)
+    if layer.get("network"):
+        da, sel = network_layer(layer["network"], layer["output"], layer["network_root"]), layer.get("sel")
+    else:
+        trial, sel = network_trial(layer["output"], layer.get("sel"))
+        da = output_array(_open_ds(layer["container"]), layer["container"], layer["output"], trial)
     if fn:
+        refuse_padding(da, sel)
         da = fn(da)
     da = select_labeled(da, sel)
     if ref_fn:
@@ -2717,7 +3108,7 @@ def _used_ref(used):
 def _refuse_by_label(used) -> None:
     """Refuse a figure binding that declares ``reconcile: by_label``, naming it.
 
-    A figure draws what a binding reads in its container's order and lays nothing out on another node order, so the directive would pass for an alignment that never happened. Every binding a figure opens is checked here before its container is looked up: by :func:`_resolve_layer` a layer of any panel, inset or grid cell and an annotation's ``used``, ``tail_used`` and ``significance``, and by :func:`_mesh_container` a surface's mesh. The slot defaults to ``none``, so only a declared ``by_label`` is refused.
+    A figure draws what a binding reads in its container's order and lays nothing out on another node order, so the directive would pass for an alignment that never happened. Every binding a figure opens is checked here before its container is looked up: by :func:`_resolve_layer` a layer of any panel, inset or grid cell, its ``label_used``, and an annotation's ``used``, ``tail_used`` and ``significance``, and by :func:`_mesh_container` a surface's mesh. The slot defaults to ``none``, so only a declared ``by_label`` is refused.
     """
     from tvbo.data.dataref import _reference_text, reconcile_mode
 
@@ -2750,32 +3141,113 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
 
     Every layer and annotation binding a figure draws or prints passes through here, so a ``used`` declaring ``reconcile: by_label`` is refused here (:func:`_refuse_by_label`), before anything is opened.
 
+    A ``used`` naming a network (:func:`~tvbo.data.dataref.names_a_network`) is read from that network (:func:`network_layer`), and the entry carries its sidecar under ``network``; an entry gains ``twin`` when the layer is drawn on its panel's second y axis. Both keys are absent otherwise, so an entry that uses neither is what it always was.
+
     *planned* is :func:`_container_path`'s: a binding the script draws passes it, so an analysis not yet run is read from the path it writes once it is there; the caption composer does not, since it leaves out the sentence of a placeholder panel whose container is absent.
 
     The encoding's ``display`` is resolved here to the factor each converted channel is drawn at (:func:`_resolve_display`), so a malformed conversion is refused before any script is written.
     """
+    from tvbo.data.dataref import names_a_network
+
     used, enc = layer.used, getattr(layer, "encoding", None)
     _refuse_by_label(used)
+    network = names_a_network(used, base_dir)
     # str() collapses the MarkType enum (dataclass flavor) to a plain string the template compares.
     mark = str(layer.mark) if layer.mark else ("heatmap" if panel_kind == "heatmap" else "line")
     style = getattr(layer, "style", None)
     triangle = getattr(layer, "triangle", None)
     color = getattr(enc, "color", None)
-    detail = getattr(enc, "detail", None)
-    if detail and (mark != "line" or panel_kind == "line3d"):
-        raise ValueError(
-            f"layer {used.output!r}: `detail: {detail}` draws one line per entry, which only a `line` layer of a 2-D panel does; this layer draws {mark!r} on a {panel_kind!r} panel."
-        )
     kwargs = _heatmap_kwargs(style) if mark == "heatmap" else _style_kwargs(style)
     label = getattr(layer, "label", None)
     # A `color` ENCODING means one of two things, and the mark decides which. On a `scatter` it is a THIRD QUANTITY per point — the paper's convention of shading a cloud by the variable it is not plotted against — drawn as one artist with `c=`. On a line it fans one artist per entry along the named dim, each labelled with its own coordinate value. Every other mark draws a single artist that keeps its own colour and label.
     _shades_points = bool(color) and mark == "scatter"
-    _fans_by_color = bool(color) and mark not in ("scatter", "bar", "area", "heatmap", "band", "errorbar", "rule")
+    _fans_by_color = bool(color) and mark not in ("scatter", "bar", "area", "heatmap", "band", "errorbar", "rule", "box")
+    if mark == "box" and not getattr(enc, "x", None):
+        raise ValueError(
+            f"box layer reading {used.output!r}: a box is drawn per category along the dimension `x` names, and this layer names none."
+        )
+    if mark == "arrow" and panel_kind != "surface":
+        raise ValueError(
+            f"arrow layer reading {used.output!r}: an arrow is drawn on a mesh's vertices, so only a `surface` panel takes one; this panel is {panel_kind!r}."
+        )
+    arrow_extras = [
+        slot
+        for slot, stated in (("label", label), ("style.colormap", getattr(style, "colormap", None)), ("encoding.color", color))
+        if stated
+    ]
+    if mark == "arrow" and arrow_extras:
+        raise ValueError(
+            f"arrow layer reading {used.output!r}: {arrow_extras} would be dropped, since every arrow of a layer is drawn in the one `style.color` and a surface panel keys no artist by a label."
+        )
+    outline = _plain(getattr(layer, "outline", None))
+    if outline is not None and mark != "heatmap":
+        raise ValueError(
+            f"{mark} layer reading {used.output!r}: `outline` traces the cells a heatmap layer paints, and this layer paints none."
+        )
+    straight = outline is not None and _enum_value(outline.get("edge")) == "straight"
+    if straight and not triangle:
+        raise ValueError(
+            f"heatmap layer reading {used.output!r}: `edge: straight` draws the diagonal of a `triangle`, and this layer paints its whole matrix."
+        )
+    detail = getattr(enc, "detail", None)
+    if detail and mark != "line":
+        raise ValueError(
+            f"{mark} layer reading {used.output!r}: `detail` splits a `line` layer into one line per entry, and a {mark} draws no lines to split."
+        )
+    if detail and color:
+        raise ValueError(
+            f"line layer reading {used.output!r}: `detail` draws its parts alike and `color` tells them apart; declare one of the two."
+        )
+    shading = _enum_value(getattr(layer, "shading", None))
+    if shading and mark != "heatmap":
+        raise ValueError(
+            f"{mark} layer reading {used.output!r}: `shading` sets how a heatmap fills its cells, and this layer paints none."
+        )
+    if shading == "gouraud" and (outline is not None or triangle):
+        raise ValueError(
+            f"heatmap layer reading {used.output!r}: `shading: gouraud` blends the colour between values, so there are no cells for an `outline` to trace and no values in a `triangle`'s masked half to blend toward."
+        )
+    color_range = _enum_value(getattr(layer, "color_range", None))
+    if color_range and mark != "heatmap":
+        raise ValueError(
+            f"{mark} layer reading {used.output!r}: `color_range` sets what a heatmap's colour scale spans, and this layer paints no cells."
+        )
+    if color_range == "whole" and not triangle:
+        raise ValueError(
+            f"heatmap layer reading {used.output!r}: `color_range: whole` scales a `triangle` over the whole matrix it is half of, and this layer already paints its whole matrix."
+        )
     if label and mark != "heatmap" and not _fans_by_color:
         kwargs["label"] = str(label)  # matplotlib reads the legend entry off the artist
-    if _fans_by_color or _shades_points:
+    label_used, legend_marker = getattr(layer, "label_used", None), bool(getattr(layer, "legend_marker", None))
+    for slot, stated in (("label_used", label_used is not None), ("legend_marker", legend_marker)):
+        if stated and "label" not in kwargs:
+            raise ValueError(
+                f"{mark} layer reading {used.output!r}: `{slot}` shapes the key entry of the layer's `label`, and this layer keys no artist by a label of its own."
+            )
+    if legend_marker and mark != "line":
+        raise ValueError(
+            f"{mark} layer reading {used.output!r}: `legend_marker` keys a `line` layer by its marker without the line, and a {mark} has no line to leave out."
+        )
+    if legend_marker and kwargs.get("marker") in (None, "", "None", "none"):
+        raise ValueError(
+            f"line layer reading {used.output!r}: `legend_marker` keys the layer by its marker alone, and its style declares no `marker`."
+        )
+    if _fans_by_color or _shades_points or (mark == "box" and color):
         kwargs.pop("color", None)  # a per-entry/per-point colour and a layer-wide one collide
     return {
+        **({"network": str(network), "network_root": str(base_dir)} if network else {}),
+        **({"twin": True} if getattr(layer, "twin", None) else {}),
+        **(
+            {
+                "outline": {
+                    "color": resolve_color(outline.get("color") or "ink"),
+                    "width": outline.get("width"),
+                    "straight": straight,
+                }
+            }
+            if outline is not None
+            else {}
+        ),
         "container": _layer_container(_used_ref(used), base_dir, planned=planned),
         "output": used.output,
         "mark": mark,
@@ -2783,13 +3255,21 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
         "y": getattr(enc, "y", None),
         "z": getattr(enc, "z", None),
         "color": color,
-        "detail": detail,
         "cmap": resolve_colormap(getattr(style, "colormap", None)),
         "cmap_declared": bool(getattr(style, "colormap", None)),
         "transform": getattr(layer, "transform", None),
         "ref_transform": getattr(used, "transform", None),
         "sel": _sel_dict(used),
         "triangle": str(triangle) if triangle else None,
+        **({"shading": shading} if shading else {}),
+        **({"color_range": "whole"} if color_range == "whole" else {}),
+        **({"detail": str(detail)} if detail else {}),
+        **(
+            {"label_used": _resolve_layer(_UsedOnly(label_used), "cartesian", base_dir, planned=planned)}
+            if label_used is not None
+            else {}
+        ),
+        **({"legend_marker": True} if legend_marker else {}),
         "style": kwargs,
         "frame": _frame_role(layer, animation),
         "display": _resolve_display(used, enc, mark, panel_kind),
@@ -2829,13 +3309,13 @@ def _resolve_display(used, enc, mark, panel_kind) -> dict:
 
 
 def _value_channel(mark, panel_kind, enc) -> str | None:
-    """The channel a layer draws its own values on: the colour of a heatmap or a brain map, x for a vertical rule or a horizontal bar, none on a 3-D panel (whose channels each name a coordinate), and y otherwise."""
+    """The channel a layer draws its own values on: the colour of a heatmap or a brain map, x for a vertical rule or a horizontal bar or error bar, none on a 3-D panel (whose channels each name a coordinate), and y otherwise."""
     x, y = getattr(enc, "x", None), getattr(enc, "y", None)
     if mark == "heatmap" or panel_kind in ("surface", "volume", "network", "colorbar"):
         return "color"
     if panel_kind == "line3d":
         return None
-    if (mark == "rule" and x) or (mark == "bar" and y and not x):
+    if (mark == "rule" and x) or (mark in ("bar", "errorbar") and y and not x):
         return "x"
     return "y"
 
@@ -2860,10 +3340,10 @@ def _frame_role(layer, animation) -> str | None:
 
 
 # Interior drawn by a callable or sub-axes rather than by the grammar.
-_DRAWER_KINDS = {"custom", "surface", "volume", "network", "grid", "line3d", "spring"}
+_DRAWER_KINDS = {"custom", "surface", "volume", "network", "grid", "line3d", "spring", "table"}
 
 # Kinds whose interior is a built-in callable, needing no `render:` and no code_modules.
-_BUILTIN_PANELS = {"surface", "volume", "network", "colorbar", "legend", "spring"}
+_BUILTIN_PANELS = {"surface", "volume", "network", "colorbar", "legend", "spring", "table"}
 
 # Kinds whose axes span what no frame moves (a mesh, a brain, a picture, a key), so a movie has no extent to pin on them.
 _FIXED_EXTENT_KINDS = {"surface", "volume", "network", "image", "colorbar", "legend"}
@@ -3041,6 +3521,10 @@ def _resolve_drawable(panel, key, base_dir, animation=None) -> dict:
     """
     kind = str(panel.kind)  # datamodel enum -> plain string (flavor-agnostic)
     opts = _panel_opts(panel)
+    if kind == "table":
+        _refuse_table_extras(panel, key)
+    elif getattr(panel, "table", None) is not None:
+        raise ValueError(f"panel {key}: `table` sets what a `kind: table` panel prints, and this panel is a {kind!r} one.")
     if opts.get("mesh_result") is not None:
         opts["mesh_result"] = _mesh_container(opts["mesh_result"], base_dir)
     # A grid's `layers:` belong to its cells, so they are not also drawn on the host axes.
@@ -3077,8 +3561,13 @@ def _resolve_drawable(panel, key, base_dir, animation=None) -> dict:
             colorbar_kwargs[kw] = str(opts[name])
     if opts.get("colorbar_aspect"):
         colorbar_kwargs["aspect"] = float(opts["colorbar_aspect"])
+    if opts.get("colorbar_shrink") is not None:
+        colorbar_kwargs["shrink"] = float(opts["colorbar_shrink"])
+    if opts.get("colorbar_extend"):
+        colorbar_kwargs["extend"] = str(opts["colorbar_extend"])
     # Default the axis labels to the first layer's x-dim / output and the display it declares; opts override them.
     axopts = _axopts(panel)
+    axopts.update(_key_entries(layers, key, axopts))
     # A DECLARED frame (the paper's own tick marks and ranges) is re-applied after the theme's axis rule has placed everything nobody declared, so intent written in the spec is never replaced by it. A custom panel's declared labels and legend go on then too, because its drawer gets no axis pass of its own and nothing else would apply them.
     post = {k: v for k, v in axopts.items() if k in _POST_FORMAT_OPTS or (kind == "custom" and k in _DRAWER_DIRECTIVES)}
     if kind in ("cartesian", "heatmap", "line3d") and layers:
@@ -3086,6 +3575,9 @@ def _resolve_drawable(panel, key, base_dir, animation=None) -> dict:
         axopts.setdefault("ylabel", _default_label(layers[0], "y", layers[0]["output"]))
     if kind == "line3d" and layers:
         axopts.setdefault("zlabel", _default_label(layers[0], "z"))
+    twin = _twin_axis(panel, key, kind, layers, axopts)
+    grid_lines = _panel_grid(panel, key, kind)
+    type_scales = _panel_type_scales(panel, key, kind)
     placeholder = getattr(panel, "placeholder", None)
     # A built-in kind names no `render:` and falls back to the callable core registers.
     render = getattr(panel, "render", None) or (kind if kind in _BUILTIN_PANELS else None)
@@ -3121,10 +3613,12 @@ def _resolve_drawable(panel, key, base_dir, animation=None) -> dict:
         "colorbar": colorbar,
         "colorbar_kwargs": colorbar_kwargs,
         "colorbar_label": opts.get("colorbar_label"),
+        "colorbar_outline_width": 0.5,
         # Ticks written out to this many decimals instead of a shared multiplier. A slim bar has nowhere to put an exponent, so a range like 1e-4 otherwise reads as "3, 0, -1" — the axis is then silently wrong by four orders of magnitude.
         "colorbar_decimals": opts.get("colorbar_decimals"),
         # A paper's colourbar tick set is declared intent exactly as `xticks` is, and often carries meaning of its own — the two end values of a deliberately narrow range.
         "colorbar_ticks": opts.get("colorbar_ticks"),
+        "colorbar_tick_count": tick_count(opts.get("colorbar_tick_count"), opts.get("colorbar_ticks")),
         # Cells of blank band between two triangle layers, so the halves read as two quantities rather than one field (the paper's own `extra_diagonal`).
         "triangle_gap": int(opts.get("triangle_gap", 0) or 0),
         "atlas_strip": _strip_entry(strip, base_dir) if strip else None,
@@ -3135,12 +3629,80 @@ def _resolve_drawable(panel, key, base_dir, animation=None) -> dict:
         "groups": [g for g in (_group_axis(opts, "x"), _group_axis(opts, "y")) if g],
         "number_loc": getattr(panel, "number_loc", None),
         "number": getattr(panel, "number", None),
+        **({"twin": twin} if twin else {}),
+        **({"grid_lines": grid_lines} if grid_lines else {}),
+        **({"type_scales": type_scales} if type_scales else {}),
         "insets": cells
         + [  # a grid cell IS an inset; only who computes the bounds differs
             dict(_resolve_drawable(inset, f"{key}_inset{i}", base_dir), bounds=_inset_bounds(inset, key, i))
             for i, inset in enumerate(getattr(panel, "insets", None) or [])
         ],
     }
+
+
+_TWIN_SLOTS = {"label": "ylabel", "limits": "ylim", "ticks": "yticks", "scale": "yscale"}
+"""Each `SecondAxis` attribute and the panel directive it is on the twin, so the twin is drawn by the pass that draws the panel's own axes."""
+
+
+def _twin_axis(panel, key, kind, layers, axopts) -> dict | None:
+    """A panel's second y axis as its template entry: the directives drawn on it, the colour of its labels and ticks, and the panel's legend as the keyword arguments of the one key drawn on the twin, which holds the marks of both axes and sits above them.
+
+    ``None`` when no layer declares ``twin``. A ``twin_y`` no layer is drawn on, and a twin layer on any kind but ``cartesian``, are refused. The declared limits, ticks and scale are re-applied after the theme's axis rule, as a panel's are (``post``).
+    """
+    declared = getattr(panel, "twin_y", None)
+    if not any(layer.get("twin") for layer in layers):
+        if declared is not None:
+            raise ValueError(
+                f"panel {key}: `twin_y` describes a second axis no layer is drawn on; mark that layer `twin: true`."
+            )
+        return None
+    if kind != "cartesian":
+        raise ValueError(
+            f"panel {key}: a `twin: true` layer is drawn on a second y axis, which only a `cartesian` panel has, not a {kind!r} one."
+        )
+    spec = _plain(declared) or {}
+    axopts_twin = {
+        directive: ([float(v) for v in spec[slot]] if slot in ("limits", "ticks") else _enum_value(spec[slot]))
+        for slot, directive in _TWIN_SLOTS.items()
+        if spec.get(slot) not in (None, [])
+    }
+    legend = {k: axopts.pop(k) for k in (*_LEGEND_DIRECTIVES, *_KEY_ENTRY_DIRECTIVES) if k in axopts}
+    return {
+        "axopts": axopts_twin,
+        "post": {k: v for k, v in axopts_twin.items() if k in _POST_FORMAT_OPTS},
+        "color": resolve_color(spec.get("color")),
+        "legend": _legend_kwargs(legend) if legend.get("legend") else None,
+        "entries": {k: legend[k] for k in _KEY_ENTRY_DIRECTIVES if k in legend},
+    }
+
+
+def _key_entries(layers, key, axopts) -> dict:
+    """The key-entry directives the layers of panel *key* declare: the labels keyed by their marker alone and the labels whose numbers ``label_used`` reads, each by the label as written.
+
+    Refused where the panel draws no key, since the entry they shape is never drawn.
+    """
+    markers = [layer["style"]["label"] for layer in layers if layer.get("legend_marker")]
+    texts = {layer["style"]["label"]: layer["label_used"] for layer in layers if layer.get("label_used")}
+    if (markers or texts) and not axopts.get("legend"):
+        slots = [slot for slot, stated in (("legend_marker", markers), ("label_used", texts)) if stated]
+        raise ValueError(
+            f"panel {key}: {' and '.join(f'`{s}`' for s in slots)} shape an entry of the key, and the panel declares no `legend`."
+        )
+    return {**({"key_markers": markers} if markers else {}), **({"key_texts": texts} if texts else {})}
+
+
+def _legend_kwargs(directives: dict) -> dict:
+    """A panel's resolved legend directives as the keyword arguments of the backend's legend call; an unstated one is left to the theme."""
+    out = {"loc": directives["legend"]} if isinstance(directives["legend"], str) else {}
+    for directive, kwarg, cast in (
+        ("legend_frame", "frameon", bool),
+        ("legend_columns", "ncols", int),
+        ("legend_title", "title", str),
+        ("legend_handle_length", "handlelength", float),
+    ):
+        if directives.get(directive) is not None:
+            out[kwarg] = cast(directives[directive])
+    return out
 
 
 def output_format(figure) -> str:
@@ -3213,6 +3775,135 @@ def _animation_window(window) -> list[float] | None:
     return bounds
 
 
+_PANEL_GRID = {"horizontal": "y", "vertical": "x", "both": "both"}
+"""The axis matplotlib grids for each of a panel's ``grid_lines``: horizontal lines stand at the y ticks."""
+
+
+def _panel_grid(panel, key, kind) -> str | None:
+    """The matplotlib axis a panel's declared ``grid_lines`` grids, ``"none"`` for a panel that clears the theme's grid, or None when it declares none.
+
+    Only a panel with two data axes has ticks to stand grid lines at, so any other kind refuses the slot rather than accepting and ignoring it.
+    """
+    grid = getattr(panel, "grid_lines", None)
+    if grid is None:
+        return None
+    if kind not in ("cartesian", "heatmap"):
+        raise ValueError(
+            f"panel {key}: `grid_lines` stands lines at the ticks of a `cartesian` or `heatmap` panel, not a {kind!r} one."
+        )
+    return _PANEL_GRID.get(_enum_value(grid), "none")
+
+
+def _panel_type_scales(panel, key, kind) -> dict:
+    """A panel's own ``title_scale`` and ``legend_scale`` as the rcParams they size, each a multiple of the body size, read as the theme's own type scales are.
+
+    A scale for text the panel does not print would be accepted and ignored, so a ``title_scale`` without a title and a ``legend_scale`` on a panel with no legend are refused.
+    """
+    has = {
+        "title_scale": bool(getattr(panel, "title", None)),
+        "legend_scale": bool(getattr(panel, "legend", None)) or kind == "legend",
+    }
+    out = {}
+    for slot, printed in has.items():
+        scale = getattr(panel, slot, None)
+        if scale is None:
+            continue
+        if not printed:
+            raise ValueError(
+                f"panel {key}: `{slot}` sizes text this panel does not print; it declares no {slot.split('_')[0]}."
+            )
+        out.update(dict.fromkeys(_TYPE_SCALES[slot], float(scale)))
+    return out
+
+
+_SCATTER_EDGE_ALIASES = {"linewidth": "linewidths", "lw": "linewidths", "edgecolor": "edgecolors", "ec": "edgecolors"}
+"""The other spellings matplotlib's ``scatter`` takes for its point outline's weight and colour."""
+
+
+def _theme_reach(drawables, theme: dict) -> None:
+    """Carry the theme's declared line weights and tick direction to the marks matplotlib does not take them from, in place, across panels, insets and grid cells.
+
+    ``axis_width`` frames every colour bar and ``tick_direction`` ticks a standalone one, ``line_width`` draws every panel rule that states no width of its own, and ``marker_edge_width`` and ``marker_edge_color`` outline every scatter point whose layer states no ``linewidths`` or ``edgecolors`` of its own; a scatter takes neither from the rcParams, and its layer's colour would otherwise colour the edge too. ``tick_format: shortest`` or ``repr``, which no rcParam states, becomes the tick format of every cartesian and heatmap axis that declares none of its own. A slot the theme leaves unset changes nothing, so each mark keeps what it is drawn with without a theme.
+    """
+    bar = {slot: theme[slot] for slot in ("axis_width", "tick_direction") if theme.get(slot) is not None}
+    rule_width = theme.get("line_width")
+    edges = {}
+    if theme.get("marker_edge_width") is not None:
+        edges["linewidths"] = float(theme["marker_edge_width"])
+    if theme.get("marker_edge_color") is not None:
+        edges["edgecolors"] = resolve_color(theme["marker_edge_color"])
+    for drawable in drawables:
+        if theme.get("tick_format") in ("shortest", "repr") and drawable["kind"] in ("cartesian", "heatmap"):
+            for opts in (drawable["axopts"], *([drawable["post_axopts"]] if not drawable.get("placeholder_only") else [])):
+                opts.setdefault("xtick_format", theme["tick_format"])
+                opts.setdefault("ytick_format", theme["tick_format"])
+        if "axis_width" in bar:
+            drawable["colorbar_outline_width"] = float(bar["axis_width"])
+        if bar and drawable["kind"] == "colorbar" and drawable["ctx"] is not None:
+            drawable["ctx"]["theme"] = bar
+        for rule in ("axhline", "axvline", "axline"):
+            if rule_width is not None and rule in drawable["axopts"]:
+                widths = drawable["axopts"].get(f"{rule}_width") or [None] * len(drawable["axopts"][rule])
+                drawable["axopts"][f"{rule}_width"] = [float(rule_width) if w is None else w for w in widths]
+        for layer in drawable["layers"]:
+            if edges and layer["mark"] == "scatter":
+                own = {_SCATTER_EDGE_ALIASES.get(k, k) for k in layer["style"]}
+                layer["style"].update({k: v for k, v in edges.items() if k not in own})
+        _theme_reach(drawable["insets"], theme)
+
+
+def outline_cells(ax, mesh, color, width=None, straight=False) -> None:
+    """Trace the edge of the cells *mesh* paints on *ax*: the rim of a whole matrix, the stepped edge of a triangle, the border of any region its masked or non-finite cells leave.
+
+    An edge is drawn wherever a painted cell meets an unpainted one or the border of the grid, so the line follows exactly the cells the reader sees, at the mesh's own cell corners. With *straight* the painted cells are one triangle and its outline is the three straight sides through the corners of its bounding cells, the diagonal drawn as one line rather than a staircase. *width* unset takes the axes' line weight. The line is not clipped, so the half of it outside the matrix is drawn too.
+    """
+    import matplotlib.pyplot as plt
+    import numpy as np
+    from matplotlib.collections import LineCollection
+    from matplotlib.patches import Polygon
+
+    corners = np.asarray(mesh.get_coordinates())
+    values = mesh.get_array()
+    painted = ~(np.ma.getmaskarray(values) | ~np.isfinite(np.ma.getdata(values).astype(float)))
+    painted = painted.reshape(corners.shape[0] - 1, corners.shape[1] - 1)
+    style = {
+        "linewidth": plt.rcParams["axes.linewidth"] if width is None else float(width),
+        "capstyle": "projecting",
+        "zorder": mesh.get_zorder() + 0.5,
+        "clip_on": False,
+    }
+    if straight:
+        rows, cols = np.nonzero(painted)
+        r0, r1, c0, c1 = rows.min(), rows.max(), cols.min(), cols.max()
+        around = [((r0, c0), (r0, c0)), ((r0, c1), (r0, c1 + 1)), ((r1, c1), (r1 + 1, c1 + 1)), ((r1, c0), (r1 + 1, c0))]
+        ax.add_patch(
+            Polygon([corners[corner] for cell, corner in around if painted[cell]], fill=False, edgecolor=color, **style)
+        )
+        return
+    rim = np.pad(painted, 1)
+    rows, cols = np.nonzero(rim[1:, 1:-1] != rim[:-1, 1:-1])
+    down_rows, down_cols = np.nonzero(rim[1:-1, 1:] != rim[1:-1, :-1])
+    segments = np.concatenate(
+        [
+            np.stack([corners[rows, cols], corners[rows, cols + 1]], axis=1),
+            np.stack([corners[down_rows, down_cols], corners[down_rows + 1, down_cols]], axis=1),
+        ]
+    )
+    ax.add_collection(LineCollection(segments, colors=color, linewidths=style.pop("linewidth"), **style), autolim=False)
+
+
+def _script_helpers(drawables) -> list[str]:
+    """The adapter helpers the emitted script imports beyond its fixed set: ``box_mark`` for a box layer, ``network_layer`` for a layer reading a network and ``outline_cells`` for an outlined heatmap layer, found across panels, insets and grid cells. Imported only where used, so a script that needs none is what it always was."""
+    found: set = set()
+    for drawable in drawables:
+        for layer in drawable.get("layers") or []:
+            found |= {"box_mark"} if layer["mark"] == "box" else set()
+            found |= {"network_layer"} if layer.get("network") else set()
+            found |= {"outline_cells"} if layer.get("outline") else set()
+        found |= set(_script_helpers(drawable.get("insets") or []))
+    return sorted(found)
+
+
 def build_context(figure, base_dir, outfile: str) -> dict:
     """Resolve a ``Figure`` into the template context (all IO paths + names resolved), with the figure's palette in force while the panels resolve, so a role a layer names becomes a colour here."""
     from tvbo.plot import axis_rule as _axis_rule
@@ -3223,6 +3914,7 @@ def build_context(figure, base_dir, outfile: str) -> dict:
     _palette_mod.use({k: v for k, v in theme.items() if k in _palette_mod.FIELDS})
     animation = _animation(figure)
     panels = [_resolve_drawable(panel, key, base_dir, animation) for key, panel in _items(figure.panels)]
+    _theme_reach(panels, theme)
     if figure.layout:
         layout = _mosaic(str(figure.layout).replace("/", "\n"))  # bsplot mosaics split rows on newline
     else:
@@ -3302,6 +3994,7 @@ def build_context(figure, base_dir, outfile: str) -> dict:
         "palette": {k: v for k, v in theme.items() if k in _palette_mod.FIELDS},
         "outfile": outfile,
         "panels": panels,
+        "helpers": _script_helpers(panels),
         "subplots_kwargs": subplots_kwargs,
         "layout_engine": theme.get("layout_engine"),
         "spine_rcparams": rcparams,

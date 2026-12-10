@@ -8,14 +8,9 @@ A mixin may hook construction. A ``mode="before"`` ``model_validator`` sees the 
 
 Three rules keep this working:
 
-* A mixin is a plain class, never a ``BaseModel`` subclass. Two models in the bases would
-  merge their ``model_config``, letting a mixin silently change validation for the class
-  it is attached to.
-* A mixin must not import :mod:`tvbo.datamodel` at module scope. The generated modules
-  import these, so a module-scope import back into them is a cycle; import inside the
-  method that needs it.
-* A mixin's name must end in ``Behaviour`` and its stem must name a class the schema
-  defines, or the build fails — otherwise it would attach to nothing, silently.
+* A mixin is a plain class, never a ``BaseModel`` subclass. Two models in the bases would merge their ``model_config``, letting a mixin silently change validation for the class it is attached to.
+* A mixin must not import :mod:`tvbo.datamodel` at module scope. The generated modules import these, so a module-scope import back into them is a cycle; import inside the method that needs it.
+* A mixin's name must end in ``Behaviour`` and its stem must name a class the schema defines, or the build fails — otherwise it would attach to nothing, silently.
 
 One mixin attaches by a schema rule instead of by its name: :class:`IriEnrichable`, which ``hatch_build`` gives to every class the schema declares an ``iri`` on. It lives in :mod:`tvbo.behaviour._enrich`, under a leading underscore, because the name rule above would otherwise look for a class called ``Enrich``. A behaviour mixin may refine what it provides — ``DynamicsBehaviour._from_ontology`` is how a model reaches the ontology — and reach the generic implementation through ``super()``, since behaviour is listed first.
 """

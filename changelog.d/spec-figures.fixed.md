@@ -1,0 +1,2 @@
+- **Generating a figure's script runs nothing.** An image panel's `source` was rendered when the script was generated, so `bsplot.render_code` and freezing a workflow kit ran stale browser captures on the machine that wrote the code. The generated script renders it before drawing the panel, on the machine that draws the figure.
+- **A band or error-bar layer reads an output that carries a length-1 axis**, such as an observation's single `variable`, by dropping that axis as a line does instead of refusing the shape.

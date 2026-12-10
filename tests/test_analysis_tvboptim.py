@@ -166,11 +166,12 @@ def test_ordering_holds_under_a_mapped_axis_too():
 # ------------------------------------------------ axes are declared, never inferred
 
 
-def test_reducing_expression_without_dims_is_refused():
-    """A rank the declaration does not imply must fail loudly, not be named from shape."""
-    a = _da([[1.0, 2.0], [3.0, 4.0]], ["subject", "mode"])
-    with pytest.raises(ValueError, match="declared, never read off a shape"):
-        render_tvboptim(_Analysis(rhs="sum(a)", apply_on_dimension="subject"), {"a": a})
+def test_reducing_expression_is_named_by_the_axes_it_leaves():
+    """A reduction is followed through the expression: summing every axis of a mapped lane leaves the mapped axis alone, named from the declaration and never from the result's shape."""
+    a = _da([[1.0, 2.0], [3.0, 4.0]], ["subject", "mode"], {"subject": [7, 8]})
+    out = render_tvboptim(_Analysis(rhs="sum(a)", apply_on_dimension="subject"), {"a": a})
+    assert out.dims == ("subject",)
+    np.testing.assert_allclose(out.values, [3.0, 7.0])
 
 
 def test_explicit_dims_are_honoured_for_a_reducing_expression():
@@ -222,7 +223,8 @@ def test_every_cell_of_a_sweep_runs_the_one_compiled_kernel():
     for scale in (0.5, 1.0, 2.0):
         out = render_tvboptim(analysis, {"a": a, "scale_swept_once": np.asarray(scale)})
         np.testing.assert_allclose(out.values, [scale, 2 * scale, 3 * scale])
-    fn = analysis_io._lowered("a * scale_swept_once", ("a", "scale_swept_once"), "jax", ())[0]
+    dims = (("a", ("node",)), ("scale_swept_once", ()))
+    fn = analysis_io._lowered("a * scale_swept_once", ("a", "scale_swept_once"), "jax", (), dims)[0]
     assert analysis_io._jitted(fn, None)._cache_size() == 1
 
 
@@ -273,6 +275,14 @@ def test_welch_psd_named_by_iri_is_scipys_welch_on_a_frequency_axis(tmp_path):
     assert got.dims == ("frequency", "node")
     assert list(got.coords["node"].values) == ["L", "R"]
     np.testing.assert_allclose(got.values, _welch(**lengths), rtol=1e-10, atol=1e-14)
+
+
+@pytest.mark.parametrize("nperseg", [np.asarray(256), xr.DataArray(256)], ids=["array", "labelled"])
+def test_a_zero_d_integer_array_is_bound_into_the_program_as_a_literal_is(nperseg):
+    """A 0-d integer array, as a ``used:`` reads a stored index, sets the shape of the result as the literal does, so it is bound in rather than traced."""
+    welch = Analysis(name="spectrum", iri="tvbo:functions/WelchPSD", execution={"backend": "tvboptim"})
+    got = render_tvboptim(welch, {"x": _signal(), "fs": 100.0, "nperseg": nperseg, "noverlap": 128, "nfft": 256})
+    np.testing.assert_allclose(got.values, _welch(nperseg=256, noverlap=128, nfft=256), rtol=1e-10, atol=1e-14)
 
 
 def test_a_sweep_over_an_integer_argument_generates_each_cell_with_its_value(tmp_path):

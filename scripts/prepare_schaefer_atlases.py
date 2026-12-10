@@ -5,8 +5,7 @@ This script maps files downloaded from ThomasYeoLab/CBIG (`schaefer2018_original
 
 Usage:
     python scripts/prepare_schaefer_atlases.py
-    python scripts/prepare_schaefer_atlases.py --scales 100 200 400 600 800 1000
-    python scripts/prepare_schaefer_atlases.py --networks 17 --copy
+    python scripts/prepare_schaefer_atlases.py --scales 100 200 400 600 800 1000 python scripts/prepare_schaefer_atlases.py --networks 17 --copy
 """
 
 from __future__ import annotations

@@ -1,0 +1,18 @@
+name: Rank
+label: Rank of every entry of a score
+description: The rank of every entry of a score among the finite ones, 1 for the smallest,
+  tied entries given the lowest rank they span as scipy's rankdata ranks them with
+  method min, and which entries rank first. The ranks run over every entry, whatever
+  the dimensions, and a NaN score takes no rank; a labelled score keeps its dimensions
+  and labels. It returns rank, NaN where the score is, and best, true where the rank
+  is 1.
+outputs:
+- rank
+- best
+arguments:
+  score:
+    name: score
+    description: The scores, lower for a better entry.
+callable:
+  name: rank
+  module: tvbo.analysis.statistics

@@ -12,7 +12,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from tvbo.data.analysis_io import _slot
-from tvbo.data.dataref import SUBJECT_DIM, sel_dict
+from tvbo.data.dataref import SUBJECT_DIM, of_session, sel_dict, session_label
 from tvbo.data.participants_table import TABLE_SUFFIXES, read_table, table_column
 from tvbo.data.registry import stem_entities
 from tvbo.utils import as_list, keyed_items, normalize_params
@@ -65,15 +65,32 @@ def subject_sidecars(root: Path, subject: str = "*") -> list[Path]:
     return sorted(Path(root).glob(f"sub-{subject}/**/*.yaml"))
 
 
-def subject_file(root: Path, subject: str, ents: dict, suffix: str | None) -> Path:
-    """The one sidecar of *subject* under *root* matching *ents* and *suffix*; none raises ``FileNotFoundError``, several ``ValueError``."""
+def subject_file(root: Path, subject: str, ents: dict, suffix: str | None, session=None) -> Path:
+    """The one sidecar of *subject* under *root* matching *ents* and *suffix*; none raises ``FileNotFoundError``, several ``ValueError``.
+
+    *session* is the running session of that subject, ``None`` for a run of the subject as a whole. Among the matches it keeps the files of that session, and where the subject has none of it, the files that carry no ``ses-`` entity, which every session of the subject shares (:func:`tvbo.data.dataref.of_session`). A query that fixes ``session`` itself is read as written, whichever session runs.
+    """
     sub = str(subject).removeprefix("sub-")
     matches = [f for s, f in match_subject_files(subject_sidecars(root, sub), ents, suffix) if s == sub]
+    held = {f: stem_entities(f.stem).get("ses") for f in matches}
+    if "ses" not in ents:
+        own = of_session(held, session)
+        if matches and not own:
+            raise FileNotFoundError(
+                f"No file for sub-{sub} of session {session_label(session)!r} matching query {ents} suffix={suffix!r} under {root}; it has files of {', '.join(sorted({f'ses-{s}' for s in held.values()}))}."
+            )
+        matches = own
     if not matches:
         raise FileNotFoundError(f"No file for sub-{sub} matching query {ents} suffix={suffix!r} under {root}.")
     if len(matches) > 1:
+        sessions = sorted({held[m] for m in matches} - {None})
+        by_session = (
+            f" They are of the sessions {', '.join(sessions)}: fix `session` in the query, or, where the file read follows the running subject, run one session of it (`tvbo run --subject {sub} --session <label>`)."
+            if session is None and len(sessions) > 1
+            else " Add entities to disambiguate."
+        )
         raise ValueError(
-            f"Query {ents} suffix={suffix!r} is ambiguous for sub-{sub}: {[m.name for m in matches]}. Add entities to disambiguate."
+            f"Query {ents} suffix={suffix!r} is ambiguous for sub-{sub}: {[m.name for m in matches]}.{by_session}"
         )
     return matches[0]
 
@@ -454,14 +471,14 @@ def describe_selection(selection: dict) -> str:
     )
 
 
-def read_member(root: Path, subject: str, query, output: str):
-    """One subject's array *output* from the file *query* selects, as a labelled ``DataArray``.
+def read_member(root: Path, subject: str, query, output: str, session=None):
+    """One subject's array *output* from the file *query* selects, of the running *session* where the subject has several (:func:`subject_file`), as a labelled ``DataArray``.
 
     An edge matrix comes back on ``(node_i, node_j)`` and a per-node quantity on ``node``, both carrying the file's own node labels, so whatever consumes it aligns by name.
     """
     from tvbo.classes.network import Network
 
-    path = subject_file(root, subject, *query_entities(query))
+    path = subject_file(root, subject, *query_entities(query), session=session)
     return network_array(Network.load(str(path)), output, path.name)
 
 
@@ -476,11 +493,12 @@ def _column_labels(net, spellings: set) -> list[str] | None:
 def network_array(net, output: str, name: str):
     """*output* of the network *net* as a labelled ``DataArray``, as the network delivers it; *name* is how an error names the network.
 
-    An edge layer comes back on ``(node_i, node_j)`` with the transforms the network declares on it applied, a per-node quantity on ``node``, and ``positions`` on ``node`` and ``coordinate`` (``x``, ``y``, ``z``). ``nodes.<name>`` names a per-node quantity, never an edge layer of that name. Each carries the network's own node labels, so whatever consumes the array aligns by name; a layer that routes to another network carries that network's labels on ``node_j``, as the layer's ``dimension_labels`` state them.
+    An edge layer comes back on ``(node_i, node_j)`` with the transforms the network declares on it applied, a per-node quantity on ``node``, and ``positions`` on ``node`` and ``coordinate`` (``x``, ``y``, ``z``). ``nodes.<name>`` names a per-node quantity, never an edge layer of that name. Each carries the network's own node labels, so whatever consumes the array aligns by name; a layer that routes to another network carries that network's labels on ``node_j``, as the layer's ``dimension_labels`` state them. A network array, the array a network parameter of that name declares by its ``measure`` (:func:`~tvbo.data.matrix_io.declared_arrays`), runs over no nodes and comes back as stored, on xarray's unnamed dimensions, and one the companion does not hold is refused, naming where the parameter declares it.
     """
     import numpy as np
     import xarray as xr
 
+    from tvbo.data.matrix_io import declared_arrays
     from tvbo.data.param_io import _NODE_MEASURES, resolve_network_node
 
     labels = [str(lbl) for lbl in net.node_labels]
@@ -503,12 +521,20 @@ def network_array(net, output: str, name: str):
             dims=("node_i", "node_j"),
             coords={"node_i": labels, "node_j": _column_labels(net, spellings) or labels},
         )
+    network_arrays = {param.name: path for path, (scope, param) in declared_arrays(net).items() if scope == "network"}
+    if output in network_arrays:
+        held_array = net.array(network_arrays[output])
+        if held_array is None:
+            raise KeyError(
+                f"{name}: its network parameter `{output}` declares its array at {network_arrays[output]}, and the companion holds nothing there."
+            )
+        return xr.DataArray(np.asarray(held_array))
     attribute = output.removeprefix("nodes.")
     vector = resolve_network_node(net, attribute)
     if vector is None:
         carried = sorted({str(key) for node in net.nodes or [] for key in normalize_params(getattr(node, "parameters", None))})
         raise KeyError(
-            f"{name} holds neither an edge matrix nor a per-node quantity named {output!r} (edge matrices: {list(net.matrix_names)}; per-node quantities: {[*_NODE_MEASURES, *carried]})."
+            f"{name} holds no edge matrix, per-node quantity or network array named {output!r} (edge matrices: {list(net.matrix_names)}; per-node quantities: {[*_NODE_MEASURES, *carried]}; network arrays: {sorted(network_arrays)})."
         )
     if attribute == "positions":
         return xr.DataArray(
@@ -534,10 +560,10 @@ def network_members(net, datasets, source_dir=None) -> list[str]:
     return first
 
 
-def read_network(ref, path, *, subject=None, datasets=None, results_root=None, source_dir=None):
+def read_network(ref, path, *, subject=None, session=None, datasets=None, results_root=None, source_dir=None):
     """Resolve a reference whose ``iri`` names the network at *path* to that network's array ``output``, as the network delivers it (:func:`network_array`).
 
-    A network that holds its own arrays has one such array. One that reads a layer or a transform argument per subject has one per subject, and the reference follows the rule a ``cohort`` reference does: a ``sel`` on ``subject`` pins it to the member or members it names whichever subject runs (:func:`pinned_members`), and otherwise inside a run of *subject* it is that subject's, and with no subject it is every member's (:func:`network_members`). Several members come back stacked along a leading ``subject`` axis, each laid out on the first one's node labels by name. *datasets*, *results_root* and *source_dir* are what the network's own references resolve against.
+    A network that holds its own arrays has one such array. One that reads a layer or a transform argument per subject has one per subject, and the reference follows the rule a ``cohort`` reference does: a ``sel`` on ``subject`` pins it to the member or members it names whichever subject runs (:func:`pinned_members`), and otherwise inside a run of *subject* it is that subject's, of the run's *session* where the subject has several, and with no subject it is every member's (:func:`network_members`). Several members come back stacked along a leading ``subject`` axis, each laid out on the first one's node labels by name. *datasets*, *results_root* and *source_dir* are what the network's own references resolve against.
 
     Raises:
         ValueError: If the reference pins no member, or pins members of a network that reads nothing per subject, which holds one array for every subject.
@@ -549,7 +575,7 @@ def read_network(ref, path, *, subject=None, datasets=None, results_root=None, s
     output = _slot(ref, "output")
     if not output:
         raise ValueError(
-            f"a reference to the network {path.name} needs `output:`, the edge layer or per-node quantity to take from it."
+            f"a reference to the network {path.name} needs `output:`, the edge layer, per-node quantity or network array to take from it."
         )
     net = load_declared_network(path)
     pinned = pinned_members(ref)
@@ -560,8 +586,10 @@ def read_network(ref, path, *, subject=None, datasets=None, results_root=None, s
     if not net.declares_references():
         return network_array(net, str(output), path.name)
 
-    def bound(member):
-        net.bind_references(subject=member, datasets=datasets, results_root=results_root, source_dir=source_dir)
+    def bound(member, session=None):
+        net.bind_references(
+            subject=member, session=session, datasets=datasets, results_root=results_root, source_dir=source_dir
+        )
         return network_array(net, str(output), path.name)
 
     if pinned is not None:
@@ -571,7 +599,7 @@ def read_network(ref, path, *, subject=None, datasets=None, results_root=None, s
                 f"a reference to the network {path.name} pins an empty list of members, so it has nothing to read."
             )
     elif subject is not None or not net.per_subject_cohorts():
-        return bound(subject)
+        return bound(subject, session)
     else:
         members, stacked = network_members(net, datasets, source_dir), True
     if not stacked:
@@ -601,10 +629,10 @@ def _on_labels_of(first, part, subject: str):
     return part
 
 
-def read_cohort(ref, datasets, *, subject=None, source_dir=None):
+def read_cohort(ref, datasets, *, subject=None, session=None, source_dir=None):
     """Resolve a ``cohort`` reference to its labelled array, from the files of the members it reads in a run of *subject* (:func:`members_read`) and no other member's.
 
-    One member comes back as its own array. Several come back stacked along a leading ``subject`` axis in the order they are read, each laid out on the first one's node labels by name.
+    A reference that follows the run reads the run's *session* of its subject (:func:`subject_file`); one that pins its members reads the same files whichever subject and session run. One member comes back as its own array. Several come back stacked along a leading ``subject`` axis in the order they are read, each laid out on the first one's node labels by name.
     """
     import xarray as xr
 
@@ -618,7 +646,7 @@ def read_cohort(ref, datasets, *, subject=None, source_dir=None):
     query = _slot(ref, "query")
 
     if not stacked:
-        return read_member(root, members[0], query, str(output))
+        return read_member(root, members[0], query, str(output), session=session if follows_run(ref) else None)
 
     parts = []
     for sub in members:

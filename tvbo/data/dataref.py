@@ -9,6 +9,8 @@ Every selection is keyed by label, never positional.
 
 from __future__ import annotations
 
+import os
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -26,8 +28,6 @@ def experiment_id(iri) -> str | None:
     """
     if not iri:
         return None
-    import re
-
     key = re.split(r"[:/#]", str(iri))[-1]
     m = re.fullmatch(r"(?:exp-?)?(\d+)", key)
     return m.group(1) if m else None
@@ -44,8 +44,6 @@ def iri_scope(iri) -> tuple[str | None, str | None, str | None]:
     """
     if not iri:
         return (None, None, None)
-    import re
-
     segments = [s for s in re.split(r"[:/#]", str(iri)) if s]
     for index, segment in enumerate(segments[:-2]):
         if segment in _IRI_KINDS:
@@ -111,8 +109,8 @@ class AmbiguousContainerError(LookupError):
     """Several saved runs of one experiment answer a container lookup, so none can be chosen without guessing which run a reference meant."""
 
 
-_SUBJECT_PREFIX = r"^sub-([A-Za-z0-9]+)_"
-"""The BIDS ``sub-<label>_`` entity a per-subject shard's file name starts with."""
+_SHARD_PREFIX = re.compile(r"^sub-([A-Za-z0-9]+)_(?:ses-([A-Za-z0-9]+)_)?")
+"""The BIDS ``sub-<label>_[ses-<label>_]`` entities a per-subject shard's file name starts with: its subject, and the session of that subject it ran, if any."""
 
 SUBJECT_DIM = "subject"
 """The dimension a whole cohort is stacked along, its coordinate the members' identifiers."""
@@ -120,8 +118,6 @@ SUBJECT_DIM = "subject"
 
 def _without_gathered_parts(candidates: list[Path]) -> list[Path]:
     """*candidates* less the inputs of a gathered sweep: every container lying below one that carries its name without the ``split-`` entity and declares itself gathered (``gathered_parts``), as a shard or a pinned cell lies below the container gathered from it. A run archived under the same name below a gathered container is taken for one of its parts too, since the container records how many parts it joined, not which; a run below one that was not gathered, and a shard or a sample nothing was gathered from, stay candidates. Each candidate looks only in the directories above it, and each container is opened once, so a fan of thousands of cells costs one pass."""
-    import re
-
     import h5py
 
     known = set(candidates)
@@ -146,10 +142,8 @@ def _exp_candidates(results_root, source_id) -> tuple[list[Path], bool]:
 
     Globs by the ``exp-<id>_`` file stem, skipping the ``*network*`` sidecar; the ``_`` boundary is what keeps ``exp-1`` from matching ``exp-10``. Raises ``FileNotFoundError`` when nothing is found (the actionable "run experiment N first" error every consumer shares) and :class:`AmbiguousContainerError` when the matches are DIFFERENT RUNS of the same experiment, because no rule here can say which one a spec meant — two types, so a reader that treats a missing result as "not run yet" cannot swallow the ambiguity along with it.
 
-    A per-subject COHORT is not that case: the fan-out writes one ``sub-<id>_exp-<N>_…_result.h5`` shard per subject into a single directory, so the glob legitimately matches many files that differ only in their ``sub-`` entity. A cohort is recognised only when EVERY candidate carries a ``sub-`` entity, they collapse to one stem, and no name repeats: an aggregate container beside a shard collapses to that same stem while being a different run, and a repeated name is one shard copied into two directories.
+    A per-subject COHORT is not that case: the fan-out writes one ``sub-<id>_[ses-<id>_]exp-<N>_…_result.h5`` shard per subject, and per session of a subject run by session, into a single directory, so the glob legitimately matches many files that differ only in their ``sub-`` and ``ses-`` entities. A cohort is recognised only when EVERY candidate carries a ``sub-`` entity, they collapse to one stem, and no name repeats: an aggregate container beside a shard collapses to that same stem while being a different run, and a repeated name is one shard copied into two directories.
     """
-    import re
-
     results_root = _read_root(results_root, experiment=source_id)
     root = Path(results_root) if results_root else Path.cwd()
     from tvbo.utils.study_layout import is_network_companion
@@ -162,10 +156,9 @@ def _exp_candidates(results_root, source_id) -> tuple[list[Path], bool]:
             f"in {root} (looked for 'exp-{source_id}_*result.h5'). Run experiment "
             f"{source_id} first so its result is available."
         )
-    subject_prefix = re.compile(_SUBJECT_PREFIX)
-    stems = {subject_prefix.sub("", p.name) for p in cands}
+    stems = {_SHARD_PREFIX.sub("", p.name) for p in cands}
     is_cohort = (
-        all(subject_prefix.match(p.name) for p in cands) and len(stems) == 1 and len({p.name for p in cands}) == len(cands)
+        all(_SHARD_PREFIX.match(p.name) for p in cands) and len(stems) == 1 and len({p.name for p in cands}) == len(cands)
     )
     if len(cands) > 1 and not is_cohort:
         listed = "\n  ".join(str(p) for p in cands[:10])
@@ -181,27 +174,57 @@ def _exp_candidates(results_root, source_id) -> tuple[list[Path], bool]:
     return cands, is_cohort
 
 
-def locate_exp_container(results_root, source_id, subject=None) -> Path:
+def locate_exp_container(results_root, source_id, subject=None, session=None) -> Path:
     """Path to experiment ``source_id``'s saved result container in ``results_root``.
 
     The candidates and their ambiguity rules are :func:`_exp_candidates`. A single run is returned whatever ``subject`` says: a group source (one container, no ``sub-`` entity) is shared by every subject that reads it, which is how a per-subject fit warm-starts from the group fit.
 
     A per-subject cohort is answered per subject. With ``subject`` given, the shard carrying that ``sub-`` entity is returned, and its absence raises: a per-subject run reading another subject's shard is a plausible wrong answer that nothing downstream can detect. Without ``subject`` the first shard is returned, the whole-cohort read being :func:`cohort_shards`.
+
+    A subject run by session has one shard per session, and ``session`` (the reading run's own) names the one to read. A shard of the subject that carries no ``ses-`` entity is read by a reader that names no session, and for every session the subject has no shard of, since it is shared by the sessions of that subject as a group source is by every subject (:func:`of_session`). A subject whose only shard is one session's is read by a reader that names none. A session the subject has no shard for raises ``FileNotFoundError``, and several sessions with none named and no shard without one raise :class:`AmbiguousContainerError`, naming them.
     """
-    return _pick(*_exp_candidates(results_root, source_id), source_id, subject)
+    return _pick(*_exp_candidates(results_root, source_id), source_id, subject, session)
 
 
-def _pick(cands, is_cohort, source_id, subject=None) -> Path:
-    """The container a reader with *subject* takes out of :func:`_exp_candidates`' answer, by the rules :func:`locate_exp_container` states; a cohort's shards share one directory, which a missing shard's refusal names."""
-    if subject is not None and is_cohort:
-        wanted = f"sub-{str(subject).removeprefix('sub-')}_"
-        own = [p for p in cands if p.name.startswith(wanted)]
-        if not own:
-            raise FileNotFoundError(
-                f"cross-experiment sourcing: experiment {source_id} is a per-subject cohort ({len(cands)} shard(s) under {cands[0].parent}) with no shard for subject {str(subject)!r}. Run experiment {source_id} for this subject first; reading another subject's shard would silently mix subjects."
-            )
+def session_label(session) -> str | None:
+    """*session* as a file name spells it (:func:`tvbo.adapters.bids.entity_label`); ``None`` for none."""
+    if session is None:
+        return None
+    from tvbo.adapters.bids import entity_label
+
+    return entity_label("ses", session)
+
+
+def of_session(held: dict, session) -> list:
+    """The keys of *held*, ``{file: its session label, or None for a file of no session}``, that a reader of *session* takes: those of that session, else those of no session, which the sessions of a subject share. A reader of no session that finds no such file takes every one."""
+    wanted = session_label(session)
+    own = [item for item, label in held.items() if label == wanted] or [item for item, label in held.items() if label is None]
+    return own or ([] if wanted is not None else list(held))
+
+
+def _pick(cands, is_cohort, source_id, subject=None, session=None) -> Path:
+    """The container a reader with *subject* and *session* takes out of :func:`_exp_candidates`' answer, by the rules :func:`locate_exp_container` states; a cohort's shards share one directory, which a missing shard's refusal names."""
+    if subject is None or not is_cohort:
+        return cands[0]
+    from tvbo.adapters.bids import entity_label
+
+    sub = entity_label("sub", subject)
+    shards = {p: m.group(2) for p in cands if (m := _SHARD_PREFIX.match(p.name)).group(1) == sub}
+    if not shards:
+        raise FileNotFoundError(
+            f"cross-experiment sourcing: experiment {source_id} is a per-subject cohort ({len(cands)} shard(s) under {cands[0].parent}) with no shard for subject {str(subject)!r}. Run experiment {source_id} for this subject first; reading another subject's shard would silently mix subjects."
+        )
+    own = of_session(shards, session)
+    if len(own) == 1:
         return own[0]
-    return cands[0]
+    sessions = ", ".join(f"ses-{s}" for s in sorted(s for s in shards.values() if s is not None))
+    if own:
+        raise AmbiguousContainerError(
+            f"cross-experiment sourcing: experiment {source_id} has {len(own)} shards for subject {sub!r} under {cands[0].parent}, one per session ({sessions}), and the reader names no session. Run the reader with the session it reads; picking one here would silently mix sessions."
+        )
+    raise FileNotFoundError(
+        f"cross-experiment sourcing: experiment {source_id} has no shard for session {str(session)!r} of subject {sub!r} under {cands[0].parent}; it has {sessions}. Run experiment {source_id} for this session first."
+    )
 
 
 def cohort_shards(results_root, source_id) -> dict[str, Path] | None:
@@ -212,14 +235,32 @@ def cohort_shards(results_root, source_id) -> dict[str, Path] | None:
     return _shards_by_subject(*_exp_candidates(results_root, source_id))
 
 
-def _shards_by_subject(cands, is_cohort) -> dict[str, Path] | None:
-    """:func:`_exp_candidates`' answer as ``{subject: shard}`` when it is a cohort, else ``None``."""
-    import re
+def saved_per_subject(results_root, source) -> bool:
+    """Whether the experiment *source* names, however a recipe spells it (:func:`experiment_id`), is saved under *results_root* as one shard per subject, or per session of a subject (:func:`_exp_candidates`). One not run yet, or run more than once, is not: reading it reports either."""
+    eid = experiment_id(source)
+    try:
+        return eid is not None and _exp_candidates(results_root, eid)[1]
+    except (FileNotFoundError, LookupError):
+        return False
 
+
+def _shards_by_subject(cands, is_cohort) -> dict[str, Path] | None:
+    """:func:`_exp_candidates`' answer as ``{subject: shard}`` when it is a cohort, else ``None``.
+
+    Raises:
+        AmbiguousContainerError: A subject has one shard per session. A cohort is stacked along ``subject`` alone, and stacking over subject and session is not supported.
+    """
     if not is_cohort:
         return None
-    subject_prefix = re.compile(_SUBJECT_PREFIX)
-    return {subject_prefix.match(p.name).group(1): p for p in cands}
+    shards: dict[str, Path] = {}
+    for p in cands:
+        subject = _SHARD_PREFIX.match(p.name).group(1)
+        first = shards.setdefault(subject, p)
+        if first != p:
+            raise AmbiguousContainerError(
+                f"cross-experiment sourcing: subject {subject!r} has one shard per session under {cands[0].parent}: {first.name}, {p.name}. A cohort is read stacked along `{SUBJECT_DIM}` alone; stacking over subject and session is not supported, so read these results from a run of one subject and session."
+            )
+    return shards
 
 
 def analysis_container_path(results_root, name) -> Path:
@@ -439,16 +480,7 @@ def network_file(iri, source_dir=None) -> Path | None:
     """
     if not iri or iri_scope(iri)[0] is not None or experiment_id(iri) is not None:
         return None
-    given = Path(str(iri))
-    places = [given]
-    if source_dir and not given.is_absolute():
-        from tvbo.utils.study_layout import study_root
-
-        try:
-            places.append(Path(study_root(source_dir)) / given)
-        except (StopIteration, LookupError, OSError):
-            places.append(Path(source_dir) / given)
-    for path in places:
+    for path in _places(iri, source_dir):
         if path.is_file():
             return path if path.suffix.lower() in NETWORK_SIDECARS else None
     from tvbo.classes.network import Network
@@ -458,11 +490,86 @@ def network_file(iri, source_dir=None) -> Path | None:
     return Path(curated) if curated and Path(curated).stem.lower() == local_name(str(iri)).lower() else None
 
 
+def located(iri, source_dir, what: str) -> Path:
+    """The first of :func:`_places` where *iri* exists, made absolute with its links kept; refused where it is at none of them, the message opening with *what*."""
+    places = _places(iri, source_dir)
+    found = next((path for path in places if path.exists()), None)
+    if found is None:
+        raise FileNotFoundError(f"{what} at none of {[str(p) for p in places]}.")
+    return Path(os.path.abspath(found))
+
+
+def _places(iri, source_dir=None) -> list[Path]:
+    """Where a filesystem ``iri`` may be: as written, then, when relative, under the study that holds *source_dir*."""
+    given = Path(str(iri))
+    places = [given]
+    if source_dir and not given.is_absolute():
+        from tvbo.utils.study_layout import study_root
+
+        try:
+            places.append(Path(study_root(source_dir)) / given)
+        except (StopIteration, LookupError, OSError):
+            places.append(Path(source_dir) / given)
+    return places
+
+
+def file_iri(ref) -> str | None:
+    """The ``iri`` of a reference that names a file or folder to hand over as its path, one that declares no ``output`` and no other WHERE, else ``None``."""
+    iri = getattr(ref, "iri", None)
+    if not iri or getattr(ref, "output", None) is not None:
+        return None
+    return None if any(getattr(ref, where, None) is not None for where in ("experiment", "analysis", "cohort")) else str(iri)
+
+
+def file_path(ref, source_dir=None) -> Path | None:
+    """The file or folder a reference names as a path (:func:`file_iri`), the first place :func:`_places` finds it, made absolute with its links kept, since a virtual environment's interpreter is a link that works only by its own path; ``None`` for a reference that names none.
+
+    Refused, naming the reference: a ``sel``, ``transform`` or ``reconcile: by_label``, which have no meaning on a path, and a path at none of those places.
+    """
+    iri = file_iri(ref)
+    if iri is None:
+        return None
+    unapplied = [name for name in ("sel", "transform") if getattr(ref, name, None)]
+    unapplied += ["reconcile"] if reconcile_mode(ref) == "by_label" else []
+    if unapplied:
+        raise ValueError(
+            f"{_reference_text(ref)} declares no `output`, so a command reads it as a path, and {', '.join(unapplied)} has no meaning on a path; name the array to read in `output:`."
+        )
+    return located(iri, source_dir, f"{_reference_text(ref)} names a file or folder")
+
+
 def names_a_network(ref, source_dir=None) -> Path | None:
     """The network a reference reads a layer of (:func:`network_file`), or ``None``: an ``experiment`` or an ``analysis`` beside the ``iri`` is the WHERE, as in :func:`_where`."""
     if any(getattr(ref, where, None) is not None for where in ("experiment", "analysis", "cohort")):
         return None
     return network_file(getattr(ref, "iri", None), source_dir)
+
+
+def network_reference_array(ref, network, where: str, **context):
+    """The array the reference *ref* reads from a network, or ``None`` where it names none.
+
+    A reference whose ``iri`` names a network (:func:`names_a_network`) reads it through :func:`resolve_dataref` with *context*. A local one (:func:`is_local_ref`) whose ``output`` is ``network.<name>`` names this run's network, as it does from the network a saved run froze (:func:`_run_network`), so it reads what *network*, the network of the experiment that declares it, delivers as *name* (:func:`tvbo.data.cohort.network_array`). Its ``sel`` picks by node label; a label the network does not hold, and a selection on a dimension the array has no labels on, are refused, *where* naming the reference and the labels it holds.
+    """
+    if names_a_network(ref, context.get("source_dir")) is not None:
+        return resolve_dataref(ref, **context)
+    output = str(getattr(ref, "output", None) or "")
+    if network is None or not is_local_ref(ref) or not output.startswith("network."):
+        return None
+    from tvbo.data.cohort import network_array
+
+    name = output.removeprefix("network.")
+    da = network_array(network, name, where)
+    sel = sel_dict(ref)
+    for dim, value in sel.items():
+        if dim not in da.coords:
+            raise ValueError(
+                f"{where}: `sel` selects on `{dim}`, on which the network's `{name}` has no labels; it has labels on {list(da.coords)}."
+            )
+        held = [str(label) for label in da.coords[dim].values]
+        missing = [label for label in (value if isinstance(value, (list, tuple)) else [value]) if str(label) not in held]
+        if missing:
+            raise ValueError(f"{where}: `sel` names {missing} on `{dim}`, which the network does not hold; it holds {held}.")
+    return _finish(select_labeled(da, sel), ref, None, None)
 
 
 def locate_container(ref, *, results_root=None, fallback_experiment=None, subject=None) -> Path:
@@ -473,10 +580,10 @@ def locate_container(ref, *, results_root=None, fallback_experiment=None, subjec
     return _container_at(_where(ref, results_root, fallback_experiment), subject)
 
 
-def _container_at(where, subject=None, candidates=None, *, transient: bool = False) -> Path:
+def _container_at(where, subject=None, candidates=None, *, session=None, transient: bool = False) -> Path:
     """The container a resolved WHERE (:func:`_where`) names; *candidates* reuses an experiment's :func:`_exp_candidates` answer already in hand, and *transient* lets an analysis resolve to a transient container of this process (:func:`locate_analysis_container`)."""
     if where[0] == "exp":
-        return _pick(*(candidates or _exp_candidates(where[1], where[2])), where[2], subject)
+        return _pick(*(candidates or _exp_candidates(where[1], where[2])), where[2], subject, session)
     if where[0] == "ana":
         return locate_analysis_container(where[1], where[2], transient=transient)
     return where[1]
@@ -673,17 +780,24 @@ def index_bare_axes(da, sel: Mapping[str, object] | None):
 def select_labeled(da, sel: Mapping[str, object] | None):
     """Apply a label-keyed ``.sel`` to ``da``, never positional.
 
-    Each entry selects along a dimension by coordinate label (``method="nearest"`` for a numeric selection, e.g. the sampled K on a continuous sweep; exact for a label).
-    A selection key that is a *non-dimension* coordinate defined along a single dimension is honoured too (the operating-point-out-of-a-branch case: the container is dimmed by ``branch_point`` with ``K`` a coordinate along it) — the nearest index along that coordinate is taken. Returns ``da`` unchanged for an empty sel.
+    Each entry selects along a dimension by coordinate label (``method="nearest"`` for a numeric selection, e.g. the sampled K on a continuous sweep; exact for a label, and for the cells of an exploration whose every cell is a whole run, whose axis is marked ``each_cell: run`` (:data:`WHOLE_RUN_AXIS`), so a cell that was never run is refused rather than answered with its neighbour).
+    A selection key that is a *non-dimension* coordinate defined along a single dimension is honoured too (the operating-point-out-of-a-branch case: the container is dimmed by ``branch_point`` with ``K`` a coordinate along it) — the nearest index along that coordinate is taken. An array read from a container gathered from whole-run cells comes back with the gather's padding taken off (:func:`trim_to_cell`); any other array comes back unchanged for an empty sel.
     """
     if not sel:
-        return da
+        return trim_to_cell(da)
     import numpy as np
 
     da = index_bare_axes(da, sel)
     for dim, value in sel.items():
         dim = resolve_dim(da, dim)
-        if dim in da.dims:
+        if dim in da.dims and da[dim].attrs.get(WHOLE_RUN_AXIS) == "run":
+            missing = [v for v in (value if isinstance(value, (list, tuple)) else [value]) if v not in da.indexes[dim]]
+            if missing:
+                raise KeyError(
+                    f"cross-experiment sourcing: no cell at {dim} = {', '.join(map(repr, missing))}; the whole-run cells gathered hold {da[dim].values.tolist()}."
+                )
+            da = da.sel({dim: value})
+        elif dim in da.dims:
             da = da.sel({dim: value}, method="nearest" if _is_numeric(value) else None)
         elif dim in da.coords:
             coord = da.coords[dim]
@@ -710,7 +824,97 @@ def select_labeled(da, sel: Mapping[str, object] | None):
                 f"dimension nor a coordinate of the sourced array (dims {tuple(da.dims)}, "
                 f"coords {tuple(da.coords)})."
             )
-    return da
+    return trim_to_cell(da)
+
+
+WHOLE_RUN_AXIS = "each_cell"
+"""Attribute, set to ``run``, of each axis of a container gathered from the cells of an exploration whose every cell is a whole run (:func:`tvbo.data.types.reassemble_experiment_results`), whose cells a selection matches by exact value."""
+
+HOLDS = "cell_holds__"
+"""Prefix of the coordinate such a container keeps for an axis its cells hold at different labels: ``cell_holds__<axis>``, over the gathered axes and that axis, true where the cell holds the label."""
+
+CELL_DTYPE = "cell_dtype"
+"""Attribute naming the integer or boolean type the cells stored a variable in, which the gather's NaN padding widened to float."""
+
+CELLS_WITHOUT = "cells_without"
+"""Attribute of a variable some cells never wrote: the points of those cells on the gathered axes, as a JSON list of ``{axis: value}``."""
+
+
+def _cell_label(point: Mapping[str, object]) -> str:
+    return ", ".join(f"{axis} = {value}" for axis, value in point.items())
+
+
+def _span(labels) -> str:
+    return f"{len(labels)} labels ({labels[0]} to {labels[-1]})" if len(labels) else "no label"
+
+
+def trim_to_cell(da):
+    """*da*, read from a container gathered from whole-run cells, with the gather's padding taken off, or a refusal where the read would reach that padding.
+
+    Along an axis the cells hold at different labels, an array of one cell (every gathered axis selected) keeps only the labels its cell holds, so it reads back label by label what the cell wrote, and a variable the padding widened to float is returned in its stored integer or boolean type once it holds no NaN. An array across several cells passes only where every cell holds every label it reads; one that reaches labels some cells do not hold is refused, naming each cell's extent and the extent all of them share, since the padding there would pass for data and shrink every statistic over the cells without saying so. So is a read of a variable some of the cells it reads never wrote. The ``cell_holds__`` coordinates and the ``cell_dtype`` and ``cells_without`` attributes are dropped, so none reaches what is derived from the array; an array from any other container comes back unchanged.
+
+    Raises:
+        ValueError: The read reaches padding: labels some of its cells do not hold, or a variable some of its cells never wrote.
+    """
+    import json
+    from itertools import product
+
+    import numpy as np
+
+    without = [
+        point
+        for point in json.loads(da.attrs.get(CELLS_WITHOUT, "[]"))
+        if all(axis in da.coords and value in np.atleast_1d(da[axis].values) for axis, value in point.items())
+    ]
+    if without:
+        raise ValueError(
+            f"cross-experiment sourcing: {da.name!r} was never written by the cell at {'; '.join(map(_cell_label, without))}, so the read would return padding for it. Read the cells that wrote it with `sel`."
+        )
+    for name in [name for name in da.coords if str(name).startswith(HOLDS)]:
+        mask, dim = da.coords[name], str(name)[len(HOLDS) :]
+        gathered = [d for d in mask.dims if d != dim]
+        if not gathered and dim in da.dims:
+            da = da.isel({dim: mask.values.astype(bool)})
+            if mask.attrs.get("positional"):
+                da = da.drop_vars(dim)
+        elif not bool(mask.all()):
+            points = [dict(zip(gathered, p, strict=True)) for p in product(*(mask[d].values.tolist() for d in gathered))]
+            if dim not in mask.dims:
+                short = [p for p in points if not bool(mask.sel(p))]
+                raise ValueError(
+                    f"cross-experiment sourcing: the read takes {dim!r} at {mask[dim].item()}, which the cell at {'; '.join(map(_cell_label, short))} does not hold, so it would return padding there. Select a label every cell holds, or read one cell with `sel` on {', '.join(gathered)}."
+                )
+            labels = mask[dim].values
+            extents = "; ".join(f"{_cell_label(p)}: {_span(labels[mask.sel(p).values])}" for p in points)
+            shared = labels[mask.values.all(axis=tuple(mask.dims.index(d) for d in gathered))]
+            raise ValueError(
+                f"cross-experiment sourcing: the cells read hold {dim!r} at different extents ({extents}), and every cell holds {_span(shared)}, so a read across them would return padding beyond that. Select within the shared extent (`sel` on {dim}), or read one cell with `sel` on {', '.join(gathered)}."
+            )
+        da = da.drop_vars(name)
+    dtype = da.attrs.get(CELL_DTYPE)
+    if dtype is None and CELLS_WITHOUT not in da.attrs:
+        return da
+    da = da.copy(deep=False)
+    da.attrs.pop(CELLS_WITHOUT, None)
+    da.attrs.pop(CELL_DTYPE, None)
+    return da if dtype is None or np.isnan(da.values).any() else da.astype(dtype)
+
+
+def refuse_padding(da, sel: Mapping[str, object] | None) -> None:
+    """Raise where *da*, narrowed by the entries of *sel* it can take, reaches the padding of a container gathered from whole-run cells (:func:`trim_to_cell`): the check a reader runs before a transform reads the array whole, since what the transform derives no longer carries the marks of the padding it read."""
+    if CELLS_WITHOUT in da.attrs or any(str(name).startswith(HOLDS) for name in da.coords):
+        held = {key: value for key, value in (sel or {}).items() if resolve_dim(da, key) in {*da.dims, *da.coords}}
+        select_labeled(da, held)
+
+
+def refuse_whole_run_source(ds, source) -> None:
+    """Raise where *ds*, the container of experiment *source* that ``initial_state.from_experiment`` starts from, was gathered from whole-run cells (:data:`WHOLE_RUN_AXIS`): a settle to ``source_point`` picks a cell by position, which reads the gather's padding where the cells ran to different extents."""
+    axes = [str(name) for name, coord in ds.coords.items() if coord.attrs.get(WHOLE_RUN_AXIS) == "run"]
+    if axes:
+        raise ValueError(
+            f"initial_state.from_experiment: source experiment {source} holds whole-run cells on {axes} (`each_cell: run`), which a settle to `source_point` would pick by position, reading the gather's padding where the cells ran to different extents. "
+            f"Start from one cell: run the source pinned at it (`tvbo run --pin <axis>=<value>`), or read that cell's state through a `used:` reference with `sel` on {', '.join(axes)}."
+        )
 
 
 # --------------------------------------------------------------------------- RECONCILE
@@ -811,6 +1015,7 @@ def resolve_dataref(
     alias_map: Mapping[str, str] | None = None,
     model_labels: Sequence[str] | None = None,
     subject=None,
+    session=None,
     datasets=None,
     source_dir=None,
     transient: bool = True,
@@ -822,7 +1027,7 @@ def resolve_dataref(
 
     An ``output`` naming a DataFrame-backed container as a whole returns the frame instead (:func:`as_table`). SLICE and RECONCILE do not apply to a table, so a reference that declares one of them against that shape raises rather than returning something the directive was never applied to.
 
-    A reference to a per-subject COHORT is read per subject. ``subject`` (the reading run's own, e.g. a per-subject experiment sourcing its fitted parameters) selects that subject's shard. Without one (a study analysis) the reference means the whole cohort: the selected array of every shard, stacked along a leading ``subject`` dimension whose coordinate is the ``sub-`` entity of each shard, so the reader never sees one subject posing as the cohort.
+    A reference to a per-subject COHORT is read per subject. ``subject`` (the reading run's own, e.g. a per-subject experiment sourcing its fitted parameters) selects that subject's shard. Without one (a study analysis) the reference means the whole cohort: the selected array of every shard, stacked along a leading ``subject`` dimension whose coordinate is the ``sub-`` entity of each shard, so the reader never sees one subject posing as the cohort. ``session`` is the reading run's own session of its subject: it selects that session's shard of a subject run by session, and that session's file of a cohort member the run follows. A cohort whose subjects were run by session is not stacked (:func:`_shards_by_subject`).
 
     A reference to a dataset ``cohort`` follows the same rule one level down, on the members' own files instead of result shards (:func:`tvbo.data.cohort.read_cohort`): *datasets* are the study's, where the cohort is declared, and *source_dir* resolves a relative ``bids_root``.
 
@@ -844,7 +1049,7 @@ def resolve_dataref(
             raise ValueError(f"a reference names cohort {ref.cohort!r} and also `{clashing[0]}`; a reference has one WHERE.")
         sel = sel_dict(ref)
         sel.pop(SUBJECT_DIM, None)  # the members a `sel` names are the ones `read_cohort` reads
-        da = select_labeled(read_cohort(ref, datasets, subject=subject, source_dir=source_dir), sel)
+        da = select_labeled(read_cohort(ref, datasets, subject=subject, session=session, source_dir=source_dir), sel)
         return _finish(da, ref, alias_map, model_labels, reconcile)
 
     network = names_a_network(ref, source_dir)
@@ -853,7 +1058,15 @@ def resolve_dataref(
 
         sel = sel_dict(ref)
         sel.pop(SUBJECT_DIM, None)  # the members a `sel` names are the ones `read_network` reads
-        da = read_network(ref, network, subject=subject, datasets=datasets, results_root=results_root, source_dir=source_dir)
+        da = read_network(
+            ref,
+            network,
+            subject=subject,
+            session=session,
+            datasets=datasets,
+            results_root=results_root,
+            source_dir=source_dir,
+        )
         return _finish(select_labeled(da, sel), ref, alias_map, model_labels, reconcile)
 
     where = _where(ref, results_root, fallback_experiment)
@@ -865,7 +1078,7 @@ def resolve_dataref(
         da = da.assign_coords({SUBJECT_DIM: list(shards)})
         return _finish(da, ref, alias_map, model_labels, reconcile)
 
-    out = _read_one(xr, _container_at(where, subject, candidates, transient=transient), ref)
+    out = _read_one(xr, _container_at(where, subject, candidates, session=session, transient=transient), ref)
     if not isinstance(out, xr.DataArray):
         return out
     return _finish(out, ref, alias_map, model_labels, reconcile)

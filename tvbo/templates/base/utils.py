@@ -169,6 +169,28 @@ def get_source_code(func):
     return None
 
 
+def array_literal(value, module: str) -> str | None:
+    """The source of *value* as an array of *module* (``jnp``, ``np``) where it is a list or tuple of numbers, nested or not, since code that computes on it as an array needs one; ``None`` for anything else, a list of labels, which no numeric array holds, included, and for a format with no array module."""
+
+    def numeric(items):
+        return all(numeric(item) if isinstance(item, (list, tuple)) else isinstance(item, (int, float)) for item in items)
+
+    if not module or not isinstance(value, (list, tuple)) or not numeric(value):
+        return None
+    return f"{module}.array({list(value)!r})"
+
+
+def renders_equation(func) -> bool:
+    """Whether *func*'s body is printed from its ``equation``, which computes on its arguments as arrays: it has one, and no code of its own (:func:`get_source_code`), time range or callable."""
+    equation = getattr(func, "equation", None)
+    return (
+        bool(getattr(equation, "rhs", equation))
+        and get_source_code(func) is None
+        and not getattr(func, "time_range", None)
+        and getattr(func, "callable", None) is None
+    )
+
+
 def model_reads(model, within=None):
     """Every symbol a generated dfun body will read, by name.
 

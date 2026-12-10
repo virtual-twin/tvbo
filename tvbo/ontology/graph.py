@@ -57,22 +57,17 @@ def onto2graph(
 
     - Nodes represent ontology classes.
     - Node attributes contain annotation properties of the classes.
-    - Edges represent relationships between the classes, either
-      hierarchical (`is_a`) or based on object properties.
+    - Edges represent relationships between the classes, either hierarchical (`is_a`) or based on object properties.
 
     Note:
         The function assumes that there's a utility function
-        `get_class_properties(c)` available which retrieves properties
-        of a given ontology class in a predefined format, especially
-        the "annotation_properties" and "object_properties".
+        `get_class_properties(c)` available which retrieves properties of a given ontology class in a predefined format, especially the "annotation_properties" and "object_properties".
 
     Warning:
-        The function omits the "Thing" class and its properties
-        to avoid redundant information.
+        The function omits the "Thing" class and its properties to avoid redundant information.
 
     Returns:
-        nx.MultiDiGraph: A directed multigraph representation of the ontology with
-        nodes representing ontology classes and edges representing relationships.
+        nx.MultiDiGraph: A directed multigraph representation of the ontology with nodes representing ontology classes and edges representing relationships.
 
     Examples:
         >>> G = owl2nx_digraph()
@@ -187,23 +182,17 @@ def owl2nx_digraph(onto="default", add_object_properties: bool = True, object2st
 
     - Nodes represent ontology classes.
     - Node attributes contain annotation properties of the classes.
-    - Edges represent relationships between the classes, either
-      hierarchical (`is_a`) or based on object properties.
+    - Edges represent relationships between the classes, either hierarchical (`is_a`) or based on object properties.
 
     Note:
         The function assumes that there's a utility function
-        `get_class_properties(c)` available which retrieves properties
-        of a given ontology class in a predefined format, especially
-        the "annotation_properties" and "object_properties".
+        `get_class_properties(c)` available which retrieves properties of a given ontology class in a predefined format, especially the "annotation_properties" and "object_properties".
 
     Warning:
-        The function omits the "Thing" class and its properties
-        to avoid redundant information.
+        The function omits the "Thing" class and its properties to avoid redundant information.
 
     Returns:
-        networkx.DiGraph: A directed graph representation of the ontology
-        with nodes representing ontology classes and edges representing
-        relationships.
+        networkx.DiGraph: A directed graph representation of the ontology with nodes representing ontology classes and edges representing relationships.
 
     Examples:
         >>> G = owl2nx_digraph()
@@ -377,24 +366,15 @@ def subset2graph(
     Each class in `subset` becomes a node with `is_a` edges to its parent classes and, optionally, edges derived from object-property restrictions and links from individuals that reference the class.
 
     Args:
-        subset: Iterable of ontology classes (owlready2 `ThingClass`) to include
-            as nodes; `Restriction` entries are skipped.
-        add_object_properties: If `True`, add edges for object-property
-            restrictions found in each class's `is_a` list (data-property
-            restrictions are ignored).
-        add_annotation_properties: If `True`, attach each class's annotation
-            properties as node attributes.
-        add_individuals: If `True`, add edges from individuals that reference a
-            node via one of `individual_relationships`.
-        individual_relationships: Names of the properties linking individuals to
-            the subset classes; matching links are added as `has_reference`
-            edges.
-        expand_nodes: Currently unused placeholder for restricting the result to
-            the original subset.
+        subset: Iterable of ontology classes (owlready2 `ThingClass`) to include as nodes; `Restriction` entries are skipped.
+        add_object_properties: If `True`, add edges for object-property restrictions found in each class's `is_a` list (data-property restrictions are ignored).
+        add_annotation_properties: If `True`, attach each class's annotation properties as node attributes.
+        add_individuals: If `True`, add edges from individuals that reference a node via one of `individual_relationships`.
+        individual_relationships: Names of the properties linking individuals to the subset classes; matching links are added as `has_reference` edges.
+        expand_nodes: Currently unused placeholder for restricting the result to the original subset.
 
     Returns:
-        A `networkx.MultiDiGraph` of the subset with hierarchy, object-property,
-        and individual-reference edges.
+        A `networkx.MultiDiGraph` of the subset with hierarchy, object-property, and individual-reference edges.
     """
     if individual_relationships is None:
         individual_relationships = ["has_reference"]
@@ -439,8 +419,7 @@ def hierarchy_graph(G: nx.MultiDiGraph) -> nx.MultiDiGraph:
         G: Source graph whose edges carry a `type` attribute.
 
     Returns:
-        A `networkx.MultiDiGraph` containing only the `is_a` edges and the nodes
-        they connect.
+        A `networkx.MultiDiGraph` containing only the `is_a` edges and the nodes they connect.
     """
     G_isa = nx.MultiDiGraph()
 
@@ -463,8 +442,7 @@ def model2graph(model) -> nx.MultiDiGraph:
             `ontology.get_model`.
 
     Returns:
-        A `networkx.MultiDiGraph` induced on the retained dynamics-component
-        nodes, each node's `type` set to its ontology category.
+        A `networkx.MultiDiGraph` induced on the retained dynamics-component nodes, each node's `type` set to its ontology category.
     """
     if isinstance(model, str):
         model = ontology.get_model(model)
@@ -516,11 +494,9 @@ def adjust_positions(
 
     Args:
         pos: Mapping from node to its 2-D position array.
-        threshold_percent: Target separation as a percentage of the total span
-            along each considered axis.
+        threshold_percent: Target separation as a percentage of the total span along each considered axis.
         direction: Axes to adjust; include `"x"` and/or `"y"` (e.g. `"xy"`).
-        mode: `"outward"` to push points apart when too close, otherwise pull
-            them together when too far.
+        mode: `"outward"` to push points apart when too close, otherwise pull them together when too far.
 
     Returns:
         A new mapping from each node to its adjusted 2-D position array.
@@ -571,8 +547,7 @@ def labels_as_symbols(G: nx.Graph) -> dict[Any, str]:
         G: Graph whose nodes may carry a `symbol` annotation property.
 
     Returns:
-        A mapping from each node to its inline-LaTeX label string, or the node
-        itself when it has no symbol.
+        A mapping from each node to its inline-LaTeX label string, or the node itself when it has no symbol.
     """
     return {
         node: (f"${latex(symbols(node.symbol.first()))}$" if hasattr(node, "symbol") and node.symbol.first() else node)

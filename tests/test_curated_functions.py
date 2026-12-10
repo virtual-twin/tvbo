@@ -30,26 +30,45 @@ def rng():
 
 
 SOFTWARE_BASED = [
+    "ArrayDifference",
     "AtOptimum",
+    "BranchByStability",
+    "ChiSquareQuantile",
     "ConcordanceCorrelation",
     "ConsistencyThreshold",
     "Correlation",
+    "CurveDistance",
     "FalseDiscoveryControl",
+    "FCDDistribution",
+    "FCDMatrix",
+    "GridAgreement",
     "GroupedCorrelation",
     "HierarchicalClustering",
     "Histogram",
+    "HysteresisScan",
+    "KernelDensity",
+    "LagProfile",
     "LatticeField",
     "MatrixCorrelation",
+    "MeshGradient",
     "MeshOperators",
     "NodePermutations",
     "NonnegativeFactorization",
     "NonnegativeFactorizationCrossValidation",
+    "PairedAgreement",
+    "PairwiseCorrelation",
     "PhaseLagIndex",
     "PhaseLockingValue",
+    "Rank",
+    "ScanAgreement",
+    "SpecialPoints",
     "SpinPermutations",
     "SpreadBand",
+    "TableToArray",
+    "TwoSampleKS",
+    "ZeroCrossing",
 ]
-"""The curated functions that record a callable rather than an equation; ``tests/test_curated_statistics.py``, ``tests/test_curated_connectome.py``, ``tests/test_mesh_operators.py``, ``tests/test_resampling_tables.py``, ``tests/test_curated_connectome_factorization.py``, ``tests/test_phase_synchrony_reducers.py``, ``tests/test_optimum_and_concordance.py``, ``tests/test_spread_band.py``, ``tests/test_named_dimension_correlation.py``, ``tests/test_lattice_field.py`` and ``tests/test_hierarchical_clustering.py`` check what they compute."""
+"""The curated functions that record a callable rather than an equation; ``tests/test_curated_statistics.py``, ``tests/test_curated_connectome.py``, ``tests/test_mesh_operators.py``, ``tests/test_mesh_gradient.py``, ``tests/test_resampling_tables.py``, ``tests/test_curated_connectome_factorization.py``, ``tests/test_phase_synchrony_reducers.py``, ``tests/test_optimum_and_concordance.py``, ``tests/test_spread_band.py``, ``tests/test_named_dimension_correlation.py``, ``tests/test_lattice_field.py``, ``tests/test_hierarchical_clustering.py``, ``tests/test_curated_fcd_functions.py``, ``tests/test_curated_comparison.py`` and ``tests/test_curated_curves.py`` check what they compute."""
 
 
 def test_every_curated_function_resolves_by_iri():
@@ -57,7 +76,27 @@ def test_every_curated_function_resolves_by_iri():
     from tvbo.data.registry import database_dir
 
     names = sorted(path.stem for path in database_dir("Function").glob("*.yaml"))
-    assert names == sorted(["FCCorrelation", "SetCosine", "SetMean", "SoftPeakFrequency", "WelchPSD", *SOFTWARE_BASED])
+    equation_based = [
+        "AbsoluteDistance",
+        "CDFDistance",
+        "CDFSumDistance",
+        "CumulativeSumDistance",
+        "FCCorrelation",
+        "FCMatrix",
+        "FullMatrixFCCorrelation",
+        "KolmogorovSmirnovDistance",
+        "LogLogSlope",
+        "PeakFrequency",
+        "RootMeanSquareDistance",
+        "SetCosine",
+        "SetMean",
+        "SoftPeakFrequency",
+        "Spectrogram",
+        "SquaredDistance",
+        "Wasserstein1D",
+        "WelchPSD",
+    ]
+    assert names == sorted([*equation_based, *SOFTWARE_BASED])
     for name in names:
         function = Function.from_string(f"iri: tvbo:functions/{name}")
         assert function.name == name

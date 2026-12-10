@@ -100,6 +100,19 @@ def _isolate_tvbo_logging():
         logger.setLevel(level)
 
 
+@pytest.fixture(scope="module")
+def jax_float64():
+    """JAX computing in float64 for the module that requests it, and at the precision it had before once the module is done."""
+    import jax
+
+    previous = jax.config.read("jax_enable_x64")
+    jax.config.update("jax_enable_x64", True)
+    try:
+        yield
+    finally:
+        jax.config.update("jax_enable_x64", previous)
+
+
 @pytest.fixture(scope="session")
 def icosphere():
     """``fn(subdivisions, radius)`` -> a closed triangulated sphere ``(vertices, faces)``.
@@ -177,6 +190,14 @@ def unwrapped():
     Generated Python is black-formatted, so a long statement is split across lines at a column black chooses. Asserting on the statement's text rather than on its layout keeps a codegen test about what the emitter produces, not about how it was wrapped. A fixture rather than an importable helper because ``tests/`` is not a package.
     """
     return lambda code: "".join(code.split())
+
+
+@pytest.fixture
+def observation_values():
+    """``fn(observation)`` -> its values as a squeezed NumPy array, whether a run hands back the monitor's result, which holds them as ``data``, or the bare array."""
+    import numpy as np
+
+    return lambda observation: np.squeeze(np.asarray(getattr(observation, "data", observation)))
 
 
 @pytest.fixture

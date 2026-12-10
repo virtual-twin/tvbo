@@ -1,1 +1,6 @@
 tests/reference_data/** linguist-generated=true
+tvbo/data/media/cortex_ascii.txt linguist-generated=true
+LICENSES/** linguist-vendored=true
+tvbo/templates/study/LICENSES/** linguist-vendored=true
+tvbo/data/freesurfer/*.txt linguist-vendored=true
+tvbo/database/atlases/*_centers.txt linguist-vendored=true

@@ -153,8 +153,7 @@ class ObservationSampling:
         downsample_period: Interim/stock-grid period in ms.
         interim_istep: Integration steps per interim (stock) sample.
         output_istep: Integration steps per output sample (``period / dt``).
-        output_interim_count: Interim samples per output sample
-            (``output_istep // interim_istep``).
+        output_interim_count: Interim samples per output sample (``output_istep // interim_istep``).
     """
 
     period: float | None
@@ -178,12 +177,10 @@ def resolve_observation_sampling(
         observation: A schema observation (must expose ``pipeline`` and either
             ``period`` or a ``TR`` parameter for output-sampled monitors).
         dt: Integration time-step in ms.
-        default_downsample_period: Fallback interim period (ms) when the pipeline
-            declares no ``stock_dt`` argument.
+        default_downsample_period: Fallback interim period (ms) when the pipeline declares no ``stock_dt`` argument.
 
     Returns:
-        An :class:`ObservationSampling` with the resolved step counts. When the
-        observation declares no output period, ``output_istep`` /
+        An :class:`ObservationSampling` with the resolved step counts. When the observation declares no output period, ``output_istep`` /
         ``output_interim_count`` are 0.
     """
     dt = float(dt)

@@ -15,6 +15,7 @@ from .registry import (  # noqa: F401
     load,
     refuse_unapplied_model_events,
     refuse_undeclared_events,
+    refuse_unhonoured_timing,
     refuse_unlowered_parameter_starts,
     register,
     render,

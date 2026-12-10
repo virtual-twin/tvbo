@@ -90,11 +90,7 @@ class SymbolicSystem:
 
         Args:
             include_time_symbol: Bind `t` to `Symbol("t")`.
-            time_dependent: Bind state and derived variables to `Function(name)(t)` rather
-                than `Symbol(name)`, so `Derivative(x(t), t)` stays unevaluated and the
-                result reads as a system of ODEs. This is the only difference between the
-                two symbolic views of a model — everything downstream of the scope is
-                shared, which is why it is a parameter here and not a second builder.
+            time_dependent: Bind state and derived variables to `Function(name)(t)` rather than `Symbol(name)`, so `Derivative(x(t), t)` stays unevaluated and the result reads as a system of ODEs. This is the only difference between the two symbolic views of a model — everything downstream of the scope is shared, which is why it is a parameter here and not a second builder.
 
         Returns:
         -------
@@ -116,13 +112,11 @@ class SymbolicSystem:
         The cache is discarded whole whenever [`_inputs`](#tvbo.parse.system.SymbolicSystem) changes, which is what makes it safe on a mutable model. Rendering is a query — no path from `render_code` writes to the model — so no consumer can invalidate it mid-use.
 
         Args:
-            notation: `"symbol"` binds variables to `Symbol(name)`; `"function"` binds
-                them to `Function(name)(t)`.
+            notation: `"symbol"` binds variables to `Symbol(name)`; `"function"` binds them to `Function(name)(t)`.
             evaluate: Let SymPy evaluate right-hand sides, or preserve authored term order.
 
         Returns:
-            `{group: {name: Eq}}` over the five groups, each keyed by the variable it
-            defines so no consumer has to recover a name from an `Eq`'s left-hand side.
+            `{group: {name: Eq}}` over the five groups, each keyed by the variable it defines so no consumer has to recover a name from an `Eq`'s left-hand side.
         """
         forms = self._state()["forms"]
         key = (notation, bool(evaluate))
@@ -138,11 +132,8 @@ class SymbolicSystem:
         Returns:
         -------
         dict
-            ``{'state': [...], 'derived': [...], 'parameters': {...}}``
-            where each list contains ``sympy.Eq`` objects and parameters
-            maps ``Symbol → value``. That map is keyed by the scope's own
-            symbols: rebuilt keys look identical, compare unequal, and make
-            substituting it into these equations silently replace nothing.
+            ``{'state': [...], 'derived': [...], 'parameters': {...}}`` where each list contains ``sympy.Eq`` objects and parameters maps ``Symbol → value``. That map is keyed by the scope's own
+            symbols: rebuilt keys look identical, compare unequal, and make substituting it into these equations silently replace nothing.
 
         Example:
         -------
@@ -223,8 +214,7 @@ class SymbolicSystem:
         A member neither view holds — one declared with no equation — prints no statement, and keeps its declared position at the front alongside the members nothing constrains.
 
         Raises:
-            ValueError: If *collection* is one whose order is a layout rather than a
-                compilation detail — see `_ORDERABLE`.
+            ValueError: If *collection* is one whose order is a layout rather than a compilation detail — see `_ORDERABLE`.
         """
         if collection not in self._ORDERABLE:
             raise ValueError(
@@ -242,8 +232,7 @@ class SymbolicSystem:
 
         The cache is sound only if *content* changes whenever a built equation would, so it walks the same collections the builder walks rather than a hand-listed subset: a slot the builder starts reading without being added here would serve a stale equation forever. Content is compared as dicts, which ignore key order.
 
-        *order* is tracked separately because a caller may rearrange a collection without
-        changing a single equation, and the groups this layer does not settle an order for follow the order they were declared in. Treating that as a content change would re-parse everything to produce the same expressions in a different sequence.
+        *order* is tracked separately because a caller may rearrange a collection without changing a single equation, and the groups this layer does not settle an order for follow the order they were declared in. Treating that as a content change would re-parse everything to produce the same expressions in a different sequence.
         """
 
         def _equation(element):
@@ -372,8 +361,7 @@ class SymbolicSystem:
         `"symbol"` feeds codegen, which parses, inlines and prints. It honours the caller's
         *evaluate* so a backend can keep the term order its author wrote.
 
-        `"function"` is the analysis view — the one `Matrix.jacobian`, `solve` and `dsolve` act on — so it is canonical. It used to suppress evaluation globally, which kept `Derivative(theta(t), t)` from collapsing but also left the right-hand sides in a nested unevaluated form that SymPy's solvers cannot make progress on: asked for the fixed points of `Generic2dOscillator` in that form, `solve` returns nothing in 45 s;
-        canonical and with real symbols it answers in under one. `Derivative` is built explicitly here, so nothing needs the global suppression to survive.
+        `"function"` is the analysis view — the one `Matrix.jacobian`, `solve` and `dsolve` act on — so it is canonical. It used to suppress evaluation globally, which kept `Derivative(theta(t), t)` from collapsing but also left the right-hand sides in a nested unevaluated form that SymPy's solvers cannot make progress on: asked for the fixed points of `Generic2dOscillator` in that form, `solve` returns nothing in 45 s; canonical and with real symbols it answers in under one. `Derivative` is built explicitly here, so nothing needs the global suppression to survive.
         """
         time_dependent = notation == "function"
         return self._assemble(

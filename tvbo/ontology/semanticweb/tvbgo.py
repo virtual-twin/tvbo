@@ -65,8 +65,7 @@ def bel2label(node):
     `ComplexAbundance` and `CompositeAbundance` join their members, while a `Reaction` joins its reactants followed by its products. Any other node is labelled directly from its own entity namespace and name.
 
     Args:
-        node: A PyBEL DSL node whose entity (or members/reactants/products)
-            carries a `namespace` and `name`.
+        node: A PyBEL DSL node whose entity (or members/reactants/products) carries a `namespace` and `name`.
 
     Returns:
         The node label, e.g. `"HGNC:GRIN1"`, with member entities joined by

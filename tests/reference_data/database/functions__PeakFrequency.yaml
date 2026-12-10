@@ -1,0 +1,22 @@
+name: PeakFrequency
+label: Peak frequency
+equation:
+  rhs: take(slice_from(freqs, 0, skip), argmax(slice_from(psd, 0, skip), 0))
+  latex: false
+description: The frequency of the largest bin of each spectrum, the leading skip bins
+  left out, which drops the DC bin and the slow drift a finite record leaves at the
+  lowest frequencies. The spectra lie along the leading axis, one per column, so a
+  frequency-by-node array gives one frequency per node; of two equal bins the lower
+  frequency is taken. The result is a bin of the grid, so it moves in steps of the
+  frequency resolution and has no gradient; SoftPeakFrequency is the differentiable
+  estimate.
+arguments:
+  psd:
+    name: psd
+    description: The power at each frequency bin, frequency on the leading axis.
+  freqs:
+    name: freqs
+    description: The frequency of each bin, e.g. rfftfreq(nfft, 1 / fs) for a WelchPSD.
+  skip:
+    name: skip
+    description: Number of leading bins left out, an integer.

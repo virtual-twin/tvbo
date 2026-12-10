@@ -207,6 +207,11 @@ def as_list(obj) -> list:
         return [obj]
 
 
+def environment_requirements(node) -> list:
+    """The packages *node*'s own ``environment`` lists, none where it has no environment."""
+    return as_list(getattr(getattr(node, "environment", None), "requirements", None))
+
+
 def keyed_items(collection, kind: str = "collection") -> list:
     """A keyed collection's ``(key, member)`` pairs, whichever spelling holds it.
 
@@ -319,6 +324,9 @@ def edge_param(edge, name: str, default=None):
         return default
     return scalar if isinstance(scalar, (int, float)) else default
 
+
+NOISE_SCOPE = "noise."
+"""The prefix of an exploration axis that stands for every noise declaration of the experiment at once."""
 
 _NETWORK_EDGE_ALIASES = {
     "weight": "weight",

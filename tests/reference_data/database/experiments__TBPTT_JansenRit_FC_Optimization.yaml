@@ -35,6 +35,7 @@ explorations:
     n_trials: 1
     sweep_seeding: independent
     sweep_direction: up
+    each_cell: simulation
   psp_bifurcation:
     name: psp_bifurcation
     label: PSP bifurcation envelope (adiabatic G-scan)
@@ -76,6 +77,7 @@ explorations:
     n_trials: 1
     sweep_seeding: independent
     sweep_direction: up
+    each_cell: simulation
   motivation_sweep:
     name: motivation_sweep
     label: Diagnostics vs G (the motivation sweep)
@@ -109,9 +111,17 @@ explorations:
     n_trials: 1
     sweep_seeding: independent
     sweep_direction: up
+    each_cell: simulation
 description: 'Truncated backprop-through-time for a chaotic Jansen-Rit network. Fits
   global coupling G to empirical FC; contrasts full-BPTT vs windowed (grad_horizon)
   gradients. Based on tvboptim TBPTT.qmd.
+
+  1:1 with tvboptim docs/workflows/TBPTT.qmd. Jansen-Rit in the chaotic regime: the
+  exact reverse-mode gradient of the FC-RMSE loss w.r.t. global coupling G breaks
+  past the bifurcation, and a truncated-BPTT window (integration.differentiation.truncation_window
+  -> Heun(grad_horizon)) restores a usable descent direction. Diagnostics (AD gradient,
+  seed-averaged finite-difference gradient, top Lyapunov exponent) are declared as
+  analysis observations.
 
   '
 label: TBPTT Jansen-Rit FC Fitting
@@ -371,21 +381,16 @@ observations:
         period_samples:
           name: period_samples
           value: 4
-    - callable:
-        name: fftconvolve
-        module: jax.scipy.signal
+    - name: bold_convolve
+      equation:
+        rhs: convolve(X, kernel)
+        latex: false
+      input: downsampled_data
       output: bold_convolve
-      apply_on_dimension: node
       arguments:
-        in1:
-          name: in1
-          value: downsampled_data
-        in2:
-          name: in2
+        kernel:
+          name: kernel
           value: hrf_kernel
-        mode:
-          name: mode
-          value: valid
     - function: volterra_transform
       arguments:
         data:
@@ -404,15 +409,31 @@ observations:
     history_join: per_segment
     reconcile: by_label
     pipeline:
-    - callable:
-        name: compute_fc
-        module: tvboptim.observations.observation
+    - label: Functional connectivity matrix
+      equation:
+        rhs: fill_diagonal(corrcoef(transpose(squeeze(slice_axis(slice_from(timeseries,
+          0, skip_t), 1, 0, 1), 1))), 0)
+        latex: false
+      description: The functional connectivity of a monitor series (time, variable,
+        node), the Pearson correlation of every two nodes' series of its first variable
+        after its first skip_t samples, with the diagonal set to 0, as tvboptim's
+        compute_fc(timeseries, skip_t) computes it with its default s_var=0 and under
+        the same argument names. Leaving out the leading samples drops the part of
+        a simulated BOLD signal the haemodynamic response is still rising over. A
+        node whose series is constant has no correlation, and its row and column are
+        NaN off the diagonal; over fewer than two samples no pair has one, and every
+        entry off the diagonal is NaN. Inside a tuning loop's sliding window it is
+        streamed by the windowed_fc reducer, as compute_fc is.
+      iri: tvbo:functions/FCMatrix
       arguments:
         timeseries:
           name: timeseries
+          description: The series, time on the leading axis, then the variables, then
+            one column per node.
           value: bold
         skip_t:
           name: skip_t
+          description: Number of leading samples left out, an integer.
           value: 25
   loss:
     name: loss
@@ -557,6 +578,9 @@ functions:
       log_scale: false
   temporal_average:
     name: temporal_average
+    equation:
+      rhs: complete_window_mean(data, period_samples)
+      latex: false
     description: Downsample by the mean of each complete window of `period_samples`
       samples, counted from the first sample, as tvboptim's TemporalAverage averages
       them.
@@ -566,8 +590,6 @@ functions:
       period_samples:
         name: period_samples
         value: 4
-    source_code: 'jnp.mean(data[: (data.shape[0] // period_samples) * period_samples].reshape((-1,
-      period_samples) + data.shape[1:]), axis=1)'
   volterra_transform:
     name: volterra_transform
     equation:
@@ -586,6 +608,9 @@ functions:
         name: data
   subsample_bold:
     name: subsample_bold
+    equation:
+      rhs: subsample(data, step, step)
+      latex: false
     description: Sample at end of each BOLD TR (anchored, uncapped)
     arguments:
       data:
@@ -593,7 +618,6 @@ functions:
       step:
         name: step
         value: 180
-    source_code: data[step::step]
   rmse:
     name: rmse
     equation:
@@ -611,6 +635,10 @@ optimizations:
     label: Fit global coupling G to empirical FC
     description: 'Minimize FC-RMSE w.r.t. global coupling G with Adam. The differentiation
       mode (reverse=TBPTT / forward=full AD) is taken from integration.differentiation.
+
+      {truncation_window: 100, mode: reverse} gives Heun(grad_horizon=100) with reverse-mode
+      AD, the TBPTT run; {mode: forward} with no window gives the exact untruncated
+      full-AD run (forward-mode AD equals full reverse-mode BPTT for a scalar parameter).
 
       '
     algorithm: adam

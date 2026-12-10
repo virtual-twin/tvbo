@@ -65,6 +65,11 @@ def run(
         "--analysis",
         help="When SPEC is a Study, run only these named `analyses:` (comma-separated) and no experiments — for re-deriving a container after editing its callable, which no cache invalidates on its own, and the command a workflow rule runs per analysis. An input analysis is re-run only when it has no container yet; existing ones are read as they are. --pin holds an axis of the one analysis named (`--pin arguments.<name>=<value>`), and --results-root is where its inputs are read. Figures are not redrawn — follow with `tvbo figure render`. Local engine only, and not combinable with any other flag that selects or reshapes simulation work.",
     ),
+    targets: bool = typer.Option(
+        False,
+        "--targets",
+        help="When SPEC is a Study, score its `targets:` from the containers already on disk and write the replication pairs and the scorecard; runs no experiment or analysis. A whole-study run and an --analysis run score them on their own.",
+    ),
     duration: float = typer.Option(None, "--duration", help="Override integration.duration (ms)."),
     engine: str = typer.Option(
         "local",
@@ -101,6 +106,11 @@ def run(
         help="Active subject ID for a per-subject dataset experiment: resolves and "
         "injects that subject's empirical target (e.g. their FC). Set per shard "
         "by the workflow fan-out.",
+    ),
+    session: str = typer.Option(
+        None,
+        "--session",
+        help="Active session of --subject, for a subject whose data has several: the run reads that session's files and writes `sub-<subject>_ses-<session>_…`.",
     ),
     rendered: Path = typer.Option(
         None,
@@ -212,6 +222,10 @@ def run(
             _common.die(
                 f"--code-module is a local-only flag: the emitted kit decides what its rules import, so --engine {engine} would drop it. Only a Snakemake kit passes the study's figure code_modules to its rules; run locally, or declare the module in a figure's code_modules."
             )
+        if session is not None:
+            _common.die(
+                f"--session is a local-only flag: a workflow kit fans out one task per subject and none per session, so --engine {engine} would drop it. Run the session locally with `tvbo run {spec} --subject <id> --session {session}`."
+            )
         _dispatch_to_engine(engine, spec=spec, backend=backend, experiment=experiment, container=container, out_dir=out_dir)
         return
 
@@ -224,6 +238,9 @@ def run(
         return
 
     kind, obj = _common.resolve_spec(spec)
+    if not (dry_run or manifest_only):
+        with _common.fatal():
+            _study_run.require_declared(obj, skip)
 
     # Flags that select or reshape SIMULATION work.
     _sim_flags = [
@@ -234,6 +251,7 @@ def run(
             ("--rendered", rendered),
             ("--limit", limit),
             ("--subject", subject),
+            ("--session", session),
             ("--duration", duration),
             ("--max-iterations", max_iterations),
             ("--smoke", smoke or None),
@@ -241,6 +259,17 @@ def run(
         )
         if v is not None
     ]
+
+    if targets:
+        if kind != "study" or analysis is not None or _sim_flags:
+            _common.die(
+                "--targets scores a study's targets from the containers on disk and runs nothing else; pass it alone with a study SPEC."
+            )
+        if not getattr(obj, "targets", None):
+            _common.die(f"{spec} declares no `targets:`.")
+        with _common.fatal():
+            _study_run.write_targets(obj, spec, out_dir)
+        return
 
     if _study_run.has_nested(obj) and analysis is None:
         # A study-of-studies runs every nested study end to end with the recipe's own settings, so any of these would be silently dropped — turning a one-container request into the whole tree, or reporting success for a --save-all that saved record-only.
@@ -302,6 +331,7 @@ def run(
         smoke=smoke,
         duration=duration,
         subject=subject,
+        session=session,
         results_root=results_root,
         rendered=rendered,
         limit=limit,
@@ -335,6 +365,7 @@ def _run_options(
     smoke: bool,
     duration: float | None,
     subject: str | None,
+    session: str | None,
     results_root: Path | None,
     rendered: Path | None,
     limit: int | None,
@@ -363,6 +394,7 @@ def _run_options(
         max_iterations=max_iterations if max_iterations is not None else (1 if smoke else None),
         duration=duration,
         subject=subject,
+        session=session,
         results_root=results_root,
         rendered_code=rendered_code,
         limit=limit,

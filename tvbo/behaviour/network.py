@@ -26,7 +26,7 @@ from pydantic import model_validator
 
 from tvbo import _configure_jax_backend as _cfg_jax
 from tvbo.behaviour._runtime import YamlDocument, _dm
-from tvbo.data.matrix_io import csv_link_slots, declared_arrays, is_csv, named_entries
+from tvbo.data.matrix_io import csv_link_slots, declared_arrays, file_slots, is_csv, named_entries
 from tvbo.data.registry import (
     carries,
     curated_key,
@@ -1414,7 +1414,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
 
         * **Typed `procedure:` DAG** (preferred) — the curated entry's backend-independent steps, resolved to SymPy and rendered through the printer tables. No per-generator Python.
         * **Explicit `graph_generator.builder`** — a user-supplied inline Callable.
-        * **`bindings.python.callable`** — the library-wrapper / documented escape hatch for constructions the primitive set cannot express.
+        * **`bindings.python.callable`** — the library-wrapper / documented escape hatch for constructions the primitive set cannot express, handed the network's size as `n_nodes` when it takes that argument.
         * **`bindings.networkx`** — a library generator (Cycle, Watts–Strogatz, …), built by `tvbo.graph_generators.catalog.library_weights`, the construction every backend integrates.
 
         Each route yields a `Network`, a dict with a `weights` key and optionally `lengths`, `node_parameters`, `node_labels` and `node_positions`, or a tuple `(weights, lengths)` / `(weights, lengths, node_params)`.
@@ -1461,21 +1461,24 @@ class NetworkBehaviour(YamlDocument, Pytree):
                 )
             kwargs["seed"] = seed = trial_seed(kwargs["seed"], trial)
 
-        # Size is the network's, never the generator's: a generator parameter for it would be a second source of truth that can disagree with the network it builds. `_resolve` sets number_of_nodes before reaching here. `not` rather than `is None`: a declared 0 would otherwise fail deep inside the construction on an empty matrix, naming the step rather than the empty network that caused it.
-        if (procedure is not None or library) and not self.number_of_nodes:
-            raise ValueError(
-                f"GraphGenerator {gg.type!r} builds an n_nodes x n_nodes network, so "
-                f"`network.number_of_nodes` must be set to a positive count "
-                f"(got {self.number_of_nodes!r})."
-            )
+        def size() -> int:
+            # Size is the network's, never the generator's: a generator parameter for it would be a second source of truth that can disagree with the network it builds. `_resolve` sets number_of_nodes before reaching here. `not` rather than `is None`: a declared 0 would otherwise fail deep inside the construction on an empty matrix, naming the step rather than the empty network that caused it.
+            if not self.number_of_nodes:
+                raise ValueError(
+                    f"GraphGenerator {gg.type!r} builds an n_nodes x n_nodes network, so "
+                    f"`network.number_of_nodes` must be set to a positive count "
+                    f"(got {self.number_of_nodes!r})."
+                )
+            return int(self.number_of_nodes)
+
         if procedure is not None:
             # Preferred path: resolve the typed DAG (no per-generator Python).
             from tvbo.graph_generators.procedural import materialize
 
-            kwargs["n_nodes"] = int(self.number_of_nodes)
+            kwargs["n_nodes"] = size()
             result = materialize(procedure, kwargs, seed=seed)
         elif library:
-            result = {"weights": library_weights(gg, int(self.number_of_nodes))}
+            result = {"weights": library_weights(gg, size())}
         else:
             # Escape hatch: inline Callable or curated python binding.
             if cb is not None:
@@ -1506,11 +1509,14 @@ class NetworkBehaviour(YamlDocument, Pytree):
                 )
 
             import importlib
+            import inspect
 
             # Make the YAML source directory importable so builders can live next to the study YAML.
             with _source_dir_on_path(source_dir):
                 mod = importlib.import_module(module_name)
                 fn = getattr(mod, func_name)
+                if cb is None and "n_nodes" in inspect.signature(fn).parameters:
+                    kwargs["n_nodes"] = size()
                 result = fn(**self._callable_kwargs(fn, kwargs, defaults))
 
         # Accept a Network, a dict, or a (weights, lengths[, node_params]) tuple.
@@ -1622,11 +1628,11 @@ class NetworkBehaviour(YamlDocument, Pytree):
 
     @contextmanager
     def _naming_files_from(self, folder: Path | None):
-        """Within the block, ``data_file`` and each CSV this network's records name (:func:`~tvbo.data.matrix_io.csv_link_slots`) name the file they were read at as a record written into *folder* names it (:func:`_reference_from`). Nothing changes for *folder* ``None``, for a network read from no file or whose ``data_file`` was assigned since, and for a name that is absolute."""
+        """Within the block, ``data_file`` and each file of one array this network's records name (:func:`~tvbo.data.matrix_io.file_slots`) name the file they were read at as a record written into *folder* names it (:func:`_reference_from`). Nothing changes for *folder* ``None``, for a network read from no file or whose ``data_file`` was assigned since, and for a name that is absolute."""
         read = getattr(self, "_files_read", None)
         named = []
         if folder is not None and read is not None and read[0] == str(self.data_file):
-            named = [(self, "data_file"), *((record, slot) for _, record, slot, _ in csv_link_slots(self))]
+            named = file_slots(self)
         written = [getattr(record, slot) for record, slot in named]
         for (record, slot), name in zip(named, written, strict=True):
             if not Path(str(name)).is_absolute():
@@ -5225,15 +5231,21 @@ class NetworkBehaviour(YamlDocument, Pytree):
             object.__setattr__(self, "_sourced_array_keys", set())
             return object.__getattribute__(self, "_sourced_array_keys")
 
-    def bind_references(self, *, subject=None, datasets=None, results_root=None, source_dir=None) -> "Network":
+    def bind_references(self, *, subject=None, session=None, datasets=None, results_root=None, source_dir=None) -> "Network":
         """State what this network's ``used:`` references resolve against, and drop what an earlier binding read.
 
-        A layer or a transform argument declared with ``used:`` names a cohort, an analysis or an experiment, and none of those can be found from the network alone: *datasets* are the study's (where a ``cohort`` is declared), *subject* is the run's own (the cohort member whose file a layer reads), *results_root* is where analysis and experiment containers lie, and *source_dir* resolves a relative ``bids_root``. Unset, the results directory is the one the study layout gives the study this network was loaded from. Binding a different subject re-reads every sourced layer, and recomputes every ``producer:`` layer since a producer may read one, so one network spec serves a whole cohort. Returns ``self``.
+        A layer or a transform argument declared with ``used:`` names a cohort, an analysis or an experiment, and none of those can be found from the network alone: *datasets* are the study's (where a ``cohort`` is declared), *subject* is the run's own (the cohort member whose file a layer reads) and *session* the session of that subject it runs, *results_root* is where analysis and experiment containers lie, and *source_dir* resolves a relative ``bids_root``. Unset, the results directory is the one the study layout gives the study this network was loaded from. Binding a different subject re-reads every sourced layer, and recomputes every ``producer:`` layer since a producer may read one, so one network spec serves a whole cohort. Returns ``self``.
         """
         object.__setattr__(
             self,
             "_reference_binding",
-            {"subject": subject, "datasets": datasets, "results_root": results_root, "source_dir": source_dir},
+            {
+                "subject": subject,
+                "session": session,
+                "datasets": datasets,
+                "results_root": results_root,
+                "source_dir": source_dir,
+            },
         )
         object.__setattr__(self, "_reference_cache", {})
         resident = self._resident()
@@ -5291,6 +5303,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
             ref,
             results_root=self.reference_results_root(),
             subject=binding.get("subject"),
+            session=binding.get("session"),
             datasets=binding.get("datasets"),
             source_dir=source_dir,
             alias_map=self.region_alias_map() if by_label else None,

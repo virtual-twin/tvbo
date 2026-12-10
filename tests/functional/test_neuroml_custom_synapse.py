@@ -656,8 +656,7 @@ class TestNetworkModeTimeScaling:
 class TestConnectionWeightReachesCurrent:
     """The per-connection weight must scale the emitted current, jLEMS-validly.
 
-    NeuroML's gradedSynapse references `weight` in its continuous current, but only after re-declaring the Property locally — jLEMS does not surface the inherited baseSynapse Property to the DerivedVariable checker, so a custom synapse that omits the re-declaration fails to load with "No such variable in map: weight". Deco's w_+ = 1.4 multiplies the summed gating variable, i.e.
-    it sits OUTSIDE each connection's saturating gate, so it scales the current rather than the spike increment.
+    NeuroML's gradedSynapse references `weight` in its continuous current, but only after re-declaring the Property locally — jLEMS does not surface the inherited baseSynapse Property to the DerivedVariable checker, so a custom synapse that omits the re-declaration fails to load with "No such variable in map: weight". Deco's w_+ = 1.4 multiplies the summed gating variable, i.e. it sits OUTSIDE each connection's saturating gate, so it scales the current rather than the spike increment.
     """
 
     def test_weight_property_is_declared(self, nmda_component):

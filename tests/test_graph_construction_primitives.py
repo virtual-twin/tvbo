@@ -8,8 +8,7 @@ Two things are pinned here:
 * **numpy/jax agreement.** The same expression must produce the same array on both, to float tolerance — that is what makes a generator backend-independent rather than merely re-implemented twice.
 
 The samplers are the exception, and deliberately so: by contract a fixed seed is reproducible
-*within* a backend and statistically equivalent *across* backends, but never bit-identical
-(numpy PCG64 is not jax Threefry). They are therefore checked for shape, support, distributional moments and within-backend reproducibility — never for cross-backend equality.
+*within* a backend and statistically equivalent *across* backends, but never bit-identical (numpy PCG64 is not jax Threefry). They are therefore checked for shape, support, distributional moments and within-backend reproducibility — never for cross-backend equality.
 """
 
 import numpy as np

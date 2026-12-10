@@ -18,7 +18,7 @@ import pytest
 import tvbo.datamodel.pydantic as P
 from tvbo.adapters import bsplot
 from tvbo.adapters import figure_workflow as fw
-from tvbo.data.dataref import resolve_dim
+from tvbo.data.dataref import HOLDS, resolve_dim
 
 # --------------------------------------------------------------------------- fixtures / gating
 
@@ -1305,7 +1305,7 @@ def test_annotation_binds_a_computed_number():
 
     code = bsplot.render_code(figure, TAHER_BASE, "out.png")
     ast.parse(code)
-    assert "'r = {:.2f}'.format(_load_scalar(" in code
+    assert "_format_fields('r = {:.2f}', " in code
     assert "_txt = 'literal'" in code
 
 
@@ -1779,6 +1779,7 @@ def _frame_positions_fn(code: str):
         "_open": lambda container: None,
         "_output_array": lambda ds, container, output: da,
         "_resolve_dim": resolve_dim,
+        "_HOLDS": HOLDS,
     }
     exec(source, namespace)
     return namespace["_frame_positions"]
@@ -1993,7 +1994,7 @@ def test_every_axis_directive_the_adapter_applies_comes_from_a_declared_slot():
     classes = yaml.safe_load((Path(__file__).resolve().parent.parent / "schema" / "figure.yaml").read_text())["classes"]
     declared = {*bsplot._AXIS_SLOTS, *bsplot._TICK_SLOTS, "legend"}
     for name in ("Panel", "Inset"):
-        missing = declared - set(classes[name]["attributes"])
+        missing = declared - set(classes[name]["attributes"]) - set(classes[name].get("slots", []))
         assert not missing, f"the adapter reads {sorted(missing)} off a {name} the schema does not declare them on"
     assert declared <= set(bsplot.retired_options()) | set(bsplot._RESHAPED_OPTS), (
         "a promoted directive still written as an option must be refused by name, not passed into the emitted script"
@@ -2020,6 +2021,7 @@ def test_each_kinds_vocabulary_is_the_schemas():
         ("grid", "Grid"),
         ("colorbar", "Colorbar"),
         ("legend", "Legend"),
+        ("table", "Table"),
     ):
         assert set(bsplot._KIND_ATTRS[kind]) == declared(cls), (
             f"{cls} and the adapter's vocabulary for `{kind}:` have drifted apart"

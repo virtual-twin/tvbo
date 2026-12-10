@@ -1,0 +1,39 @@
+name: FCDDistribution
+label: Density of functional connectivity dynamics values
+description: The density of the values of an FCD matrix that lie n_diag or more places
+  above its diagonal, a Gaussian kernel density estimate evaluated at n_points equally
+  spaced points from lower to upper inclusive and rescaled so that its sum times the
+  point spacing is 1, since a kernel estimate evaluated on a finite grid does not
+  integrate to 1 there. The kernel's variance is the values' sample variance (one
+  degree of freedom removed) times Scott's factor squared, the factor being the number
+  of values to the power -1/5, as jax.scipy.stats.gaussian_kde sets it by default.
+  It returns the density at the grid points, one value per point. n_points and n_diag
+  are integers fixed when the code is generated, because they set the shapes of the
+  result and of the values. It is tvboptim's fcd_distribution (tvboptim.observations.observation)
+  with its defaults, whose grid is 100 points on [-0.99, 0.99] and whose n_diag is
+  1.
+arguments:
+  fcd:
+    name: fcd
+    description: A square FCD matrix, windows by windows.
+  lower:
+    name: lower
+    description: The first grid point.
+    value: -0.99
+  upper:
+    name: upper
+    description: The last grid point.
+    value: 0.99
+  n_points:
+    name: n_points
+    description: Number of grid points, an integer of at least 2.
+    value: 100
+  n_diag:
+    name: n_diag
+    description: 'Offset of the first diagonal whose values are taken, an integer
+      of at least 1: 1 leaves out the main diagonal, 2 also the values of neighbouring
+      windows.'
+    value: 1
+callable:
+  name: fcd_distribution
+  module: tvbo.analysis.connectivity_dynamics

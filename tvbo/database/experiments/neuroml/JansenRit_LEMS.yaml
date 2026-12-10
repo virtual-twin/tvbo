@@ -1,14 +1,11 @@
 # TVBO → NeuroML: Jansen-Rit
-# =============================
-# Uses the TVBO database JansenRit model.
-# 6 state variables, 3 derived variables, demonstrates the most common
-# neural mass model architecture in the TVBO database.
 
 id: 908
 label: "TVBO JansenRit as LEMS"
 description: >
-  Export the Jansen-Rit model from the TVBO database as LEMS XML.
-  6 state variables with derived variables.
+  Export the Jansen-Rit model from the TVBO database as LEMS XML. 6 state variables with derived variables.
+
+  Its 6 state variables and 3 derived variables are the most common neural mass model architecture in the TVBO database.
 
 dynamics:
   name: JansenRit

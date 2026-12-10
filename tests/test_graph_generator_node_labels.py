@@ -3,8 +3,7 @@
 A motif whose nodes ARE particular regions — a two-node PPC/PFC decision circuit, a cortex/thalamus pair — says which is which through the builder's own labels rather than taking positional ones (``node_0``, ``node_1``). Everything keyed downstream inherits them: an observation's node coordinate, a figure's ``sel: {node: PFC}``, a report's per-node table.
 Unlabelled, the only way to reach one module is by index, which is exactly the positional binding the container format exists to remove.
 
-These pin the contract: a builder returning a dict may supply ``node_labels``, one per node;
-the labels reach ``Network.node_labels``; a wrong-length list is an error rather than a silent truncation or pad; and a builder that supplies none still gets the positional default.
+These pin the contract: a builder returning a dict may supply ``node_labels``, one per node; the labels reach ``Network.node_labels``; a wrong-length list is an error rather than a silent truncation or pad; and a builder that supplies none still gets the positional default.
 """
 
 import pytest

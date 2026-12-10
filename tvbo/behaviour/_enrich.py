@@ -44,22 +44,13 @@ class IriEnrichable:
 
         Args:
             source: Consult only this source. By default the sources are tried in
-                :data:`SOURCES` order and the FIRST that resolves the entity answers
-                alone. Topping a curated record up from the ontology would add whatever
-                the curators left out and make the result depend on whether the ontology
-                happens to be loaded — the same record enriching to a different thing in
-                two processes.
-            key: The entity to enrich *from*, when this record does not name it itself —
-                a ``network.coupling`` entry named for its role in the network, say,
-                declaring the coupling function it is an instance of. Defaults to what
-                this record names: its ``iri``'s local name, else its ``name``.
+                :data:`SOURCES` order and the FIRST that resolves the entity answers alone. Topping a curated record up from the ontology would add whatever the curators left out and make the result depend on whether the ontology happens to be loaded — the same record enriching to a different thing in two processes.
+            key: The entity to enrich *from*, when this record does not name it itself — a ``network.coupling`` entry named for its role in the network, say, declaring the coupling function it is an instance of. Defaults to what this record names: its ``iri``'s local name, else its ``name``.
 
         Raises:
             ValueError: *source* is not a source this class has.
-            LookupError: the entity was named by a pointer — an explicit *key*, or this
-                record's ``iri`` — and no source resolves it. Falling back to a bare
-                ``name`` that resolves nowhere is not an error: a self-contained record
-                that happens to be called something is the normal case.
+            LookupError: the entity was named by a pointer — an explicit *key*, or this record's ``iri`` — and no source resolves it. Falling back to a bare
+                ``name`` that resolves nowhere is not an error: a self-contained record that happens to be called something is the normal case.
         """
         wanted = SOURCES if source is None else (source,)
         pointer = key or getattr(self, "iri", None)

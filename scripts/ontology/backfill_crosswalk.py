@@ -5,22 +5,14 @@ Both tables must list one row per LinkML class so contributors can trace a conce
 
 Inputs
 ------
-- LinkML schemas in `schema/*.yaml` and `schema/openMINDS_tvbo/*.yaml` give the authoritative
-  class list (the same files `gen-linkml`, `gen-owl`, `gen-shacl` and
+- LinkML schemas in `schema/*.yaml` and `schema/openMINDS_tvbo/*.yaml` give the authoritative class list (the same files `gen-linkml`, `gen-owl`, `gen-shacl` and
   `tests/test_database_validation.py` consume).
-- FastAPI routers under `tvbo/api/` are scanned for `@router`/`@app` decorators to discover
-  which classes are exposed over HTTP. The script captures the router prefix from the
-  `APIRouter(prefix=...)` constructor or the installed `app.include_router(..., prefix=...)`
-  call so the resulting paths match the running service.
-- The Odoo model registry lives in `tvbo-platform/odoo-addons/tvbo/models/schema_models.py`,
-  generated upstream by `tvbo-platform/scripts/generate_odoo_models.py`. We read its
-  `_name = 'tvbo.<snake_case>'` declarations directly so the crosswalk tracks whatever the Odoo
-  generator emits without a parallel mapping table.
+- FastAPI routers under `tvbo/api/` are scanned for `@router`/`@app` decorators to discover which classes are exposed over HTTP. The script captures the router prefix from the
+  `APIRouter(prefix=...)` constructor or the installed `app.include_router(..., prefix=...)` call so the resulting paths match the running service.
+- The Odoo model registry lives in `tvbo-platform/odoo-addons/tvbo/models/schema_models.py`, generated upstream by `tvbo-platform/scripts/generate_odoo_models.py`. We read its
+  `_name = 'tvbo.<snake_case>'` declarations directly so the crosswalk tracks whatever the Odoo generator emits without a parallel mapping table.
 - The frozen Appendix A core (Dynamics, Coupling, Integrator, Noise, Function, LossFunction,
-  Stimulus, Continuation, SimulationExperiment, SimulationStudy, Network, BrainAtlas) is
-  preserved verbatim above the structural section in both files; this script touches only the
-  section delimited by the `<!-- BEGIN auto-generated -->` / `<!-- END auto-generated -->`
-  markers.
+  Stimulus, Continuation, SimulationExperiment, SimulationStudy, Network, BrainAtlas) is preserved verbatim above the structural section in both files; this script touches only the section delimited by the `<!-- BEGIN auto-generated -->` / `<!-- END auto-generated -->` markers.
 
 Outputs
 -------
@@ -31,19 +23,13 @@ Both documents live outside the repo. Point `TVBO_CROSSWALK_DIR` at the director
 
 Boundary-matrix classification rules (mirroring the file's own §"Decision rules")
 - `LinkML+OWL` is the default surface for every schema class.
-- `Required for run` is `yes` if removing the class from the schema would break parsing or
-  rendering of an existing `tvbo/database/` record (i.e. it appears as a top-level YAML key, or
-  as the range of a required slot on Dynamics / SimulationExperiment / SimulationStudy /
-  Network / BrainAtlas), `conditional` if it is required only for a particular workflow
-  (optimisation, continuation, PDE, stimulation), and `no` for purely structural data
-  containers.
-- External mappings are seeded from `class_uri:` declarations in the schema where the LinkML
-  author already chose a CURIE; otherwise `TODO`.
+- `Required for run` is `yes` if removing the class from the schema would break parsing or rendering of an existing `tvbo/database/` record (i.e. it appears as a top-level YAML key, or as the range of a required slot on Dynamics / SimulationExperiment / SimulationStudy /
+  Network / BrainAtlas), `conditional` if it is required only for a particular workflow (optimisation, continuation, PDE, stimulation), and `no` for purely structural data containers.
+- External mappings are seeded from `class_uri:` declarations in the schema where the LinkML author already chose a CURIE; otherwise `TODO`.
 
 Usage
 -----
-    python scripts/ontology/backfill_crosswalk.py             # write both files
-    python scripts/ontology/backfill_crosswalk.py --check     # diff only
+    python scripts/ontology/backfill_crosswalk.py             # write both files python scripts/ontology/backfill_crosswalk.py --check     # diff only
 
 The Makefile target `make crosswalk` invokes the writing form; CI may invoke the `--check` form once it is wired in.
 """

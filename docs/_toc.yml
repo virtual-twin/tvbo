@@ -2461,6 +2461,8 @@ website:
                     contents:
                       - text: "Base"
                         href: api/adapters/base.qmd
+                      - text: "BEP034"
+                        href: api/adapters/bep034.qmd
                       - text: "BIDS"
                         href: api/adapters/bids.qmd
                       - text: "BifurcationKit"

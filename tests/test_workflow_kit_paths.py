@@ -20,11 +20,12 @@ def study(tmp_path):
     return spec
 
 
-def _experiment(split=None, subject=None):
+def _experiment(split=None, subject=None, session=None):
     return SimpleNamespace(
         id=3,
         dynamics=SimpleNamespace(name="JansenRit"),
         _active_subject=subject,
+        _active_session=session,
         _active_split=split,
     )
 
@@ -72,3 +73,9 @@ def test_a_per_subject_shard_keeps_both_entities():
     """A cohort fan-out that also shards its sweep must stay unique in both directions."""
     name = build_result_path(_experiment(split=12, subject="01"))
     assert name.startswith("sub-01_exp-3_") and "split-0012" in name
+
+
+def test_a_session_of_a_subject_follows_the_subject_in_the_name():
+    """BIDS order: `sub-`, then `ses-`, each value cut to its letters and digits like every other entity."""
+    name = build_result_path(_experiment(subject="01", session="6-month"))
+    assert name == "sub-01_ses-6month_exp-3_model-JansenRit_result.h5"

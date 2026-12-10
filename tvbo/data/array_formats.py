@@ -24,6 +24,9 @@ CANONICAL_EDGE_DIMS = ("target", "source")
 TEXT_DELIMITERS = {".csv": ",", ".tsv": "\t", ".txt": None}
 """The delimiter a text suffix means; ``None`` is any run of whitespace."""
 
+TABLE_SUFFIXES = (".xlsx", ".csv", ".tsv")
+"""The file types read as a table with a header row (`SpreadsheetStore`, `read_table`): an Excel workbook, one table per sheet, and a delimited text file holding one table."""
+
 SYMMETRY_RTOL = 1e-9
 
 
@@ -314,8 +317,277 @@ class TextStore(_Store):
         return matrix_io._read_values(np.loadtxt(self.path, delimiter=self.delimiter))
 
 
+class SpreadsheetStore(_Store):
+    """A table file with a header row (`TABLE_SUFFIXES`), read through pandas: an Excel workbook holds one table per sheet and is opened once for as long as a ``with`` block holds it, a delimited text file holds one table, split by what its suffix means (`TEXT_DELIMITERS`)."""
+
+    def _open_handle(self):
+        import pandas as pd
+
+        return pd.ExcelFile(self.path) if self.path.suffix.lower() == ".xlsx" else None
+
+    def table(self, sheet: str | None = None, cell_range: str | None = None):
+        """The table as a DataFrame whose column labels are its header row, as text, and whose index is the row number a refusal names: the header is row 1, or, with *cell_range*, the sheet's row of its header, and each row pandas reads below it adds one (a workbook's blank rows are read; pandas skips a text file's blank lines, so there the numbers count the lines it keeps). The table is the workbook's sheet *sheet*, or the text file's one table, which takes no sheet, or with *cell_range*, an A1 range such as ``C3:I34``, that block of the sheet, its first row the header (`_sheet_block`).
+
+        Refused: a sheet the workbook does not have (``KeyError`` naming the sheets it has), a header that repeats, which pandas would rename, and a range given for a text file.
+        """
+        import functools
+
+        import pandas as pd
+
+        where = self.path.name + (f", sheet {sheet!r}" if sheet is not None else "")
+        with self.open() as book:
+            if book is None:
+                if sheet is not None:
+                    raise ValueError(f"{self.path} is a delimited text file holding one table, so it has no sheet {sheet!r}.")
+                if cell_range is not None:
+                    raise ValueError(
+                        f"{self.path} is a delimited text file holding one table, so it takes no `range`, which picks a block of a workbook sheet."
+                    )
+                read = functools.partial(pd.read_csv, self.path, sep=TEXT_DELIMITERS[self.path.suffix.lower()])
+            elif sheet not in book.sheet_names:
+                raise KeyError(f"{self.path} holds no sheet {sheet!r}; its sheets are {book.sheet_names}.")
+            elif cell_range is not None:
+                return _sheet_block(book, sheet, str(cell_range), where)
+            else:
+                read = functools.partial(book.parse, sheet)
+            _refuse_repeated_header(read(header=None, nrows=1).iloc[0], where)
+            frame = read().rename(columns=str)
+            frame.index = pd.RangeIndex(2, 2 + len(frame))
+            return frame
+
+
+def _refuse_repeated_header(header, where: str):
+    """Refuse a header row *header* that repeats a label, which pandas would rename; blank cells are no label."""
+    import pandas as pd
+
+    labels = [str(h) for h in header if not pd.isna(h)]
+    repeated = next((h for i, h in enumerate(labels) if h in labels[:i]), None)
+    if repeated is not None:
+        raise ValueError(f"{where} repeats the header {repeated!r}, so a column cannot be named by it.")
+
+
+def _sheet_block(book, sheet: str, cell_range: str, where: str):
+    """The block *cell_range* of the workbook *book*'s sheet *sheet* (`SpreadsheetStore.table`), read as pandas reads it with ``skiprows``, ``nrows`` and ``usecols``, its first row the header, indexed by its rows' numbers on the sheet; a blank row inside it is read.
+
+    Refused, naming the range: one that is not an A1 range of a header row over one or more rows, and one that does not start and end at cells of its table: a header row, a last row or a last column holding no cell of the block.
+    """
+    import pandas as pd
+    from openpyxl.utils.cell import get_column_letter, range_boundaries
+
+    try:
+        c0, r0, c1, r1 = range_boundaries(cell_range)
+        block = None not in (c0, r0, c1, r1) and c1 >= c0 and r1 > r0
+    except ValueError:
+        block = False
+    if not block:
+        raise ValueError(
+            f"{where}: range {cell_range!r} is not an A1 range of a header row and the rows below it, such as 'C3:I34'."
+        )
+
+    def unread(edge: str, fix: str) -> ValueError:
+        return ValueError(f"{where}: range {cell_range!r} {edge}, which holds no cell of it; {fix}.")
+
+    header = book.parse(sheet, header=None, skiprows=r0 - 1, nrows=1).iloc[:1, c0 - 1 : c1]
+    if header.isna().all(axis=None):
+        raise unread(f"starts in row {r0}", "start it at its table's header row")
+    _refuse_repeated_header(header.iloc[0], where)
+    last_column = unread(f"ends in column {get_column_letter(c1)}", "end it at its table's last column")
+    try:
+        frame = book.parse(sheet, skiprows=r0 - 1, nrows=r1 - r0, usecols=list(range(c0 - 1, c1))).rename(columns=str)
+    except pd.errors.ParserError as error:
+        raise last_column from error
+    if frame.columns[-1].startswith("Unnamed: ") and frame.iloc[:, -1].isna().all():
+        raise last_column
+    if len(frame) < r1 - r0 or frame.iloc[-1].isna().all():
+        raise unread(f"ends in row {r1}", "end it at its table's last row")
+    frame.index = pd.RangeIndex(r0 + 1, r1 + 1)
+    return frame
+
+
+def _text(value) -> str:
+    """A declared value as text, an enum member by its value."""
+    return str(getattr(value, "value", value))
+
+
+def _cells(series, dtype, what: str):
+    """The column *series* as the array holds it: real numbers, or text when *dtype* is ``str``, a blank cell missing either way. Any other cell is refused by its column, its row on the sheet (`SpreadsheetStore.table`), its kind and its value, so a stray text or date cell never turns a column of numbers into something else, and no number is stored as text."""
+    import datetime
+    import numbers
+
+    import pandas as pd
+
+    text = dtype == "str"
+    if not text and series.dtype.kind in "biuf":
+        return series
+    for row, value in series.items():
+        if pd.isna(value) or isinstance(value, str if text else numbers.Real):
+            continue
+        kind = (
+            "text"
+            if isinstance(value, str)
+            else "a number"
+            if isinstance(value, numbers.Real)
+            else "a datetime"
+            if isinstance(value, (datetime.date, datetime.time))
+            else f"a {type(value).__name__}"
+        )
+        raise ValueError(
+            f"{what}: column {series.name!r} holds {kind} at row {row} ({value!r}); "
+            + (
+                "an array declared `dtype: str` holds text cells only, so nothing else is turned into text."
+                if text
+                else "an array holds real numbers unless it declares `dtype: str`, so no cell is guessed into one kind or the other."
+            )
+        )
+    return series if text or series.dtype != object else series.astype(float)
+
+
+def _indexed(frame, keys: dict, what: str):
+    """*frame* indexed by the columns *keys* names, ``{dim: column}``, its index levels named by the dims and sorted. Refused, naming the column: a blank indexing cell, a column mixing numbers with text, one holding numbers as text, which would sort as text (``'10'`` before ``'9'``), and rows repeating a combination."""
+    import pandas as pd
+
+    for dim, column in keys.items():
+        series = frame[column]
+        blank = series.isna()
+        if blank.any():
+            raise ValueError(f"{what}: column {column!r} is blank at row {blank.idxmax()}, so it cannot index {dim!r}.")
+        text = series.map(lambda v: isinstance(v, str))
+        if text.any() and not text.all():
+            raise ValueError(
+                f"{what}: column {column!r} mixes numbers with text (row {(~text).idxmax()} holds {series[(~text).idxmax()]!r}), so its values cannot label {dim!r} in one order."
+            )
+        numeric = pd.to_numeric(series, errors="coerce").notna()
+        if text.all() and numeric.any():
+            raise ValueError(
+                f"{what}: column {column!r} holds numbers as text (row {numeric.idxmax()} holds {series[numeric.idxmax()]!r}), which would sort as text, so it cannot index {dim!r}."
+            )
+    table = frame.set_index(list(keys.values())).sort_index()
+    table.index = table.index.set_names(list(keys))
+    if table.index.has_duplicates:
+        raise ValueError(f"{what}: rows repeat a value of {list(keys.values())}, so it cannot index them.")
+    return table
+
+
+def table_array(frame, variable, what: str) -> xr.DataArray:
+    """One array of the table *frame*, as the mapping *variable* (`TableVariable`) declares it, never under dims taken from its shape; *what* names the table in a refusal.
+
+    Each dim is labelled as its ``index`` entry says: by the values of a ``column`` under another header, or ``positional``, by the integers 0 to n - 1, with the ``unit`` of its labels; a dim without an entry is indexed by the column whose header it spells, where there is one, and unlabelled otherwise. A dim indexed by a column takes that column's distinct values, sorted (`_indexed`). With ``column``, that column is the array: indexed by the columns every dim is indexed by, laid out on the grid of their values with NaN where a combination is absent, or, with one dim indexed by no column, row by row. Without it the whole table is the array, two dims: the rows, indexed by a column when the first dim is, then the remaining columns, labelled by their headers or by position. A column whose header is blank is refused, except within a ``range`` whose columns are labelled by position, where only the first column needs a header and every column holds a cell, as a panel with one header over many columns has. Its cells are numbers, or text with ``dtype: str`` (`_cells`).
+    """
+    column, dtype = variable.get("column"), variable.get("dtype")
+    dims = [str(d) for d in variable.get("dims") or ()]
+    index = {str(dim): dict(spec or {}) for dim, spec in (variable.get("index") or {}).items()}
+    stray = next((dim for dim in index if dim not in dims), None)
+    if stray is not None:
+        raise ValueError(f"{what}: `index` indexes {stray!r}, which is not among its dims {dims}.")
+    if dtype not in (None, "str"):
+        raise ValueError(f"{what}: `dtype` takes `str` or nothing, for an array of text or of numbers; got {dtype!r}.")
+    keys, positional = {}, set()
+    for dim in dims:
+        by = index.get(dim, {})
+        if by.get("positional") and by.get("column") is not None:
+            raise ValueError(f"{what}: dim {dim!r} is labelled by either a column or its position, not both.")
+        if by.get("positional"):
+            positional.add(dim)
+        elif by.get("column") is not None:
+            keys[dim] = _text(by["column"])
+            if keys[dim] not in frame.columns:
+                raise KeyError(f"{what}: no column {keys[dim]!r} to index {dim!r}; its columns are {list(frame.columns)}.")
+        elif dim in frame.columns:
+            keys[dim] = dim
+
+    if column is not None:
+        if column not in frame.columns:
+            raise KeyError(f"{what}: no column {column!r}; its columns are {list(frame.columns)}.")
+        if not dims or column in keys.values() or not (len(keys) == len(dims) or (len(dims) == 1 and not keys)):
+            raise ValueError(
+                f"{what}: column {column!r} takes either one dim taken row by row (`dims: [sample]`) or the columns that index it (`dims: [G, w]`), never by itself; got {dims}."
+            )
+        frame = frame.assign(**{column: _cells(frame[column], dtype, what)})
+        if keys:
+            da = xr.DataArray.from_series(_indexed(frame, keys, what)[column])
+        else:
+            da = xr.DataArray(frame[column].to_numpy(), dims=dims)
+    else:
+        if len(dims) != 2 or dims[1] in keys:
+            raise ValueError(
+                f"{what}: a whole table takes two dims, its rows and then its columns, which are labelled by its headers or by position, never by a column; got {dims}."
+            )
+        columns = [c for c in frame.columns if c != keys.get(dims[0])]
+        unnamed = next((c for c in columns if c.startswith("Unnamed: ")), None)
+        if unnamed is not None and (variable.get("range") is None or dims[1] not in positional):
+            raise ValueError(
+                f"{what}: the columns label {dims[1]!r} by their headers, and column {unnamed!r} has none, a blank header or the one pandas writes for its index; read the other columns one by one."
+            )
+        stray = next((c for c in columns if c.startswith("Unnamed: ") and (c == columns[0] or frame[c].isna().all())), None)
+        if stray is not None:
+            raise ValueError(
+                f"{what}: column {stray!r} has no header and {'comes first' if stray == columns[0] else 'holds no cell'}, so it is the column pandas writes for its index or a spacer, not one of the {dims[1]!r} a block labels by position after a first column with a header."
+            )
+        frame = frame.assign(**{c: _cells(frame[c], dtype, what) for c in columns})
+        table = _indexed(frame, {dims[0]: keys[dims[0]]}, what) if dims[0] in keys else frame
+        labels = np.arange(len(columns)) if dims[1] in positional else np.array(columns, dtype=str)
+        da = xr.DataArray(table[columns].to_numpy(), dims=dims, coords={dims[1]: labels})
+        if dims[0] in keys:
+            da = da.assign_coords({dims[0]: table.index.to_numpy()})
+    da = da.assign_coords({dim: np.arange(da.sizes[dim]) for dim in positional if dim not in da.coords})
+    for dim, by in index.items():
+        if by.get("unit") is not None:
+            if dim not in da.coords:
+                raise ValueError(
+                    f"{what}: `index` gives {dim!r} a unit, and nothing labels it; index it by a column or by position."
+                )
+            da[dim].attrs["unit"] = _text(by["unit"])
+    return da.assign_attrs(_FillValue="") if dtype == "str" else da
+
+
+def import_table(path, variables) -> xr.Dataset:
+    """The arrays *variables* declare in the table file *path*, as one Dataset: the importer the ``table`` format registers (`tvbo.export.formats`), and what an analysis's ``table`` converts.
+
+    Each variable is a mapping (`TableVariable`): its ``name``, unique among them, the ``sheet`` it is on (a workbook's; a text file has none) and the ``range`` of it holding its table, if the table does not start in cell A1, the ``column`` it is (absent for the whole sheet), its ``dims``, ``index`` and ``dtype`` (`table_array`) and, as the array's attributes, its ``unit``, ``description`` and ``locus``. A text array carries ``_FillValue: ""``, so a blank cell is written to the container as the empty string and read back missing. Variables that share a dim name must agree on its length, its labels, an unlabelled one included, and their unit: one container holds one axis per name, so anything else is refused rather than padded or relabelled. A workbook is opened once and each sheet or range read once, however many variables are on it.
+    """
+    if not variables:
+        raise ValueError(
+            f"{path}: a table converts by a declared mapping of its sheets and columns to named arrays, and none is given; declare it as the `table` of an analysis."
+        )
+    names = [str(var["name"]) for var in variables]
+    repeated = next((name for i, name in enumerate(names) if name in names[:i]), None)
+    if repeated is not None:
+        raise ValueError(f"{path}: the mapping declares {repeated!r} twice, and each name is one array of the container.")
+    store, frames, arrays = SpreadsheetStore(path), {}, {}
+    with store:
+        for name, var in zip(names, variables, strict=True):
+            sheet, cell_range = var.get("sheet"), var.get("range")
+            if (sheet, cell_range) not in frames:
+                frames[sheet, cell_range] = store.table(sheet, cell_range)
+            what = (
+                f"{Path(path).name}"
+                + (f", sheet {sheet!r}" if sheet is not None else "")
+                + (f", range {cell_range!r}" if cell_range is not None else "")
+                + f", variable {name!r}"
+            )
+            attrs = {key: var.get(key) for key in ("unit", "description", "locus")}
+            arrays[name] = table_array(frames[sheet, cell_range], var, what).assign_attrs(
+                {k: _text(v) for k, v in attrs.items() if v is not None}
+            )
+    axes: dict = {}
+    for name, da in arrays.items():
+        for dim in da.dims:
+            labelled = dim in da.coords
+            axis = (
+                da.sizes[dim],
+                tuple(da[dim].values.tolist()) if labelled else None,
+                da[dim].attrs.get("unit") if labelled else None,
+            )
+            first, held = axes.setdefault(dim, (name, axis))
+            if held != axis:
+                raise ValueError(
+                    f"{path}: variables {first!r} and {name!r} share the dim {dim!r} with different lengths, labels or units, and one container holds one axis per dim name; name their dims apart."
+                )
+    return xr.Dataset(arrays)
+
+
 class CsvCompanionStore(_Store):
-    """A network's CSV companion: one space-separated CSV per array (`matrix_io.write_csv_array`), each named on the sidecar's record of what it holds (`matrix_io.csv_links`), which also gives the dtype, format and shape the file does not record. What it holds comes from those links, and a header answer from them and, where they state no shape, the file's line and field counts, no value parsed.
+    """A network's companion of one file per array, each named on the sidecar's record of what it holds (`matrix_io.csv_links`): a space-separated CSV (`matrix_io.write_csv_array`), for which the link also gives the dtype, format and shape the file does not record, or for a dense node-by-node layer a CIFTI-2 parcellated connectivity file (`matrix_io.write_pconn`), which records its own and is read onto the sidecar's node labels (`matrix_io.read_pconn`). What it holds comes from those links, and a header answer from them and, where a CSV's link states no shape, the file's line and field counts, no value parsed.
 
     A CSV companion no record names was written when a CSV held one matrix: that of the sidecar's first template edge, or ``weight`` when none is declared. A linked companion also holds ``nodes/coordinates`` when every node the sidecar lists has a position, which those positions are.
 
@@ -352,6 +624,12 @@ class CsvCompanionStore(_Store):
     def _coordinates(self, key: str):
         return self.positions if key == "nodes/coordinates" else None
 
+    @cached_property
+    def labels(self) -> list | None:
+        """The labels of the sidecar's nodes, which a file that names its rows is read onto; ``None`` unless every node it lists has one."""
+        found = [matrix_io._slot(node, "label") for node in self.meta.get("nodes") or []]
+        return found if found and all(label is not None for label in found) else None
+
     def _link(self, key: str) -> dict:
         if key not in self.links:
             raise KeyError(f"{self.path} holds no {key!r}")
@@ -379,6 +657,9 @@ class CsvCompanionStore(_Store):
             return ArrayInfo(key, coordinates.shape, coordinates.dtype, "dataset", int(coordinates.nbytes))
         link = self._link(key)
         dtype, fmt = np.dtype(link.get("dtype") or "float64"), link.get("format") or "dense"
+        if matrix_io.is_pconn(str(link["path"])):
+            shape, dtype = matrix_io.pconn_info(link["path"])
+            return ArrayInfo(key, shape, dtype, fmt, int(np.prod(shape)) * dtype.itemsize)
         if fmt in ("csr", "coo"):
             lines, _ = matrix_io._lines_and_fields(link["path"])
             return ArrayInfo(key, self._sparse_shape(key), dtype, fmt, lines * dtype.itemsize)
@@ -388,11 +669,13 @@ class CsvCompanionStore(_Store):
         )
 
     def read(self, key: str):
-        """The array from the CSV holding it, at the dtype, format and shape its link gives; ``OSError`` when that CSV cannot be read."""
+        """The array from the file holding it: a CSV's at the dtype, format and shape its link gives, a CIFTI-2 file's on the sidecar's node labels; ``OSError`` when that file cannot be read."""
         coordinates = self._coordinates(key)
         if coordinates is not None:
             return coordinates
         link = self._link(key)
+        if matrix_io.is_pconn(str(link["path"])):
+            return matrix_io.read_pconn(link["path"], self.labels)
         fmt = link.get("format")
         shape = self._sparse_shape(key) if fmt in ("csr", "coo") else matrix_io.parse_shape(link.get("shape"))
         return matrix_io.read_csv_array(link["path"], shape, link.get("dtype"), fmt)

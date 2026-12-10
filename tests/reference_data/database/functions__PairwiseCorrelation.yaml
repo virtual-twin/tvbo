@@ -1,0 +1,35 @@
+name: PairwiseCorrelation
+label: Correlation between every two slices of an array
+description: The correlation over the units of one dimension between every two slices
+  of an array along another, such as how alike repeated fits order the regions, Spearman's
+  over the average ranks or Pearson's over the values, each over the units where both
+  slices are finite and NaN with fewer than three units or a constant slice. The array
+  runs along the two dimensions and nothing else. The slices are taken in the sorted
+  order of their labels, in their order where the dimension carries none, and the
+  pairs are listed as numpy's triu_indices lists them, the first slice with every
+  later one, then the second, and so on, so the order the slices are stored in does
+  not change the list. It returns r and n, the number of units each coefficient was
+  computed from, on `pair`, with the labels of the two slices (their positions where
+  the dimension carries none) as the coordinates first and second.
+outputs:
+- r
+- n
+arguments:
+  x:
+    name: x
+    description: The values, on `dim` and `along`.
+  dim:
+    name: dim
+    description: Name of the dimension the units of each correlation run along, such
+      as `node`.
+  along:
+    name: along
+    description: Name of the dimension whose slices are correlated with each other,
+      such as `repetition`.
+  method:
+    name: method
+    description: '`pearson` for the correlation of the values, or `spearman` for the
+      correlation of their ranks.'
+callable:
+  name: pairwise_correlation
+  module: tvbo.analysis.statistics
