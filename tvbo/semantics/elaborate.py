@@ -36,11 +36,12 @@ def elaborate(experiment):
 def _resolve_coupling(experiment) -> None:
     """Give a network that needs a coupling one, fill each coupling from the function it names, and tell each what it reads.
 
-    A coupling acts over a connectivity, so ``network.coupling`` is the only place one is declared: a model whose ``coupling_inputs`` declare coupling targets needs a coupling to compute them, and a network that names none gets ``Linear``. An entry is keyed by its role in the network ('excitatory', 'delayed'), so the function it instantiates is what its ``iri`` states, written ``iri:`` or under the older spelling ``type:``; one that already carries its pre-expression names nothing to fill, and a curated function's own post-expression is the one its coupling takes. A parameter nothing reads is refused where a backend reads the couplings (`BaseAdapter.resolve_couplings`), so an experiment or result saved with one still loads. Each coupling that declares no post-expression takes the default (`Coupling.fill_post_expression`). Each coupling that declares neither incoming nor local states transmits the states `transmitted_states` names: those the model flags ``coupling_variable``, else the one state of a one-state model.
+    A coupling acts over a connectivity, so ``network.coupling`` is the only place one is declared: a model whose ``coupling_inputs`` declare coupling targets needs a coupling to compute them, and a network that names none gets ``Linear``. An entry is keyed by its role in the network ('excitatory', 'delayed'), so the function it instantiates is what its ``iri`` states, written ``iri:`` or under the older spelling ``type:``; one that already carries its pre-expression names nothing to fill, and a curated function's own post-expression is the one its coupling takes. A parameter nothing reads is refused where a backend reads the couplings (`BaseAdapter.resolve_couplings`), so an experiment or result saved with one still loads. Each coupling that declares no post-expression takes the default (`Coupling.fill_post_expression`). Each coupling that declares neither incoming nor local states transmits the states `transmitted_states` names: those the model flags ``coupling_variable``, else the one state of a one-state model. On a single node, which has no connection to transmit through, a coupling of a model that names none is left without states.
 
     Raises:
-        ValueError: A coupling declares no states over a model of several states that flags none, so which of them it transmits is not stated.
+        ValueError: A coupling of a network of several nodes declares no states over a model of several states that flags none, so which of them it transmits is not stated.
     """
+    from tvbo.adapters.base import declared_node_count
     from tvbo.datamodel import Coupling
     from tvbo.semantics.coupling import transmitted_states
     from tvbo.utils import network_couplings
@@ -62,6 +63,8 @@ def _resolve_coupling(experiment) -> None:
         if getattr(coupling, "incoming_states", None) or getattr(coupling, "local_states", None):
             continue
         states = transmitted_states(dynamics, coupling)
+        if not states and declared_node_count(network) < 2:
+            continue
         if not states:
             raise ValueError(
                 f"the coupling {key!r} declares no `incoming_states`, and {dynamics.name!r} flags none of its states {', '.join(dynamics.state_variables)} `coupling_variable`, so which of them the coupling transmits is not stated. Declare `incoming_states` on the coupling or flag the transmitted states `coupling_variable: true`."
