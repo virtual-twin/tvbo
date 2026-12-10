@@ -973,12 +973,14 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         Raises:
             ValueError: If `format` is not one of the supported backends.
         """
+        from tvbo.classes.software import Backend
         from tvbo.codegen import templater
         from tvbo.data.types import TimeSeries
 
         # Ensure coupling resolution / delay flags are normalized before any backend code generation. Idempotent — safe if called twice via run().
         self.configure()
-        if format.lower() == "tvb":
+        key = Backend.of(format).key
+        if key == "tvb":
             code = rendered_code if rendered_code is not None else self.render_code(format=format)
             namespace = templater.exec_globals
             exec(code, namespace)
@@ -988,13 +990,13 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             sim.configure()
             return sim
 
-        elif format.lower() in ["tvboptim", "tvb-optim"]:
+        elif key == "tvboptim":
             namespace = {}
             code = rendered_code if rendered_code is not None else self.render_code("tvboptim")
             exec(code, namespace)
             return Bunch(**namespace)
 
-        elif format.lower() in ["autodiff", "jax"]:
+        elif key == "jax":
             _return_namespace = kwargs.pop("_return_namespace", False)
             jit = kwargs.get("jit", True)
             code = rendered_code if rendered_code is not None else self.render_code(format=format, **kwargs)
@@ -1008,14 +1010,16 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                 return jax_model, namespace
             return jax_model
 
-        elif format.lower() in ["pde", "pde-fem", "pde-python"]:
+        elif key == "pde":
             code = rendered_code if rendered_code is not None else self.render_code(format="pde")
             namespace = templater.exec_globals
             exec(code, namespace)
             return namespace
 
         else:
-            raise ValueError(f"Format {format} not supported. Valid formats: tvb, tvboptim, jax.")
+            raise ValueError(
+                f"the {key} backend builds no executable object here; `execute` builds one for tvb, tvboptim, jax and pde."
+            )
 
     def _locate_source_result(self, results_root, source_id):
         """Path to the ``from_experiment`` source run's saved result HDF5.
@@ -1566,7 +1570,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def run(self, format=None, initial_conditions=None, results_root=None, rendered_code=None, **kwargs):
         """Configure, build, and run the experiment on a backend.
 
-        Dispatches on `format` to the corresponding backend (`tvb`, `tvboptim`, `jax`/`autodiff`, `cuda`, `python`, or `pde`), executes the simulation, and wraps the output in an [`ExperimentResult`](../data/types.qmd).
+        Dispatches on the backend `format` names, by the key or an alias its tool record declares (`tvbo.classes.software.Backend`), executes the simulation, and wraps the output in an [`ExperimentResult`](../data/types.qmd).
 
         Args:
             format: Backend identifier selecting how to run the experiment. When omitted, it is resolved from the experiment's declared ``execution.backend`` (e.g. a spiking model that sets ``brian2``), falling back to ``tvboptim``.
@@ -1635,15 +1639,17 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         format = self._backend(format)
 
         # Checked here as well as at render, for the run paths that never render through the export registry (python, pyrates, gillespie).
+        from tvbo.classes.software import Backend
         from tvbo.multiscale import lower
         from tvbo.run.cells import refuse_unexpanded_run_cells
         from tvbo.semantics import refuse_unsupported
 
         lower(self)
         refuse_unsupported(self, format)
+        key = Backend.of(format).key
         refuse_unexpanded_run_cells(self)
 
-        if format.lower() == "tvb":
+        if key == "tvb":
             declared = [str(name) for name, _ in keyed_items(self.explorations, "explorations")]
             if declared:
                 raise ValueError(
@@ -1697,7 +1703,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                 **({} if timing is None else {"timing": timing.record()}),
             )
 
-        elif format.lower() in ["tvboptim", "tvb-optim"]:
+        elif key == "tvboptim":
             # Heterogeneous networks (different dynamics per node) run in process through the tvboptim HeterogeneousNetwork engine rather than the homogeneous codegen path below.
             from tvbo.adapters.tvboptim import (
                 handed_network,
@@ -1831,7 +1837,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                 )
                 return ExperimentResult(raw_results, experiment_name=self.label, source=self)
 
-        elif format.lower() in ["autodiff", "jax"]:
+        elif key == "jax":
             state = self.collect_state(initial_conditions=initial_conditions)
             if kwargs.get("enable_x64", True):
                 jax.config.update("jax_enable_x64", True)
@@ -1852,7 +1858,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             ts = jax_model(state)
             return ExperimentResult.from_timeseries(ts, source=self, name=self.label)
 
-        elif format.lower() == "cuda":
+        elif key == "rateml-cuda":
             from tvbo.codegen.cuda import run_cuda
 
             cuda_result = run_cuda(self, **kwargs)
@@ -1860,7 +1866,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                 return ExperimentResult.from_timeseries(cuda_result, source=self, name=self.label)
             return ExperimentResult(integration=cuda_result, source=self, name=self.label)
 
-        elif format.lower() == "python":
+        elif key == "python":
             from tvbo.adapters.base import (
                 BaseAdapter,
                 declared_node_count,
@@ -1890,7 +1896,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             measured = SimulationResult(data=data, n_transient=n_settle, observations=dict(recorded.observations or {}))
             return ExperimentResult(integration=measured, source=self, name=self.label)
 
-        elif format.lower() in ["pde", "pde-fem", "pde-python"]:
+        elif key == "pde":
             ns = self.execute(format="pde", rendered_code=rendered_code)
             solve = ns.get("solve_pde")
             viz = ns.get("visualize")
@@ -1982,69 +1988,45 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                 name=self.label,
             )
 
-        elif format.lower() == "pyrates":
+        elif key == "pyrates":
             return self._run_pyrates(**kwargs)
 
-        elif format.lower() in ["networkdynamics", "nd", "networkdynamics.jl"]:
+        elif key == "networkdynamics":
             return self._run_networkdynamics(**kwargs)
 
-        elif format.lower() in ["mtk", "modelingtoolkit", "modelingtoolkit.jl"]:
+        elif key == "modelingtoolkit":
             return self._run_modelingtoolkit(**kwargs)
 
-        elif format.lower() in [
-            "bifurcationkit",
-            "bifurcationkit.jl",
-            "bifurcation",
-            "bifurcation-julia",
-        ]:
+        elif key == "bifurcationkit":
             return self._run_bifurcation(**kwargs)
 
-        elif format.lower() in [
-            "pyrates-bifurcation",
-            "pyrates-bif",
-            "pycobi",
-            "bifurcation-pyrates",
-        ]:
+        elif key == "pyrates-bifurcation":
             return self._run_pyrates_bifurcation(**kwargs)
 
-        elif format.lower() in [
-            "numcont",
-            "auto",
-            "auto-07p",
-            "auto07p",
-            "bifurcation-auto7p",
-            "bifurcation-numcont",
-        ]:
+        elif key == "numcont":
             return self._run_numcont(**kwargs)
 
-        elif format.lower() in [
-            "julia",
-            "diffeq",
-            "differentialequations",
-            "differentialequations.jl",
-        ]:
+        elif key == "julia":
             return self._run_julia(**kwargs)
 
-        elif format.lower() in ["neuroml", "nml", "lems"]:
+        elif key in ("neuroml", "lems"):
             from tvbo.adapters.neuroml import NeuroMLAdapter
 
             return NeuroMLAdapter(self).run(**kwargs)
 
-        elif format.lower() in ["brian2", "brian"]:
+        elif key == "brian2":
             from tvbo.adapters.brian2 import Brian2Adapter
 
             return Brian2Adapter(self).run(**kwargs)
 
-        elif format.lower() in ["gillespie", "ssa"]:
+        elif key == "gillespie":
             from tvbo.adapters.gillespie import GillespieAdapter
 
             return GillespieAdapter(self).run(**kwargs)
 
         else:
             raise ValueError(
-                f"Format {format} not supported. Valid formats: tvb, jax, python, pyrates, "
-                "networkdynamics, mtk, modelingtoolkit, bifurcationkit.jl, "
-                "pyrates-bifurcation, julia, neuroml, nml, lems, brian2"
+                f"the {key} backend renders code and has no run path; write the code out with `render_code({key!r})` and run it where its tool is installed."
             )
 
     def _run_pyrates(
