@@ -112,6 +112,9 @@ class AmbiguousContainerError(LookupError):
 _SHARD_PREFIX = re.compile(r"^sub-([A-Za-z0-9]+)_(?:ses-([A-Za-z0-9]+)_)?")
 """The BIDS ``sub-<label>_[ses-<label>_]`` entities a per-subject shard's file name starts with: its subject, and the session of that subject it ran, if any."""
 
+EXPERIMENT_ENTITIES = ("exp", "sim")
+"""The entity under which a result names its experiment: ``exp-<id>`` as a run writes it, and ``sim-<id>`` in a dataset in the layout the revised BEP034 proposes (:mod:`tvbo.adapters.bep034`)."""
+
 SUBJECT_DIM = "subject"
 """The dimension a whole cohort is stacked along, its coordinate the members' identifiers."""
 
@@ -140,7 +143,7 @@ def _without_gathered_parts(candidates: list[Path]) -> list[Path]:
 def _exp_candidates(results_root, source_id) -> tuple[list[Path], bool]:
     """Experiment ``source_id``'s saved containers under ``results_root``, and whether they are ONE per-subject cohort.
 
-    Globs by the ``exp-<id>_`` file stem, skipping the ``*network*`` sidecar; the ``_`` boundary is what keeps ``exp-1`` from matching ``exp-10``. Raises ``FileNotFoundError`` when nothing is found (the actionable "run experiment N first" error every consumer shares) and :class:`AmbiguousContainerError` when the matches are DIFFERENT RUNS of the same experiment, because no rule here can say which one a spec meant — two types, so a reader that treats a missing result as "not run yet" cannot swallow the ambiguity along with it.
+    Globs by the ``exp-<id>_`` file stem, and by ``sim-<id>_`` as a dataset in the BEP034 layout names it (:data:`EXPERIMENT_ENTITIES`), skipping the ``*network*`` sidecar; the ``_`` boundary is what keeps ``exp-1`` from matching ``exp-10``. Raises ``FileNotFoundError`` when nothing is found (the actionable "run experiment N first" error every consumer shares) and :class:`AmbiguousContainerError` when the matches are DIFFERENT RUNS of the same experiment, because no rule here can say which one a spec meant — two types, so a reader that treats a missing result as "not run yet" cannot swallow the ambiguity along with it.
 
     A per-subject COHORT is not that case: the fan-out writes one ``sub-<id>_[ses-<id>_]exp-<N>_…_result.h5`` shard per subject, and per session of a subject run by session, into a single directory, so the glob legitimately matches many files that differ only in their ``sub-`` and ``ses-`` entities. A cohort is recognised only when EVERY candidate carries a ``sub-`` entity, they collapse to one stem, and no name repeats: an aggregate container beside a shard collapses to that same stem while being a different run, and a repeated name is one shard copied into two directories.
     """
@@ -148,12 +151,19 @@ def _exp_candidates(results_root, source_id) -> tuple[list[Path], bool]:
     root = Path(results_root) if results_root else Path.cwd()
     from tvbo.utils.study_layout import is_network_companion
 
-    cands = sorted(p for p in root.glob(f"**/*exp-{source_id}_*.h5") if not is_network_companion(p))
+    cands = sorted(
+        {
+            p
+            for entity in EXPERIMENT_ENTITIES
+            for p in root.glob(f"**/*{entity}-{source_id}_*.h5")
+            if not is_network_companion(p)
+        }
+    )
     cands = _without_gathered_parts(cands)
     if not cands:
         raise FileNotFoundError(
             f"cross-experiment sourcing: no saved result for experiment {source_id} "
-            f"in {root} (looked for 'exp-{source_id}_*result.h5'). Run experiment "
+            f"in {root} (looked for 'exp-{source_id}_*result.h5' and 'sim-{source_id}_*result.h5'). Run experiment "
             f"{source_id} first so its result is available."
         )
     stems = {_SHARD_PREFIX.sub("", p.name) for p in cands}
@@ -295,25 +305,54 @@ def sidecar_path(container) -> Path:
     return Path(container).with_suffix(".yaml")
 
 
-def network_companion_path(container) -> Path:
-    """The frozen connectome a run writes beside its result container: the result's stem with ``_network`` in place of its last suffix (``exp-1_model-M_result.h5`` gives ``exp-1_model-M_network.yaml``), the rule `SimulationExperiment.get_network_stem` names it by."""
-    path = Path(container)
-    return path.with_name(f"{path.stem.rsplit('_', 1)[0]}_network.yaml")
+def result_record(container) -> dict | None:
+    """The recipe the run of a result container was frozen as, or ``None`` when it has none.
 
-
-def source_producers(container) -> list[str]:
-    """The algorithms a result container's run declared, last-declared first, read from its sidecar.
-
-    A run with several algorithms records one copy of every observation per algorithm, and the last-declared one is where the run finished. A consumer that declares the same algorithms can name that order itself; one that declares none (a forward run warm-started from a fit) has only the source's own record to read it from. Empty when the sidecar is missing or declares no algorithms.
+    It is the YAML beside the container (:func:`sidecar_path`), an empty one being a recipe that states nothing. A container named by ``sim-<id>`` in a dataset in the BEP034 layout has none beside it: its recipe is the description of that experiment in the dataset, with the values of its subject and of its session laid over it (:func:`tvbo.adapters.bep034.read_description`), and it has none when the nearest dataset above it describes no such experiment.
     """
     import yaml
 
-    side = sidecar_path(container)
-    if not side.is_file():
-        return []
+    from tvbo.data.registry import stem_entities
+    from tvbo.utils.study_layout import study_root
+
+    container = Path(container)
+    beside = sidecar_path(container)
+    if beside.is_file():
+        return yaml.safe_load(beside.read_text(encoding="utf-8")) or {}
+    entities = stem_entities(container.stem)
+    if "sim" not in entities:
+        return None
+    from tvbo.adapters.bep034 import read_description
+
     try:
-        spec = yaml.safe_load(side.read_text(encoding="utf-8")) or {}
-    except yaml.YAMLError:
+        return read_description(study_root(container), entities["sim"], entities.get("sub"), entities.get("ses"))
+    except FileNotFoundError:
+        return None
+
+
+def network_companion_path(container) -> Path:
+    """The frozen connectome of a result container's run: the file a run writes beside the container, named by the result's stem with ``_network`` in place of its last suffix (``exp-1_model-M_result.h5`` gives ``exp-1_model-M_network.yaml``), the rule `SimulationExperiment.get_network_stem` names it by. A ``sim-<id>`` container in a dataset in the BEP034 layout has none beside it, and its connectome is the network description its recipe names (:func:`result_record`)."""
+    path = Path(container)
+    beside = path.with_name(f"{path.stem.rsplit('_', 1)[0]}_network.yaml")
+    if beside.is_file() or sidecar_path(path).is_file():
+        return beside
+    network = (result_record(path) or {}).get("network")
+    described = network.get("data_file") if isinstance(network, dict) else None
+    return Path(described) if described else beside
+
+
+def source_producers(container) -> list[str]:
+    """The algorithms a result container's run declared, last-declared first, read from its recipe (:func:`result_record`).
+
+    A run with several algorithms records one copy of every observation per algorithm, and the last-declared one is where the run finished. A consumer that declares the same algorithms can name that order itself; one that declares none (a forward run warm-started from a fit) has only the source's own record to read it from. Empty when the container has no recipe, the recipe cannot be parsed, or it declares no algorithms.
+    """
+    import json
+
+    import yaml
+
+    try:
+        spec = result_record(container) or {}
+    except (yaml.YAMLError, json.JSONDecodeError):
         return []
     algs = spec.get("algorithms") if isinstance(spec, dict) else None
     names = list(algs.keys()) if isinstance(algs, dict) else [a.get("name") for a in algs or [] if isinstance(a, dict)]
@@ -322,21 +361,20 @@ def source_producers(container) -> list[str]:
 
 @lru_cache(maxsize=64)
 def run_dynamics(container: str) -> dict:
-    """The ``dynamics`` entry of the provenance sidecar beside *container* (:func:`sidecar_path`), the model its run was integrated with; parsed once per container, so a caller that changes it works on a copy.
+    """The ``dynamics`` entry of the recipe of *container* (:func:`result_record`), the model its run was integrated with; parsed once per container, so a caller that changes it works on a copy.
 
     Raises:
-        ValueError: If the container has no sidecar or the sidecar records no dynamics, which is the case for an analysis result.
+        ValueError: If the container has no recipe or the recipe records no dynamics, which is the case for an analysis result.
     """
-    import yaml
-
-    sidecar = sidecar_path(container)
-    if not sidecar.is_file():
+    record = result_record(container)
+    if record is None:
         raise ValueError(
-            f"{Path(container).name} has no provenance sidecar {sidecar.name}, so the model it was run with is unknown."
+            f"{Path(container).name} has no recipe, neither the provenance sidecar {sidecar_path(container).name} beside it nor the description of its experiment in a BEP034 dataset, so the model it was run with is unknown."
         )
-    record = yaml.safe_load(sidecar.read_text(encoding="utf-8"))
     if not isinstance(record, dict) or not record.get("dynamics"):
-        raise ValueError(f"{sidecar.name} records no dynamics: only an experiment's result carries the model it was run with.")
+        raise ValueError(
+            f"The recipe of {Path(container).name} records no dynamics: only an experiment's result carries the model it was run with."
+        )
     return record["dynamics"]
 
 

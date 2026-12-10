@@ -268,6 +268,8 @@ from tvbo.adapters.bep034 import load_experiment
 experiment = load_experiment("bep034-dataset", "3")
 ```
 
+An experiment that starts from the result of another (`initial_state.method: from_experiment`) or reads one by reference (`used: {experiment: 3}`) finds `sim-3_result.h5` in the dataset, at its own subject and session, when the dataset is the results root of its run: `experiment.run(results_root="bep034-dataset")`. Such a reference is listed as a `note` only when the dataset holds no result of the experiment it names.
+
 The dataset is a copy for exchange: `derivatives/tvbo/` stays the layout a run writes, and the proposal can still change.
 
 ## Reading BIDS data
