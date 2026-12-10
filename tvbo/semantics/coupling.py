@@ -83,7 +83,7 @@ def bind(model, coupling) -> CouplingBinding:
     """*coupling* bound to *model* (`CouplingBinding`); *model* is ``None`` for a coupling read on its own, whose declared states stand for the model's.
 
     Raises:
-        ValueError: A local state *model* does not declare, or a state the pre-expression reads by its bare name that the coupling does not transmit; either would leave a name no backend binds.
+        ValueError: A local state *model* does not declare, or a state the pre-expression reads by its bare name, which is the source's, that the coupling does not transmit, a local state included: every backend would bind it differently or not at all.
     """
     from tvbo.templates.base.utils import parse_list_elements, referenced
 
@@ -101,11 +101,11 @@ def bind(model, coupling) -> CouplingBinding:
 
     pre = str(coupling.pre_expression.rhs) if coupling.pre_expression else ""
     post = str(coupling.post_expression.rhs) if coupling.post_expression else ""
-    read_bare = [s for s in referenced(declared, pre) if s not in PLACEHOLDERS]
-    ungathered = [s for s in read_bare if s not in gathered and s not in local]
+    read_bare = [s for s in referenced(states, pre) if s not in PLACEHOLDERS]
+    ungathered = [s for s in read_bare if s not in gathered]
     if ungathered:
         raise ValueError(
-            f"coupling `pre_expression` reads {ungathered} as a source state, but only {gathered} are transmitted, so there is no gathered row for them. List them in the coupling's `incoming_states` (or mark them `coupling_variable: true` on the model), or read the target's own value as {[s + '_i' for s in ungathered]}."
+            f"coupling `pre_expression` reads {ungathered} by bare name, which is a source state, but only {gathered} are transmitted, so there is no gathered row for them. List them in the coupling's `incoming_states` (or mark them `coupling_variable: true` on the model), or read the target's own value as {[s + '_i' for s in ungathered]}."
         )
 
     def aliased(suffix, expression, among):
@@ -115,7 +115,7 @@ def bind(model, coupling) -> CouplingBinding:
             if f"{s}{suffix}" not in PLACEHOLDERS and s in among and referenced([f"{s}{suffix}"], expression)
         )
 
-    bare = tuple(s for s in read_bare if s in gathered)
+    bare = tuple(read_bare)
     source = aliased("_j", pre, gathered)
     return CouplingBinding(
         gathered=tuple(gathered),
