@@ -560,6 +560,29 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         return cls._from_document(data)
 
     @classmethod
+    def from_bids(
+        cls, dataset: str | Path, simulation: str, subject: str | None = None, session: str | None = None
+    ) -> SimulationExperiment:
+        """Load the experiment `sim-<simulation>` from a BIDS dataset in the layout of the revised BEP034, as its description states it for *subject* and *session* (`tvbo.adapters.bids.read_description`).
+
+        Args:
+            dataset: The root of the dataset.
+            simulation: The label of the `sim-` entity.
+            subject: The label of the `sub-` entity whose values are laid over the description, if any.
+            session: The label of the `ses-` entity of that subject whose values are laid over it, if any.
+
+        Returns:
+            A new `SimulationExperiment`, each file its description names by BIDS URI read from the dataset.
+
+        Raises:
+            FileNotFoundError: The dataset has no such subject or session.
+            ValueError: A session is named without its subject.
+        """
+        from tvbo.adapters.bids import read_description
+
+        return cls.from_dict(read_description(dataset, simulation, subject, session))
+
+    @classmethod
     def _from_document(cls, source) -> SimulationExperiment:
         """The one construction path `from_file`, `from_string` and `from_dict` share.
 

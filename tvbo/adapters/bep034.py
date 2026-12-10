@@ -1,4 +1,4 @@
-"""Write finished results as a BIDS dataset in the layout the revised BEP034 proposes, and read an experiment back from one.
+"""Write finished results as a BIDS dataset in the layout the revised BEP034 proposes; `tvbo.SimulationExperiment.from_bids` reads an experiment back from one.
 
 In that layout `spec/sim-<label>_experiment.json` describes a simulation experiment in the format `dataset_description.json` declares (`ModelFormat`, `ModelFormatVersion`), every result file carries the entity `sim-<label>`, and a `_result.h5` container has a JSON sidecar that describes each of its arrays and points from the axis of a parameter exploration to the parameter it varies. A description in the top-level `spec/` holds for all subjects, and one in `sub-<label>/[ses-<label>/]spec/` states only what differs for that subject, or for that session of it. The connectome of an experiment is described in `spec/` too, and that description names the files that hold its arrays, in TVB-O's container or as CIFTI-2 parcellated connectivity files, so the layout needs no connectivity format of its own. BEP034 is a proposal under revision, so the layout can still change.
 """
@@ -14,14 +14,13 @@ from typing import NamedTuple
 import xarray as xr
 import yaml
 
-import tvbo
-from tvbo.adapters.bids import BIDS_URI, bids_uri_path, entity_label
+from tvbo.adapters.bids import level_path, map_scalars
 from tvbo.data.dataref import experiment_id, sidecar_path
 from tvbo.data.matrix_io import file_slots
 from tvbo.data.network_io import load_network
 from tvbo.data.registry import stem_entities
 from tvbo.datamodel.pydantic import version as schema_version
-from tvbo.utils import NOISE_SCOPE, deep_merge
+from tvbo.utils import NOISE_SCOPE
 from tvbo.utils.units import time_unit_of, unit_to_symbol
 
 MODEL_FORMAT = "TVBO"
@@ -32,9 +31,6 @@ OWN_DATASET = "bids::"
 
 MAPPED_ENTITIES = frozenset({"sub", "ses", "exp", "model"})
 """The entities of a native result name the layout has a place for: `exp-` becomes `sim-`, and `model-` is dropped because the description states the model."""
-
-NON_FINITE = {"Infinity": math.inf, "-Infinity": -math.inf, "NaN": math.nan}
-"""How a description spells the numbers JSON has no token for, as strings."""
 
 DIMENSIONS = {
     "time": "Sample time on the clock of the experiment.",
@@ -80,17 +76,8 @@ def _nested(leaves: dict) -> dict:
     return root
 
 
-def _mapped(node, scalar):
-    """`node` with `scalar` applied to every value that is neither a mapping nor a list."""
-    if isinstance(node, dict):
-        return {key: _mapped(value, scalar) for key, value in node.items()}
-    if isinstance(node, list):
-        return [_mapped(value, scalar) for value in node]
-    return scalar(node)
-
-
 def _spelled(value):
-    """`value` as JSON can spell it: a non-finite number becomes its name in `NON_FINITE`."""
+    """`value` as JSON can spell it: a non-finite number becomes its name in `tvbo.adapters.bids.NON_FINITE`."""
     if isinstance(value, float) and not math.isfinite(value):
         return json.dumps(value)
     return value
@@ -98,7 +85,7 @@ def _spelled(value):
 
 def _write_json(path: Path, data) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(_mapped(data, _spelled), indent=2, ensure_ascii=False, allow_nan=False)
+    text = json.dumps(map_scalars(data, _spelled), indent=2, ensure_ascii=False, allow_nan=False)
     path.write_text(text + "\n", encoding="utf-8")
     return path
 
@@ -204,12 +191,6 @@ def _array_descriptions(container: Path, record: dict) -> dict:
             }
             described[name] = {key: value for key, value in entry.items() if value not in (None, "")}
     return described
-
-
-def _level(subject: str | None, session: str | None) -> tuple[str, str]:
-    """The directory, from the dataset root, and the name prefix of the files of one subject and session: `sub-01/ses-pre` and `sub-01_ses-pre_`, and both empty for a group-level file."""
-    parts = [f"{key}-{entity_label(key, value)}" for key, value in (("sub", subject), ("ses", session)) if value]
-    return "/".join(parts), "".join(f"{part}_" for part in parts)
 
 
 def export_results(source: str | Path, out: str | Path, connectome: str = "h5") -> Export:
@@ -343,7 +324,7 @@ def _write_dataset(
             len(natives) > 1 and len({(record.get("network") or {}).get("data_file") for record in natives.values()}) == 1
         )
         for level, container in containers.items():
-            directory, prefix = _level(*level)
+            directory, prefix = level_path(*level)
             home = out / directory
             stem = f"{prefix}sim-{simulation}"
             record = natives[level]
@@ -366,54 +347,8 @@ def _write_dataset(
         name = f"sim-{simulation}_experiment.json"
         written.append(_write_json(out / "spec" / name, _nested(shared)))
         for level, leaves in records.items():
-            directory, prefix = _level(*level)
+            directory, prefix = level_path(*level)
             own = {path: value for path, value in leaves.items() if path not in shared}
             if own:
                 written.append(_write_json(out / directory / "spec" / f"{prefix}{name}", _nested(own)))
     return written
-
-
-def read_description(dataset: str | Path, simulation: str, subject: str | None = None, session: str | None = None) -> dict:
-    """The description of the experiment `sim-<simulation>` in a BEP034 dataset, as one mapping.
-
-    The values `sub-<subject>/spec/` states replace those of the top-level `spec/`, and those `sub-<subject>/ses-<session>/spec/` states replace both; a value that is a BIDS URI (`bids::<path>`, or `bids:<name>:<path>` for a dataset its `DatasetLinks` give) becomes the absolute path of that file (`tvbo.adapters.bids.bids_uri_path`), and the name of a non-finite number (`Infinity`, `-Infinity`, `NaN`) becomes that number.
-
-    Args:
-        dataset: The root of the dataset.
-        simulation: The label of the `sim-` entity.
-        subject: The label of the `sub-` entity whose values are merged in, if any.
-        session: The label of the `ses-` entity of that subject whose values are merged in, if any.
-
-    Raises:
-        FileNotFoundError: The dataset has no `sub-<subject>` directory, or that subject no `ses-<session>` directory.
-        ValueError: A session is named without its subject.
-    """
-    if session and not subject:
-        raise ValueError(f"the session {session!r} is one of a subject's, so name the subject too.")
-    dataset = Path(dataset).resolve()
-    name = f"sim-{simulation}_experiment.json"
-    description = json.loads((dataset / "spec" / name).read_text(encoding="utf-8"))
-    levels = [(subject, None)] if subject else []
-    if session:
-        levels.append((subject, session))
-    for level in levels:
-        directory, prefix = _level(*level)
-        if not (dataset / directory).is_dir():
-            raise FileNotFoundError(f"{dataset} has no {'session' if level[1] else 'subject'} {directory}.")
-        own = dataset / directory / "spec" / f"{prefix}{name}"
-        if own.exists():
-            description = deep_merge(description, json.loads(own.read_text(encoding="utf-8")))
-
-    def read(value):
-        if not isinstance(value, str):
-            return value
-        if BIDS_URI.fullmatch(value):
-            return str(bids_uri_path(value, dataset))
-        return NON_FINITE.get(value, value)
-
-    return _mapped(description, read)
-
-
-def load_experiment(dataset: str | Path, simulation: str, subject: str | None = None, session: str | None = None):
-    """The `SimulationExperiment` that `read_description` describes."""
-    return tvbo.SimulationExperiment.from_dict(read_description(dataset, simulation, subject, session))
