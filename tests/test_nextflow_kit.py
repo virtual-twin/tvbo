@@ -18,6 +18,7 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
+from tvbo.classes.software import Backend
 from tvbo.cli import app
 from tvbo.cli.workflow import _render_template
 
@@ -119,7 +120,7 @@ def test_a_subject_fan_out_passes_each_subject_and_writes_beside_the_others():
     axis = SimpleNamespace(name="subject", parameter="dataset.active_subject", values=("01", "02"), kind="subjects")
     plan = SimpleNamespace(
         container=None,
-        backend=SimpleNamespace(name="tvboptim"),
+        backend=Backend.of("tvboptim"),
         study_key="s",
         experiment_key="30",
         wildcards=["subject"],
