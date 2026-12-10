@@ -1,0 +1,25 @@
+label: one node driven by a rectangular pulse
+dynamics:
+  name: Decay
+  parameters:
+    a: {value: 1.0}
+  state_variables:
+    x:
+      initial_value: 1.0
+      equation: {rhs: "-a * x + stimulus"}
+integration:
+  method: euler
+  step_size: 0.125
+  duration: 1.0
+  transient_time: 0.0
+execution:
+  random_seed: 0
+  precision: float64
+events:
+  stimulus:
+    event_type: stimulus
+    equation: {rhs: "Piecewise((amplitude, (t >= onset) & (t < onset + width)), (0.0, True))"}
+    parameters:
+      amplitude: {value: 2.0}
+      onset: {value: 0.25}
+      width: {value: 0.375}

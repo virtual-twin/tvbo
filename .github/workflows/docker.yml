@@ -167,7 +167,6 @@ jobs:
               tests/functional/test_simulation_backends_tvboptim.py
           - shard: tvb
             paths: >-
-              tests/test_tvb_comparison.py
               tests/test_tvb_interop.py
               tests/functional/test_simulation_backends_tvb.py
           - shard: pyrates-neuroml
@@ -175,7 +174,6 @@ jobs:
               tests/functional/test_pyrates_integration.py
               tests/functional/test_simulation_backends_pyrates.py
               tests/functional/test_simulation_backends_neuroml.py
-              tests/test_full_workflow_comparison.py
           - shard: julia
             paths: >-
               tests/functional/test_simulation_backends_julia.py
