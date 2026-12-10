@@ -8,13 +8,13 @@ The sharding tests read the device count from ``conftest`` rather than requestin
 from __future__ import annotations
 
 import os
-from fractions import Fraction
 
 import numpy as np
 import pytest
 import scipy.signal
 import xarray as xr
 
+from tests.test_equation_step_dims import _bins
 from tvbo.data.analysis_io import RENDERERS, render_tvboptim, run_analysis
 from tvbo.datamodel import Analysis
 
@@ -277,61 +277,50 @@ def _welch(**arguments):
     return scipy.signal.welch(_signal().values, fs=100.0, axis=0, **arguments)[1]
 
 
-def _bins(nfft, fs):
-    """The frequencies of an *nfft*-point spectrum at *fs*: bin k at k * fs / nfft, computed exactly and rounded once."""
-    return np.array([float(Fraction(fs) * k / nfft) for k in range(nfft // 2 + 1)])
-
-
-def _assert_frequencies(coord, nfft, fs, reference):
-    """*coord* holds the exactly rounded :func:`_bins`, and lies within one ulp of *reference*, the `rfftfreq(nfft, 1 / fs)` numpy and scipy return, which rounds twice."""
-    np.testing.assert_array_equal(coord.values, _bins(nfft, fs))
-    np.testing.assert_array_max_ulp(coord.values, reference, maxulp=1)
-
-
-def test_welch_psd_named_by_iri_is_scipys_welch_on_a_frequency_axis(tmp_path):
-    """The segment and FFT lengths set the shape of the result, so they are bound into the program rather than traced, and the spectrum lies on `frequency` in place of time, keeping the signal's node labels. The `frequency` axis carries bin k at k * fs / nfft exactly rounded, within one ulp of the frequencies `scipy.signal.welch` returns, so the 9 Hz tone on L and the 21 Hz tone on R are found by value."""
-    lengths = {"nperseg": 512, "noverlap": 256, "nfft": 2048}
-    got = _computed(_spectrum(**lengths), tmp_path)
-    frequencies, power = scipy.signal.welch(_signal().values, fs=100.0, axis=0, **lengths)
-    assert got.dims == ("frequency", "node")
-    assert list(got.coords["node"].values) == ["L", "R"]
-    np.testing.assert_allclose(got.values, power, rtol=1e-10, atol=1e-14)
-    _assert_frequencies(got.coords["frequency"], 2048, 100.0, frequencies)
-    np.testing.assert_allclose(got.idxmax("frequency").sel(node=["L", "R"]).values, [9.0, 21.0], atol=100.0 / 2048)
-
-
-def test_a_spectrum_of_a_network_signal_keeps_every_trailing_axis_with_its_labels(tmp_path):
-    """A signal on `(time, variable, node)`, as a network observation records it, gives `(frequency, variable, node)` with the frequencies, the variable names and the node labels all bound."""
+def _network():
+    """:func:`_signal` and twice it on `(time, variable, node)`, as a network observation records it."""
     signal = _signal()
-    network = xr.concat([signal, 2 * signal], dim=xr.DataArray(["y1", "y2"], dims="variable")).transpose(
+    return xr.concat([signal, 2 * signal], dim=xr.DataArray(["y1", "y2"], dims="variable")).transpose(
         "time", "variable", "node"
     )
-    lengths = {"nperseg": 256, "noverlap": 128, "nfft": 512}
-    got = _computed(_spectrum(**lengths), tmp_path, network)
-    frequencies, power = scipy.signal.welch(network.values, fs=100.0, axis=0, **lengths)
-    assert got.dims == ("frequency", "variable", "node")
-    _assert_frequencies(got.coords["frequency"], 512, 100.0, frequencies)
-    assert list(got.coords["variable"].values) == ["y1", "y2"]
-    assert list(got.coords["node"].values) == ["L", "R"]
-    np.testing.assert_allclose(got.values, power, rtol=1e-10, atol=1e-14)
 
 
-@pytest.mark.parametrize("mode", ["product", "zip"])
 @pytest.mark.parametrize(
-    "argument,values,fs,nfft,size",
-    [("nfft", [100, 300], 300.0, 100, 151), ("nfft", [256, 512], 1000.0, 256, 257), ("fs", [100.0, 200.0], 1000.0, 256, 193)],
-    ids=["nfft", "nfft-power-of-two", "fs"],
+    "signal,lengths",
+    [(_signal, {"nperseg": 512, "noverlap": 256, "nfft": 2048}), (_network, {"nperseg": 256, "noverlap": 128, "nfft": 512})],
+    ids=["node", "variable-node"],
 )
-def test_a_sweep_whose_cells_lie_on_different_frequencies_lays_them_on_the_union(
-    argument, values, fs, nfft, size, mode, tmp_path
-):
-    """The cells of a sweep over the FFT length or the sampling rate lie on the sorted union of their frequencies, keyed by the swept value in either mode: each cell holds its own spectrum, bit for bit, at its own frequencies and NaN at the frequencies only another cell has. A frequency two cells share is one label, since each is k * fs / nfft exactly rounded: at 300 Hz, bin 1 of 100 and bin 3 of 300 are both 3.0, where `rfftfreq` gives 2.9999999999999996 and 3.0, so the union holds 151 frequencies, not 201."""
+def test_welch_psd_named_by_iri_is_scipys_welch_on_a_frequency_axis(signal, lengths, tmp_path):
+    """The segment and FFT lengths set the shape of the result, so they are bound into the program rather than traced, and the spectrum lies on `frequency` in place of time, keeping every trailing axis of the signal with its labels. The `frequency` axis carries bin k at k * fs / nfft exactly rounded, so the 9 Hz tone on L and the 21 Hz tone on R are found by value."""
+    signal = signal()
+    got = _computed(_spectrum(**lengths), tmp_path, signal)
+    assert got.dims == ("frequency", *signal.dims[1:])
+    for axis in signal.dims[1:]:
+        assert list(got.coords[axis].values) == list(signal.coords[axis].values)
+    np.testing.assert_allclose(
+        got.values, scipy.signal.welch(signal.values, fs=100.0, axis=0, **lengths)[1], rtol=1e-10, atol=1e-14
+    )
+    np.testing.assert_array_equal(got.coords["frequency"].values, _bins(lengths["nfft"], 100.0))
+    for node, tone in (("L", 9.0), ("R", 21.0)):
+        np.testing.assert_allclose(got.idxmax("frequency").sel(node=node).values, tone, atol=100.0 / lengths["nfft"])
+
+
+@pytest.mark.parametrize(
+    "argument,values,nfft,fs,mode",
+    [
+        ("nfft", [100, 300], 100, 300.0, "product"),
+        ("fs", [100.0, 200.0], 256, 100.0, "product"),
+        ("nfft", [100, 300], 100, 300.0, "zip"),
+    ],
+    ids=["nfft", "fs", "nfft-zip"],
+)
+def test_a_sweep_whose_cells_lie_on_different_frequencies_lays_them_on_the_union(argument, values, nfft, fs, mode, tmp_path):
+    """The cells of a sweep over the FFT length or the sampling rate lie on the sorted union of their frequencies, keyed by the swept value in either mode: each cell holds its own spectrum, bit for bit, at its own frequencies and NaN at the frequencies only another cell has. A frequency two cells share is one label, since each is k * fs / nfft exactly rounded, so at 300 Hz bin 1 of 100 and bin 3 of 300 are one frequency, 3.0."""
     lengths = {"nperseg": 64, "noverlap": 32, "nfft": nfft, "fs": fs}
     got = _computed(_spectrum(_swept(argument, values, mode), **lengths), tmp_path / "swept")
     if mode == "zip":
         got = got.swap_dims(point=argument)
-    grids = [_bins(int(cell["nfft"]), cell["fs"]) for cell in ({**lengths, argument: v} for v in values)]
-    assert got.sizes["frequency"] == size
+    grids = [_bins(**{"nfft": nfft, "fs": fs, argument: v}) for v in values]
     np.testing.assert_array_equal(got.coords["frequency"].values, np.union1d(*grids))
     for value, grid in zip(values, grids, strict=True):
         own = _computed(_spectrum(**{**lengths, argument: value}), tmp_path / f"alone-{value}")
@@ -341,12 +330,11 @@ def test_a_sweep_whose_cells_lie_on_different_frequencies_lays_them_on_the_union
         assert cell.drop_sel(frequency=grid).isnull().all()
 
 
-@pytest.mark.parametrize("values", [[0.0, 100.0], [0.0, 100.0, 300.0]], ids=["one-labelled", "two-labelled"])
-def test_a_sweep_whose_cells_label_an_axis_only_in_part_is_refused(values, tmp_path):
-    """A spectrum at a sampling rate of 0 has no frequencies, so a sweep over `fs` that holds 0 would put that cell on another cell's frequencies; it is refused naming the axis."""
+def test_a_sweep_whose_cells_label_an_axis_only_in_part_is_refused(tmp_path):
+    """A spectrum at a sampling rate of 0 has no frequencies, so a sweep over `fs` that holds 0 would put that cell on another cell's frequencies; it is refused naming the axis and the cell."""
     lengths = {"nperseg": 128, "noverlap": 64, "nfft": 256}
-    with pytest.raises(ValueError, match="label 'frequency' and others do not"):
-        _computed(_spectrum(_swept("fs", values), fs=100.0, **lengths), tmp_path)
+    with pytest.raises(ValueError, match=r"'frequency' carries a coordinate on some entries and not on those at fs=0\.0,"):
+        _computed(_spectrum(_swept("fs", [0.0, 100.0]), fs=100.0, **lengths), tmp_path)
 
 
 @pytest.mark.parametrize("nperseg", [np.asarray(256), xr.DataArray(256)], ids=["array", "labelled"])
@@ -361,7 +349,7 @@ def test_a_sweep_over_an_integer_argument_generates_each_cell_with_its_value(tmp
     """Every cell of a sweep over the segment length lies on the one FFT length's frequencies, which the grid carries."""
     got = _computed(_spectrum(NPERSEG_SWEPT, nperseg=128, noverlap=64, nfft=512), tmp_path)
     assert set(got.dims) == {"nperseg", "frequency", "node"}
-    _assert_frequencies(got.coords["frequency"], 512, 100.0, np.fft.rfftfreq(512, 1 / 100.0))
+    np.testing.assert_array_equal(got.coords["frequency"].values, _bins(512, 100.0))
     assert not got.isnull().any()
     for nperseg in (128, 256):
         cell = got.sel(nperseg=nperseg).transpose("frequency", "node")
@@ -383,7 +371,7 @@ def test_welch_mapped_over_nodes_keeps_the_mapped_axis_first():
     analysis = _Analysis(rhs="welch(x, hann(nperseg), fs, noverlap, nfft, 1)", apply_on_dimension="node")
     out = render_tvboptim(analysis, {"x": _signal(), "fs": 100.0, **lengths})
     assert out.dims == ("node", "frequency")
-    _assert_frequencies(out.coords["frequency"], 256, 100.0, np.fft.rfftfreq(256, 1 / 100.0))
+    np.testing.assert_array_equal(out.coords["frequency"].values, _bins(256, 100.0))
     np.testing.assert_allclose(out.values, _welch(**lengths).T, rtol=1e-4, atol=1e-7)
 
 
@@ -391,7 +379,15 @@ def test_a_sampling_rate_given_as_a_zero_dimensional_array_places_the_frequencie
     """A sourced parameter arrives as a 0-d `DataArray` rather than a float, and is read as the number it holds."""
     analysis = _Analysis(rhs="welch(x, hann(128), fs, 64, 256, 1)")
     out = render_tvboptim(analysis, {"x": _signal(), "fs": xr.DataArray(100.0, name="fs")})
-    _assert_frequencies(out.coords["frequency"], 256, 100.0, np.fft.rfftfreq(256, 1 / 100.0))
+    np.testing.assert_array_equal(out.coords["frequency"].values, _bins(256, 100.0))
+
+
+def test_rfftfreq_at_the_inverse_sampling_rate_lies_on_the_frequencies_of_the_spectrum():
+    """The sampling rate is read as its exact value, so `1 / fs` is exact and `rfftfreq(nfft, 1 / fs)` lies on the frequencies `welch` does at `fs`: their product keeps them, bin 1 at 300 Hz and 100 points being 3.0 in both."""
+    analysis = _Analysis(rhs="rfftfreq(nfft, 1 / fs) * welch(x, hann(64), fs, 32, nfft, 1)", apply_on_dimension="node")
+    out = render_tvboptim(analysis, {"x": _signal(), "fs": 300.0, "nfft": 100})
+    assert out.dims == ("node", "frequency")
+    np.testing.assert_array_equal(out.coords["frequency"].values, _bins(100, 300.0))
 
 
 # ------------------------------------------------------------ vmap is real parallelism

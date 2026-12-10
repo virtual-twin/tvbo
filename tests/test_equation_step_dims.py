@@ -13,7 +13,7 @@ import pytest
 import sympy as sp
 
 from tvbo.codegen import render_expression
-from tvbo.codegen.dims import AXIS_ARGUMENTS, axis_symbols, expression_axes, expression_dims, resolve_axis
+from tvbo.codegen.dims import AXIS_ARGUMENTS, Unlabelled, axis_symbols, expression_axes, expression_dims, resolve_axis
 from tvbo.parse.expression import ARRAY_FUNCTIONS, parse_eq
 from tvbo.templates.tvboptim.utils import equation_dims, observation_dims, resolve_step_expression
 
@@ -78,15 +78,15 @@ WELCH = "welch(x, hann(128), fs, 64, 256, 1)"
 
 
 def _frequencies(rhs, **numbers):
-    """The labels :func:`expression_axes` gives the `frequency` axis of *rhs* over a signal `x` on `time`, each symbol *numbers* names first replaced by its number."""
+    """The labels :func:`expression_axes` gives the `frequency` axis of *rhs* over a signal `x` on 1000 unlabelled `time` samples, each symbol *numbers* names first replaced by its number."""
     expr = _expr(rhs, "x", "fs")
     expr = expr.xreplace({s: sp.Float(numbers[s.name]) for s in expr.free_symbols if s.name in numbers})
-    return dict(expression_axes(expr, {"x": (("time", None),), "fs": ()}))["frequency"]
+    return dict(expression_axes(expr, {"x": (("time", Unlabelled(1000)),), "fs": ()}))["frequency"]
 
 
-def _bins(n, rate):
-    """Bin k of an *n*-point real FFT at sampling *rate*, k * rate / n, computed exactly and rounded once."""
-    return np.array([float(Fraction(rate) * k / n) for k in range(n // 2 + 1)])
+def _bins(nfft, fs):
+    """Bin k of an *nfft*-point real FFT at sampling rate *fs*, k * fs / nfft, computed exactly and rounded once."""
+    return np.array([float(Fraction(fs) * k / nfft) for k in range(nfft // 2 + 1)])
 
 
 @pytest.mark.parametrize("rhs", [WELCH, WELCH.replace("welch", "spectrogram")], ids=["welch", "spectrogram"])
@@ -94,6 +94,14 @@ def test_a_spectrum_lies_on_the_frequencies_its_fft_length_and_sampling_rate_pla
     """A spectrum lays bin k at k * fs / nfft, exactly rounded, once its FFT length and sampling rate are numbers: within one ulp of `rfftfreq(nfft, 1 / fs)`, which rounds twice."""
     np.testing.assert_array_equal(_frequencies(rhs, fs=100.0), _bins(256, 100.0))
     np.testing.assert_array_max_ulp(_frequencies(rhs, fs=100.0), np.fft.rfftfreq(256, 1 / 100.0), maxulp=1)
+
+
+@pytest.mark.parametrize(
+    "nfft,n", [("shape(x, 0)", 1000), ("Min(256, shape(x, 0))", 256), ("512.0", 512)], ids=["shape", "min-of-shape", "float"]
+)
+def test_an_fft_length_known_when_the_code_is_generated_places_the_frequencies(nfft, n):
+    """An FFT length written as the signal's length, a bound on it, or a float literal is a number once the signal's axes are sized, so its bins are labelled."""
+    np.testing.assert_array_equal(_frequencies(f"welch(x, hann(64), fs, 32, {nfft}, 1)", fs=100.0), _bins(n, 100.0))
 
 
 def test_a_frequency_two_fft_lengths_share_is_one_float():

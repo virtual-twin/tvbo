@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import functools
 import importlib
+import itertools
 import logging
 import numbers
 import os
@@ -673,7 +674,12 @@ def _stacked_results(analysis, results: list, axes: Mapping):
 
     name = analysis_name(analysis)
     dims = [str(d) for d in as_list(_slot(analysis, "dims")) if str(d) not in axes]
-    cells = _padded([_as_dataset(name, produced, dims) for produced in results])
+    cells = _padded(
+        [_as_dataset(name, produced, dims) for produced in results],
+        list(axes),
+        list(itertools.product(*axes.values())),
+        f"analysis {name!r}",
+    )
     for dim, labels in reversed(list(axes.items())):
         index = xr.DataArray(list(labels), dims=dim, name=dim)
         cells = [xr.concat(cells[i : i + len(index)], dim=index) for i in range(0, len(cells), len(index))]
@@ -681,8 +687,18 @@ def _stacked_results(analysis, results: list, axes: Mapping):
     return stacked.rename({key: str(key)[len("observation__") :] for key in stacked.data_vars})
 
 
-def _padded(objs: list) -> list:
-    """*objs*, labelled arrays or datasets, with every axis none of them carries a coordinate for padded at its end to the longest it is in any of them, NaN filling the gap and an integer or boolean variable that is padded becoming floating point."""
+def _padded(objs: list, dims: list, points: list[tuple], where: str) -> list:
+    """*objs*, labelled arrays or datasets each laid out at its entry of *points*, its values on *dims*, with every axis none of them carries a coordinate for padded at its end to the longest it is in any of them, NaN filling the gap and an integer or boolean variable that is padded becoming floating point.
+
+    An axis some of them carry a coordinate for and others do not is refused, naming the entries that do not, since their values could be matched neither by label nor by position.
+    """
+    for d in dict.fromkeys(d for o in objs for d in o.dims):
+        missing = [point for o, point in zip(objs, points, strict=True) if d in o.dims and d not in o.coords]
+        if missing and any(d in o.coords for o in objs):
+            entries = "; ".join(", ".join(f"{k}={v}" for k, v in zip(dims, point, strict=True)) for point in missing)
+            raise ValueError(
+                f"{where}: {d!r} carries a coordinate on some entries and not on those at {entries}, so their values could be matched neither by label nor by position."
+            )
     bare = {d for o in objs for d in o.dims if not any(d in p.coords for p in objs)}
     longest = {d: max(o.sizes.get(d, 0) for o in objs) for d in bare}
     return [_pad_end(o, {d: longest[d] - o.sizes[d] for d in bare if o.sizes.get(d, longest[d]) < longest[d]}) for o in objs]
@@ -986,7 +1002,7 @@ def render_tvboptim(analysis, kwargs):
 
     Output axes are followed by name and label through the expression (:func:`tvbo.codegen.dims.expression_axes`): ``apply_on_dimension`` first, then the axes the expression leaves, minus ``aggregate.over``, so a primitive that names what it keeps, as ``welch`` puts ``frequency`` in place of the leading axis, needs no help, and a slice keeps the coordinates of the entries it keeps (:func:`_coordinates`). An expression whose axes cannot be followed is read as ELEMENTWISE over the inputs' axes. Either is cross-checked against the result's rank, never read off its shape, and an expression that reshapes or reduces on its own (an outer product, a correlation) fails that check and must declare ``dims:``, which is honoured as written.
 
-    An integer argument, a literal or a 0-d integer array a ``used:`` reads, is a compile-time constant, bound into the expression as its number as an observation step binds a literal, since it may set the shape of the result (``WelchPSD``'s segment and FFT lengths), which a traced value cannot. Every other argument is traced, so the cells of a sweep over a float share one compiled kernel. A 0-d float's value is still read where the result's axes are followed, as the frequencies a spectrum lies on, bin ``k`` at ``k * fs / nfft`` exactly rounded, without being bound into the kernel.
+    An integer argument, a literal or a 0-d integer array a ``used:`` reads, is a compile-time constant, bound into the expression as its number as an observation step binds a literal, since it may set the shape of the result (``WelchPSD``'s segment and FFT lengths), which a traced value cannot. Every other argument is traced, so the cells of a sweep over a float share one compiled kernel. A 0-d float's exact value is still read where the result's axes are followed, as the frequencies a spectrum lies on (:func:`tvbo.codegen.dims._frequencies`), without being bound into the kernel.
 
     How that map is spread is declared too. By default it is one ``jit``-ed vmap on one device; ``execution.n_workers`` shards the mapped axis across devices and ``execution.batch_size`` bounds how many lanes are live per device, both through the same tvboptim machinery an experiment's grid uses (see :func:`_map_over`).
     ``execution.accelerator`` pins the platform when JAX has not yet initialised.
@@ -1011,9 +1027,8 @@ def render_tvboptim(analysis, kwargs):
             "renderer will not trace — declare an `equation:`, or render it `inprocess`."
         )
 
-    constants = {
-        key: int(v) for key, v in kwargs.items() if _is_integer(v) or (np.ndim(v) == 0 and np.asarray(v).dtype.kind in "iu")
-    }
+    scalars = {key: np.asarray(v) for key, v in kwargs.items() if np.ndim(v) == 0}
+    constants = {key: int(a) for key, a in scalars.items() if a.dtype.kind in "iu"}
     names = [key for key in kwargs if key not in constants]
     _pin_accelerator(_slot(analysis, "execution"))
     mapped = _slot(analysis, "apply_on_dimension")
@@ -1023,12 +1038,8 @@ def render_tvboptim(analysis, kwargs):
     fn, src, expr = _expression_fn(
         analysis, names, tuple(constants.items()), dims={k: lane if _labelled(kwargs[k])[0] else () for k in names}
     )
-    known = {
-        sp.Symbol(k): sp.Float(float(kwargs[k]))
-        for k in names
-        if np.ndim(kwargs[k]) == 0 and np.asarray(kwargs[k]).dtype.kind == "f"
-    }
-    axes = expression_axes(expr.xreplace(known), _labelled_axes(kwargs, names, lane))
+    floats = {sp.Symbol(key): sp.Rational(float(a)) for key, a in scalars.items() if a.dtype.kind == "f" and np.isfinite(a)}
+    axes = expression_axes(expr.xreplace(floats), _labelled_axes(kwargs, names, lane))
     if axes is not None and mapped:
         axes = ((mapped, _first_coordinate(kwargs, names, mapped)),) + axes
     dims = frame if axes is None else tuple(a for a, _ in axes)
@@ -1514,13 +1525,8 @@ def _stacked(stack, where: str, **refs):
             f"{where}: stack entries carry different dimensions {sorted(own)}; entries are stacked along their shared dimensions only."
         )
     order = next(iter(own)) if len(own) == 1 else tuple(sorted(arrays[0].dims))
-    arrays = [a.transpose(*order) for a in arrays]
+    arrays = _padded([a.transpose(*order) for a in arrays], dims, keys, where)
     bare = [d for d in order if not any(d in a.coords for a in arrays)]
-    partly = [d for d in order if d not in bare and not all(d in a.coords for a in arrays)]
-    if partly:
-        raise ValueError(
-            f"{where}: dimension {partly} carries a coordinate on some stack entries only, so its values could be matched neither by label nor by position."
-        )
     try:
         coords = {d: sorted({k[i] for k in keys}) for i, d in enumerate(dims)}
     except TypeError as e:
@@ -1530,7 +1536,7 @@ def _stacked(stack, where: str, **refs):
     )
     if gaps:  # a gap is NaN, so a stack with one holds floats
         arrays = [a.astype(float) if a.dtype.kind in "biu" else a for a in arrays]
-    arrays = xr.align(*_padded(arrays), join="outer")
+    arrays = xr.align(*arrays, join="outer")
     dtype = np.result_type(*(a.dtype for a in arrays))
     out = xr.DataArray(
         np.full([len(coords[d]) for d in dims] + list(arrays[0].shape), np.nan if dtype.kind in "fc" else 0, dtype=dtype),
@@ -2006,10 +2012,8 @@ def _cell(analysis, axes, point, kwargs, curated):
 def _sweep(analysis, axes, kwargs, node_coords):
     """*analysis* evaluated at every cell of its sweep *axes* (:func:`swept_axes`, :func:`_cell`), laid out by value.
 
-    The exploration's ``mode`` makes the cells: ``product`` the full grid, its dims the axes in declaration order, each holding its values in the order declared (:func:`tvbo.data.types.point_grid`, the layout of an experiment's grid); ``zip`` the paired values on one ``point`` dim with each axis's value as a coordinate on it. An axis a cell's output carries with a coordinate is laid out by value, on the union of the cells' values, a cell holding NaN where it has no entry: spectra swept over their FFT length or sampling rate lie on the union of their frequencies, which share every frequency they have in common since each is ``k * fs / nfft`` exactly rounded, and a cell is read back with ``.sel(nfft=…).dropna("frequency")``; cells that label an axis some others leave unlabelled are refused. An axis without a coordinate is padded with NaN at its end to its longest length across the cells (:func:`_padded`), so an output whose length follows a swept value, a window, is kept whole in every cell.
+    The exploration's ``mode`` makes the cells: ``product`` the full grid, its dims the axes in declaration order, each holding its values in the order declared (:func:`tvbo.data.types.point_grid`, the layout of an experiment's grid); ``zip`` the paired values on one ``point`` dim with each axis's value as a coordinate on it. An axis the cells' outputs carry a coordinate for is joined by value, on the union of the cells' values, a cell holding NaN where it has no entry, so spectra swept over their FFT length or sampling rate lie on the union of their frequencies (:func:`tvbo.codegen.dims._frequencies`). An axis without a coordinate is padded with NaN at its end to its longest length across the cells, so an output whose length follows a swept value, a window, is kept whole in every cell, and an axis some cells label and others do not is refused (:func:`_padded`).
     """
-    import itertools
-
     import xarray as xr
 
     from tvbo.data.types import point_grid
@@ -2043,13 +2047,8 @@ def _sweep(analysis, axes, kwargs, node_coords):
                 f"analysis {name!r} returns an axis named {', '.join(map(repr, clash))}, a name its sweep lays the cells on; rename it."
             )
         cells.append(cell)
-    unlabelled = sorted({d for c in cells for d in c.indexes} & {d for c in cells for d in c.dims if d not in c.indexes})
-    if unlabelled:
-        raise ValueError(
-            f"analysis {name!r}: some cells of its sweep over {', '.join(map(repr, dims))} label {', '.join(map(repr, unlabelled))} and others do not, as a spectrum at a sampling rate of 0 has no frequencies, so they cannot be laid out by value."
-        )
-    # On the point dim even where every cell holds one value, which concat would otherwise keep as a scalar; joined on the values of every axis that carries a coordinate.
-    swept = xr.concat(_padded(cells), dim="point", join="outer").assign_coords(
+    # On the point dim even where every cell holds one value, which concat would otherwise keep as a scalar.
+    swept = xr.concat(_padded(cells, dims, points, f"analysis {name!r}"), dim="point", join="outer").assign_coords(
         {d: ("point", list(column)) for d, column in zip(dims, zip(*points, strict=True), strict=True)}
     )
     if mode == "zip":

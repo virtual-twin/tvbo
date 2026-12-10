@@ -10,7 +10,6 @@ from __future__ import annotations
 import ast
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from fractions import Fraction
 
 import numpy as np
 import sympy as sp
@@ -183,8 +182,8 @@ def is_static(expr) -> bool:
     return all(is_static(arg) for arg in expr.args)
 
 
-def _bound(d, node) -> int | None:
-    """*node* as an integer, each ``shape(x, axis)`` in it sized from *x*'s labels; ``None`` where it is not one (:func:`is_static`)."""
+def _value(d, node):
+    """*node* as the SymPy number it is when the code is generated, each ``shape(x, axis)`` in it sized from *x*'s labels: an integer, a rational, or a float at its own binary value, which ``sp.Rational`` reads exactly; ``None`` where it is not static (:func:`is_static`) or not a finite number."""
     if not is_static(node):
         return None
     sizes = {}
@@ -197,7 +196,13 @@ def _bound(d, node) -> int | None:
                 return None
             sizes[term] = sp.Integer(size)
     value = sp.sympify(node).xreplace(sizes)
-    return int(value) if value.is_Integer else None
+    return value if value.is_Number and value.is_finite else None
+
+
+def _bound(d, node) -> int | None:
+    """*node* as an integer (:func:`_value`); ``None`` where it is not one."""
+    value = _value(d, node)
+    return int(value) if value is not None and value.is_Integer else None
 
 
 def _slicing(signature: str, bounds: list):
@@ -253,35 +258,31 @@ def _outer(d, args):
     return None if a is None or b is None else a + b
 
 
-def _exact(x) -> Fraction | None:
-    """*x*, a number in the expression, as the fraction it holds exactly; ``None`` for anything else (a symbol, an infinity)."""
-    x = sp.sympify(x)
-    if not (x.is_Number and x.is_finite):
+def _frequencies(n, fs, d=sp.Integer(1)):
+    """The labels of a real FFT's :data:`FREQUENCY` axis of length *n* at sampling rate *fs* and sample spacing *d*, each a number :func:`_value` read: bin ``k`` at ``k * fs / (n * d)``, computed exactly and rounded once, so a frequency two FFT lengths or rates share is the same float in both and a sweep's cells line up on it. ``numpy.fft.rfftfreq`` rounds twice and may differ from these by one ulp. Unknown (``None``) where any of them is unknown or 0, as a traced sampling rate is."""
+    if not all((n, fs, d)):
         return None
-    r = sp.Rational(x)
-    return Fraction(int(r.p), int(r.q))
+    step = sp.Rational(fs) / (sp.Rational(n) * sp.Rational(d))
+    p, q = int(step.p), int(step.q)
+    return np.array([k * p / q for k in range(int(n) // 2 + 1)])
 
 
-def _frequencies(n, fs, d=1):
-    """The labels of a real FFT's :data:`FREQUENCY` axis of length *n* at sampling rate *fs* and sample spacing *d*: bin ``k`` at ``k * fs / (n * d)``, computed exactly and rounded once, so a frequency two FFT lengths or rates share is the same float in both and a sweep's cells line up on it. ``numpy.fft.rfftfreq`` rounds twice and may differ from these by one ulp. Unknown (``None``) unless *n*, *fs* and *d* are numbers in the expression and none is 0, as for a traced sampling rate."""
-    n, fs, d = map(_exact, (n, fs, d))
-    if None in (n, fs, d) or 0 in (n, fs, d):
-        return None
-    step = fs / (n * d)
-    return np.array([k * step.numerator / step.denominator for k in range(int(n) // 2 + 1)])
-
-
-def _spectral(*leading: str):
-    """The rule of a spectrum of ``(x, window, fs, noverlap, nfft, detrend)`` along the leading axis: the *leading* axes it makes, the first on the frequencies ``k * fs / nfft`` (:func:`_frequencies`), then the operand's trailing axes."""
+def _spectral(*trailing: str):
+    """The rule of a spectrum of ``(x, window, fs, noverlap, nfft, detrend)`` along the leading axis: :data:`FREQUENCY` on its frequencies (:func:`_frequencies`), then the *trailing* axes it makes, then the operand's trailing axes."""
 
     def rule(d, args):
         x = d(args[0])
         if not x:
             return None
-        frequencies = _frequencies(args[4], args[2]) if len(args) > 4 else None
-        return ((leading[0], frequencies),) + tuple((name, None) for name in leading[1:]) + x[1:]
+        frequencies = _frequencies(_value(d, args[4]), _value(d, args[2])) if len(args) > 4 else None
+        return ((FREQUENCY, frequencies),) + tuple((name, None) for name in trailing) + x[1:]
 
     return rule
+
+
+def _rfftfreq(d, args):
+    """``rfftfreq(n, d)`` lies on the frequencies it computes (:func:`_frequencies`). Its values come from the backend's ``rfftfreq``, ``jnp.fft.rfftfreq`` under tvboptim, which rounds twice, so they may differ from this exactly rounded coordinate by one ulp."""
+    return ((FREQUENCY, _frequencies(_value(d, args[0]), sp.Integer(1), _value(d, args[1])) if len(args) == 2 else None),)
 
 
 def _concatenated(d, args):
@@ -383,9 +384,9 @@ _RULES: dict[str, Callable] = {
     "matmul": _matmul,
     "outer": _outer,
     "convolve": _convolve,
-    "welch": _spectral(FREQUENCY),
-    "spectrogram": _spectral(FREQUENCY, SEGMENT),
-    "rfftfreq": lambda d, args: ((FREQUENCY, _frequencies(args[0], 1, args[1]) if len(args) == 2 else None),),
+    "welch": _spectral(),
+    "spectrogram": _spectral(SEGMENT),
+    "rfftfreq": _rfftfreq,
     "histogram": lambda d, args: ((BIN, None),),
     "pearson": _scalar,
     "spearman": _scalar,
