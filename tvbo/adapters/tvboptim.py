@@ -18,8 +18,6 @@ from tvbo.adapters.base import (
     post_step_resets,
     refuse_model_events,
     refuse_observations,
-    refuse_parameter_starts,
-    refuse_trial_network,
     require_edge_attributes,
     run_seed,
 )
@@ -702,11 +700,13 @@ def run_heterogeneous_tvboptim(experiment, *, dynamics_lib=None, seed=None, **kw
     """
     from tvboptim.experimental.network_dynamics import prepare, solvers
 
+    from tvbo.classes.software import Backend
     from tvbo.data.types import ExperimentResult, SimulationResult
+    from tvbo.export.registry import StartKind
+    from tvbo.semantics import refuse_unsupported
 
     refuse_observations(experiment, "heterogeneous tvboptim")
-    refuse_parameter_starts(experiment, "heterogeneous tvboptim")
-    refuse_trial_network(experiment, "heterogeneous tvboptim")
+    refuse_unsupported(experiment, "heterogeneous tvboptim", supports=set(Backend.of("tvboptim").supports) - set(StartKind))
     adapter = TvboptimAdapter(experiment)
     network = experiment.network
     lib = dynamics_lib if dynamics_lib is not None else adapter.build_dynamics_dict()

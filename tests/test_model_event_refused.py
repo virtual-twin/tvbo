@@ -11,10 +11,7 @@ import pytest
 
 from tvbo import Dynamics, SimulationExperiment
 
-RESET = re.escape(
-    "has no path for the affect of an event a model declares, so it would integrate the model without it: "
-    "event 'spike' sets v = c; u = u + d."
-)
+RESET = re.escape("does not support ModelEvents, needed by event 'spike', which sets v = c; u = u + d")
 
 
 def _experiment(dynamics):
@@ -39,7 +36,7 @@ def _reset_cell(name="Izhikevich2007"):
     ids=["julia", "modelingtoolkit", "cuda", "tvb", "networkdynamics"],
 )
 def test_a_render_with_no_reset_path_refuses_a_reset(key, backend):
-    """The render names the backend, the event and the affect it would drop."""
+    """The render names the backend, the capability it lacks, the event and the affect it would drop."""
     with pytest.raises(NotImplementedError, match=rf"the {backend} backend {RESET}"):
         _reset_cell().render_code(key)
 

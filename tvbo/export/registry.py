@@ -28,16 +28,16 @@ Importer = Callable[..., Any]
 
 
 class StartKind(StrEnum):
-    """What a backend must do to honour a `tvbo.adapters.base.ParameterStart`: draw a dynamics parameter per node, draw a coupling parameter per node or per connection, evaluate a parameter's equation once, or draw a start again for each trial of an `n_trials` ensemble; or, for a distribution declared with ``axis: time``, draw again at every step a dynamics parameter (``TIME``), a coupling parameter (``COUPLING_TIME``), the one such parameter of a stimulus whose signal is an equation of time (``STIMULUS_TIME``), or any other event's (``EVENT_TIME``: a state-triggered, recorded or sourced event's, or one of several on one event). ``tuple(StartKind)`` is every kind."""
+    """What a backend must do to honour a `tvbo.adapters.base.ParameterStart`: draw a dynamics parameter per node, draw a coupling parameter per node or per connection, evaluate a parameter's equation once, or draw a start again for each trial of an `n_trials` ensemble; or, for a distribution declared with ``axis: time``, draw again at every step a dynamics parameter (``TIME``), a coupling parameter (``COUPLING_TIME``), the one such parameter of a stimulus whose signal is an equation of time (``STIMULUS_TIME``), or any other event's (``EVENT_TIME``: a state-triggered, recorded or sourced event's, or one of several on one event). ``tuple(StartKind)`` is every kind, and each value is the `BackendCapability` a backend lists under `supports` to honour it."""
 
-    NODE = "node"
-    COUPLING = "coupling"
-    EQUATION = "equation"
-    TRIAL = "trial"
-    TIME = "time"
-    COUPLING_TIME = "coupling_time"
-    STIMULUS_TIME = "stimulus_time"
-    EVENT_TIME = "event_time"
+    NODE = "ParameterStartNode"
+    COUPLING = "ParameterStartCoupling"
+    EQUATION = "ParameterStartEquation"
+    TRIAL = "ParameterStartTrial"
+    TIME = "ParameterStartTime"
+    COUPLING_TIME = "ParameterStartCouplingTime"
+    STIMULUS_TIME = "ParameterStartStimulusTime"
+    EVENT_TIME = "ParameterStartEventTime"
 
 
 @dataclass(frozen=True)
@@ -56,14 +56,8 @@ class ExportFormat:
     extensions: tuple[str, ...] = ()  # extra accepted file suffixes (incl. leading dot)
     # Output language for `tvbo.codegen.style`; empty means "return verbatim".
     language: str = ""
-    # The `StartKind`s this backend honours, every other one refused by name before rendering; None for a format that integrates nothing and writes the declaration out.
-    parameter_starts: tuple[str, ...] | None = ()
-    # How this backend treats an event the experiment declares (`EVENT_HANDLING`).
-    events: str = "dropped"
-    # Whether this backend applies the affect of an event a model declares, such as a spike's reset (`refuse_unapplied_model_events`).
-    model_events: bool = False
-    # Whether a run on this backend writes the timing record an experiment declares under `execution.timing` (`refuse_unhonoured_timing`).
-    timing: bool = False
+    # False for a format that writes the recipe out, such as YAML or a report: it integrates nothing, so it is neither lowered nor held to a backend's capabilities.
+    integrates: bool = True
 
     def to_public_dict(self) -> dict[str, Any]:
         """Serialisable view (without the renderer callable)."""
@@ -135,109 +129,8 @@ def keys() -> Iterable[str]:
     return _REGISTRY.keys()
 
 
-def refuse_unlowered_parameter_starts(experiment, key: str) -> None:
-    """Raise where the backend *key* would integrate a parameter start it does not lower at one constant, or run every trial on one realisation of a network built per trial: the one check `render` and the run path share.
-
-    A key no format registers lowers nothing, so every start and a network built per trial are refused; a format whose ``parameter_starts`` is None integrates nothing and is not checked.
-    """
-    fmt = _REGISTRY.get(key.lower())
-    lowered = () if fmt is None else fmt.parameter_starts
-    if lowered is not None:
-        from tvbo.adapters.base import refuse_parameter_starts, refuse_trial_network
-
-        backend = key if fmt is None else fmt.key
-        refuse_parameter_starts(experiment, backend, lowered)
-        refuse_trial_network(experiment, backend, lowered)
-
-
-#: What a backend does with an event the experiment declares, each value refused by name but the first: "integrated", "dropped" for a backend with no stimulus path, "continuation" for one that continues an equilibrium.
-EVENT_HANDLING = {
-    "dropped": "has no stimulus path, so it would run the unstimulated model",
-    "continuation": "continues an equilibrium, where a stimulus has no place",
-}
-#: `ExportFormat.events` for the run-only backends, which no format registers: python and pyrates evaluate a stimulus, gillespie none.
-RUN_ONLY_EVENTS = {"python": "integrated", "pyrates": "integrated", "gillespie": "dropped", "ssa": "dropped"}
-
-
-def refuse_undeclared_events(experiment, key: str) -> None:
-    """Raise where the backend *key* would drop an event *experiment* declares, in whatever form it is declared, named under its `events` or read by an equation: the one check `render` and the run path share.
-
-    A run-only key reads `RUN_ONLY_EVENTS`, any other key no format registers integrates no event, and a format whose ``parameter_starts`` is None integrates nothing and is not checked. A model rendered on its own carries only its own events, a spike's reset among them, which are part of the model and not checked here.
-    """
-    from tvbo.utils import keyed_items
-
-    fmt = _REGISTRY.get(key.lower())
-    if (fmt is not None and fmt.parameter_starts is None) or not hasattr(experiment, "dynamics"):
-        return
-    handling = RUN_ONLY_EVENTS.get(key.lower(), "dropped") if fmt is None else fmt.events
-    declared = [str(name) for name, _ in keyed_items(getattr(experiment, "events", None), "events")]
-    if declared and handling != "integrated":
-        raise NotImplementedError(
-            f"the {key if fmt is None else fmt.key} backend {EVENT_HANDLING[handling]}, and the experiment declares event {', '.join(map(repr, declared))}. "
-            "Run the experiment on a backend that integrates a stimulus (tvboptim, tvb, jax), or remove the event."
-        )
-
-
-def refuse_unapplied_model_events(experiment, key: str) -> None:
-    """Raise where the backend *key* has no path for the affect of an event a model of *experiment* declares, such as a spike's reset, and would integrate the model without it: the one check `render` and the run path share.
-
-    The refusal reads the declaration alone, each event that carries an affect and what it sets, so a model is refused by what it declares under whatever name. An event without an affect, a condition that only marks a spike or the name of an experiment event an equation reads, changes no trajectory and passes. A key no format registers applies no affect, and a format whose ``parameter_starts`` is None integrates nothing and is not checked.
-    """
-    from tvbo.adapters.base import dynamics_library
-    from tvbo.utils import keyed_items
-
-    fmt = _REGISTRY.get(key.lower())
-    if fmt is not None and (fmt.parameter_starts is None or fmt.model_events):
-        return
-    unapplied = [
-        f"event {str(name)!r} sets {event.affect.rhs}"
-        for model in dynamics_library(experiment).values()
-        for name, event in keyed_items(getattr(model, "events", None), "events")
-        if getattr(getattr(event, "affect", None), "rhs", None)
-    ]
-    if unapplied:
-        applying = ", ".join(sorted(f.key for f in list_formats() if f.model_events))
-        raise NotImplementedError(
-            f"the {key if fmt is None else fmt.key} backend has no path for the affect of an event a model declares, so it would integrate the model without it: {' and '.join(unapplied)}. "
-            f"Run the experiment on a backend that applies a model's events ({applying}), or remove the event."
-        )
-
-
-#: The collections of an experiment whose members carry an `execution` of their own.
-EXECUTION_OWNERS = ("explorations", "optimizations", "algorithms", "inferences", "continuations")
-
-
-def refuse_unhonoured_timing(experiment, key: str) -> None:
-    """Raise where *experiment* declares a timing record (``execution.timing``) the backend *key* would not write, or declares one on the ``execution`` of one of its parts, which no backend reads: the one check `render` and the run path share.
-
-    A key no format registers times nothing, and a format whose ``parameter_starts`` is None integrates nothing and is not checked.
-    """
-    from tvbo.utils import keyed_items
-
-    fmt = _REGISTRY.get(key.lower())
-    if fmt is not None and fmt.parameter_starts is None:
-        return
-    nested = [
-        f"{owner}.{name}"
-        for owner in EXECUTION_OWNERS
-        for name, member in keyed_items(getattr(experiment, owner, None), owner)
-        if getattr(getattr(member, "execution", None), "timing", None) is not None
-    ]
-    if nested:
-        raise NotImplementedError(
-            f"`execution.timing` is declared on {', '.join(nested)}, and a timing record is the run's: no backend times one part of an experiment by its own setting. "
-            "Declare it under the experiment's own `execution`."
-        )
-    if getattr(getattr(experiment, "execution", None), "timing", None) is not None and not (fmt is not None and fmt.timing):
-        timing = ", ".join(sorted(f.key for f in list_formats() if f.timing))
-        raise NotImplementedError(
-            f"the {key if fmt is None else fmt.key} backend does not time a run, so it would accept `execution.timing` and store no timing record. "
-            f"Run the experiment on a backend that writes one ({timing}), or remove `execution.timing`."
-        )
-
-
 def render(experiment, fmt_key: str, **kwargs) -> str:
-    """Resolve *fmt_key*, lower *experiment* (:func:`tvbo.multiscale.lower`) for a format that integrates and refuse a transform aimed at a layer its network lacks (`Network.refuse_transforms_without_a_layer`), invoke its renderer with every bound argument holding its value (`SimulationExperiment.arguments_bound`), refuse a render that does not read a bound array into its module constant, prune its dead imports, and format it.
+    """Resolve *fmt_key*, lower *experiment* (:func:`tvbo.multiscale.lower`) for a format that integrates, refuse what it needs and the backend does not support (`tvbo.semantics.refuse_unsupported`) and a transform aimed at a layer its network lacks (`Network.refuse_transforms_without_a_layer`), invoke its renderer with every bound argument holding its value (`SimulationExperiment.arguments_bound`), refuse a render that does not read a bound array into its module constant, prune its dead imports, and format it.
 
     All three happen here rather than in each renderer so that every backend — including the ones that render through an adapter and never touch the template helpers — is held to the same house style. Pruning precedes formatting because it edits statements and black only edits layout. See :mod:`tvbo.codegen.prune` and :mod:`tvbo.codegen.style`.
     """
@@ -246,19 +139,17 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     fmt = resolve(fmt_key)
     if fmt.renderer is None:
         raise ValueError(f"Export format {fmt.key!r} is import-only; it has no renderer.")
-    if fmt.parameter_starts is not None:
+    if fmt.integrates:
         from tvbo.multiscale import lower
+        from tvbo.semantics import refuse_unsupported
 
         experiment = lower(experiment)
-    refuse_unlowered_parameter_starts(experiment, fmt.key)
-    refuse_undeclared_events(experiment, fmt.key)
-    refuse_unapplied_model_events(experiment, fmt.key)
-    refuse_unhonoured_timing(experiment, fmt.key)
+        refuse_unsupported(experiment, fmt.key)
     refuse_unexpanded_run_cells(experiment)
     network = getattr(experiment, "network", None)
-    if fmt.parameter_starts is not None and hasattr(network, "refuse_transforms_without_a_layer"):
+    if fmt.integrates and hasattr(network, "refuse_transforms_without_a_layer"):
         network.refuse_transforms_without_a_layer()
-    bind = getattr(experiment, "arguments_bound", None) if fmt.parameter_starts is not None else None
+    bind = getattr(experiment, "arguments_bound", None) if fmt.integrates else None
     with bind() if bind is not None else nullcontext():
         rendered = fmt.renderer(experiment, **kwargs)
         unread = [array.name for array in experiment.staged_arrays() if f"{array.name} = " not in rendered] if bind else []

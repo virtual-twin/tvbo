@@ -228,59 +228,6 @@ def parameter_starts(experiment) -> list[ParameterStart]:
     return found + event_draws_over_time(experiment)
 
 
-def refuse_draws_over_time(starts: list[ParameterStart], backend: str, lowered: tuple[str, ...]) -> None:
-    """Raise where *backend* would hold at one value for the whole run a start of *starts* drawn at every step (`per_step`) whose kind it does not list among *lowered*.
-
-    tvboptim lists a dynamics parameter (`StartKind.TIME`) and the one such parameter of a stimulus that is an equation of time (`StartKind.STIMULUS_TIME`); no backend lists a coupling parameter or any other event's. The message names what the backend does honour: `axis: space` where it lowers that kind's draw over space (`SPACE_KINDS`), a `value` everywhere, and tvboptim where it draws every held one.
-    """
-    held = [start for start in starts if start.per_step and start.kind not in lowered]
-    if not held:
-        return
-    over_space = {time: SPACE_KINDS[owner] for owner, time in TIME_KINDS.items()}
-    hint = (
-        "with `axis: space`, which this backend draws when it builds the network, or by `value`"
-        if all(over_space.get(start.kind) in lowered for start in held)
-        else "by `value`"
-    )
-    tvboptim = all(start.kind in (StartKind.TIME, StartKind.STIMULUS_TIME) for start in held) and StartKind.TIME not in lowered
-    raise NotImplementedError(
-        f"the {backend} backend sets these parameters once and never per step, so {', '.join(start.named for start in held)}, declared with `axis: time`, would hold one value for the whole run. "
-        f"Declare each {hint}{', or run the experiment on tvboptim, which draws it at every step' if tvboptim else ''}."
-    )
-
-
-def refuse_parameter_starts(experiment, backend: str, lowered: tuple[str, ...] = ()) -> None:
-    """Raise where *backend* would accept a parameter that declares its start and integrate one constant in its place.
-
-    A backend whose templates read a parameter's ``value`` alone runs a declared distribution at that value on every node and in every seed, and a parameter defined by an equation at whatever its fallback is, and still reports success; one that draws a start once per run gives every trial of an ensemble the same draw. *lowered* names the kinds of `ParameterStart` the backend does honour; every other one, a draw at every step first (`refuse_draws_over_time`), and a start drawn per trial where `StartKind.TRIAL` is not among them, is refused by name.
-    """
-    starts = parameter_starts(experiment)
-    refuse_draws_over_time(starts, backend, lowered)
-    dropped = [start.label for start in starts if start.kind not in lowered]
-    if dropped:
-        raise NotImplementedError(
-            f"the {backend} backend does not lower {'; '.join(dropped)}, so each would be integrated at one constant on every node and in every run. "
-            "Run the experiment on tvboptim, which draws a declared distribution and evaluates a parameter's equation when it builds the network, or declare the parameter by `value`."
-        )
-    once = [start.label for start in starts if start.per_trial and StartKind.TRIAL not in lowered]
-    if once:
-        raise NotImplementedError(
-            f"the {backend} backend draws a parameter start once per run, so {'; '.join(once)} would start every trial of an ensemble from one draw. "
-            "Declare `axis: space` to share the draw between the trials, or run the experiment on tvboptim, which draws it for each trial."
-        )
-
-
-def refuse_trial_network(experiment, backend: str, lowered: tuple[str, ...] = ()) -> None:
-    """Raise where *backend*, which builds one network per run, would run every trial of an ensemble on the one realisation of a network declared ``realisation: trial``; a backend honours it by listing `StartKind.TRIAL` in *lowered*, as it does for a parameter start drawn per trial."""
-    from tvbo.classes.network import realised_per_trial
-
-    if StartKind.TRIAL not in lowered and realised_per_trial(getattr(experiment, "network", None)):
-        raise NotImplementedError(
-            f"the {backend} backend builds one network per run, so `network.realisation: trial` would run every trial of an ensemble on one realisation. "
-            "Run the experiment on tvboptim, which builds the network for each trial, or drop `realisation: trial`."
-        )
-
-
 def node_declared_parameters(network) -> set[str]:
     """The names of the dynamics parameters any declared node of *network* sets to a value, the dynamics' own value included: each pins the parameter on that node."""
     nodes = getattr(network, "nodes", None) or []

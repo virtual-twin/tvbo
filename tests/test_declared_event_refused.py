@@ -1,6 +1,6 @@
 """A backend with no stimulus path refuses an event the experiment declares, by name, rather than run the unstimulated model.
 
-DifferentialEquations.jl, ModelingToolkit.jl, gillespie and the CUDA kernel have no stimulus path, and the continuation backends continue an equilibrium, where a stimulus has no place. Every id goes through a public path: rendering (`render_code`, which renders through the export registry) or, for gillespie, which no format registers, `run`. An event the dynamics reads by name is refused as well, before it can reach a render as a free symbol. tvboptim, tvb, jax, python and pyrates pass, and tvboptim still runs the event.
+DifferentialEquations.jl, ModelingToolkit.jl, gillespie and the CUDA kernel have no stimulus path, and the continuation backends continue an equilibrium, where a stimulus has no place. None of them lists `ExperimentEvents` among the capabilities of its record. Every id goes through a public path: rendering (`render_code`, which renders through the export registry) or, for gillespie, which no format registers, `run`. An event the dynamics reads by name is refused as well, before it can reach a render as a free symbol. tvboptim, tvb, jax, python and pyrates pass, and tvboptim still runs the event.
 """
 
 from __future__ import annotations
@@ -20,8 +20,7 @@ DRIVE = {
     "parameters": {"amp": {"name": "amp", "value": 1.0}},
     "target_variable": "x",
 }
-NO_STIMULUS_PATH = "has no stimulus path, so it would run the unstimulated model, and the experiment declares event 'drive'"
-CONTINUATION = "continues an equilibrium, where a stimulus has no place, and the experiment declares event 'drive'"
+NO_STIMULUS_PATH = "does not support ExperimentEvents, needed by event 'drive'"
 
 
 def _driven(rhs="-a * x", event=DRIVE):
@@ -39,7 +38,7 @@ def _driven(rhs="-a * x", event=DRIVE):
     ids=["julia", "modelingtoolkit", "cuda"],
 )
 def test_a_render_with_no_stimulus_path_refuses_a_declared_event(key, backend):
-    """The render names the backend and the event, and says the run would integrate the unstimulated model."""
+    """The render names the backend, the capability it lacks and the event."""
     with pytest.raises(NotImplementedError, match=rf"the {backend} backend {NO_STIMULUS_PATH}"):
         _driven().render_code(key)
 
@@ -53,7 +52,7 @@ def test_gillespie_refuses_a_declared_event_before_it_runs():
 @pytest.mark.parametrize("backend", ["bifurcationkit", "numcont", "pyrates-bifurcation"])
 def test_a_continuation_backend_refuses_a_declared_event(backend):
     """A continuation follows an equilibrium, where a stimulus has no place; the render says so before it reads any continuation."""
-    with pytest.raises(NotImplementedError, match=rf"the {backend} backend {CONTINUATION}"):
+    with pytest.raises(NotImplementedError, match=rf"the {backend} backend {NO_STIMULUS_PATH}"):
         _driven().render_code(backend)
 
 

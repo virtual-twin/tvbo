@@ -666,14 +666,17 @@ def test_a_backend_that_draws_no_start_refuses_the_declaration_by_name(backend, 
         "an equation": (_edge(TIED, pre="x_j * (p + q)"), "p", "an equation"),
     }[declared]
     with pytest.raises(
-        NotImplementedError, match=rf"the {backend} backend does not lower .*parameter '{name}' of \w+ '\w+' \({what}\)"
+        NotImplementedError,
+        match=rf"the {backend} backend does not support ParameterStart\w+, needed by .*parameter '{name}' of \w+ '\w+' \({what}\)",
     ):
         SimulationExperiment.from_string(spec).render_code(backend)
 
 
 @pytest.mark.parametrize("backend", ["python", "pyrates", "gillespie", "cuda"])
 def test_a_run_path_that_renders_nothing_refuses_it_too(backend):
-    with pytest.raises(NotImplementedError, match="does not lower parameter 'k' of dynamics 'Decay'"):
+    with pytest.raises(
+        NotImplementedError, match="does not support ParameterStartNode, needed by parameter 'k' of dynamics 'Decay'"
+    ):
         SimulationExperiment.from_string(_node(SAMPLED_K)).run(backend)
 
 
@@ -726,7 +729,7 @@ ND_REFUSED = {
     "a draw per trial": (
         _bare(_node(PER_TRIAL_K)),
         NotImplementedError,
-        r"the networkdynamics backend draws a parameter start once per run, so parameter 'k' of dynamics 'Decay' \(a distribution sampled over space, drawn per trial\) would start every trial",
+        r"the networkdynamics backend does not support ParameterStartTrial, needed by parameter 'k' of dynamics 'Decay' \(a distribution sampled over space, drawn per trial\) \(backends that support it: tvboptim\)",
     ),
     "distributions under two seeds": (
         _bare(_node(SAMPLED_K)).replace(
@@ -933,7 +936,8 @@ def test_the_heterogeneous_runner_refuses_a_start():
     experiment.integration.duration = 10.0
     experiment.integration.step_size = 0.1
     with pytest.raises(
-        NotImplementedError, match="heterogeneous tvboptim backend does not lower parameter 'I_ext' of dynamics 'Excitable'"
+        NotImplementedError,
+        match="heterogeneous tvboptim backend does not support ParameterStartNode, needed by parameter 'I_ext' of dynamics 'Excitable'",
     ):
         experiment.run("tvboptim")
 
@@ -1006,13 +1010,17 @@ def test_a_zip_seed_axis_with_a_streamed_observation_draws_per_cell():
         np.testing.assert_allclose(row, np.asarray(alone.integration.observations["x_mean"].data).reshape(5), rtol=1e-12)
 
 
-def test_a_format_registered_without_the_capability_refuses_every_start(monkeypatch):
+def test_a_format_no_tool_declares_as_a_backend_refuses_every_start(monkeypatch):
+    """A format registered without a record supports nothing, so it renders a constant parameter and refuses a drawn one."""
     from tvbo.export import registry
 
     probe = registry.ExportFormat("probe-format", "Probe", ".txt", "text/plain", lambda experiment, **kwargs: "rendered")
     monkeypatch.setitem(registry._REGISTRY, "probe-format", probe)
     assert registry.render(SimulationExperiment.from_string(_node(CONSTANT_K)), "probe-format") == "rendered"
-    with pytest.raises(NotImplementedError, match="the probe-format backend does not lower parameter 'k' of dynamics 'Decay'"):
+    with pytest.raises(
+        NotImplementedError,
+        match="the probe-format backend does not support ParameterStartNode, needed by parameter 'k' of dynamics 'Decay'",
+    ):
         registry.render(SimulationExperiment.from_string(_node(SAMPLED_K)), "probe-format")
 
 
@@ -1130,21 +1138,13 @@ def test_an_initial_condition_declared_per_trial_is_redrawn_as_under_space():
     np.testing.assert_array_equal(trial, space)
 
 
-def test_a_format_that_draws_once_per_run_refuses_a_start_drawn_per_trial(monkeypatch):
-    from tvbo.export import registry
+def test_a_backend_that_draws_once_per_run_refuses_a_start_drawn_per_trial():
+    """A backend that draws per node and not per trial, as NetworkDynamics.jl does, refuses a start drawn per trial."""
+    from tvbo.semantics import refuse_unsupported
 
-    probe = registry.ExportFormat(
-        "probe-format",
-        "Probe",
-        ".txt",
-        "text/plain",
-        lambda experiment, **kwargs: "rendered",
-        parameter_starts=(registry.StartKind.NODE,),
-    )
-    monkeypatch.setitem(registry._REGISTRY, "probe-format", probe)
-    assert registry.render(SimulationExperiment.from_string(_node(SAMPLED_K)), "probe-format") == "rendered"
+    refuse_unsupported(SimulationExperiment.from_string(_node(SAMPLED_K)), "probe", supports=["ParameterStartNode"])
     with pytest.raises(
         NotImplementedError,
-        match="the probe-format backend draws a parameter start once per run, so parameter 'k' of dynamics 'Decay'",
+        match="the probe backend does not support ParameterStartTrial, needed by parameter 'k' of dynamics 'Decay'",
     ):
-        registry.render(SimulationExperiment.from_string(_node(PER_TRIAL_K)), "probe-format")
+        refuse_unsupported(SimulationExperiment.from_string(_node(PER_TRIAL_K)), "probe", supports=["ParameterStartNode"])

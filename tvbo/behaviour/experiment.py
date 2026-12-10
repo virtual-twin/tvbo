@@ -1635,15 +1635,12 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         format = self._backend(format)
 
         # Checked here as well as at render, for the run paths that never render through the export registry (python, pyrates, gillespie).
-        from tvbo import export as _export
         from tvbo.multiscale import lower
         from tvbo.run.cells import refuse_unexpanded_run_cells
+        from tvbo.semantics import refuse_unsupported
 
         lower(self)
-        _export.refuse_unlowered_parameter_starts(self, format)
-        _export.refuse_undeclared_events(self, format)
-        _export.refuse_unapplied_model_events(self, format)
-        _export.refuse_unhonoured_timing(self, format)
+        refuse_unsupported(self, format)
         refuse_unexpanded_run_cells(self)
 
         if format.lower() == "tvb":

@@ -382,14 +382,15 @@ def test_the_tvb_script_is_the_same_with_and_without_a_timing_record():
 @pytest.mark.parametrize("backend", ["jax", "julia", "networkdynamics", "brian2"])
 def test_a_backend_that_times_nothing_refuses_the_declaration_at_render(backend):
     with pytest.raises(
-        NotImplementedError, match=rf"the {backend} backend does not time a run.*execution\.timing.*tvb, tvboptim"
+        NotImplementedError,
+        match=rf"the {backend} backend does not support RunTiming, needed by `execution\.timing` \(backends that support it: tvb, tvboptim\)",
     ):
         _probe(timing={"repeats": 2}).render_code(backend)
 
 
 @pytest.mark.parametrize("backend", ["python", "jax"])
 def test_a_backend_that_times_nothing_refuses_the_declaration_at_run(backend):
-    with pytest.raises(NotImplementedError, match=rf"the {backend} backend does not time a run"):
+    with pytest.raises(NotImplementedError, match=rf"the {backend} backend does not support RunTiming"):
         _probe(timing={"repeats": 2}).run(backend)
 
 

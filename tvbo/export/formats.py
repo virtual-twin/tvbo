@@ -7,7 +7,7 @@ Each renderer is a thin closure ``(experiment, **kwargs) -> str``. Heavy adapter
 
 from __future__ import annotations
 
-from .registry import ExportFormat, StartKind, register
+from .registry import ExportFormat, register
 
 # Serialisation (LinkML YAML / openMINDS JSON-LD)
 
@@ -257,7 +257,7 @@ _BUILTINS = [
         _render_yaml,
         aliases=("tvbo", "tvbo-yaml"),
         supports_with_data=True,
-        parameter_starts=None,
+        integrates=False,
     ),
     # No language: `to_yaml(filepath=...)` writes the file, so normalising would diverge.
     ExportFormat(
@@ -270,7 +270,7 @@ _BUILTINS = [
         "application/ld+json",
         _render_openminds,
         aliases=("jsonld", "json-ld"),
-        parameter_starts=None,
+        integrates=False,
     ),
     # reports
     ExportFormat(
@@ -280,9 +280,9 @@ _BUILTINS = [
         "text/markdown",
         _render_markdown,
         aliases=("md", "report"),
-        parameter_starts=None,
+        integrates=False,
     ),
-    ExportFormat("pdf", "PDF report", ".pdf", "application/pdf", _render_pdf, parameter_starts=None),
+    ExportFormat("pdf", "PDF report", ".pdf", "application/pdf", _render_pdf, integrates=False),
     # standards
     ExportFormat(
         "neuroml",
@@ -292,8 +292,6 @@ _BUILTINS = [
         _render_neuroml,
         aliases=("nml",),
         language="xml",
-        events="integrated",
-        model_events=True,
     ),
     ExportFormat(
         "lems",
@@ -302,13 +300,9 @@ _BUILTINS = [
         "application/xml",
         _render_lems,
         language="xml",
-        events="integrated",
-        model_events=True,
     ),
     # code: python
-    ExportFormat(
-        "tvb", "TVB Python", ".py", "text/x-python", _render_tvb, language="python", events="integrated", timing=True
-    ),
+    ExportFormat("tvb", "TVB Python", ".py", "text/x-python", _render_tvb, language="python"),
     ExportFormat(
         "tvboptim",
         "tvboptim Python",
@@ -317,10 +311,6 @@ _BUILTINS = [
         _render_tvboptim,
         aliases=("tvb-optim",),
         language="python",
-        parameter_starts=tuple(k for k in StartKind if k not in (StartKind.COUPLING_TIME, StartKind.EVENT_TIME)),
-        events="integrated",
-        model_events=True,
-        timing=True,
     ),
     ExportFormat(
         "jax",
@@ -330,8 +320,6 @@ _BUILTINS = [
         _render_jax,
         aliases=("autodiff",),
         language="python",
-        events="integrated",
-        model_events=True,
     ),
     ExportFormat(
         "pde",
@@ -341,7 +329,6 @@ _BUILTINS = [
         _render_pde,
         aliases=("pde-fem", "pde-python"),
         language="python",
-        events="integrated",
     ),
     ExportFormat(
         "brian2",
@@ -351,8 +338,6 @@ _BUILTINS = [
         _render_brian2,
         aliases=("brian",),
         language="python",
-        events="integrated",
-        model_events=True,
     ),
     # code: julia
     ExportFormat(
@@ -372,8 +357,6 @@ _BUILTINS = [
         _render_networkdynamics,
         aliases=("nd", "networkdynamics.jl"),
         language="julia",
-        parameter_starts=(StartKind.NODE,),
-        events="integrated",
     ),
     ExportFormat(
         "modelingtoolkit",
@@ -392,7 +375,6 @@ _BUILTINS = [
         _render_bifurcationkit,
         aliases=("bifurcationkit.jl", "bifurcation", "bifurcation-julia"),
         language="julia",
-        events="continuation",
     ),
     ExportFormat(
         "pyrates-bifurcation",
@@ -402,7 +384,6 @@ _BUILTINS = [
         _render_pyrates_bifurcation,
         aliases=("pyrates-bif", "pycobi", "bifurcation-pyrates"),
         language="python",
-        events="continuation",
     ),
     ExportFormat(
         "numcont",
@@ -411,7 +392,6 @@ _BUILTINS = [
         "text/x-fortran",
         _render_numcont,
         aliases=("auto", "auto-07p", "auto07p", "bifurcation-auto7p", "bifurcation-numcont"),
-        events="continuation",
     ),
     # code: rateml
     ExportFormat(
