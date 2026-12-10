@@ -15,8 +15,9 @@ description: Welch's estimate of the power spectral density of a signal along it
   noverlap and nfft are integers fixed when the code is generated, because they set
   the shape of the result; they cannot be floats or traced values, each cell of a
   sweep over nperseg is generated with its own value on one shared frequency axis,
-  and a sweep over nfft or fs lays its cells on the union of their frequencies, each
-  cell NaN where it has no bin.
+  and a sweep over nfft or fs lays its cells' bins by position on frequency_index,
+  padded with NaN to the longest cell, with frequency the coordinate along it on the
+  swept axis.
 arguments:
   x:
     name: x
