@@ -389,6 +389,12 @@ def _bounds(da, x, dim, output):
     return v[:, 0], v[:, 1]
 
 
+def _swept(da):
+    """The position of the axis a band's two edges run along, for a channel that names no axis of its own: the first axis longer than one that is not the pair's length-2 axis, else the last axis longer than one, so a length-1 axis such as an observation's single ``variable`` is passed over."""
+    sizes = [(i, n) for i, n in enumerate(da.shape) if n != 1]
+    return next((i for i, n in sizes if n != 2), sizes[-1][0] if sizes else 0)
+
+
 def _shortest(v, pos=None):
     """*v* in the fewest digits that state it, with no exponent: 100, 47.6, 12.5, 0 on a linear axis and 1, 10, 100 on a log one."""
     _text = np.format_float_positional(float(f"{v:.12g}"), trim="-")
@@ -1002,11 +1008,11 @@ ${load_layer(L)}\
     _x = _channel(_ds, _da, ${repr(L['x'])}, 0)
     ax.fill_between(_x, np.asarray(_da.values).squeeze(), **${repr(L['style'])})
 % elif L['mark'] == 'errorbar' and L['y'] and not L['x']:
-    _y = _channel(_ds, _da, ${repr(L['y'])}, 0 if _da.shape[0] != 2 else 1)  # placed on y: each bar lies across x
+    _y = _channel(_ds, _da, ${repr(L['y'])}, _swept(_da))  # placed on y: each bar lies across x
     _b = _bounds(_da, _y, ${repr(L['y'])}, ${repr(L['output'])})
     ax.hlines(_y, _b[0], _b[1], **${repr(L['style'])})
 % elif L['mark'] in ('band', 'errorbar'):
-    _x = _channel(_ds, _da, ${repr(L['x'])}, 0 if _da.shape[0] != 2 else 1)  # swept axis is the non-pair one
+    _x = _channel(_ds, _da, ${repr(L['x'])}, _swept(_da))
     _b = _bounds(_da, _x, ${repr(L['x'])}, ${repr(L['output'])})
 % if L['mark'] == 'band':
     ax.fill_between(_x, _b[0], _b[1], **${repr(L['style'])})

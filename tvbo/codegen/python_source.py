@@ -72,7 +72,7 @@ def _value(value, annotation, classes: set[str]) -> str:
         model = _model(annotation)
         if model is not None:
             return _call(model, value, classes)
-        return "{" + ", ".join(f"{_literal(str(k))}: {_value(v, None, classes)}" for k, v in value.items()) + "}"
+        return "{" + ", ".join(f"{_literal(k)}: {_value(v, None, classes)}" for k, v in value.items()) + "}"
     return _literal(value)
 
 

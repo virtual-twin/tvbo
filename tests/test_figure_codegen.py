@@ -549,7 +549,7 @@ def test_render_code_band_mark():
     assert "ax.fill_between(_x, _b[0], _b[1]," in code
     assert "ax.plot(_x," not in code
     # x is taken from the swept (non-pair) axis, not hardcoded axis 0 — else a pair-first (2, n) output with no x coord makes _x length 2 and the band collapses to two points.
-    assert "_da.shape[0] != 2" in code
+    assert "_swept(_da))" in code
 
 
 def test_render_code_errorbar_mark():
@@ -607,7 +607,7 @@ def test_a_band_whose_output_is_not_a_pair_of_edges_is_rejected():
 
     code = bsplot.render_code(_cartesian_figure(), TAHER_BASE, "out.png")
     scope: dict = {"np": np}
-    for name in ("_along", "_bounds"):
+    for name in ("_along", "_bounds", "_swept"):
         exec(re.search(rf"^def {name}\(.*?(?=^def |\Z)", code, re.S | re.M).group(0), scope)
     x = np.arange(5.0)
     pair = xr.DataArray(np.stack([x - 1, x + 1], axis=1), dims=("time", "bound"))
@@ -621,6 +621,9 @@ def test_a_band_whose_output_is_not_a_pair_of_edges_is_rejected():
     assert lo[0] == -1.0 and hi[0] == 1.0
     with pytest.raises(ValueError, match="two edges"):
         scope["_bounds"](xr.DataArray(x, dims=("time",)), x, "time", "r_band")
+    # A layer that names no axis finds the swept one past a length-1 axis and the pair's.
+    assert scope["_swept"](pair.expand_dims(variable=["v"])) == 1
+    assert scope["_swept"](pair.T) == 1
 
 
 def test_render_code_annotation_text_kwargs():
@@ -1709,6 +1712,18 @@ def test_an_image_source_is_rendered_by_the_script_not_by_writing_it(tmp_path):
     assert not (tmp_path / "drawn.png").exists(), "generating the script ran the image's source"
     bsplot.render(fig, tmp_path, str(tmp_path / "out.png"))
     assert (tmp_path / "drawn.png").is_file() and (tmp_path / "out.png").is_file()
+
+
+def test_an_image_source_resolves_from_any_directory_the_script_runs_in(tmp_path, monkeypatch):
+    """A study root given relative to where the script is generated reaches the script absolute, as the image's `path` does."""
+    fig = P.Figure(
+        name="fig_drawn",
+        layout="a",
+        panels={"a": P.Panel(panel_key="a", kind="image", path="drawn.png", source="draw.py")},
+    )
+    monkeypatch.chdir(tmp_path)
+    code = bsplot.render_code(fig, "study", "out.png")
+    assert f"base_dir={str(tmp_path.resolve() / 'study')!r}" in code
 
 
 # --------------------------------------------------------------------------- animation

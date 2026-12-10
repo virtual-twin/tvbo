@@ -15,11 +15,13 @@ from PIL import Image
 
 from tvbo import Figure, SimulationStudy, log_level
 from tvbo.codegen.python_source import python_source
+from tvbo.run.study import figure_still
 
 HERE = Path(__file__).resolve().parent
 TABS = Template(filename=str(HERE / "_tabs.md.mako"))
 CARDS = Template(filename=str(HERE / "_gallery.md.mako"))
 SHOW = re.compile(r'show\("([^"]+)", root\)')
+ATTRIBUTES = re.compile(r"\s*\{[^}]*\}\s*$")
 
 
 def run() -> Path:
@@ -53,7 +55,7 @@ def show(name: str, root: Path):
 
 
 def _figures(page: Path):
-    """Each figure *page* shows, in order, as its name with the page's title and the heading of the section that shows it."""
+    """Each figure *page* shows, in order, as its name with the page's title and the heading and anchor of the section that shows it."""
     text = page.read_text()
     title = re.search(r'^title: "(.+)"$', text, re.M).group(1)
     heading, fenced = None, False
@@ -63,19 +65,28 @@ def _figures(page: Path):
         elif not fenced and line.startswith("#"):
             heading = line.lstrip("#").strip()
         elif fenced and (match := SHOW.match(line)):
-            yield match.group(1), title, heading
+            if heading is None:
+                raise ValueError(
+                    f"{page.name} shows {match.group(1)!r} before any heading, so its card has no section to link to."
+                )
+            yield match.group(1), title, ATTRIBUTES.sub("", heading), _anchor(heading)
 
 
 def _anchor(heading: str) -> str:
-    """The identifier pandoc gives a section headed *heading*."""
-    return re.sub(r"\s", "-", re.sub(r"[^\w\s.-]", "", heading).lower())
+    """The identifier of the section headed *heading*: the ``{#id}`` its attributes declare, else the one pandoc derives from its text, which starts at its first letter."""
+    declared = re.search(r"\{#([^\s}]+)[^}]*\}\s*$", heading)
+    if declared:
+        return declared.group(1)
+    text = ATTRIBUTES.sub("", heading)
+    return re.sub(r"^[\W\d_]+", "", re.sub(r"\s", "-", re.sub(r"[^\w\s.-]", "", text).lower())) or "section"
 
 
 def _one_frame(figure: Figure) -> Figure:
-    """*figure* with its animation cut to the one frame it saves as a still, near the position the full movie's still frame holds in the declared window."""
+    """*figure* with its animation cut to the one frame it saves as a still: near the position the full movie's still frame holds in its declared window, or the first frame when it declares no still, no window or no frame count."""
     animation = figure.animation
-    start, end = animation.window
-    animation.window = [start + (end - start) * animation.still / (animation.frames - 1), end]
+    if animation.window and animation.still and (animation.frames or 0) > 1:
+        start, end = animation.window
+        animation.window = [start + (end - start) * animation.still / (animation.frames - 1), end]
     animation.frames, animation.still = 1, 0
     return figure
 
@@ -93,8 +104,8 @@ def gallery(root: Path, pages: list[str]):
     """Print a grid of every figure *pages* show, in their order, drawn from the run in *root*: each card is the figure's thumbnail and the heading of the section that shows it, both linking there, over the page's title. An animated figure is drawn as its still. The cell calling it declares ``output: asis``."""
     cards = []
     for page in pages:
-        for name, title, heading in _figures(HERE / page):
+        for name, title, heading, anchor in _figures(HERE / page):
             figure = Figure.from_file(_spec(name, root))
-            path = _draw(_one_frame(figure), root).path.with_suffix(".png") if figure.animation else _draw(figure, root).path
-            cards.append({"src": _thumbnail(path), "href": f"{page}#{_anchor(heading)}", "heading": heading, "page": title})
+            path = figure_still(figure, _draw(_one_frame(figure), root).path) if figure.animation else _draw(figure, root).path
+            cards.append({"src": _thumbnail(path), "href": f"{page}#{anchor}", "heading": heading, "page": title})
     print(CARDS.render(cards=cards))

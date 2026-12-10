@@ -3585,9 +3585,13 @@ def _resolve_drawable(panel, key, base_dir, animation=None) -> dict:
     # Nothing to draw at all, not even a grid's cells: the placeholder IS the panel, not a fallback. Without this the guarded draw succeeds silently (no layer raises) and the slot renders as an empty 0-1 axes instead of the honest label.
     placeholder_only = bool(placeholder) and not (layers or cells or render or path)
     source = getattr(panel, "source", None)
-    # An image with a `source` is a build product the script renders before drawing it, so the figure cannot go out with a stale picture of a source that has since changed, and writing the script runs nothing.
+    # An image with a `source` is a build product the script renders before drawing it, from a source resolved as `path` is so the script runs from any directory; writing the script runs nothing.
     capture = (
-        {"source": str(source), "spec": _recipe_dict(getattr(panel, "capture", None)), "base_dir": str(base_dir)}
+        {
+            "source": str(source),
+            "spec": _recipe_dict(getattr(panel, "capture", None)),
+            "base_dir": str(Path(base_dir).resolve()),
+        }
         if kind == "image" and source and path
         else None
     )
