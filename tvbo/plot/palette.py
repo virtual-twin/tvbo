@@ -156,9 +156,7 @@ def load(source) -> dict:
     spec = {**DEFAULT, **_fields(raw, where)}
     if not isinstance(spec["palette"], list) or not spec["palette"]:
         raise ValueError(f"{where}: 'palette' must be a non-empty list of colours")
-    maps = spec["colormaps"] or {}
-    declared = {k: (v["value"] if isinstance(v, dict) else v) for k, v in maps.items()}  # a dumped record is {name, value}
-    spec["colormaps"] = {**DEFAULT["colormaps"], **declared}
+    spec["colormaps"] = {**DEFAULT["colormaps"], **keyed_values(spec["colormaps"] or {})}
     for role, value in spec["colormaps"].items():
         _as_colormap(value, f"{where}: colormaps.{role}")
     _refuse_shadowed_names(spec, where)
@@ -172,6 +170,11 @@ def load(source) -> dict:
         if not is_color_like(value):
             raise ValueError(f"{where}: {key} is {value!r}, which matplotlib cannot read as a colour")
     return spec
+
+
+def keyed_values(entries: dict) -> dict:
+    """A keyed collection, such as a theme's ``colormaps`` or ``opts``, as ``{key: value}``: a member written as the record the datamodel dumps, ``{name, value}``, gives its value, and a bare value stays as it is."""
+    return {key: (value["value"] if isinstance(value, dict) and "value" in value else value) for key, value in entries.items()}
 
 
 @cache

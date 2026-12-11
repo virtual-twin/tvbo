@@ -91,10 +91,10 @@ def resolve(name):
     """
     import matplotlib
 
-    if isinstance(name, (list, tuple)):
+    if isinstance(name, list):
         from tvbo.plot.palette import _as_colormap
 
-        return _as_colormap(list(name), "colormap")
+        return _as_colormap(name, "colormap")
     if not isinstance(name, str) or (name not in TABLES and name in matplotlib.colormaps):
         return name
     if name not in _CACHE:

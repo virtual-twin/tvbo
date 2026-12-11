@@ -1764,10 +1764,7 @@ def fan_colors(n: int) -> list:
     hues = palette.palette()
     if n <= len(hues):
         return list(hues[:n])
-    import matplotlib.pyplot as plt
-
-    cmap = plt.get_cmap(scale_colormap(None))
-    return [cmap(i / max(n - 1, 1)) for i in range(n)]
+    return palette.ramp(n, lo=0.0, hi=1.0)
 
 
 def color_dim(ds, da, name):
@@ -1865,15 +1862,16 @@ def adopt_theme(figure, theme):
 def _stated(theme) -> dict:
     """What a Theme states, as plain Python: a slot left unset is absent, so it never hides the layer beneath it.
 
-    An unset multivalued slot arrives empty rather than None and is dropped with the rest. The keyed ``colormaps`` and ``opts`` are flattened to ``{key: value}`` whichever way they were written: as records keyed by name, as a list of records, or as a plain mapping in a curated file.
+    An unset multivalued slot arrives empty rather than None and is dropped with the rest. The keyed ``colormaps`` and ``opts`` are flattened to ``{key: value}`` whichever way they were written, as records or as a plain mapping in a curated file.
     """
+    from tvbo.plot.palette import keyed_values
+
     if theme is None:
         return {}
     out = {k: v for k, v in (_plain(theme) or {}).items() if v not in (None, [], {})}
     for keyed in _KEYED_LOOK:
         if keyed in out:
-            entries = out[keyed] if isinstance(out[keyed], dict) else {r["name"]: r for r in out[keyed]}
-            out[keyed] = {k: (v["value"] if isinstance(v, dict) and "value" in v else v) for k, v in entries.items()}
+            out[keyed] = keyed_values(out[keyed])
     return out
 
 
