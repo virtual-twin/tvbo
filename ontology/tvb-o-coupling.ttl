@@ -31,7 +31,7 @@
 # so the merge's ELK reasoning step is unaffected.
 #
 
-<https://w3id.org/tvbo/coupling> a owl:Ontology ;
+<https://w3id.org/tvbo/coupling-evaluation> a owl:Ontology ;
     dcterms:title       "TVB-O coupling-evaluation scheme enrichment"@en ;
     dcterms:description  "Backend-independent labels and per-backend parameter mappings for the CouplingStageEvaluation enum (per_step / per_stage)."@en ;
     dcterms:license      <https://creativecommons.org/licenses/by/4.0/> ;
