@@ -1,6 +1,6 @@
 """A coupling the network declares must reach every backend that renders one.
 
-Coupling belongs to the network, so ``SimulationExperiment`` has no coupling slot and ``experiment.coupling`` is a read of ``network.coupling`` — the first member, which is what a backend expressing a single coupling renders. The read goes through ``keyed_items``, so either spelling of the collection is read; a backend that lost its coupling emits code with none at all while the TVB export substitutes ``Linear``.
+Coupling belongs to the network, so ``SimulationExperiment`` has no coupling slot and ``experiment.coupling`` is a read of ``network.coupling`` — the first member, which is what a backend expressing a single coupling renders. The read goes through ``keyed_items``, so either spelling of the collection is read. A network that declares no coupling runs with ``Linear``, which `SimulationExperiment.elaborate` gives it, so a backend that lost the declared coupling would render ``Linear`` in its place.
 """
 
 from __future__ import annotations
@@ -48,8 +48,9 @@ def test_the_jax_export_renders_a_declared_coupling():
     with_coupling = _experiment(True).render("jax")
     without = _experiment(False).render("jax")
 
-    assert "state.parameters.coupling" in with_coupling
-    assert "state.parameters.coupling" not in without
+    assert "cmax" in with_coupling and "midpoint" in with_coupling
+    assert "cmax" not in without
+    assert "state.parameters.coupling" in without
 
 
 @pytest.mark.parametrize("fmt", ["jax", "tvb"])

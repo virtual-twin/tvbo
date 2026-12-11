@@ -122,10 +122,13 @@ if hasattr(model, 'coupling_inputs') and model.coupling_inputs:
 # COUPLING_INPUTS declares the channels of the coupling the network wires to each input, which tvboptim checks when it builds the network; a model rendered on its own wires none.
 if 'experiment' in context.keys():
     from tvbo.adapters.tvboptim import TvboptimAdapter
-    from tvbo.templates.tvboptim.utils import coupling_input_channels
-    coupling_input_channels_dict = coupling_input_channels(model, context.get('all_couplings') or TvboptimAdapter(experiment).resolve_couplings())
+    from tvbo.templates.tvboptim.utils import coupling_input_channels, coupling_input_rows
+    _wired_couplings = context.get('all_couplings') or TvboptimAdapter(experiment).resolve_couplings()
+    coupling_input_channels_dict = coupling_input_channels(model, _wired_couplings)
+    coupling_input_rows_dict = coupling_input_rows(model, _wired_couplings)
 else:
     coupling_input_channels_dict = coupling_inputs_dict
+    coupling_input_rows_dict = {}
 
 class_name = entry_point_name(model, 'tvboptim')
 
@@ -240,7 +243,7 @@ class ${class_name}(AbstractDynamics):
         % endfor
         % elif ci_dim == 1:
         ## An unsatisfied coupling input arrives as a scalar, so atleast_1d makes it indexable and is a no-op for a real array.
-        ${ci_name} = jnp.atleast_1d(coupling.${ci_name})[0] if hasattr(coupling, '${ci_name}') else 0.0
+        ${ci_name} = jnp.atleast_1d(coupling.${ci_name})[${coupling_input_rows_dict.get(ci_name, 0)}] if hasattr(coupling, '${ci_name}') else 0.0
         % else:
         ${ci_name} = coupling.${ci_name} if hasattr(coupling, '${ci_name}') else jnp.zeros(${ci_dim})
         % endif

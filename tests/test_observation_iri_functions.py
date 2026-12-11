@@ -48,7 +48,7 @@ def test_no_sink_is_safe():
 
 
 def test_experiment_with_no_functions_merges_and_renders(tmp_path):
-    """An experiment with no `functions:` block that references a curated model still renders: the model's helpers merge as a plain dict of typed members, which `dict(experiment.functions)` in codegen reads. Guards that regression end to end."""
+    """An experiment with no `functions:` block that references a curated model still renders: `elaborate()` merges the model's helpers as a plain dict of typed members, which `dict(experiment.functions)` in codegen reads. Guards that regression end to end."""
     from tvbo.classes.experiment import SimulationExperiment
 
     spec = tmp_path / "no_funcs.yaml"
@@ -61,9 +61,10 @@ def test_experiment_with_no_functions_merges_and_renders(tmp_path):
         "  bold: {iri: tvbo:BOLD_HRF_strided, source: [V]}\n"
     )
     e = SimulationExperiment.from_file(str(spec))
+    functions = e.elaborate().functions
 
-    assert isinstance(e.functions, dict), "merged functions must be a plain dict"
-    assert "strided_hrf" in e.functions and "hrf_kernel" in e.functions
+    assert isinstance(functions, dict), "merged functions must be a plain dict"
+    assert "strided_hrf" in functions and "hrf_kernel" in functions
 
     code = e.render_code(format="tvboptim")
     import ast

@@ -56,7 +56,7 @@ def _bold_monitor(transient_ms, duration_ms, history_join="per_segment", spec=No
     exp.integration.transient_time = transient_ms
     exp.integration.duration = duration_ms
     module = types.ModuleType("generated")
-    exec(compile(_render_tvboptim(exp), "<generated>", "exec"), module.__dict__)
+    exec(compile(_render_tvboptim(exp.elaborate()), "<generated>", "exec"), module.__dict__)
     return module.Bold(voi=0, dt=DT)
 
 

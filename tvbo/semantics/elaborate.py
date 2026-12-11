@@ -75,7 +75,7 @@ def _resolve_coupling(experiment) -> None:
 def _resolve_delay_flags(experiment) -> None:
     """Switch the integration's and every coupling's ``delayed`` off where the network has no delays or they are all zero, as with an infinite conduction speed.
 
-    The delays are those `Network.integrated_delays` gives for this experiment's integration step and clock. Tract lengths or a delay layer that depend on a ``used:`` reference, their own or an argument's of a transform on them (`Network.reads_references`), have no values until a run binds the network's references (`Network.bind_references`), so until then the declared delay flags stand, and once they are bound an error reading them is raised. So is an error reading the delays of a network that declares them (`Network.declares_delays`): a delay layer in a unit that is no time is refused, not answered with an undelayed run. Any other network is read best-effort, and its declared flags stand where the read fails. A transform aimed at a layer the network does not have is refused (`Network.refuse_transforms_without_a_layer`).
+    The delays are those `Network.integrated_delays` gives for this experiment's integration step and clock. Tract lengths or a delay layer that depend on a ``used:`` reference, their own or an argument's of a transform on them (`Network.reads_references`), have no values until a run binds the network's references (`Network.bind_references`), and those an exploration axis or a fit writes (`network_writers`) none until the run writes them, so until then the declared delay flags stand, and once they are bound an error reading them is raised. So is an error reading the delays of a network that declares them (`Network.declares_delays`): a delay layer in a unit that is no time is refused, not answered with an undelayed run. Any other network is read best-effort, and its declared flags stand where the read fails. A transform aimed at a layer the network does not have is refused (`Network.refuse_transforms_without_a_layer`).
     """
     from tvbo.behaviour.network import NoDelays
     from tvbo.datamodel import Network
@@ -90,7 +90,7 @@ def _resolve_delay_flags(experiment) -> None:
     must_read = False
     try:
         step, clock = experiment._delay_step(), experiment._clock()
-        if conn.delays_await_binding():
+        if conn.delays_await_binding() or network_writers(experiment, ("length", "delay")):
             return
         integrates_delays = any(coup.delayed for coup in network_couplings(network).values())
         must_read = conn.delays_read_references() or (integrates_delays and conn.delay_source() is not None)
@@ -111,6 +111,30 @@ def _resolve_delay_flags(experiment) -> None:
         if must_read:
             raise
         warnings.warn(f"Could not configure delays: {e}", stacklevel=2)
+
+
+def network_writers(experiment, attributes: tuple[str, ...], sweeps=lambda exploration: True) -> list[str]:
+    """The exploration axes and fitted parameters of *experiment* that write one of the network's *attributes*, an edge attribute such as ``length`` or a network scalar such as ``conduction_speed``, each named for a message; the axes only of the explorations *sweeps* admits."""
+    from tvbo.utils import as_list, edge_label, keyed_items
+
+    def writes(ref) -> bool:
+        ref = str(ref)
+        return ref.startswith("network.") and (edge_label(ref) or ref.removeprefix("network.")) in attributes
+
+    named = []
+    for name, exploration in keyed_items(getattr(experiment, "explorations", None), "explorations"):
+        if sweeps(exploration):
+            for key, axis in keyed_items(getattr(exploration, "space", None), "space"):
+                ref = getattr(axis, "parameter", None) or key
+                if writes(ref):
+                    named.append(f"the exploration axis {ref} of {name}")
+    for name, optimization in keyed_items(getattr(experiment, "optimizations", None), "optimizations"):
+        for stage in [optimization, *as_list(getattr(optimization, "stages", None))]:
+            for free in as_list(getattr(stage, "free_parameters", None)):
+                ref = free if isinstance(free, str) else getattr(free, "parameter", None) or getattr(free, "name", None)
+                if writes(ref):
+                    named.append(f"the free parameter {ref} of {name}")
+    return named
 
 
 def shared_copy(record):

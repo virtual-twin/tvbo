@@ -896,7 +896,7 @@ def _exec_one(
         else:
             logger.info(f"--limit {limit}: ran {ran} of {total} sweep cells, an evenly strided sample")
             if ran < total:
-                experiment._active_split = 0  # a sample is named as slice 0 of its sweep, never as the whole sweep
+                result.source._active_split = 0  # the saved record names a sample slice 0 of its sweep, not the whole
     out_dir.mkdir(parents=True, exist_ok=True)
     if hasattr(result, "save"):
         saved = result.save(str(out_dir), compress=options.compress, record_only=options.record_only)

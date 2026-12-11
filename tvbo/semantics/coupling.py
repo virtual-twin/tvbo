@@ -1,10 +1,11 @@
 """What a coupling reads of the nodes it connects, decided once for every backend.
 
-`transmitted_states` names the states a coupling gathers from the source node, and `bind` binds every name its expressions read: the coupling contract every backend translates (CS1).
+`transmitted_states` names the states a coupling gathers from the source node, `bind` binds every name its expressions read, and `wiring` says which coupling, and which row of it, feeds each coupling input of a model: the coupling contract every backend translates (CS1).
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -66,6 +67,13 @@ class CouplingBinding:
     def is_list(self) -> bool:
         """Whether the pre-expression is a list of components."""
         return _is_list(self.pre)
+
+    @property
+    def rows(self) -> int:
+        """The rows of the coupling's output: one per gathered state where the pre-expression reads ``x_j`` unindexed, so it applies to every gathered state as TVB applies a coupling to every coupling variable; one otherwise."""
+        if self.is_list or not re.search(r"\bx_j\b(?!\s*\[)", self.pre):
+            return 1
+        return len(self.gathered)
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -145,3 +153,41 @@ def _is_list(expression: str) -> bool:
     """Whether *expression* is a list literal of components."""
     text = expression.strip()
     return text.startswith("[") and text.endswith("]")
+
+
+def wiring(model, couplings: Mapping[str, Any]) -> dict[str, tuple[str, int]]:
+    """Which of *couplings*, by key, feeds each coupling input of *model*, and which row of its output (`CouplingBinding.rows`).
+
+    An input names its coupling by ``source``, else shares a coupling's key. The inputs left are fed by the one coupling left, the k-th of them its k-th row where its output has several, as TVB hands a model the coupling of its k-th coupling variable, and its one row each otherwise; or, where as many couplings as inputs are left, one each in declaration order. A local input (``local: true``) is a node's own coupling, which no network coupling feeds.
+
+    Raises:
+        ValueError: The one coupling left has several rows, but fewer than the inputs it is left to feed.
+    """
+    inputs = (
+        {name: ci for name, ci in (getattr(model, "coupling_inputs", None) or {}).items() if not getattr(ci, "local", False)}
+        if model is not None
+        else {}
+    )
+    fed: dict[str, tuple[str, int]] = {}
+    if not inputs or not couplings:
+        return fed
+    for name, coupling_input in inputs.items():
+        source = getattr(coupling_input, "source", None)
+        if source in couplings:
+            fed[name] = (source, 0)
+    for name in inputs:
+        if name not in fed and name in couplings:
+            fed[name] = (name, 0)
+    left = [name for name in inputs if name not in fed]
+    unused = [key for key in couplings if key not in {key for key, _ in fed.values()}]
+    if len(unused) == 1 and left:
+        key = unused[0]
+        binding = bind(model, couplings[key])
+        if 1 < binding.rows < len(left):
+            raise ValueError(
+                f"coupling {key!r} applies its pre-expression to each of the states it gathers, {list(binding.gathered)}, one row each, and is left to feed the {len(left)} coupling inputs {left}, more than it has rows. Declare one incoming state per input, or a coupling of its own for each input past them, named by the input's `source`."
+            )
+        fed.update({name: (key, k if binding.rows > 1 else 0) for k, name in enumerate(left)})
+    elif len(unused) == len(left):
+        fed.update({name: (key, 0) for name, key in zip(left, unused, strict=True)})
+    return fed
