@@ -156,7 +156,9 @@ def load(source) -> dict:
     spec = {**DEFAULT, **_fields(raw, where)}
     if not isinstance(spec["palette"], list) or not spec["palette"]:
         raise ValueError(f"{where}: 'palette' must be a non-empty list of colours")
-    spec["colormaps"] = {**DEFAULT["colormaps"], **(spec["colormaps"] or {})}
+    maps = spec["colormaps"] or {}
+    declared = {k: (v["value"] if isinstance(v, dict) else v) for k, v in maps.items()}  # a dumped record is {name, value}
+    spec["colormaps"] = {**DEFAULT["colormaps"], **declared}
     for role, value in spec["colormaps"].items():
         _as_colormap(value, f"{where}: colormaps.{role}")
     _refuse_shadowed_names(spec, where)
@@ -250,12 +252,12 @@ def _as_colormap(value, where: str):
 
 
 def _rcparam_cmap(value):
-    """What ``image.cmap`` can hold, a registered name: a list becomes the colormap it builds, registered as ``colormaps.sequential``, because matplotlib looks the rcParam up by name."""
-    if not isinstance(value, list):
-        return str(value)
+    """What ``image.cmap`` can hold, a registered name: a list becomes the colormap it builds, registered as ``colormaps.sequential``, because matplotlib looks the rcParam up by name. The registration lives only as long as the palette that made it."""
     from matplotlib import colormaps
 
     colormaps.unregister("colormaps.sequential")
+    if not isinstance(value, list):
+        return str(value)
     colormaps.register(_as_colormap(value, "colormaps.sequential"))
     return "colormaps.sequential"
 

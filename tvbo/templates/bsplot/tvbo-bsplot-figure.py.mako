@@ -938,7 +938,7 @@ ${load_layer(L)}\
     _z = _channel(_ds, _da, ${repr(L['z'])}, 2)
 % if L['mark'] == 'scatter' and L['color']:
     _im = ax.scatter(_x, _y, _z, c=_channel(_ds, _da, ${repr(L['color'])}),
-                     cmap=${repr(L['cmap'])}, **${repr(L['style'])})
+                     cmap=_scale_cmap(${repr(L['cmap'])}), **${repr(L['style'])})
 % elif L['mark'] == 'scatter':
     ax.scatter(_x, _y, _z, **${repr(L['style'])})
 % else:
@@ -957,7 +957,7 @@ ${colorbar(p)}\
     ax = ${'_twin' if L.get('twin') else '_host'}
 % endif
 % if L['mark'] == 'stream':
-    _field.stream(ax, ${repr(L['container'])}, ${repr(L['output'])}, ${repr(L['x'])}, ${repr(L['y'])}, xlim=${repr(p['axopts'].get('xlim'))}, ylim=${repr(p['axopts'].get('ylim'))}, cell=${repr(L['sel'])}, cmap=${repr(L['cmap'])}, **${repr(L['style'])})   # the model's own field, from the run's sidecar
+    _field.stream(ax, ${repr(L['container'])}, ${repr(L['output'])}, ${repr(L['x'])}, ${repr(L['y'])}, xlim=${repr(p['axopts'].get('xlim'))}, ylim=${repr(p['axopts'].get('ylim'))}, cell=${repr(L['sel'])}, cmap=_scale_cmap(${repr(L['cmap'])}), **${repr(L['style'])})   # the model's own field, from the run's sidecar
 % else:
 ${load_layer(L)}\
 % if animation and L['frame'] == 'cursor':
@@ -994,7 +994,7 @@ ${load_layer(L)}\
     else:   # a THIRD QUANTITY per point, not a fan of artists: one cloud shaded by the variable it is not plotted against
         _im = ax.scatter(_x, _y,
                          c=_channel(_ds, _da, ${repr(L['color'])}),
-                         cmap=${repr(L['cmap'])}, **${repr(L['style'])})
+                         cmap=_scale_cmap(${repr(L['cmap'])}), **${repr(L['style'])})
 % else:
     ax.scatter(_x, _y, **${repr(L['style'])})
 % endif

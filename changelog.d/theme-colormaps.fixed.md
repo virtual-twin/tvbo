@@ -1,2 +1,3 @@
 - A theme's `colormaps` takes keys of the project's own (`meg: plasma`) and lists of colours to ramp between, as its description states; the datamodel held only `sequential` and `diverging`, as names, and refused both.
 - A ramp under a colormap key is drawn wherever a panel names that key, and a ramp under `sequential` is the scale of a mark that names none, where `image.cmap` held a colormap object matplotlib could not look up and a line fan wider than the palette could not sample it.
+- A colormap key holding a list of colours draws a scatter coloured by a variable and a stream field, and a palette file written in the datamodel's record form (`sequential: {name: sequential, value: viridis}`) loads.

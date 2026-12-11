@@ -1815,7 +1815,7 @@ def fan_entries(ds, da, name, cmap, declared):
     import numpy as _np
 
     dim, labels, values = color_dim(ds, da, name)
-    ramp = plt.get_cmap(cmap)
+    ramp = plt.get_cmap(scale_colormap(cmap))
     if values is not None:
         norm = mcolors.Normalize(vmin=float(_np.nanmin(values)), vmax=float(_np.nanmax(values)))
         return dim, labels, [ramp(norm(v)) for v in _np.atleast_1d(values)]
@@ -1865,14 +1865,15 @@ def adopt_theme(figure, theme):
 def _stated(theme) -> dict:
     """What a Theme states, as plain Python: a slot left unset is absent, so it never hides the layer beneath it.
 
-    An unset multivalued slot arrives empty rather than None and is dropped with the rest. The keyed ``colormaps`` and ``opts`` are flattened to ``{key: value}`` whichever way they were written, as records or as a plain mapping in a curated file.
+    An unset multivalued slot arrives empty rather than None and is dropped with the rest. The keyed ``colormaps`` and ``opts`` are flattened to ``{key: value}`` whichever way they were written: as records keyed by name, as a list of records, or as a plain mapping in a curated file.
     """
     if theme is None:
         return {}
     out = {k: v for k, v in (_plain(theme) or {}).items() if v not in (None, [], {})}
     for keyed in _KEYED_LOOK:
         if keyed in out:
-            out[keyed] = {k: (v["value"] if isinstance(v, dict) and "value" in v else v) for k, v in out[keyed].items()}
+            entries = out[keyed] if isinstance(out[keyed], dict) else {r["name"]: r for r in out[keyed]}
+            out[keyed] = {k: (v["value"] if isinstance(v, dict) and "value" in v else v) for k, v in entries.items()}
     return out
 
 

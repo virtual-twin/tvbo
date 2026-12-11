@@ -444,6 +444,20 @@ def test_a_theme_names_scales_of_its_own_and_a_panel_draws_with_them(tmp_path, c
     assert mesh.get_cmap()(1.0) == pytest.approx(top)
 
 
+def test_a_line_fan_wider_than_the_hues_is_drawn_from_a_sequential_ramp(tmp_path):
+    """Eight lines outrun the six hues, so the fan samples the theme's `sequential`, which is a list of colours here rather than a registered name."""
+    root = _study(tmp_path, "colormaps:\n  sequential: ['#000000', '#ff0000']\n")
+    spec = root / "Tiny.yaml"
+    spec.write_text(
+        spec.read_text().replace(
+            "{used: {iri: exp-1, output: v}, encoding: {x: time, y: v}}",
+            "{used: {iri: exp-1, output: m}, encoding: {x: j, y: m, color: i}}",
+        )
+    )
+    _, drawn, axes = _render(root, tmp_path)
+    assert axes["a"].get_lines()[-1].get_color()[:3] == pytest.approx((1.0, 0.0, 0.0))
+
+
 def test_declared_ticks_are_enforced_at_render_time(tmp_path):
     with pytest.raises(ValueError, match="panel a: x, y.*panel b: x"):
         _render(_study(tmp_path, "ticks: declared\n"), tmp_path)
