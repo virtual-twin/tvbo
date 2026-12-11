@@ -1,0 +1,1 @@
+- **Every class of the TVB-O schema is defined.** The 21 classes that had no description, among them `Dynamics`, `SimulationExperiment`, `SimulationStudy`, `Coupling`, `Parameter` and `StateVariable`, now have one, which `tvbo.owl` states as the class's `skos:definition` and the term page shows first.

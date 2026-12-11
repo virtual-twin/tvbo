@@ -6,6 +6,7 @@ description: Metadata schema for simulation studies using The Virtual Brain neur
 title: The Virtual Brain Ontology
 license: https://creativecommons.org/licenses/by/4.0/
 created_on: '2024-01-01T00:00:00Z'
+last_updated_on: '2026-12-03T00:00:00Z'
 prefixes:
     tvbo: https://w3id.org/tvbo/
     rdf: http://www.w3.org/1999/02/22-rdf-syntax-ns#
@@ -800,6 +801,7 @@ classes:
                     Statistic used to collapse the axis (mean, sum, std, sem, median). Defaults to mean.
 
     Equation:
+        description: "A mathematical expression that defines a quantity: its right-hand side, and optionally its left-hand side and the branches of a piecewise definition."
         class_uri: tvbo:Equation
         slots:
             - label
@@ -846,6 +848,7 @@ classes:
                 range: string
 
     Stimulus:
+        description: "An external input applied to nodes of a network during a simulation, given by an equation in time, a data file or noise, with the regions that it reaches and the weight that it has in each."
         class_uri: tvbo:Stimulus
         slots:
             - equation
@@ -979,6 +982,7 @@ classes:
                 description: "Interpolation for a data-driven stimulus: 'linear' or 'cubic'."
 
     Parcellation:
+        description: "A division of the brain into regions, taken from a version of a brain atlas, to which the nodes of a network or the vertices of a mesh are assigned."
         class_uri: tvbo:Parcellation
         slots:
             - label
@@ -2346,6 +2350,8 @@ classes:
                 description: "Label the dim by position, the integers 0 to n - 1, in place of a column's values or the headers."
 
     Dynamics:
+        title: DynamicalSystem
+        description: "A dynamical system: state variables whose evolution in time is given by equations in those variables, in parameters and in inputs, such as a neural mass model, a spiking neuron model or a phase oscillator. A network runs one at each of its nodes."
         class_uri: tvbo:Dynamics
         comments:
             - Successor class replacing deprecated NeuralMassModel.
@@ -2447,6 +2453,7 @@ classes:
                     Code-generation hint (opt-in, backend-independent): request that the generated dynamics be compiled to machine code rather than interpreted, where the target backend supports it. Purely a performance hint with no effect on results; a backend that is inherently compiled (or cannot compile) honours it as a no-op. Off by default. Independent of, and composable with, ``cse``.
 
     StateVariable:
+        description: "A variable of a dynamical system whose value evolves in time by its equation, such as a membrane potential or a firing rate, with its initial value, the range that it may take, and whether coupling passes it to other nodes."
         class_uri: tvbo:StateVariable
         slots:
             - name
@@ -2540,6 +2547,7 @@ classes:
                 inlined: true
 
     Parameter:
+        description: "A named quantity that a model, coupling, function or algorithm takes as given, unlike a state variable, which it evolves. It carries a value, or the source that the value is read from, with its unit and the range that it may take."
         class_uri: tvbo:Parameter
         slot_usage:
             value:
@@ -2928,6 +2936,7 @@ classes:
                 range: string
 
     Callable:
+        description: "A function of a software package, named by its module and its name, that TVB-O calls to compute a value, or a program that it runs as a process in place of such a function."
         class_uri: tvbo:Callable
         slots:
             - name
@@ -3028,6 +3037,7 @@ classes:
                     How much signal this class convolves against before its first output is meaningful, as a duration in the integration's time unit. An external class is a black box, so its memory is declared here rather than inferred from the length of what it returns -- a class that pads or trims would make that inference wrong silently, and the result would look like a plausible series. Absent means memoryless: the class emits one output per period with no history behind it (GlobalAverage, SpatialAverage, EEG, AfferentCoupling), and the settle's own output samples are simply dropped. Present means kernel-bearing (a BOLD monitor and its HRF variants): the settle is cut at the INPUT instead, leaving this much of it in front of t = 0 for the class to eat, so the first reported sample is the first measured one and no arithmetic is done on the output at all. A settle shorter than the warm-up opens the class on zeros, which is what it would do at t = 0 anyway.
 
     DerivedParameter:
+        description: "A parameter whose value is not given but computed, by an equation in the other parameters of the same model or coupling."
         is_a: Parameter
         class_uri: tvbo:DerivedParameter
         slots:
@@ -3038,6 +3048,7 @@ classes:
             - unit
 
     DerivedVariable:
+        description: "A quantity defined by an algebraic equation in the state variables, parameters and inputs of a model, such as an intermediate term of its equations or an observable computed from its states."
         class_uri: tvbo:DerivedVariable
         attributes:
             surrogate:
@@ -3146,6 +3157,7 @@ classes:
                   Smallest direction dispersion at which a group's waves count as travelling.
 
     Noise:
+        description: "A stochastic process that drives the state variables of a model during integration, described by its temporal character (white or Ornstein-Uhlenbeck), its intensity, whether it is additive, its covariance across nodes or state variables, and the seed of its draws."
         class_uri: tvbo:Noise
         slots:
             - parameters
@@ -3212,6 +3224,7 @@ classes:
                 inlined: true
 
     RandomStream:
+        description: "The stream of random numbers that a noise process draws from, given by the location of the file that stores it."
         class_uri: tvbo:RandomStream
         slots:
             - label
@@ -4368,6 +4381,7 @@ classes:
                 description: "Autodiff direction: 'reverse' (default) or 'forward'."
 
     Coupling:
+        description: "The function by which connected nodes of a network act on one another: it turns the coupling variables of the source nodes, weighted by the connections and, where it is delayed, read at the transmission delays, into the input that a target node receives."
         class_uri: tvbo:Coupling
         slots:
             - name
@@ -4445,6 +4459,7 @@ classes:
                     Observable functions computed from edge inputs and parameters after simulation. Maps to obsf/obssym in ND.jl EdgeModel. Example: absolute force magnitude computed from force components.
 
     Sample:
+        description: "The subjects that a study draws on, given by their number and the groups they belong to."
         class_uri: tvbo:Sample
         attributes:
             groups:
@@ -4715,6 +4730,7 @@ classes:
                 description: "Nextflow execution directives."
 
     SimulationExperiment:
+        description: "A declarative specification of one simulation: the dynamics and the network they run on, the integration, stimulation and events, the observations taken, and the sweeps, fits and continuations run over it. TVB-O generates and runs code from it for any supported backend."
         tree_root: true
         slots:
             - provenance
@@ -4848,6 +4864,7 @@ classes:
                 slot_uri: bibo:doi
 
     SimulationStudy:
+        description: "A study carried out by simulation: its simulation experiments, the datasets and analyses that use their results, the figures and the report drawn from them, and, for a replication, the published claims that it tests."
         class_uri: tvbo:SimulationStudy
         is_a: Study
         # tree_root: true
@@ -5252,6 +5269,7 @@ classes:
 
     # nD array for field and image data
     NDArray:
+        description: "An n-dimensional array, described by its shape, data type and unit, with the location of the file that holds its values."
         class_uri: tvbo:NDArray
         attributes:
             shape:
@@ -5271,6 +5289,7 @@ classes:
 
     # Spatial domain and mesh
     SpatialDomain:
+        description: "The region of space on which a partial differential equation is solved, given by a coordinate space and a named region of an atlas or a geometry file."
         class_uri: tvbo:SpatialDomain
         attributes:
             coordinate_space:
@@ -5342,6 +5361,7 @@ classes:
 
     # Spatial field
     SpatialField:
+        description: "A scalar, vector or tensor quantity defined over a mesh, with its unit, its values or initial condition, and whether it changes in time."
         class_uri: tvbo:SpatialField
         attributes:
             quantity_kind:
@@ -5371,6 +5391,7 @@ classes:
 
     # Field-like state variable for PDEs (aligns with Dynamics.StateVariable)
     FieldStateVariable:
+        description: "A state variable of a partial differential equation, which takes a value at every point of a mesh, with the boundary conditions that it satisfies there."
         class_uri: tvbo:FieldStateVariable
         is_a: StateVariable
         attributes:
@@ -5384,6 +5405,7 @@ classes:
             - description
 
     DifferentialOperator:
+        description: "A spatial differential operator of a partial differential equation, a gradient, divergence, Laplacian or curl, with the coefficient or anisotropic tensor that scales it."
         class_uri: tvbo:DifferentialOperator
         attributes:
             operator_type:
@@ -5402,6 +5424,7 @@ classes:
             - equation
 
     BoundaryCondition:
+        description: "A condition that a field state variable of a partial differential equation satisfies on the boundary of its domain, or on a named part of its mesh: a fixed value (Dirichlet), a fixed flux (Neumann), a combination of the two (Robin), or periodicity."
         class_uri: tvbo:BoundaryCondition
         attributes:
             bc_type:

@@ -15,13 +15,14 @@ import pathlib
 
 import pytest
 from rdflib import Graph, Namespace
-from rdflib.namespace import OWL, RDF, RDFS, SKOS
+from rdflib.namespace import DCTERMS, OWL, RDF, RDFS, SKOS
 
 import tvbo
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 TTL_PATH = REPO_ROOT / "ontology" / "tvb-o-neuroml.ttl"
 CONTRACTS_PATH = pathlib.Path(tvbo.__file__).resolve().parent / "data" / "ontology" / "neuroml_contracts.json"
+DOCUMENTED_TYPES_PATH = REPO_ROOT / "scripts" / "ontology" / "neuroml_documented_types.json"
 
 NML = Namespace("https://w3id.org/tvbo/neuroml/")
 NEUROML2 = Namespace("http://www.neuroml.org/schema/neuroml2#")
@@ -141,3 +142,14 @@ class TestGeneratorDeterminism:
             raise
         assert ttl_out.read_text() == TTL_PATH.read_text(), "tvb-o-neuroml.ttl drifted from generator"
         assert json_out.read_text() == CONTRACTS_PATH.read_text(), "neuroml_contracts.json drifted from generator"
+
+
+def test_only_types_the_neuroml_documentation_describes_carry_a_description(ttl):
+    """The module's descriptions rest on the CC BY 4.0 licence of the NeuroML documentation, so a type that documentation does not describe keeps its class and carries no description."""
+    documented = set(json.loads(DOCUMENTED_TYPES_PATH.read_text())["types"])
+    classes = {str(cls).removeprefix(str(NML)) for cls in ttl.subjects(RDF.type, OWL.Class)}
+    described = {
+        str(cls).removeprefix(str(NML)) for cls in ttl.subjects(DCTERMS.description, None) if (cls, RDF.type, OWL.Class) in ttl
+    }
+    assert described == classes & documented
+    assert classes - documented, "the fixture should hold at least one undocumented type, or this test checks nothing"

@@ -48,7 +48,7 @@ __authors__ = [
 
 __version__ = "0.9.2"
 __maintainer__ = "Leon K. Martin (leon.martin@bih-charite.de)"
-__contact__ = "petra.ritter@charite.de"
+__contact__ = "petra.ritter@bih-charite.de"
 __status__ = "stable"
 
 __copyright__ = "Copyright (c) 2026, Brain Simulation Section, Charité Universitätsmedizin Berlin"

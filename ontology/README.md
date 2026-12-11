@@ -8,7 +8,7 @@ Two kinds of file live here: **generated** modules (rebuilt from the LinkML sche
 
 | File | Origin | Purpose |
 |------|--------|---------|
-| `tvb-o-struct.owl` | generated — `make gen-owl` from `schema/tvbo_datamodel.yaml` | T-box: classes, properties, ranges, domains. The structural data model. |
+| `tvb-o-struct.owl` | generated — `make gen-owl` from `schema/tvbo_datamodel.yaml` | T-box: classes, properties, ranges, domains. The structural data model, in RDF/XML. Each schema module that terms are `skos:inScheme` of is described in it as a `skos:ConceptScheme`. |
 | `tvb-o.shacl.ttl` | generated — `make gen-shacl` from the schema | SHACL shapes for instance-level validation. |
 | `tvb-o-data.ttl` | generated — `make gen-abox` from the YAML database | A-box individuals: studies, models, parameters. |
 | `tvb-o-biology.ttl` | generated — `make gen-abox` (`--bio-output`) | Biological grounding for the A-box. |
@@ -18,8 +18,9 @@ Two kinds of file live here: **generated** modules (rebuilt from the LinkML sche
 | `tvb-o-neuroml-mappings.ttl` | hand-authored | tvbo-core ↔ NeuroML/LEMS alignment: meta-model correspondences (`Dynamics`↔`ComponentType`, `StateVariable`/`Parameter`/`DerivedVariable`/`Event`↔LEMS peers) and role correspondences (synapse/cell/population/input branches), via SKOS mapping relations. |
 | `tvb-o-clinical.ttl` | generated from a PubMed + full-text survey (2026) | Clinical-applications addon: published TVB studies → clinical domains (ICD-11, MeSH) → the neural-mass model each uses. |
 | `tvb-o-clinical-nmm.ttl` | hand-authored | `tvbc:NeuralMassModel ⊑ tvbo:Dynamics` plus clinical-NMM links. |
+| `tvb-o-modules.ttl` | generated — `make gen-merged` from the headers of the modules above | One `void:Dataset` per module, `dcterms:isPartOf` the merged ontology, with what the module's header says: title, description, licence and, for a module derived from third-party material, its source and rights. The merge keeps one header, so this is where a module's IRI and notice survive in `tvbo.owl`. |
 | `tvbo.owl` | generated — `make gen-merged` | Merge of every module above. The complete ontology; also copied to `tvbo/data/ontology/tvbo.owl`, which the runtime loads. |
-| `*.ru` | hand-authored | SPARQL update queries around the merge: `clinical-premerge.ru`, before it, strips the clinical layer a previous `make gen-runtime-onto` left in `tvb-o.owl`; after it, `fix-punning.ru`, `clinical-postmerge.ru`, and `is-defined-by.ru`, which gives every TVB-O term `rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl>`. |
+| `*.ru` | hand-authored | SPARQL update queries around the merge: `clinical-premerge.ru`, before it, strips the clinical layer a previous `make gen-runtime-onto` left in `tvb-o.owl`; after it, `clinical-postmerge.ru` and `is-defined-by.ru`, which gives every TVB-O term `rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl>`. |
 
 ## Workflow
 
@@ -38,7 +39,7 @@ make gen-owl      # → tvb-o-struct.owl   (T-box from the schema)
 make gen-shacl    # → tvb-o.shacl.ttl    (SHACL shapes from the schema)
 make gen-abox     # → tvb-o-data.ttl + tvb-o-biology.ttl (A-box from YAML)
 make gen-neuroml  # → tvb-o-neuroml.ttl + neuroml_contracts.json (NeuroML-core; needs the neuroml extra)
-make gen-merged   # → tvbo.owl           (merge + reason; also packaged for runtime)
+make gen-merged   # → tvb-o-modules.ttl + tvbo.owl (merge + reason; also packaged for runtime)
 ```
 
 The generated outputs are checked in so external consumers need no LinkML or
