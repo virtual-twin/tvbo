@@ -1,1 +1,0 @@
-- An environment analysis's `peak_memory` is never below its `baseline_memory`: the driver also writes its own high-water mark once its outputs are written, and the record takes the larger of that and the peak sampled from outside, which missed whatever the driver allocated after the last sample.
