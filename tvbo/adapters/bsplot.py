@@ -1766,7 +1766,7 @@ def fan_colors(n: int) -> list:
         return list(hues[:n])
     import matplotlib.pyplot as plt
 
-    cmap = plt.get_cmap(resolve_colormap(None))
+    cmap = plt.get_cmap(scale_colormap(None))
     return [cmap(i / max(n - 1, 1)) for i in range(n)]
 
 
@@ -1849,6 +1849,9 @@ _FIGURE_LOOK = (
 )
 """The look slots a Figure carries directly. Each is the same word on the Theme, where it is the study's default and the figure's own value is the override."""
 
+_KEYED_LOOK = ("colormaps", "opts")
+"""The look slots written as ``{key: value}``: a theme adds one key without restating the others."""
+
 
 def adopt_theme(figure, theme):
     """Hand *figure* the theme of the study it belongs to, and return it.
@@ -1862,17 +1865,14 @@ def adopt_theme(figure, theme):
 def _stated(theme) -> dict:
     """What a Theme states, as plain Python: a slot left unset is absent, so it never hides the layer beneath it.
 
-    An unset multivalued slot arrives empty rather than None and is dropped with the rest, as is a ``colormaps`` role left unset. ``opts`` is flattened to ``{setting: value}`` whichever way it was written, as Argument records or as a plain mapping in a curated file.
+    An unset multivalued slot arrives empty rather than None and is dropped with the rest. The keyed ``colormaps`` and ``opts`` are flattened to ``{key: value}`` whichever way they were written, as records or as a plain mapping in a curated file.
     """
     if theme is None:
         return {}
-    opts = theme.get("opts") if isinstance(theme, dict) else getattr(theme, "opts", None)
-    out = {k: v for k, v in (_plain(theme) or {}).items() if k != "opts" and v not in (None, [], {})}
-    if isinstance(out.get("colormaps"), dict):
-        out["colormaps"] = {role: name for role, name in out["colormaps"].items() if name is not None}
-    if opts:
-        flat = _arg_dict(opts)
-        out["opts"] = {k: (v["value"] if isinstance(v, dict) and "value" in v else v) for k, v in flat.items()}
+    out = {k: v for k, v in (_plain(theme) or {}).items() if v not in (None, [], {})}
+    for keyed in _KEYED_LOOK:
+        if keyed in out:
+            out[keyed] = {k: (v["value"] if isinstance(v, dict) and "value" in v else v) for k, v in out[keyed].items()}
     return out
 
 
@@ -1890,7 +1890,7 @@ def _curated_theme(iri: str) -> dict:
 def _layer(under: dict, over: dict) -> dict:
     """*over* laid on *under*: a stated slot replaces the one beneath it. The colormap roles and the raw backend settings merge key by key instead, so a theme adds one of either without restating the rest."""
     merged = {**under, **over}
-    for keyed in ("colormaps", "opts"):
+    for keyed in _KEYED_LOOK:
         if under.get(keyed) or over.get(keyed):
             merged[keyed] = {**(under.get(keyed) or {}), **(over.get(keyed) or {})}
     return merged

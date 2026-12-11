@@ -409,8 +409,8 @@ website:
                         href: datamodel/classes/CodeSource.qmd
                       - text: "Colorbar"
                         href: datamodel/classes/Colorbar.qmd
-                      - text: "Colormaps"
-                        href: datamodel/classes/Colormaps.qmd
+                      - text: "Colormap"
+                        href: datamodel/classes/Colormap.qmd
                       - text: "Color Scale"
                         href: datamodel/classes/ColorScale.qmd
                       - text: "Common Coordinate Space"

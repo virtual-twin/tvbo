@@ -423,6 +423,27 @@ def test_a_panels_scientific_axis_writes_its_exponent_the_way_the_theme_does(tmp
     assert axes["a"].yaxis.get_major_formatter().get_useMathText() is True
 
 
+@pytest.mark.parametrize(
+    ("colormaps", "named", "top"),
+    [
+        ("meg: plasma", "meg", plt.get_cmap("plasma")(1.0)),
+        ("ramp: ['#000000', '#ffffff']", "ramp", (1.0, 1.0, 1.0, 1.0)),
+        ("sequential: ['#000000', '#ff0000']", None, (1.0, 0.0, 0.0, 1.0)),
+    ],
+)
+def test_a_theme_names_scales_of_its_own_and_a_panel_draws_with_them(tmp_path, colormaps, named, top):
+    """A theme's `colormaps` takes keys of the project's own, each a registered name or the colours to ramp between, and a panel names one as it would name `viridis`; a ramp under `sequential` is what a panel naming none is drawn with."""
+    root = _study(tmp_path, f"colormaps:\n  {colormaps}\n")
+    if named:
+        spec = root / "Tiny.yaml"
+        spec.write_text(
+            spec.read_text().replace("encoding: {x: j, y: i}}", f"encoding: {{x: j, y: i}}, style: {{colormap: {named}}}}}")
+        )
+    _, drawn, axes = _render(root, tmp_path)
+    mesh = next(c for c in axes["c"].collections if hasattr(c, "get_cmap"))
+    assert mesh.get_cmap()(1.0) == pytest.approx(top)
+
+
 def test_declared_ticks_are_enforced_at_render_time(tmp_path):
     with pytest.raises(ValueError, match="panel a: x, y.*panel b: x"):
         _render(_study(tmp_path, "ticks: declared\n"), tmp_path)

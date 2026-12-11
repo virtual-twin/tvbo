@@ -250,8 +250,14 @@ def _as_colormap(value, where: str):
 
 
 def _rcparam_cmap(value):
-    """What ``image.cmap`` can hold: a registered name stays a name, a list becomes the colormap it builds."""
-    return _as_colormap(value, "colormaps.sequential") if isinstance(value, list) else str(value)
+    """What ``image.cmap`` can hold, a registered name: a list becomes the colormap it builds, registered as ``colormaps.sequential``, because matplotlib looks the rcParam up by name."""
+    if not isinstance(value, list):
+        return str(value)
+    from matplotlib import colormaps
+
+    colormaps.unregister("colormaps.sequential")
+    colormaps.register(_as_colormap(value, "colormaps.sequential"))
+    return "colormaps.sequential"
 
 
 def colormap(role: str = "sequential"):

@@ -84,13 +84,17 @@ _CACHE: dict[str, object] = {}
 def resolve(name):
     """A declared colormap name as something every plotting call accepts (public API).
 
-    A name matplotlib's registry knows is passed through untouched. A name only bsplot's catalogue knows, such as the Scientific Colour Maps (``batlow``, ``davos``, ``turku``), comes back as the matplotlib colormap bsplot builds for it: the surface renderer looks a string up in bsplot's catalogue, but a matplotlib mark (``pcolormesh``, ``hexbin``) looks it up in matplotlib's registry alone. :data:`TABLES` fills what neither ships. ``None`` and a colormap object pass through as they are.
+    A name matplotlib's registry knows is passed through untouched. A name only bsplot's catalogue knows, such as the Scientific Colour Maps (``batlow``, ``davos``, ``turku``), comes back as the matplotlib colormap bsplot builds for it: the surface renderer looks a string up in bsplot's catalogue, but a matplotlib mark (``pcolormesh``, ``hexbin``) looks it up in matplotlib's registry alone. :data:`TABLES` fills what neither ships. A list of colours, which a theme's colormap key may hold, comes back as the map ramping between them. ``None`` and a colormap object pass through as they are.
 
     Raises:
         ValueError: If no catalogue knows the name, here rather than at whichever mark first draws with it.
     """
     import matplotlib
 
+    if isinstance(name, (list, tuple)):
+        from tvbo.plot.palette import _as_colormap
+
+        return _as_colormap(list(name), "colormap")
     if not isinstance(name, str) or (name not in TABLES and name in matplotlib.colormaps):
         return name
     if name not in _CACHE:
