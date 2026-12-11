@@ -5,6 +5,7 @@ In that layout `spec/sim-<label>_experiment.json` describes a simulation experim
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import math
@@ -90,6 +91,46 @@ def _write_json(path: Path, data) -> Path:
     text = json.dumps(map_scalars(data, _spelled), indent=2, ensure_ascii=False, allow_nan=False)
     path.write_text(text + "\n", encoding="utf-8")
     return path
+
+
+def _modules(node) -> set[str]:
+    """The module of every callable `node` names by `module:`."""
+    if isinstance(node, dict):
+        own = {node["module"]} if isinstance(node.get("module"), str) else set()
+        return own.union(*map(_modules, node.values()))
+    if isinstance(node, list):
+        return set().union(*map(_modules, node))
+    return set()
+
+
+def _write_code(code: Path, out: Path, natives: dict[str, dict]) -> list[Path]:
+    """Copy to `out/code/` each module or package of the directory `code` that a description of `natives` names, with the modules and packages of `code` it imports, and return the files written; a module `code` does not hold is left to the environment, and so is one only imported dynamically (`importlib`)."""
+
+    def own(name: str) -> Path | None:
+        top = name.split(".")[0]
+        if (code / top / "__init__.py").is_file():
+            return code / top
+        path = code / f"{top}.py"
+        return path if path.is_file() else None
+
+    def files(path: Path) -> list[Path]:
+        if path.is_file():
+            return [path]
+        return sorted(file for file in path.rglob("*") if file.is_file() and "__pycache__" not in file.parts)
+
+    todo, copied = [path for path in map(own, _modules(natives)) if path], set()
+    while todo:
+        path = todo.pop()
+        if path in copied:
+            continue
+        copied.add(path)
+        for source in (file for file in files(path) if file.suffix == ".py"):
+            for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"), filename=str(source))):
+                if isinstance(node, ast.Import):
+                    todo += filter(None, (own(alias.name) for alias in node.names))
+                elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                    todo += filter(None, [own(node.module)])
+    return [_copy(source, out / "code" / source.relative_to(code)) for path in sorted(copied) for source in files(path)]
 
 
 def _copy(source: Path, target: Path) -> Path:
@@ -195,7 +236,7 @@ def _array_descriptions(container: Path, record: dict) -> dict:
     return described
 
 
-def export_results(source: str | Path, out: str | Path, connectome: str = "h5") -> Export:
+def export_results(source: str | Path, out: str | Path, connectome: str = "h5", code: str | Path | None = None) -> Export:
     """Write the results of the directory `source`, as a run left them, to `out` as a BEP034 derivative dataset.
 
     Each `[sub-<label>_][ses-<label>_]exp-<id>_model-<name>_result.h5` becomes `[sub-<label>_][ses-<label>_]sim-<id>_result.h5` with a JSON sidecar, in `sub-<label>/[ses-<label>/]` when it has a subject, its frozen recipe becomes `spec/sim-<id>_experiment.json` (a non-finite number as its name, since JSON has no token for one), and its dynamics and its network become `spec/desc-<name>_dynamics.json` (`_write_dynamics`) and a network description (`_write_networks`), which the description of the experiment names by `iri` as BIDS URIs, stating beside each only its own values. The arrays of a network are an input of the simulation and go to `sourcedata/networks/`, where the network description names them by BIDS URI; a network that states its nodes and edges in its sidecar has none. Results of one experiment for several subjects or sessions share one description, and the file of each subject, or of each session of it, states only the values that differ.
@@ -204,21 +245,25 @@ def export_results(source: str | Path, out: str | Path, connectome: str = "h5") 
         source: A directory of results with their frozen recipes and a `dataset_description.json`.
         out: The dataset directory to write, absent or empty.
         connectome: How the arrays of a connectome are written: `h5`, the container the run wrote, or `pconn`, a CIFTI-2 parcellated connectivity file for each dense node-by-node layer and a CSV for every other array.
+        code: The directory of the study's own modules, such as its `code/`. Each module of it that a description names (`module:`), with the modules of it that one imports, is copied to the dataset's `code/`, where `SimulationExperiment.from_bids` finds it.
 
     Returns:
         The files written, every `_result.h5` left out with the reason, and every description that reads by reference what the dataset does not hold (`_references`).
 
     Raises:
         FileExistsError: `out` holds files already.
+        FileNotFoundError: `code` is given and is no directory.
         ValueError: `connectome` is neither `h5` nor `pconn`, `source` holds no result of a simulation experiment, or an experiment has results with and without a subject, with and without a session for one subject, or two results for one subject and session.
 
     A failure after writing began leaves `out` as it was found, so the export can be run again.
     """
-    source, out = Path(source), Path(out)
+    source, out, code = Path(source), Path(out), Path(code) if code else None
     if connectome not in ("h5", "pconn"):
         raise ValueError(f"A connectome is written as `h5` or `pconn`, not {connectome!r}.")
     if out.exists() and any(out.iterdir()):
         raise FileExistsError(f"{out} is not empty; a dataset is written to a new directory.")
+    if code and not code.is_dir():
+        raise FileNotFoundError(f"{code} is no directory of the study's code.")
     runs: dict[str, dict[tuple[str | None, str | None], Path]] = {}
     skipped: dict[Path, str] = {}
     for container in sorted(source.glob("*_result.h5")):
@@ -249,7 +294,7 @@ def export_results(source: str | Path, out: str | Path, connectome: str = "h5") 
 
     existed = out.exists()
     try:
-        written = _write_dataset(source, out, runs, connectome)
+        written = _write_dataset(source, out, runs, connectome, code)
         return Export(written, skipped, _references(written))
     except BaseException:
         shutil.rmtree(out, ignore_errors=True)
@@ -309,7 +354,7 @@ def _write_network(source: Path, companion: str, out: Path, described: Path, con
 
 
 def _write_dataset(
-    source: Path, out: Path, runs: dict[str, dict[tuple[str | None, str | None], Path]], connectome: str
+    source: Path, out: Path, runs: dict[str, dict[tuple[str | None, str | None], Path]], connectome: str, code: Path | None
 ) -> list[Path]:
     """Write the dataset of `export_results` for `runs`, the container of each subject and session of each experiment, and return the files written."""
     description = json.loads((source / "dataset_description.json").read_text(encoding="utf-8"))
@@ -332,6 +377,8 @@ def _write_dataset(
                     stem.with_name(f"{stem.name}_result.json"), _array_descriptions(container, natives[simulation][level])
                 )
             )
+    if code:
+        written += _write_code(code, out, natives)
     written += _write_dynamics(out, natives)
     written += _write_networks(source, out, natives, connectome)
     for simulation, records in natives.items():

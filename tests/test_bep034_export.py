@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import copy
+import importlib
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -304,6 +306,51 @@ def test_a_coupling_its_network_description_states_is_filled_from_its_function(t
     read = SimulationExperiment.from_bids(tmp_path / "bids", "7").network.coupling["long_range"]
     assert read.post_expression is not None
     assert (read.pre_expression, read.post_expression) == (stated.pre_expression, stated.post_expression)
+
+
+def test_the_study_modules_an_experiment_names_are_copied_and_found_on_loading(tmp_path, monkeypatch):
+    code = tmp_path / "study" / "code"
+    code.mkdir(parents=True)
+    (code / "bep034_study_analysis.py").write_text(
+        "import numpy\nfrom bep034_study_helper import twice\n\n\ndef edge(x):\n    return twice(x)\n"
+    )
+    (code / "bep034_study_helper.py").write_text(
+        "from bep034_study_pkg.scale import factor\n\n\ndef twice(x):\n    return factor * x\n"
+    )
+    (code / "bep034_study_pkg").mkdir()
+    (code / "bep034_study_pkg" / "__init__.py").write_text("")
+    (code / "bep034_study_pkg" / "scale.py").write_text("factor = 2\n")
+    (code / "bep034_study_figures.py").write_text("")
+    record = copy.deepcopy(RECORD)
+    record["observations"]["edge"] = {
+        "source": ["bold"],
+        "pipeline": [{"callable": {"name": "edge", "module": "bep034_study_analysis"}}],
+    }
+    _native(tmp_path / "native", "exp-7_model-Hopf", record)
+    out = tmp_path / "bids"
+    bep034.export_results(tmp_path / "native", out, code=code)
+
+    assert sorted(path.name for path in (out / "code").iterdir()) == [
+        "bep034_study_analysis.py",
+        "bep034_study_helper.py",
+        "bep034_study_pkg",
+    ]
+    assert (out / "code" / "bep034_study_pkg" / "scale.py").is_file()
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    SimulationExperiment.from_bids(out, "7")
+    try:
+        assert importlib.import_module("bep034_study_analysis").edge(2) == 4
+    finally:
+        for name in ("bep034_study_analysis", "bep034_study_helper", "bep034_study_pkg", "bep034_study_pkg.scale"):
+            sys.modules.pop(name, None)
+
+
+def test_a_code_directory_that_does_not_exist_is_refused(tmp_path):
+    _native(tmp_path / "native", "exp-7_model-Hopf", copy.deepcopy(RECORD))
+
+    with pytest.raises(FileNotFoundError):
+        bep034.export_results(tmp_path / "native", tmp_path / "bids", code=tmp_path / "no-such-code")
+    assert not (tmp_path / "bids").exists()
 
 
 def _dumped(component) -> dict:
