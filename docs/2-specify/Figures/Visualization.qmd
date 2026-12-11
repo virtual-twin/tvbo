@@ -86,11 +86,22 @@ plt.tight_layout()
 plt.show()
 ```
 
-`plot_overview()` assembles a multi-panel summary with one row per edge property, each pairing a brain surface with its matrix, and `plot_brain_surface()` renders the surface alone. Both are heavier calls that build their own figure:
+`plot_overview()` assembles a multi-panel summary with one row per edge property, each pairing a brain surface with its matrix:
 
-```python
-net.plot_overview(log_weights=True)   # brain surface + matrices, one row per property
-net.plot_brain_surface()              # surface only
+```{python}
+#| label: fig-network-overview
+#| fig-cap: "`plot_overview()`: the streamline counts (log-scaled) and the tract lengths, each on the brain surface beside its matrix."
+net.plot_overview(log_weights=True)
+```
+
+`plot_brain_surface()` renders the surface alone, into an axis of your own:
+
+```{python}
+#| label: fig-network-surface
+#| fig-cap: "`plot_brain_surface()`: the connectome's edges drawn on the cortical surface."
+fig, ax = plt.subplots(figsize=(5, 5))
+net.plot_brain_surface(ax=ax)
+plt.show()
 ```
 
 ## Plotting a model
@@ -112,17 +123,31 @@ plt.tight_layout()
 plt.show()
 ```
 
-Two structural views are also available, useful when a model is unfamiliar:
+Two structural views are also available, useful when a model is unfamiliar. `plot_dependency_tree()` shows how the derivatives depend on the variables and parameters:
 
-```python
-d.plot_dependency_tree()   # how variables and parameters depend on each other
-d.plot_ontology()          # the model's place in the ontology
+```{python}
+#| label: fig-dependency-tree
+#| fig-cap: "The Generic2dOscillator's dependency tree: every parameter and state variable each derivative reads."
+fig, ax = plt.subplots(figsize=(10, 3.5))
+d.plot_dependency_tree(ax=ax)
+plt.show()
 ```
 
-A coupling likewise plots its own transfer function. See [coupling functions](../Networks/CouplingFunctions.qmd) for what that curve means:
+`plot_ontology()` shows the model's place in the ontology, each parameter and state variable linked to the terms it is defined by:
 
-```python
-Coupling.from_db("Sigmoidal").plot()
+```{python}
+#| label: fig-model-ontology
+#| fig-cap: "The Generic2dOscillator in the ontology: its parameters, state variables and derivatives, and the relations between them."
+d.plot_ontology()
+```
+
+A coupling likewise plots its own transfer function: what one node receives as one input sweeps a range, the others held fixed. With a single connection, from node 0 to node 1, the curve is the coupling of that one input. See [coupling functions](../Networks/CouplingFunctions.qmd) for what it means:
+
+```{python}
+#| label: fig-coupling
+#| fig-cap: "The Sigmoidal coupling of one input, swept over six times its width `sigma` on either side of its midpoint."
+weights = np.array([[0, 0, 0], [1, 0, 0], [0, 0, 0]])
+Coupling.from_db("Sigmoidal").plot(weights=weights, xs=np.linspace(-1380, 1380, 301))
 ```
 
 ## Restyling

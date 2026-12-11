@@ -9,11 +9,26 @@ A figure's *look* is part of its specification, not something applied to it afte
 
 Two things carry that look. A [`Theme`](../../datamodel/classes/Theme.qmd) is the rule: what each colour *means*, the typeface and its sizes, how heavy a spine is, and how an axis is drawn, meaning who places its ticks, where it ends and whether its spines meet. A study states one, and every figure it lists is drawn by it. The `Figure` owns what is its own, its mosaic and print size, and says where it differs from the rule. Nothing is left to a `.mplstyle` sitting outside the spec where nothing validates it.
 
+Every example on this page is drawn from the gallery study the other Figures pages use, with the example written over one of its figures.
+
+```{python}
+#| label: setup
+#| code-fold: true
+#| code-summary: "Run the gallery study in a scratch directory"
+#| output: false
+from _gallery import example, run
+
+root = run()
+```
+
 ## One rule per study
 
-A study names its theme once, usually a fragment under `spec/`:
+A study names its theme once, usually a fragment under `spec/`. This one, and the gallery's overview figure drawn by it:
 
-```yaml
+```{python}
+#| echo: false
+#| output: asis
+example("overview", root, """
 # spec/desc-published_theme.yaml
 tvbo_class: tvbo:Theme
 ink: "#000000"
@@ -24,7 +39,10 @@ ticks: native
 axis_ends: data
 spine_offset: 0
 panel_number_case: lower
+""", theme=True)
 ```
+
+The study includes it once:
 
 ```yaml
 # MyStudy.yaml
@@ -69,20 +87,17 @@ These are fields of the `Figure`. The ones marked as overrides are also slots of
 | `share_x`, `share_y` | Panel groups that end on one scale. |
 | `auto_format` | Whether this figure's axes follow a theme's axis rule. `false` leaves them as drawn, `true` asks for the house rule where no theme states one, unset follows the theme. |
 
-Because these are declared, a figure states its print size rather than inheriting one, and nothing else unless it differs from its study:
+Because these are declared, a figure states its print size rather than inheriting one, and nothing else unless it differs from its study. The composition figure, printed with larger type than its siblings and framed on four sides:
 
-```yaml
-figures:
-  - name: Fig2
-    layout: "ab/cc"
-    width: 180          # mm, a two-column journal figure
-    height: 120
-  - name: Fig5
-    layout: "ab/cd"
-    width: 180
-    height: 155
-    font_size: 13.8     # this one is printed larger than its siblings
-    spines: box         # and its heatmaps are framed on four sides
+```{python}
+#| echo: false
+#| output: asis
+example("composition", root, """
+width: 180          # mm, a two-column journal figure
+height: 90
+font_size: 9        # printed larger than its siblings
+spines: box         # and framed on four sides
+""")
 ```
 
 ::: {.callout-tip}
@@ -93,14 +108,17 @@ Set `width` and `font_size` together. Type size is in points and independent of 
 
 A theme is one object carrying a project's whole look. Start from a curated one and state only what you change, the same `iri` + merge that an `Observation` or a `Coupling` uses. TVB-O's colours are always the base, so `iri` is only needed to bring in another curated theme, such as the house axis rule:
 
-```yaml
+```{python}
+#| echo: false
+#| output: asis
+example("drive", root, """
 theme:
   iri: tvbo:themes/bsplot
   highlight: "#e4572e"
   tick_length: 3
   axis_width: 0.8
   grid_lines: false
-  font_family: [Helvetica, Arial]
+""")
 ```
 
 A slot left unset is not a value: the layer underneath keeps it. So a theme states the look it means to fix and nothing else.
@@ -122,11 +140,24 @@ Two rules make this work. The cycler is `[base] + palette`, so a plot that names
 
 Anywhere a figure names a colour, a role or a hue is accepted in place of a hex — `Style.color`, a rule's or a region's `color`, and the flat `color` of a surface or network panel:
 
-```yaml
-layers:
-  - {mark: line, encoding: {x: time, y: rate}, style: {color: highlight}}
-rules:
-  - {orientation: horizontal, at: [0], color: muted, dash: dashed}
+```{python}
+#| echo: false
+#| output: asis
+example("spread", root, """
+panels:
+  a:
+    layers:
+      - used: {analysis: spread, output: band}
+        mark: band
+        encoding: {x: time}
+        style: {color: muted, opacity: 0.6}
+      - used: {analysis: spread, output: center}
+        mark: line
+        encoding: {x: time}
+        style: {color: highlight}
+    rules:
+      - {orientation: horizontal, at: [0], color: muted, dash: dashed}
+""")
 ```
 
 Anything that is not a role passes through untouched, so `#0a5170`, `tab:blue` and `red` keep working exactly as before.
@@ -137,17 +168,25 @@ Anything that is not a role passes through untouched, so `#0a5170`, `tab:blue` a
 
 ### Continuous scales
 
-`colormaps` is an open namespace. `sequential` and `diverging` are always present, because they are the two the renderer reaches for on its own; everything else is a key you name:
+`colormaps` is an open namespace. `sequential` and `diverging` are always present, because they are the two the renderer reaches for on its own; everything else is a key you name, and a layer names the key in `style: {colormap: …}`:
 
-```yaml
-colormaps:
-  sequential: cividis
-  bold: viridis
-  meg: plasma
-  eeg: cividis
+```{python}
+#| echo: false
+#| output: asis
+example("connectome", root, """
+theme:
+  colormaps:
+    sequential: cividis
+    meg: plasma
+panels:
+  a:
+    layers:
+      - used: {experiment: 3, output: network.weight}
+        style: {colormap: meg, opts: {norm: log}}
+""")
 ```
 
-A layer then names the key (`style: {colormap: meg}`), and anything the theme did not declare falls through to the backend's own registry, so `inferno`, `coolwarm` and `parula` still work. A key that shadows a registered colormap name is refused at load rather than silently redirecting every use of it.
+Anything the theme did not declare falls through to the backend's own registry, so `inferno`, `coolwarm` and `parula` still work. A key that shadows a registered colormap name is refused at load rather than silently redirecting every use of it.
 
 A mark that names no scale is not left to matplotlib's default: it takes `sequential`, or `diverging` when its limits are centred, because a map of signed deviations read on a one-directional ramp is misleading in a way no axis label catches.
 
@@ -224,26 +263,33 @@ Every slot is read by the renderer, and a test pins that, so a theme cannot stat
 
 A panel states the same words to override the theme for itself — `tick_length`, `tick_size`, `tick_prune`, `nbins`, `xticks`, `yticks`, `hide_xticklabels`, `hide_yticklabels`, `xtick_rotation`, `ytick_rotation`, `xtick_format`, `ytick_format`, `xtick_side`, `ytick_side`. One vocabulary, so a figure-wide default and a single panel's exception are the same slot at two levels:
 
-```yaml
+```{python}
+#| echo: false
+#| output: asis
+example("sweep", root, """
 panels:
   a:
-    kind: cartesian
-    xticks: [0, 50, 100, 150]
+    xticks: [0, 250, 500, 750, 1000]
     xtick_rotation: 45
-    tick_prune: upper
+    nbins: 3
+""")
 ```
 
 Three of them have no theme-wide twin on purpose. `tick_size` would fight the declared type sizes, and `nbins` and `tick_prune` answer to one panel's neighbours, where a corner tick collides or how dense a cell is, rather than to the project's look. A panel that states `nbins` keeps the backend's locator on that budget; the theme's `max_ticks` is the budget of its own `round` rule.
 
-Reference lines, shaded regions and the 3-D viewpoint are declared here too, each carrying the colour that has to travel with it:
+Reference lines and shaded regions are declared here too, each carrying the colour that has to travel with it, and so is a 3-D panel's viewpoint, `camera: {elevation: 22, azimuth: -60}`:
 
-```yaml
+```{python}
+#| echo: false
+#| output: asis
+example("activity", root, """
+panels:
+  a:
     rules:
-      - {orientation: diagonal, at: [1, 0], color: muted, dash: dashed}   # the identity line
-      - {orientation: horizontal, at: [0], color: muted}
+      - {orientation: vertical, at: [1500], color: muted, dash: dashed}
     regions:
-      - {bounds: [0.2, 0.6, -0.1, 0.4], color: highlight, fill: true, opacity: 0.12}
-    camera: {elevation: 22, azimuth: -60}
+      - {bounds: [500, 1000, 0, 14], color: highlight, fill: true, opacity: 0.12}
+""")
 ```
 
 So is the rest of the panel's frame — its labels, limits, scales and shape — which [Marks and axes](Marks.qmd#what-a-panels-axes-say) lays out in full. Nothing about how an axis is drawn is an option any more: a spec written against the older flat spelling (`axvline` beside `axvline_color`, `elev` beside `azim`, a `legend` that meant a boolean in one panel and a corner in the next) is refused with the replacement named, and `python scripts/migrate_panel_marks.py <tree>` converts a study and reports anything it cannot convert safely.
@@ -266,9 +312,12 @@ Reaching for a sheet is deliberate. `style: [tvbo]` is the default when nothing 
 
 ## Your own theme
 
-A theme is an ordinary TVB-O document. A study keeps it under `spec/`, named with the `_theme` suffix, and includes it once:
+A theme is an ordinary TVB-O document. A study keeps it under `spec/`, named with the `_theme` suffix, and includes it once. The regions figure drawn by this one takes its three hues from the `palette`:
 
-```yaml
+```{python}
+#| echo: false
+#| output: asis
+example("regions", root, """
 # spec/desc-house_theme.yaml
 tvbo_class: tvbo:Theme
 base: "#333333"
@@ -276,26 +325,38 @@ highlight: "#e4572e"
 palette: ["#2e86ab", "#a23b72", "#f18f01"]
 tick_length: 3
 grid_lines: false
+""", theme=True)
 ```
 
 ```yaml
 theme: !include spec/desc-house_theme.yaml
 ```
 
-Because it declares its class, `tvbo validate schema spec/desc-house_theme.yaml` checks it like any other document, `tvbo validate study` checks its name against its class, and a misspelt slot is refused rather than silently ignored. A figure that differs states only the difference:
+Because it declares its class, `tvbo validate schema spec/desc-house_theme.yaml` checks it like any other document, `tvbo validate study` checks its name against its class, and a misspelt slot is refused rather than silently ignored. A figure that differs states only the difference, in a `theme:` of its own:
 
-```yaml
-figures:
-  - {name: Fig2}
-  - {name: Fig3}
-  - {name: FigS1, theme: {grid_lines: true, font_family: [DejaVu Sans]}}
+```{python}
+#| echo: false
+#| output: asis
+example("regions", root, """
+theme: {grid_lines: true}
+""")
 ```
 
 A colormap key takes either a registered name or the colours to ramp between:
 
-```yaml
-colormaps:
-  sequential: ["#0b1d26", "#1f7d78", "#f2f5f4"]
+```{python}
+#| echo: false
+#| output: asis
+example("connectome", root, """
+theme:
+  colormaps:
+    sequential: ["#0b1d26", "#1f7d78", "#f2f5f4"]
+panels:
+  a:
+    layers:
+      - used: {experiment: 3, output: network.weight}
+        style: {opts: {norm: log}}
+""")
 ```
 
 ## From your own plotting code
@@ -334,4 +395,4 @@ Very little. The theme has a slot for what real study sheets set, and `opts` tak
 - [Specify a figure](index.qmd): the mosaic, the panels and the layers the styling applies to
 - [Custom figure panels](custom-panels.qmd): drawing by hand, and reading the palette while you do
 - [Plot a result directly](Visualization.qmd): the built-in plots, which follow the same palette
-- Schema reference: [`Figure`](../../datamodel/classes/Figure.qmd) · [`Theme`](../../datamodel/classes/Theme.qmd) · [`Palette`](../../datamodel/classes/Palette.qmd) · [`Colormaps`](../../datamodel/classes/Colormaps.qmd) · [`Rule`](../../datamodel/classes/Rule.qmd) · [`Region`](../../datamodel/classes/Region.qmd) · [`Camera`](../../datamodel/classes/Camera.qmd) · [`Style`](../../datamodel/classes/Style.qmd)
+- Schema reference: [`Figure`](../../datamodel/classes/Figure.qmd) · [`Theme`](../../datamodel/classes/Theme.qmd) · [`Palette`](../../datamodel/classes/Palette.qmd) · [`Colormap`](../../datamodel/classes/Colormap.qmd) · [`Rule`](../../datamodel/classes/Rule.qmd) · [`Region`](../../datamodel/classes/Region.qmd) · [`Camera`](../../datamodel/classes/Camera.qmd) · [`Style`](../../datamodel/classes/Style.qmd)

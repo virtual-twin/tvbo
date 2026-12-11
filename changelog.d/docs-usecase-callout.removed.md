@@ -1,0 +1,1 @@
+- The "Used to replicate published studies" block at the foot of documentation pages, which read as though the studies it listed had used that page's plots; the Replication studies catalogue still lists the pages each study exercises.

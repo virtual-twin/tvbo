@@ -38,7 +38,7 @@ Markdown(f"{len(studies)} papers are replicated as declarative studies.\n\n" + "
 
 ## What each study exercises
 
-The right-hand column above is not a hand-kept list. `scripts/build_usecase_tags.py` reads each recipe, records which specification slots it actually writes, and maps them onto the page that documents each slot. The same artifact drives the **Used to replicate published studies** block that appears at the foot of those pages, so a page cannot claim a study that has stopped using its feature.
+The right-hand column above is not a hand-kept list. `scripts/build_usecase_tags.py` reads each recipe, records which specification slots it actually writes, and maps them onto the page that documents each slot.
 
 ```{python}
 #| label: coverage
