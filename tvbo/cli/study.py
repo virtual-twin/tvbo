@@ -290,18 +290,27 @@ def bep034(
         "--connectome",
         help="How a connectome's arrays are written to `sourcedata/networks/`: `h5`, the container the run wrote, or `pconn`, a CIFTI-2 parcellated connectivity file for each dense node-by-node layer.",
     ),
+    code: Path | None = typer.Option(
+        None,
+        "--code",
+        help="The study's own modules, such as its `code/`: each one an experiment names, with the ones it imports, is copied to the dataset's `code/`.",
+    ),
 ) -> None:
     """Write finished results as a BIDS dataset in the layout the revised BEP034 proposes.
 
-    Each result becomes `sim-<id>_result.h5` with a JSON sidecar that describes its arrays, its frozen recipe becomes `spec/sim-<id>_experiment.json`, and its connectome is described in `spec/sim-<id>_network.json`. Nothing in ``source`` is changed.
+    Each result becomes `sim-<id>_result.h5` with a JSON sidecar that describes its arrays, its frozen recipe becomes `spec/sim-<id>_experiment.json`, and its dynamics and its network are described once for the experiments that share them, in `spec/desc-<name>_dynamics.json` and `spec/desc-<label>_network.json`. Nothing in ``source`` is changed.
     """
     from tvbo.adapters.bep034 import export_results
 
     try:
-        export = export_results(source, out, connectome=connectome)
-    except (FileExistsError, FileNotFoundError, ImportError, ValueError) as exc:
+        export = export_results(source, out, connectome=connectome, code=code)
+    except (FileExistsError, FileNotFoundError, ImportError, SyntaxError, ValueError) as exc:
         raise typer.BadParameter(str(exc)) from exc
     for path in export.written:
         typer.echo(f"  write    {path.relative_to(out)}")
     for path, reason in export.skipped.items():
         typer.echo(f"  skip     {path.name} ({reason})")
+    for path, places in export.references.items():
+        typer.echo(
+            f"  note     {path.relative_to(out)} reads by reference (`used:`) at {', '.join(places)}, and the dataset does not hold what is named there"
+        )

@@ -28,7 +28,7 @@ _SWEEP_SLOTS = (
 _DEFAULTS = {"strategy": "grid", "mode": "product", "sweep_seeding": "independent", "n_trials": 1, "n_parallel": "auto"}
 """Slots a run cell takes only at their default: a search, a zipped grid, a branch-following scan, a trial ensemble and a vectorised batch are all shapes of one program."""
 
-_AXIS_SLOTS = ("builder", "element_domains", "reduce")
+_AXIS_SLOTS = ("builder", "values", "element_domains", "reduce")
 """Axis slots that size or reduce an axis inside the backend's program."""
 
 

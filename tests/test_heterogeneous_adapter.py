@@ -163,3 +163,59 @@ def test_heterogeneous_run_cuts_the_declared_settle():
     assert sim.data.sizes["time"] == 2000 and float(sim.data.time[0]) == pytest.approx(0.1, abs=1e-4)
     assert sim.transient.data.sizes["time"] == 1000 and float(sim.transient.data.time[-1]) == pytest.approx(0.0, abs=1e-4)
     np.testing.assert_allclose(sim.full.values, reference.values, rtol=1e-6, equal_nan=True)
+
+
+def _two_groups(sigmas=None, noise=None):
+    """Two nodes on two models that share the state variables ``x`` and ``y``, coupled through ``x`` alone, so a noise on ``y`` never reaches ``x``; *sigmas* sets each state variable's own amplitude on the first model, *noise* the integration's."""
+    from tvbo.classes.noise import Noise
+
+    fast, slow = (
+        Dynamics.from_string(
+            f"name: {name}\n"
+            "state_variables:\n"
+            f"  x: {{equation: {{rhs: '-{rate}*x + c_in'}}, initial_value: 1.0}}\n"
+            f"  y: {{equation: {{rhs: '-{rate}*y'}}, initial_value: 0.5}}\n"
+            "coupling_inputs: {c_in: {}}"
+        )
+        for name, rate in (("Fast", 1.0), ("Slow", 0.5))
+    )
+    for name, sigma in (sigmas or {}).items():
+        fast.state_variables[name].noise = Noise(parameters={"sigma": {"value": sigma}})
+    network = Network(
+        **yaml.safe_load(
+            """
+            label: TwoGroups
+            number_of_nodes: 2
+            nodes: [{id: 0, label: A, dynamics: Fast}, {id: 1, label: B, dynamics: Slow}]
+            edges:
+              - {source: 0, target: 1, parameters: {weight: {value: 0.3}}, source_var: x_out, target_var: c_in, directed: true}
+              - {source: 1, target: 0, parameters: {weight: {value: 0.2}}, source_var: x_out, target_var: c_in, directed: true}
+            """
+        )
+    )
+    network.dynamics["Fast"], network.dynamics["Slow"] = fast, slow
+    exp = SimulationExperiment(network=network)
+    exp.integration.duration, exp.integration.step_size = 20.0, 0.1
+    exp.integration.noise = noise
+    return exp
+
+
+@pytest.mark.parametrize("targets", [["y"], None], ids=["targets-y", "no-targets"])
+def test_an_integration_noise_drives_the_targeted_state_variables_of_every_group(targets):
+    """The integration's noise drives in each group the state variables it targets: with ``targets: [y]`` both groups' ``x`` integrates exactly as without noise and ``y`` departs from it; naming no target, both depart."""
+    from tvbo.classes.noise import Noise
+
+    def run(noise):
+        data = _two_groups(noise=noise).run("tvboptim").integration.data
+        return {name: np.asarray(data.sel(variable=name)) for name in ("x", "y")}
+
+    quiet = run(None)
+    noisy = run(Noise(parameters={"sigma": {"value": 0.05}}, **({} if targets is None else {"targets": targets})))
+    departs = {name: not np.allclose(noisy[name], quiet[name], rtol=0.0, atol=1e-12) for name in ("x", "y")}
+    assert departs == {"x": targets is None, "y": True}
+
+
+def test_a_group_driven_at_different_amplitudes_is_refused():
+    """The `AdditiveNoise` of a tvboptim group takes one sigma, so a group whose state variables declare different amplitudes is refused, as the codegen templates refuse it, rather than drive both at one of them."""
+    with pytest.raises(ValueError, match=r"different amplitudes"):
+        _two_groups(sigmas={"x": 0.01, "y": 0.02}).run("tvboptim")

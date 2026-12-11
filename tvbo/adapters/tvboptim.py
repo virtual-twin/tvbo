@@ -24,7 +24,7 @@ from tvbo.adapters.base import (
     run_seed,
 )
 from tvbo.adapters.smallscale.lowering import node_dynamics_name
-from tvbo.utils import keyed_items, network_couplings, noise_sigma, normalize_params
+from tvbo.utils import keyed_items, network_couplings, noise_sigmas, normalize_params
 
 if TYPE_CHECKING:
     from tvbo.classes.network import Network
@@ -215,44 +215,22 @@ def _build_graph(
     return DenseGraph(weights=weights, region_labels=labels)
 
 
-def _extract_noise(dyn_obj):
-    """Extract tvboptim noise from tvbo dynamics state variable metadata.
+def _extract_noise(dynamics, noise=None):
+    """The tvboptim noise on the state variables of *dynamics* that `tvbo.utils.noise_sigmas` gives a positive amplitude under the integration-level *noise*, or ``None`` where it drives none.
 
-    Iterates state variables looking for noise definitions.  Returns a tvboptim ``AdditiveNoise`` or ``MultiplicativeNoise`` when found, ``None`` otherwise.
+    One sigma drives them all (`one_noise_sigma`, which refuses different amplitudes, as the codegen templates do), applied to every state variable or to those driven alone; the noise is ``MultiplicativeNoise`` where a driven state variable's noise, its own else *noise*, declares ``additive: false``, else ``AdditiveNoise``.
     """
-    svs = getattr(dyn_obj, "state_variables", None)
-    if not svs:
+    driven = {name: sigma for name, sigma in noise_sigmas(dynamics, noise).items() if sigma > 0}
+    if not driven:
         return None
+    from tvboptim.experimental.network_dynamics.noise import AdditiveNoise, MultiplicativeNoise
 
-    noisy_states = []
-    sigma = None
-    additive = True
+    from tvbo.templates.tvboptim.utils import one_noise_sigma
 
-    for sv_name, sv in svs.items():
-        # A state variable whose noise declares no amplitude (or zero) is not a noise target, exactly as in the codegen template; never a fabricated default.
-        sv_sigma = noise_sigma(getattr(sv, "noise", None))
-        if not sv_sigma:
-            continue
-        noisy_states.append(sv_name)
-        sigma = float(sv_sigma)
-        if getattr(sv.noise, "additive", True) is False:
-            additive = False
-
-    if not noisy_states:
-        return None
-
-    # Determine apply_to: None means all states
-    all_sv_names = list(svs.keys())
-    apply_to = noisy_states if set(noisy_states) != set(all_sv_names) else None
-
-    if additive:
-        from tvboptim.experimental.network_dynamics.noise import AdditiveNoise
-
-        return AdditiveNoise(apply_to=apply_to, sigma=sigma)
-    else:
-        from tvboptim.experimental.network_dynamics.noise import MultiplicativeNoise
-
-        return MultiplicativeNoise(apply_to=apply_to, sigma=sigma)
+    states = dynamics.state_variables
+    apply_to = list(driven) if len(driven) < len(states) else None
+    additive = all(getattr(getattr(states[name], "noise", None) or noise, "additive", True) is not False for name in driven)
+    return (AdditiveNoise if additive else MultiplicativeNoise)(apply_to=apply_to, sigma=one_noise_sigma(driven))
 
 
 def to_tvboptim(
@@ -478,6 +456,7 @@ def to_heterogeneous_network(
     max_delay: float | None = None,
     dt: float | None = None,
     time_unit: str | None = None,
+    noise=None,
 ):
     """Build a tvboptim ``HeterogeneousNetwork`` from a heterogeneous tvbo Network.
 
@@ -493,6 +472,8 @@ def to_heterogeneous_network(
         Name used for nodes that declare no ``dynamics`` of their own (``Node.dynamics`` is optional — the experiment's dynamics is the documented fallback).
     delays, max_delay, dt, time_unit : optional
         Forwarded to :func:`_build_graph`; ``delays=None`` auto-infers from the network's couplings (any ``delayed=True``).
+    noise : Noise, optional
+        The integration-level noise, which drives in each group the state variables it targets (:func:`_extract_noise`).
     """
     from tvboptim.experimental.network_dynamics import (
         HeterogeneousNetwork,
@@ -537,7 +518,7 @@ def to_heterogeneous_network(
         groups[dname] = NodeGroup(
             dynamics=D,
             nodes=np.asarray(idxs, dtype=int),
-            noise=_extract_noise(dyn_obj),
+            noise=_extract_noise(dyn_obj, noise),
         )
 
     # --- collapse edges into routes keyed by (coupling name, target_var, delayed)
@@ -720,7 +701,12 @@ def run_heterogeneous_tvboptim(experiment, *, dynamics_lib=None, seed=None, **kw
     window = adapter.get_integration_info()
     dt, method, n_transient = window["dt"], window["method"], window["n_transient"]
     het = to_heterogeneous_network(
-        network, dynamics_lib=lib, default_dynamics=default_dyn, dt=dt, time_unit=experiment._clock()
+        network,
+        dynamics_lib=lib,
+        default_dynamics=default_dyn,
+        dt=dt,
+        time_unit=experiment._clock(),
+        noise=getattr(experiment.integration, "noise", None),
     )
 
     n_steps = max(1, n_transient + window["n_measured"])

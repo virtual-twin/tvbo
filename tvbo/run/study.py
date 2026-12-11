@@ -564,7 +564,7 @@ def _pin_element(experiment, path: str, element: str, value) -> None:
     The axis's domain for that element is replaced by the one value (each ``element_domains`` entry for it gets ``explored_values: [value]``, one added where the axis declares none), never removed, and the node declares the parameter at *value* (``network.nodes[i].parameters``, the per-node value every backend reads), so the base run and every cell agree on it. A parameter per node only through the values its nodes declare is declared per node (``shape: '(n_nodes,)'``), since a pin at the shared value would leave no node differing and the generated code would sweep it in lockstep. Everything is checked before anything is written, so a refused pin leaves the experiment as it was.
 
     Raises:
-        StudyRunError: *value* is not a number, no exploration axis sweeps *path*, an axis that does takes its values from a ``builder`` (each point a value for every node, which no element domain overrides), the element is neither a node index of the network nor one of its node labels, *path* binds somewhere other than the dynamics (a coupling, an external input or a reserved scope, as :func:`tvbo.templates.tvboptim.utils.parameter_keypath` resolves it), or the parameter is not a per-node parameter of the dynamics.
+        StudyRunError: *value* is not a number, no exploration axis sweeps *path*, an axis that does takes its values from a ``builder`` or a referenced array (``values``), each point a value for every node, which no element domain overrides, the element is neither a node index of the network nor one of its node labels, *path* binds somewhere other than the dynamics (a coupling, an external input or a reserved scope, as :func:`tvbo.templates.tvboptim.utils.parameter_keypath` resolves it), or the parameter is not a per-node parameter of the dynamics.
     """
     from tvbo import datamodel as dm
 
@@ -572,9 +572,9 @@ def _pin_element(experiment, path: str, element: str, value) -> None:
     axes = [ax for ax in _exploration_axes(experiment) if str(getattr(ax, "parameter", "")) == path]
     if not axes:
         raise StudyRunError(f"{what}: no exploration axis sweeps {path!r}.")
-    if any(getattr(ax, "builder", None) is not None for ax in axes):
+    if any(getattr(ax, "builder", None) is not None or getattr(ax, "values", None) is not None for ax in axes):
         raise StudyRunError(
-            f"{what}: the axis sweeping {path!r} takes its values from a builder, each point a value for every node, so no element of it can be held. Pin the whole axis (--pin {path}=VALUE), or sweep it through `element_domains`."
+            f"{what}: the axis sweeping {path!r} takes its values from a builder or a referenced array, each point a value for every node, so no element of it can be held. Pin the whole axis (--pin {path}=VALUE), or sweep it through `element_domains`."
         )
     index = _node_index(experiment, element, what)
     leaf = path.rsplit(".", 1)[-1]
@@ -1217,6 +1217,24 @@ def figure_outputs(figure, out_dir: Path) -> tuple[str, Path, Path]:
     return name, out_dir / f"{name}.{bsplot.output_format(figure)}", out_dir / "scripts" / f"plot_{sanitize_name(name)}.py"
 
 
+def figure_image(figure, out_dir: Path, base_dir: Path):
+    """The drawn *figure* under *out_dir* as a :class:`~tvbo.classes.study.FigureImage` with its caption, or ``None`` when its image is not there.
+
+    The one place a rendered figure becomes the object a notebook shows, for a study run and for a figure drawn on its own alike; *base_dir* is the study root the caption's numbers are read from.
+    """
+    from tvbo.adapters.bsplot import compose_caption
+    from tvbo.classes.study import FigureImage
+
+    name, image, script = figure_outputs(figure, out_dir)
+    if not image.is_file():
+        return None
+    try:
+        caption = compose_caption(figure, base_dir) or None
+    except (OSError, LookupError):  # a caption number whose container or output is absent drops the caption only
+        caption = None
+    return FigureImage(name=name, path=image, script=script if script.is_file() else None, caption=caption)
+
+
 def figure_still(figure, image: Path) -> Path | None:
     """The PNG an animated *figure* that declares a ``still`` frame writes beside its movie *image*, or ``None`` when it writes none."""
     from tvbo.adapters import bsplot
@@ -1246,6 +1264,8 @@ def render_figures(figures, base_dir: Path, out_dir: Path, origins: dict[str, Pa
 
     The image lands directly in ``out_dir`` — the one place the report and every other consumer reads a figure from — while its self-contained, editable ``plot_<name>.py`` goes to ``out_dir/scripts/``. Both are regenerable and gitignored together; separating them just keeps a study with many figures from interleaving twice as many files in the directory people actually browse. The subdirectory is deliberately NOT called ``code``: in a study that name means the authored, tracked, importable code the recipe references by bare module name, which this is not.
     """
+    import matplotlib.pyplot as plt
+
     from tvbo.adapters import bsplot
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1262,11 +1282,12 @@ def render_figures(figures, base_dir: Path, out_dir: Path, origins: dict[str, Pa
         for stale in filter(None, (outfile, figure_still(figure, outfile))):
             stale.unlink(missing_ok=True)  # a render that fails must leave no earlier image to be read as this run's
         try:
-            bsplot.render(figure, base_dir=str(base), outfile=str(outfile), script_path=str(script_path))
+            drawn = bsplot.render(figure, base_dir=str(base), outfile=str(outfile), script_path=str(script_path))
         except Exception as e:  # noqa: BLE001 — every figure is attempted, then the whole set of failures is raised at once
             failed.append(f"{name}: {type(e).__name__}: {e}")
             logger.info(f"{name} FAILED ({type(e).__name__}: {e})")
             continue
+        plt.close(drawn)  # written, so a long-lived kernel holds no drawn figure
         logger.info(f"wrote {outfile}")
         logger.info(f"wrote {script_path}")
         written.append(outfile)

@@ -300,6 +300,16 @@ def test_an_environment_run_states_the_baseline_of_its_driver(study):
     assert baseline.attrs["host"] and peak.attrs["cpu_model"]
 
 
+def test_the_peak_is_never_below_the_baseline_the_driver_read(study, monkeypatch):
+    """The peak sampled from outside misses what the driver grows after its last sample, so the driver's own high-water mark at its end keeps the peak at or above the baseline it read itself."""
+    import tvbo.run.environment as environment
+
+    sampled = environment._run
+    monkeypatch.setattr(environment, "_run", lambda *args: sampled(*args) and 1)
+    ds, _ = _run(_analysis(study, timing={"warmup": 0, "repeats": 1}), study)
+    assert 0 < float(ds["observation__timing__baseline_memory"]) <= float(ds["observation__timing__peak_memory"])
+
+
 @pytest.mark.parametrize(
     "change, error, match",
     [

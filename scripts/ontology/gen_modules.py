@@ -13,7 +13,6 @@ import sys
 from canonical_ttl import write_canonical
 from rdflib import Graph, URIRef
 from rdflib.namespace import DCTERMS, OWL, RDF, RDFS, VOID
-from rdflib.util import guess_format
 
 MERGED = URIRef("https://w3id.org/tvbo/tvbo.owl")
 
@@ -23,7 +22,7 @@ def describe(paths: list[pathlib.Path]) -> Graph:
     out = Graph()
     out.bind("void", VOID)
     for path in paths:
-        module = Graph().parse(path, format=guess_format(str(path)))
+        module = Graph().parse(path)
         for prefix, namespace in module.namespaces():
             out.bind(prefix, namespace, override=False)
         for header in module.subjects(RDF.type, OWL.Ontology):

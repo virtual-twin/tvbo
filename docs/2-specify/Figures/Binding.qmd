@@ -1,0 +1,132 @@
+---
+title: "Binding data to channels"
+description: "How a layer names the result it reads, selects from it by label, and maps its dimensions, coordinates and sibling variables onto x, y and colour."
+---
+
+A layer has two halves. `used:` says which array to read: the container, the output inside it, and a label-keyed selection. `encoding:` says which of that array's dimensions, coordinates or neighbouring variables each visual channel shows. Neither half mentions an index position.
+
+```{python}
+#| label: setup
+#| code-fold: true
+#| code-summary: "Run the gallery study in a scratch directory"
+#| output: false
+from _gallery import run, show
+
+root = run()
+```
+
+## Where a layer reads from
+
+| `used:` names | Reads | Example |
+|---|---|---|
+| `experiment: <id>` | that experiment's result container in the study's results directory | `{experiment: 3, output: observation__eeg}` |
+| `analysis: <name>` | that analysis's container | `{analysis: spread, output: band}` |
+| `iri: <iri or path>` | a curated network's layer, or a container file | `{iri: tvbo:networks/…, output: weight}` |
+| `cohort: <name>` | the same output for every subject of a cohort, stacked on `subject` | |
+
+`output` names the array inside the container, and `sel` slices it by label, as the sections below show. [Analyses](../Analyses.qmd#a-layer-of-a-network) covers what a network reference delivers.
+
+## Selecting by label, fanning by colour
+
+Three of the 87 regions, chosen by name. `sel` slices the `node` dimension by its labels, and `color: node` draws one line per remaining entry, each with its own colour and legend entry:
+
+```{python}
+#| echo: false
+#| output: asis
+show("regions", root)
+```
+
+`sel` behaves as xarray's `.sel`. A list keeps the dimension and a single label drops it, and a label that is not in the container raises `KeyError`. That error is the point: a node list that was reordered, or lost a region, fails here instead of plotting a neighbouring region under the wrong name.
+
+## Colour over a swept parameter
+
+Experiment 2 sweeps the column's drive $\mu$ over five values, so its `eeg` output carries a `mu` dimension beside `time`. The same `color:` channel fans over it, and the legend prints the swept values:
+
+```{python}
+#| echo: false
+#| output: asis
+show("sweep", root)
+```
+
+`style: {colormap: viridis}` orders the colours along the sweep. Without a colormap, a fan takes the theme's categorical hues, which suit unordered entries such as regions.
+
+## Grouping without colour
+
+`detail` splits a line layer the way `color` does, one line per entry of the dimension it names, but draws every line in the layer's own style and keys them once, under the layer's `label`. Eighty-seven colours would say nothing about which region is which, so the regions are drawn as one pale group and their mean over regions, the `spread` analysis's `center`, goes on top:
+
+```{python}
+#| echo: false
+#| output: asis
+show("ensemble", root)
+```
+
+`detail` and `color` on one layer are refused: one draws the parts alike, the other tells them apart.
+
+## Two variables of one container
+
+An analysis container often holds several arrays on the same dimension. The [`GroupedCorrelation`](../Analyses.qmd) analysis `strength_vs_sd` groups the 87 regions into eight groups by their in-strength, averages each group's standard deviation of output, and correlates the two. It returns the group means `x_mean` and `y_mean` on `group`, the fitted line's ends `fit_x` and `fit_y` on `end`, and the correlation `r` as a scalar:
+
+```{python}
+#| echo: false
+#| output: asis
+show("strength", root)
+```
+
+`encoding: {x: x_mean}` names a variable, not a coordinate. A channel name is looked up as a coordinate of the layer's array first, then as one label of a coordinate (a state variable along a `variable` axis), then as another variable of the same container, and finally as a dimension, whose index then serves as the position. The `annotations` entry reads `r` from the same result and formats it through `text`, so the printed number is the computed one and changes when the run does.
+
+## An axis an analysis labels
+
+The [`WelchPSD`](../Analyses.qmd) analysis `spectrum` estimates the power spectrum of experiment 2's output at each drive, mapped over the swept `mu`. It labels its `frequency` axis with the frequency of each bin, from the sampling rate and FFT length it was given, so `x: frequency` reads Hz, and so do `xlim` and the axis label:
+
+```{python}
+#| echo: false
+#| output: asis
+show("spectrum", root)
+```
+
+Each drive's spectrum peaks at the column's rhythm, which rises with the drive and reaches the alpha band at the two strongest. `yscale: log` keeps both the peaks and the floor in view, and `ylim` is in the power's own units.
+
+## The channels
+
+| Channel | Binds |
+|---|---|
+| `x`, `y`, `z` | The positions. A line or a bar names `x` and draws the layer's values on `y`; a scatter names both where neither is the layer's values; `z` is for `line3d` panels |
+| `color` | A dimension to fan over (one artist per entry), or a quantity to shade by (a scatter's third variable) |
+| `detail` | A dimension a line layer draws one line per entry of, each in the layer's style and keyed once; not beside `color` |
+| `display` | A factor each channel is printed at, such as a time stored in ms and read in s |
+
+`display` converts what the axis prints and nothing else. `sel` still selects in the stored values, and every number the panel declares about that axis (`xlim`, `xticks`, `rules`, an annotation in data coordinates) is in the printed ones:
+
+```yaml
+encoding: {x: time, display: {x: {factor: 0.001}}}   # stored in ms, printed in s; declare xlabel: "Time (s)"
+```
+
+A factor states no unit. A panel that declares no label prints the factor before the quantity's name, `0.001 × time`; the unit belongs in the label the panel declares.
+
+## A number on the panel
+
+An annotation with `used:` reads one value from a result. With `significance:` it also reads a p-value and appends one asterisk per threshold it falls below, 0.05, 0.01 and 0.001 unless `levels` names others:
+
+```yaml
+annotations:
+  - text: "r = {:.2f}"
+    used: {analysis: strength_vs_sd, output: r}
+    significance: {used: {analysis: strength_vs_sd, output: p}}
+    x: 0.6
+    y: 0.9
+    coordinate_system: axes
+```
+
+## Keeping computation out of the figure
+
+A figure that computes is an analysis nobody can see. Before reaching for a layer's `transform:`, prefer, in order:
+
+1. an [observation](../Observation/index.qmd) that records the quantity during the run,
+2. an [analysis](../Analyses.qmd) over the results, which runs before any figure and is stored as a container of its own,
+3. a registered transform, `fn(da) -> da`, for a reduction that only serves the picture, such as rescaling each trace to its own standard deviation. [Custom figure panels](custom-panels.qmd#a-transform) registers one.
+
+Every example on these pages reads its numbers from an observation or an analysis; the plotting script only selects and draws.
+
+## Next
+
+[Marks and axes](Marks.qmd) draws the same results as bands, bars, areas, error bars and heatmaps.

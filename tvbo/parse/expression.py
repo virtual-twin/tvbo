@@ -411,9 +411,11 @@ def parse_eq(
     def _update_from_names_or_map(container, factory):
         if not container:
             return
-        # Mapping case - user values override everything
+        # Mapping case - user values override everything; an array bound with `used:` is the module constant it spells
         if isinstance(container, dict):
-            local_dict.update(container)
+            from tvbo.data.matrix_io import StagedArray
+
+            local_dict.update({k: Symbol(v.name) if isinstance(v, StagedArray) else v for k, v in container.items()})
             return
         # Iterable of names/objects
         try:

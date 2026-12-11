@@ -93,8 +93,7 @@ MODULES_TTL = ontology/tvb-o-modules.ttl
 MERGED_OUT = ontology/tvbo.owl
 # ROBOT writes here and the merge replaces MERGED_OUT only once ROBOT reported no error; `.owl` because ROBOT reads the output syntax from the extension.
 MERGED_PARTIAL = ontology/tvbo.partial.owl
-# Packaged copy of the generated ontology that the runtime actually loads
-# (tvbo/ontology/owl.py). Shipped in the wheel via MANIFEST.in.
+# Packaged copy of the generated ontology that the runtime loads (tvbo/ontology/owl.py), shipped in the wheel via MANIFEST.in.
 RUNTIME_GEN = tvbo/data/ontology/tvbo.owl
 # Deprecated class-based ontology — preserved as a parity reference, no longer loaded.
 RUNTIME_ONTO = tvbo/data/ontology/tvb-o.owl

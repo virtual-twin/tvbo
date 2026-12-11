@@ -1,0 +1,14 @@
+name: activity
+layout: "a"
+width: 120
+height: 45
+panels:
+  a:
+    kind: cartesian
+    xlabel: "Time (ms)"
+    ylabel: "$y_1 - y_2$ (mV)"
+    xlim: [0, 2000]
+    layers:
+      - used: {experiment: 1, output: observation__eeg}
+        mark: line
+        encoding: {x: time}

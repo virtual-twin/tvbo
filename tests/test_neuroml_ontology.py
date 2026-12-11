@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import sys
 
 import pytest
 from rdflib import Graph, Namespace
@@ -22,7 +23,11 @@ import tvbo
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 TTL_PATH = REPO_ROOT / "ontology" / "tvb-o-neuroml.ttl"
 CONTRACTS_PATH = pathlib.Path(tvbo.__file__).resolve().parent / "data" / "ontology" / "neuroml_contracts.json"
-DOCUMENTED_TYPES_PATH = REPO_ROOT / "scripts" / "ontology" / "neuroml_documented_types.json"
+SCRIPTS = REPO_ROOT / "scripts" / "ontology"
+
+sys.path.insert(0, str(SCRIPTS))
+
+import gen_neuroml  # noqa: E402
 
 NML = Namespace("https://w3id.org/tvbo/neuroml/")
 NEUROML2 = Namespace("http://www.neuroml.org/schema/neuroml2#")
@@ -123,11 +128,10 @@ class TestGeneratorDeterminism:
         pytest.importorskip("lems")
         pytest.importorskip("pyneuroml")
         import subprocess
-        import sys
 
         ttl_out = tmp_path / "nml.ttl"
         json_out = tmp_path / "nml.json"
-        script = REPO_ROOT / "scripts" / "ontology" / "gen_neuroml.py"
+        script = SCRIPTS / "gen_neuroml.py"
         try:
             subprocess.run(
                 [sys.executable, str(script), "-o", str(ttl_out), "--contracts", str(json_out)],
@@ -146,7 +150,7 @@ class TestGeneratorDeterminism:
 
 def test_only_types_the_neuroml_documentation_describes_carry_a_description(ttl):
     """The module's descriptions rest on the CC BY 4.0 licence of the NeuroML documentation, so a type that documentation does not describe keeps its class and carries no description."""
-    documented = set(json.loads(DOCUMENTED_TYPES_PATH.read_text())["types"])
+    documented = gen_neuroml.documented_types()
     classes = {str(cls).removeprefix(str(NML)) for cls in ttl.subjects(RDF.type, OWL.Class)}
     described = {
         str(cls).removeprefix(str(NML)) for cls in ttl.subjects(DCTERMS.description, None) if (cls, RDF.type, OWL.Class) in ttl

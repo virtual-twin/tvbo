@@ -57,7 +57,7 @@ set_citation() {
 	return 0
 }
 
-# Write the release version to every version-carrying file, and undo it, from the globals NEW/CURRENT/TODAY/CIT_* set below.
+# Write the release version and date to every file that carries them, and undo it, from the globals NEW/CURRENT/TODAY/SCHEMA_DATE_OLD/CIT_* set below.
 apply_bump() {
 	if [ "$NEW" != "$CURRENT" ]; then
 		set_version "$NEW"

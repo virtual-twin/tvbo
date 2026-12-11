@@ -149,7 +149,8 @@ def _describe_schemes(g: Graph, view: SchemaView) -> None:
     """
     for module in view.all_schema():
         scheme = URIRef(module.id)
-        if (None, SKOS.inScheme, scheme) not in g or not scheme.startswith(str(TVBO).rstrip("/")):
+        in_namespace = str(scheme) == str(TVBO).rstrip("/") or scheme.startswith(str(TVBO))
+        if (None, SKOS.inScheme, scheme) not in g or not in_namespace:
             continue
         g.add((scheme, RDF.type, SKOS.ConceptScheme))
         g.add((scheme, RDFS.label, Literal(module.title or module.name)))

@@ -120,6 +120,7 @@ _LAZY_IMPORTS = {
     "Observation": ".classes.observation",
     "Function": ".classes.function",
     "LossFunction": ".classes.function",
+    "Figure": ".datamodel",
     "ExperimentResult": ".data.types",
     "TimeSeries": ".data.types",
 }

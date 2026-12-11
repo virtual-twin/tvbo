@@ -25,6 +25,7 @@ from typing import Any, NamedTuple
 
 from tvbo.codegen.dims import shape_terms
 from tvbo.data import db
+from tvbo.data.dataref import _reference_text as _dataref_text
 from tvbo.utils import as_list, delay_declaration, keyed_items, normalize_params
 from tvbo.utils.yaml_loader import looks_like_path
 
@@ -1907,15 +1908,18 @@ def _safe_latex(expression, scope=None):
 
 
 def _axis_range(axis):
-    """An exploration axis's extent, whether it lists values, bounds a domain, or builds them.
+    """An exploration axis's extent, whether it lists values, bounds a domain, reads them from another result, or builds them.
 
-    An axis whose values come from a ``builder`` has no list to print and no domain to bound; naming the builder is the only honest extent, and saying nothing left the sentence reading "sweeping $ppb$ over , $f_ibf$ over ,".
+    An axis whose values come from a ``builder`` or a referenced array (``values``) has no list to print and no domain to bound; naming the builder or the reference read is the only honest extent, and saying nothing left the sentence reading "sweeping $ppb$ over , $f_ibf$ over ,".
     """
     if present(slot(axis, "explored_values")):
         return range_text(axis)
     text = range_text(slot(axis, "domain"))
     if text:
         return text
+    values = slot(axis, "values", None)
+    if present(values):
+        return f"the values read from {_dataref_text(values)}"
     builder = slot(axis, "builder", None)
     if present(builder):
         name = slot(builder, "name", None) or slot(slot(builder, "callable", None), "name", None)

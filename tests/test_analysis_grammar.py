@@ -206,6 +206,21 @@ def test_published_values_stack_beside_a_run_aligned_by_label(tmp_path):
     assert np.isnan(stacked.sel(side="published", node="R.B").item())
 
 
+def test_a_stack_whose_entries_label_an_axis_in_part_is_refused(tmp_path):
+    """The published container labels its nodes and the run does not, so the run's nodes could be matched neither by label nor by position: refused, naming the entry without them."""
+    _seed_analysis(tmp_path, "published_5b", xr.DataArray([3.0, 2.0, 1.0, 0.0], dims=["node"], coords={"node": NODES}))
+    _seed_run(tmp_path, 4, peak=xr.DataArray([1.5, 2.5, 3.5, 4.5], dims=["node"]))
+    sides = _stack(
+        ["side"],
+        [
+            ({"side": "published"}, {"analysis": "published_5b", "output": "published_5b"}),
+            ({"side": "ours"}, {"experiment": 4, "output": "peak"}),
+        ],
+    )
+    with pytest.raises(ValueError, match="'node' carries a coordinate on some entries and not on those at side=ours,"):
+        _read(sides, tmp_path)
+
+
 def test_finite_flags_with_a_missing_pass_are_stacked_as_floats(tmp_path):
     """A boolean record with a gap becomes 1.0, 0.0 and NaN rather than an object array no container can hold."""
     _seed_run(tmp_path, 1, timing__finite=xr.DataArray([True, False], dims=["pass"]))

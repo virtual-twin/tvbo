@@ -40,6 +40,9 @@ from tvbo.data.matrix_io import (
     write_matrix,
 )
 
+CONNECTIVITY_SLOTS = ("nodes", "edges", "number_of_nodes", "descriptor")
+"""The slots a network takes from the file its `data_file` names in place of its own: its connectivity."""
+
 # ── BIDS filename patterns (canonical definition, used by converters) ─
 
 RELMAT_PATTERNS = [

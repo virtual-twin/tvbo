@@ -3553,6 +3553,12 @@ classes:
                 multivalued: true
                 range: float
                 description: "Explicit list of values to sweep (overrides domain)."
+            values:
+                range: DataRef
+                inlined: true
+                slot_uri: prov:used
+                description: >-
+                    The axis's points read from another run's or an analysis's array (`values: {experiment: 2, output: <name>, sel: {...}}`), whose leading axis gives the points: a fit's per-node vectors, one per repetition, with `sel` dropping any other axis. The reference is read on the Python side when the experiment runs, as a builder's arguments are, so the script never carries the array, and its source is a dependency of the experiment. It stands alone on its axis, never beside `explored_values`, `domain`, `element_domains` or a `builder`, and a reference whose leading axis is labelled by node while other axes follow it is refused, since it would sweep the nodes.
             element_domains:
                 multivalued: true
                 range: Range

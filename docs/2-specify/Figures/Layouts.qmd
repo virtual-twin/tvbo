@@ -1,0 +1,71 @@
+---
+title: "Multi-panel layouts"
+description: "The mosaic string that places panels, the printed size, grids of small multiples under one letter, spanning panels, row and column ratios, shared scales and insets."
+---
+
+A figure's `layout` is a mosaic string. Each letter is a panel key, `/` starts a new row, a repeated letter spans cells and `.` leaves a cell empty. `"abc/def"` is two rows of three; `"aab/ccb"` gives `a` the top two cells, `c` the bottom two, and `b` the whole right column. Panel letters are drawn from the keys, so the figure's lettering is the layout's.
+
+```{python}
+#| label: setup
+#| code-fold: true
+#| code-summary: "Run the gallery study in a scratch directory"
+#| output: false
+from _gallery import run, show
+
+root = run()
+```
+
+## Six kinds of panel in one figure
+
+The bsplot documentation demonstrates multi-panel figures with a two-by-three grid of lines, scatter, histogram, heatmap, an empty template and a bar chart, drawn from random numbers. The same grid here reads the gallery study's results, and every panel is a kind or mark from [Marks and axes](Marks.qmd):
+
+```{python}
+#| echo: false
+#| output: asis
+show("overview", root)
+```
+
+Two slots of the figure and one of a panel are new here:
+
+- `width: 180` and `height: 105` are millimetres, close to a journal's double-column width, and the type stays at its point size whatever the width.
+- `style: [nature]` applies bsplot's Nature style sheet underneath the theme. [Styling and colour](Styling.qmd) explains what a sheet still decides and what the theme overrides.
+- `placeholder:` on panel e draws a labelled frame where a panel's data does not exist yet. It also catches a layer whose data is missing at render time, so a draft figure renders whole instead of failing.
+
+## Small multiples under one letter
+
+A paper often letters a row of similar plots once. A `grid` panel tiles cells inside one letter: `cell:` declares what every cell is, once, and each entry of `layers:` fills one cell. Here each cell selects one drive value from the sweep:
+
+```{python}
+#| echo: false
+#| output: asis
+show("multiples", root)
+```
+
+Writing five panels `abcde` instead would draw five letters and repeat the axis settings five times. The grid states what the cells share once:
+
+- `grid: {ncols: 5}` sets the tiling, and `col_labels` heads each column; `row_labels` does the same for rows.
+- The grid panel's own `xlabel` and `ylabel` are the axis titles all cells share, drawn once in the strips that `bottom` and `left` reserve. The cells set theirs to `""`.
+- `wspace` and every other strip are fractions of the whole panel, not of one cell: with five columns, `0.025` leaves each gap 2.5 % of the 180 mm.
+- An `opts:` entry named `col.<slot>` or `row.<slot>` gives a cell option one value per column or row, and the last value carries on. `col.hide_yticklabels: [false, true]` keeps the tick numbers on the first column only. The same form puts a row of lateral surfaces above a row of medial ones.
+
+## Spans, ratios and insets
+
+`"aab/ccb"` gives the heatmap the full height of the right column. `width_ratios` and `height_ratios` size the columns and rows relative to each other:
+
+```{python}
+#| echo: false
+#| output: asis
+show("composition", root)
+```
+
+- **Shared scales.** `share_x: ["a,c"]` puts panels a and c on the union of their $x$ ranges, which is what makes hiding a's tick labels (`hide_xticklabels`) honest: the reader reads a's time off c's axis. `share_y` does the same for $y$.
+- **An inset** is a panel inside a panel, placed by `bounds: [x, y, width, height]` in fractions of its parent and drawn after the parent's body. Here it magnifies 200 ms to 400 ms of the trace, the window that `regions:` boxes in the parent.
+- **A colour bar** can sit on any side of its panel: `colorbar: {orientation: horizontal, location: bottom}`.
+
+## Keys in their own cell
+
+When several panels share one colour scale or one legend, the key is a panel of its own: `kind: colorbar` or `kind: legend`, placed by the mosaic like any other cell. A colour bar attached to one of the panels would take width from that panel alone and suggest the scale belongs to it. [Brain maps](BrainMaps.qmd) gives five brain panels one shared bar this way.
+
+## Next
+
+[Brain maps](BrainMaps.qmd) draws the per-region results on the connectome, the cortex and the volume.

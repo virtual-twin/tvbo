@@ -1596,7 +1596,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
         base = Path(source_dir) if source_dir else Path.cwd()
         if not data_file.is_absolute():
             data_file = (base / data_file).resolve()
-        from tvbo.data.network_io import load_network, read_embedded_metadata
+        from tvbo.data.network_io import CONNECTIVITY_SLOTS, load_network, read_embedded_metadata
 
         # A self-describing companion carries its own metadata, so it needs no sidecar.
         if data_file.suffix in (".h5", ".zarr") and read_embedded_metadata(data_file) is None:
@@ -1607,8 +1607,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
             sidecar = data_file
 
         loaded = load_network(sidecar)
-        # The sidecar is the authoritative source of connectivity. Replace connectivity-bearing fields unconditionally. Inline-authored coupling / transforms / parameters live in slots NOT listed here and are preserved on self.
-        for attr in ("nodes", "edges", "number_of_nodes", "descriptor"):
+        for attr in CONNECTIVITY_SLOTS:  # the file's connectivity wins; what the record states in any other slot stays
             val = getattr(loaded, attr, None)
             if val is not None:
                 setattr(self, attr, val)
@@ -2455,7 +2454,6 @@ class NetworkBehaviour(YamlDocument, Pytree):
             nodes=nodes,
             edges=[],  # Don't create Edge objects - too slow for large networks
             number_of_nodes=n_nodes,
-            number_of_regions=n_nodes,
             **ctor_kwargs,
         )
 
@@ -2530,7 +2528,6 @@ class NetworkBehaviour(YamlDocument, Pytree):
             nodes=[_dm().Node(id=i, label=labels[i]) for i in range(n_nodes)],
             edges=[],
             number_of_nodes=n_nodes,
-            number_of_regions=n_nodes,
             label=read.atlas or bids_dir.name,
             observational_measures=list(read.observations) or None,
             **kwargs,
@@ -5371,6 +5368,22 @@ class NetworkBehaviour(YamlDocument, Pytree):
             and getattr(edge, "label", None)
             and _array_key(str(edge.label)) not in read
         ]
+
+    def hold_stored_layers(self) -> list[str]:
+        """Drop the ``used:`` reference of each layer the companion holds a matrix for, and return the labels of those layers.
+
+        For a network a run froze. The run writes each layer it read into the companion and leaves the reference on the edge, and a reference is read before the companion. Where the cohort, analysis or experiment the reference names is not at hand, as in a dataset exported on its own, this makes the layer the matrix the run read. On a network authored over a companion that stores another matrix under the label of a referenced edge, it would put that matrix in place of the reference.
+        """
+        store = getattr(self, "_store", None)
+        if store is None:
+            return []
+        held = []
+        for edge in self.edges or []:
+            label = str(getattr(edge, "label", "") or "")
+            if getattr(edge, "used", None) is not None and label in store:
+                edge.used = None
+                held.append(label)
+        return held
 
     def _referenced(self, where: str) -> list[str]:
         """The distinct names the ``used:`` references of this network give for *where* (``cohort``, ``analysis``), in declaration order."""

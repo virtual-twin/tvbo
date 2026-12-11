@@ -366,6 +366,14 @@ def _sourced_as_declared_weights(tmp_path, root, results):
     return Network(**spec, primary_weight="sc").bind_references(subject="01", datasets=[_dataset(root)], results_root=results)
 
 
+def _frozen_as_declared_weights(tmp_path, root, results):
+    """`_sourced_as_declared_weights` after its weights were read, saved, and loaded again with nothing bound."""
+    net = _sourced_as_declared_weights(tmp_path, root, results)
+    net.matrix("weight")
+    net.save(tmp_path / "frozen_network.yaml")
+    return Network.from_file(tmp_path / "frozen_network.yaml")
+
+
 def test_a_sourced_layer_replaces_the_companions_under_the_other_name_of_the_weights(root, results, tmp_path):
     """``sc`` is the weight layer, so the companion's ``weight`` leaves the edges and its other layers stay."""
     net = _sourced_as_declared_weights(tmp_path, root, results)
@@ -379,14 +387,24 @@ def test_a_run_materialises_the_sourced_layer_and_not_the_companions_other_name_
 
 
 def test_a_frozen_companion_holds_the_sourced_layer_and_not_the_one_it_replaced(root, results, tmp_path):
-    net = _sourced_as_declared_weights(tmp_path, root, results)
-    net.matrix("weight")
-    net.save(tmp_path / "frozen_network.yaml")
+    back = _frozen_as_declared_weights(tmp_path, root, results)
     with h5py.File(tmp_path / "frozen_network.h5") as companion:
         assert sorted(companion["edges"]) == ["length", "sc"]
-    back = Network.from_file(tmp_path / "frozen_network.yaml")
     back.bind_references(subject="01", datasets=[_dataset(root)], results_root=results)
     np.testing.assert_array_equal(back.materialize("weight").arrays["edges/weight"], _expected("01")[2])
+
+
+def test_a_frozen_network_holds_the_layers_its_companion_stores(root, results, tmp_path):
+    """Without the cohort at hand, a layer a run read is the matrix it froze; a reference the companion holds nothing for stays."""
+    back = _frozen_as_declared_weights(tmp_path, root, results)
+    with pytest.raises(LookupError, match="cohort 'four' is not declared"):
+        back.matrix("weight")
+    assert back.hold_stored_layers() == ["sc"] and back.unread_sourced_layers() == []
+    np.testing.assert_array_equal(back.materialize("weight").arrays["edges/weight"], _expected("01")[2])
+
+    Network(**_network_spec()).save(tmp_path / "spec_network.yaml")
+    spec = Network.from_file(tmp_path / "spec_network.yaml")
+    assert spec.hold_stored_layers() == [] and spec.unread_sourced_layers() == ["weight", "length"]
 
 
 def test_a_sourced_layer_beats_the_one_a_graph_generator_builds(root, results):

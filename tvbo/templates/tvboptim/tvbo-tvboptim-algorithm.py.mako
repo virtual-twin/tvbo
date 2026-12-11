@@ -8,7 +8,7 @@ from tvbo.templates.tvboptim.utils import (
     get_include_info, get_all_observations_from_algo, get_all_hyperparams,
     streaming_post_eval_plan, selection_settings, monitor_class_name, coupling_param_keys, set_literal,
     streaming_recipe, coupling_input_wiring, step_identity, equation_stage_bindings, refuse_unbound_equation_names, pipeline_step_name,
-    stage_clock_settings, periods_ending_before, stage_definitions, first_full_window, monitor_computed,
+    stage_clock_settings, periods_ending_before, stage_definitions, first_full_window, monitor_computed, obs_source as first_source,
 )
 from tvbo.codegen.templater import canonical_observation_ref as _canonical_observation_ref
 
@@ -505,14 +505,14 @@ from tvbo.templates.tvboptim.utils import first_full_window
     tail_rings = {}  # obs -> the number of simulation periods its mean spans
     for _obs in simulated_observations:
         _od = observations_dict.get(_obs)
-        if _od is None or _obs in derived_observations_dict or monitor_computed(_od) or str(getattr(_od, 'aggregation', None)) != 'mean':
+        if _od is None or _obs in derived_observations_dict or str(getattr(_od, 'aggregation', None)) != 'mean':
             continue
         _k = obs_tail_periods(_od, simulation_period)
-        _src = as_list(_od.source)
-        _src = _src[0] if _src else None
+        if _k is not None and monitor_computed(_od):
+            raise ValueError(f"Algorithm observation '{_obs}' averages over {_k} simulation periods, but its monitor computes it from one period's window; declare a tail within one simulation period.")
+        _src = first_source(_od)
         if _k is None or _src is None:
             continue
-        _src = str(getattr(_src, 'name', _src))
         if _src not in var_names:
             raise ValueError(f"Algorithm observation '{_obs}' averages '{_src}' over {_k} simulation periods, but '{_src}' is not a recorded variable: {var_names}. Add it to model.output so the solver records it.")
         tail_rings[_obs] = _k
@@ -600,15 +600,9 @@ def run_${algo_name}(
     )
 
 <%
-    # Identify pipeline observations that need raw sample collection (for passing to next algorithm)
-    # Exclude source_observations_needed since those are handled by sliding window buffer
-    collectible_observations = []
-    for obs in simulated_observations:
-        obs_def = observations_dict.get(obs)
-        if obs_def and monitor_computed(obs_def):
-            # Skip if this is a source observation (already has a sliding window buffer)
-            if obs not in source_observations_needed:
-                collectible_observations.append(obs)
+    # The observations only a monitor computes; the samples of those that are no source observation are collected for the next algorithm, since a source observation's sliding-window buffer already holds its own.
+    monitored = [obs for obs in simulated_observations if monitor_computed(observations_dict.get(obs))]
+    collectible_observations = [obs for obs in monitored if obs not in source_observations_needed]
 %>
 % for obs in collectible_observations:
     _${obs}_samples = []
@@ -616,15 +610,9 @@ def run_${algo_name}(
 
     pre_tuning = None if raw else model_fn(state)  # raw skips the diagnostic pre-sim; the host-side numpy wrap of a traced trajectory is not vmap-safe
 
-    # Create observation monitors for pipeline-based observations (created once, reused in loop)
+    # Monitors of the observations only a monitor computes (created once, reused in loop)
 <%
-    # Determine which observations need monitors
-    pipeline_observations = []
-    for obs in simulated_observations:
-        obs_def = observations_dict.get(obs)
-        if obs_def and monitor_computed(obs_def):
-            obs_class = monitor_class_name(obs)
-            pipeline_observations.append((obs, obs_class))
+    monitored_observations = [(obs, monitor_class_name(obs)) for obs in monitored]
 
     # For source observations that need sliding-window buffers, we need their
     # monitors too. EVERY source observation requires a monitor for the warmup
@@ -642,8 +630,8 @@ def run_${algo_name}(
 
     # Note: Derived observations don't have monitor classes - they're computed from other observations
     # So we don't need dependent_monitors anymore
-    _all_monitors = [o for o, _c in pipeline_observations] + [
-        s for s, _c in source_monitors if s not in [o[0] for o in pipeline_observations]]
+    _all_monitors = [o for o, _c in monitored_observations] + [
+        s for s, _c in source_monitors if s not in [o[0] for o in monitored_observations]]
     # Monitors that read history from before the window they are handed (`memory_monitors`, filled where the observation template emits each class), so a monitor passed in for one is held to carrying it too.
     _memory_monitors = [o for o in _all_monitors if o in memory_monitors]
 %>
@@ -652,11 +640,11 @@ def run_${algo_name}(
 % if use_sliding_window or _all_monitors:
     n_nodes = state.dynamics.${list(model.state_variables.keys())[0] if model.state_variables else 'S_e'}.shape[0] if hasattr(state.dynamics, '${list(model.state_variables.keys())[0] if model.state_variables else 'S_e'}') else N_NODES
 % endif
-% for obs, obs_class in pipeline_observations:
+% for obs, obs_class in monitored_observations:
     _${obs}_monitor = monitors.get('${obs}') if monitors.get('${obs}') is not None else ${obs_class}()
 % endfor
 % for src_obs, src_class in source_monitors:
-% if src_obs not in [o[0] for o in pipeline_observations]:
+% if src_obs not in [o[0] for o in monitored_observations]:
     _${src_obs}_monitor = monitors.get('${src_obs}') if monitors.get('${src_obs}') is not None else ${src_class}()
 % endif
 % endfor
@@ -850,11 +838,11 @@ def run_${algo_name}(
 % for src_obs in source_observations_needed:
         _canon_tree(_${src_obs}_buffer),
 % endfor
-% for obs, obs_class in pipeline_observations:
+% for obs, obs_class in monitored_observations:
         _canon_tree(_${obs}_monitor),
 % endfor
 % for src_obs, src_class in source_monitors:
-% if src_obs not in [o[0] for o in pipeline_observations]:
+% if src_obs not in [o[0] for o in monitored_observations]:
         _canon_tree(_${src_obs}_monitor),
 % endif
 % endfor
@@ -928,11 +916,11 @@ def run_${algo_name}(
     _${src_obs}_buffer = _ls_final['${src_obs}__buf']
 % endif
 % endfor
-% for obs, obs_class in pipeline_observations:
+% for obs, obs_class in monitored_observations:
     _${obs}_monitor = _ls_final['${obs}__mon']
 % endfor
 % for src_obs, src_class in source_monitors:
-% if src_obs not in [o[0] for o in pipeline_observations]:
+% if src_obs not in [o[0] for o in monitored_observations]:
     _${src_obs}_monitor = _ls_final['${src_obs}__mon']
 % endif
 % endfor
@@ -1032,11 +1020,11 @@ def run_${algo_name}(
 
     # Collect monitors for passing to next algorithm (hemodynamic continuity)
     _monitors_out = {}
-% for obs, obs_class in pipeline_observations:
+% for obs, obs_class in monitored_observations:
     _monitors_out['${obs}'] = _${obs}_monitor
 % endfor
 % for src_obs, src_class in source_monitors:
-% if src_obs not in [o[0] for o in pipeline_observations]:
+% if src_obs not in [o[0] for o in monitored_observations]:
     _monitors_out['${src_obs}'] = _${src_obs}_monitor
 % endif
 % endfor
@@ -1172,11 +1160,11 @@ def _${algo_name}_tuning_core_impl(
 % for src_obs in source_observations_needed:
     _${src_obs}_buffer,
 % endfor
-% for obs, obs_class in pipeline_observations:
+% for obs, obs_class in monitored_observations:
     _${obs}_monitor,
 % endfor
 % for src_obs, src_class in source_monitors:
-% if src_obs not in [o[0] for o in pipeline_observations]:
+% if src_obs not in [o[0] for o in monitored_observations]:
     _${src_obs}_monitor,
 % endif
 % endfor
@@ -1360,11 +1348,11 @@ def _${algo_name}_tuning_core_impl(
 % for dobs_name in streaming_map.keys():
         _${dobs_name}_acc = _ls['${dobs_name}__acc']
 % endfor
-% for obs, obs_class in pipeline_observations:
+% for obs, obs_class in monitored_observations:
         _${obs}_monitor = _ls['${obs}__mon']
 % endfor
 % for src_obs, src_class in source_monitors:
-% if src_obs not in [o[0] for o in pipeline_observations]:
+% if src_obs not in [o[0] for o in monitored_observations]:
         _${src_obs}_monitor = _ls['${src_obs}__mon']
 % endif
 % endfor
@@ -1492,13 +1480,9 @@ def _${algo_name}_tuning_core_impl(
 
     # Use derived_obs_def for derived observations
     effective_obs_def = derived_obs_def if derived_obs_def else obs_def
-    by_monitor = bool(effective_obs_def) and monitor_computed(effective_obs_def)
-    obs_source = obs_def.source if obs_def else None  # Only regular obs have source
-    # The mean shortcut below reads the one source of an observation its monitor need not compute.
-    if isinstance(obs_source, (list, tuple)):
-        obs_source = obs_source[0] if obs_source else None
-    if obs_source is not None and hasattr(obs_source, 'name'):
-        obs_source = obs_source.name
+    by_monitor = monitor_computed(effective_obs_def)
+    # The one source the mean shortcut below reads, of an observation its monitor need not compute; only regular observations have one.
+    obs_source = first_source(obs_def)
     obs_aggregation = obs_def.aggregation if obs_def else None
     agg_str = str(obs_aggregation) if obs_aggregation else None
 
@@ -1522,7 +1506,7 @@ def _${algo_name}_tuning_core_impl(
 % elif obs_def and obs_source and state_idx is not None:
         ${obs_mean_lines(obs, obs_def, state_idx, tail_rings.get(obs))}
 % elif by_monitor and obs not in source_observations_needed:
-        # Use observation monitor for pipeline (squeeze to remove state dimension)
+        # Computed by its monitor (squeeze to remove state dimension)
         _${obs}_result = _${obs}_monitor(result)
         ${obs} = _${obs}_result.data if hasattr(_${obs}_result, 'data') else _${obs}_result
         ${obs} = jnp.squeeze(${obs})  # Remove extra dimensions for scalar/vector operations
@@ -1539,15 +1523,10 @@ def _${algo_name}_tuning_core_impl(
 <%
     # Check if observable is defined in observations section
     obs_def = observations_dict.get(obs)
-    by_monitor = bool(obs_def) and monitor_computed(obs_def)
+    by_monitor = monitor_computed(obs_def)
     if obs_def:
-        # Observable defined in observations - check source and aggregation
-        obs_source = obs_def.source
-        # The mean shortcut below reads the one source of an observation its monitor need not compute.
-        if isinstance(obs_source, (list, tuple)):
-            obs_source = obs_source[0] if obs_source else None
-        if obs_source is not None and hasattr(obs_source, 'name'):
-            obs_source = obs_source.name
+        # The one source the mean shortcut below reads, of an observation its monitor need not compute.
+        obs_source = first_source(obs_def)
         obs_aggregation = obs_def.aggregation
         # Convert enum to string for comparison
         agg_str = str(obs_aggregation) if obs_aggregation else None
@@ -1563,15 +1542,14 @@ def _${algo_name}_tuning_core_impl(
         state_idx = None
         obs_source = None
         agg_str = None
-        by_monitor = False
 
-    # Generate Python class name for pipeline-based observations
+    # The class name of the monitor that computes the observation
     obs_class_name = monitor_class_name(obs)
 %>
 % if obs_def and obs_source and state_idx is not None:
         ${obs_mean_lines(obs, obs_def, state_idx, tail_rings.get(obs))}
 % elif by_monitor:
-        # Use observation monitor for pipeline (squeeze to remove state dimension)
+        # Computed by its monitor (squeeze to remove state dimension)
         _${obs}_result = _${obs}_monitor(result)
         ${obs} = _${obs}_result.data if hasattr(_${obs}_result, 'data') else _${obs}_result
         ${obs} = jnp.squeeze(${obs})  # Remove extra dimensions for scalar/vector operations
@@ -1801,11 +1779,11 @@ def _${algo_name}_tuning_core_impl(
 % for dobs_name in streaming_map.keys():
             '${dobs_name}__acc': _${dobs_name}_acc,
 % endfor
-% for obs, obs_class in pipeline_observations:
+% for obs, obs_class in monitored_observations:
             '${obs}__mon': _${obs}_monitor,
 % endfor
 % for src_obs, src_class in source_monitors:
-% if src_obs not in [o[0] for o in pipeline_observations]:
+% if src_obs not in [o[0] for o in monitored_observations]:
             '${src_obs}__mon': _${src_obs}_monitor,
 % endif
 % endfor
@@ -1844,11 +1822,11 @@ def _${algo_name}_tuning_core_impl(
 % for dobs_name in streaming_map.keys():
         '${dobs_name}__acc': _${dobs_name}_acc,
 % endfor
-% for obs, obs_class in pipeline_observations:
+% for obs, obs_class in monitored_observations:
         '${obs}__mon': _${obs}_monitor,
 % endfor
 % for src_obs, src_class in source_monitors:
-% if src_obs not in [o[0] for o in pipeline_observations]:
+% if src_obs not in [o[0] for o in monitored_observations]:
         '${src_obs}__mon': _${src_obs}_monitor,
 % endif
 % endfor

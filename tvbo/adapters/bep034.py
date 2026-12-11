@@ -1,12 +1,15 @@
-"""Write finished results as a BIDS dataset in the layout the revised BEP034 proposes, and read an experiment back from one.
+"""Write finished results as a BIDS dataset in the layout the revised BEP034 proposes; `tvbo.SimulationExperiment.from_bids` reads an experiment back from one.
 
-In that layout `spec/sim-<label>_experiment.json` describes a simulation experiment in the format `dataset_description.json` declares (`ModelFormat`, `ModelFormatVersion`), every result file carries the entity `sim-<label>`, and a `_result.h5` container has a JSON sidecar that describes each of its arrays and points from the axis of a parameter exploration to the parameter it varies. A description in the top-level `spec/` holds for all subjects, and one in `sub-<label>/[ses-<label>/]spec/` states only what differs for that subject, or for that session of it. The connectome of an experiment is described in `spec/` too, and that description names the files that hold its arrays, in TVB-O's container or as CIFTI-2 parcellated connectivity files, so the layout needs no connectivity format of its own. BEP034 is a proposal under revision, so the layout can still change.
+In that layout `spec/sim-<label>_experiment.json` describes a simulation experiment in the format `dataset_description.json` declares (`ModelFormat`, `ModelFormatVersion`), every result file carries the entity `sim-<label>`, and a `_result.h5` container has a JSON sidecar that describes each of its arrays and points from the axis of a parameter exploration to the parameter it varies. A description in the top-level `spec/` holds for all subjects, and one in `sub-<label>/[ses-<label>/]spec/` states only what differs for that subject, or for that session of it. The dynamics and the network of an experiment are described in `spec/` too, once for the experiments that share them, which name them by `iri`; the network description names the files that hold its arrays, in TVB-O's container or as CIFTI-2 parcellated connectivity files, so the layout needs no connectivity format of its own. BEP034 is a proposal under revision, so the layout can still change.
 """
 
 from __future__ import annotations
 
+import ast
+import hashlib
 import json
 import math
+import re
 import shutil
 from pathlib import Path
 from typing import NamedTuple
@@ -14,11 +17,10 @@ from typing import NamedTuple
 import xarray as xr
 import yaml
 
-import tvbo
-from tvbo.adapters.bids import BIDS_URI, bids_uri_path, entity_label
-from tvbo.data.dataref import sidecar_path
+from tvbo.adapters.bids import level_path, map_scalars
+from tvbo.data.dataref import experiment_id, sidecar_path
 from tvbo.data.matrix_io import file_slots
-from tvbo.data.network_io import load_network
+from tvbo.data.network_io import CONNECTIVITY_SLOTS, load_network
 from tvbo.data.registry import stem_entities
 from tvbo.datamodel.pydantic import version as schema_version
 from tvbo.utils import NOISE_SCOPE, deep_merge
@@ -32,9 +34,6 @@ OWN_DATASET = "bids::"
 
 MAPPED_ENTITIES = frozenset({"sub", "ses", "exp", "model"})
 """The entities of a native result name the layout has a place for: `exp-` becomes `sim-`, and `model-` is dropped because the description states the model."""
-
-NON_FINITE = {"Infinity": math.inf, "-Infinity": -math.inf, "NaN": math.nan}
-"""How a description spells the numbers JSON has no token for, as strings."""
 
 DIMENSIONS = {
     "time": "Sample time on the clock of the experiment.",
@@ -53,10 +52,11 @@ NETWORK_DATA = Path("sourcedata", "networks")
 
 
 class Export(NamedTuple):
-    """What an export wrote, and each native result it left out with the reason."""
+    """What an export wrote, each native result it left out with the reason, and each description that reads by reference what the dataset does not hold, with the places of those `used:` entries as JSON Pointers."""
 
     written: list[Path]
     skipped: dict[Path, str]
+    references: dict[Path, list[str]]
 
 
 def _leaves(node, path: tuple = ()):
@@ -79,17 +79,8 @@ def _nested(leaves: dict) -> dict:
     return root
 
 
-def _mapped(node, scalar):
-    """`node` with `scalar` applied to every value that is neither a mapping nor a list."""
-    if isinstance(node, dict):
-        return {key: _mapped(value, scalar) for key, value in node.items()}
-    if isinstance(node, list):
-        return [_mapped(value, scalar) for value in node]
-    return scalar(node)
-
-
 def _spelled(value):
-    """`value` as JSON can spell it: a non-finite number becomes its name in `NON_FINITE`."""
+    """`value` as JSON can spell it: a non-finite number becomes its name in `tvbo.adapters.bids.NON_FINITE`."""
     if isinstance(value, float) and not math.isfinite(value):
         return json.dumps(value)
     return value
@@ -97,9 +88,49 @@ def _spelled(value):
 
 def _write_json(path: Path, data) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(_mapped(data, _spelled), indent=2, ensure_ascii=False, allow_nan=False)
+    text = json.dumps(map_scalars(data, _spelled), indent=2, ensure_ascii=False, allow_nan=False)
     path.write_text(text + "\n", encoding="utf-8")
     return path
+
+
+def _modules(node) -> set[str]:
+    """The module of every callable `node` names by `module:`."""
+    if isinstance(node, dict):
+        own = {node["module"]} if isinstance(node.get("module"), str) else set()
+        return own.union(*map(_modules, node.values()))
+    if isinstance(node, list):
+        return set().union(*map(_modules, node))
+    return set()
+
+
+def _write_code(code: Path, out: Path, natives: dict[str, dict]) -> list[Path]:
+    """Copy to `out/code/` each module or package of the directory `code` that a description of `natives` names, with the modules and packages of `code` it imports, and return the files written; a module `code` does not hold is left to the environment, and so is one only imported dynamically (`importlib`)."""
+
+    def own(name: str) -> Path | None:
+        top = name.split(".")[0]
+        if (code / top / "__init__.py").is_file():
+            return code / top
+        path = code / f"{top}.py"
+        return path if path.is_file() else None
+
+    def files(path: Path) -> list[Path]:
+        if path.is_file():
+            return [path]
+        return sorted(file for file in path.rglob("*") if file.is_file() and "__pycache__" not in file.parts)
+
+    todo, copied = [path for path in map(own, _modules(natives)) if path], set()
+    while todo:
+        path = todo.pop()
+        if path in copied:
+            continue
+        copied.add(path)
+        for source in (file for file in files(path) if file.suffix == ".py"):
+            for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"), filename=str(source))):
+                if isinstance(node, ast.Import):
+                    todo += filter(None, (own(alias.name) for alias in node.names))
+                elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                    todo += filter(None, [own(node.module)])
+    return [_copy(source, out / "code" / source.relative_to(code)) for path in sorted(copied) for source in files(path)]
 
 
 def _copy(source: Path, target: Path) -> Path:
@@ -205,36 +236,34 @@ def _array_descriptions(container: Path, record: dict) -> dict:
     return described
 
 
-def _level(subject: str | None, session: str | None) -> tuple[str, str]:
-    """The directory, from the dataset root, and the name prefix of the files of one subject and session: `sub-01/ses-pre` and `sub-01_ses-pre_`, and both empty for a group-level file."""
-    parts = [f"{key}-{entity_label(key, value)}" for key, value in (("sub", subject), ("ses", session)) if value]
-    return "/".join(parts), "".join(f"{part}_" for part in parts)
-
-
-def export_results(source: str | Path, out: str | Path, connectome: str = "h5") -> Export:
+def export_results(source: str | Path, out: str | Path, connectome: str = "h5", code: str | Path | None = None) -> Export:
     """Write the results of the directory `source`, as a run left them, to `out` as a BEP034 derivative dataset.
 
-    Each `[sub-<label>_][ses-<label>_]exp-<id>_model-<name>_result.h5` becomes `[sub-<label>_][ses-<label>_]sim-<id>_result.h5` with a JSON sidecar, in `sub-<label>/[ses-<label>/]` when it has a subject, its frozen recipe becomes `spec/sim-<id>_experiment.json` (a non-finite number as its name, since JSON has no token for one), and the sidecar of its connectome companion becomes `spec/sim-<id>_network.json`, in the `spec/` of its subject or session when the results of the experiment ran on different connectomes, which the description of the experiment names by BIDS URI. The arrays of the connectome are an input of the simulation and go to `sourcedata/networks/`, where the network description names them by BIDS URI; a network that states its nodes and edges in its sidecar has none. Results of one experiment for several subjects or sessions share one description, and the file of each subject, or of each session of it, states only the values that differ; a connectome that every recipe names is written once, at the top level.
+    Each `[sub-<label>_][ses-<label>_]exp-<id>_model-<name>_result.h5` becomes `[sub-<label>_][ses-<label>_]sim-<id>_result.h5` with a JSON sidecar, in `sub-<label>/[ses-<label>/]` when it has a subject, its frozen recipe becomes `spec/sim-<id>_experiment.json` (a non-finite number as its name, since JSON has no token for one), and its dynamics and its network become `spec/desc-<name>_dynamics.json` (`_write_dynamics`) and a network description (`_write_networks`), which the description of the experiment names by `iri` as BIDS URIs, stating beside each only its own values. The arrays of a network are an input of the simulation and go to `sourcedata/networks/`, where the network description names them by BIDS URI; a network that states its nodes and edges in its sidecar has none. Results of one experiment for several subjects or sessions share one description, and the file of each subject, or of each session of it, states only the values that differ.
 
     Args:
         source: A directory of results with their frozen recipes and a `dataset_description.json`.
         out: The dataset directory to write, absent or empty.
         connectome: How the arrays of a connectome are written: `h5`, the container the run wrote, or `pconn`, a CIFTI-2 parcellated connectivity file for each dense node-by-node layer and a CSV for every other array.
+        code: The directory of the study's own modules, such as its `code/`. Each module of it that a description names (`module:`), with the modules of it that one imports, is copied to the dataset's `code/`, where `SimulationExperiment.from_bids` finds it.
 
     Returns:
-        The files written, and every `_result.h5` left out with the reason.
+        The files written, every `_result.h5` left out with the reason, and every description that reads by reference what the dataset does not hold (`_references`).
 
     Raises:
         FileExistsError: `out` holds files already.
+        FileNotFoundError: `code` is given and is no directory.
         ValueError: `connectome` is neither `h5` nor `pconn`, `source` holds no result of a simulation experiment, or an experiment has results with and without a subject, with and without a session for one subject, or two results for one subject and session.
 
     A failure after writing began leaves `out` as it was found, so the export can be run again.
     """
-    source, out = Path(source), Path(out)
+    source, out, code = Path(source), Path(out), Path(code) if code else None
     if connectome not in ("h5", "pconn"):
         raise ValueError(f"A connectome is written as `h5` or `pconn`, not {connectome!r}.")
     if out.exists() and any(out.iterdir()):
         raise FileExistsError(f"{out} is not empty; a dataset is written to a new directory.")
+    if code and not code.is_dir():
+        raise FileNotFoundError(f"{code} is no directory of the study's code.")
     runs: dict[str, dict[tuple[str | None, str | None], Path]] = {}
     skipped: dict[Path, str] = {}
     for container in sorted(source.glob("*_result.h5")):
@@ -265,7 +294,8 @@ def export_results(source: str | Path, out: str | Path, connectome: str = "h5") 
 
     existed = out.exists()
     try:
-        return Export(_write_dataset(source, out, runs, connectome), skipped)
+        written = _write_dataset(source, out, runs, connectome, code)
+        return Export(written, skipped, _references(written))
     except BaseException:
         shutil.rmtree(out, ignore_errors=True)
         if existed:
@@ -273,24 +303,48 @@ def export_results(source: str | Path, out: str | Path, connectome: str = "h5") 
         raise
 
 
+def _references(written: list[Path]) -> dict[Path, list[str]]:
+    """Each description among `written` that reads by `used:` what the dataset does not hold, with the JSON Pointer of every record that does. A reference to an experiment whose result is among `written` is read from the dataset (`tvbo.data.dataref.locate_exp_container`), so it is none of them."""
+    held = {stem_entities(path.stem)["sim"] for path in written if path.name.endswith("_result.h5")}
+    found = {}
+    for path in written:
+        if path.parent.name == "spec":
+            description = json.loads(path.read_text(encoding="utf-8"))
+            places = [
+                _json_pointer(place)
+                for place, node in _mappings(description)
+                if isinstance(used := node.get("used"), dict) and experiment_id(used.get("experiment")) not in held
+            ]
+            if places:
+                found[path] = places
+    return found
+
+
 def _write_network(source: Path, companion: str, out: Path, described: Path, connectome: str) -> list[Path]:
     """Write the connectome `companion` of `source` as the description `described` of the dataset `out`, and return the files written.
 
-    Its arrays go to `NETWORK_DATA` under the name of the description, which names each file by BIDS URI: the container as the run wrote it, or with `connectome` `pconn` the files a save in that format writes (`tvbo.data.network_io.save_network`). A network that states its nodes and edges in its sidecar has no such file.
+    Its arrays go to `NETWORK_DATA` under the name of the description, which names each file by BIDS URI: the container as the run wrote it, or with `connectome` `pconn` the files a save in that format writes (`tvbo.data.network_io.save_network`). A layer the run read by reference (`used:`) is stated as the matrix the container holds for it (`Network.hold_stored_layers`), since what the reference names is no part of the dataset. A network that states its nodes and edges in its sidecar has no such file.
     """
     native = source / companion
     stated = native.with_suffix(".yaml")
     folder = out / NETWORK_DATA
     if connectome == "pconn" and native.exists():
+        network = load_network(stated)
+        network.hold_stored_layers()
         saved = folder / described.name
         folder.mkdir(parents=True, exist_ok=True)
-        load_network(stated).save(saved, binary_format="pconn", sidecar_format="json")
+        network.save(saved, binary_format="pconn", sidecar_format="json")
         sidecar = json.loads(saved.read_text(encoding="utf-8"))
         saved.unlink()
     else:
         sidecar = yaml.safe_load(stated.read_text(encoding="utf-8"))
         if "data_file" not in sidecar and not native.exists():
             return [_write_json(described, sidecar)]
+        referenced = [edge for edge in sidecar.get("edges") or [] if edge.get("used")]
+        held = load_network(stated).hold_stored_layers() if referenced else []
+        for edge in referenced:
+            if edge.get("label") in held:
+                del edge["used"]
         sidecar["data_file"] = _copy(native, folder / described.with_suffix(".h5").name).name
     named = file_slots(sidecar)
     files = dict.fromkeys(folder / record[slot] for record, slot in named)
@@ -300,94 +354,162 @@ def _write_network(source: Path, companion: str, out: Path, described: Path, con
 
 
 def _write_dataset(
-    source: Path, out: Path, runs: dict[str, dict[tuple[str | None, str | None], Path]], connectome: str
+    source: Path, out: Path, runs: dict[str, dict[tuple[str | None, str | None], Path]], connectome: str, code: Path | None
 ) -> list[Path]:
     """Write the dataset of `export_results` for `runs`, the container of each subject and session of each experiment, and return the files written."""
     description = json.loads((source / "dataset_description.json").read_text(encoding="utf-8"))
     description |= {"DatasetType": "derivative", "ModelFormat": MODEL_FORMAT, "ModelFormatVersion": schema_version}
     written = [_write_json(out / "dataset_description.json", description)]
-    for simulation, containers in runs.items():
-        records = {}
-        networks: set[Path] = set()
-        natives = {
+    natives = {
+        simulation: {
             level: yaml.safe_load(sidecar_path(container).read_text(encoding="utf-8"))
             for level, container in containers.items()
         }
-        one_network = (
-            len(natives) > 1 and len({(record.get("network") or {}).get("data_file") for record in natives.values()}) == 1
-        )
+        for simulation, containers in runs.items()
+    }
+    for simulation, containers in runs.items():
         for level, container in containers.items():
-            directory, prefix = _level(*level)
-            home = out / directory
-            stem = f"{prefix}sim-{simulation}"
-            record = natives[level]
-            companion = (record.get("network") or {}).get("data_file")
-            if companion:
-                described = (
-                    out / "spec" / f"sim-{simulation}_network.json" if one_network else home / "spec" / f"{stem}_network.json"
+            directory, prefix = level_path(*level)
+            stem = out / directory / f"{prefix}sim-{simulation}"
+            written.append(_copy(container, stem.with_name(f"{stem.name}_result.h5")))
+            written.append(
+                _write_json(
+                    stem.with_name(f"{stem.name}_result.json"), _array_descriptions(container, natives[simulation][level])
                 )
-                if described not in networks:
-                    networks.add(described)
-                    written += _write_network(source, companion, out, described, connectome)
-                record["network"]["data_file"] = OWN_DATASET + described.relative_to(out).as_posix()
-            written.append(_copy(container, home / f"{stem}_result.h5"))
-            written.append(_write_json(home / f"{stem}_result.json", _array_descriptions(container, record)))
-            records[level] = dict(_leaves(record))
-        first, *others = records.values()
-        shared = {
-            path: value for path, value in first.items() if all(path in leaves and leaves[path] == value for leaves in others)
-        }
+            )
+    if code:
+        written += _write_code(code, out, natives)
+    written += _write_dynamics(out, natives)
+    written += _write_networks(source, out, natives, connectome)
+    for simulation, records in natives.items():
+        leaves = {level: dict(_leaves(record)) for level, record in records.items()}
+        first, *others = leaves.values()
+        shared = {path: value for path, value in first.items() if all(path in own and own[path] == value for own in others)}
         name = f"sim-{simulation}_experiment.json"
         written.append(_write_json(out / "spec" / name, _nested(shared)))
-        for level, leaves in records.items():
-            directory, prefix = _level(*level)
-            own = {path: value for path, value in leaves.items() if path not in shared}
-            if own:
-                written.append(_write_json(out / directory / "spec" / f"{prefix}{name}", _nested(own)))
+        for level, own in leaves.items():
+            directory, prefix = level_path(*level)
+            differing = {path: value for path, value in own.items() if path not in shared}
+            if differing:
+                written.append(_write_json(out / directory / "spec" / f"{prefix}{name}", _nested(differing)))
     return written
 
 
-def read_description(dataset: str | Path, simulation: str, subject: str | None = None, session: str | None = None) -> dict:
-    """The description of the experiment `sim-<simulation>` in a BEP034 dataset, as one mapping.
+def _label(text) -> str:
+    """The `desc-` label that `text`, the name of a dynamics or the label of a network, gives its file: its words in CamelCase, alphanumeric only."""
+    return "".join(word[:1].upper() + word[1:] for word in re.findall(r"[0-9A-Za-z]+", str(text or "")))
 
-    The values `sub-<subject>/spec/` states replace those of the top-level `spec/`, and those `sub-<subject>/ses-<session>/spec/` states replace both; a value that is a BIDS URI (`bids::<path>`, or `bids:<name>:<path>` for a dataset its `DatasetLinks` give) becomes the absolute path of that file (`tvbo.adapters.bids.bids_uri_path`), and the name of a non-finite number (`Infinity`, `-Infinity`, `NaN`) becomes that number.
 
-    Args:
-        dataset: The root of the dataset.
-        simulation: The label of the `sim-` entity.
-        subject: The label of the `sub-` entity whose values are merged in, if any.
-        session: The label of the `ses-` entity of that subject whose values are merged in, if any.
+def _most_common(components: list[dict]) -> dict:
+    """The component that most of `components` equal, the first of them on a tie."""
+    spelled = [json.dumps(component, sort_keys=True, default=str) for component in components]
+    return components[max(range(len(components)), key=lambda index: (spelled.count(spelled[index]), -index))]
 
-    Raises:
-        FileNotFoundError: The dataset has no `sub-<subject>` directory, or that subject no `ses-<session>` directory.
-        ValueError: A session is named without its subject.
+
+class _Member(NamedTuple):
+    """One experiment's dynamics or network at one subject and session, and what a description it shares has to state as it does."""
+
+    simulation: str
+    level: tuple[str | None, str | None]
+    record: dict
+    component: dict
+    held: str
+
+
+def _states_over(component: dict, stated: dict) -> bool:
+    """Whether `component` states every value of `stated`, so that it reads as `stated` with its own values over it."""
+    return not set(dict(_leaves(stated))) - set(dict(_leaves(component)))
+
+
+def _places(out: Path, suffix: str, named: dict[str, list[_Member]]) -> dict[Path, tuple[dict, list[_Member]]]:
+    """Where each description of `named`, its members under the name of their file, goes, what it states, and the members that name it.
+
+    The file `spec/<name>_<suffix>.json` states the component most members state, and its members are those that hold what it holds (`_Member.held`) and state every value it does. Any other member gets a description of its own: `spec/sim-<id>_<suffix>.json` where all members of its experiment are such and state one component, else one in the `spec/` of each subject or session.
     """
-    if session and not subject:
-        raise ValueError(f"the session {session!r} is one of a subject's, so name the subject too.")
-    dataset = Path(dataset).resolve()
-    name = f"sim-{simulation}_experiment.json"
-    description = json.loads((dataset / "spec" / name).read_text(encoding="utf-8"))
-    levels = [(subject, None)] if subject else []
-    if session:
-        levels.append((subject, session))
-    for level in levels:
-        directory, prefix = _level(*level)
-        if not (dataset / directory).is_dir():
-            raise FileNotFoundError(f"{dataset} has no {'session' if level[1] else 'subject'} {directory}.")
-        own = dataset / directory / "spec" / f"{prefix}{name}"
-        if own.exists():
-            description = deep_merge(description, json.loads(own.read_text(encoding="utf-8")))
-
-    def read(value):
-        if not isinstance(value, str):
-            return value
-        if BIDS_URI.fullmatch(value):
-            return str(bids_uri_path(value, dataset))
-        return NON_FINITE.get(value, value)
-
-    return _mapped(description, read)
+    places: dict[Path, tuple[dict, list[_Member]]] = {}
+    for name, group in named.items():
+        common = _most_common([member.component for member in group])
+        held = next(member.held for member in group if member.component == common)
+        sharing = [member for member in group if member.held == held and _states_over(member.component, common)]
+        places[out / "spec" / f"{name}_{suffix}.json"] = (common, sharing)
+        rest = [member for member in group if not any(member is other for other in sharing)]
+        for simulation in dict.fromkeys(member.simulation for member in rest):
+            own = [member for member in rest if member.simulation == simulation]
+            top = out / "spec" / f"sim-{simulation}_{suffix}.json"
+            whole = len(own) == sum(member.simulation == simulation for member in group)
+            if (
+                whole
+                and top not in places
+                and len({json.dumps([m.component, m.held], sort_keys=True, default=str) for m in own}) == 1
+            ):
+                places[top] = (own[0].component, own)
+                continue
+            for member in own:
+                directory, prefix = level_path(*member.level)
+                places[out / directory / "spec" / f"{prefix}sim-{simulation}_{suffix}.json"] = (member.component, [member])
+    return places
 
 
-def load_experiment(dataset: str | Path, simulation: str, subject: str | None = None, session: str | None = None):
-    """The `SimulationExperiment` that `read_description` describes."""
-    return tvbo.SimulationExperiment.from_dict(read_description(dataset, simulation, subject, session))
+def _pointing(component: dict, stated: dict, uri: str) -> dict:
+    """`component` as the `iri` of the description `uri` that states `stated`, with each value of `component` that differs from it."""
+    own, theirs = dict(_leaves(component)), dict(_leaves(stated))
+    return {"iri": uri, **_nested({path: value for path, value in own.items() if path not in theirs or theirs[path] != value})}
+
+
+def _uri(out: Path, path: Path) -> str:
+    return OWN_DATASET + path.relative_to(out).as_posix()
+
+
+def _write_dynamics(out: Path, natives: dict[str, dict]) -> list[Path]:
+    """Write the dynamics of the experiments of `natives` to `spec/desc-<name>_dynamics.json`, one for those that share it (`_places`), and make each experiment name its file by `iri` and state only its own values; return the files written. A dynamics without a name stays in its experiment."""
+    named: dict[str, list[_Member]] = {}
+    for simulation, records in natives.items():
+        for level, record in records.items():
+            dynamics = record.get("dynamics")
+            if isinstance(dynamics, dict) and _label(dynamics.get("name")):
+                member = _Member(simulation, level, record, dynamics, json.dumps(dynamics.get("iri")))
+                named.setdefault(f"desc-{_label(dynamics['name'])}", []).append(member)
+    written = []
+    for path, (stated, members) in _places(out, "dynamics", named).items():
+        written.append(_write_json(path, stated))
+        for member in members:
+            member.record["dynamics"] = _pointing(member.component, stated, _uri(out, path))
+    return written
+
+
+def _write_networks(source: Path, out: Path, natives: dict[str, dict], connectome: str) -> list[Path]:
+    """Write the network of each experiment of `natives` to a network description, one for those that share it (`_places`), and make each experiment name its file by `iri` and state only its own values; return the files written.
+
+    A network is named `desc-<label>` by its label, as the experiment or the file the run wrote beside the result states it, and `sim-<id>` without one. Networks share a description where they hold one connectivity: the container the run wrote (`_write_network`), the file beside it, and the nodes and edges they state (`tvbo.data.network_io.CONNECTIVITY_SLOTS`), compared by their sha256.
+    """
+    named: dict[str, list[_Member]] = {}
+    for simulation, records in natives.items():
+        for level, record in records.items():
+            network = record.get("network")
+            if not isinstance(network, dict):
+                continue
+            block = {key: value for key, value in network.items() if key != "data_file"}
+            native = source / network["data_file"] if network.get("data_file") else None
+            beside = native.with_suffix(".yaml") if native else None
+            stated = (yaml.safe_load(beside.read_text(encoding="utf-8")) or {}) if beside and beside.exists() else {}
+            held = hashlib.sha256(native.read_bytes() if native and native.exists() else b"")
+            connectivity = {key: value for key, value in stated.items() if key != "data_file"}
+            held.update(
+                json.dumps(
+                    [connectivity, [block.get(key) for key in CONNECTIVITY_SLOTS]], sort_keys=True, default=str
+                ).encode()
+            )
+            label = _label(block.get("label") or stated.get("label"))
+            member = _Member(simulation, level, record, block, held.hexdigest())
+            named.setdefault(f"desc-{label}" if label else f"sim-{simulation}", []).append(member)
+    written = []
+    for path, (common, members) in _places(out, "network", named).items():
+        stated = common
+        companion = members[0].record["network"].get("data_file")
+        if companion:
+            written += _write_network(source, companion, out, path, connectome)
+            stated = deep_merge(json.loads(path.read_text(encoding="utf-8")), common)
+        written.append(_write_json(path, stated))
+        for member in members:
+            member.record["network"] = _pointing(member.component, common, _uri(out, path))
+    return list(dict.fromkeys(written))

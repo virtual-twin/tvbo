@@ -126,7 +126,7 @@ STAGE3 = grow(
   noise:
     noise_type: gaussian
     targets: [y4]
-    parameters: {sigma: {value: 0.002}}""",
+    parameters: {sigma: {value: 0.05}}""",
 )
 
 driven = SimulationExperiment.from_string(STAGE3).run()
@@ -177,7 +177,7 @@ column_hz = [peak_hz(cells[i]) for i in range(cells.shape[0])]
 print({mu: round(hz, 2) for mu, hz in zip(DRIVES, column_hz)})
 ```
 
-The column's rhythm rides on its drive, which is Jansen and Rit's own result: the same circuit sits in the theta band when weakly driven and climbs toward alpha as the input grows.
+The column's rhythm rides on its drive, which is Jansen and Rit's own result: the same circuit oscillates at a few hertz when weakly driven and reaches the alpha band as the input grows.
 
 ## Stage 5 — put it on a connectome
 
@@ -200,7 +200,7 @@ STAGE5 = grow(
   coupling:
     c_glob:
       iri: tvbo:coupling_functions/SigmoidalJansenRit
-      parameters: {a: {value: 25.0}}""",
+      parameters: {a: {value: 0.1}}""",
 )
 
 network = SimulationExperiment.from_string(STAGE5).run()
@@ -209,9 +209,11 @@ network_hz = [peak_hz(net_cells[i]) for i in range(net_cells.shape[0])]
 print({mu: round(hz, 2) for mu, hz in zip(DRIVES, network_hz)})
 ```
 
+The gain `a` scales what a region receives from all the others. With the weights normalized to a mean of 1, a region's summed weights run into the hundreds, so a gain of $0.1$ keeps the coupled input on the scale of the drive itself. A gain in the tens swamps the drive: every region leaves the physiological range for a slow oscillation that no longer depends on `mu`.
+
 ```{python}
 #| label: fig-stage-5
-#| fig-cap: "The same drive sweep, run on one column and on 87 coupled regions. Coupling supplies input the column cannot tell apart from its own drive, so the network's rhythm stops tracking `mu`."
+#| fig-cap: "The same drive sweep, run on one column and on 87 regions coupled at gain $a = 0.1$. The coupled regions oscillate in the column's band, and their rhythm rises with the drive."
 #| code-fold: true
 fig, ax = plt.subplots(figsize=(6, 2.8))
 ax.plot(DRIVES, column_hz, "o-", lw=1.4, label="1 column")
@@ -248,17 +250,32 @@ experiments:
     <<: *network_sweep
 
 analyses:
-  peak_frequency:
-    code_source: {module: rhythm, callable: peak_frequency}
-    used:
-      - {experiment: 1, output: observation__eeg}
-      - {experiment: 2, output: observation__eeg}
+  - name: peak_frequency
+    callable: {module: rhythm, name: peak_frequency}
+    arguments:
+      single: {used: {experiment: 1, output: observation__eeg}}
+      network: {used: {experiment: 2, output: observation__eeg}}
 
 figures:
-  - name: fig1
+  - name: rhythm
+    layout: "a"
     panels:
-      a: {kind: line, layers: [{used: {analysis: peak_frequency}}]}
+      a:
+        kind: cartesian
+        xlabel: "Mean drive $\\mu$"
+        ylabel: "Peak frequency (Hz)"
+        layers:
+          - used: {analysis: peak_frequency, output: single}
+            mark: line
+            encoding: {x: mu}
+          - used: {analysis: peak_frequency, output: network}
+            mark: line
+            encoding: {x: mu}
 ```
+
+`peak_frequency` is the study's own function, in `code/rhythm.py`. It returns one array on `mu` per argument, under the argument's name, and those names are the `output:` the figure's two layers read.
+
+The Figures pages run these blocks. [Your first figure](Figures/FirstFigure.qmd) and the pages after it draw every example from one study made of them: the single column, the column swept over its drive, the 87 coupled regions, the analyses that reduce them, and one figure per example.
 
 ## Where each block is documented
 
