@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import cache
 
 import numpy as np
 import sympy as sp
@@ -32,6 +33,7 @@ AXIS_ARGUMENTS: dict[str, int] = {
     "argmin": 1,
     "squeeze": 1,
     "diff": 2,
+    "positions": 1,
 }
 """For each primitive that takes an axis, the position of that argument. The axis is an integer literal or the name of one of its operand's axes."""
 
@@ -123,22 +125,58 @@ def _size(labels) -> int | None:
     return labels.size if isinstance(labels, Unlabelled) else len(labels)
 
 
+LABEL_RTOL = 1e-12
+"""The relative difference, of a label or of the axis' largest label, within which two float labels name the same entry: stamps computed two ways (``1.44`` and ``1.4400000000000002``) differ by roundoff only."""
+
+LABEL_EPSILONS = 16
+"""How many machine epsilons of the coarser float labels two labels may differ by, where that is more than :data:`LABEL_RTOL`, and name the same entry: a stamp stored in float32 lies within a few of its epsilons of the same stamp in float64."""
+
+
 def _same(a, b) -> bool:
-    return a is b or (
-        not isinstance(a, (Unlabelled, _StandIn)) and not isinstance(b, (Unlabelled, _StandIn)) and np.array_equal(a, b)
-    )
+    """Whether *a* and *b* are the same labels: float labels within :data:`LABEL_RTOL` or :data:`LABEL_EPSILONS` epsilons of the coarser float dtype, whichever is wider, any other exactly."""
+    if a is b:
+        return True
+    if isinstance(a, (Unlabelled, _StandIn)) or isinstance(b, (Unlabelled, _StandIn)) or np.shape(a) != np.shape(b):
+        return False
+    a, b = np.asarray(a), np.asarray(b)
+    if np.array_equal(a, b):
+        return True
+    eps = [np.finfo(x.dtype).eps for x in (a, b) if np.issubdtype(x.dtype, np.floating)]
+    if not eps or not all(np.issubdtype(x.dtype, np.number) for x in (a, b)):
+        return False
+    rtol = max(LABEL_RTOL, LABEL_EPSILONS * max(eps))
+    scale = max(np.abs(a).max(initial=0), np.abs(b).max(initial=0))
+    return np.allclose(a, b, rtol=rtol, atol=rtol * scale)
 
 
-def _merge_labels(seen: list):
-    """The labels of one axis of an elementwise combination: a length-one axis broadcasts and takes the longer operand's labels, and equal labels stay; labels that disagree, or an operand's axis that carries none, leave the axis :class:`Unlabelled`."""
+def _neighbours(a, b) -> bool:
+    """Whether labels *a* and *b* are one axis' labels offset by one entry, as the two slices of a difference of neighbours are."""
+    return len(a) == len(b) > 1 and (_same(a[1:], b[:-1]) or _same(b[1:], a[:-1]))
+
+
+def _merge_labels(name: str, seen: list):
+    """The labels of axis *name* of an elementwise combination: a length-one axis that carries no labels (:data:`STAND_IN`) broadcasts and takes the longer operand's labels, and equal labels stay; an operand's axis that carries none leaves the axis :class:`Unlabelled`. Operands that label it with different labels, a length-one labelled axis beside a longer one among them, are refused, naming both label lists (:func:`tvbo.utils.labels_offered`), since numpy would pair them by position where xarray pairs them by label."""
     if any(labels is None for labels in seen):
         return None
     real = [labels for labels in seen if labels is not STAND_IN] or [STAND_IN]
+    labelled = [labels for labels in real if not isinstance(labels, (Unlabelled, _StandIn))]
+    clash = next((labels for labels in labelled[1:] if not _same(labelled[0], labels)), None)
+    if clash is not None:
+        way_out = (
+            f"; a difference of neighbouring entries is `diff(x, 1, {name})`, later minus earlier, which keeps the later labels"
+            if _neighbours(labelled[0], clash)
+            else ""
+        )
+        from tvbo.utils import labels_offered
+
+        first, other = np.asarray(labelled[0]).tolist(), np.asarray(clash).tolist()
+        raise ValueError(
+            f"the operands label `{name}` differently, [{labels_offered(other, first)}] and [{labels_offered(first, other)}], so they would be paired by position; select or order one onto the other's labels{way_out}."
+        )
     longer = [labels for labels in real if _size(labels) != 1] or real
     if len({_size(labels) for labels in longer}) > 1:
         return None
-    first = longer[0]
-    return first if all(_same(first, labels) for labels in longer[1:]) else Unlabelled(_size(first))
+    return Unlabelled(_size(longer[0])) if any(isinstance(labels, Unlabelled) for labels in longer) else longer[0]
 
 
 def _merge(parts: list[Axes | None]) -> Axes | None:
@@ -148,7 +186,7 @@ def _merge(parts: list[Axes | None]) -> Axes | None:
     names = _broadcast([_names(p) for p in parts])
     if names is None:
         return None
-    return tuple((name, _merge_labels([dict(p)[name] for p in parts if name in _names(p)])) for name in names)
+    return tuple((name, _merge_labels(name, [dict(p)[name] for p in parts if name in _names(p)])) for name in names)
 
 
 def _axis_of(axes: Axes, axis, signature: str) -> int | None:
@@ -366,6 +404,20 @@ def _scalar(d, args):
     return ()
 
 
+def _positions(d, args):
+    """``positions(x, axis)`` lies along that one axis of *x*, with *x*'s labels on it. A scalar operand and an axis out of its range are refused by name."""
+    signature = "positions(x, axis)"
+    x = d(args[0])
+    if x is None:
+        return None
+    if not x:
+        raise ValueError(f"{signature}: the operand is a scalar, which has no axis.")
+    k = _axis_of(x, args[1], signature)
+    if k is None:
+        raise ValueError(f"{signature}: axis {args[1]} is out of range for the operand's {len(x)} axes {list(_names(x))}.")
+    return (x[k],)
+
+
 def _broadcast_axes(d, args):
     """``broadcast_axes(x, held, to)`` (:func:`broadcast_by_name`): *x*'s axes in the order *to* names them, each it lacks of length one and labelled :data:`STAND_IN`."""
     x = d(args[0])
@@ -416,6 +468,7 @@ _RULES: dict[str, Callable] = {
     "squeeze": lambda d, args: _without(d(args[0]), args[1], "squeeze(x[, axis])") if len(args) > 1 else None,
     "percentile": _percentile,
     "corrcoef": _corrcoef,
+    "positions": _positions,
     **dict.fromkeys(("sum", "mean", "std", "var", "max", "min", "prod", "any", "all"), _whole_or_literal_reduce),
     "broadcast_axes": _broadcast_axes,
 }
@@ -455,10 +508,13 @@ def expression_axes(expr, env: Mapping[str, Axes | None]) -> Axes | None:
 
     This is what keeps a result's coordinates: ``slice_from(bold, 0, shape(bold, 0) - 50)`` keeps the last 50 time stamps of ``bold``. A bound is an integer once each ``shape(x, axis)`` in it is sized, so every other symbol in a bound is substituted into *expr* first.
 
-    Numbers are scalars; indexing drops one leading axis per index; the array primitives follow :data:`_RULES`; a symbol or an array primitive the table does not know is unknown, as is any operand that is; any other operation, and an :data:`_ELEMENTWISE` primitive, combines its operands elementwise (:func:`_merge`, :func:`_combines`).
+    Numbers are scalars; indexing drops one leading axis per index; the array primitives follow :data:`_RULES`; a symbol or an array primitive the table does not know is unknown, as is any operand that is; any other operation, and an :data:`_ELEMENTWISE` primitive, combines its operands elementwise (:func:`_merge`, :func:`_combines`). Every sub-expression is followed, each once and before the expression it is part of, also one whose enclosing call does not need its axes (a whole reduction, a function with no rule), so operands that label an axis differently are refused wherever they are combined elementwise (:func:`_merge_labels`).
     """
 
+    @cache
     def d(node):
+        for arg in node.args:
+            d(arg)
         if isinstance(node, sp.Symbol):
             return env.get(str(node))
         if getattr(node, "is_Number", False) or isinstance(node, sp.NumberSymbol) or node in (sp.true, sp.false):

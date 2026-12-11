@@ -759,7 +759,7 @@ def test_a_stack_compares_machines_along_its_declared_axis_and_labels_each_entry
     analysis = Analysis(
         name="speedup", equation={"rhs": "x.mean()"}, arguments={"x": {"stack": {"dims": ["device"], "entries": entries}}}
     )
-    x = analysis_io._kwargs_of(analysis, study / "derivatives" / "tvbo", source_dir=study)["x"]
+    x = analysis_io._kwargs_of(analysis, analysis_io.reference_context(study / "derivatives" / "tvbo", source_dir=study))["x"]
     assert (
         x.sel(device="gpu")["cpu_model"].item() == "AMD EPYC 9334" and x.sel(device="gpu")["gpu_model"].item() == "NVIDIA H200"
     )
@@ -775,5 +775,5 @@ def test_a_stack_of_one_machine_keeps_it_as_attributes(study):
     analysis = Analysis(
         name="mean", equation={"rhs": "x.mean()"}, arguments={"x": {"stack": {"dims": ["run"], "entries": entries}}}
     )
-    x = analysis_io._kwargs_of(analysis, study / "derivatives" / "tvbo", source_dir=study)["x"]
+    x = analysis_io._kwargs_of(analysis, analysis_io.reference_context(study / "derivatives" / "tvbo", source_dir=study))["x"]
     assert x.attrs["cpu_model"] == "Intel Xeon Gold 6140" and "cpu_model" not in x.coords

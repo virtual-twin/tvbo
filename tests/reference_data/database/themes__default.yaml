@@ -12,6 +12,10 @@ palette:
 - '#6b9a4b'
 - '#bf869c'
 colormaps:
-  sequential: viridis
-  diverging: RdBu_r
+  sequential:
+    name: sequential
+    value: viridis
+  diverging:
+    name: diverging
+    value: RdBu_r
 legend_frame: false

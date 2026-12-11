@@ -1,1 +1,0 @@
-- **An `ontology` extra** (`pip install "tvbo[ontology]"`, part of `all`) declares what `make gen-merged` imports besides the package: LinkML, whose OWL generator names the IRIs the A-box gives enum values, and pybtex, which reads the bibliographies.

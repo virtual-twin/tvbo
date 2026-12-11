@@ -1164,9 +1164,10 @@ classes:
         multivalued: true
         description: "The categorical hues, reached into only where a panel separates conditions. Ordered, and named by index from zero (`palette.0` is the first), so inserting a hue recolours every figure that names one after it."
       colormaps:
-        range: Colormaps
+        range: Colormap
+        multivalued: true
         inlined: true
-        description: "The continuous scales, so both kinds of colour move together and no figure names a colormap of its own."
+        description: "The continuous scales, by key, so both kinds of colour move together and no figure names a colormap of its own. Written `{key: value}`: `sequential: viridis`, `meg: plasma`, `bold: ['#000000', '#ffffff']`."
 
   Theme:
     description: "A project's whole look in one declarable object: its colours (inherited from `Palette`), the geometry a style sheet used to own — tick shape, axis weight, line weights, legend, grid, type — and the rule its axes follow: who places the ticks, where an axis ends, which spines are drawn and whether they meet. Declared on a study (`SimulationStudy.theme`) it is the one rule every figure of that study is drawn by; declared on a figure it states only that figure's differences. Either way it beats every layer in `Figure.style`, so a look a spec states cannot be quietly overridden by a sheet underneath it. It is the reason a study need not ship a `.mplstyle`: a sheet is a backend's vocabulary written outside the spec, where nothing validates it and no other backend can read it. TVB-O's own is curated at `tvbo:themes/default`; a project names that in `iri` and states only what it changes, exactly as an `Observation` or a `Coupling` reuses a curated one. A slot left unset is not a value — the layer underneath keeps it, so a theme states the look it means to fix and nothing else."
@@ -1923,21 +1924,20 @@ classes:
         range: float
         description: "Scale factor on the projected view; above 1 moves the camera in."
 
-  Colormaps:
-    description: "Continuous colour scales, by key: anything ordinal or continuous draws from one of these, anything categorical draws from `Palette.palette`, and an ordinal scale drawn as discrete swatches samples one rather than picking hues that imply no order. A value is either a registered colormap name (`viridis`) or the list of colours to ramp between (`['#000000', '#ffffff']`). The namespace is open — a project adds its own keys for the scales it distinguishes (`bold: viridis, meg: plasma, eeg: cividis`) and names them anywhere a colormap is named. `sequential` and `diverging` are the two the renderer reaches for on its own, so they are typed here and always present: a project that declares neither still has both. An open namespace cannot catch a misspelt key — `sequentiel` is read as a project key, not as a typo — which is the price of letting a project name its own scales. A key that shadows a registered colormap name is refused, so a name cannot mean two things at once."
+  Colormap:
+    description: "One continuous scale, under the key a figure names it by: anything ordinal or continuous draws from one of these, anything categorical draws from `Palette.palette`, and an ordinal scale drawn as discrete swatches samples one rather than picking hues that imply no order. The keys are open: a project adds its own for the scales it distinguishes (`bold: viridis, meg: plasma, eeg: cividis`) and names them anywhere a colormap is named. `sequential` and `diverging` are the two the renderer reaches for on its own, and are always present: a project that declares neither still has both, `sequential` for ordered magnitudes with no meaningful zero (an undeclared continuous mark, and `image.cmap`), `diverging` for signed quantities read against a midpoint (a mark whose limits are centred). An open set of keys cannot catch a misspelt one, so `sequentiel` is read as a project key, not as a typo; a key that shadows a registered colormap name is refused, so a name cannot mean two things at once."
+    slots:
+      - name
+    slot_usage:
+      name:
+        description: "The key figures name the scale by, such as `sequential` or `meg`."
     attributes:
-      sequential:
-        range: string
-        any_of:
-          - range: string
-          - array: {}
-        description: "Ordered magnitudes with no meaningful zero. The scale an undeclared continuous mark takes, and what `image.cmap` is set to."
-      diverging:
-        range: string
-        any_of:
-          - range: string
-          - array: {}
-        description: "Signed quantities read against a midpoint, where the two directions must be told apart at a glance. The scale a mark whose limits are centred takes, so a map of signed deviations is not drawn on a one-directional ramp."
+      value:
+        range: ScalarValue
+        required: true
+        annotations:
+          simple_dict_value: true
+        description: "A registered colormap name (`viridis`), or the list of colours to ramp between (`['#000000', '#ffffff']`)."
 
   RenderSpec:
     description: "A headless-browser capture recipe turning an `image` panel's HTML/URL `source` into the static file placed at its `path`. Mirrors one shot of code/capture-screenshots.py so a screenshot of the live platform (or any HTML render) is reproducible from the spec, not hand-captured. Only the `source` needs committing alongside the rendered `path`."

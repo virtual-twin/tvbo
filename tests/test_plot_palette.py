@@ -95,6 +95,16 @@ def test_a_colormap_can_be_written_as_a_list_of_colours():
     assert palette.colormap()(1.0)[:3] == (1.0, 1.0, 1.0)
 
 
+def test_a_colormap_written_as_the_datamodel_dumps_it_loads():
+    spec = palette.load({**SHEET, "colormaps": {"meg": {"name": "meg", "value": "plasma"}}})
+    assert spec["colormaps"]["meg"] == "plasma"
+
+
+def test_a_fan_wider_than_the_hues_samples_a_sequential_ramp():
+    palette.use({**SHEET, "colormaps": {"sequential": ["#000000", "#ff0000"]}})
+    assert bsplot.fan_colors(len(palette.palette()) + 1)[-1][:3] == pytest.approx((1.0, 0.0, 0.0))
+
+
 def test_an_ordinal_scale_samples_the_colormap_rather_than_the_hues():
     palette.use(SHEET)
     swatches = palette.ramp(4)

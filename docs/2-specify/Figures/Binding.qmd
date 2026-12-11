@@ -10,7 +10,7 @@ A layer has two halves. `used:` says which array to read: the container, the out
 #| code-fold: true
 #| code-summary: "Run the gallery study in a scratch directory"
 #| output: false
-from _gallery import run, show
+from _gallery import example, run, show
 
 root = run()
 ```
@@ -95,26 +95,48 @@ Each drive's spectrum peaks at the column's rhythm, which rises with the drive a
 | `detail` | A dimension a line layer draws one line per entry of, each in the layer's style and keyed once; not beside `color` |
 | `display` | A factor each channel is printed at, such as a time stored in ms and read in s |
 
-`display` converts what the axis prints and nothing else. `sel` still selects in the stored values, and every number the panel declares about that axis (`xlim`, `xticks`, `rules`, an annotation in data coordinates) is in the printed ones:
+`display` converts what the axis prints and nothing else. `sel` still selects in the stored values, and every number the panel declares about that axis (`xlim`, `xticks`, `rules`, an annotation in data coordinates) is in the printed ones. The activity trace, stored in ms and printed in s:
 
-```yaml
-encoding: {x: time, display: {x: {factor: 0.001}}}   # stored in ms, printed in s; declare xlabel: "Time (s)"
+```{python}
+#| echo: false
+#| output: asis
+example("activity", root, """
+panels:
+  a:
+    xlabel: "Time (s)"
+    xlim: [0, 2]
+    layers:
+      - used: {experiment: 1, output: observation__eeg}
+        mark: line
+        encoding: {x: time, display: {x: {factor: 0.001}}}
+""")
 ```
 
 A factor states no unit. A panel that declares no label prints the factor before the quantity's name, `0.001 × time`; the unit belongs in the label the panel declares.
 
 ## A number on the panel
 
-An annotation with `used:` reads one value from a result. With `significance:` it also reads a p-value and appends one asterisk per threshold it falls below, 0.05, 0.01 and 0.001 unless `levels` names others:
+An annotation with `used:` reads one value from a result. With `significance:` it also reads a p-value and appends one asterisk per threshold it falls below, 0.05, 0.01 and 0.001 unless `levels` names others. The strength figure's correlation, its asterisks counted against 0.1, 0.05 and 0.01, and the p-value they were counted from printed beneath it:
 
-```yaml
-annotations:
-  - text: "r = {:.2f}"
-    used: {analysis: strength_vs_sd, output: r}
-    significance: {used: {analysis: strength_vs_sd, output: p}}
-    x: 0.6
-    y: 0.9
-    coordinate_system: axes
+```{python}
+#| echo: false
+#| output: asis
+example("strength", root, """
+panels:
+  a:
+    annotations:
+      - text: "r = {:.2f}"
+        used: {analysis: strength_vs_sd, output: r}
+        significance: {used: {analysis: strength_vs_sd, output: p}, levels: [0.1, 0.05, 0.01]}
+        x: 0.6
+        y: 0.9
+        coordinate_system: axes
+      - text: "p = {:.3f}"
+        used: {analysis: strength_vs_sd, output: p}
+        x: 0.6
+        y: 0.8
+        coordinate_system: axes
+""")
 ```
 
 ## Keeping computation out of the figure
