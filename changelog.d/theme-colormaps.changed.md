@@ -1,0 +1,1 @@
+- The schema class `Colormaps` is now `Colormap`, one keyed entry of `Palette.colormaps`; a theme writes its colormaps as before, `{key: value}`, and Python reads a scale as `theme.colormaps["sequential"].value` where it read `theme.colormaps.sequential`.
