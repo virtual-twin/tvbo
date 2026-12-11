@@ -10,7 +10,7 @@ A layer's `mark` decides how its values are drawn, and each mark states somethin
 #| code-fold: true
 #| code-summary: "Run the gallery study in a scratch directory"
 #| output: false
-from _gallery import run, show
+from _gallery import example, run, show
 
 root = run()
 ```
@@ -89,18 +89,30 @@ Everything about how a panel's axes are drawn is a slot of the panel, so a missp
 
 Unset labels default to the name the first layer binds, `time` or `observation__eeg`, which is rarely what a reader should see. An empty string, `xlabel: ""`, draws no label.
 
-**Reference lines** are declared on the panel when the value is typed into the spec, and as a `rule` layer when the value is in a result:
+**Reference lines** are declared on the panel when the value is typed into the spec, and as a `rule` layer when the value is in a result. `orientation: diagonal` with `at: [slope, intercept]` draws a sloped line, such as the identity line `at: [1.0, 0.0]` of a target-versus-simulated plot. The sweep, with its baseline and a mark at 500 ms, one rule each:
 
-```yaml
-rules:
-  - {orientation: diagonal, at: [1.0, 0.0]}          # the identity line of a target-versus-simulated plot
-  - {orientation: horizontal, at: 0, dash: dashed}
+```{python}
+#| echo: false
+#| output: asis
+example("sweep", root, """
+panels:
+  a:
+    rules:
+      - {orientation: horizontal, at: [0], dash: dashed}
+      - {orientation: vertical, at: [500], color: muted}
+""")
 ```
 
 **The legend** is one slot with three spellings. `legend: true` lets the backend place it, `legend: upper left` fixes the corner, and the mapping states the rest:
 
-```yaml
-legend: {loc: upper center, columns: 3, frame: false, title: Region}
+```{python}
+#| echo: false
+#| output: asis
+example("regions", root, """
+panels:
+  a:
+    legend: {loc: upper center, columns: 3, frame: false, title: Region}
+""")
 ```
 
 **The colour bar** of a heatmap is on by default and off for a scatter shaded by a third variable. `colorbar: {label: …, ticks: […], orientation: horizontal, location: bottom}` places and labels it; `show: false` removes it. A colour bar keying several panels at once is a panel of its own, shown on [Brain maps](BrainMaps.qmd).
