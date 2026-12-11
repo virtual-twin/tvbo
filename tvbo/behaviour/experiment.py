@@ -2340,10 +2340,12 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         """Build a BIDS-style filename prefix for this experiment.
 
         Returns:
-            A string of the form `ses-<id>_desc-<label>`, where the description falls back to the dynamics label, name, or `"simulation"`.
+            A string of the form `ses-<id>_desc-<label>`, where the description is the dynamics label, else its name, else `"simulation"`, each value reduced to its alphanumeric characters as a BIDS entity value must be (`tvbo.adapters.bids.entity_value`).
         """
+        from tvbo.adapters.bids import entity_value
+
         desc = self.dynamics.label or self.dynamics.name or "simulation"
-        return f"ses-{self.id}_desc-{desc}"
+        return f"ses-{entity_value(self.id)}_desc-{entity_value(desc)}"
 
     def freeze_yaml(self, out_dir, network_stem="network"):
         """Render a self-contained spec YAML with the connectome frozen alongside.
@@ -3329,7 +3331,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         path : str or Path
             Output file path **or** directory.  When a directory is given the filename is derived from :meth:`get_experiment_file_prefix` and the correct extension for *format* (BIDS-style).
         format : str, optional
-            Export format key (e.g. ``'yaml'``, ``'tvb'``, ``'neuroml'``). When omitted, inferred from *path* suffix.
+            Export format key (e.g. ``'yaml'``, ``'tvb'``, ``'neuroml'``). When omitted, inferred from *path* suffix; a file suffix no format claims is refused rather than written as YAML.
         metadata_only : bool
             When ``True`` (default) only the textual/metadata artefact is written.  When ``False`` and the experiment has a network, the network arrays are also saved as an HDF5 sidecar file next to *path*.
         """
@@ -3337,21 +3339,14 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         path = Path(path)
 
-        # Infer format from suffix if not provided
         if format is None:
-            suffix_to_key = {
-                ".yaml": "yaml",
-                ".yml": "yaml",
-                ".jsonld": "openminds",
-                ".json": "openminds",
-                ".nml": "neuroml",
-                ".xml": "lems",
-                ".py": "tvb",
-                ".jl": "julia",
-                ".md": "markdown",
-                ".pdf": "pdf",
-            }
-            format = suffix_to_key.get(path.suffix.lower(), "yaml")
+            suffix = path.suffix.lower()
+            # The format a suffix several formats claim, or none does, stands for; the registry names every other.
+            preferred = {"": "yaml", ".yaml": "yaml", ".yml": "yaml", ".py": "tvb", ".jl": "julia"}
+            if path.is_dir() or suffix in preferred:
+                format = preferred.get(suffix, "yaml")
+            else:
+                format = _export.resolve_by_extension(suffix).key
 
         fmt = _export.resolve(format)
 
@@ -3362,13 +3357,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
 
-        if fmt.key == "pdf":
-            fmt.renderer(self, outputfile=str(path), **kwargs)
-        else:
-            # Through render(), not fmt.renderer: the file must carry the same formatting render_code() returns.
-            rendered = _export.render(self, fmt.key, **kwargs)
-            with path.open("w", encoding="utf-8") as f:
-                f.write(rendered)
+        _export.write(
+            self, fmt.key, path, **kwargs
+        )  # through render(), so the file carries the formatting render_code() returns
 
         if not metadata_only and self.network is not None:
             self.network.save(path.with_stem(path.stem + "_network").with_suffix(".yaml"), binary_format="h5")
@@ -3491,71 +3482,29 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         )
 
     # ---- OpenMINDS JSON-LD conversion ----
-    def to_openminds(
-        self,
-        filepath: str | None = None,
-        base_id: str | None = None,
-        include_context: bool = True,
-    ) -> dict:
-        """Export experiment to openMINDS JSON-LD format.
+    def to_openminds(self, filepath: str | Path | None = None, results: str | Path | None = None) -> dict:
+        """The openMINDS v5.0 graph of this experiment's recorded runs, as JSON-LD, also written to *filepath* when given.
 
-        Parameters
-        ----------
-        filepath : str, optional
-            If provided, write JSON-LD to this file path.
-        base_id : str, optional
-            Base URI for generating @id values (e.g., "https://example.org/simulations").
-        include_context : bool
-            Whether to include the @context in the output. Default True.
+        Each run `tvbo run` recorded beside its result is a ``Simulation`` with its environment, the file it ran and the container and frozen spec it wrote (`tvbo.adapters.openminds.to_openminds`); loaded from such a frozen spec, the experiment's graph is that run's. *results* is the directory the runs wrote into when they were redirected (``tvbo run -o``). Paths are relative to where the graph is written, so it reads back from there. Needs the ``openminds`` extra.
 
-        Returns:
-        -------
-        dict
-            OpenMINDS-compatible JSON-LD dictionary.
-
-        Example:
-        -------
-        >>> exp = SimulationExperiment(...)
-        >>> jsonld = exp.to_openminds()
-        >>> exp.to_openminds("output.jsonld", base_id="https://example.org")
+        Raises:
+            ValueError: The experiment was not loaded from a file or has no recorded run, or the graph does not validate against openMINDS.
         """
-        from tvbo.adapters.openminds import experiment_to_openminds, save_openminds
+        from tvbo.adapters.openminds import to_openminds
 
-        result = experiment_to_openminds(self, base_id=base_id, include_context=include_context)
-
-        if filepath:
-            save_openminds(self, filepath, base_id=base_id)
-
-        return result
+        return to_openminds(self, filepath, results)
 
     @classmethod
-    def from_openminds(cls, source: str | dict) -> SimulationExperiment:
-        """Create a SimulationExperiment from openMINDS JSON-LD.
+    def from_openminds(
+        cls, source: str | Path | dict, root: str | Path | None = None, run: str | None = None
+    ) -> SimulationExperiment:
+        """The experiment an openMINDS graph's simulations ran, as the document they read declares it (`tvbo.adapters.openminds.experiment_from_openminds`).
 
-        Parameters
-        ----------
-        source : str or dict
-            Either a file path to a JSON-LD file, or a dict containing
-            JSON-LD data.
-
-        Returns:
-        -------
-        SimulationExperiment
-            New instance constructed from the openMINDS data.
-
-        Example:
-        -------
-        >>> exp = SimulationExperiment.from_openminds("experiment.jsonld")
-        >>> exp = SimulationExperiment.from_openminds({"@type": "tvbo:SimulationExperiment", ...})
+        Args:
+            source: The graph, as a file path or as JSON-LD.
+            root: The directory the graph's paths are relative to; by default the directory of the graph file.
+            run: A simulation's lookup label, needed when the graph holds simulations of several experiments.
         """
-        from tvbo.adapters.openminds import experiment_from_openminds, load_openminds
+        from tvbo.adapters.openminds import experiment_from_openminds
 
-        if isinstance(source, str):
-            # It's a file path
-            data = load_openminds(source)
-        elif isinstance(source, dict):
-            data = experiment_from_openminds(source)
-        else:
-            raise TypeError(f"Expected str or dict, got {type(source)}")
-
-        return cls(**data)
+        return experiment_from_openminds(source, root=root, run=run)

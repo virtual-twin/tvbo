@@ -9,6 +9,7 @@ Endpoints:
 """
 
 import json
+from contextlib import contextmanager
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
@@ -82,7 +83,7 @@ def get_sidecar(experiment_id: str, format: str = Query("yaml")):
         return Response(content, media_type="application/json")
     else:
         content = to_yaml(exp)
-        return Response(content, media_type="application/x-yaml")
+        return Response(content, media_type="application/yaml")
 
 
 # Export format discovery & render endpoints
@@ -110,13 +111,20 @@ class RenderExperimentRequest(BaseModel):
     render_kwargs: dict = Field(default_factory=dict)
 
 
+@contextmanager
+def _refused_as(status: int):
+    """A ``ValueError`` raised inside, a request the format registry or the experiment refuses, answered with *status* and the reason."""
+    try:
+        yield
+    except ValueError as e:
+        raise HTTPException(status, str(e)) from e
+
+
 def _resolve_format(fmt: str):
     from tvbo import export as _export
 
-    try:
+    with _refused_as(400):
         return _export.resolve(fmt)
-    except ValueError as e:
-        raise HTTPException(400, str(e)) from e
 
 
 def _render_response(content: str, fmt, filename: str | None) -> Response:
@@ -153,7 +161,8 @@ def render_experiment(
         with open(yaml_path, encoding="utf-8") as f:
             content = f.read()
     else:
-        content = exp.render(format=fmt.key)
+        with _refused_as(422):
+            content = exp.render(format=fmt.key)
 
     return _render_response(content, fmt, filename)
 
@@ -166,14 +175,15 @@ def render_experiment_payload(request: RenderExperimentRequest):
     fmt = _resolve_format(request.format)
     exp = SimulationExperiment(**request.experiment)
 
-    if request.save_path:
-        saved = exp.save(
-            request.save_path,
-            format=fmt.key,
-            metadata_only=request.metadata_only,
-            **request.render_kwargs,
-        )
-        return {"status": "saved", "path": saved}
+    with _refused_as(422):
+        if request.save_path:
+            saved = exp.save(
+                request.save_path,
+                format=fmt.key,
+                metadata_only=request.metadata_only,
+                **request.render_kwargs,
+            )
+            return {"status": "saved", "path": saved}
 
-    content = exp.render(format=fmt.key, **request.render_kwargs)
+        content = exp.render(format=fmt.key, **request.render_kwargs)
     return _render_response(content, fmt, request.filename)

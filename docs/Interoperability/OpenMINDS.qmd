@@ -1,8 +1,6 @@
 ---
-title: "OpenMINDS Interoperability"
-subtitle: "Exporting TVBO simulations to OpenMINDS JSON-LD"
-author: "TVBO Team"
-date: today
+title: "openMINDS"
+subtitle: "The runs of a study as an openMINDS v5.0 graph"
 format:
   html:
     code-fold: false
@@ -12,158 +10,190 @@ format:
 jupyter: python3
 ---
 
-## Overview
+[openMINDS](https://openminds.docs.om-i.org/) is the metadata framework of the EBRAINS research infrastructure: schemas for datasets, models, software and computations, and libraries of controlled terms such as techniques and content types. `tvbo.adapters.openminds` describes the runs a study recorded as an openMINDS v5.0 graph in JSON-LD, and reads such a graph back into the TVB-O study or experiment it describes.
 
-TVBO provides bidirectional interoperability with [OpenMINDS](https://openminds.ebrains.eu/), enabling:
+openMINDS records what was done: which computation ran, in which environment, what it read and what it wrote. Everything a run needs to be repeated, the model, the network, the integrator and the rest, stays in the TVB-O documents the graph names. So the graph is read off what a run recorded, and importing it loads those documents, which loses nothing.
 
-- **Export** simulation experiments to OpenMINDS-compatible JSON-LD
-- **Import** OpenMINDS JSON-LD back into TVBO objects
-- **Integration** with EBRAINS Knowledge Graph
+The graph is built and validated with openMINDS' own Python library, which the `openminds` extra installs:
 
-## Define a Simulation Experiment
+```bash
+pip install "tvbo[openminds]"
+```
 
-The most readable way to define an experiment is using **pure YAML** with `SimulationExperiment.from_string()`:
+## Run a study
+
+A study with one experiment, a three-node network of damped oscillators, written to a new dataset folder:
 
 ```{python}
 #| label: setup
 #| code-fold: true
 import json
-from tvbo.classes.experiment import SimulationExperiment
-from IPython.display import Markdown
+import tempfile
+from pathlib import Path
+
+from tvbo import SimulationExperiment, SimulationStudy
 ```
 
 ```{python}
-yaml_definition = """
-id: 1
-label: Three-Node Oscillator Network
-description: >
-  A simple 3-node network simulation using a damped harmonic oscillator model.
-  Demonstrates round-trip conversion to/from OpenMINDS JSON-LD.
-
-# Custom oscillator model (avoids ontology lookup)
-dynamics:
-  name: TEST_Oscillator
-  label: Damped Harmonic Oscillator
-  description: Simple 2D oscillator for testing
-  system_type: continuous
-
-  state_variables:
-    x:
-      name: x
-      label: Position
-      equation:
-        lhs: d(x)/dt
-        rhs: y
-      domain: {lo: -10.0, hi: 10.0}
-      variable_of_interest: true
-      initial_value: 1.0
-
-    y:
-      name: y
-      label: Velocity
-      equation:
-        lhs: d(y)/dt
-        rhs: -omega**2 * x - gamma * y + k * c_in
-      coupling_variable: true
-      initial_value: 0.0
-
-  parameters:
-    omega:
-      name: omega
-      label: Angular frequency
-      value: 1.0
-      unit: rad/s
-    gamma:
-      name: gamma
-      label: Damping coefficient
-      value: 0.1
-    k:
-      name: k
-      label: Coupling strength
-      value: 0.05
-
-  coupling_inputs:
-    c_in:
-
-# 3-node network with connectivity
-network:
-  number_of_nodes: 3
-  nodes:
-    - id: 0
-      label: Region_A
-    - id: 1
-      label: Region_B
-    - id: 2
-      label: Region_C
-  edges:
-    - source: 0
-      target: 1
+study_yaml = """
+tvbo_class: tvbo:SimulationStudy
+citekey: Oscillators
+title: Three coupled damped oscillators
+experiments:
+  - id: 1
+    label: Three-Node Oscillator Network
+    dynamics:
+      name: DampedOscillator
+      label: Damped Harmonic Oscillator
+      system_type: continuous
+      state_variables:
+        x:
+          equation: {lhs: d(x)/dt, rhs: y}
+          variable_of_interest: true
+          initial_value: 1.0
+        y:
+          equation: {lhs: d(y)/dt, rhs: -omega**2 * x - gamma * y + k * c_in}
+          coupling_variable: true
+          initial_value: 0.0
       parameters:
-        weight: {value: 0.5}
-    - source: 1
-      target: 0
-      parameters:
-        weight: {value: 0.5}
-    - source: 1
-      target: 2
-      parameters:
-        weight: {value: 0.3}
-    - source: 2
-      target: 1
-      parameters:
-        weight: {value: 0.3}
-    - source: 0
-      target: 2
-      parameters:
-        weight: {value: 0.2}
-    - source: 2
-      target: 0
-      parameters:
-        weight: {value: 0.2}
-  coupling:
-    Linear:
-      label: Linear Diffusive Coupling
-
-# Integration settings
-integration:
-  method: heun
-  step_size: 0.1
-  duration: 100.0
-  time_scale: s
+        omega: {value: 1.0}
+        gamma: {value: 0.1}
+        k: {value: 0.05}
+      coupling_inputs:
+        c_in:
+    network:
+      number_of_nodes: 3
+      edges:
+        - {source: 0, target: 1, parameters: {weight: {value: 0.5}}}
+        - {source: 1, target: 0, parameters: {weight: {value: 0.5}}}
+        - {source: 1, target: 2, parameters: {weight: {value: 0.3}}}
+        - {source: 2, target: 1, parameters: {weight: {value: 0.3}}}
+      coupling:
+        Linear: {}
+    integration:
+      method: heun
+      step_size: 0.1
+      duration: 100.0
 """
 
-# Step 1: Create experiment from YAML string
-experiment = SimulationExperiment.from_string(yaml_definition)
-
-Markdown(experiment.generate_report())
+root = Path(tempfile.mkdtemp())
+spec = root / "Oscillators.yaml"
+spec.write_text(study_yaml)
+SimulationStudy.from_file(str(spec)).run()
 ```
 
+The run wrote its result container to `derivatives/tvbo/` and, in the container's YAML sidecar, the frozen experiment and a record of the run: the command, the clock, the environment, the files it read and the checksum of what it wrote.
+
+## Export
+
+`to_openminds` builds the graph of the recorded runs, validates it against openMINDS v5.0, and returns it as JSON-LD; given a path, it also writes it there. A graph that does not validate is never written. Each run becomes a `Simulation`, and the study a `WorkflowExecution` with its runs as stages, configured by the study document:
+
 ```{python}
+study = SimulationStudy.from_file(str(spec))
+graph = study.to_openminds(root / "Oscillators.jsonld")
+
+simulation = next(node for node in graph["@graph"] if node["@type"].endswith("/Simulation"))
+print(json.dumps(simulation, indent=2))
+```
+
+Each run is identified by its TVB-O IRI, here `https://w3id.org/tvbo/exp/Oscillators/exp-1`. The files are `LocalFile` nodes with paths relative to the folder the graph is written to: the study document the run followed, and the container and the frozen spec it wrote. The container carries the checksum the run recorded, and the study document the checksum it has as the graph is written:
+
+```{python}
+files = [node for node in graph["@graph"] if node["@type"].endswith("/LocalFile")]
+for node in files:
+    print(node["path"], node.get("hash", {}).get("digest", ""))
+```
+
+A `SimulationExperiment` of the study exports the graph of its own runs:
+
+```{python}
+experiment_graph = study.get_experiment(1).to_openminds()
+sorted({node["@type"].rsplit("/", 1)[-1] for node in experiment_graph["@graph"]})
+```
+
+A study or experiment that was never run has no graph, and `to_openminds` says so. Each run records the document it followed and a digest of the experiment as it ran, so a graph is written only while the document still declares what its runs ran: an experiment edited since its run, in the document or in a file the document includes, is refused until it is run again. An edit that changes no experiment, a comment or a caption, leaves the runs as they are.
+
+## Import
+
+`from_openminds` takes the path of a graph, or the JSON-LD itself together with the folder its paths are relative to as `root=`. `SimulationStudy.from_openminds` loads the study document the `WorkflowExecution` was configured by. `SimulationExperiment.from_openminds` loads the experiment the graph's simulations ran, as the document they followed declares it, and checks it against the digest each run recorded; `run=` names one simulation by its lookup label when the graph holds runs of several experiments. A document that has changed since the graph was written is refused, because the graph no longer describes it, and so is an experiment that is no longer the one its runs ran.
+
+```{python}
+same_study = SimulationStudy.from_openminds(root / "Oscillators.jsonld")
+assert same_study.model_dump() == study.model_dump()
+
+experiment = SimulationExperiment.from_openminds(root / "Oscillators.jsonld")
+assert experiment.model_dump() == study.get_experiment(1).model_dump()
 experiment.run().integration.plot()
 ```
 
-## Export to OpenMINDS JSON-LD
+## Round trips
+
+What comes back from a graph is what was exported, and exporting it again gives the same graph:
 
 ```{python}
-# Step 2: Convert to OpenMINDS JSON-LD
-jsonld = experiment.to_openminds(base_id="https://example.org/simulations")
-
-
-print("JSON-LD preview:")
-print(json.dumps(jsonld, indent=2, default=str)[:1500])
+same_study.to_openminds(root / "Oscillators-again.jsonld")
+first = json.loads((root / "Oscillators.jsonld").read_text())
+again = json.loads((root / "Oscillators-again.jsonld").read_text())
+assert first == again
 ```
 
-## Import from OpenMINDS JSON-LD
+A graph names, for each run, the document the run followed. A study's graph holds the runs of every study of its tree, each read from where `tvbo run` put it: a sub-study written inline shares the study's document, and one held by `!include` from a file of its own ran in that file's folder and is named by that file. It leaves out runs of other documents, such as a separate experiment run in the same dataset. An experiment of a study comes back as that experiment of the study, a lone experiment as its own document, an experiment of a sub-study as that experiment of the sub-study, and a cohort experiment run once per subject as the one experiment, with one `Simulation` per subject. An experiment loaded from the frozen spec beside a container exports the run that wrote it.
 
-```{python}
-reconstructed = SimulationExperiment.from_openminds(jsonld)
-reconstructed.run().integration.plot()
+A run redirected with `tvbo run -o <folder>` wrote its containers into that folder, so the export is told where: `to_openminds(path, results=<folder>)`, or `--results <folder>` on the command line. A study run with `run(root=<folder>)` wrote into `<folder>/derivatives/tvbo` and each held study into a folder of its own below `<folder>`; naming the first as `results=` finds them all.
+
+## From the command line
+
+```bash
+# Run the study, then write the graph of its runs
+tvbo run Oscillators.yaml
+tvbo export openminds Oscillators.yaml -o Oscillators.jsonld
+
+# Load the study or experiment a graph describes
+tvbo import Oscillators.jsonld
+
+# A run redirected with -o: name the folder it wrote into
+tvbo run Oscillators.yaml -o runs/
+tvbo export openminds Oscillators.yaml -o runs/Oscillators.jsonld --results runs/
 ```
 
-## Convert Back to YAML
+A file ending in `.jsonld` is read as openMINDS, and its paths are read relative to its own folder, wherever it was written. `SimulationExperiment.save(path)` writes the graph when `path` ends in `.jsonld`. See [export](../CLI/export.qmd) and [import](../CLI/import.qmd) for the other formats.
 
-```{python}
-yaml_output = reconstructed.to_yaml()
-print(yaml_output[:2000])
-print("\n... [truncated]")
-```
+## How TVB-O corresponds to openMINDS
+
+The LinkML schema states these correspondences as mappings (`exact_mappings`, `close_mappings` and `related_mappings`, on enumeration values too, so that each keeps its TVB-O IRI) under the prefixes `om:` (`https://openminds.om-i.org/types/`) and `omi:` (`https://openminds.om-i.org/instances/`), and a test checks that each one names a type or instance openMINDS v5.0 defines.
+
+| TVB-O | openMINDS (v5.0) | In the graph |
+|---|---|---|
+| A recorded run of an experiment | `Simulation` | yes |
+| A recorded run of an analysis | `DataAnalysis` | yes |
+| A run that read the container of one other run | `wasInformedBy` (openMINDS allows one) | yes |
+| The runs of a study | `WorkflowExecution`, with the runs as stages and the study document as its YAML `Configuration` | yes |
+| `SoftwareEnvironment` of a run | `Environment`, with its machine as the `HardwareSystem` and the interpreter and package versions as a JSON `Configuration` | yes |
+| A recorded run's IRI | the `@id` of its `Simulation` or `DataAnalysis` | yes |
+| `File`: the study document, the result container, the frozen spec | `LocalFile`, with its content type | yes |
+| `Digest` of a container, checksum of the study document | `Hash` | yes |
+| `SimulationExperiment` as a YAML document | `WorkflowRecipeVersion` | no |
+| `SimulationStudy` and its published results | `DatasetVersion` | no |
+| `Dynamics` | `Model` | no |
+| `Parcellation` | `ParcellationTerminologyVersion` | no |
+| `BrainAtlas`, `CommonCoordinateSpace`, `ParcellationEntity`, `Coordinate` | `AnatomicalAtlasVersion`, `CommonCoordinateFrameworkVersion`, `ParcellationEntity`, `CoordinatePoint` | no |
+| `Hemisphere` `left`, `right` | `Laterality` `left`, `right` | no |
+| `ModelType` `neural_mass`, `field`, `spiking` | `ModelAbstractionLevel` population modelling: neural mass, population modelling: neural field, spiking neurons | no |
+| Parameters, state variables, equations, coupling, integrator, monitors | no counterpart | stay in the TVB-O document the graph names |
+
+The graph holds no `DatasetVersion`, `WorkflowRecipeVersion`, `ModelVersion` or `SoftwareVersion`: openMINDS requires contributors and a release date for each, and an ethics jurisdiction for a dataset, which TVB-O does not record. A curator who registers a TVB-O dataset in the EBRAINS Knowledge Graph adds them.
+
+## Describe a TVB-O dataset in openMINDS
+
+When a dataset produced with TVB-O is curated for the EBRAINS Knowledge Graph, these openMINDS library terms apply:
+
+| openMINDS property | Term | Instance `@id` under `https://openminds.om-i.org/instances/` |
+|---|---|---|
+| DatasetVersion `dataType` | simulated data | `semanticDataType/simulatedData` |
+| DatasetVersion `experimentalApproach` | computational modeling | `experimentalApproach/computationalModeling` |
+| DatasetVersion `technique` | simulation | `technique/simulation` |
+| Model `abstractionLevel` | population modelling: neural mass (synonym: neural mass model) | `modelAbstractionLevel/populationModelling-neuralMass` |
+| Model `scope` | network: whole brain | `modelScope/network-wholeBrain` |
+| File `format` of a TVB-O YAML document | application/yaml | `contentTypes/application_yaml` |
+
+openMINDS has no technique yet for brain network modeling, for forward modeling of EEG, MEG or BOLD signals, or for parameter exploration, numerical continuation and bifurcation analysis. The request for them is [openMINDS_instances #105](https://github.com/openMetadataInitiative/openMINDS_instances/issues/105). Until openMINDS has them, the TVB-O ontology names each as an individual of `tvbo:Technique`, such as `tvbo:BrainNetworkModeling`, `tvbo:HemodynamicForwardModeling` and `tvbo:NumericalContinuation`.

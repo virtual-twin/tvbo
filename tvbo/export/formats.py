@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from .registry import ExportFormat, StartKind, register
 
-# Serialisation (LinkML YAML / openMINDS JSON-LD)
+# Serialisation (LinkML YAML / openMINDS JSON-LD of recorded runs)
 
 
 def _render_yaml(exp, **kw) -> str:
@@ -20,13 +20,18 @@ def _render_pyrates_yaml(exp, **kw) -> str:
     return exp.to_yaml(filepath=kw.get("filepath"), format="pyrates")
 
 
-def _render_openminds(exp, **kw) -> str:
+def _render_openminds(exp, outputfile=None, results=None, **kw) -> str:
     import json
 
-    from tvbo.adapters.openminds import experiment_to_openminds
+    from tvbo.adapters.openminds import to_openminds
 
-    indent = kw.pop("indent", 2)
-    return json.dumps(experiment_to_openminds(exp, **kw), indent=indent, default=str)
+    return json.dumps(to_openminds(exp, outputfile, results), indent=kw.get("indent", 2))
+
+
+def _import_openminds(path):
+    from tvbo.adapters.openminds import load_openminds
+
+    return load_openminds(path)
 
 
 # Reports (markdown / pdf)
@@ -253,16 +258,14 @@ _BUILTINS = [
         "yaml",
         "TVBO YAML",
         ".yaml",
-        "application/x-yaml",
+        "application/yaml",
         _render_yaml,
         aliases=("tvbo", "tvbo-yaml"),
         supports_with_data=True,
         parameter_starts=None,
     ),
     # No language: `to_yaml(filepath=...)` writes the file, so normalising would diverge.
-    ExportFormat(
-        "pyrates-yaml", "PyRates YAML", ".yaml", "application/x-yaml", _render_pyrates_yaml, aliases=("pyrates_yaml",)
-    ),
+    ExportFormat("pyrates-yaml", "PyRates YAML", ".yaml", "application/yaml", _render_pyrates_yaml, aliases=("pyrates_yaml",)),
     ExportFormat(
         "openminds",
         "openMINDS JSON-LD",
@@ -270,6 +273,9 @@ _BUILTINS = [
         "application/ld+json",
         _render_openminds,
         aliases=("jsonld", "json-ld"),
+        description="openMINDS v5.0 graph of the experiment's recorded runs; needs a run recorded by `tvbo run` and the openminds extra.",
+        importer=_import_openminds,
+        writes_file=True,
         parameter_starts=None,
     ),
     # reports
@@ -282,7 +288,7 @@ _BUILTINS = [
         aliases=("md", "report"),
         parameter_starts=None,
     ),
-    ExportFormat("pdf", "PDF report", ".pdf", "application/pdf", _render_pdf, parameter_starts=None),
+    ExportFormat("pdf", "PDF report", ".pdf", "application/pdf", _render_pdf, writes_file=True, parameter_starts=None),
     # standards
     ExportFormat(
         "neuroml",

@@ -58,7 +58,7 @@ def test_render_stored_experiment_yaml(client: TestClient):
 
     resp = client.get(f"/api/v1/experiments/{experiment_id}/render", params={"format": "yaml"})
     assert resp.status_code == 200
-    assert resp.headers["content-type"].startswith("application/x-yaml")
+    assert resp.headers["content-type"].startswith("application/yaml")
     assert "id:" in resp.text
 
 

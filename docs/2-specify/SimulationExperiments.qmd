@@ -115,7 +115,7 @@ A key repeated twice in the same mapping is an error, not a last-one-wins overri
 | `SimulationExperiment.from_pydantic(obj)` | Pydantic schema instance |
 | `SimulationExperiment.from_tvb_simulator(sim)` | live `tvb.simulator.Simulator` |
 | `SimulationExperiment.from_platform(...)` | TVB-O platform API |
-| `SimulationExperiment.from_openminds(src)` | openMINDS JSON-LD |
+| `SimulationExperiment.from_openminds(src)` | the experiment an openMINDS graph of its runs describes, read from the document the graph names |
 
 
 ## Inspecting an Experiment
@@ -192,7 +192,7 @@ See [Code Generation & Export](../3-generate/CodeGeneration.qmd) for the full li
 | Goal | Call |
 |---|---|
 | Round-trippable YAML | `exp.to_yaml("path.yaml")` |
-| openMINDS JSON-LD | `exp.to_openminds("experiment.jsonld")` |
+| openMINDS graph of its recorded runs | `exp.to_openminds("experiment.jsonld")` |
 | LEMS / NeuroML | `NeuroMLAdapter(exp).render_code()` |
 | Standalone code file | `exp.save_code("out/", file_name="kernel.py")` |
 | Markdown / HTML report | `exp.report(format="markdown")` |

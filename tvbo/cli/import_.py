@@ -34,9 +34,14 @@ def import_(
     if fmt.importer is None:
         _common.die(f"Format {fmt.key!r} has no importer.")
 
-    obj = _export.load(fmt.key, path)
+    try:
+        obj = _export.load(fmt.key, path)
+    except (ValueError, FileNotFoundError, ImportError) as e:
+        _common.die(f"could not import {path}: {e}")
     _common.info(f"loaded {type(obj).__name__} from {path} via {fmt.key!r}")
 
-    if output is not None and hasattr(obj, "save"):
+    if output is not None:
+        if not hasattr(obj, "save"):
+            _common.die(f"a {type(obj).__name__} is not saved as YAML here; run `tvbo import` without --output.")
         out_path = obj.save(str(output), format="yaml")
         _common.info(f"wrote {out_path}")

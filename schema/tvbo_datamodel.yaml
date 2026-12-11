@@ -13,6 +13,8 @@ prefixes:
     linkml: https://w3id.org/linkml/
     rdfs: http://www.w3.org/2000/01/rdf-schema#
     prov: http://www.w3.org/ns/prov#
+    om: https://openminds.om-i.org/types/
+    omi: https://openminds.om-i.org/instances/
     qudt: http://qudt.org/vocab/unit/
     UO: http://purl.obolibrary.org/obo/UO_
     sio: http://semanticscience.org/resource/
@@ -322,24 +324,34 @@ enums:
             Coarse classification of a Dynamics model by its mathematical/biological origin. Used for filtering and display in list_db().
         permissible_values:
             mean_field:
+                close_mappings:
+                    - omi:modelAbstractionLevel/populationModelling-neuralMass
                 description: >-
                     Mathematically derived mean-field models obtained by exact reduction of spiking networks (Ott-Antonsen ansatz, Lorentzian heterogeneity, etc.). Examples: MontbrioPazoRoxin, CoombesByrne, ReducedWongWang, ZerlautAdaptationFirstOrder.
             neural_mass:
+                exact_mappings:
+                    - omi:modelAbstractionLevel/populationModelling-neuralMass
                 description: >-
                     Phenomenological population-rate / neural-mass models that describe synaptic and firing-rate dynamics without an explicit derivation from single-neuron statistics. Examples: JansenRit, WilsonCowan, LarterBreakspear, TsodyksMarkram.
             phase_oscillator:
                 description: >-
                     Phase-reduced or Kuramoto-type oscillator models. Examples: Kuramoto, SupHopf.
             phenomenological:
+                close_mappings:
+                    - omi:modelAbstractionLevel/populationModelling
                 description: >-
                     Empirical / phenomenological models that capture macroscopic dynamics without direct biophysical derivation. Examples: Epileptor2D, Epileptor5D.
             spiking:
+                exact_mappings:
+                    - omi:modelAbstractionLevel/spikingNeurons
                 description: >-
                     Single-neuron or conductance-based spiking models (HH, AdEx, LIF, Izhikevich, etc.). These can be used as nodes in a network alongside mean-field models.
             generic:
                 description: >-
                     Generic / normal-form dynamical systems not specific to neural modelling (e.g. Generic2dOscillator, GenericLinear).
             field:
+                exact_mappings:
+                    - omi:modelAbstractionLevel/populationModelling-neuralField
                 description: >-
                     Spatially distributed neural-field models described by integro- differential or PDE formulations.
 
@@ -984,6 +996,8 @@ classes:
     Parcellation:
         description: "A division of the brain into regions, taken from a version of a brain atlas, to which the nodes of a network or the vertices of a mesh are assigned."
         class_uri: tvbo:Parcellation
+        close_mappings:
+            - om:ParcellationTerminologyVersion
         slots:
             - label
             - iri
@@ -1110,7 +1124,7 @@ classes:
             experiment_yaml_hash:
                 range: string
                 description: >-
-                    SHA-256 hex digest of the normalised experiment YAML that produced this artifact. Used by the cross-experiment cache (see :class:`SimulationStudy.from_file`) to detect when a cached upstream result has gone stale because the experiment's spec was edited. Computed as ``hashlib.sha256(yaml.safe_dump(normalized_yaml).encode()).hexdigest()`` over the fully resolved (post-``!include``) experiment block.
+                    SHA-256 hex digest of the experiment that produced this artifact, as it ran: over its normalised dump with every ``!include`` resolved and every override applied (:func:`tvbo.data.provenance.experiment_digest`). A run records it beside each container, so whether the document the run followed still declares that experiment is told by digesting the experiment it declares now.
             digest:
                 multivalued: true
                 range: Digest
@@ -1168,6 +1182,9 @@ classes:
 
     Activity:
         class_uri: prov:Activity
+        close_mappings:
+            - om:Simulation
+            - om:DataAnalysis
         description: >-
             One thing that was done: a solve, a fit, an analysis, a render. The PROV complement of ``Provenance``, which describes an artifact — an artifact is ``prov:wasGeneratedBy`` an Activity, and an Activity ``prov:used`` the artifacts and environment it consumed. Slot names follow BEP028's activity record (``Id``, ``Label``, ``Command``, ``AssociatedWith``, ``Used``, ``StartedAtTime``, ``EndedAtTime``) so a record in that vocabulary serializes to it without a translation table.
         slots:
@@ -1193,6 +1210,12 @@ classes:
                     - prov:used
                 description: >-
                     IRIs of the inputs, outputs and environment the activity consumed (BEP028 ``Used``).
+            plan:
+                range: uriorcurie
+                close_mappings:
+                    - prov:hadPlan
+                description: >-
+                    The TVB-O document the activity followed, the study or experiment file it ran, named as ``used`` names a file. Empty for a run of something not read from a file, such as a curated experiment named by its key.
             started_at:
                 range: string
                 exact_mappings:
@@ -1212,6 +1235,8 @@ classes:
 
     Digest:
         class_uri: tvbo:Digest
+        exact_mappings:
+            - om:Hash
         description: >-
             One checksum of an artifact, keyed by the function that produced it. Collected on ``Provenance.digest``, whose collection KEY is the function name — BEP028 takes the names ``MD5``, ``SHA1``, ``SHA-256`` and the rest of that list, and allows an arbitrary label otherwise. Keyed rather than a bare string so an artifact can carry several digests and a reader knows which function to check with.
         attributes:
@@ -1773,6 +1798,8 @@ classes:
 
     File:
         class_uri: tvbo:File
+        close_mappings:
+            - om:LocalFile
         description: A file a record points to by path, with what a reader needs that the path does not state.
         slots:
             - description
@@ -2359,6 +2386,8 @@ classes:
         title: DynamicalSystem
         description: "A dynamical system: state variables whose evolution in time is given by equations in those variables, in parameters and in inputs, such as a neural mass model, a spiking neuron model or a phase oscillator. A network runs one at each of its nodes."
         class_uri: tvbo:Dynamics
+        close_mappings:
+            - om:Model
         comments:
             - Successor class replacing deprecated NeuralMassModel.
         aliases:
@@ -4744,6 +4773,8 @@ classes:
     SimulationExperiment:
         description: "A declarative specification of one simulation: the dynamics and the network they run on, the integration, stimulation and events, the observations taken, and the sweeps, fits and continuations run over it. TVB-O generates and runs code from it for any supported backend."
         tree_root: true
+        close_mappings:
+            - om:WorkflowRecipeVersion
         slots:
             - provenance
             - model
@@ -4878,6 +4909,8 @@ classes:
     SimulationStudy:
         description: "A study carried out by simulation: its simulation experiments, the datasets and analyses that use their results, the figures and the report drawn from them, and, for a replication, the published claims that it tests."
         class_uri: tvbo:SimulationStudy
+        related_mappings:
+            - om:DatasetVersion
         is_a: Study
         # tree_root: true
         slots:

@@ -18,7 +18,7 @@ from pathlib import Path
 
 from tvbo import datamodel as datamodel
 
-RUN_AUTHORED = ("date_created", "generated_by", "outputs", "digest", "activities", "environment")
+RUN_AUTHORED = ("date_created", "generated_by", "outputs", "digest", "experiment_yaml_hash", "activities", "environment")
 """The slots a run speaks for, cleared before its record is merged into whatever the sidecar already said. A digest is a claim about bytes: a re-run that wrote no container must leave none rather than inherit the one that last matched."""
 
 _DIGEST = "sha256"
@@ -53,6 +53,13 @@ def digest_of(path: Path) -> datamodel.Digest | None:
         for block in iter(lambda: fh.read(1 << 20), b""):
             h.update(block)
     return datamodel.Digest(algorithm=_DIGEST, value=h.hexdigest())
+
+
+def experiment_digest(experiment) -> str:
+    """The digest of *experiment* as it stands, over its normalised dump (``hash_yaml``): what ``experiment_yaml_hash`` records for a run, and what the experiment a document declares is compared against to tell whether that document still declares what ran."""
+    from tvbo.data.experiment_result_io import hash_yaml
+
+    return hash_yaml(experiment.model_dump(mode="json", exclude_none=True))
 
 
 def _requirements(declared=()) -> list[datamodel.SoftwareRequirement]:
@@ -90,6 +97,8 @@ def build_provenance(
     produced_by: str,
     outputs=(),
     used=(),
+    plan: str | None = None,
+    experiment_yaml_hash: str | None = None,
     started_at: str | None = None,
     ended_at: str | None = None,
     command: str | None = None,
@@ -97,7 +106,7 @@ def build_provenance(
 ) -> datamodel.Provenance:
     """One container's run, as the ``Provenance`` its sidecar carries.
 
-    Every field is a pointer or read off the artifact: the digest and the output names come from the container itself, the versions from the interpreter, the command from the invocation. Nothing restates a value the frozen spec around it already carries — which is why the container path is not here either, the sidecar being the container's own.
+    Every field is a pointer or read off the artifact: the digest and the output names come from the container itself, the versions from the interpreter, the command from the invocation; *plan* names the document the run followed and *experiment_yaml_hash* digests the experiment as it ran (:func:`experiment_digest`), so whether that document still declares it can be told later. Nothing restates a value the frozen spec around it already carries — which is why the container path is not here either, the sidecar being the container's own.
 
     BEP028's four records collapse into this one object: its ``activities`` entry is the ``act`` record, ``environment`` carries ``env`` and ``soft`` together as the machine plus one requirement per package, and ``digest`` with ``outputs`` is what ``ent`` said that the spec does not.
     """
@@ -110,6 +119,7 @@ def build_provenance(
         command=command if command is not None else _invocation(),
         associated_with=[r.name for r in (environment.requirements or [])],
         used=[str(u) for u in used],
+        plan=plan,
         started_at=started_at,
         ended_at=ended,
     )
@@ -118,6 +128,7 @@ def build_provenance(
         generated_by="tvbo",
         outputs=[str(o) for o in outputs],
         digest=[d for d in (digest_of(container),) if d is not None],
+        experiment_yaml_hash=experiment_yaml_hash,
         activities=[activity],
         environment=environment,
     )
@@ -131,10 +142,10 @@ def _invocation() -> str:
     return " ".join([Path(sys.argv[0]).name, *sys.argv[1:]])
 
 
-def _study_name(path, root) -> str:
+def entity_name(path, root) -> str:
     """*path* named relative to the study *root* when it lies inside it, else absolutely — both resolved first.
 
-    The one spelling both ends of a ``prov:used`` edge name a container by, so the graph cannot read one artifact as two.
+    The one spelling a record names every file by, both ends of a ``prov:used`` edge included, so the graph cannot read one artifact as two.
     """
     path, root = Path(path).resolve(), Path(root).resolve()
     try:
@@ -156,6 +167,8 @@ def emit(
     produced_by: str,
     outputs=(),
     used=(),
+    plan: str | None = None,
+    experiment_yaml_hash: str | None = None,
     started_at: str | None = None,
     ended_at: str | None = None,
     command: str | None = None,
@@ -163,7 +176,7 @@ def emit(
 ) -> Path:
     """Record this run under ``provenance:`` in the container's own sidecar, returning the file written.
 
-    The sidecar already holds the recipe and its ``used:`` edges, so writing here puts what happened beside what was asked for in the one file a reader opens. It is merged rather than replaced, at both levels: the frozen spec is the rest of the document, and the ``provenance`` block itself may already carry assertions this run does not make — ``experiment_yaml_hash`` and the input fingerprints the cross-experiment cache reads — which a wholesale overwrite would silently drop. The slots the run does speak for (:data:`RUN_AUTHORED`) are replaced and not merged, so a claim the previous run made about bytes this one did not write cannot survive. A container written without a sidecar still gets one, because a run that recorded nothing about itself is the case these records exist for.
+    The sidecar already holds the recipe and its ``used:`` edges, so writing here puts what happened beside what was asked for in the one file a reader opens. It is merged rather than replaced, at both levels: the frozen spec is the rest of the document, and the ``provenance`` block itself may already carry assertions this run does not make — the input fingerprints the cross-experiment cache reads — which a wholesale overwrite would silently drop. The slots the run does speak for (:data:`RUN_AUTHORED`) are replaced and not merged, so a claim the previous run made about bytes this one did not write cannot survive. A container written without a sidecar still gets one, because a run that recorded nothing about itself is the case these records exist for.
     """
     import yaml
 
@@ -174,6 +187,8 @@ def emit(
         produced_by=produced_by,
         outputs=outputs,
         used=used,
+        plan=plan,
+        experiment_yaml_hash=experiment_yaml_hash,
         started_at=started_at,
         ended_at=ended_at,
         command=command,
@@ -208,7 +223,7 @@ def input_containers(refs, *, results_root, study_root) -> list[str]:
             path = dataref.locate_container(ref, results_root=results_root)
         except Exception:  # noqa: BLE001 — an unresolvable binding is a missing edge, never a failed run
             continue
-        name = _study_name(path, study_root)
+        name = entity_name(path, study_root)
         if name not in out:
             out.append(name)
     return out
@@ -220,12 +235,17 @@ PROV_AGENT = "prov:SoftwareAgent"
 """The three PROV-O node types these records describe: what ran, what came out, and what it ran with."""
 
 
-def read_records(study_root: Path | str) -> dict[str, dict]:
+def package_versions(software: dict | None) -> dict[str, str | None]:
+    """``{package: version}`` of the ``soft`` record :func:`read_records` gives a run."""
+    return {p.get("name"): p.get("version") for p in (software or {}).get("packages") or () if isinstance(p, dict)}
+
+
+def read_records(study_root: Path | str, results: Path | str | None = None) -> dict[str, dict]:
     """Every run *study_root* has recorded, keyed by its label, in BEP028's four-kind shape.
 
-    The records live one per container, in that container's sidecar; this reads the study's results directory back as the set they collectively form. The four kinds are reconstructed rather than stored: ``act`` is the activity, ``ent`` is what the sidecar's own location and ``outputs`` say about the container, and ``env``/``soft`` are the environment and the requirements it aggregates. A consumer written against BEP028 therefore reads a tvbo study without knowing where the four went.
+    The records live one per container, in that container's sidecar; this reads the study's results directory back as the set they collectively form. The four kinds are reconstructed rather than stored: ``act`` is the activity, ``ent`` is what the sidecar's own location, ``outputs``, ``digest`` and ``experiment_yaml_hash`` say about the container, the sidecar named too and each checksum as ``{function: hex digest}``, and ``env``/``soft`` are the environment and the requirements it aggregates. A consumer written against BEP028 therefore reads a tvbo study without knowing where the four went.
 
-    The study root is the argument rather than the results directory because an entity has to be named here exactly as :func:`input_containers` names it at the other end of a ``prov:used`` edge — relative to the study — or the graph reads one artifact as two.
+    The study root is the argument because an entity has to be named here exactly as :func:`input_containers` names it at the other end of a ``prov:used`` edge — relative to the study — or the graph reads one artifact as two. *results* is the directory the sidecars are in, the study's results directory unless a run was redirected with ``-o`` (:func:`tvbo.run.study.results_root`).
 
     A sidecar with no ``provenance:`` is skipped rather than faulted: it describes a container written before the run recorded itself, and refusing to read the directory would lose every record that is there.
 
@@ -236,7 +256,7 @@ def read_records(study_root: Path | str) -> dict[str, dict]:
     from tvbo.utils.study_layout import study_path
 
     study_root = Path(study_root)
-    results_root = study_path("results", root=study_root)
+    results_root = Path(results) if results is not None else study_path("results", root=study_root)
     by_label: dict[str, list[tuple[Path, dict]]] = {}
     if not results_root.is_dir():
         return {}
@@ -258,9 +278,15 @@ def read_records(study_root: Path | str) -> dict[str, dict]:
                 {
                     "act": activity,
                     "ent": {
-                        "container": _study_name(container, study_root),
+                        "container": entity_name(container, study_root),
+                        "sidecar": entity_name(path, study_root),
                         "produced_by": activity.get("iri"),
                         "outputs": record.get("outputs"),
+                        "experiment_yaml_hash": record.get("experiment_yaml_hash"),
+                        "digest": {
+                            name: entry.get("value") if isinstance(entry, dict) else entry
+                            for name, entry in (record.get("digest") or {}).items()
+                        },
                     },
                     "env": environment,
                     "soft": {"packages": requirements},
@@ -313,7 +339,7 @@ def provenance_graph(study_root: Path | str) -> dict:
             if act_id:
                 edges.append({"source": ent_id, "target": act_id, "relation": "prov:wasGeneratedBy"})
         if act_id:
-            versions = {p.get("name"): p.get("version") for p in (software or {}).get("packages") or () if isinstance(p, dict)}
+            versions = package_versions(software)
             for package in activity.get("associated_with", []) or []:
                 agent = node(f"agent:{package}", PROV_AGENT, str(package), version=versions.get(package))
                 edges.append({"source": act_id, "target": agent, "relation": "prov:wasAssociatedWith"})

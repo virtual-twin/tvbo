@@ -152,12 +152,14 @@ tvbo:RDEIntegration         a tvbo:SimulationTask ; rdfs:label "RDE integration"
     rdfs:comment "Forward integration of a random differential equation: parameters drawn from a distribution (Bayesian / ensemble simulation)."@en .
 tvbo:EventDrivenIntegration a tvbo:SimulationTask ; rdfs:label "Event-driven integration"@en ;
     rdfs:comment "Spike-based or hybrid event-driven simulation of a neural network."@en .
-tvbo:NumericalContinuation  a tvbo:SimulationTask ; rdfs:label "Numerical continuation"@en ;
+tvbo:NumericalContinuation  a tvbo:SimulationTask, tvbo:Technique ; rdfs:label "Numerical continuation"@en ;
     rdfs:comment "Tracking of equilibria, periodic orbits, or invariant manifolds as a parameter is varied."@en .
-tvbo:BifurcationAnalysis    a tvbo:SimulationTask ; rdfs:label "Bifurcation analysis"@en ;
+tvbo:BifurcationAnalysis    a tvbo:SimulationTask, tvbo:Technique ; rdfs:label "Bifurcation analysis"@en ;
     rdfs:comment "Detection and classification of bifurcations along a continuation branch."@en .
-tvbo:ParameterExploration   a tvbo:SimulationTask ; rdfs:label "Parameter exploration"@en .
-tvbo:GradientBasedOptimization a tvbo:SimulationTask ; rdfs:label "Gradient-based optimisation"@en .
+tvbo:ParameterExploration   a tvbo:SimulationTask, tvbo:Technique ; rdfs:label "Parameter exploration"@en ;
+    rdfs:comment "A computational technique that repeats simulations over systematically varied parameter values to map how model behavior depends on them."@en .
+tvbo:GradientBasedOptimization a tvbo:SimulationTask, tvbo:Technique ; rdfs:label "Gradient-based optimisation"@en ;
+    rdfs:comment "A numerical technique that minimizes or maximizes an objective by iteratively stepping parameters in the direction of steepest change."@en .
 
 # Backend capabilities (instances).
 
@@ -365,7 +367,7 @@ tvbo:realisedByBackend a owl:AnnotationProperty ;
     rdfs:label   "realised by backend"@en ;
     rdfs:comment "Backend(s) whose codegen currently lowers this analysis observable to a concrete implementation."@en .
 
-tvbo:LyapunovAnalysis a tvbo:AnalysisObservable ;
+tvbo:LyapunovAnalysis a tvbo:AnalysisObservable, tvbo:Technique ;
     rdfs:label   "Lyapunov analysis"@en ;
     rdfs:comment "Benettin QR estimate of the tangent-dynamics Lyapunov spectrum: the leading exponents lambda_i (rate of trajectory divergence, chaos when lambda_1 > 0) and, for the leading direction, the per-node Lyapunov vector xi_i (which nodes drive the instability). Parameters: n_exponents, n_steps (rescaling segments), segment_time, mode (tangent-space jvp / two-trajectory sim). Independent per operating point, so it fans out across a parameter axis."@en ;
     tvbo:realisedByBackend "tvboptim" .
@@ -412,6 +414,106 @@ tvbo:CouplingDependentAuxiliaryRecording a tvbo:SimulationTask ;
     rdfs:label   "Coupling-dependent auxiliary recording"@en ;
     rdfs:comment "Recording (via `output` or `record: true`) a derived/auxiliary variable whose equation reads a coupling input, with the auxiliary aligned to the state it is recorded alongside. Under the default per-step (frozen) coupling the recorded auxiliary carries the step-start coupling — one integration step behind the recorded post-step state — so exact state/coupling alignment requires per-stage coupling evaluation."@en ;
     tvbo:requiresCapability tvbo:PerStageCouplingEvaluation .
+
+#
+# ─────────────────────────────────────────────────────────────────
+# §4.1f Techniques.
+# ─────────────────────────────────────────────────────────────────
+#
+# Each individual's label, definition and synonyms match the openMINDS term of the same name.
+
+tvbo:Technique a owl:Class ;
+    rdfs:label "Technique"@en ;
+    rdfs:comment "A method by which data are produced or by which data or a model are analysed."@en .
+
+tvbo:SimulationTechnique a tvbo:Technique ;
+    rdfs:label "Simulation"@en ;
+    rdfs:comment "A computational technique that computes the behavior of a system over time by numerically solving a mathematical model of it."@en .
+
+tvbo:BrainNetworkModeling a tvbo:Technique ;
+    rdfs:label "Brain network modeling"@en ;
+    rdfs:comment "A computational technique that couples local neural population models through a connectome to simulate large-scale brain dynamics."@en ;
+    skos:altLabel "large-scale brain network modeling"@en, "whole-brain network modeling"@en .
+
+tvbo:ElectromagneticForwardModeling a tvbo:Technique ;
+    rdfs:label "Electromagnetic forward modeling"@en ;
+    rdfs:comment "A computational technique that predicts the electric potentials or magnetic fields recorded by sensors from given neural source currents."@en ;
+    skos:altLabel "M/EEG forward modeling"@en .
+
+tvbo:HemodynamicForwardModeling a tvbo:Technique ;
+    rdfs:label "Hemodynamic forward modeling"@en ;
+    rdfs:comment "A computational technique that predicts blood-oxygen-level-dependent signals from neural activity through a model of neurovascular coupling and hemodynamics."@en ;
+    skos:altLabel "BOLD forward modeling"@en .
+
+tvbo:InSilicoStimulation a tvbo:Technique ;
+    rdfs:label "In silico stimulation"@en ;
+    rdfs:comment "A computational technique that applies modeled external inputs to a simulated neural system to reproduce effects of real perturbations."@en ;
+    skos:altLabel "virtual stimulation"@en, "simulated stimulation"@en .
+
+tvbo:SensitivityAnalysis a tvbo:Technique ;
+    rdfs:label "Sensitivity analysis"@en ;
+    rdfs:comment "A mathematical technique that quantifies how changes in a model's inputs or parameters affect its outputs."@en .
+
+tvbo:EvolutionaryOptimization a tvbo:Technique ;
+    rdfs:label "Evolutionary optimization"@en ;
+    rdfs:comment "A population-based search technique that improves candidate solutions over generations through selection, recombination and mutation."@en .
+
+tvbo:BayesianInference a tvbo:Technique ;
+    rdfs:label "Bayesian inference"@en ;
+    rdfs:comment "A statistical technique that combines prior probability distributions of parameters with a likelihood of observed data into posterior distributions."@en .
+
+tvbo:MarkovChainMonteCarloSampling a tvbo:Technique ;
+    rdfs:label "Markov chain Monte Carlo sampling"@en ;
+    rdfs:comment "A stochastic sampling technique that draws from a probability distribution through a random walk whose stationary distribution it is."@en ;
+    skos:altLabel "MCMC"@en, "Markov chain Monte Carlo"@en .
+
+tvbo:SimulationBasedInference a tvbo:Technique ;
+    rdfs:label "Simulation-based inference"@en ;
+    rdfs:comment "A statistical technique that infers model parameters from data by running the model forward instead of evaluating a likelihood function."@en ;
+    skos:altLabel "likelihood-free inference"@en, "SBI"@en .
+
+tvbo:FunctionalConnectivityAnalysis a tvbo:Technique ;
+    rdfs:label "Functional connectivity analysis"@en ;
+    rdfs:comment "A statistical technique that quantifies dependencies between activity time series of different brain regions or sensors."@en ;
+    skos:altLabel "FC analysis"@en .
+
+tvbo:DynamicFunctionalConnectivityAnalysis a tvbo:Technique ;
+    rdfs:label "Dynamic functional connectivity analysis"@en ;
+    rdfs:comment "A statistical technique that quantifies how dependencies between activity time series of different brain regions change over time."@en ;
+    skos:altLabel "time-varying functional connectivity analysis"@en, "time-resolved functional connectivity analysis"@en, "dFC analysis"@en .
+
+tvbo:PowerSpectralAnalysis a tvbo:Technique ;
+    rdfs:label "Power spectral analysis"@en ;
+    rdfs:comment "A signal processing technique that estimates how the power of a time series is distributed over frequencies."@en ;
+    skos:altLabel "power spectrum analysis"@en, "spectral power analysis"@en .
+
+tvbo:PermutationTest a tvbo:Technique ;
+    rdfs:label "Permutation test"@en ;
+    rdfs:comment "A nonparametric statistical test that obtains the null distribution of a statistic by recomputing it under random relabelings of observations."@en .
+
+tvbo:FalseDiscoveryRateControl a tvbo:Technique ;
+    rdfs:label "False discovery rate control"@en ;
+    rdfs:comment "A multiple-comparison correction technique that adjusts significance thresholds to bound the expected proportion of false rejections among rejected hypotheses."@en ;
+    skos:altLabel "FDR control"@en, "FDR correction"@en, "false discovery rate correction"@en .
+
+tvbo:KolmogorovSmirnovTest a tvbo:Technique ;
+    rdfs:label "Kolmogorov-Smirnov test"@en ;
+    rdfs:comment "A nonparametric statistical test that compares cumulative distribution functions through their largest absolute difference."@en ;
+    skos:altLabel "KS test"@en, "K-S test"@en .
+
+tvbo:KernelDensityEstimation a tvbo:Technique ;
+    rdfs:label "Kernel density estimation"@en ;
+    rdfs:comment "A nonparametric statistical technique that estimates a probability density by summing smooth kernel functions centered on observed values."@en ;
+    skos:altLabel "KDE"@en .
+
+tvbo:NonNegativeMatrixFactorization a tvbo:Technique ;
+    rdfs:label "Non-negative matrix factorization"@en ;
+    rdfs:comment "A dimensionality reduction technique that approximates a nonnegative data matrix by the product of two lower-rank nonnegative matrices."@en ;
+    skos:altLabel "NMF"@en, "nonnegative matrix factorization"@en .
+
+tvbo:StructuralConnectomeConstruction a tvbo:Technique ;
+    rdfs:label "Structural connectome construction"@en ;
+    rdfs:comment "A data processing technique that derives region-to-region connection weights and tract lengths from tractography streamlines and a parcellation."@en .
 
 #
 # ─────────────────────────────────────────────────────────────────

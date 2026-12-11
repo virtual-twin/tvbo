@@ -5095,6 +5095,18 @@ wheels = [
 ]
 
 [[package]]
+name = "openminds"
+version = "0.6.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "rfc3987" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e0/23/ff6a7f3e5803dc831c494cfe4d38cb7f62c2982cdbc9a28e1f08b6c8e257/openminds-0.6.1.tar.gz", hash = "sha256:60388817d066568a4500ed503eb12efcecf1cb0e1a8d7e6de7579d3a09326a06", size = 4935302, upload-time = "2026-09-11T09:11:36.199Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c4/d4/1c5cd10f4c6510806d0c2a415f93ecb404695b7518d51810b2d2cbfa95d2/openminds-0.6.1-py3-none-any.whl", hash = "sha256:41cfb6ee610b9cf109767ec9acba653fdc5549249c287d1002f7813fc91d85b3", size = 6825389, upload-time = "2026-09-11T09:11:32.989Z" },
+]
+
+[[package]]
 name = "openpyxl"
 version = "3.1.5"
 source = { registry = "https://pypi.org/simple" }
@@ -8656,6 +8668,7 @@ all = [
     { name = "numba", version = "0.64.0", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
     { name = "numpyro", version = "0.19.0", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'" },
     { name = "numpyro", version = "0.20.0", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
+    { name = "openminds" },
     { name = "optax", version = "0.2.5", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'" },
     { name = "optax", version = "0.2.7", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
     { name = "potpourri3d" },
@@ -8771,6 +8784,9 @@ neuron = [
 ontology = [
     { name = "linkml" },
     { name = "pybtex" },
+]
+openminds = [
+    { name = "openminds" },
 ]
 pde = [
     { name = "meshio" },
@@ -8900,6 +8916,8 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.0.0" },
     { name = "numpyro", marker = "extra == 'all'" },
     { name = "numpyro", marker = "extra == 'tvboptim'" },
+    { name = "openminds", marker = "extra == 'all'", specifier = ">=0.6.1" },
+    { name = "openminds", marker = "extra == 'openminds'", specifier = ">=0.6.1" },
     { name = "openpyxl", specifier = ">=3.1.0" },
     { name = "optax", marker = "extra == 'all'" },
     { name = "optax", marker = "extra == 'tvboptim'" },
@@ -8982,7 +9000,7 @@ requires-dist = [
     { name = "zarr", marker = "extra == 'all'", specifier = ">=3" },
     { name = "zarr", marker = "extra == 'zarr'", specifier = ">=3" },
 ]
-provides-extras = ["all", "api", "audio", "auto7p", "brian2", "capture", "cuda", "data", "docs", "julia", "knowledge", "lint", "mcp", "mesh", "neuroml", "neuron", "ontology", "pde", "pycuda", "pyrates", "tvb", "tvboptim", "workflow", "zarr"]
+provides-extras = ["all", "api", "audio", "auto7p", "brian2", "capture", "cuda", "data", "docs", "julia", "knowledge", "lint", "mcp", "mesh", "neuroml", "neuron", "ontology", "openminds", "pde", "pycuda", "pyrates", "tvb", "tvboptim", "workflow", "zarr"]
 
 [[package]]
 name = "tvboptim"
