@@ -30,7 +30,7 @@ SPDX-FileCopyrightText = [
     "Gene Ontology Consortium, release 2023-07-27, CC BY 4.0",
     "QUDT, Quantities, Units, Dimensions and Types, by QUDT.org (https://qudt.org), licensed under CC BY 4.0",
     "UCUM codes: Regenstrief Institute, Inc. and The UCUM Organization (https://ucum.org/license)",
-    "NeuroML2 CoreTypes, NeuroML contributors (https://github.com/NeuroML/NeuroML2)",
+    "NeuroML 2 component type descriptions, NeuroML contributors, as published in the NeuroML documentation (https://docs.neuroml.org/Userdocs/Schemas/Index.html) under CC BY 4.0; names and hierarchy derived from NeuroML2 CoreTypes (https://github.com/NeuroML/NeuroML2)",
 ]
 SPDX-License-Identifier = "CC-BY-4.0"
 
@@ -46,8 +46,8 @@ SPDX-License-Identifier = "CC-BY-4.0"
 
 # NeuroML module
 [[annotations]]
-path = ["ontology/tvb-o-neuroml.ttl", "tvbo/data/ontology/neuroml_contracts.json"]
-SPDX-FileCopyrightText = ["Charité Universitätsmedizin Berlin", "NeuroML2 CoreTypes, NeuroML contributors (https://github.com/NeuroML/NeuroML2)"]
+path = ["ontology/tvb-o-neuroml.ttl", "tvbo/data/ontology/neuroml_contracts.json", "scripts/ontology/neuroml_documented_types.json"]
+SPDX-FileCopyrightText = ["Charité Universitätsmedizin Berlin", "NeuroML 2 component type descriptions, NeuroML contributors, as published in the NeuroML documentation (https://docs.neuroml.org/Userdocs/Schemas/Index.html) under CC BY 4.0; names and hierarchy derived from NeuroML2 CoreTypes (https://github.com/NeuroML/NeuroML2)"]
 SPDX-License-Identifier = "CC-BY-4.0"
 
 # Curated records
@@ -676,7 +676,7 @@ SPDX-FileCopyrightText = [
     "Gene Ontology Consortium, release 2023-07-27, CC BY 4.0",
     "QUDT, Quantities, Units, Dimensions and Types, by QUDT.org (https://qudt.org), licensed under CC BY 4.0",
     "UCUM codes: Regenstrief Institute, Inc. and The UCUM Organization (https://ucum.org/license)",
-    "NeuroML2 CoreTypes, NeuroML contributors (https://github.com/NeuroML/NeuroML2)",
+    "NeuroML 2 component type descriptions, NeuroML contributors, as published in the NeuroML documentation (https://docs.neuroml.org/Userdocs/Schemas/Index.html) under CC BY 4.0; names and hierarchy derived from NeuroML2 CoreTypes (https://github.com/NeuroML/NeuroML2)",
     '(c) 2012-2025, Baycrest Centre for Geriatric Care ("Baycrest") and others',
 ]
 SPDX-License-Identifier = "CC-BY-4.0 AND GPL-3.0-or-later AND MIT"

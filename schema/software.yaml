@@ -24,6 +24,7 @@ prefixes:
     rdfs: http://www.w3.org/2000/01/rdf-schema#
     bibo: http://purl.org/ontology/bibo/
     skos: http://www.w3.org/2004/02/skos/core#
+    owl: http://www.w3.org/2002/07/owl#
 
 default_prefix: tvbo_sw
 
@@ -491,6 +492,8 @@ classes:
             realises:
                 range: uriorcurie
                 multivalued: true
+                implements:
+                    - owl:ObjectProperty
                 description: >-
                     The TVBO classes a package implements through this name, such as the `Dynamics` a simulator's model base class stands for.
 

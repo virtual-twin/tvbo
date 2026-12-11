@@ -1,4 +1,4 @@
-id: https://w3id.org/tvbo/document
+id: https://w3id.org/tvbo/schema/document
 name: document
 title: TVB-O Study Document
 description: "The document a SimulationStudy renders: ordered sections of typed blocks, each either prose or something TVB-O produces from the study itself (an excerpt of its specification, the code a reader types, generated backend code, a declared figure, the Methods, a catalogue of curated entries, the backend matrix, the tree a run wrote, the lifecycle wheel). Nothing a block shows is pasted, so the document cannot drift from the package or the specification. Generated only as part of tvbo_datamodel.yaml, which imports it."
