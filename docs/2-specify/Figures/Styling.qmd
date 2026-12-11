@@ -39,7 +39,7 @@ ticks: native
 axis_ends: data
 spine_offset: 0
 panel_number_case: lower
-""", theme=True)
+""")
 ```
 
 The study includes it once:
@@ -325,7 +325,7 @@ highlight: "#e4572e"
 palette: ["#2e86ab", "#a23b72", "#f18f01"]
 tick_length: 3
 grid_lines: false
-""", theme=True)
+""")
 ```
 
 ```yaml

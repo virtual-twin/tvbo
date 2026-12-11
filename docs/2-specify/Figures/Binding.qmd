@@ -116,7 +116,7 @@ A factor states no unit. A panel that declares no label prints the factor before
 
 ## A number on the panel
 
-An annotation with `used:` reads one value from a result. With `significance:` it also reads a p-value and appends one asterisk per threshold it falls below, 0.05, 0.01 and 0.001 unless `levels` names others. `levels` names other thresholds. The strength figure's correlation, its asterisks counted against 0.1, 0.05 and 0.01, and the p-value they were counted from printed beneath it:
+An annotation with `used:` reads one value from a result. With `significance:` it also reads a p-value and appends one asterisk per threshold it falls below, 0.05, 0.01 and 0.001 unless `levels` names others. The strength figure's correlation, its asterisks counted against 0.1, 0.05 and 0.01, and the p-value they were counted from printed beneath it:
 
 ```{python}
 #| echo: false

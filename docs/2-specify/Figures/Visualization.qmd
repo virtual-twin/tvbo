@@ -147,7 +147,10 @@ A coupling likewise plots its own transfer function: what one node receives as o
 #| label: fig-coupling
 #| fig-cap: "The Sigmoidal coupling of one input, swept over six times its width `sigma` on either side of its midpoint."
 weights = np.array([[0, 0, 0], [1, 0, 0], [0, 0, 0]])
-Coupling.from_db("Sigmoidal").plot(weights=weights, xs=np.linspace(-1380, 1380, 301))
+coupling = Coupling.from_db("Sigmoidal")
+midpoint = coupling.parameters["midpoint"].value
+sigma = coupling.parameters["sigma"].value
+coupling.plot(weights=weights, xs=np.linspace(midpoint - 6 * sigma, midpoint + 6 * sigma, 301))
 ```
 
 ## Restyling

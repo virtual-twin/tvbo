@@ -16,9 +16,11 @@ from mako.template import Template
 from PIL import Image
 
 from tvbo import Figure, SimulationStudy, log_level
+from tvbo.adapters.bsplot import adopt_theme
 from tvbo.codegen.python_source import python_source
 from tvbo.datamodel import Theme
 from tvbo.run.study import figure_image, figure_still, study_path_for
+from tvbo.utils import deep_merge, yaml_loader
 
 HERE = Path(__file__).resolve().parent
 TABS = Template(filename=str(HERE / "_tabs.md.mako"))
@@ -79,21 +81,19 @@ def show(name: str, root: Path):
     display(_draw(Figure.from_file(spec), root))
 
 
-def _merged(base, change):
-    """*base* with *change* written over it: a mapping key by key, so a panel states only the slots it changes, and anything else, a list of layers say, replaced whole."""
-    if isinstance(base, dict) and isinstance(change, dict):
-        return {**base, **{key: _merged(base.get(key), value) for key, value in change.items()}}
-    return change
-
-
-def example(name: str, root: Path, excerpt: str, theme: bool = False):
-    """Print *excerpt*, a part of a figure spec, as a YAML tab and a Python tab, then display the figure *name* drawn from the run in *root* with the excerpt written over its spec, or with *theme* set, as its theme. The drawing is named after the excerpt, so an edited excerpt is drawn anew rather than read from an earlier drawing; the cell calling it declares ``output: asis``."""
+def example(name: str, root: Path, excerpt: str):
+    """Print *excerpt*, a part of a figure spec, as a YAML tab and a Python tab, then display the figure *name* drawn from the run in *root* with the excerpt written over its spec, key by key, or, when the excerpt is a ``tvbo:Theme``, in the look a study stating it gives its figures. The drawing is named after what it draws, so an edited excerpt is drawn anew rather than read from an earlier drawing; the cell calling it declares ``output: asis``."""
     text = excerpt.strip()
-    change = {key: value for key, value in yaml.safe_load(text).items() if key != "tvbo_class"}
-    record = _merged(yaml.safe_load(_spec(name, root).read_text()), {"theme": change} if theme else change)
-    record["name"] = f"{name}-{hashlib.sha256(text.encode()).hexdigest()[:8]}"
-    print(TABS.render(name=record["name"], yaml=text, python=python_source(text, Theme if theme else Figure).strip()))
-    display(_draw(Figure.from_string(yaml.safe_dump(record, sort_keys=False, allow_unicode=True)), root))
+    stated = yaml.safe_load(text)
+    theme = stated.get("tvbo_class") == "tvbo:Theme"
+    change = yaml_loader.strip_envelope(stated)
+    record = deep_merge(yaml_loader.load_as_dict(str(_spec(name, root))), {} if theme else change)
+    record["name"] = f"{name}-{hashlib.sha256(repr((record, theme and change)).encode()).hexdigest()[:8]}"
+    figure = yaml_loader.load(record, Figure)
+    if theme:
+        adopt_theme(figure, yaml_loader.load(change, Theme))
+    print(TABS.render(name=figure.name, yaml=text, python=python_source(text, Theme if theme else Figure).strip()))
+    display(_draw(figure, root))
 
 
 def _figures(page: Path):
