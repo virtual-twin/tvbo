@@ -86,7 +86,7 @@ The run wrote its result container to `derivatives/tvbo/` and, in the container'
 
 ## Export
 
-`to_openminds` builds the graph of the recorded runs, validates it against openMINDS v5.0, and returns it as JSON-LD; given a path, it also writes it there. A graph that does not validate is never written. Each run becomes a `Simulation`, and the study a `WorkflowExecution` with its runs as stages:
+`to_openminds` builds the graph of the recorded runs, validates it against openMINDS v5.0, and returns it as JSON-LD; given a path, it also writes it there. A graph that does not validate is never written. Each run becomes a `Simulation`, and the study a `WorkflowExecution` with its runs as stages, configured by the study document:
 
 ```{python}
 study = SimulationStudy.from_file(str(spec))
@@ -96,7 +96,7 @@ simulation = next(node for node in graph["@graph"] if node["@type"].endswith("/S
 print(json.dumps(simulation, indent=2))
 ```
 
-The files are `LocalFile` nodes with paths relative to the dataset root: the study document the run read, and the container and the frozen spec it wrote. The container carries the checksum the run recorded:
+Each run is identified by its TVB-O IRI, here `https://w3id.org/tvbo/exp/Oscillators/exp-1`. The files are `LocalFile` nodes with paths relative to the folder the graph is written to: the study document the run followed, and the container and the frozen spec it wrote. The container carries the checksum the run recorded, and the study document the checksum it has as the graph is written:
 
 ```{python}
 files = [node for node in graph["@graph"] if node["@type"].endswith("/LocalFile")]
@@ -111,21 +111,35 @@ experiment_graph = study.get_experiment(1).to_openminds()
 sorted({node["@type"].rsplit("/", 1)[-1] for node in experiment_graph["@graph"]})
 ```
 
-A study or experiment that was never run has no graph, and `to_openminds` says so.
+A study or experiment that was never run has no graph, and `to_openminds` says so. Each run records the document it followed and a digest of the experiment as it ran, so a graph is written only while the document still declares what its runs ran: an experiment edited since its run, in the document or in a file the document includes, is refused until it is run again. An edit that changes no experiment, a comment or a caption, leaves the runs as they are.
 
 ## Import
 
-`from_openminds` takes the path of a graph, or the JSON-LD itself together with the dataset root as `root=`. `SimulationStudy.from_openminds` loads the study document every run read; `SimulationExperiment.from_openminds` loads the frozen spec a `Simulation` wrote, choosing it by its lookup label with `run=` when the graph holds several:
+`from_openminds` takes the path of a graph, or the JSON-LD itself together with the folder its paths are relative to as `root=`. `SimulationStudy.from_openminds` loads the study document the `WorkflowExecution` was configured by. `SimulationExperiment.from_openminds` loads the experiment the graph's simulations ran, as the document they followed declares it, and checks it against the digest each run recorded; `run=` names one simulation by its lookup label when the graph holds runs of several experiments. A document that has changed since the graph was written is refused, because the graph no longer describes it, and so is an experiment that is no longer the one its runs ran.
 
 ```{python}
 same_study = SimulationStudy.from_openminds(root / "Oscillators.jsonld")
 assert same_study.model_dump() == study.model_dump()
 
 experiment = SimulationExperiment.from_openminds(root / "Oscillators.jsonld")
+assert experiment.model_dump() == study.get_experiment(1).model_dump()
 experiment.run().integration.plot()
 ```
 
-An experiment read back this way is the frozen spec of its run, which records the run that wrote it but not the document that run read, so its own graph is the one exported from the study or experiment file that was run.
+## Round trips
+
+What comes back from a graph is what was exported, and exporting it again gives the same graph:
+
+```{python}
+same_study.to_openminds(root / "Oscillators-again.jsonld")
+first = json.loads((root / "Oscillators.jsonld").read_text())
+again = json.loads((root / "Oscillators-again.jsonld").read_text())
+assert first == again
+```
+
+A graph names, for each run, the document the run followed. A study's graph holds the runs of every study of its tree, each read from where `tvbo run` put it: a sub-study written inline shares the study's document, and one held by `!include` from a file of its own ran in that file's folder and is named by that file. It leaves out runs of other documents, such as a separate experiment run in the same dataset. An experiment of a study comes back as that experiment of the study, a lone experiment as its own document, an experiment of a sub-study as that experiment of the sub-study, and a cohort experiment run once per subject as the one experiment, with one `Simulation` per subject. An experiment loaded from the frozen spec beside a container exports the run that wrote it.
+
+A run redirected with `tvbo run -o <folder>` wrote its containers into that folder, so the export is told where: `to_openminds(path, results=<folder>)`, or `--results <folder>` on the command line. A study run with `run(root=<folder>)` wrote into `<folder>/derivatives/tvbo` and each held study into a folder of its own below `<folder>`; naming the first as `results=` finds them all.
 
 ## From the command line
 
@@ -136,9 +150,13 @@ tvbo export openminds Oscillators.yaml -o Oscillators.jsonld
 
 # Load the study or experiment a graph describes
 tvbo import Oscillators.jsonld
+
+# A run redirected with -o: name the folder it wrote into
+tvbo run Oscillators.yaml -o runs/
+tvbo export openminds Oscillators.yaml -o runs/Oscillators.jsonld --results runs/
 ```
 
-A file ending in `.jsonld` is read as openMINDS. `SimulationExperiment.save(path)` writes the graph when `path` ends in `.jsonld`. See [export](../CLI/export.qmd) and [import](../CLI/import.qmd) for the other formats.
+A file ending in `.jsonld` is read as openMINDS, and its paths are read relative to its own folder, wherever it was written. `SimulationExperiment.save(path)` writes the graph when `path` ends in `.jsonld`. See [export](../CLI/export.qmd) and [import](../CLI/import.qmd) for the other formats.
 
 ## How TVB-O corresponds to openMINDS
 
@@ -149,10 +167,11 @@ The LinkML schema states these correspondences as mappings (`exact_mappings`, `c
 | A recorded run of an experiment | `Simulation` | yes |
 | A recorded run of an analysis | `DataAnalysis` | yes |
 | A run that read the container of one other run | `wasInformedBy` (openMINDS allows one) | yes |
-| The runs of a study | `WorkflowExecution`, with the runs as stages | yes |
+| The runs of a study | `WorkflowExecution`, with the runs as stages and the study document as its YAML `Configuration` | yes |
 | `SoftwareEnvironment` of a run | `Environment`, with its machine as the `HardwareSystem` and the interpreter and package versions as a JSON `Configuration` | yes |
+| A recorded run's IRI | the `@id` of its `Simulation` or `DataAnalysis` | yes |
 | `File`: the study document, the result container, the frozen spec | `LocalFile`, with its content type | yes |
-| `Digest` of a container | `Hash` | yes |
+| `Digest` of a container, checksum of the study document | `Hash` | yes |
 | `SimulationExperiment` as a YAML document | `WorkflowRecipeVersion` | no |
 | `SimulationStudy` and its published results | `DatasetVersion` | no |
 | `Dynamics` | `Model` | no |

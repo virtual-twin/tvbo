@@ -1124,7 +1124,7 @@ classes:
             experiment_yaml_hash:
                 range: string
                 description: >-
-                    SHA-256 hex digest of the normalised experiment YAML that produced this artifact. Used by the cross-experiment cache (see :class:`SimulationStudy.from_file`) to detect when a cached upstream result has gone stale because the experiment's spec was edited. Computed as ``hashlib.sha256(yaml.safe_dump(normalized_yaml).encode()).hexdigest()`` over the fully resolved (post-``!include``) experiment block.
+                    SHA-256 hex digest of the experiment that produced this artifact, as it ran: over its normalised dump with every ``!include`` resolved and every override applied (:func:`tvbo.data.provenance.experiment_digest`). A run records it beside each container, so whether the document the run followed still declares that experiment is told by digesting the experiment it declares now.
             digest:
                 multivalued: true
                 range: Digest
@@ -1210,6 +1210,12 @@ classes:
                     - prov:used
                 description: >-
                     IRIs of the inputs, outputs and environment the activity consumed (BEP028 ``Used``).
+            plan:
+                range: uriorcurie
+                close_mappings:
+                    - prov:hadPlan
+                description: >-
+                    The TVB-O document the activity followed, the study or experiment file it ran, named as ``used`` names a file. Empty for a run of something not read from a file, such as a curated experiment named by its key.
             started_at:
                 range: string
                 exact_mappings:

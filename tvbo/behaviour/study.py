@@ -381,17 +381,17 @@ class SimulationStudyBehaviour(Catalogued):
         raise KeyError(f"Experiment {experiment_id!r} not found. Available: {available}")
 
     # ---- OpenMINDS JSON-LD conversion ----
-    def to_openminds(self, filepath: str | Path | None = None) -> dict:
-        """The openMINDS v5.0 graph of the runs recorded in this study's dataset, as JSON-LD, also written to *filepath* when given.
+    def to_openminds(self, filepath: str | Path | None = None, results: str | Path | None = None) -> dict:
+        """The openMINDS v5.0 graph of this study's recorded runs, as JSON-LD, also written to *filepath* when given.
 
-        Each recorded run of an experiment is a ``Simulation`` and each of an analysis a ``DataAnalysis``, with its environment, the study file it read, the containers of other runs it read and what it wrote; one ``WorkflowExecution`` holds them all (`tvbo.adapters.openminds.to_openminds`). Paths are relative to the dataset root, so write the graph there to read it back without naming the root. Needs the ``openminds`` extra.
+        Each recorded run of one of its experiments is a ``Simulation`` and each of an analysis a ``DataAnalysis``, with its environment, the study file it read, the containers of other runs it read and what it wrote; one ``WorkflowExecution`` holds them all (`tvbo.adapters.openminds.to_openminds`). *results* is the directory the runs wrote into when they were redirected (``tvbo run -o``). Paths are relative to where the graph is written, so it reads back from there. Needs the ``openminds`` extra.
 
         Raises:
             ValueError: The study was not loaded from a file or has no recorded run, or the graph does not validate against openMINDS.
         """
         from tvbo.adapters.openminds import to_openminds
 
-        return to_openminds(self, filepath)
+        return to_openminds(self, filepath, results)
 
     @classmethod
     def from_openminds(cls, source: str | Path | dict, root: str | Path | None = None) -> SimulationStudyBehaviour:
@@ -399,7 +399,7 @@ class SimulationStudyBehaviour(Catalogued):
 
         Args:
             source: The graph, as a file path or as JSON-LD.
-            root: The dataset root the graph's paths are relative to; by default the directory of the graph file.
+            root: The directory the graph's paths are relative to; by default the directory of the graph file.
         """
         from tvbo.adapters.openminds import study_from_openminds
 

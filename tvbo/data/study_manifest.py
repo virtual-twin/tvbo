@@ -224,7 +224,7 @@ def _analysis_fingerprint(analysis: Any, cohorts: Any = None, sources: Any = Non
 
 
 def stale_or_missing_analyses(inv: Any, results_root: Path, source_file: Path | None, *, missing: bool = True) -> list[str]:
-    """Analyses whose container is missing, or written from a different declaration; with *missing* False, only the second, so a study that has not run everything yet is still checked for what it has. The containers a study's ``targets:`` write are checked alike (:func:`tvbo.analysis.targets.stale`).
+    """Analyses whose container is missing, or written from a different declaration; with *missing* False, only the second, so a study that has not run everything yet is still checked for what it has. The containers a study's ``targets:`` write are checked alike (:func:`tvbo.analysis.targets.stale`). Each problem starts with the name of its analysis or container and a colon, by which a caller picks out one analysis's problems.
 
     Staleness is per analysis, keyed on a digest of THAT analysis's own declaration, not on the spec file's mtime. Comparing against the file made every unrelated edit — a caption, a new figure, a typo in a description — mark every analysis as needing a re-run, so a one-word change failed the build and demanded hours of recomputation it could not affect.
 

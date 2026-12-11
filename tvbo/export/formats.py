@@ -20,12 +20,12 @@ def _render_pyrates_yaml(exp, **kw) -> str:
     return exp.to_yaml(filepath=kw.get("filepath"), format="pyrates")
 
 
-def _render_openminds(exp, **kw) -> str:
+def _render_openminds(exp, outputfile=None, results=None, **kw) -> str:
     import json
 
     from tvbo.adapters.openminds import to_openminds
 
-    return json.dumps(to_openminds(exp), indent=kw.get("indent", 2))
+    return json.dumps(to_openminds(exp, outputfile, results), indent=kw.get("indent", 2))
 
 
 def _import_openminds(path):
@@ -275,6 +275,7 @@ _BUILTINS = [
         aliases=("jsonld", "json-ld"),
         description="openMINDS v5.0 graph of the experiment's recorded runs; needs a run recorded by `tvbo run` and the openminds extra.",
         importer=_import_openminds,
+        writes_file=True,
         parameter_starts=None,
     ),
     # reports
@@ -287,7 +288,7 @@ _BUILTINS = [
         aliases=("md", "report"),
         parameter_starts=None,
     ),
-    ExportFormat("pdf", "PDF report", ".pdf", "application/pdf", _render_pdf, parameter_starts=None),
+    ExportFormat("pdf", "PDF report", ".pdf", "application/pdf", _render_pdf, writes_file=True, parameter_starts=None),
     # standards
     ExportFormat(
         "neuroml",

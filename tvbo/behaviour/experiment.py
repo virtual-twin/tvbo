@@ -2338,10 +2338,12 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         """Build a BIDS-style filename prefix for this experiment.
 
         Returns:
-            A string of the form `ses-<id>_desc-<label>`, where the description falls back to the dynamics label, name, or `"simulation"`.
+            A string of the form `ses-<id>_desc-<label>`, where the description is the dynamics label, else its name, else `"simulation"`, each value reduced to its alphanumeric characters as a BIDS entity value must be (`tvbo.adapters.bids.entity_value`).
         """
+        from tvbo.adapters.bids import entity_value
+
         desc = self.dynamics.label or self.dynamics.name or "simulation"
-        return f"ses-{self.id}_desc-{desc}"
+        return f"ses-{entity_value(self.id)}_desc-{entity_value(desc)}"
 
     def freeze_yaml(self, out_dir, network_stem="network"):
         """Render a self-contained spec YAML with the connectome frozen alongside.
@@ -3352,13 +3354,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
 
-        if fmt.key == "pdf":
-            fmt.renderer(self, outputfile=str(path), **kwargs)
-        else:
-            # Through render(), not fmt.renderer: the file must carry the same formatting render_code() returns.
-            rendered = _export.render(self, fmt.key, **kwargs)
-            with path.open("w", encoding="utf-8") as f:
-                f.write(rendered)
+        _export.write(
+            self, fmt.key, path, **kwargs
+        )  # through render(), so the file carries the formatting render_code() returns
 
         if not metadata_only and self.network is not None:
             self.network.save(path.with_stem(path.stem + "_network").with_suffix(".yaml"), binary_format="h5")
@@ -3481,28 +3479,28 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         )
 
     # ---- OpenMINDS JSON-LD conversion ----
-    def to_openminds(self, filepath: str | Path | None = None) -> dict:
+    def to_openminds(self, filepath: str | Path | None = None, results: str | Path | None = None) -> dict:
         """The openMINDS v5.0 graph of this experiment's recorded runs, as JSON-LD, also written to *filepath* when given.
 
-        Each run `tvbo run` recorded beside its result is a ``Simulation`` with its environment, the experiment file it read and the container and frozen spec it wrote (`tvbo.adapters.openminds.to_openminds`). Paths are relative to the run's dataset root, so write the graph there to read it back without naming the root. Needs the ``openminds`` extra.
+        Each run `tvbo run` recorded beside its result is a ``Simulation`` with its environment, the file it ran and the container and frozen spec it wrote (`tvbo.adapters.openminds.to_openminds`); loaded from such a frozen spec, the experiment's graph is that run's. *results* is the directory the runs wrote into when they were redirected (``tvbo run -o``). Paths are relative to where the graph is written, so it reads back from there. Needs the ``openminds`` extra.
 
         Raises:
             ValueError: The experiment was not loaded from a file or has no recorded run, or the graph does not validate against openMINDS.
         """
         from tvbo.adapters.openminds import to_openminds
 
-        return to_openminds(self, filepath)
+        return to_openminds(self, filepath, results)
 
     @classmethod
     def from_openminds(
         cls, source: str | Path | dict, root: str | Path | None = None, run: str | None = None
     ) -> SimulationExperiment:
-        """The experiment an openMINDS graph's ``Simulation`` ran: the frozen spec it wrote beside its result (`tvbo.adapters.openminds.experiment_from_openminds`).
+        """The experiment an openMINDS graph's simulations ran, as the document they read declares it (`tvbo.adapters.openminds.experiment_from_openminds`).
 
         Args:
             source: The graph, as a file path or as JSON-LD.
-            root: The dataset root the graph's paths are relative to; by default the directory of the graph file.
-            run: The simulation's lookup label, needed when the graph holds several.
+            root: The directory the graph's paths are relative to; by default the directory of the graph file.
+            run: A simulation's lookup label, needed when the graph holds simulations of several experiments.
         """
         from tvbo.adapters.openminds import experiment_from_openminds
 

@@ -80,10 +80,11 @@ A run writes its own BIDS derivative: `tvbo run` puts each result and its YAML s
 
 ### [openMINDS](../Interoperability/OpenMINDS.qmd)
 
-The runs a study or experiment recorded, as an openMINDS v5.0 graph. It needs an experiment loaded from a file that `tvbo run` ran, and its paths are relative to the dataset root, so write it there to read it back without naming the root:
+The runs a study or experiment recorded, as an openMINDS v5.0 graph. It needs an experiment loaded from a file that `tvbo run` ran; its paths are relative to the folder the graph is written to, and `from_openminds()` reads the experiment back from it unchanged:
 
 ```python
-exp.to_openminds(dataset_root / "experiment.jsonld")
+exp.to_openminds("experiment.jsonld")
+SimulationExperiment.from_openminds("experiment.jsonld")
 ```
 
 ## Model Reports

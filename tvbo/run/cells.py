@@ -123,7 +123,7 @@ def refuse_run_cell_slots(experiment) -> None:
 
 
 def refuse_unexpanded_run_cells(experiment) -> None:
-    """Raise where *experiment* still holds a run exploration, which no backend evaluates in one program: the one check rendering and every backend share."""
+    """Raise where *experiment* still holds a run exploration, which no backend evaluates in one program: the one check rendering a program and every backend share."""
     names = [name for name, _ in run_explorations(experiment)]
     if names:
         raise ValueError(

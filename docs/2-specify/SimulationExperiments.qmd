@@ -115,7 +115,7 @@ A key repeated twice in the same mapping is an error, not a last-one-wins overri
 | `SimulationExperiment.from_pydantic(obj)` | Pydantic schema instance |
 | `SimulationExperiment.from_tvb_simulator(sim)` | live `tvb.simulator.Simulator` |
 | `SimulationExperiment.from_platform(...)` | TVB-O platform API |
-| `SimulationExperiment.from_openminds(src)` | the frozen spec an openMINDS graph of a run names |
+| `SimulationExperiment.from_openminds(src)` | the experiment an openMINDS graph of its runs describes, read from the document the graph names |
 
 
 ## Inspecting an Experiment

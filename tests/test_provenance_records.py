@@ -62,13 +62,13 @@ def test_the_frozen_spec_beside_the_container_survives_the_record(study):
 
 
 def test_an_assertion_this_run_does_not_make_is_left_alone(study):
-    """``experiment_yaml_hash`` and the input fingerprints are read by the cross-experiment cache; a re-run must not drop them."""
+    """The input fingerprints the cross-experiment cache reads are not the run's to make, so a re-run keeps them; the digest of the experiment that ran is, so a re-run that took none leaves none rather than a digest of another run."""
     _root, container = study
     sidecar = container.with_suffix(".yaml")
     sidecar.write_text(yaml.safe_dump({"id": 3, "provenance": {"experiment_yaml_hash": "abc123", "inputs": [{"iri": "x"}]}}))
     provenance.emit(container=container, produced_by="tvbo:exp/Demo/exp-3")
     record = yaml.safe_load(sidecar.read_text())["provenance"]
-    assert record["experiment_yaml_hash"] == "abc123"
+    assert "experiment_yaml_hash" not in record
     assert record["inputs"] == [{"iri": "x"}]
     assert record["activities"], "and the run's own account is there too"
 

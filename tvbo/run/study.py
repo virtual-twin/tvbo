@@ -71,11 +71,14 @@ class RunOptions:
         """The cell count a `--limit` run samples each sweep to; ``None`` for a run that takes its sweeps whole or as a shard, which ignores the limit."""
         return self.limit if self.shard is None else None
 
+    @property
+    def as_declared(self) -> bool:
+        """Whether the run runs its experiment through the experiment's own code and takes every sweep whole, as its document declares it; a `--limit` or `--shard` slice or a `--rendered` script does not, so its record holds no digest of the experiment."""
+        return self.rendered_code is None and self.limit is None and self.shard is None
+
     def backend_kwargs(self) -> dict:
         """The keyword arguments `SimulationExperiment.run` takes from these options."""
         kwargs: dict = {}
-        if self.duration is not None:
-            kwargs["duration"] = self.duration
         if self.subject is not None:
             kwargs["active_subject"] = self.subject
         if self.session is not None:
@@ -88,14 +91,20 @@ class RunOptions:
 # Where a run reads and writes
 
 
-def spec_dir(spec: str) -> Path | None:
-    """The directory a spec's relative paths mean, or ``None`` when the spec is not a file.
+def spec_file(spec: str) -> Path | None:
+    """The file a spec names, resolved, or ``None`` when the spec is not a file.
 
-    A spec may also be a CURIE (``study:Deco2014``), a bare database name or a ``file://`` URL; ``Path(spec).parent`` on any of those silently yields the cwd, which would resolve relative paths against whatever directory the run happened to start in.
+    A spec may also be a CURIE (``study:Deco2014``), a bare database name or a ``file://`` URL; ``Path(spec)`` on any of those names no file, and its ``parent`` silently yields the cwd, which would resolve relative paths against whatever directory the run happened to start in.
     """
     raw = spec[len("file://") :] if spec.startswith("file://") else spec
     path = Path(raw).expanduser()
-    return path.resolve().parent if path.is_file() else None
+    return path.resolve() if path.is_file() else None
+
+
+def spec_dir(spec: str) -> Path | None:
+    """The directory a spec's relative paths mean (:func:`spec_file`), or ``None`` when the spec is not a file."""
+    found = spec_file(spec)
+    return found.parent if found is not None else None
 
 
 def spec_base(spec: str) -> Path:
@@ -123,6 +132,11 @@ def results_root(spec: str, out_dir: Path | None, *, base: Path | None = None, s
         else study_path_for("results", Path(base).resolve() if base is not None else spec_base(spec))
     )
     return root.with_name(f"{root.name}-limit-{sample}") if sample is not None else root
+
+
+def sampled_roots(results: Path) -> list[Path]:
+    """The directories beside the results directory *results* that runs sampled with ``--limit`` wrote into (:func:`results_root`)."""
+    return sorted(Path(results).parent.glob(f"{Path(results).name}-limit-*"))
 
 
 # Which experiments a run covers
@@ -307,19 +321,37 @@ def require_declared(owner: Any, skip=()) -> None:
         )
 
 
-def provenance_ctx(spec: str, owner: Any, out_dir: Path | None = None, *, base: Path | None = None) -> dict:
-    """What a run needs in hand to record itself beside each container it writes; *owner* is the study (or lone experiment) the records name.
+def provenance_ctx(
+    spec: str, owner: Any, out_dir: Path | None = None, *, base: Path | None = None, experiment: Any = None
+) -> dict:
+    """What a run needs in hand to record itself beside each container it writes; *owner* is the study (or lone experiment) the records name, and *experiment* the experiment the run is about to run whole, if it runs one: a run of a slice of a sweep or of a rendered script runs no experiment as declared and records no digest.
 
-    Always built. The record goes into the container's own sidecar, which is a product of the run and never tracked, so remembering what happened costs one key in a file the run was writing anyway — there is nothing for a study to switch off.
+    Always built. The record goes into the container's own sidecar, which is a product of the run and never tracked, so remembering what happened costs one key in a file the run was writing anyway — there is nothing for a study to switch off. ``plan`` is the recipe *spec* named as the records name every file (:func:`tvbo.data.provenance.entity_name`), the document each run followed; a spec that is not a file, such as a curated experiment run by name, has none. ``experiment_yaml_hash`` is *experiment* as it is about to run, overrides applied, digested before running can touch it (:func:`_ran_digest`).
     """
     from tvbo.data import provenance
 
+    root = provenance_root(spec, out_dir, base=base)
     return {
-        "study_root": provenance_root(spec, out_dir, base=base),
+        "study_root": root,
+        "plan": provenance.entity_name(document, root) if (document := spec_file(spec)) is not None else None,
+        "experiment_yaml_hash": _ran_digest(experiment) if experiment is not None else None,
         "study": study_id(owner, spec),
         "started_at": provenance.now(),
         "declared": tuple(r["package"] for r in declared_requirements(owner) if r["package"]),
     }
+
+
+def _ran_digest(experiment: Any) -> str | None:
+    """The digest a run records of the experiment it runs (:func:`tvbo.data.provenance.experiment_digest`), or ``None`` with a warning when its dump cannot be digested, since bookkeeping never stops a run."""
+    from tvbo.data.provenance import experiment_digest
+
+    try:
+        return experiment_digest(experiment)
+    except Exception as e:  # noqa: BLE001 — the run goes ahead; only its record lacks the digest
+        logger.warning(
+            f"the record of experiment {getattr(experiment, 'id', '?')} will hold no digest of it ({type(e).__name__}: {e})"
+        )
+        return None
 
 
 def _emit_provenance(ctx: dict | None, container: Path, produced_by: str, outputs=(), used=()) -> None:
@@ -337,6 +369,8 @@ def _emit_provenance(ctx: dict | None, container: Path, produced_by: str, output
             produced_by=produced_by,
             outputs=outputs,
             used=used,
+            plan=ctx.get("plan"),
+            experiment_yaml_hash=ctx.get("experiment_yaml_hash"),
             started_at=ctx.get("started_at"),
             declared=ctx.get("declared", ()),
         )
@@ -740,7 +774,7 @@ def run_experiment(
     """Run one experiment under *options*, persist its container, and record the run in the container's sidecar.
 
     Args:
-        experiment: A runnable experiment; the overrides, pins and iteration cap in *options* are applied to it in place, and what an override invalidates is rebuilt before it runs.
+        experiment: A runnable experiment; the overrides, pins, iteration cap and duration in *options* are applied to it in place, and what an override invalidates is rebuilt before it runs.
         spec: The recipe the run was asked for, which roots its paths and its provenance.
         out_dir: Results directory, in place of *base*'s.
         options: How the experiment executes and saves; the defaults run it as written.
@@ -751,10 +785,17 @@ def run_experiment(
         StudyRunError: An override or pin names nothing on the experiment, an element pin names no per-node parameter, or a shard or limit asks a backend to slice a sweep it does not vectorise.
     """
     options = options or RunOptions()
-    rebuild_invalidated(apply_overrides(experiment, options.overrides), experiment)
+    duration = [("integration.duration", options.duration)] if options.duration is not None else []
+    rebuild_invalidated(apply_overrides(experiment, [*options.overrides, *duration]), experiment)
     apply_axis_pins(experiment, options.pins)
     apply_max_iterations(experiment, options.max_iterations)
-    ctx = provenance_ctx(spec, experiment if owner is None else owner, out_dir, base=base)
+    ctx = provenance_ctx(
+        spec,
+        experiment if owner is None else owner,
+        out_dir,
+        base=base,
+        experiment=experiment if options.as_declared else None,
+    )
     # A study's run declares what its sample produces once, for every experiment it runs.
     reading = (
         nullcontext()
@@ -1441,6 +1482,16 @@ def nested_root(base: Path, recipe_dir: Path, label: str) -> Path | None:
     return None if Path(base) == Path(recipe_dir) else Path(base) / label
 
 
+def nested_places(inv, spec: str, base: Path | None = None, studies=None) -> list[tuple[str, Any, str, Path | None]]:
+    """``(label, study, recipe, root)`` for each nested study a tree run of *inv*, the study at *spec*, runs: *studies* as :func:`_tree_to_run` keeps them, by default every one, depth first. A nested study runs from its own recipe, which a sub-study written inline shares with *spec*, and writes into the root :func:`nested_root` gives it under *base*, the root the tree writes into (by default the recipe's directory); ``None`` is the nested study's own directory."""
+    recipe_dir = Path(spec).resolve().parent
+    base = Path(base).resolve() if base is not None else recipe_dir
+    return [
+        (label, nested, str(getattr(nested, "_source_file", None) or spec), nested_root(base, recipe_dir, label))
+        for label, nested in (inv.walk_studies(include_self=False) if studies is None else studies)
+    ]
+
+
 def _tree_to_run(inv, skip: tuple) -> tuple[list, list[str]]:
     """The studies a run covers and the labels it drops.
 
@@ -1526,10 +1577,9 @@ def run_tree(
     options = RunOptions(backend=backend)
     # A failed analysis stage means the containers the manifest reads are stale or absent, so emitting from them would report a number the run did not produce. Every study is attempted first — one broken study should not hide the state of the others.
     failed: list[str] = []
-    for label, nested in to_run:
-        source = getattr(nested, "_source_file", None) or spec
+    for label, nested, source, root in nested_places(inv, spec, base, to_run):
         logger.info(f"=== study: {label} ({source}) ===")
-        if not run_study(nested, str(source), base=nested_root(base, recipe_dir, label), options=options, figures=figures):
+        if not run_study(nested, source, base=root, options=options, figures=figures):
             failed.append(label)
 
     if not run_study(inv, spec, out_dir, base=base, options=options, figures=figures):
