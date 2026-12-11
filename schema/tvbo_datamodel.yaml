@@ -329,7 +329,8 @@ enums:
                 description: >-
                     Mathematically derived mean-field models obtained by exact reduction of spiking networks (Ott-Antonsen ansatz, Lorentzian heterogeneity, etc.). Examples: MontbrioPazoRoxin, CoombesByrne, ReducedWongWang, ZerlautAdaptationFirstOrder.
             neural_mass:
-                meaning: omi:modelAbstractionLevel/populationModelling-neuralMass
+                exact_mappings:
+                    - omi:modelAbstractionLevel/populationModelling-neuralMass
                 description: >-
                     Phenomenological population-rate / neural-mass models that describe synaptic and firing-rate dynamics without an explicit derivation from single-neuron statistics. Examples: JansenRit, WilsonCowan, LarterBreakspear, TsodyksMarkram.
             phase_oscillator:
@@ -341,14 +342,16 @@ enums:
                 description: >-
                     Empirical / phenomenological models that capture macroscopic dynamics without direct biophysical derivation. Examples: Epileptor2D, Epileptor5D.
             spiking:
-                meaning: omi:modelAbstractionLevel/spikingNeurons
+                exact_mappings:
+                    - omi:modelAbstractionLevel/spikingNeurons
                 description: >-
                     Single-neuron or conductance-based spiking models (HH, AdEx, LIF, Izhikevich, etc.). These can be used as nodes in a network alongside mean-field models.
             generic:
                 description: >-
                     Generic / normal-form dynamical systems not specific to neural modelling (e.g. Generic2dOscillator, GenericLinear).
             field:
-                meaning: omi:modelAbstractionLevel/populationModelling-neuralField
+                exact_mappings:
+                    - omi:modelAbstractionLevel/populationModelling-neuralField
                 description: >-
                     Spatially distributed neural-field models described by integro- differential or PDE formulations.
 

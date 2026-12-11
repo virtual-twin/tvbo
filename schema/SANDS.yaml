@@ -154,10 +154,10 @@ enums:
   Hemisphere:
     permissible_values:
       left:
-        meaning: omi:laterality/left
+        exact_mappings: [omi:laterality/left]
         aliases: ["L", "lh"]
       right:
-        meaning: omi:laterality/right
+        exact_mappings: [omi:laterality/right]
         aliases: ["R", "rh"]
       both:
         aliases: ["B", "bilateral", "LR"]

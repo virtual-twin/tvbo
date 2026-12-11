@@ -142,7 +142,7 @@ A file ending in `.jsonld` is read as openMINDS. `SimulationExperiment.save(path
 
 ## How TVB-O corresponds to openMINDS
 
-The LinkML schema states these correspondences as mappings (`exact_mappings`, `close_mappings`, `related_mappings` and, for enumeration values, `meaning`) under the prefixes `om:` (`https://openminds.om-i.org/types/`) and `omi:` (`https://openminds.om-i.org/instances/`), and a test checks that each one names a type or instance openMINDS v5.0 defines.
+The LinkML schema states these correspondences as mappings (`exact_mappings`, `close_mappings` and `related_mappings`, on enumeration values too, so that each keeps its TVB-O IRI) under the prefixes `om:` (`https://openminds.om-i.org/types/`) and `omi:` (`https://openminds.om-i.org/instances/`), and a test checks that each one names a type or instance openMINDS v5.0 defines.
 
 | TVB-O | openMINDS (v5.0) | In the graph |
 |---|---|---|

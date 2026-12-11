@@ -37,13 +37,11 @@ def _iri(curie: str, prefixes: dict) -> str:
 
 
 def _mapped(node, prefixes: dict, owner: str = ""):
-    """``(element, IRI)`` for every mapping and permissible-value meaning under *node*."""
+    """``(element, IRI)`` for every mapping under *node*, permissible values included."""
     if isinstance(node, dict):
         for key, value in node.items():
             if key in MAPPINGS:
                 yield from ((owner, _iri(curie, prefixes)) for curie in value)
-            elif key == "meaning":
-                yield owner, _iri(value, prefixes)
             else:
                 yield from _mapped(value, prefixes, key if isinstance(value, dict) else owner)
 
