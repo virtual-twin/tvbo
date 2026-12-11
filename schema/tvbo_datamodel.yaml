@@ -1,12 +1,12 @@
 ---
 id: https://w3id.org/tvbo
 name: tvb-datamodel
-version: "0.9.2"
+version: "0.10.0"
 description: Metadata schema for simulation studies using The Virtual Brain neuroinformatics platform or other dynamic network models of large-scale brain activity.
 title: The Virtual Brain Ontology
 license: https://creativecommons.org/licenses/by/4.0/
 created_on: '2024-01-01T00:00:00Z'
-last_updated_on: '2026-12-03T00:00:00Z'
+last_updated_on: '2026-12-11T00:00:00Z'
 prefixes:
     tvbo: https://w3id.org/tvbo/
     rdf: http://www.w3.org/1999/02/22-rdf-syntax-ns#
