@@ -22,7 +22,7 @@
      xmlns:oboInOwl="http://www.geneontology.org/formats/oboInOwl#"
      xmlns:readable="http://uri.interlex.org/tgbugs/uris/readable/">
     <owl:Ontology rdf:about="https://w3id.org/tvbo/tvbo.owl">
-        <owl:versionIRI rdf:resource="https://w3id.org/tvbo/0.9.2/tvbo.owl"/>
+        <owl:versionIRI rdf:resource="https://w3id.org/tvbo/0.10.0/tvbo.owl"/>
         <terms:bibliographicCitation>https://doi.org/10.1101/2025.11.19.689211</terms:bibliographicCitation>
         <terms:creator rdf:resource="https://orcid.org/0000-0001-5266-7235"/>
         <terms:creator rdf:resource="https://orcid.org/0000-0001-8227-8476"/>
@@ -35,14 +35,14 @@
         <terms:modified rdf:datatype="http://www.w3.org/2001/XMLSchema#date">2026-12-11</terms:modified>
         <terms:rights xml:lang="en">TVB-O&apos;s original ontology content, LinkML schema and original curated records are licensed under CC BY 4.0. Third-party material is subject to its applicable licence and attribution requirements, as documented file by file in REUSE.toml of the repository https://github.com/virtual-twin/tvbo. The TVB-O software is licensed under the EUPL v1.2 or later, as described in the repository&apos;s LICENSE and README.</terms:rights>
         <terms:title xml:lang="en">The Virtual Brain Ontology</terms:title>
-        <pav:version>0.9.2</pav:version>
+        <pav:version>0.10.0</pav:version>
         <vann:preferredNamespacePrefix>tvbo</vann:preferredNamespacePrefix>
         <vann:preferredNamespaceUri>https://w3id.org/tvbo/</vann:preferredNamespaceUri>
         <schema:maintainer rdf:resource="https://orcid.org/0000-0002-2599-0165"/>
         <rdfs:label>TVB-O</rdfs:label>
         <rdfs:seeAlso rdf:resource="https://w3id.org/tvbo/tvb-o-axioms.ttl"/>
         <rdfs:seeAlso rdf:resource="https://w3id.org/tvbo/tvb-o.shacl.ttl"/>
-        <owl:versionInfo>0.9.2</owl:versionInfo>
+        <owl:versionInfo>0.10.0</owl:versionInfo>
     </owl:Ontology>
     
 
@@ -633,7 +633,7 @@
     <owl:ObjectProperty rdf:about="http://uri.interlex.org/tgbugs/uris/readable/center">
         <rdfs:label>center</rdfs:label>
         <skos:definition>Add the center coordinate of this entity.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </owl:ObjectProperty>
     
 
@@ -650,7 +650,7 @@
         <rdfs:range rdf:resource="http://uri.interlex.org/tgbugs/uris/readable/CommonCoordinateSpace"/>
         <rdfs:label>coordinateSpace</rdfs:label>
         <skos:definition>Common coordinate space (e.g. MNI152NLin6Asym, MNI152NLin2009cAsym). Reference by name; the CommonCoordinateSpace must be defined in tvbo/database/coordinate_spaces/ (or future equivalent location).</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </owl:ObjectProperty>
     
 
@@ -673,7 +673,7 @@
 
     <owl:ObjectProperty rdf:about="http://uri.interlex.org/tgbugs/uris/readable/entities">
         <rdfs:label>entities</rdfs:label>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </owl:ObjectProperty>
     
 
@@ -684,7 +684,7 @@
         <rdfs:range rdf:resource="http://uri.interlex.org/tgbugs/uris/readable/ParcellationEntity"/>
         <rdfs:label>hasParent</rdfs:label>
         <skos:definition>Add all anatomical parent structures for this entity as defined within the corresponding brain atlas.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </owl:ObjectProperty>
     
 
@@ -694,7 +694,7 @@
     <owl:ObjectProperty rdf:about="http://uri.interlex.org/tgbugs/uris/readable/hemisphere">
         <rdfs:label>hemisphere</rdfs:label>
         <skos:definition>Add the hemisphere of this entity.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </owl:ObjectProperty>
     
 
@@ -750,7 +750,7 @@
     <owl:ObjectProperty rdf:about="http://uri.interlex.org/tgbugs/uris/readable/terminology">
         <rdfs:label>terminology</rdfs:label>
         <skos:definition>Add the parcellation terminology version used for this brain atlas version.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </owl:ObjectProperty>
     
 
@@ -5203,7 +5203,7 @@
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/sel">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>sel (slot)</rdfs:label>
-        <skos:definition>SLICE: label-based selector (xarray ``.sel``), keyed by dimension (reuses ``Argument``; name = dim, value = coordinate label), taking the nearest coordinate for a numeric selection. Never positional — picks e.g. one operating point out of a swept branch by its parameter value.</skos:definition>
+        <skos:definition>SLICE: label-based selector (xarray ``.sel``), keyed by dimension (reuses ``Argument``; name = dim, value = coordinate label), taking the nearest coordinate for a numeric selection. Never positional: it picks e.g. one operating point out of a swept branch by its parameter value. An entry may read its label from another result instead (``sel: {repetition: {used: {analysis: drawn, output: seed}}}``): that reference is resolved first, is a dependency of whatever reads this one, must hold one value, and selects that label exactly, a label the array does not hold being refused.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/common"/>
         <skos:notation>sel</skos:notation>
     </owl:ObjectProperty>
@@ -7687,7 +7687,7 @@
         <rdfs:range rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
         <rdfs:label>digitalIdentifier</rdfs:label>
         <skos:definition>Add the digital identifier of this brain atlas or coordinate space version.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </owl:DatatypeProperty>
     
 
@@ -7745,7 +7745,7 @@
     <owl:DatatypeProperty rdf:about="http://uri.interlex.org/tgbugs/uris/readable/volume">
         <rdfs:label>volume</rdfs:label>
         <skos:definition>Add the volume, in cubic millimetres, that this entity occupies in the label image of its brain atlas version. Given for labelled entities only: a parent entity names a whole structure that the label image may cover only in part.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
         <skos:relatedMatch rdf:resource="http://purl.obolibrary.org/obo/PATO_0000918"/>
         <skos:relatedMatch rdf:resource="http://semanticscience.org/resource/SIO_000049"/>
     </owl:DatatypeProperty>
@@ -7757,7 +7757,7 @@
     <owl:DatatypeProperty rdf:about="http://uri.interlex.org/tgbugs/uris/readable/x">
         <rdfs:label>x</rdfs:label>
         <skos:definition>X coordinate</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </owl:DatatypeProperty>
     
 
@@ -7767,7 +7767,7 @@
     <owl:DatatypeProperty rdf:about="http://uri.interlex.org/tgbugs/uris/readable/y">
         <rdfs:label>y</rdfs:label>
         <skos:definition>Y coordinate</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </owl:DatatypeProperty>
     
 
@@ -7777,7 +7777,7 @@
     <owl:DatatypeProperty rdf:about="http://uri.interlex.org/tgbugs/uris/readable/z">
         <rdfs:label>z</rdfs:label>
         <skos:definition>Z coordinate</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </owl:DatatypeProperty>
     
 
@@ -10475,6 +10475,19 @@
     <!-- https://w3id.org/tvbo/placeholder -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/placeholder"/>
+    
+
+
+    <!-- https://w3id.org/tvbo/plan -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/plan">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>plan (slot)</rdfs:label>
+        <skos:closeMatch rdf:resource="http://www.w3.org/ns/prov#hadPlan"/>
+        <skos:definition>The TVB-O document the activity followed, the study or experiment file it ran, named as ``used`` names a file. Empty for a run of something not read from a file, such as a curated experiment named by its key.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
+        <skos:notation>plan</skos:notation>
+    </owl:DatatypeProperty>
     
 
 
@@ -13364,9 +13377,10 @@
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:label>BrainAtlas</rdfs:label>
+        <skos:closeMatch rdf:resource="https://openminds.om-i.org/types/AnatomicalAtlasVersion"/>
         <skos:definition>A schema for representing a version of a brain atlas.</skos:definition>
         <skos:exactMatch rdf:resource="http://uri.interlex.org/tgbugs/uris/readable/atlas/Atlas"/>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </owl:Class>
     
 
@@ -13544,9 +13558,10 @@
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:label>CommonCoordinateSpace</rdfs:label>
+        <skos:closeMatch rdf:resource="https://openminds.om-i.org/types/CommonCoordinateFrameworkVersion"/>
         <skos:definition>A schema for representing a version of a common coordinate space.</skos:definition>
         <skos:exactMatch rdf:resource="http://uri.interlex.org/tgbugs/uris/readable/atlas/Transformation"/>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </owl:Class>
     
 
@@ -13628,8 +13643,9 @@
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:label>Coordinate</rdfs:label>
+        <skos:closeMatch rdf:resource="https://openminds.om-i.org/types/CoordinatePoint"/>
         <skos:definition>A 3D coordinate with X, Y, Z values.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </owl:Class>
     
 
@@ -13857,9 +13873,10 @@
         <terms:subject rdf:resource="http://uri.interlex.org/tgbugs/uris/readable/anatomicalLocation"/>
         <terms:subject rdf:resource="http://uri.interlex.org/tgbugs/uris/readable/studyTarget"/>
         <rdfs:label>ParcellationEntity</rdfs:label>
+        <skos:closeMatch rdf:resource="https://openminds.om-i.org/types/ParcellationEntity"/>
         <skos:definition>A schema for representing a parcellation entity, which is an anatomical location or study target.</skos:definition>
         <skos:exactMatch rdf:resource="http://uri.interlex.org/tgbugs/uris/readable/atlas/Region"/>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </owl:Class>
     
 
@@ -13947,9 +13964,10 @@
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:label>ParcellationTerminology</rdfs:label>
+        <skos:closeMatch rdf:resource="https://openminds.om-i.org/types/ParcellationTerminologyVersion"/>
         <skos:definition>A schema for representing a parcellation terminology, which consists of parcellation entities.</skos:definition>
         <skos:exactMatch rdf:resource="http://uri.interlex.org/tgbugs/uris/readable/parcellationTerminology"/>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </owl:Class>
     
 
@@ -14577,6 +14595,12 @@
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/plan"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#anyURI"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/type"/>
                 <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#anyURI"/>
             </owl:Restriction>
@@ -14595,12 +14619,26 @@
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/plan"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/iri"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/plan"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Activity</rdfs:label>
+        <skos:closeMatch rdf:resource="https://openminds.om-i.org/types/DataAnalysis"/>
+        <skos:closeMatch rdf:resource="https://openminds.om-i.org/types/Simulation"/>
         <skos:definition>One thing that was done: a solve, a fit, an analysis, a render. The PROV complement of ``Provenance``, which describes an artifact — an artifact is ``prov:wasGeneratedBy`` an Activity, and an Activity ``prov:used`` the artifacts and environment it consumed. Slot names follow BEP028&apos;s activity record (``Id``, ``Label``, ``Command``, ``AssociatedWith``, ``Used``, ``StartedAtTime``, ``EndedAtTime``) so a record in that vocabulary serializes to it without a translation table.</skos:definition>
         <skos:exactMatch rdf:resource="http://www.w3.org/ns/prov#Activity"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
@@ -20784,6 +20822,7 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Digest</rdfs:label>
         <skos:definition>One checksum of an artifact, keyed by the function that produced it. Collected on ``Provenance.digest``, whose collection KEY is the function name — BEP028 takes the names ``MD5``, ``SHA1``, ``SHA-256`` and the rest of that list, and allows an arbitrary label otherwise. Keyed rather than a bare string so an artifact can carry several digests and a reader knows which function to check with.</skos:definition>
+        <skos:exactMatch rdf:resource="https://openminds.om-i.org/types/Hash"/>
         <skos:exactMatch rdf:resource="https://w3id.org/tvbo/Digest"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
     </owl:Class>
@@ -25279,6 +25318,7 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
         </rdfs:subClassOf>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>File</rdfs:label>
+        <skos:closeMatch rdf:resource="https://openminds.om-i.org/types/LocalFile"/>
         <skos:definition>A file a record points to by path, with what a reader needs that the path does not state.</skos:definition>
         <skos:exactMatch rdf:resource="https://w3id.org/tvbo/File"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
@@ -27016,7 +27056,7 @@ A directive that varies down the rows or across the columns is still written as 
         <rdfs:subClassOf rdf:resource="http://www.w3.org/2002/07/owl#Thing"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Hemisphere</rdfs:label>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
         <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/Hemisphere#both"/>
         <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/Hemisphere#left"/>
         <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/Hemisphere#right"/>
@@ -36245,6 +36285,7 @@ Refused, naming what is wrong: a label the network does not carry, ``keep`` besi
         </rdfs:subClassOf>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Parcellation</rdfs:label>
+        <skos:closeMatch rdf:resource="https://openminds.om-i.org/types/ParcellationTerminologyVersion"/>
         <skos:definition>A division of the brain into regions, taken from a version of a brain atlas, to which the nodes of a network or the vertices of a mesh are assigned.</skos:definition>
         <skos:exactMatch rdf:resource="https://w3id.org/tvbo/Parcellation"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
@@ -39849,6 +39890,7 @@ Named for the entity rather than for the experiment because an analysis containe
         </rdfs:subClassOf>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>SimulationExperiment</rdfs:label>
+        <skos:closeMatch rdf:resource="https://openminds.om-i.org/types/WorkflowRecipeVersion"/>
         <skos:definition>A declarative specification of one simulation: the dynamics and the network they run on, the integration, stimulation and events, the observations taken, and the sweeps, fits and continuations run over it. TVB-O generates and runs code from it for any supported backend.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
     </owl:Class>
@@ -40188,6 +40230,7 @@ Named for the entity rather than for the experiment because an analysis containe
         <skos:definition>A study carried out by simulation: its simulation experiments, the datasets and analyses that use their results, the figures and the report drawn from them, and, for a replication, the published claims that it tests.</skos:definition>
         <skos:exactMatch rdf:resource="https://w3id.org/tvbo/SimulationStudy"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
+        <skos:relatedMatch rdf:resource="https://openminds.om-i.org/types/DatasetVersion"/>
     </owl:Class>
     
 
@@ -40628,7 +40671,7 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>SpecimenEnum</rdfs:label>
         <skos:definition>A set of permissible types for specimens used in brain atlas creation.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
         <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/SpecimenEnum#Subject"/>
         <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/SpecimenEnum#SubjectGroup"/>
         <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/SpecimenEnum#TissueSample"/>
@@ -43012,6 +43055,12 @@ Named for the entity rather than for the experiment because an analysis containe
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/labels"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/DataRef"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/positional"/>
                 <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#boolean"/>
             </owl:Restriction>
@@ -43036,6 +43085,12 @@ Named for the entity rather than for the experiment because an analysis containe
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/labels"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/positional"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
@@ -43055,6 +43110,12 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/dim"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/labels"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -43603,6 +43664,17 @@ Named for the entity rather than for the experiment because an analysis containe
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/TargetTier#core"/>
         <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/TargetTier#extended"/>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/Technique -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/Technique">
+        <rdfs:subClassOf rdf:resource="http://www.w3.org/2002/07/owl#Thing"/>
+        <rdfs:comment xml:lang="en">A method by which data are produced or by which data or a model are analysed.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Technique</rdfs:label>
     </owl:Class>
     
 
@@ -48996,6 +49068,7 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:label>left (Hemisphere)</rdfs:label>
         <skos:altLabel>L</skos:altLabel>
         <skos:altLabel>lh</skos:altLabel>
+        <skos:exactMatch rdf:resource="https://openminds.om-i.org/instances/laterality/left"/>
         <skos:notation>left</skos:notation>
     </owl:Class>
     
@@ -49009,6 +49082,7 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:label>right (Hemisphere)</rdfs:label>
         <skos:altLabel>R</skos:altLabel>
         <skos:altLabel>rh</skos:altLabel>
+        <skos:exactMatch rdf:resource="https://openminds.om-i.org/instances/laterality/right"/>
         <skos:notation>right</skos:notation>
     </owl:Class>
     
@@ -49785,6 +49859,7 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>field (ModelType)</rdfs:label>
         <skos:definition>Spatially distributed neural-field models described by integro- differential or PDE formulations.</skos:definition>
+        <skos:exactMatch rdf:resource="https://openminds.om-i.org/instances/modelAbstractionLevel/populationModelling-neuralField"/>
         <skos:notation>field</skos:notation>
     </owl:Class>
     
@@ -58850,6 +58925,7 @@ Named for the entity rather than for the experiment because an analysis containe
         </rdfs:subClassOf>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>SoftwareEnvironment (sw)</rdfs:label>
+        <skos:closeMatch rdf:resource="https://openminds.om-i.org/types/Environment"/>
         <skos:definition>A reproducible software environment aggregating one or more SoftwareRequirement entries: what a study, an analysis, an experiment or a continuation declares its code needs (the shared ``environment`` slot), and what a provenance record says a run actually loaded.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/sw"/>
         <skos:notation>SoftwareEnvironment</skos:notation>
@@ -59389,6 +59465,7 @@ Named for the entity rather than for the experiment because an analysis containe
         </rdfs:subClassOf>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>SoftwareRequirement (sw)</rdfs:label>
+        <skos:closeMatch rdf:resource="https://openminds.om-i.org/types/SoftwareVersion"/>
         <skos:definition>An individual software requirement binding a package to a version constraint and a role within an environment.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/sw"/>
         <skos:notation>SoftwareRequirement</skos:notation>
@@ -60381,10 +60458,22 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
     
 
 
+    <!-- https://w3id.org/tvbo/BayesianInference -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/BayesianInference">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A statistical technique that combines prior probability distributions of parameters with a likelihood of observed data into posterior distributions.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Bayesian inference</rdfs:label>
+    </owl:NamedIndividual>
+    
+
+
     <!-- https://w3id.org/tvbo/BifurcationAnalysis -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/BifurcationAnalysis">
         <rdf:type rdf:resource="https://w3id.org/tvbo/SimulationTask"/>
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
         <rdfs:comment xml:lang="en">Detection and classification of bifurcations along a continuation branch.</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label xml:lang="en">Bifurcation analysis</rdfs:label>
@@ -60409,6 +60498,19 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
     <!-- https://w3id.org/tvbo/Bistable -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/Bistable"/>
+    
+
+
+    <!-- https://w3id.org/tvbo/BrainNetworkModeling -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/BrainNetworkModeling">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A computational technique that couples local neural population models through a connectome to simulate large-scale brain dynamics.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Brain network modeling</rdfs:label>
+        <skos:altLabel xml:lang="en">large-scale brain network modeling</skos:altLabel>
+        <skos:altLabel xml:lang="en">whole-brain network modeling</skos:altLabel>
+    </owl:NamedIndividual>
     
 
 
@@ -60603,6 +60705,20 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
     
 
 
+    <!-- https://w3id.org/tvbo/DynamicFunctionalConnectivityAnalysis -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/DynamicFunctionalConnectivityAnalysis">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A statistical technique that quantifies how dependencies between activity time series of different brain regions change over time.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Dynamic functional connectivity analysis</rdfs:label>
+        <skos:altLabel xml:lang="en">dFC analysis</skos:altLabel>
+        <skos:altLabel xml:lang="en">time-resolved functional connectivity analysis</skos:altLabel>
+        <skos:altLabel xml:lang="en">time-varying functional connectivity analysis</skos:altLabel>
+    </owl:NamedIndividual>
+    
+
+
     <!-- https://w3id.org/tvbo/Dynamics -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/Dynamics"/>
@@ -60622,6 +60738,18 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
     
 
 
+    <!-- https://w3id.org/tvbo/ElectromagneticForwardModeling -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/ElectromagneticForwardModeling">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A computational technique that predicts the electric potentials or magnetic fields recorded by sensors from given neural source currents.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Electromagnetic forward modeling</rdfs:label>
+        <skos:altLabel xml:lang="en">M/EEG forward modeling</skos:altLabel>
+    </owl:NamedIndividual>
+    
+
+
     <!-- https://w3id.org/tvbo/EventDrivenIntegration -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/EventDrivenIntegration">
@@ -60629,6 +60757,17 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
         <rdfs:comment xml:lang="en">Spike-based or hybrid event-driven simulation of a neural network.</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label xml:lang="en">Event-driven integration</rdfs:label>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/EvolutionaryOptimization -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/EvolutionaryOptimization">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A population-based search technique that improves candidate solutions over generations through selection, recombination and mutation.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Evolutionary optimization</rdfs:label>
     </owl:NamedIndividual>
     
 
@@ -60676,6 +60815,20 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
     
 
 
+    <!-- https://w3id.org/tvbo/FalseDiscoveryRateControl -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/FalseDiscoveryRateControl">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A multiple-comparison correction technique that adjusts significance thresholds to bound the expected proportion of false rejections among rejected hypotheses.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">False discovery rate control</rdfs:label>
+        <skos:altLabel xml:lang="en">FDR control</skos:altLabel>
+        <skos:altLabel xml:lang="en">FDR correction</skos:altLabel>
+        <skos:altLabel xml:lang="en">false discovery rate correction</skos:altLabel>
+    </owl:NamedIndividual>
+    
+
+
     <!-- https://w3id.org/tvbo/FastSlowDecomposition -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/FastSlowDecomposition">
@@ -60716,6 +60869,18 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
     
 
 
+    <!-- https://w3id.org/tvbo/FunctionalConnectivityAnalysis -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/FunctionalConnectivityAnalysis">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A statistical technique that quantifies dependencies between activity time series of different brain regions or sensors.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Functional connectivity analysis</rdfs:label>
+        <skos:altLabel xml:lang="en">FC analysis</skos:altLabel>
+    </owl:NamedIndividual>
+    
+
+
     <!-- https://w3id.org/tvbo/GPUSupport -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/GPUSupport">
@@ -60742,8 +60907,22 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/GradientBasedOptimization">
         <rdf:type rdf:resource="https://w3id.org/tvbo/SimulationTask"/>
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A numerical technique that minimizes or maximizes an objective by iteratively stepping parameters in the direction of steepest change.</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label xml:lang="en">Gradient-based optimisation</rdfs:label>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/HemodynamicForwardModeling -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/HemodynamicForwardModeling">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A computational technique that predicts blood-oxygen-level-dependent signals from neural activity through a model of neurovascular coupling and hemodynamics.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Hemodynamic forward modeling</rdfs:label>
+        <skos:altLabel xml:lang="en">BOLD forward modeling</skos:altLabel>
     </owl:NamedIndividual>
     
 
@@ -60773,6 +60952,19 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
     <!-- https://w3id.org/tvbo/Hopf -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/Hopf"/>
+    
+
+
+    <!-- https://w3id.org/tvbo/InSilicoStimulation -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/InSilicoStimulation">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A computational technique that applies modeled external inputs to a simulated neural system to reproduce effects of real perturbations.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">In silico stimulation</rdfs:label>
+        <skos:altLabel xml:lang="en">simulated stimulation</skos:altLabel>
+        <skos:altLabel xml:lang="en">virtual stimulation</skos:altLabel>
+    </owl:NamedIndividual>
     
 
 
@@ -60867,6 +61059,31 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
     
 
 
+    <!-- https://w3id.org/tvbo/KernelDensityEstimation -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/KernelDensityEstimation">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A nonparametric statistical technique that estimates a probability density by summing smooth kernel functions centered on observed values.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Kernel density estimation</rdfs:label>
+        <skos:altLabel xml:lang="en">KDE</skos:altLabel>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/KolmogorovSmirnovTest -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/KolmogorovSmirnovTest">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A nonparametric statistical test that compares cumulative distribution functions through their largest absolute difference.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Kolmogorov-Smirnov test</rdfs:label>
+        <skos:altLabel xml:lang="en">K-S test</skos:altLabel>
+        <skos:altLabel xml:lang="en">KS test</skos:altLabel>
+    </owl:NamedIndividual>
+    
+
+
     <!-- https://w3id.org/tvbo/LimitCycle -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/LimitCycle"/>
@@ -60887,10 +61104,24 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/LyapunovAnalysis">
         <rdf:type rdf:resource="https://w3id.org/tvbo/AnalysisObservable"/>
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
         <rdfs:comment xml:lang="en">Benettin QR estimate of the tangent-dynamics Lyapunov spectrum: the leading exponents lambda_i (rate of trajectory divergence, chaos when lambda_1 &gt; 0) and, for the leading direction, the per-node Lyapunov vector xi_i (which nodes drive the instability). Parameters: n_exponents, n_steps (rescaling segments), segment_time, mode (tangent-space jvp / two-trajectory sim). Independent per operating point, so it fans out across a parameter axis.</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label xml:lang="en">Lyapunov analysis</rdfs:label>
         <tvbo:realisedByBackend>tvboptim</tvbo:realisedByBackend>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/MarkovChainMonteCarloSampling -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/MarkovChainMonteCarloSampling">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A stochastic sampling technique that draws from a probability distribution through a random walk whose stationary distribution it is.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Markov chain Monte Carlo sampling</rdfs:label>
+        <skos:altLabel xml:lang="en">MCMC</skos:altLabel>
+        <skos:altLabel xml:lang="en">Markov chain Monte Carlo</skos:altLabel>
     </owl:NamedIndividual>
     
 
@@ -60931,6 +61162,19 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
     
 
 
+    <!-- https://w3id.org/tvbo/NonNegativeMatrixFactorization -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/NonNegativeMatrixFactorization">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A dimensionality reduction technique that approximates a nonnegative data matrix by the product of two lower-rank nonnegative matrices.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Non-negative matrix factorization</rdfs:label>
+        <skos:altLabel xml:lang="en">NMF</skos:altLabel>
+        <skos:altLabel xml:lang="en">nonnegative matrix factorization</skos:altLabel>
+    </owl:NamedIndividual>
+    
+
+
     <!-- https://w3id.org/tvbo/NumPyExecution -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/NumPyExecution">
@@ -60945,6 +61189,7 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/NumericalContinuation">
         <rdf:type rdf:resource="https://w3id.org/tvbo/SimulationTask"/>
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
         <rdfs:comment xml:lang="en">Tracking of equilibria, periodic orbits, or invariant manifolds as a parameter is varied.</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label xml:lang="en">Numerical continuation</rdfs:label>
@@ -60973,6 +61218,8 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/ParameterExploration">
         <rdf:type rdf:resource="https://w3id.org/tvbo/SimulationTask"/>
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A computational technique that repeats simulations over systematically varied parameter values to map how model behavior depends on them.</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label xml:lang="en">Parameter exploration</rdfs:label>
     </owl:NamedIndividual>
@@ -60987,6 +61234,30 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label xml:lang="en">Per-stage coupling evaluation</rdfs:label>
         <tvbo:enabledByIntegrationSlot>coupling_evaluation:per_stage</tvbo:enabledByIntegrationSlot>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/PermutationTest -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/PermutationTest">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A nonparametric statistical test that obtains the null distribution of a statistic by recomputing it under random relabelings of observations.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Permutation test</rdfs:label>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/PowerSpectralAnalysis -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/PowerSpectralAnalysis">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A signal processing technique that estimates how the power of a time series is distributed over frequencies.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Power spectral analysis</rdfs:label>
+        <skos:altLabel xml:lang="en">power spectrum analysis</skos:altLabel>
+        <skos:altLabel xml:lang="en">spectral power analysis</skos:altLabel>
     </owl:NamedIndividual>
     
 
@@ -61071,12 +61342,47 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
     
 
 
+    <!-- https://w3id.org/tvbo/SensitivityAnalysis -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/SensitivityAnalysis">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A mathematical technique that quantifies how changes in a model&apos;s inputs or parameters affect its outputs.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Sensitivity analysis</rdfs:label>
+    </owl:NamedIndividual>
+    
+
+
     <!-- https://w3id.org/tvbo/SigmoidActivation -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/SigmoidActivation">
         <rdf:type rdf:resource="https://w3id.org/tvbo/ModelFeature"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label xml:lang="en">Sigmoid activation</rdfs:label>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/SimulationBasedInference -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/SimulationBasedInference">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A statistical technique that infers model parameters from data by running the model forward instead of evaluating a likelihood function.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Simulation-based inference</rdfs:label>
+        <skos:altLabel xml:lang="en">SBI</skos:altLabel>
+        <skos:altLabel xml:lang="en">likelihood-free inference</skos:altLabel>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/SimulationTechnique -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/SimulationTechnique">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A computational technique that computes the behavior of a system over time by numerically solving a mathematical model of it.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Simulation</rdfs:label>
     </owl:NamedIndividual>
     
 
@@ -61141,6 +61447,17 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
     <!-- https://w3id.org/tvbo/StrangeAttractor -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/StrangeAttractor"/>
+    
+
+
+    <!-- https://w3id.org/tvbo/StructuralConnectomeConstruction -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/StructuralConnectomeConstruction">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Technique"/>
+        <rdfs:comment xml:lang="en">A data processing technique that derives region-to-region connection weights and tract lengths from tractography streamlines and a parcellation.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Structural connectome construction</rdfs:label>
+    </owl:NamedIndividual>
     
 
 
@@ -61308,6 +61625,17 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
     
 
 
+    <!-- https://w3id.org/tvbo/sands -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/sands">
+        <rdf:type rdf:resource="http://www.w3.org/2004/02/skos/core#ConceptScheme"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>TVB-O brain atlas schema</rdfs:label>
+        <skos:definition>Brain atlases, coordinate spaces and parcellations in TVB-O, adapted from the openMINDS SANDS schemas (MIT) and mapped to their openMINDS v5 types.</skos:definition>
+    </owl:NamedIndividual>
+    
+
+
     <!-- https://w3id.org/tvbo/struct -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/struct">
@@ -61317,10 +61645,10 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
         <terms:description>Metadata schema for simulation studies using The Virtual Brain neuroinformatics platform or other dynamic network models of large-scale brain activity.</terms:description>
         <terms:isPartOf rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <terms:license rdf:resource="https://creativecommons.org/licenses/by/4.0/"/>
-        <terms:modified rdf:datatype="http://www.w3.org/2001/XMLSchema#date">2026-12-03</terms:modified>
+        <terms:modified rdf:datatype="http://www.w3.org/2001/XMLSchema#date">2026-12-11</terms:modified>
         <terms:publisher rdf:resource="https://www.thevirtualbrain.org/"/>
         <terms:title>The Virtual Brain Ontology</terms:title>
-        <pav:version>0.9.2</pav:version>
+        <pav:version>0.10.0</pav:version>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>tvb-datamodel</rdfs:label>
         <rdfs:seeAlso rdf:resource="https://w3id.org/tvbo/abox"/>
@@ -64093,7 +64421,7 @@ The model has 2 state variables (E, I), 6 derived variables and coupling inputs.
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/functions/SoftPeakFrequency">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Function"/>
-        <terms:description>A differentiable peak frequency of each spectrum an array holds. The frequencies are averaged with softmax weights over the power, normalised to its maximum and sharpened by beta, so the result approaches the frequency of the largest peak as beta grows while keeping a gradient with respect to the spectrum. The leading skip bins are left out, which drops the DC bin and the slow drift a finite record leaves at the lowest frequencies. The normalised power peaks at exactly 1, so the weights are written as exp(beta * (power / max(power) - 1)), the max-shifted softmax, which cannot overflow. The spectra lie along the leading axis, one per column, so a frequency-by-node array gives one frequency per node, as PeakFrequency gives each column&apos;s hard peak, and one spectrum gives one frequency.</terms:description>
+        <terms:description>A differentiable peak frequency of each spectrum an array holds. The frequencies are averaged with softmax weights over the power, normalised to its maximum plus eps and sharpened by beta, so the result approaches the frequency of the largest peak as beta grows while keeping a gradient with respect to the spectrum. The leading skip bins are left out, which drops the DC bin and the slow drift a finite record leaves at the lowest frequencies. The normalised power peaks at most at 1, so the weights are written as exp(beta * (power / (max(power) + eps) - 1)), the max-shifted softmax, which cannot overflow. The spectra lie along the leading axis, one per column, so a frequency-by-node array gives one frequency per node, as PeakFrequency gives each column&apos;s hard peak, and one spectrum gives one frequency.</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>SoftPeakFrequency</rdfs:label>
     </owl:NamedIndividual>
@@ -64838,7 +65166,7 @@ is the dyadic map with symbolic dynamics given by binary shift.</terms:descripti
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CakanObermayer">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5953"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5959"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -64886,7 +65214,7 @@ Defaults are taken verbatim from ``neurolib/models/aln/loadDefaultParams.py``. N
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/CakanObermayer/state_variables/mu_se"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/CakanObermayer/state_variables/mu_si"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5953">
+    <rdf:Description rdf:nodeID="genid5959">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -65004,7 +65332,7 @@ bifurcation route to chaos. [^Chua2007]</terms:description>
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CoombesByrne">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5954"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5960"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -65033,7 +65361,7 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/CoombesByrne/state_variables/q"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/CoombesByrne/state_variables/r"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5954">
+    <rdf:Description rdf:nodeID="genid5960">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -65044,7 +65372,7 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CoombesByrne2D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5955"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5961"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -65064,7 +65392,7 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/CoombesByrne2D/state_variables/V"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/CoombesByrne2D/state_variables/r"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5955">
+    <rdf:Description rdf:nodeID="genid5961">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -65212,7 +65540,7 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/DumontGutkin">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5956"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5962"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -65249,7 +65577,7 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/DumontGutkin/state_variables/s_ie"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/DumontGutkin/state_variables/s_ii"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5956">
+    <rdf:Description rdf:nodeID="genid5962">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -65260,8 +65588,8 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5957"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5958"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5963"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5964"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -65308,11 +65636,11 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Epileptor/state_variables/y2"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Epileptor/state_variables/z"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5957">
+    <rdf:Description rdf:nodeID="genid5963">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/HomoclinicBifurcation"/>
     </rdf:Description>
-    <rdf:Description rdf:nodeID="genid5958">
+    <rdf:Description rdf:nodeID="genid5964">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -65323,7 +65651,7 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor2D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5959"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5965"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -65362,7 +65690,7 @@ Note:
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Epileptor2D/state_variables/x1"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Epileptor2D/state_variables/z"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5959">
+    <rdf:Description rdf:nodeID="genid5965">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -65401,7 +65729,7 @@ Note:
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor5D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5960"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5966"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -65461,7 +65789,7 @@ Note:
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Epileptor5D/state_variables/y2"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Epileptor5D/state_variables/z"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5960">
+    <rdf:Description rdf:nodeID="genid5966">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -65574,7 +65902,7 @@ Note:
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/EpileptorRestingState">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5961"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5967"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -65638,7 +65966,7 @@ This model, its motivation and derivation can be found in the published article 
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/EpileptorRestingState/state_variables/y_rs"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/EpileptorRestingState/state_variables/z"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5961">
+    <rdf:Description rdf:nodeID="genid5967">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -65705,7 +66033,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/GastSchmidtKnosche_SD">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5962"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5968"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -65750,7 +66078,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/GastSchmidtKnosche_SD/state_variables/V"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/GastSchmidtKnosche_SD/state_variables/r"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5962">
+    <rdf:Description rdf:nodeID="genid5968">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -65761,7 +66089,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/GastSchmidtKnosche_SF">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5963"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5969"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -65789,7 +66117,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/GastSchmidtKnosche_SF/state_variables/V"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/GastSchmidtKnosche_SF/state_variables/r"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5963">
+    <rdf:Description rdf:nodeID="genid5969">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -65800,8 +66128,8 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Generic2dOscillator">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5964"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5965"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5970"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5971"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Excitable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -65832,13 +66160,13 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Generic2dOscillator/state_variables/V"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Generic2dOscillator/state_variables/W"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5964">
-        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
-    </rdf:Description>
-    <rdf:Description rdf:nodeID="genid5965">
+    <rdf:Description rdf:nodeID="genid5970">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
+    </rdf:Description>
+    <rdf:Description rdf:nodeID="genid5971">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
     
 
@@ -66342,7 +66670,7 @@ rich strange attractors.</terms:description>
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Jansen1995">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5966"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5972"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -66379,7 +66707,7 @@ rich strange attractors.</terms:description>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Jansen1995/state_variables/y4"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Jansen1995/state_variables/y5"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5966">
+    <rdf:Description rdf:nodeID="genid5972">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -66390,7 +66718,7 @@ rich strange attractors.</terms:description>
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/JansenRit">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5967"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5973"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -66435,7 +66763,7 @@ rich strange attractors.</terms:description>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/JansenRit/state_variables/y4"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/JansenRit/state_variables/y5"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5967">
+    <rdf:Description rdf:nodeID="genid5973">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -66446,7 +66774,7 @@ rich strange attractors.</terms:description>
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/JansenRit1995">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5968"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5974"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -66478,7 +66806,7 @@ This is the single-column model of Jansen &amp; Rit (1995), Biol. Cybern. 73, 35
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/JansenRit1995/state_variables/y4"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/JansenRit1995/state_variables/y5"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5968">
+    <rdf:Description rdf:nodeID="genid5974">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -66489,7 +66817,7 @@ This is the single-column model of Jansen &amp; Rit (1995), Biol. Cybern. 73, 35
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/KIonEx">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5969"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5975"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -66578,7 +66906,7 @@ The model is derived as the mathematical limit of an infinite number of all-to-a
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/KIonEx/state_variables/n"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/KIonEx/state_variables/x"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5969">
+    <rdf:Description rdf:nodeID="genid5975">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -66656,7 +66984,7 @@ vector field.</terms:description>
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/LarterBreakspear">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5970"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5976"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Chaotic"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -66733,7 +67061,7 @@ Note:
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/LarterBreakspear/state_variables/W"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/LarterBreakspear/state_variables/Z"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5970">
+    <rdf:Description rdf:nodeID="genid5976">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -66991,8 +67319,8 @@ bursts separated by quiescent phases.</terms:description>
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/MontbrioPazoRoxin">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5971"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5972"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5977"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5978"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -67016,11 +67344,11 @@ bursts separated by quiescent phases.</terms:description>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/MontbrioPazoRoxin/state_variables/V"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/MontbrioPazoRoxin/state_variables/r"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5971">
+    <rdf:Description rdf:nodeID="genid5977">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
-    <rdf:Description rdf:nodeID="genid5972">
+    <rdf:Description rdf:nodeID="genid5978">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -67753,7 +68081,7 @@ dynamics decouple giving stable limit cycle of radius sqrt(mu) for mu &gt; 0.</t
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/SupHopf">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5973"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5979"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -67774,7 +68102,7 @@ This normal form has a supercritical bifurcation at &apos;a=0&apos; with &apos;a
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/SupHopf/state_variables/x"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/SupHopf/state_variables/y"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5973">
+    <rdf:Description rdf:nodeID="genid5979">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SupercriticalHopf"/>
     </rdf:Description>
@@ -67997,8 +68325,8 @@ forcing it displays entrainment, quasi-periodicity or chaos depending on paramet
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/WilsonCowan">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5974"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5975"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5980"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5981"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -68065,11 +68393,11 @@ Note:
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/WilsonCowan/state_variables/E"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/WilsonCowan/state_variables/I"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5974">
+    <rdf:Description rdf:nodeID="genid5980">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
-    <rdf:Description rdf:nodeID="genid5975">
+    <rdf:Description rdf:nodeID="genid5981">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -68100,7 +68428,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/ZerlautAdaptationFirstOrder">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5976"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5982"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -68220,7 +68548,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/ZerlautAdaptationFirstOrder/state_variables/W_i"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/ZerlautAdaptationFirstOrder/state_variables/ou_drift"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5976">
+    <rdf:Description rdf:nodeID="genid5982">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -68322,7 +68650,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/ZetterbergJansen">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5977"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5983"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/LimitCycle"/>
@@ -68370,7 +68698,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/ZetterbergJansen/state_variables/y4"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/ZetterbergJansen/state_variables/y5"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5977">
+    <rdf:Description rdf:nodeID="genid5983">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -98031,14 +98359,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E-1L0I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/HZ"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/NanoA"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/NanoA"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/HZ"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>Hz.nA-1</qudt:ucumCode>
@@ -98110,14 +98438,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T3D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>S.cm-2</qudt:ucumCode>
@@ -98153,14 +98481,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T3D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>S.m-2</qudt:ucumCode>
@@ -98564,13 +98892,13 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasFactorUnit>
             <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/KiloOHM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/KiloOHM"/>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>kOhm.cm</qudt:ucumCode>
@@ -98653,14 +98981,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E-1L2I0M1H0T-4D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mV.ms-1</qudt:ucumCode>
@@ -98864,8 +99192,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A1E-1L-1I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
+            </rdf:Description>
+        </qudt:hasFactorUnit>
+        <qudt:hasFactorUnit>
+            <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/A"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
@@ -98876,14 +99210,8 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
-            </rdf:Description>
-        </qudt:hasFactorUnit>
-        <qudt:hasFactorUnit>
-            <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/A"/>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mol.m-1.A-1.s-1</qudt:ucumCode>
@@ -99393,14 +99721,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E1L-2I0M0H0T0D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MicroA"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MicroA"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>uA.cm-2</qudt:ucumCode>
@@ -99722,81 +100050,81 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
     <rdf:Description rdf:about="http://uri.interlex.org/tgbugs/uris/readable/abbreviation">
         <rdfs:label>abbreviation</rdfs:label>
         <skos:definition>Slot for the abbreviation of a resource.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </rdf:Description>
     <rdf:Description rdf:about="http://uri.interlex.org/tgbugs/uris/readable/alternateName">
         <rdfs:label>alternateName</rdfs:label>
         <skos:definition>Enter any alternate names, including abbreviations, for this entity.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </rdf:Description>
     <rdf:Description rdf:about="http://uri.interlex.org/tgbugs/uris/readable/anatomicalAxesOrientation">
         <rdfs:label>anatomicalAxesOrientation</rdfs:label>
         <skos:definition>Add the axes orientation in standard anatomical terms (XYZ).</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </rdf:Description>
     <rdf:Description rdf:about="http://uri.interlex.org/tgbugs/uris/readable/author">
         <rdfs:label>author</rdfs:label>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </rdf:Description>
     <rdf:Description rdf:about="http://uri.interlex.org/tgbugs/uris/readable/axesOrigin">
         <rdfs:label>axesOrigin</rdfs:label>
         <skos:definition>Enter the origin (central point where all axes intersect).</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </rdf:Description>
     <rdf:Description rdf:about="http://uri.interlex.org/tgbugs/uris/readable/color">
         <rdfs:label>color</rdfs:label>
         <skos:definition>Add the color code used for visual representation of this entity.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </rdf:Description>
     <rdf:Description rdf:about="http://uri.interlex.org/tgbugs/uris/readable/dataLocation">
         <rdfs:label>dataLocation</rdfs:label>
         <skos:definition>Add the location of the data file containing the parcellation terminology.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </rdf:Description>
     <rdf:Description rdf:about="http://uri.interlex.org/tgbugs/uris/readable/defaultImage">
         <rdfs:label>defaultImage</rdfs:label>
         <skos:definition>Add all image files used as visual representation of this common coordinate space version.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </rdf:Description>
     <rdf:Description rdf:about="http://uri.interlex.org/tgbugs/uris/readable/isVersionOf">
         <rdfs:label>isVersionOf</rdfs:label>
         <skos:definition>Linked type for the version of a brain atlas or coordinate space.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </rdf:Description>
     <rdf:Description rdf:about="http://uri.interlex.org/tgbugs/uris/readable/license">
         <rdfs:label>license</rdfs:label>
         <skos:definition>Linked type for the license of the brain atlas or coordinate space version.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </rdf:Description>
     <rdf:Description rdf:about="http://uri.interlex.org/tgbugs/uris/readable/lookupLabel">
         <rdfs:label>lookupLabel</rdfs:label>
         <skos:definition>Enter the label used for looking up this entity in the parcellation terminology.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </rdf:Description>
     <rdf:Description rdf:about="http://uri.interlex.org/tgbugs/uris/readable/nativeUnit">
         <rdfs:label>nativeUnit</rdfs:label>
         <skos:definition>Add the native unit that is used for this common coordinate space version.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </rdf:Description>
     <rdf:Description rdf:about="http://uri.interlex.org/tgbugs/uris/readable/ontologyIdentifier">
         <rdfs:label>ontologyIdentifier</rdfs:label>
         <skos:definition>Enter the internationalized resource identifier (IRI) to the related ontological terms.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </rdf:Description>
     <rdf:Description rdf:about="http://uri.interlex.org/tgbugs/uris/readable/originalLookupLabel">
         <rdfs:label>originalLookupLabel</rdfs:label>
         <skos:definition>Add the original label of this entity as defined in the parcellation terminology.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </rdf:Description>
     <rdf:Description rdf:about="http://uri.interlex.org/tgbugs/uris/readable/relatedUBERONTerm">
         <rdfs:label>relatedUBERONTerm</rdfs:label>
         <skos:definition>Add the related anatomical entity as defined by the UBERON ontology.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </rdf:Description>
     <rdf:Description rdf:about="http://uri.interlex.org/tgbugs/uris/readable/versionIdentifier">
         <rdfs:label>versionIdentifier</rdfs:label>
         <skos:definition>Enter the version identifier of this brain atlas or coordinate space version.</skos:definition>
-        <skos:inScheme rdf:resource="https://openminds.ebrains.eu/sands/BrainAtlas"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sands"/>
     </rdf:Description>
     <rdf:Description rdf:about="http://www.w3.org/2001/XMLSchema#string">
         <rdfs:label>string</rdfs:label>
@@ -99848,6 +100176,7 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <skos:altLabel>Dynamics</skos:altLabel>
         <skos:altLabel>NeuralMassModel</skos:altLabel>
         <skos:closeMatch rdf:resource="http://www.neuroml.org/lems/0.7.6#ComponentType"/>
+        <skos:closeMatch rdf:resource="https://openminds.om-i.org/types/Model"/>
         <skos:definition>A dynamical system: state variables whose evolution in time is given by equations in those variables, in parameters and in inputs, such as a neural mass model, a spiking neuron model or a phase oscillator. A network runs one at each of its nodes.</skos:definition>
         <skos:exactMatch rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
@@ -100667,7 +100996,7 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
     <rdf:Description rdf:about="https://w3id.org/tvbo/experiment_yaml_hash">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>experiment_yaml_hash (slot)</rdfs:label>
-        <skos:definition>SHA-256 hex digest of the normalised experiment YAML that produced this artifact. Used by the cross-experiment cache (see :class:`SimulationStudy.from_file`) to detect when a cached upstream result has gone stale because the experiment&apos;s spec was edited. Computed as ``hashlib.sha256(yaml.safe_dump(normalized_yaml).encode()).hexdigest()`` over the fully resolved (post-``!include``) experiment block.</skos:definition>
+        <skos:definition>SHA-256 hex digest of the experiment that produced this artifact, as it ran: over its normalised dump with every ``!include`` resolved and every override applied (:func:`tvbo.data.provenance.experiment_digest`). A run records it beside each container, so whether the document the run followed still declares that experiment is told by digesting the experiment it declares now.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>experiment_yaml_hash</skos:notation>
     </rdf:Description>
@@ -102669,6 +102998,7 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
     <rdf:Description rdf:about="https://w3id.org/tvbo/ModelType#mean_field">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>mean_field (ModelType)</rdfs:label>
+        <skos:closeMatch rdf:resource="https://openminds.om-i.org/instances/modelAbstractionLevel/populationModelling-neuralMass"/>
         <skos:definition>Mathematically derived mean-field models obtained by exact reduction of spiking networks (Ott-Antonsen ansatz, Lorentzian heterogeneity, etc.). Examples: MontbrioPazoRoxin, CoombesByrne, ReducedWongWang, ZerlautAdaptationFirstOrder.</skos:definition>
         <skos:notation>mean_field</skos:notation>
     </rdf:Description>
@@ -102676,6 +103006,7 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>neural_mass (ModelType)</rdfs:label>
         <skos:definition>Phenomenological population-rate / neural-mass models that describe synaptic and firing-rate dynamics without an explicit derivation from single-neuron statistics. Examples: JansenRit, WilsonCowan, LarterBreakspear, TsodyksMarkram.</skos:definition>
+        <skos:exactMatch rdf:resource="https://openminds.om-i.org/instances/modelAbstractionLevel/populationModelling-neuralMass"/>
         <skos:notation>neural_mass</skos:notation>
     </rdf:Description>
     <rdf:Description rdf:about="https://w3id.org/tvbo/ModelType#phase_oscillator">
@@ -102687,6 +103018,7 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
     <rdf:Description rdf:about="https://w3id.org/tvbo/ModelType#phenomenological">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>phenomenological (ModelType)</rdfs:label>
+        <skos:closeMatch rdf:resource="https://openminds.om-i.org/instances/modelAbstractionLevel/populationModelling"/>
         <skos:definition>Empirical / phenomenological models that capture macroscopic dynamics without direct biophysical derivation. Examples: Epileptor2D, Epileptor5D.</skos:definition>
         <skos:notation>phenomenological</skos:notation>
     </rdf:Description>
@@ -102694,6 +103026,7 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>spiking (ModelType)</rdfs:label>
         <skos:definition>Single-neuron or conductance-based spiking models (HH, AdEx, LIF, Izhikevich, etc.). These can be used as nodes in a network alongside mean-field models.</skos:definition>
+        <skos:exactMatch rdf:resource="https://openminds.om-i.org/instances/modelAbstractionLevel/spikingNeurons"/>
         <skos:notation>spiking</skos:notation>
     </rdf:Description>
     <rdf:Description rdf:about="https://w3id.org/tvbo/dbs/acronym">
