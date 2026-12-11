@@ -1413,15 +1413,15 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         return [*([own] if own is not None else []), *as_list(getattr(self, "_study_datasets", None))]
 
     def declared_references(self) -> list:
-        """Every ``used:`` reference this experiment reads from outside itself, in the order a plan records them: those its own declaration holds (:meth:`held_references`), the arguments of every producer it declares, an observer's constants among them (:func:`tvbo.data.param_io.producer_references`), then the network's layers and transform arguments (:meth:`Network.declared_references`).
+        """Every ``used:`` reference this experiment reads from outside itself, in the order a plan records them: those its own declaration holds (:meth:`held_references`), the arguments of every producer it declares, an observer's constants among them (:func:`tvbo.data.param_io.producer_references`), then the network's layers and transform arguments (:meth:`Network.declared_references`), each followed by those a ``sel`` of it reads its labels from (:func:`tvbo.data.dataref.with_label_references`).
 
         A local reference (:func:`tvbo.data.dataref.is_local_ref`) names one of this experiment's own outputs and is left out. A plan's ordering edges, the per-subject fan-out, a kit's bundle and the cohorts a kit carries are all read from this one list, so a reference counts in each wherever it is declared.
         """
-        from tvbo.data.dataref import is_local_ref
+        from tvbo.data.dataref import is_local_ref, with_label_references
         from tvbo.data.param_io import producer_references
 
         net = getattr(self, "network", None)
-        refs = self.held_references() + producer_references(self)
+        refs = with_label_references(self.held_references() + producer_references(self))
         refs += net.declared_references() if isinstance(net, _dm().Network) else []
         return [ref for ref in refs if not is_local_ref(ref)]
 
@@ -1447,7 +1447,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def bound_arguments(self) -> list[tuple[str, Any]]:
         """``(path, argument)`` for every argument of this experiment whose value a ``used:`` reference reads from outside it, such as a function's or an observation step's argument, or an equation's parameter as an observation stage declares one, bound to another experiment's or an analysis's output; *path* names the argument by the slots that hold it.
 
-        Each is resolved when the code is rendered or run (:meth:`arguments_bound`), so the script carries the value as it carries a literal. Left out are a local reference, which names one of this experiment's own outputs, a reference to a network's array, which the code generator embeds as a module constant (:func:`tvbo.templates.tvboptim.utils.collect_used_argument_arrays`), and the arguments a reader resolves itself when the experiment runs: those under :attr:`RESOLVED_WHERE_READ`, under a parameter's ``producer`` or ``source_arguments``, under an exploration axis's ``builder`` (``explorations.*.space.*.builder``), and an optimization loss's arguments (``optimizations.*.loss.arguments``), which a fit resolves when it runs (:meth:`_resolve_loss_datarefs`).
+        Each is resolved when the code is rendered or run (:meth:`arguments_bound`), so the script carries the value as it carries a literal. Left out are a local reference, which names one of this experiment's own outputs, a reference to a network's array, which the code generator embeds as a module constant (:func:`tvbo.templates.tvboptim.utils.collect_used_argument_arrays`), and the arguments a reader resolves itself when the experiment runs: those under :attr:`RESOLVED_WHERE_READ`, under a parameter's ``producer`` or ``source_arguments``, under an exploration axis's ``builder`` (``explorations.*.space.*.builder``), an optimization loss's arguments (``optimizations.*.loss.arguments``), which a fit resolves when it runs (:meth:`_resolve_loss_datarefs`), and a reference's ``sel`` entries, whose labels the reference reads when it is resolved (:func:`tvbo.data.dataref.resolve_dataref`).
         """
         from tvbo.data.dataref import is_local_ref, names_a_network
 
@@ -1463,10 +1463,12 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             ref = item.used
             exploration_builder = len(path) > 4 and (path[0], path[2], path[4]) == ("explorations", "space", "builder")
             loss_argument = len(path) > 3 and (path[0], path[2], path[3]) == ("optimizations", "loss", "arguments")
+            label_entry = len(path) > 1 and str(path[-2]) == "sel"
             if (
                 ref is None
                 or exploration_builder
                 or loss_argument
+                or label_entry
                 or any(path[: len(prefix)] == prefix for prefix in read_by_parameters)
                 or is_local_ref(ref)
                 or names_a_network(ref, source_dir) is not None
@@ -3082,8 +3084,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         context = self._reference_context()
         datasets, source_dir = context["datasets"], context["source_dir"]
         read: dict = {}
+        references = self.declared_references()
         for subject in self.dataset_subject_ids() or [None]:
-            for ref in self.declared_references():
+            for ref in references:
                 if getattr(ref, "cohort", None):
                     read.setdefault(str(ref.cohort), {}).update(
                         dict.fromkeys(_cohort.members_read(ref, datasets, subject, source_dir)[0])

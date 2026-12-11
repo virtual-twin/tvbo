@@ -1769,7 +1769,7 @@ classes:
                 range: string
                 multivalued: true
                 description: >-
-                    The dims of the array a `call` output returns, in order, never inferred from its shape, none for a scalar; taken by a `call` output only, an equation deriving its own and a step that is no output never being stored.
+                    The dims of the step's result, in order. On a `call` output, those of the array the call returns, never inferred from its shape, none for a scalar; on an `equation` step or output, the axes of a result whose axes its expression does not tell, such as `diag(pairs)` on `[model]`, by which the later steps combine it, a result of another rank being refused; an equation without them takes the axes its expression leaves, and one whose expression tells its axes keeps them, a declaration naming others being refused. Such a step is combined beside an operand that labels one of these axes only where it carries labels along it too, and refused otherwise, since the two would be paired by position. A `call` step that is no output takes none, since it is never stored.
 
     File:
         class_uri: tvbo:File
@@ -2240,7 +2240,7 @@ classes:
                 range: string
                 multivalued: true
                 description: >-
-                    Axis names of this analysis's output, in order — declared, never inferred from the result's shape, which cannot tell a frequency-by-node spectrum from a node-by-node matrix. Needed only where the expression RESHAPES: for the ordinary map-then-aggregate form the axes follow from ``apply_on_dimension`` plus the inputs' own axes minus ``aggregate.over``, and a renderer derives them and cross-checks the result's rank against that derivation. Declare it when the expression builds an axis none of its inputs carried (an outer product, a correlation matrix) or the derivation raises.
+                    Axis names of this analysis's output, in order — declared, never inferred from the result's shape, which cannot tell a frequency-by-node spectrum from a node-by-node matrix. Needed only where the expression RESHAPES: for the ordinary map-then-aggregate form the axes follow from ``apply_on_dimension`` plus the inputs' own axes minus ``aggregate.over``, and a renderer derives them and cross-checks the result's rank against that derivation. Declare it when the expression builds an axis none of its inputs carried (an outer product, a correlation matrix) or the derivation raises. An `equation` whose expression tells the axes of its result keeps them: a declaration naming other axes, or the same in another order, is refused, since `dims` never renames or reorders an axis.
             type:
                 range: string
                 description: >-
@@ -2348,6 +2348,12 @@ classes:
             positional:
                 range: boolean
                 description: "Label the dim by position, the integers 0 to n - 1, in place of a column's values or the headers."
+            labels:
+                range: DataRef
+                inlined: true
+                slot_uri: prov:used
+                description: >-
+                    Label the dim by position with the labels of a referenced array (`labels: {iri: tvbo:networks/<network>, output: weight}`): its coordinate along the dim, or, where it has no such axis, its coordinate along `<dim>_i` and `<dim>_j` where the two agree, as a network layer's do. A sheet that names none of its rows takes the labels of the array it was published for, so a comparison pairs it by label. The reference is a dependency of the conversion. Refused: a reference with none of these axes, one whose axis carries no coordinate, whose two axes are labelled differently, or that holds another number of labels than the table holds along the dim, since the sheet would otherwise be labelled by position or by values that are no labels.
 
     Dynamics:
         title: DynamicalSystem

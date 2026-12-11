@@ -12,7 +12,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from tvbo.data.analysis_io import _slot
-from tvbo.data.dataref import SUBJECT_DIM, of_session, sel_dict, session_label
+from tvbo.data.dataref import SUBJECT_DIM, of_session, plain_label, reference_text, sel_entry, session_label
 from tvbo.data.participants_table import TABLE_SUFFIXES, read_table, table_column
 from tvbo.data.registry import stem_entities
 from tvbo.utils import as_list, keyed_items, normalize_params
@@ -420,9 +420,12 @@ def cohort_members(dataset, cohort, source_dir=None) -> list[str]:
     return _members(dataset, cohort, source_dir, ())
 
 
-def pinned_members(ref) -> tuple[list[str], bool] | None:
-    """The members a cohort reference's ``sel`` on ``subject`` pins it to, as ``(members, several)``, or ``None`` for a reference that follows the run. *several* tells a list, read stacked in the order it gives, from one named member, read as that member's own array."""
-    pinned = sel_dict(ref).get(SUBJECT_DIM)
+def pinned_members(ref) -> tuple[list[str] | None, bool] | None:
+    """The members a cohort reference's ``sel`` on ``subject`` pins it to, as ``(members, several)``, or ``None`` for a reference that follows the run. *several* tells a list, read stacked in the order it gives, from one named member, read as that member's own array. A member read from another result (``subject: {used: ...}``) is one member, which only that result names: ``(None, False)`` until the reference is resolved (:func:`tvbo.data.dataref.with_referenced_labels`), so planning reads the pin without reading the result."""
+    entry = sel_entry(ref, SUBJECT_DIM)
+    if getattr(entry, "used", None) is not None:
+        return None, False
+    pinned = plain_label(getattr(entry, "value", entry))
     if pinned is None:
         return None
     several = isinstance(pinned, (list, tuple))
@@ -437,10 +440,15 @@ def follows_run(ref) -> bool:
 def members_read(ref, datasets, subject=None, source_dir=None) -> tuple[list[str], bool]:
     """The members of its cohort *ref* reads in a run of *subject*, and whether they come back stacked along ``subject``; *source_dir* is where a member list kept in a file is found (:func:`cohort_members`).
 
-    The one rule the reader, the per-subject fan-out, a kit's bundle and the on-device refusal share. A ``sel`` on ``subject`` pins the reference to the member or members it names, whichever subject runs (:func:`pinned_members`). A reference that pins none follows the run: the run's own member, and in a run with no subject the whole cohort, stacked in declared order. A member the cohort does not declare raises rather than being read anyway.
+    The one rule the reader, the per-subject fan-out, a kit's bundle and the on-device refusal share. A ``sel`` on ``subject`` pins the reference to the member or members it names, whichever subject runs (:func:`pinned_members`); a member read from another result is read only once the reference is resolved, so before that it is refused, naming the way out. A reference that pins none follows the run: the run's own member, and in a run with no subject the whole cohort, stacked in declared order. A member the cohort does not declare raises rather than being read anyway.
     """
     cohort_id = _slot(ref, "cohort")
     declared = cohort_members(*find_cohort(datasets, cohort_id), source_dir)
+    used = getattr(sel_entry(ref, SUBJECT_DIM), "used", None)
+    if used is not None:
+        raise ValueError(
+            f"a reference to cohort {cohort_id!r} takes its `{SUBJECT_DIM}` from {reference_text(used)}, which names the member only once a run reads it, and planning, such as choosing the files a kit bundles, reads no result; give the member as written, `sel: {{{SUBJECT_DIM}: <member>}}`."
+        )
     pinned = pinned_members(ref)
     if pinned is not None:
         members, stacked = pinned

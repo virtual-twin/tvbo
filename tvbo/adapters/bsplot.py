@@ -3110,11 +3110,11 @@ def _refuse_by_label(used) -> None:
 
     A figure draws what a binding reads in its container's order and lays nothing out on another node order, so the directive would pass for an alignment that never happened. Every binding a figure opens is checked here before its container is looked up: by :func:`_resolve_layer` a layer of any panel, inset or grid cell, its ``label_used``, and an annotation's ``used``, ``tail_used`` and ``significance``, and by :func:`_mesh_container` a surface's mesh. The slot defaults to ``none``, so only a declared ``by_label`` is refused.
     """
-    from tvbo.data.dataref import _reference_text, reconcile_mode
+    from tvbo.data.dataref import reconcile_mode, reference_text
 
     if reconcile_mode(used) == "by_label":
         raise ValueError(
-            f"`reconcile: by_label` on {_reference_text(used)} lays it out on a node order by label, and a figure draws what it reads in its container's order, so it would pass for an alignment that never happened. "
+            f"`reconcile: by_label` on {reference_text(used)} lays it out on a node order by label, and a figure draws what it reads in its container's order, so it would pass for an alignment that never happened. "
             "A `surface`, `volume` or `network` panel places a per-node layer on its nodes by label without it; on a figure's bindings, drop `reconcile`."
         )
 
@@ -3281,14 +3281,14 @@ def _resolve_display(used, enc, mark, panel_kind) -> dict:
 
     Refused, naming the channel: a key that is not ``x``, ``y``, ``z`` or ``color``, a factor that is not positive, a coordinate two channels convert (it would be multiplied twice), and any conversion on a ``stream`` layer, which draws the model's field from the run's sidecar, where the conversion does not reach.
     """
-    from tvbo.data.dataref import _reference_text
+    from tvbo.data.dataref import reference_text
     from tvbo.utils import keyed_items
 
     values = _value_channel(mark, panel_kind, enc)
     out: dict = {}
     for channel, scale in keyed_items(getattr(enc, "display", None), "display"):
         channel = str(channel)  # the dataclass form keys by a str subclass, whose repr the emitted script cannot read
-        where = f"`display.{channel}` on the layer reading {_reference_text(used)}"
+        where = f"`display.{channel}` on the layer reading {reference_text(used)}"
         if channel not in ("x", "y", "z", "color"):
             raise ValueError(f"{where}: {channel!r} is not a channel; a display converts `x`, `y`, `z` or `color`.")
         if mark == "stream":

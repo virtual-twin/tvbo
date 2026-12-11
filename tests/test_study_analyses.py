@@ -247,7 +247,8 @@ def test_a_sourced_argument_arrives_labelled_not_bare(tmp_path, calls):
     analysis_io.run_analysis(_analysis("spec", "spectrum", {"n": {"value": 4}}), tmp_path)
     calls.total = lambda power=None: seen.setdefault("power", power) and {"sum": 0.0}
     kwargs = analysis_io._kwargs_of(
-        _analysis("agg", "total", {"power": {"used": {"analysis": "spec", "output": "power"}}}), tmp_path
+        _analysis("agg", "total", {"power": {"used": {"analysis": "spec", "output": "power"}}}),
+        analysis_io.reference_context(tmp_path),
     )
 
     assert isinstance(kwargs["power"], xr.DataArray)

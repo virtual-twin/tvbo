@@ -471,7 +471,7 @@ def _indexed(frame, keys: dict, what: str):
 def table_array(frame, variable, what: str) -> xr.DataArray:
     """One array of the table *frame*, as the mapping *variable* (`TableVariable`) declares it, never under dims taken from its shape; *what* names the table in a refusal.
 
-    Each dim is labelled as its ``index`` entry says: by the values of a ``column`` under another header, or ``positional``, by the integers 0 to n - 1, with the ``unit`` of its labels; a dim without an entry is indexed by the column whose header it spells, where there is one, and unlabelled otherwise. A dim indexed by a column takes that column's distinct values, sorted (`_indexed`). With ``column``, that column is the array: indexed by the columns every dim is indexed by, laid out on the grid of their values with NaN where a combination is absent, or, with one dim indexed by no column, row by row. Without it the whole table is the array, two dims: the rows, indexed by a column when the first dim is, then the remaining columns, labelled by their headers or by position. A column whose header is blank is refused, except within a ``range`` whose columns are labelled by position, where only the first column needs a header and every column holds a cell, as a panel with one header over many columns has. Its cells are numbers, or text with ``dtype: str`` (`_cells`).
+    Each dim is labelled as its ``index`` entry says: by the values of a ``column`` under another header, ``positional``, by the integers 0 to n - 1, or by ``labels`` given by position, the labels a reference carries (:func:`tvbo.data.analysis_io.convert_table`), with the ``unit`` of its labels; a dim without an entry is indexed by the column whose header it spells, where there is one, and unlabelled otherwise. A dim indexed by a column takes that column's distinct values, sorted (`_indexed`). With ``column``, that column is the array: indexed by the columns every dim is indexed by, laid out on the grid of their values with NaN where a combination is absent, or, with one dim indexed by no column, row by row. Without it the whole table is the array, two dims: the rows, indexed by a column when the first dim is, then the remaining columns, labelled by their headers or by position. A column whose header is blank is refused, except within a ``range`` whose columns are labelled by position, where only the first column needs a header and every column holds a cell, as a panel with one header over many columns has. Its cells are numbers, or text with ``dtype: str`` (`_cells`).
     """
     column, dtype = variable.get("column"), variable.get("dtype")
     dims = [str(d) for d in variable.get("dims") or ()]
@@ -482,11 +482,23 @@ def table_array(frame, variable, what: str) -> xr.DataArray:
     if dtype not in (None, "str"):
         raise ValueError(f"{what}: `dtype` takes `str` or nothing, for an array of text or of numbers; got {dtype!r}.")
     keys, positional = {}, set()
+    labelled = {dim: np.asarray(by["labels"]) for dim, by in index.items() if by.get("labels") is not None}
     for dim in dims:
         by = index.get(dim, {})
-        if by.get("positional") and by.get("column") is not None:
-            raise ValueError(f"{what}: dim {dim!r} is labelled by either a column or its position, not both.")
-        if by.get("positional"):
+        ways = [
+            way
+            for way, given in (
+                ("a column", by.get("column") is not None),
+                ("its position", by.get("positional")),
+                ("a reference's labels", dim in labelled),
+            )
+            if given
+        ]
+        if len(ways) > 1:
+            raise ValueError(
+                f"{what}: dim {dim!r} is labelled by {' and '.join(ways)}; it is labelled by one of a column, its position or a reference's labels."
+            )
+        if by.get("positional") or dim in labelled:
             positional.add(dim)
         elif by.get("column") is not None:
             keys[dim] = _text(by["column"])
@@ -530,6 +542,12 @@ def table_array(frame, variable, what: str) -> xr.DataArray:
         if dims[0] in keys:
             da = da.assign_coords({dims[0]: table.index.to_numpy()})
     da = da.assign_coords({dim: np.arange(da.sizes[dim]) for dim in positional if dim not in da.coords})
+    for dim, labels in labelled.items():
+        if len(labels) != da.sizes[dim]:
+            raise ValueError(
+                f"{what}: `index` labels {dim!r} with the {len(labels)} labels of a reference, and the table holds {da.sizes[dim]} along it."
+            )
+    da = da.assign_coords(labelled)
     for dim, by in index.items():
         if by.get("unit") is not None:
             if dim not in da.coords:

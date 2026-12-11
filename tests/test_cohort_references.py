@@ -194,6 +194,14 @@ def test_a_pinned_member_is_read_the_same_whichever_session_runs(two_sessions):
         dataref.resolve_dataref(pinned, datasets=[_both(two_sessions)], subject="02", session="post")
 
 
+def test_a_member_named_by_another_result_is_read_as_a_written_one(root, tmp_path):
+    """`sel: {subject: {used: ...}}` reads the one member that result names, whichever subject runs."""
+    xr.Dataset({"observation__member": ((), "02")}).to_netcdf(analysis_io.container_path("drawn", tmp_path), engine="h5netcdf")
+    referenced = DataRef(**_member("length", sel={"subject": {"used": {"analysis": "drawn", "output": "member"}}}))
+    read = dataref.resolve_dataref(referenced, datasets=[_dataset(root)], results_root=tmp_path, subject="sub-03")
+    np.testing.assert_array_equal(read.values, _raw("02")[1])
+
+
 def _analyses():
     common = {
         "execution": {"backend": "tvboptim"},

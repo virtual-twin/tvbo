@@ -136,6 +136,7 @@ ARRAY_FUNCTIONS = {
         "scatter_sum"
     ),  # scatter_sum(values, index, size) → size slots, each the sum of the values whose index names it (np.add.at)
     "arange": Function("arange"),  # arange(n) → 0, 1, …, n - 1
+    "positions": Function("positions"),  # positions(x, axis) → 0, 1, …, n - 1 along one axis of x, on that axis
     "sum_axis": Function("sum_axis"),  # sum_axis(x, axis) → reduce one axis ({np,jnp}.sum(x, axis=..))
     "pearson": Function(
         "pearson"
