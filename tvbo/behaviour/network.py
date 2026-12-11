@@ -4444,7 +4444,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
         Returns:
         -------
         networkx.MultiDiGraph
-            Directed multigraph with 'weight' and 'delay' edge attributes.
+            Directed multigraph with 'weight' and 'delay' edge attributes, each edge's delay the one a run integrates (`integrated_delays`): a declared delay, a per-edge value, or tract length over conduction speed.
             Nodes have 'label' and 'dynamics' attributes when available.
             Edges have 'source_var', 'target_var' attributes when available.
             Edges point in signal direction (source to target). Stored matrices are receiver-row (``W[i, j]`` couples node ``j`` into node ``i``), so matrix entries are emitted as edges ``j -> i``.
@@ -4470,6 +4470,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
         edges = getattr(self, "edges", None) or []
         pair_edges = [e for e in edges if getattr(e, "source", None) is not None and getattr(e, "target", None) is not None]
         matrix_only_edges = bool(edges) and not pair_edges
+        D = self.integrated_delays(dt, time_unit) if self.lengths_matrix is not None or self.declares_delays() else None
 
         if nodes and len(nodes) > 0 and not matrix_only_edges:
             # Build graph from explicit node/edge representation
@@ -4486,9 +4487,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
             # Only surviving edges count as declared: a reverse edge dropped for being too weak must not suppress the mirror and leave the pair one-directional.
             kept = [e for e in pair_edges if (edge_param(e, "weight") or 0.0) > weight_threshold]
             declared_pairs = {(e.source, e.target) for e in kept}
-            declared_delays = (
-                np.nan_to_num(np.asarray(self.integrated_delays(dt, time_unit))) if self.declares_delays() else None
-            )
+            declared_delays = None if D is None else np.nan_to_num(np.asarray(D))
             states_delay = declared_delays is None and any(edge_param(edge, "delay") for edge in kept)
             on_clock = self.edge_delay_clock_factor(time_unit) if states_delay else 1.0
             index = self.node_index_map()
@@ -4522,7 +4521,6 @@ class NetworkBehaviour(YamlDocument, Pytree):
 
         # Priority 2: Fall back to weight matrix representation
         W = self._weights_matrix()
-        D = self.integrated_delays(dt, time_unit) if self.lengths_matrix is not None or self.declares_delays() else None
         N_regions = self.number_of_regions
 
         if N_regions is None or W is None:

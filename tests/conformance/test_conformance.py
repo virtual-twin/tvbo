@@ -45,8 +45,6 @@ REFUSES = {
 }
 
 DEFECTS = {
-    ("delay", "python"): "integrates a delayed coupling to other values than the reference",
-    ("two_inputs", "python"): "fails with a ValueError on a second coupling input",
     ("stimulus", "python"): "integrates without the stimulus and returns the undriven trajectory",
     ("noise_per_variable", "python"): "integrates without the noise and returns the deterministic trajectory",
     ("noise_integration", "python"): "integrates without the noise and returns the deterministic trajectory",

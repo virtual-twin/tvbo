@@ -270,7 +270,7 @@ def run_python(experiment, initial_conditions, results_root, rendered_code, **kw
         # normalize_weights=False: weight transforms are declared in the spec; the runner must not mutate the experiment's network in place.
         bnm = GraphRunner(net, normalize_weights=False, dt=dt, time_unit=experiment._clock())
         bnm.add_local_model(experiment.dynamics)
-        bnm.add_coupling(BaseAdapter(experiment).get_default_coupling())
+        bnm.add_couplings(BaseAdapter(experiment).resolve_couplings())
         ts = bnm.run(duration=total, dt=dt, integration=experiment.integration, seed=run_seed(experiment))
     recorded = ExperimentResult.from_timeseries(ts, source=experiment, name=experiment.label).integration
     data, n_settle = on_the_measurement_clock(recorded.data, settle, dt)

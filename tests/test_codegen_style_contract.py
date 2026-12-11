@@ -102,9 +102,12 @@ enough to read.
 
 SPECS = {"kuramoto_factored": KURAMOTO_FACTORED}
 
+REFUSES = {"kuramoto_factored.tvb"}
+"""Pairs whose backend refuses the spec by name, which the contract checks instead of the source: the tvb backend hands a coupling's post-expression only the summed input, and ``kuramoto_factored`` reads the target's ``theta_i`` there."""
+
 CASES = [(name, fmt) for name in sorted(SPECS) for fmt in FORMATS]
 IDS = [f"{n}.{f}" for n, f in CASES]
-PY_CASES = [c for c in CASES if resolve(c[1]).language == "python"]
+PY_CASES = [c for c in CASES if resolve(c[1]).language == "python" and f"{c[0]}.{c[1]}" not in REFUSES]
 PY_IDS = [f"{n}.{f}" for n, f in PY_CASES]
 
 
@@ -141,8 +144,12 @@ def _lint(code: str, ruff: str) -> list[str]:
 def test_generated_source_parses(name, fmt):
     """Every backend emits source its own language can parse.
 
-    ``render_code`` raises :class:`GeneratedSourceError` when it cannot, so simply rendering is the assertion. This is what caught the JAX empty parameter unpack.
+    ``render_code`` raises :class:`GeneratedSourceError` when it cannot, so simply rendering is the assertion. This is what caught the JAX empty parameter unpack. A pair in :data:`REFUSES` is held to its refusal.
     """
+    if f"{name}.{fmt}" in REFUSES:
+        with pytest.raises(NotImplementedError):
+            SimulationExperiment(**SPECS[name]).render_code(format=fmt)
+        return
     assert _render(name, fmt).strip(), f"{fmt} rendered an empty module"
 
 
