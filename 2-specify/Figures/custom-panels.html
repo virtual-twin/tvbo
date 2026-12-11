@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="When a paper needs a panel the figure grammar cannot express, ship the drawing code with the study and register it, and the generated plot.py imports it automatically.">
+<meta name="description" content="When a panel needs drawing the format has no words for, the study ships the code: a registered panel callable, a registered transform, or a script that writes an image the figure places.">
 
 <title>Custom figure panels – TVB-O Documentation</title>
 <style>
@@ -72,8 +72,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="../../site_libs/quarto-search/fuse.min.js"></script>
 <script src="../../site_libs/quarto-search/quarto-search.js"></script>
 <meta name="quarto:offset" content="../../">
-<link href="../../2-specify/Figures/Visualization.html" rel="next">
-<link href="../../2-specify/Figures/Styling.html" rel="prev">
+<link href="../../2-specify/Figures/Styling.html" rel="next">
+<link href="../../2-specify/Figures/Animation.html" rel="prev">
 <link href="../../_static/tvbo_python_square.svg" rel="icon" type="image/svg+xml">
 <script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
@@ -493,14 +493,56 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <ul id="quarto-sidebar-section-10" class="collapse list-unstyled sidebar-section depth2 show">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../2-specify/Figures/Styling.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Styling &amp; colour</span></a>
+  <a href="../../2-specify/Figures/FirstFigure.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Your first figure</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../2-specify/Figures/Binding.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Binding data to channels</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../2-specify/Figures/Marks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Marks and axes</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../2-specify/Figures/Layouts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Multi-panel layouts</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../2-specify/Figures/BrainMaps.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Brain maps</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../2-specify/Figures/Animation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Animated figures</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../2-specify/Figures/custom-panels.html" class="sidebar-item-text sidebar-link active">
  <span class="menu-text">Custom figure panels</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../2-specify/Figures/Styling.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Styling &amp; colour</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../2-specify/Figures/Comparison.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">How it compares</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -660,6 +702,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../Interoperability/OpenMINDS.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">openMINDS</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../Interoperability/FHIR.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">HL7 FHIR</span></a>
   </div>
 </li>
       </ul>
@@ -1289,6 +1337,24 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/AnalysisArgument.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Analysis Argument</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/AnalysisExploration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Analysis Exploration</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/AnalysisExplorationAxis.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Analysis Exploration Axis</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/Animation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Animation</span></a>
   </div>
@@ -1309,6 +1375,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/Argument.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Argument</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/ArgumentJoin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Argument Join</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/ArgumentStack.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Argument Stack</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1441,6 +1519,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/ColorScale.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Color Scale</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Command.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Command</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/CommandOutput.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Command Output</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1859,8 +1949,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/OptimizationStarts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Optimization Starts</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/Option.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Option</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Outline.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Outline</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1955,6 +2057,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/PublishedValue.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Published Value</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/RandomStream.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Random Stream</span></a>
   </div>
@@ -1997,6 +2105,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/ReplicationTarget.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Replication Target</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/ResultBinding.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Result Binding</span></a>
   </div>
@@ -2029,6 +2143,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/SchedulerDirective.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Scheduler Directive</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/SecondAxis.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Second Axis</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2111,6 +2231,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/StackItem.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Stack Item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/StateSelection.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">State Selection</span></a>
   </div>
@@ -2125,6 +2251,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/StateVariable.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">State Variable</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/StepArgument.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Step Argument</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2201,14 +2333,80 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Table.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Table</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/TableColumn.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Table Column</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/TableImport.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Table Import</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/TableIndex.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Table Index</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/TableRow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Table Row</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/TableVariable.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Table Variable</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/TargetCriterion.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Target Criterion</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/TargetQuantity.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Target Quantity</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/TargetReading.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Target Reading</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/Theme.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Theme</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/TickLabel.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Tick Label</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/TimeSeries.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Time Series</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Timing.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Timing</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2274,6 +2472,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/abbreviation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">abbreviation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/above.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">above</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2502,6 +2706,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/arguments.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">arguments</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/argv.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">argv</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2740,6 +2950,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/binds.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">binds</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/block_size.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">block_size</span></a>
   </div>
@@ -2760,6 +2976,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/bottom.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">bottom</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/bound.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">bound</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2992,6 +3214,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/color_range.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">color_range</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/colorbar.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">colorbar</span></a>
   </div>
@@ -3024,6 +3252,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/colors.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">colors</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/column.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">column</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3202,6 +3436,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/corner.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">corner</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/correlated.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">correlated</span></a>
   </div>
@@ -3270,6 +3510,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/cpus_per_task.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">cpus_per_task</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/criteria.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">criteria</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3550,6 +3796,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/dim.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">dim</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/dimension.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">dimension</span></a>
   </div>
@@ -3612,6 +3864,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/distribution.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">distribution</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/divergences.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">divergences</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3694,8 +3952,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/each_cell.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">each_cell</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/ecosystem.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">ecosystem</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/edge.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">edge</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4000,6 +4270,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/extend.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">extend</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/extension.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">extension</span></a>
   </div>
@@ -4014,6 +4290,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/family_wise.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">family_wise</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/fidelity.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fidelity</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4212,6 +4494,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/git.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">git</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/gradient_clip.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">gradient_clip</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4498,6 +4786,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">index</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/inferences.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">inferences</span></a>
   </div>
@@ -4648,6 +4942,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/join.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">join</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/join_sound.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">join_sound</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/keep.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">keep</span></a>
   </div>
@@ -4656,6 +4962,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/key.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">key</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/key_parameters.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">key_parameters</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4704,6 +5016,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/label_size.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">label_size</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/label_used.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">label_used</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4816,6 +5134,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/legend_marker.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">legend_marker</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/legend_marker_scale.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">legend_marker_scale</span></a>
   </div>
@@ -4866,6 +5190,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/likelihood.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">likelihood</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/limits.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">limits</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4936,6 +5266,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/locus.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">locus</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/log_scale.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">log_scale</span></a>
   </div>
@@ -4980,6 +5316,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/mark.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">mark</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/marker_edge_color.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">marker_edge_color</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -5440,6 +5782,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/null_argv.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">null_argv</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/num_chains.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">num_chains</span></a>
   </div>
@@ -5566,6 +5914,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/op.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">op</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/opacity.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">opacity</span></a>
   </div>
@@ -5626,6 +5980,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/order.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">order</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/orientation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">orientation</span></a>
   </div>
@@ -5640,6 +6000,24 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/out_dir.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">out_dir</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/outline.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">outline</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/outline_color.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">outline_color</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/outline_width.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">outline_width</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -5824,6 +6202,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/pass_criterion.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pass_criterion</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/path.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">path</span></a>
   </div>
@@ -5898,6 +6282,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/position.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">position</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/positional.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">positional</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6004,6 +6394,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/published.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">published</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/pulse_width.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">pulse_width</span></a>
   </div>
@@ -6012,6 +6408,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/pycode.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">pycode</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/quantities.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">quantities</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6058,6 +6460,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/range.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">range</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/realisation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">realisation</span></a>
   </div>
@@ -6072,6 +6480,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/realises.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">realises</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/reason.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">reason</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6166,6 +6580,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/repeats.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">repeats</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/repetitions.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">repetitions</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/replaced_by.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">replaced_by</span></a>
   </div>
@@ -6186,6 +6612,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/repository.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">repository</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/reproduced.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">reproduced</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6274,8 +6706,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/row_label_width.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">row_label_width</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/row_labels.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">row_labels</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/rows.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">rows</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6336,6 +6780,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/sampling_rate.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">sampling_rate</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/save_every.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">save_every</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6484,8 +6934,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/sheet.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">sheet</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/show.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">show</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/shrink.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">shrink</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6528,12 +6990,6 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/snakemake.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">snakemake</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../../datamodel/slots/software_environment.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">software_environment</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6640,6 +7096,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/stack.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">stack</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/stage.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">stage</span></a>
   </div>
@@ -6654,6 +7116,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/started_at.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">started_at</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/starts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">starts</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6678,6 +7146,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/statistic.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">statistic</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/status.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">status</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6880,6 +7354,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/table.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">table</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/tail.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">tail</span></a>
   </div>
@@ -7030,6 +7510,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/text_scale.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">text_scale</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/theme.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">theme</span></a>
   </div>
@@ -7038,6 +7524,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/threshold_applied.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">threshold_applied</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/tick_count.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">tick_count</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7108,6 +7600,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/tier.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">tier</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/time.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">time</span></a>
   </div>
@@ -7150,6 +7648,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/timing.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">timing</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/timing_info.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">timing_info</span></a>
   </div>
@@ -7186,8 +7690,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/to.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">to</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/tol_stability.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">tol_stability</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/tolerance.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">tolerance</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7306,8 +7822,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/twin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">twin</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/twin_y.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">twin_y</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/type.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">type</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/under_color.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">under_color</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7386,6 +7920,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/variable_of_interest.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">variable_of_interest</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/variables.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">variables</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7476,6 +8016,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/wait_selector.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">wait_selector</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/wall_time_budget.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">wall_time_budget</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7654,6 +8200,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/xtick_size.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">xtick_size</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/xticklabels.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">xticklabels</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/xticks.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">xticks</span></a>
   </div>
@@ -7716,6 +8274,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/ytick_side.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">ytick_side</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/ytick_size.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">ytick_size</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/yticklabels.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">yticklabels</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7857,6 +8427,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/ColorbarExtend.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Colorbar Extend</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/ColorRange.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Color Range</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/enums/ComparisonOperator.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Comparison Operator</span></a>
   </div>
@@ -7883,6 +8465,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/enums/CouplingStageEvaluation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Coupling Stage Evaluation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/DeclaredTargetStatus.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Declared Target Status</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7941,6 +8529,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/ExplorationCell.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exploration Cell</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/enums/FontWeight.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Font Weight</span></a>
   </div>
@@ -7955,6 +8549,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/enums/GraphRepresentation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Graph Representation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/GridLines.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Grid Lines</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/HeatmapShading.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Heatmap Shading</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -8103,6 +8709,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/OutlineEdge.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Outline Edge</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/enums/PanelKind.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Panel Kind</span></a>
   </div>
@@ -8133,6 +8745,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/PublishedProvenance.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Published Provenance</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/ReadingReduction.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Reading Reduction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/enums/ReducerEmitKind.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Reducer Emit Kind</span></a>
   </div>
@@ -8141,6 +8765,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/enums/ReductionType.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Reduction Type</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/ReplicationKind.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Replication Kind</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -8223,6 +8853,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/StageHistory.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Stage History</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/enums/StandardGraphType.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Standard Graph Type</span></a>
   </div>
@@ -8273,6 +8909,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/enums/SystemType.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">System Type</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/TargetFidelity.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Target Fidelity</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/enums/TargetTier.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Target Tier</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -8407,6 +9055,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/adapters/bep034.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">BEP034</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/adapters/bids.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">BIDS</span></a>
   </div>
@@ -8450,7 +9104,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../../api/adapters/fhir.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Fhir</span></a>
+ <span class="menu-text">FHIR</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -8579,8 +9233,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/analysis/connectivity_dynamics.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Connectivity Dynamics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/analysis/connectome.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Connectome</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/analysis/curves.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Curves</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -8617,6 +9283,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../api/analysis/statistics.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Statistics</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/analysis/targets.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Targets</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -8729,6 +9401,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../api/behaviour/experiment.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Experiment</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/behaviour/figure.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Figure</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -9104,6 +9782,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../api/codegen/pyrates.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">PyRates</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/python_source.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Python Source</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -9625,8 +10309,32 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/cells.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Cells</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/run/command.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Command</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/compgraph.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Compgraph</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/run/driver.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Driver</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/run/environment.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Environment</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -9651,6 +10359,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/run/timing.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Timing</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -9717,6 +10431,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../api/templates/tvboptim/callbacks.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Callbacks</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/templates/tvboptim/fitting.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Fitting</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -9788,6 +10508,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/utils/study_checks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Study Checks</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/utils/study_layout.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study Layout</span></a>
   </div>
@@ -9839,11 +10565,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#the-escape-hatch" id="toc-the-escape-hatch" class="nav-link active" data-scroll-target="#the-escape-hatch">The escape hatch</a></li>
-  <li><a href="#registering-a-panel-or-transform" id="toc-registering-a-panel-or-transform" class="nav-link" data-scroll-target="#registering-a-panel-or-transform">Registering a panel or transform</a></li>
-  <li><a href="#wiring-it-into-the-figure" id="toc-wiring-it-into-the-figure" class="nav-link" data-scroll-target="#wiring-it-into-the-figure">Wiring it into the figure</a></li>
-  <li><a href="#the-round-trip-proven" id="toc-the-round-trip-proven" class="nav-link" data-scroll-target="#the-round-trip-proven">The round-trip, proven</a></li>
-  <li><a href="#where-the-code-has-to-be-importable" id="toc-where-the-code-has-to-be-importable" class="nav-link" data-scroll-target="#where-the-code-has-to-be-importable">Where the code has to be importable</a></li>
+  <li><a href="#the-studys-code" id="toc-the-studys-code" class="nav-link active" data-scroll-target="#the-studys-code">The study’s code</a></li>
+  <li><a href="#a-script-image-and-a-ridgeline" id="toc-a-script-image-and-a-ridgeline" class="nav-link" data-scroll-target="#a-script-image-and-a-ridgeline">A script image and a ridgeline</a>
+  <ul class="collapse">
+  <li><a href="#a-script-image" id="toc-a-script-image" class="nav-link" data-scroll-target="#a-script-image">A script image</a></li>
+  <li><a href="#a-custom-panel" id="toc-a-custom-panel" class="nav-link" data-scroll-target="#a-custom-panel">A custom panel</a></li>
+  <li><a href="#a-transform" id="toc-a-transform" class="nav-link" data-scroll-target="#a-transform">A transform</a></li>
+  </ul></li>
+  <li><a href="#wiring-it-in" id="toc-wiring-it-in" class="nav-link" data-scroll-target="#wiring-it-in">Wiring it in</a></li>
+  <li><a href="#where-the-code-must-be-importable" id="toc-where-the-code-must-be-importable" class="nav-link" data-scroll-target="#where-the-code-must-be-importable">Where the code must be importable</a></li>
+  <li><a href="#next" id="toc-next" class="nav-link" data-scroll-target="#next">Next</a></li>
   </ul>
 <div class="toc-actions"><ul><li><a href="https://github.com/virtual-twin/tvbo/edit/main/2-specify/Figures/custom-panels.qmd" class="toc-action"><i class="bi bi-github"></i>Edit this page</a></li><li><a href="https://github.com/virtual-twin/tvbo/issues/new/choose" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
     </div>
@@ -9857,7 +10588,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <div>
   <div class="description">
-    When a paper needs a panel the figure grammar cannot express, ship the drawing code with the study and register it, and the generated plot.py imports it automatically.
+    When a panel needs drawing the format has no words for, the study ships the code: a registered panel callable, a registered transform, or a script that writes an image the figure places.
   </div>
 </div>
 
@@ -9875,75 +10606,226 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 
 <nav class="tvbo-phase tvbo-phase--specify" style="--phase-color:#d9922f" aria-label="Documentation phase"><span class="tvbo-phase__n">2</span><i class="fa-solid fa-pen-ruler" aria-hidden="true"></i><span class="tvbo-phase__name">Specify</span><span class="tvbo-phase__sep">·</span><span class="tvbo-phase__section">Figures</span></nav>
-<p>A TVBO <code>Figure</code> renders result containers into a publication figure: most panels are <a href="../../2-specify/Figures/index.html">grammar-driven</a> (<code>cartesian</code>, <code>heatmap</code>) or an external <code>image</code>. When a paper needs a bespoke panel the grammar cannot express, such as a covariant Lyapunov vector, a per-node profile or a hand-drawn inset, the study ships the drawing code itself and registers it under a name the spec refers to.</p>
-<p>The code lives with the study (in its <code>code_source</code>, the <code>code/</code> directory convention), not in core TVBO. The generated <code>plot.py</code> imports it, so the panel is available whether you render on your laptop or as an HPC job, and the script stays editable afterwards.</p>
-<section id="the-escape-hatch" class="level2">
-<h2 class="anchored" data-anchor-id="the-escape-hatch">The escape hatch</h2>
-<p>A panel with <code>kind: custom</code> names a registered callable instead of a mark + encoding:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">panels</span><span class="kw">:</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">b</span><span class="kw">:</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">kind</span><span class="kw">:</span><span class="at"> custom</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">render</span><span class="kw">:</span><span class="at"> lambda_vs_k</span><span class="co">        # a registered panel callable (defined below)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>The callable has the signature <code>fn(fig, ax, ctx)</code>. <code>ctx</code> carries the panel’s resolved layers (container paths, transforms and selectors already resolved by <code>build_context</code>) and its <code>opts</code>, so the function opens the container(s) itself and draws exactly what the paper needs. It opens a resolved layer with <code>bsplot.load_layer</code>, which returns an xarray <code>DataArray</code> with that layer’s declared <code>transform</code> and <code>.sel</code> already applied:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo.adapters <span class="im">import</span> bsplot</span>
+<p class="tvbo-thread"><i class="fa-solid fa-diagram-next" aria-hidden="true"></i>Part of <a href="../../2-specify/RunningExample.html#stage-6">the running example</a>, where stage 6 adds several experiments, their analyses and their figures.</p>
+<p>The format covers the panels most papers draw. For the rest, a schematic, a ridgeline of traces, a covariant Lyapunov vector, the study ships its own code in its <code>code/</code> directory, and the figure names it. Three hooks cover the cases, from least to most freedom:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Hook</th>
+<th>The figure writes</th>
+<th>The study ships</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A transform</td>
+<td><code>transform: zscore</code> on a layer</td>
+<td><code>fn(da) -&gt; da</code>, registered as <code>zscore</code></td>
+</tr>
+<tr class="even">
+<td>A custom panel</td>
+<td><code>kind: custom</code>, <code>render: ridgeline</code></td>
+<td><code>fn(fig, ax, ctx)</code>, registered as <code>ridgeline</code></td>
+</tr>
+<tr class="odd">
+<td>A script image</td>
+<td><code>kind: image</code>, <code>source: code/schematic.py</code>, <code>path: …</code></td>
+<td>a script that writes the image to the path it is given</td>
+</tr>
+</tbody>
+</table>
+<p>Each keeps the rest of the figure declarative: the panel still sits in the mosaic, gets its letter, and reads its data through <code>used:</code>, so its provenance is recorded like any other panel’s.</p>
+<div id="setup" class="cell" data-execution_count="1">
+<details class="code-fold">
+<summary>Run the gallery study in a scratch directory</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> _gallery <span class="im">import</span> run, show</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>root <span class="op">=</span> run()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+</div>
+<section id="the-studys-code" class="level2">
+<h2 class="anchored" data-anchor-id="the-studys-code">The study’s code</h2>
+<p>The gallery study keeps two files in <code>code/</code>. <code>figures.py</code> registers one transform and one panel:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co">"""The figure code this study ships beside its specs: one transform and one panel the figure grammar has no words for."""</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="at">@bsplot.register_panel</span>(<span class="st">"lambda_vs_k"</span>)</span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> lambda_vs_k(fig, ax, ctx):</span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    da <span class="op">=</span> bsplot.load_layer(ctx[<span class="st">"layers"</span>][<span class="dv">0</span>])   <span class="co"># container opened; transform + selector applied</span></span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    ax.plot(da.coords[<span class="st">"K"</span>].values, da.values)</span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    ax.set_ylabel(ctx[<span class="st">"opts"</span>].get(<span class="st">"ylabel"</span>, <span class="vs">r"</span><span class="dv">$</span><span class="er">\</span><span class="vs">lambda_1</span><span class="dv">$</span><span class="vs">"</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo.adapters <span class="im">import</span> bsplot</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="at">@bsplot.register_transform</span>(<span class="st">"zscore"</span>)</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> zscore(da):</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""Each trace in units of its own standard deviation over time, so traces of different amplitude share one axis."""</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> (da <span class="op">-</span> da.mean(<span class="st">"time"</span>)) <span class="op">/</span> da.std(<span class="st">"time"</span>)</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="at">@bsplot.register_panel</span>(<span class="st">"ridgeline"</span>)</span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> ridgeline(fig, ax, ctx):</span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""One trace per region, each lifted above the last by the panel's ``offset`` option and named at its left end."""</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>    da <span class="op">=</span> bsplot.load_layer(ctx[<span class="st">"layers"</span>][<span class="dv">0</span>]).squeeze()</span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>    offset <span class="op">=</span> <span class="bu">float</span>(ctx[<span class="st">"opts"</span>].get(<span class="st">"offset"</span>, <span class="fl">1.0</span>))</span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> i, node <span class="kw">in</span> <span class="bu">enumerate</span>(da[<span class="st">"node"</span>].values):</span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a>        trace <span class="op">=</span> da.sel(node<span class="op">=</span>node)</span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a>        ax.plot(trace[<span class="st">"time"</span>], trace <span class="op">+</span> i <span class="op">*</span> offset, color<span class="op">=</span><span class="st">"0.2"</span>, linewidth<span class="op">=</span><span class="fl">0.6</span>)</span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>        ax.text(<span class="bu">float</span>(trace[<span class="st">"time"</span>][<span class="dv">0</span>]), i <span class="op">*</span> offset, <span class="ss">f"</span><span class="sc">{</span>node<span class="sc">}</span><span class="ss"> "</span>, ha<span class="op">=</span><span class="st">"right"</span>, va<span class="op">=</span><span class="st">"center"</span>, fontsize<span class="op">=</span><span class="dv">5</span>)</span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a>    ax.set_yticks([])</span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a>    ax.spines[<span class="st">"left"</span>].set_visible(<span class="va">False</span>)</span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a>    ax.set_xlabel(<span class="st">"Time (ms)"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><code>schematic.py</code> draws the Jansen-Rit column as three populations, with matplotlib, though any library or language would do. It writes to the path it receives as its one argument:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co">"""Draws the Jansen-Rit column, three populations and the connections between them, to the path given as the one argument."""</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sys</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>matplotlib.use(<span class="st">"Agg"</span>)</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>POPULATIONS <span class="op">=</span> {<span class="st">"pyramidal"</span>: (<span class="fl">0.5</span>, <span class="fl">0.78</span>), <span class="st">"excitatory</span><span class="ch">\n</span><span class="st">interneurons"</span>: (<span class="fl">0.16</span>, <span class="fl">0.22</span>), <span class="st">"inhibitory</span><span class="ch">\n</span><span class="st">interneurons"</span>: (<span class="fl">0.84</span>, <span class="fl">0.22</span>)}</span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>CONNECTIONS <span class="op">=</span> [</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>    (<span class="st">"pyramidal"</span>, <span class="st">"excitatory</span><span class="ch">\n</span><span class="st">interneurons"</span>, <span class="st">"$C_1$"</span>, <span class="st">"#2c7fb8"</span>, <span class="op">-</span><span class="fl">0.2</span>),</span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>    (<span class="st">"excitatory</span><span class="ch">\n</span><span class="st">interneurons"</span>, <span class="st">"pyramidal"</span>, <span class="st">"$C_2$"</span>, <span class="st">"#2c7fb8"</span>, <span class="op">-</span><span class="fl">0.2</span>),</span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>    (<span class="st">"pyramidal"</span>, <span class="st">"inhibitory</span><span class="ch">\n</span><span class="st">interneurons"</span>, <span class="st">"$C_3$"</span>, <span class="st">"#d95f02"</span>, <span class="fl">0.2</span>),</span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>    (<span class="st">"inhibitory</span><span class="ch">\n</span><span class="st">interneurons"</span>, <span class="st">"pyramidal"</span>, <span class="st">"$C_4$"</span>, <span class="st">"#d95f02"</span>, <span class="fl">0.2</span>),</span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>]</span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="fl">2.4</span>, <span class="fl">2.2</span>))</span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> name, (x, y) <span class="kw">in</span> POPULATIONS.items():</span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a>    ax.text(x, y, name, ha<span class="op">=</span><span class="st">"center"</span>, va<span class="op">=</span><span class="st">"center"</span>, fontsize<span class="op">=</span><span class="dv">7</span>, bbox<span class="op">=</span>{<span class="st">"boxstyle"</span>: <span class="st">"round,pad=0.4"</span>, <span class="st">"fc"</span>: <span class="st">"white"</span>, <span class="st">"ec"</span>: <span class="st">"0.3"</span>})</span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> source, target, label, colour, bend <span class="kw">in</span> CONNECTIONS:</span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a>    (x0, y0), (x1, y1) <span class="op">=</span> POPULATIONS[source], POPULATIONS[target]</span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a>    ax.annotate(</span>
+<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a>        <span class="st">""</span>,</span>
+<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a>        xy<span class="op">=</span>(x1, y1),</span>
+<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a>        xytext<span class="op">=</span>(x0, y0),</span>
+<span id="cb3-27"><a href="#cb3-27" aria-hidden="true" tabindex="-1"></a>        arrowprops<span class="op">=</span>{<span class="st">"arrowstyle"</span>: <span class="st">"-|&gt;"</span>, <span class="st">"color"</span>: colour, <span class="st">"shrinkA"</span>: <span class="dv">22</span>, <span class="st">"shrinkB"</span>: <span class="dv">22</span>, <span class="st">"connectionstyle"</span>: <span class="ss">f"arc3,rad=</span><span class="sc">{</span>bend<span class="sc">}</span><span class="ss">"</span>},</span>
+<span id="cb3-28"><a href="#cb3-28" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb3-29"><a href="#cb3-29" aria-hidden="true" tabindex="-1"></a>    ax.text(</span>
+<span id="cb3-30"><a href="#cb3-30" aria-hidden="true" tabindex="-1"></a>        (x0 <span class="op">+</span> x1) <span class="op">/</span> <span class="dv">2</span> <span class="op">+</span> bend <span class="op">*</span> (y1 <span class="op">-</span> y0),</span>
+<span id="cb3-31"><a href="#cb3-31" aria-hidden="true" tabindex="-1"></a>        (y0 <span class="op">+</span> y1) <span class="op">/</span> <span class="dv">2</span> <span class="op">-</span> bend <span class="op">*</span> (x1 <span class="op">-</span> x0),</span>
+<span id="cb3-32"><a href="#cb3-32" aria-hidden="true" tabindex="-1"></a>        label,</span>
+<span id="cb3-33"><a href="#cb3-33" aria-hidden="true" tabindex="-1"></a>        fontsize<span class="op">=</span><span class="dv">7</span>,</span>
+<span id="cb3-34"><a href="#cb3-34" aria-hidden="true" tabindex="-1"></a>        color<span class="op">=</span>colour,</span>
+<span id="cb3-35"><a href="#cb3-35" aria-hidden="true" tabindex="-1"></a>        ha<span class="op">=</span><span class="st">"center"</span>,</span>
+<span id="cb3-36"><a href="#cb3-36" aria-hidden="true" tabindex="-1"></a>        va<span class="op">=</span><span class="st">"center"</span>,</span>
+<span id="cb3-37"><a href="#cb3-37" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb3-38"><a href="#cb3-38" aria-hidden="true" tabindex="-1"></a>ax.annotate(</span>
+<span id="cb3-39"><a href="#cb3-39" aria-hidden="true" tabindex="-1"></a>    <span class="st">"$</span><span class="ch">\\</span><span class="st">mu$"</span>, xy<span class="op">=</span>(<span class="fl">0.5</span>, <span class="fl">0.86</span>), xytext<span class="op">=</span>(<span class="fl">0.5</span>, <span class="fl">1.02</span>), ha<span class="op">=</span><span class="st">"center"</span>, fontsize<span class="op">=</span><span class="dv">7</span>, arrowprops<span class="op">=</span>{<span class="st">"arrowstyle"</span>: <span class="st">"-|&gt;"</span>, <span class="st">"color"</span>: <span class="st">"0.3"</span>}</span>
+<span id="cb3-40"><a href="#cb3-40" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb3-41"><a href="#cb3-41" aria-hidden="true" tabindex="-1"></a>ax.<span class="bu">set</span>(xlim<span class="op">=</span>(<span class="dv">0</span>, <span class="dv">1</span>), ylim<span class="op">=</span>(<span class="dv">0</span>, <span class="fl">1.05</span>))</span>
+<span id="cb3-42"><a href="#cb3-42" aria-hidden="true" tabindex="-1"></a>ax.axis(<span class="st">"off"</span>)</span>
+<span id="cb3-43"><a href="#cb3-43" aria-hidden="true" tabindex="-1"></a>fig.savefig(sys.argv[<span class="dv">1</span>], dpi<span class="op">=</span><span class="dv">300</span>, bbox_inches<span class="op">=</span><span class="st">"tight"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="registering-a-panel-or-transform" class="level2">
-<h2 class="anchored" data-anchor-id="registering-a-panel-or-transform">Registering a panel or transform</h2>
-<p>A study decorates its callables with <code>register_panel</code> / <code>register_transform</code> from the bsplot adapter. Core ships no panels or transforms of its own: these two registries start empty and are filled entirely by the studies that declare them, so the figure system has no privileged built-ins to compete with your own:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># my_study/code/figures.py</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo.adapters <span class="im">import</span> bsplot</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="at">@bsplot.register_transform</span>(<span class="st">"demo_scale"</span>)   <span class="co"># a presentation-only layer reduction fn(da) -&gt; da</span></span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> demo_scale(da):</span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> da <span class="op">*</span> <span class="fl">2.0</span></span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="at">@bsplot.register_panel</span>(<span class="st">"demo_panel"</span>)       <span class="co"># a custom-panel drawer fn(fig, ax, ctx)</span></span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> demo_panel(fig, ax, ctx):</span>
-<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>    ax.text(<span class="fl">0.5</span>, <span class="fl">0.5</span>, <span class="st">"drawn by study code"</span>, ha<span class="op">=</span><span class="st">"center"</span>, va<span class="op">=</span><span class="st">"center"</span>,</span>
-<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>            transform<span class="op">=</span>ax.transAxes)</span>
-<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>    ax.set_xticks([])<span class="op">;</span> ax.set_yticks([])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="a-script-image-and-a-ridgeline" class="level2">
+<h2 class="anchored" data-anchor-id="a-script-image-and-a-ridgeline">A script image and a ridgeline</h2>
+<div class="tabset-margin-container"></div><div id="figure-custom" class="panel-tabset">
+<ul class="nav nav-tabs" role="tablist"><li class="nav-item" role="presentation"><a class="nav-link active" id="tabset-1-1-tab" data-bs-toggle="tab" data-bs-target="#tabset-1-1" role="tab" aria-controls="tabset-1-1" aria-selected="true" href="">YAML</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-1-2-tab" data-bs-toggle="tab" data-bs-target="#tabset-1-2" role="tab" aria-controls="tabset-1-2" aria-selected="false" href="">Python</a></li></ul>
+<div id="figure-custom" class="tab-content">
+<div id="tabset-1-1" class="tab-pane active" role="tabpanel" aria-labelledby="tabset-1-1-tab">
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> custom</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="fu">layout</span><span class="kw">:</span><span class="at"> </span><span class="st">"ab"</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="fu">width</span><span class="kw">:</span><span class="at"> </span><span class="dv">170</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="fu">height</span><span class="kw">:</span><span class="at"> </span><span class="dv">70</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="fu">width_ratios</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="dv">1</span><span class="kw">,</span><span class="at"> </span><span class="dv">2</span><span class="kw">]</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="fu">code_modules</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">figures</span><span class="kw">]</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="fu">panels</span><span class="kw">:</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">a</span><span class="kw">:</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">kind</span><span class="kw">:</span><span class="at"> image</span></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">path</span><span class="kw">:</span><span class="at"> docs/figures/schematic.png</span></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">source</span><span class="kw">:</span><span class="at"> code/schematic.py</span></span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">b</span><span class="kw">:</span></span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">kind</span><span class="kw">:</span><span class="at"> custom</span></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">render</span><span class="kw">:</span><span class="at"> ridgeline</span></span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">opts</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">offset</span><span class="kw">:</span><span class="at"> </span><span class="dv">3</span><span class="kw">}</span></span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">xlim</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="dv">0</span><span class="kw">,</span><span class="at"> </span><span class="dv">1000</span><span class="kw">]</span></span>
+<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">layers</span><span class="kw">:</span></span>
+<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> </span><span class="fu">used</span><span class="kw">:</span></span>
+<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">experiment</span><span class="kw">:</span><span class="at"> </span><span class="dv">3</span></span>
+<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">output</span><span class="kw">:</span><span class="at"> observation__eeg</span></span>
+<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">sel</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">node</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">ctx-lh-precuneus</span><span class="kw">,</span><span class="at"> ctx-lh-insula</span><span class="kw">,</span><span class="at"> ctx-lh-cuneus</span><span class="kw">,</span><span class="at"> ctx-lh-fusiform</span><span class="kw">,</span><span class="at"> ctx-lh-superiorfrontal</span><span class="kw">,</span><span class="at"> ctx-lh-postcentral</span><span class="kw">,</span><span class="at"> left-thalamus</span><span class="kw">,</span><span class="at"> left-hippocampus</span><span class="kw">]}</span></span>
+<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">transform</span><span class="kw">:</span><span class="at"> zscore</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<div id="tabset-1-2" class="tab-pane" role="tabpanel" aria-labelledby="tabset-1-2-tab">
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo.datamodel <span class="im">import</span> DataRef, Figure, Layer, Panel</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>figure <span class="op">=</span> Figure(</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    name<span class="op">=</span><span class="st">"custom"</span>,</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>    layout<span class="op">=</span><span class="st">"ab"</span>,</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    width<span class="op">=</span><span class="dv">170</span>,</span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>    height<span class="op">=</span><span class="dv">70</span>,</span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>    width_ratios<span class="op">=</span>[<span class="dv">1</span>, <span class="dv">2</span>],</span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>    code_modules<span class="op">=</span>[<span class="st">"figures"</span>],</span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>    panels<span class="op">=</span>[</span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>        Panel(</span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>            panel_key<span class="op">=</span><span class="st">"a"</span>,</span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>            kind<span class="op">=</span><span class="st">"image"</span>,</span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a>            path<span class="op">=</span><span class="st">"docs/figures/schematic.png"</span>,</span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a>            source<span class="op">=</span><span class="st">"code/schematic.py"</span>,</span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>        ),</span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a>        Panel(</span>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>            panel_key<span class="op">=</span><span class="st">"b"</span>,</span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>            kind<span class="op">=</span><span class="st">"custom"</span>,</span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>            render<span class="op">=</span><span class="st">"ridgeline"</span>,</span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>            opts<span class="op">=</span>{<span class="st">"offset"</span>: <span class="dv">3</span>},</span>
+<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a>            xlim<span class="op">=</span>[<span class="dv">0</span>, <span class="dv">1000</span>],</span>
+<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a>            layers<span class="op">=</span>[</span>
+<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a>                Layer(</span>
+<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a>                    used<span class="op">=</span>DataRef(</span>
+<span id="cb5-26"><a href="#cb5-26" aria-hidden="true" tabindex="-1"></a>                        experiment<span class="op">=</span><span class="dv">3</span>,</span>
+<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a>                        output<span class="op">=</span><span class="st">"observation__eeg"</span>,</span>
+<span id="cb5-28"><a href="#cb5-28" aria-hidden="true" tabindex="-1"></a>                        sel<span class="op">=</span>{</span>
+<span id="cb5-29"><a href="#cb5-29" aria-hidden="true" tabindex="-1"></a>                            <span class="st">"node"</span>: [</span>
+<span id="cb5-30"><a href="#cb5-30" aria-hidden="true" tabindex="-1"></a>                                <span class="st">"ctx-lh-precuneus"</span>,</span>
+<span id="cb5-31"><a href="#cb5-31" aria-hidden="true" tabindex="-1"></a>                                <span class="st">"ctx-lh-insula"</span>,</span>
+<span id="cb5-32"><a href="#cb5-32" aria-hidden="true" tabindex="-1"></a>                                <span class="st">"ctx-lh-cuneus"</span>,</span>
+<span id="cb5-33"><a href="#cb5-33" aria-hidden="true" tabindex="-1"></a>                                <span class="st">"ctx-lh-fusiform"</span>,</span>
+<span id="cb5-34"><a href="#cb5-34" aria-hidden="true" tabindex="-1"></a>                                <span class="st">"ctx-lh-superiorfrontal"</span>,</span>
+<span id="cb5-35"><a href="#cb5-35" aria-hidden="true" tabindex="-1"></a>                                <span class="st">"ctx-lh-postcentral"</span>,</span>
+<span id="cb5-36"><a href="#cb5-36" aria-hidden="true" tabindex="-1"></a>                                <span class="st">"left-thalamus"</span>,</span>
+<span id="cb5-37"><a href="#cb5-37" aria-hidden="true" tabindex="-1"></a>                                <span class="st">"left-hippocampus"</span>,</span>
+<span id="cb5-38"><a href="#cb5-38" aria-hidden="true" tabindex="-1"></a>                            ]</span>
+<span id="cb5-39"><a href="#cb5-39" aria-hidden="true" tabindex="-1"></a>                        },</span>
+<span id="cb5-40"><a href="#cb5-40" aria-hidden="true" tabindex="-1"></a>                    ),</span>
+<span id="cb5-41"><a href="#cb5-41" aria-hidden="true" tabindex="-1"></a>                    transform<span class="op">=</span><span class="st">"zscore"</span>,</span>
+<span id="cb5-42"><a href="#cb5-42" aria-hidden="true" tabindex="-1"></a>                )</span>
+<span id="cb5-43"><a href="#cb5-43" aria-hidden="true" tabindex="-1"></a>            ],</span>
+<span id="cb5-44"><a href="#cb5-44" aria-hidden="true" tabindex="-1"></a>        ),</span>
+<span id="cb5-45"><a href="#cb5-45" aria-hidden="true" tabindex="-1"></a>    ],</span>
+<span id="cb5-46"><a href="#cb5-46" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</div>
+</div>
+<p><img src="custom-panels_files/figure-html/cell-5-output-2.png" class="img-fluid"></p>
+<section id="a-script-image" class="level3">
+<h3 class="anchored" data-anchor-id="a-script-image">A script image</h3>
+<p>Panel a is <code>kind: image</code>. <code>path</code> is where the image lives in the study, and <code>source</code> is the script that produces it. When the figure is drawn, the figure’s script first runs <code>source</code> if the image is missing or older than it, in its own directory, with the image’s absolute path as its argument. The script need not be Python: an <code>.R</code> file runs under <code>Rscript</code>, a <code>.jl</code> file under <code>julia</code>, an <code>.sh</code> file under <code>bash</code>, and any other executable file on its own. A script that exits without writing the path is an error, so an old drawing never passes for a new one. The same slot takes an HTML file or a URL, which is captured with a headless browser instead; see <a href="../../datamodel/classes/Panel.html"><code>Panel.source</code></a>.</p>
 </section>
-<section id="wiring-it-into-the-figure" class="level2">
-<h2 class="anchored" data-anchor-id="wiring-it-into-the-figure">Wiring it into the figure</h2>
-<p>The decorators only fire when the module is imported. Declare the modules on the figure with <code>code_modules</code>, and the generated <code>plot.py</code> imports them before it dispatches any panel:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">figures</span><span class="kw">:</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">name</span><span class="kw">:</span><span class="at"> figure_5</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">code_modules</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">figures</span><span class="kw">]</span><span class="co">        # my_study/code/figures.py</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">layout</span><span class="kw">:</span><span class="at"> </span><span class="st">"ab"</span></span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">panels</span><span class="kw">:</span></span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">a</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">kind</span><span class="kw">:</span><span class="at"> custom</span><span class="kw">,</span><span class="at"> </span><span class="fu">render</span><span class="kw">:</span><span class="at"> demo_panel</span><span class="kw">}</span></span>
-<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">b</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">kind</span><span class="kw">:</span><span class="at"> cartesian</span><span class="kw">,</span><span class="at"> </span><span class="fu">layers</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">...</span><span class="kw">]}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>The emitted script imports each declared module right after the adapter import, so every registration fires before the first panel is drawn and the spec’s names resolve:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo.adapters.bsplot <span class="im">import</span> TRANSFORMS <span class="im">as</span> _TF, CUSTOM_PANELS <span class="im">as</span> _CP</span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> figures  <span class="co"># noqa: F401 — registers this study's custom panels/transforms into _CP / _TF</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="a-custom-panel" class="level3">
+<h3 class="anchored" data-anchor-id="a-custom-panel">A custom panel</h3>
+<p>Panel b is <code>kind: custom</code> with <code>render: ridgeline</code>. The adapter calls the registered function with the figure, the panel’s axes and a context <code>ctx</code>: <code>ctx["layers"]</code> holds the panel’s layers, resolved, and <code>ctx["opts"]</code> its <code>opts:</code>, here <code>offset: 3</code>. <code>bsplot.load_layer(ctx["layers"][0])</code> opens the first layer as a labelled <code>DataArray</code> with its transform and <code>sel</code> applied, so the function selects nothing and opens no file by itself. Axis slots the panel declares, such as <code>xlim: [0, 1000]</code>, are applied after the function returns.</p>
 </section>
-<section id="the-round-trip-proven" class="level2">
-<h2 class="anchored" data-anchor-id="the-round-trip-proven">The round-trip, proven</h2>
-<p>The three pieces form one loop: the decorator, <code>code_modules</code>, and the import the adapter emits. A panel core TVBO has never heard of is dispatched only because the generated script imports the study module that registers it:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo.adapters <span class="im">import</span> bsplot</span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> datamodel <span class="im">as</span> dm</span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="co"># The study module (my_study/code/figures.py) is on the path, but not yet imported.</span></span>
-<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> <span class="st">"demo_panel"</span> <span class="kw">not</span> <span class="kw">in</span> bsplot.CUSTOM_PANELS          <span class="co"># core TVBO does not know it</span></span>
-<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>fig <span class="op">=</span> dm.Figure(</span>
-<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>    name<span class="op">=</span><span class="st">"roundtrip"</span>, layout<span class="op">=</span><span class="st">"a"</span>, code_modules<span class="op">=</span>[<span class="st">"figures"</span>],</span>
-<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>    panels<span class="op">=</span>{<span class="st">"a"</span>: dm.Panel(panel_key<span class="op">=</span><span class="st">"a"</span>, kind<span class="op">=</span><span class="st">"custom"</span>, render<span class="op">=</span><span class="st">"demo_panel"</span>)},</span>
-<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a>bsplot.render(fig, base_dir<span class="op">=</span><span class="st">"."</span>, outfile<span class="op">=</span><span class="st">"roundtrip.png"</span>)  <span class="co"># runs the generated plot.py</span></span>
-<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-13"><a href="#cb6-13" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> <span class="st">"demo_panel"</span> <span class="kw">in</span> bsplot.CUSTOM_PANELS              <span class="co"># the emitted import registered it</span></span>
-<span id="cb6-14"><a href="#cb6-14" aria-hidden="true" tabindex="-1"></a><span class="co"># roundtrip.png is written by the study's own drawing code.</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="a-transform" class="level3">
+<h3 class="anchored" data-anchor-id="a-transform">A transform</h3>
+<p>The layer of panel b names <code>transform: zscore</code>, which rescales each region’s trace by its own standard deviation so that eight traces of different amplitude share one offset. A transform is for reductions that only serve the picture. A quantity a reader should be able to check belongs in an <a href="../../2-specify/Analyses.html">analysis</a>, which is stored and has its own provenance; see <a href="../../2-specify/Figures/Binding.html#keeping-computation-out-of-the-figure">Binding data to channels</a>.</p>
 </section>
-<section id="where-the-code-has-to-be-importable" class="level2">
-<h2 class="anchored" data-anchor-id="where-the-code-has-to-be-importable">Where the code has to be importable</h2>
-<p>Rendering a study in one process, through <code>tvbo figure render &lt;study&gt;</code> or <code>SimulationStudy</code>, puts the study’s <code>code/</code> directory on the import path when the study loads, so <code>code_modules</code> imports resolve. Running a frozen <code>plot.py</code> on its own (a workflow kit on an HPC node) needs that <code>code/</code> directory on <code>PYTHONPATH</code> too; provisioning it in the kit is the remaining step for standalone runs.</p>
+</section>
+<section id="wiring-it-in" class="level2">
+<h2 class="anchored" data-anchor-id="wiring-it-in">Wiring it in</h2>
+<p>The decorators only run when <code>figures.py</code> is imported. <code>code_modules: [figures]</code> on the figure tells the generated script to import it before it draws any panel:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> importlib <span class="im">as</span> _importlib</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>_importlib.import_module(<span class="st">"figures"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Core TVB-O registers no panels or transforms of its own. Both registries start empty and are filled by the studies that declare them, so a name in a spec always refers to code shipped with that study.</p>
+</section>
+<section id="where-the-code-must-be-importable" class="level2">
+<h2 class="anchored" data-anchor-id="where-the-code-must-be-importable">Where the code must be importable</h2>
+<p>Loading a study puts its <code>code/</code> directory on the import path, so <code>tvbo run</code>, <code>tvbo figure render</code> and <code>SimulationStudy</code> find <code>figures.py</code> without further setup. A generated <code>plot_custom.py</code> run on its own, for example on a cluster node, needs that directory on <code>PYTHONPATH</code>.</p>
+</section>
+<section id="next" class="level2">
+<h2 class="anchored" data-anchor-id="next">Next</h2>
+<p><a href="../../2-specify/Figures/Comparison.html">How it compares</a> sets this format beside HoloViews, Vega-Lite, Plotly and ggplot2.</p>
 
 
 </section>
@@ -10351,13 +11233,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </script>
 <nav class="page-navigation">
   <div class="nav-page nav-page-previous">
-      <a href="../../2-specify/Figures/Styling.html" class="pagination-link" aria-label="Styling &amp; colour">
-        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Styling &amp; colour</span>
+      <a href="../../2-specify/Figures/Animation.html" class="pagination-link" aria-label="Animated figures">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Animated figures</span>
       </a>          
   </div>
   <div class="nav-page nav-page-next">
-      <a href="../../2-specify/Figures/Visualization.html" class="pagination-link" aria-label="Plot a result directly">
-        <span class="nav-page-text">Plot a result directly</span> <i class="bi bi-arrow-right-short"></i>
+      <a href="../../2-specify/Figures/Styling.html" class="pagination-link" aria-label="Styling &amp; colour">
+        <span class="nav-page-text">Styling &amp; colour</span> <i class="bi bi-arrow-right-short"></i>
       </a>
   </div>
 </nav>
