@@ -97,7 +97,7 @@ def get_sidecar(network_id: str, format: str = Query("yaml")):
         return Response(content, media_type="application/json")
     else:
         content = to_yaml(net)
-        return Response(content, media_type="application/x-yaml")
+        return Response(content, media_type="application/yaml")
 
 
 @router.get("/{network_id}/data")

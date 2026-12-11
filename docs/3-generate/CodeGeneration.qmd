@@ -78,10 +78,12 @@ print(yaml_str[:300])
 
 A run writes its own BIDS derivative: `tvbo run` puts each result and its YAML sidecar in the study's `derivatives/tvbo/`, named by the layout record. There is no separate export call.
 
-### [OpenMINDS](https://openminds.ebrains.eu/)
+### [openMINDS](../Interoperability/OpenMINDS.qmd)
+
+The runs a study or experiment recorded, as an openMINDS v5.0 graph. It needs an experiment loaded from a file that `tvbo run` ran, and its paths are relative to the dataset root, so write it there to read it back without naming the root:
 
 ```python
-exp.to_openminds("output/experiment.jsonld")
+exp.to_openminds(dataset_root / "experiment.jsonld")
 ```
 
 ## Model Reports

@@ -1,7 +1,7 @@
-id: https://openminds.ebrains.eu/sands/BrainAtlas
+id: https://w3id.org/tvbo/sands
 name: SANDS
-title: OpenMINDS SANDS
-description: Schema for modeling a Brain Atlas, extending the researchProduct schema.
+title: TVB-O brain atlas schema
+description: Brain atlases, coordinate spaces and parcellations in TVB-O, adapted from the openMINDS SANDS schemas (MIT) and mapped to their openMINDS v5 types.
 
 license: https://creativecommons.org/licenses/by/4.0/
 prefixes:
@@ -15,12 +15,15 @@ prefixes:
   quantitykind: http://qudt.org/vocab/quantitykind/
   PATO: http://purl.obolibrary.org/obo/PATO_
   sio: http://semanticscience.org/resource/
+  om: https://openminds.om-i.org/types/
+  omi: https://openminds.om-i.org/instances/
 
 default_prefix: atom
 
 classes:
   Coordinate:
     description: "A 3D coordinate with X, Y, Z values."
+    close_mappings: [om:CoordinatePoint]
     slots:
       - coordinateSpace
     attributes:
@@ -51,6 +54,7 @@ classes:
       - provenance
 
     class_uri: atom:atlas/Atlas
+    close_mappings: [om:AnatomicalAtlasVersion]
 
   CommonCoordinateSpace:
     description: A schema for representing a version of a common coordinate space.
@@ -76,6 +80,7 @@ classes:
       - unit
       - license
     class_uri: atom:atlas/Transformation
+    close_mappings: [om:CommonCoordinateFrameworkVersion]
 
   ParcellationEntity:
     description: A schema for representing a parcellation entity, which is an anatomical location or study target.
@@ -120,6 +125,7 @@ classes:
       - ontologyIdentifier
       - versionIdentifier
     class_uri: atom:atlas/Region
+    close_mappings: [om:ParcellationEntity]
 
   ParcellationTerminology:
     description: A schema for representing a parcellation terminology, which consists of parcellation entities.
@@ -134,6 +140,7 @@ classes:
       - ontologyIdentifier
       - versionIdentifier
     class_uri: atom:parcellationTerminology
+    close_mappings: [om:ParcellationTerminologyVersion]
 
 enums:
   SpecimenEnum:
@@ -147,8 +154,10 @@ enums:
   Hemisphere:
     permissible_values:
       left:
+        meaning: omi:laterality/left
         aliases: ["L", "lh"]
       right:
+        meaning: omi:laterality/right
         aliases: ["R", "rh"]
       both:
         aliases: ["B", "bilateral", "LR"]

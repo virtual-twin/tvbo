@@ -15,7 +15,7 @@ The TVBO datamodel is defined in **LinkML** YAML in `schema/` and *generated* in
 
 ## What is canonical
 
-- `schema/common.yaml`, `schema/SANDS.yaml`, `schema/openMINDS_tvbo/**` — hand-written LinkML definitions.
+- `schema/common.yaml`, `schema/SANDS.yaml` — hand-written LinkML definitions.
 - `tvbo/datamodel/pydantic.py`, `tvbo/datamodel/dialect_tables.py`, `tvbo/datamodel/tvbo_datamodel.schema.json` — **generated** at build time by `hatch_build.py` and **gitignored**. Do not edit.
 
 `pyproject.toml` makes this explicit:

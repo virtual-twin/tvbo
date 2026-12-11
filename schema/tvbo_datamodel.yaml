@@ -12,6 +12,8 @@ prefixes:
     linkml: https://w3id.org/linkml/
     rdfs: http://www.w3.org/2000/01/rdf-schema#
     prov: http://www.w3.org/ns/prov#
+    om: https://openminds.om-i.org/types/
+    omi: https://openminds.om-i.org/instances/
     qudt: http://qudt.org/vocab/unit/
     UO: http://purl.obolibrary.org/obo/UO_
     sio: http://semanticscience.org/resource/
@@ -321,24 +323,31 @@ enums:
             Coarse classification of a Dynamics model by its mathematical/biological origin. Used for filtering and display in list_db().
         permissible_values:
             mean_field:
+                close_mappings:
+                    - omi:modelAbstractionLevel/populationModelling-neuralMass
                 description: >-
                     Mathematically derived mean-field models obtained by exact reduction of spiking networks (Ott-Antonsen ansatz, Lorentzian heterogeneity, etc.). Examples: MontbrioPazoRoxin, CoombesByrne, ReducedWongWang, ZerlautAdaptationFirstOrder.
             neural_mass:
+                meaning: omi:modelAbstractionLevel/populationModelling-neuralMass
                 description: >-
                     Phenomenological population-rate / neural-mass models that describe synaptic and firing-rate dynamics without an explicit derivation from single-neuron statistics. Examples: JansenRit, WilsonCowan, LarterBreakspear, TsodyksMarkram.
             phase_oscillator:
                 description: >-
                     Phase-reduced or Kuramoto-type oscillator models. Examples: Kuramoto, SupHopf.
             phenomenological:
+                close_mappings:
+                    - omi:modelAbstractionLevel/populationModelling
                 description: >-
                     Empirical / phenomenological models that capture macroscopic dynamics without direct biophysical derivation. Examples: Epileptor2D, Epileptor5D.
             spiking:
+                meaning: omi:modelAbstractionLevel/spikingNeurons
                 description: >-
                     Single-neuron or conductance-based spiking models (HH, AdEx, LIF, Izhikevich, etc.). These can be used as nodes in a network alongside mean-field models.
             generic:
                 description: >-
                     Generic / normal-form dynamical systems not specific to neural modelling (e.g. Generic2dOscillator, GenericLinear).
             field:
+                meaning: omi:modelAbstractionLevel/populationModelling-neuralField
                 description: >-
                     Spatially distributed neural-field models described by integro- differential or PDE formulations.
 
@@ -980,6 +989,8 @@ classes:
 
     Parcellation:
         class_uri: tvbo:Parcellation
+        close_mappings:
+            - om:ParcellationTerminologyVersion
         slots:
             - label
             - iri
@@ -1164,6 +1175,9 @@ classes:
 
     Activity:
         class_uri: prov:Activity
+        close_mappings:
+            - om:Simulation
+            - om:DataAnalysis
         description: >-
             One thing that was done: a solve, a fit, an analysis, a render. The PROV complement of ``Provenance``, which describes an artifact — an artifact is ``prov:wasGeneratedBy`` an Activity, and an Activity ``prov:used`` the artifacts and environment it consumed. Slot names follow BEP028's activity record (``Id``, ``Label``, ``Command``, ``AssociatedWith``, ``Used``, ``StartedAtTime``, ``EndedAtTime``) so a record in that vocabulary serializes to it without a translation table.
         slots:
@@ -1208,6 +1222,8 @@ classes:
 
     Digest:
         class_uri: tvbo:Digest
+        exact_mappings:
+            - om:Hash
         description: >-
             One checksum of an artifact, keyed by the function that produced it. Collected on ``Provenance.digest``, whose collection KEY is the function name — BEP028 takes the names ``MD5``, ``SHA1``, ``SHA-256`` and the rest of that list, and allows an arbitrary label otherwise. Keyed rather than a bare string so an artifact can carry several digests and a reader knows which function to check with.
         attributes:
@@ -1769,6 +1785,8 @@ classes:
 
     File:
         class_uri: tvbo:File
+        close_mappings:
+            - om:LocalFile
         description: A file a record points to by path, with what a reader needs that the path does not state.
         slots:
             - description
@@ -2347,6 +2365,8 @@ classes:
 
     Dynamics:
         class_uri: tvbo:Dynamics
+        close_mappings:
+            - om:Model
         comments:
             - Successor class replacing deprecated NeuralMassModel.
         aliases:
@@ -4722,6 +4742,8 @@ classes:
 
     SimulationExperiment:
         tree_root: true
+        close_mappings:
+            - om:WorkflowRecipeVersion
         slots:
             - provenance
             - model
@@ -4855,6 +4877,8 @@ classes:
 
     SimulationStudy:
         class_uri: tvbo:SimulationStudy
+        related_mappings:
+            - om:DatasetVersion
         is_a: Study
         # tree_root: true
         slots:

@@ -353,6 +353,7 @@ class SimulationStudyBehaviour(Catalogued):
     def get_experiment(self, experiment_id):
         """Retrieve a single experiment by its declared id."""
         from tvbo.classes import experiment
+        from tvbo.run.study import study_id
         from tvbo.utils.source import loading_from
 
         exps = getattr(self, "experiments", None) or []
@@ -373,77 +374,33 @@ class SimulationStudyBehaviour(Catalogued):
                         exp._source_file = source_file
                     # Where a `cohort` reference of the experiment's network is declared.
                     exp._study_datasets = getattr(self, "datasets", None)
+                    # The study its runs are recorded under, which the experiment cannot tell from its own fields.
+                    exp._study_id = study_id(self, source_file or "")
                 return exp
         available = [getattr(e, "id", None) for e in exps]
         raise KeyError(f"Experiment {experiment_id!r} not found. Available: {available}")
 
     # ---- OpenMINDS JSON-LD conversion ----
-    def to_openminds(
-        self,
-        filepath: str | None = None,
-        base_id: str | None = None,
-        include_context: bool = True,
-    ) -> dict:
-        """Export study to openMINDS JSON-LD format.
+    def to_openminds(self, filepath: str | Path | None = None) -> dict:
+        """The openMINDS v5.0 graph of the runs recorded in this study's dataset, as JSON-LD, also written to *filepath* when given.
 
-        Parameters
-        ----------
-        filepath : str, optional
-            If provided, write JSON-LD to this file path.
-        base_id : str, optional
-            Base URI for generating @id values (e.g., "https://example.org/studies").
-            If not provided and study has a DOI, uses the DOI as @id.
-        include_context : bool
-            Whether to include the @context in the output. Default True.
+        Each recorded run of an experiment is a ``Simulation`` and each of an analysis a ``DataAnalysis``, with its environment, the study file it read, the containers of other runs it read and what it wrote; one ``WorkflowExecution`` holds them all (`tvbo.adapters.openminds.to_openminds`). Paths are relative to the dataset root, so write the graph there to read it back without naming the root. Needs the ``openminds`` extra.
 
-        Returns:
-        -------
-        dict
-            OpenMINDS-compatible JSON-LD dictionary.
-
-        Example:
-        -------
-        >>> study = SimulationStudy.from_file("study.yaml")
-        >>> jsonld = study.to_openminds()
-        >>> study.to_openminds("output.jsonld", base_id="https://example.org")
+        Raises:
+            ValueError: The study was not loaded from a file or has no recorded run, or the graph does not validate against openMINDS.
         """
-        from tvbo.adapters.openminds import save_openminds, study_to_openminds
+        from tvbo.adapters.openminds import to_openminds
 
-        result = study_to_openminds(self, base_id=base_id, include_context=include_context)
-
-        if filepath:
-            save_openminds(self, filepath, base_id=base_id)
-
-        return result
+        return to_openminds(self, filepath)
 
     @classmethod
-    def from_openminds(cls, source: str | dict) -> SimulationStudyBehaviour:
-        """Create a SimulationStudy from openMINDS JSON-LD.
+    def from_openminds(cls, source: str | Path | dict, root: str | Path | None = None) -> SimulationStudyBehaviour:
+        """The study whose runs an openMINDS graph records: the study file every run read (`tvbo.adapters.openminds.study_from_openminds`).
 
-        Parameters
-        ----------
-        source : str or dict
-            Either a file path to a JSON-LD file, or a dict containing
-            JSON-LD data.
-
-        Returns:
-        -------
-        SimulationStudy
-            New instance constructed from the openMINDS data.
-
-        Example:
-        -------
-        >>> study = SimulationStudy.from_openminds("study.jsonld")
-        >>> study = SimulationStudy.from_openminds({"@type": "tvbo:SimulationStudy", ...})
+        Args:
+            source: The graph, as a file path or as JSON-LD.
+            root: The dataset root the graph's paths are relative to; by default the directory of the graph file.
         """
-        from tvbo.adapters.openminds import load_openminds, study_from_openminds
+        from tvbo.adapters.openminds import study_from_openminds
 
-        if isinstance(source, str):
-            # It's a file path
-            data = load_openminds(source)
-        elif isinstance(source, dict):
-            data = study_from_openminds(source)
-        else:
-            raise TypeError(f"Expected str or dict, got {type(source)}")
-
-        return cls(**data)
+        return study_from_openminds(source, root=root)

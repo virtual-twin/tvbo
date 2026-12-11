@@ -5,7 +5,7 @@ IMAGE_TAG=latest
 IMAGE_FULL=$(IMAGE_NAME):$(IMAGE_TAG)
 TARBALL_PATH=/Users/leonmartin_bih/projects/TVB-O/tvbo-container/tvbo.tar.gz
 
-.PHONY: help build save run docs-test docs-pytest docs-pytest-all docs-test-all docs-preview docs-preview-guide docs-render docs-render-guide docs-render-api docs-render-datamodel docs-clean docs-publish docs-publish-changed release print-version print-tag check-tag gen-linkml gen-openminds gen-owl gen-shacl gen-studies gen-abox gen-merged gen-neuroml gen-all all check-runtime-onto readme
+.PHONY: help build save run docs-test docs-pytest docs-pytest-all docs-test-all docs-preview docs-preview-guide docs-render docs-render-guide docs-render-api docs-render-datamodel docs-clean docs-publish docs-publish-changed release print-version print-tag check-tag gen-linkml gen-owl gen-shacl gen-studies gen-abox gen-merged gen-neuroml gen-all all check-runtime-onto readme
 
 help: ## Show this help
 	@echo "TVBO Makefile"
@@ -18,7 +18,6 @@ help: ## Show this help
 	@echo ""
 	@echo "Schema Generation:"
 	@echo "  make gen-linkml         Generate Python datamodel from LinkML schema"
-	@echo "  make gen-openminds      Generate openMINDS schemas from LinkML"
 	@echo "  make gen-owl            Generate OWL ontology (tvb-o-struct.owl) from LinkML"
 	@echo "  make gen-shacl          Generate SHACL shapes (tvb-o.shacl.ttl) from LinkML"
 	@echo "  make gen-all            Run all schema generators"
@@ -58,7 +57,6 @@ readme: ## README.md and its assets, rendered from the lifecycle study's documen
 # LinkML schema generation
 SCHEMA_PATH = schema/tvbo_datamodel.yaml
 DATAMODEL_DIR = tvbo/datamodel
-OPENMINDS_DIR = schema/openMINDS_tvbo
 
 gen-linkml:
 	@echo "Generating Python datamodel from LinkML schema..."
@@ -67,11 +65,6 @@ gen-linkml:
 	@# build-time (wheel/sdist/editable) codegen produce byte-identical output.
 	@python hatch_build.py
 	@echo "✓ LinkML datamodel generated in $(DATAMODEL_DIR)/"
-
-gen-openminds:
-	@echo "Generating openMINDS schemas from LinkML source..."
-	@python $(OPENMINDS_DIR)/generate_openminds.py
-	@echo "✓ openMINDS schemas generated in $(OPENMINDS_DIR)/schemas/"
 
 OWL_OUT = ontology/tvb-o-struct.owl
 SHACL_OUT = ontology/tvb-o.shacl.ttl
@@ -150,7 +143,7 @@ crosswalk:
 gen-units:
 	@python scripts/ontology/gen_units.py
 
-gen-all: gen-linkml gen-openminds gen-owl gen-shacl gen-abox gen-neuroml gen-merged
+gen-all: gen-linkml gen-owl gen-shacl gen-abox gen-neuroml gen-merged
 	@echo "✓ All schemas generated"
 
 gen-merged: gen-owl gen-abox

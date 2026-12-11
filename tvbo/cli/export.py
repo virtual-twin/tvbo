@@ -34,6 +34,14 @@ def export(
 
     fmt = _export.resolve(format)
 
+    try:
+        _write(obj, fmt, output, metadata_only)
+    except ValueError as e:
+        _common.die(f"could not export {spec} as {fmt.key!r}: {e}")
+
+
+def _write(obj, fmt, output: Path | None, metadata_only: bool) -> None:
+    """Render *obj* in *fmt* to *output*, or to stdout when *output* is ``None``."""
     if output is None:
         if hasattr(obj, "render"):
             text = obj.render(format=fmt.key)

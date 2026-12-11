@@ -25,7 +25,7 @@ tvbo import PATH
 1. Resolves the format either from `--format` or by file extension (`.yaml` → `yaml`, `.jsonld` → `openminds`, …).
 2. If the format has no registered importer, errors out with `Format 'X' has no importer.`
 3. Calls `tvbo.export.load(format_key, path)` to produce a Python object.
-4. If `--output` is given and the object exposes `.save()`, writes it as YAML to `--output`.
+4. If `--output` is given, writes the object as YAML to `--output`; an object with no YAML writer, such as a `SimulationStudy`, is refused.
 
 ## Which formats can be imported?
 
@@ -44,8 +44,8 @@ tvbo import ./study.yaml
 # Force the openMINDS importer regardless of extension
 tvbo import ./bundle.jsonld --format openminds
 
-# Convert openMINDS → TVBO YAML in one step
-tvbo import ./bundle.jsonld --format openminds -o ./study.yaml
+# Write the experiment an openMINDS graph of one run describes as TVB-O YAML
+tvbo import ./exp-1.jsonld -o ./experiment.yaml
 ```
 
 ## See also

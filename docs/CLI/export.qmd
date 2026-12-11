@@ -43,8 +43,8 @@ tvbo export tvb experiment:ThreeNode_JansenRit1995_Parity -o ./scripts/three_nod
 # Generate a Markdown report
 tvbo export markdown experiment:ThreeNode_JansenRit1995_Parity -o ./reports/
 
-# JSON-LD via openMINDS
-tvbo export openminds experiment:ThreeNode_JansenRit1995_Parity -o ./jsonld/
+# The openMINDS graph of a study's recorded runs (run it first with `tvbo run`)
+tvbo export openminds ./study.yaml -o ./study.jsonld
 ```
 
 ## Format aliases

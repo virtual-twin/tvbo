@@ -16,6 +16,12 @@ path = ["schema/**", "ontology/**", "tvbo/data/ontology/**"]
 SPDX-FileCopyrightText = "Charité Universitätsmedizin Berlin"
 SPDX-License-Identifier = "CC-BY-4.0"
 
+# Brain atlas schema, adapted from openMINDS SANDS
+[[annotations]]
+path = "schema/SANDS.yaml"
+SPDX-FileCopyrightText = ["Charité Universitätsmedizin Berlin", "openMINDS SANDS schemas, Copyright 2020-2022 Forschungszentrum Jülich GmbH, Universitetet i Oslo, CNRS, EBRAINS AISBL (https://github.com/openMetadataInitiative/openMINDS_SANDS)"]
+SPDX-License-Identifier = "CC-BY-4.0 AND MIT"
+
 # Merged ontology
 [[annotations]]
 path = ["ontology/tvbo.owl", "tvbo/data/ontology/tvbo.owl", "tvbo/data/ontology/tvb-o.owl"]
@@ -121,9 +127,15 @@ SPDX-License-Identifier = "EUPL-1.2 AND CC0-1.0 AND LicenseRef-HCP-WU-Minn-Open-
 
 # Copies of the LinkML schema the package ships, and its table of renamed record stems
 [[annotations]]
-path = ["tvbo/rules/study_layout.yaml", "tvbo/datamodel/tvbo_datamodel.schema.json", "tvbo/data/renamed_stems.yaml"]
+path = ["tvbo/rules/study_layout.yaml", "tvbo/data/renamed_stems.yaml"]
 SPDX-FileCopyrightText = "Charité Universitätsmedizin Berlin"
 SPDX-License-Identifier = "CC-BY-4.0"
+
+# JSON Schema of the datamodel, which carries the SANDS descriptions
+[[annotations]]
+path = "tvbo/datamodel/tvbo_datamodel.schema.json"
+SPDX-FileCopyrightText = ["Charité Universitätsmedizin Berlin", "openMINDS SANDS schemas, Copyright 2020-2022 Forschungszentrum Jülich GmbH, Universitetet i Oslo, CNRS, EBRAINS AISBL (https://github.com/openMetadataInitiative/openMINDS_SANDS)"]
+SPDX-License-Identifier = "CC-BY-4.0 AND MIT"
 
 # Records with Schaefer2018 parcel labels and centres
 [[annotations]]
@@ -660,13 +672,14 @@ path = [
 ]
 SPDX-FileCopyrightText = [
     "Charité Universitätsmedizin Berlin",
+    "openMINDS SANDS schemas, Copyright 2020-2022 Forschungszentrum Jülich GmbH, Universitetet i Oslo, CNRS, EBRAINS AISBL (https://github.com/openMetadataInitiative/openMINDS_SANDS)",
     "Gene Ontology Consortium, release 2023-07-27, CC BY 4.0",
     "QUDT, Quantities, Units, Dimensions and Types, by QUDT.org (https://qudt.org), licensed under CC BY 4.0",
     "UCUM codes: Regenstrief Institute, Inc. and The UCUM Organization (https://ucum.org/license)",
     "NeuroML2 CoreTypes, NeuroML contributors (https://github.com/NeuroML/NeuroML2)",
     '(c) 2012-2025, Baycrest Centre for Geriatric Care ("Baycrest") and others',
 ]
-SPDX-License-Identifier = "CC-BY-4.0 AND GPL-3.0-or-later"
+SPDX-License-Identifier = "CC-BY-4.0 AND GPL-3.0-or-later AND MIT"
 
 [[annotations]]
 path = [

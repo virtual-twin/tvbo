@@ -278,6 +278,11 @@ def study_id(owner: Any, spec: str) -> str:
     return str(getattr(owner, "citekey", None) or getattr(owner, "key", None) or Path(spec).stem)
 
 
+def experiment_iri(study: str, experiment: Any) -> str:
+    """The IRI a run of *experiment* of *study* (:func:`study_id`) is recorded under, ``tvbo:exp/<study>/exp-<id>``."""
+    return f"tvbo:exp/{study}/exp-{getattr(experiment, 'id', None) or getattr(experiment, 'name', None)}"
+
+
 def analysis_iri(study: str, name: str) -> str:
     """The IRI the container of analysis *name* of *study* (:func:`study_id`) is recorded under."""
     return f"tvbo:ana/{study}/{name}"
@@ -373,9 +378,8 @@ def _record_run(ctx: dict | None, experiment, saved) -> None:
     containers = [
         Path(p) for p in ([saved] if isinstance(saved, (str, Path)) else list(saved or [])) if str(p).endswith(".h5")
     ]
-    eid = getattr(experiment, "id", None) or getattr(experiment, "name", None)
     for container in containers:
-        _emit_provenance(ctx, container, f"tvbo:exp/{ctx['study']}/exp-{eid}", _container_vars(container))
+        _emit_provenance(ctx, container, experiment_iri(ctx["study"], experiment), _container_vars(container))
 
 
 # One experiment
@@ -1184,7 +1188,7 @@ def write_targets(study, spec: str, out_dir: Path | None = None, *, base: Path |
     written = targets.write(study, root, source_dir=base)
     inputs = input_containers(targets.references(study), results_root=root, study_root=ctx["study_root"])
     for path, name in zip(written, targets.CONTAINERS, strict=True):
-        _emit_provenance(ctx, path, f"tvbo:ana/{ctx['study']}/{name}", _container_vars(path), inputs)
+        _emit_provenance(ctx, path, analysis_iri(ctx["study"], name), _container_vars(path), inputs)
         logger.info(f"  wrote {path.relative_to(base) if path.is_relative_to(base) else path}")
     return written
 

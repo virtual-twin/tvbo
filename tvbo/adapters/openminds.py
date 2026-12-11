@@ -1,516 +1,266 @@
 # Copyright © 2024 Charité Universitätsmedizin Berlin.
 # SPDX-License-Identifier: EUPL-1.2
 
-"""OpenMINDS JSON-LD conversion utilities for TVBO.
+"""openMINDS v5.0 for TVBO: the runs a study dataset recorded, as an openMINDS graph, and the TVB-O document such a graph names.
 
-This module provides bidirectional conversion between TVBO datamodel objects and openMINDS-compatible JSON-LD format.
+openMINDS describes what was done. Each recorded run becomes a ``Simulation`` (a run of an experiment) or a ``DataAnalysis`` (a run of an analysis), with the ``Environment`` it ran in, the files it read and the files it wrote, and a run that read the container of one other run is ``wasInformedBy`` it. All of it is read off the provenance record a run leaves in the sidecar of the container it wrote (:mod:`tvbo.data.provenance`), so nothing in the graph is invented, and a study or experiment that was never run has no graph. Files are ``LocalFile`` nodes whose paths are relative to the root of the study dataset, the frame the provenance records name containers in.
 
-This module is the **single source of truth** for all openMINDS type mappings.
-Both runtime conversion and schema generation import from here.
+What openMINDS has no place for, the model, network, integrator and everything else a run needs to be repeated, stays in the TVB-O documents the graph names: the study or experiment file every computation read, its YAML input, and the frozen spec each run wrote beside its container, its YAML output. Importing loads one of those, so the round trip loses nothing.
+
+The graph is built and validated with openMINDS' own library, ``openminds`` (the ``openminds`` extra), and a graph that does not validate is never written. No ``DatasetVersion``, ``ModelVersion`` or ``WorkflowRecipeVersion`` is written: openMINDS requires contributors, release dates and, for a dataset, an ethics jurisdiction, which TVB-O does not record.
 """
 
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+import os
+import tempfile
+from datetime import datetime
+from pathlib import Path
+from typing import Any
 
-if TYPE_CHECKING:
-    from tvbo.classes.experiment import SimulationExperiment
+__all__ = ["to_openminds", "study_from_openminds", "experiment_from_openminds", "load_openminds"]
+
+_FORMATS = {
+    ".yaml": "application_yaml",
+    ".yml": "application_yaml",
+    ".h5": "application_x_netcdf",
+    ".nc": "application_x_netcdf",
+    ".json": "application_json",
+}
+"""The openMINDS content type of a file a run reads or writes, by suffix; a result container is netCDF-4 in HDF5."""
+
+
+def _openminds():
+    """The ``openminds`` library with its v5.0 modules, imported when a graph is built or read, since it is an optional dependency."""
+    try:
+        import openminds
+        import openminds.v5
+    except ImportError as e:
+        raise ImportError("openMINDS export and import need the `openminds` package: pip install 'tvbo[openminds]'") from e
+    return openminds
+
+
+def to_openminds(owner, filepath: str | os.PathLike | None = None) -> dict:
+    """The openMINDS graph of the runs *owner* recorded, as JSON-LD, also written to *filepath* when given.
+
+    *owner* is a ``SimulationStudy``, whose graph holds every run recorded in its dataset and one ``WorkflowExecution`` with them all as stages, or a ``SimulationExperiment``, whose graph holds its own runs. Paths in the graph are relative to the dataset root (:func:`tvbo.run.study.provenance_root`), so a graph written there is read back without naming the root.
+
+    Raises:
+        ValueError: *owner* was not loaded from a file, has no recorded run, or its graph does not validate against openMINDS.
+    """
+    from tvbo.classes.study import SimulationStudy
+    from tvbo.data.provenance import read_records
+    from tvbo.run.study import experiment_iri, provenance_root, study_id
+
+    om = _openminds()
+    study = isinstance(owner, SimulationStudy)
+    name = getattr(owner, "citekey", None) or getattr(owner, "key", None) or getattr(owner, "id", None)
+    what = f"{type(owner).__name__} {'' if name is None else name}".strip()
+    spec = getattr(owner, "_source_file", None)
+    if spec is None:
+        raise ValueError(
+            f"{what} was not loaded from a file, so it has no recorded run: save it, run it with `tvbo run <file>`, and export it from that file."
+        )
+    root = provenance_root(str(spec), None)
+    records = read_records(root)
+    if not study:
+        produced_by = experiment_iri(getattr(owner, "_study_id", None) or study_id(owner, str(spec)), owner)
+        records = {label: record for label, record in records.items() if record["ent"]["produced_by"] == produced_by}
+    if not records:
+        recorded = next(iter(getattr(getattr(owner, "provenance", None), "activities", None) or ()), None)
+        raise ValueError(
+            f"{spec} is the frozen spec run {recorded.iri} wrote beside its container, which does not name the document that run read: export the study or experiment file that was run, whose graph holds this run."
+            if recorded is not None and not study
+            else f"no recorded run of {what} under {root}: an openMINDS graph describes what was run, so run it first with `tvbo run {spec}`."
+        )
+    computations = _computations(records, document=Path(os.path.relpath(Path(spec).resolve(), root)).as_posix())
+    collection = (
+        om.Collection(om.v5.computation.WorkflowExecution(stages=computations)) if study else om.Collection(*computations)
+    )
+    failures = collection.validate()
+    if failures:
+        listed = "; ".join(
+            f"{collection.nodes[node].type_.rsplit('/', 1)[-1]} {node}: {', '.join(m for ms in found.values() for m in ms)}"
+            for node, found in failures.items()
+        )
+        raise ValueError(f"the openMINDS graph of {what} does not validate, so it is not written: {listed}")
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(filepath) if filepath is not None else Path(tmp) / "graph.jsonld"
+        collection.save(str(path))
+        return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _computations(records: dict, document: str) -> list:
+    """One ``Simulation`` or ``DataAnalysis`` per record, each reading *document*, the TVB-O file that was run.
+
+    A file several runs read or write is one ``LocalFile``, so the container one run wrote is the very node the next run read. openMINDS lets a computation be ``wasInformedBy`` one other, so a run that read the container of exactly one other run names it there; a run that read several is linked to them through those shared input files alone.
+    """
+    from tvbo.data.dataref import iri_scope
+
+    computation = _openminds().v5.computation
+    environments: dict[tuple, Any] = {}
+    files: dict[str, Any] = {}
+
+    def file(path: str):
+        if path not in files:
+            files[path] = _file(path)
+        return files[path]
+
+    made: dict[str, Any] = {}
+    for label, record in sorted(records.items()):
+        act, ent = record["act"], record["ent"]
+        kind = computation.DataAnalysis if iri_scope(act.get("iri"))[0] == "ana" else computation.Simulation
+        result = file(ent["container"])
+        result.hash = _hash(ent.get("digest"))
+        made[ent["container"]] = kind(
+            lookup_label=label,
+            description=f"Run as `{act['command']}`." if act.get("command") else None,
+            start_time=_instant(act.get("started_at")),
+            end_time=_instant(act.get("ended_at")),
+            environment=_environment(record["env"], record["soft"], environments),
+            inputs=[file(document), *(file(used) for used in act.get("used") or ())],
+            outputs=[result, file(ent["sidecar"])],
+        )
+    for record in records.values():
+        informed = [made[used] for used in record["act"].get("used") or () if used in made]
+        if len(informed) == 1:
+            made[record["ent"]["container"]].was_informed_by = informed[0]
+    return list(made.values())
+
+
+def _file(path: str):
+    """The ``LocalFile`` at *path*, relative to the dataset root, with its content type."""
+    core = _openminds().v5.core
+    content = _FORMATS.get(Path(path).suffix.lower())
+    return core.LocalFile(name=Path(path).name, path=path, format=getattr(core.ContentType, content) if content else None)
+
+
+def _hash(digest: dict | None):
+    """The ``Hash`` of the first checksum a record states, ``{function: hex digest}`` as :func:`tvbo.data.provenance.read_records` gives it, or ``None``."""
+    if not digest:
+        return None
+    algorithm, value = next(iter(digest.items()))
+    return _openminds().v5.core.Hash(algorithm=algorithm, digest=value)
+
+
+def _environment(env: dict, soft: dict, made: dict):
+    """The ``Environment`` a record names, once per distinct environment: its machine as the ``HardwareSystem``, its interpreter and package versions as a JSON ``Configuration``."""
+    from tvbo.data.provenance import package_versions
+
+    v5 = _openminds().v5
+    settings = {
+        "python": env.get("version"),
+        "environment_type": env.get("environment_type"),
+        "packages": package_versions(soft),
+    }
+    configuration = json.dumps(settings, sort_keys=True)
+    key = (env.get("name"), env.get("platform"), env.get("description"), configuration)
+    if key not in made:
+        made[key] = v5.computation.Environment(
+            name=env.get("name"),
+            description=env.get("description"),
+            hardware=v5.computation.HardwareSystem(name=env.get("platform")),
+            configuration=v5.core.Configuration(configuration=configuration, format=v5.core.ContentType.application_json),
+        )
+    return made[key]
+
+
+def _instant(stamp: str | None) -> datetime | None:
+    """A recorded ISO 8601 time, or ``None`` when the record states none, which validation then names."""
+    return datetime.fromisoformat(stamp) if stamp else None
+
+
+def _read(source, root: Path | str | None) -> tuple[list, Path | str | None]:
+    """The nodes of a graph given as a path or as JSON-LD, and the dataset root its paths are relative to: *root*, else the directory of the graph file."""
+    collection = _openminds().Collection()
+    if isinstance(source, dict):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "graph.jsonld"
+            path.write_text(json.dumps(source), encoding="utf-8")
+            collection.load(str(path), version="v5")
+        return list(collection), root
+    collection.load(str(source), version="v5")
+    return list(collection), root if root is not None else Path(source).resolve().parent
+
+
+def _document(path: str, root: Path | str | None) -> str:
+    """The TVB-O document at *path*, a graph path relative to the dataset *root*."""
+    if root is None:
+        raise ValueError(
+            f"the graph names {path} relative to its dataset's root, and a graph given as JSON-LD has no location to read it from: pass `root=`."
+        )
+    found = Path(root) / path
+    if not found.is_file():
+        raise FileNotFoundError(
+            f"the graph names the TVB-O document {path}, which is not at {found}: pass the dataset's root as `root=`."
+        )
+    return str(found)
+
+
+def _yaml(files) -> list[str]:
+    """The paths of the YAML files among *files*: the TVB-O documents a computation read or wrote."""
+    return [f.path for f in files or () if Path(f.path).suffix.lower() in (".yaml", ".yml")]
+
+
+def _study(nodes: list, root):
+    """The ``SimulationStudy`` at the one YAML document every computation among *nodes* read."""
     from tvbo.classes.study import SimulationStudy
 
-__all__ = [
-    # Context and mappings
-    "OPENMINDS_CONTEXT",
-    "EXTERNAL_TYPE_MAPPINGS",
-    "TVBO_TYPE_MAPPINGS",
-    "TVBO_TO_OPENMINDS_TYPE",
-    "OPENMINDS_CATEGORIES",
-    "OPENMINDS_EXTENDS",
-    "SKIP_CLASSES",
-    "LINKML_TO_JSON_TYPE",
-    "SKIP_FIELDS",
-    # Conversion functions
-    "experiment_to_openminds",
-    "experiment_from_openminds",
-    "study_to_openminds",
-    "study_from_openminds",
-    "save_openminds",
-    "load_openminds",
-]
-
-# OpenMINDS Context and Type Mappings
-
-OPENMINDS_CONTEXT = {
-    "@vocab": "https://openminds.ebrains.eu/vocab/",
-    "tvbo": "https://w3id.org/tvbo/",
-    "sands": "https://openminds.ebrains.eu/sands/",
-    "core": "https://openminds.ebrains.eu/core/",
-    "computation": "https://openminds.ebrains.eu/computation/",
-}
-
-# Type Mappings: Single Source of Truth
-
-# Existing openMINDS types, used directly rather than generating a new schema.
-EXTERNAL_TYPE_MAPPINGS: dict[str, str] = {
-    # SANDS types
-    "BrainAtlas": "sands:BrainAtlas",
-    "BrainAtlasVersion": "sands:BrainAtlasVersion",
-    "CommonCoordinateSpace": "sands:CommonCoordinateSpace",
-    "CommonCoordinateSpaceVersion": "sands:CommonCoordinateSpaceVersion",
-    "ParcellationEntity": "sands:ParcellationEntity",
-    "ParcellationEntityVersion": "sands:ParcellationEntityVersion",
-    "ParcellationTerminology": "sands:ParcellationTerminology",
-    "ParcellationTerminologyVersion": "sands:ParcellationTerminologyVersion",
-    "Coordinate": "sands:CoordinatePoint",
-    # Core types
-    "File": "core:File",
-    "FileBundle": "core:FileBundle",
-    "DOI": "core:DOI",
-    "RRID": "core:RRID",
-    "Person": "core:Person",
-    "Organization": "core:Organization",
-    "Software": "core:Software",
-    "SoftwareVersion": "core:SoftwareVersion",
-    "QuantitativeValue": "core:QuantitativeValue",
-    "QuantitativeValueRange": "core:QuantitativeValueRange",
-    # Computation types; SoftwareEnvironment is generated with extended fields instead.
-}
-
-# Map TVBO class names to openMINDS types (tvbo namespace)
-TVBO_TYPE_MAPPINGS: dict[str, str] = {
-    "SimulationExperiment": "tvbo:SimulationExperiment",
-    "SimulationStudy": "tvbo:SimulationStudy",
-    "Dynamics": "tvbo:Dynamics",
-    "NeuralMassModel": "tvbo:Dynamics",
-    "StateVariable": "tvbo:StateVariable",
-    "DerivedVariable": "tvbo:DerivedVariable",
-    "Parameter": "tvbo:Parameter",
-    "DerivedParameter": "tvbo:DerivedParameter",
-    "Equation": "tvbo:Equation",
-    "ConditionalBlock": "tvbo:ConditionalBlock",
-    "Function": "tvbo:Function",
-    "Network": "tvbo:Network",
-    "Node": "tvbo:Node",
-    "Edge": "tvbo:Edge",
-    "Coupling": "tvbo:Coupling",
-    "Integrator": "tvbo:Integrator",
-    "Monitor": "tvbo:Monitor",
-    "Stimulus": "tvbo:Stimulus",
-    "Noise": "tvbo:Noise",
-    "TimeSeries": "tvbo:TimeSeries",
-    "Range": "tvbo:Range",
-    "Parcellation": "tvbo:Parcellation",
-    "Tractogram": "tvbo:Tractogram",
-    "SoftwareEnvironment": "tvbo:SoftwareEnvironment",
-    "SoftwareRequirement": "tvbo:SoftwareRequirement",
-    "SoftwarePackage": "tvbo:SoftwarePackage",
-}
-
-# Combined mappings (external + tvbo) for runtime conversion
-TVBO_TO_OPENMINDS_TYPE: dict[str, str] = {
-    **EXTERNAL_TYPE_MAPPINGS,
-    **TVBO_TYPE_MAPPINGS,
-}
-
-# Map LinkML class names to openMINDS categories
-OPENMINDS_CATEGORIES: dict[str, list[str]] = {
-    "SimulationStudy": ["researchProduct"],
-    "SimulationExperiment": ["computationalActivity"],
-    "Dynamics": ["computationalModel"],
-    "NeuralMassModel": ["computationalModel"],
-    "Network": ["connectome"],
-    "TimeSeries": ["simulationOutput"],
-}
-
-# Map LinkML class names to openMINDS base types (extension)
-OPENMINDS_EXTENDS: dict[str, str] = {
-    "SimulationExperiment": "/computation/schemas/simulation.schema.tpl.json",
-}
-
-# Classes that should be skipped (internal/helper classes)
-SKIP_CLASSES: set[str] = {
-    "Matrix",
-    "BrainRegionSeries",
-    "NDArray",
-    "ArgumentMapping",
-    "DataInjection",
-    "Callable",
-    "Sample",
-}
-
-# LinkML to JSON type mappings
-LINKML_TO_JSON_TYPE: dict[str, str] = {
-    "string": "string",
-    "integer": "integer",
-    "int": "integer",
-    "float": "number",
-    "double": "number",
-    "boolean": "boolean",
-    "bool": "boolean",
-    "date": "string",
-    "datetime": "string",
-    "uri": "string",
-    "uriorcurie": "string",
-}
-
-# Fields to skip during serialization (internal/computed)
-SKIP_FIELDS = {"metadata", "experiments"}
-
-# Fields that should use snake_case in openMINDS (matching LinkML) openMINDS typically uses camelCase, but we preserve snake_case for TVBO extension
+    computation = _openminds().v5.computation
+    documents = {
+        path
+        for node in nodes
+        if isinstance(node, (computation.Simulation, computation.DataAnalysis))
+        for path in _yaml(node.inputs)
+    }
+    if len(documents) != 1:
+        raise ValueError(
+            f"a study's graph names one TVB-O document that every run read; this one names {len(documents)}: {sorted(documents)}"
+        )
+    return SimulationStudy.from_file(_document(documents.pop(), root))
 
 
-def _get_openminds_type(obj: Any) -> str | None:
-    """Get the openMINDS @type for an object."""
-    if obj is None:
-        return None
+def _experiment(nodes: list, root, run: str | None):
+    """The ``SimulationExperiment`` at the frozen spec the ``Simulation`` labelled *run* among *nodes* wrote, or the only one's when *run* is ``None``."""
+    from tvbo.classes.experiment import SimulationExperiment
 
-    # Check class name
-    cls_name = type(obj).__name__
-    if cls_name in TVBO_TO_OPENMINDS_TYPE:
-        return TVBO_TO_OPENMINDS_TYPE[cls_name]
-
-    # Check for explicit type attribute
-    if hasattr(obj, "_type"):
-        return obj._type
-
-    return f"tvbo:{cls_name}"
-
-
-def _to_openminds_value(value: Any, depth: int = 0) -> Any:
-    """Recursively convert a value to openMINDS JSON-LD format."""
-    if value is None:
-        return None
-
-    if depth > 20:
-        # Prevent infinite recursion
-        return str(value)
-
-    # Primitives
-    if isinstance(value, (str, int, float, bool)):
-        return value
-
-    # Lists/tuples
-    if isinstance(value, (list, tuple)):
-        return [_to_openminds_value(v, depth + 1) for v in value if v is not None]
-
-    # Dicts
-    if isinstance(value, dict):
-        result = {}
-        for k, v in value.items():
-            if k.startswith("_") or k in SKIP_FIELDS:
-                continue
-            converted = _to_openminds_value(v, depth + 1)
-            if converted is not None:
-                result[k] = converted
-        return result if result else None
-
-    # A TVBO record
-    if hasattr(value, "model_fields"):
-        return _object_to_openminds(value, depth + 1)
-
-    # Objects with __dict__
-    if hasattr(value, "__dict__"):
-        return _object_to_openminds(value, depth + 1)
-
-    # Fallback to string
-    return str(value)
+    simulations = [node for node in nodes if isinstance(node, _openminds().v5.computation.Simulation)]
+    chosen = [node for node in simulations if run is None or node.lookup_label == run]
+    if len(chosen) != 1:
+        labels = sorted(str(node.lookup_label) for node in simulations)
+        raise ValueError(
+            f"the graph holds the simulations {labels}; name one with `run=`."
+            if run is None
+            else f"the graph holds no simulation {run!r}, only {labels}."
+        )
+    frozen = _yaml(chosen[0].outputs)
+    if len(frozen) != 1:
+        raise ValueError(
+            f"simulation {chosen[0].lookup_label!r} writes {len(frozen)} TVB-O documents, not the one frozen spec: {frozen}"
+        )
+    return SimulationExperiment.from_file(_document(frozen[0], root))
 
 
-def _object_to_openminds(obj: Any, depth: int = 0) -> dict[str, Any] | None:
-    """Convert a TVBO object to openMINDS JSON-LD dict."""
-    if obj is None:
-        return None
+def study_from_openminds(source, root: Path | str | None = None):
+    """The ``SimulationStudy`` whose runs a graph records: the one YAML document every computation of the graph read.
 
-    result = {}
-
-    # Add @type
-    om_type = _get_openminds_type(obj)
-    if om_type:
-        result["@type"] = om_type
-
-    # Get dict representation
-    if hasattr(obj, "model_fields"):
-        from tvbo.utils import to_dict
-
-        obj_dict = to_dict(obj)
-    elif hasattr(obj, "__dict__"):
-        obj_dict = {k: v for k, v in obj.__dict__.items() if not k.startswith("_")}
-    else:
-        return result
-
-    # Convert each field
-    for key, value in obj_dict.items():
-        if key.startswith("_") or key in SKIP_FIELDS:
-            continue
-        if value is None:
-            continue
-
-        converted = _to_openminds_value(value, depth + 1)
-        if converted is not None:
-            result[key] = converted
-
-    return result
-
-
-def _from_openminds_value(value: Any, target_type: type | None = None) -> Any:
-    """Recursively convert an openMINDS JSON-LD value back to Python."""
-    if value is None:
-        return None
-
-    # Primitives
-    if isinstance(value, (str, int, float, bool)):
-        return value
-
-    # Lists
-    if isinstance(value, list):
-        return [_from_openminds_value(v) for v in value]
-
-    # Dicts (potential objects)
-    if isinstance(value, dict):
-        # Remove JSON-LD metadata
-        cleaned = {k: v for k, v in value.items() if not k.startswith("@") or k == "@id"}
-
-        # If it has @type, try to instantiate the appropriate class
-        if "@type" in value:
-            value["@type"]
-        return {k: _from_openminds_value(v) for k, v in cleaned.items()}
-
-    return value
-
-
-# SimulationExperiment Conversion
-
-
-def experiment_to_openminds(
-    experiment: SimulationExperiment,
-    base_id: str | None = None,
-    include_context: bool = True,
-) -> dict[str, Any]:
-    """Convert a SimulationExperiment to openMINDS JSON-LD format.
-
-    Parameters
-    ----------
-    experiment : SimulationExperiment
-        The experiment to convert.
-    base_id : str, optional
-        Base URI for generating @id values. If not provided, uses a default.
-    include_context : bool
-        Whether to include the @context in the output.
-
-    Returns:
-    -------
-    dict
-        OpenMINDS-compatible JSON-LD dictionary.
+    *root* is the dataset root the graph's paths are relative to, by default the directory of the graph file.
     """
-    result = _object_to_openminds(experiment)
-    if result is None:
-        result = {}
-
-    # Ensure correct type
-    result["@type"] = "tvbo:SimulationExperiment"
-
-    # Add @id if base_id provided
-    if base_id:
-        exp_id = getattr(experiment, "id", None) or "unknown"
-        result["@id"] = f"{base_id}/experiments/{exp_id}"
-
-    # Add context
-    if include_context:
-        result = {"@context": OPENMINDS_CONTEXT, **result}
-
-    result.pop("metadata", None)
-
-    return result
+    return _study(*_read(source, root))
 
 
-def experiment_from_openminds(
-    data: dict[str, Any],
-) -> dict[str, Any]:
-    """Convert openMINDS JSON-LD to a dict suitable for SimulationExperiment.
+def experiment_from_openminds(source, root: Path | str | None = None, run: str | None = None):
+    """The ``SimulationExperiment`` a recorded run ran: the frozen spec its ``Simulation`` wrote, its YAML output.
 
-    Parameters
-    ----------
-    data : dict
-        OpenMINDS JSON-LD dictionary.
-
-    Returns:
-    -------
-    dict
-        Dictionary that can be passed to SimulationExperiment(**dict).
+    *run* is the run's lookup label, needed when the graph holds several simulations; *root* is the dataset root the graph's paths are relative to, by default the directory of the graph file.
     """
-    # Remove JSON-LD metadata
-    result = {}
-
-    for key, value in data.items():
-        if key.startswith("@"):
-            if key == "@id":
-                # Extract ID from URI if present
-                if isinstance(value, str) and "/" in value:
-                    result["id"] = value.split("/")[-1]
-                    try:
-                        result["id"] = int(result["id"])
-                    except ValueError:
-                        pass
-            continue
-
-        result[key] = _from_openminds_value(value)
-
-    return result
+    return _experiment(*_read(source, root), run)
 
 
-# SimulationStudy Conversion
-
-
-def study_to_openminds(
-    study: SimulationStudy,
-    base_id: str | None = None,
-    include_context: bool = True,
-) -> dict[str, Any]:
-    """Convert a SimulationStudy to openMINDS JSON-LD format.
-
-    Parameters
-    ----------
-    study : SimulationStudy
-        The study to convert.
-    base_id : str, optional
-        Base URI for generating @id values.
-    include_context : bool
-        Whether to include the @context in the output.
-
-    Returns:
-    -------
-    dict
-        OpenMINDS-compatible JSON-LD dictionary.
-    """
-    result = _object_to_openminds(study)
-    if result is None:
-        result = {}
-
-    # Ensure correct type
-    result["@type"] = "tvbo:SimulationStudy"
-
-    # Add @id
-    if base_id:
-        study_key = getattr(study, "key", None) or "unknown"
-        result["@id"] = f"{base_id}/studies/{study_key}"
-    elif getattr(study, "doi", None):
-        result["@id"] = f"https://doi.org/{study.doi}"
-
-    # Convert embedded experiments with proper nesting
-    experiments = getattr(study, "simulation_experiments", None) or []
-    if experiments:
-        result["simulation_experiments"] = [
-            experiment_to_openminds(exp, base_id=result.get("@id"), include_context=False)
-            if hasattr(exp, "model_fields")
-            else _to_openminds_value(exp)
-            for exp in experiments
-        ]
-
-    # Add context
-    if include_context:
-        result = {"@context": OPENMINDS_CONTEXT, **result}
-
-    return result
-
-
-def study_from_openminds(
-    data: dict[str, Any],
-) -> dict[str, Any]:
-    """Convert openMINDS JSON-LD to a dict suitable for SimulationStudy.
-
-    Parameters
-    ----------
-    data : dict
-        OpenMINDS JSON-LD dictionary.
-
-    Returns:
-    -------
-    dict
-        Dictionary that can be passed to SimulationStudy(**dict).
-    """
-    result = {}
-
-    for key, value in data.items():
-        if key.startswith("@"):
-            if key == "@id":
-                # Try to extract DOI or key from URI
-                if isinstance(value, str):
-                    if "doi.org" in value:
-                        result["doi"] = value.replace("https://doi.org/", "")
-                    elif "/studies/" in value:
-                        result["key"] = value.split("/studies/")[-1]
-            continue
-
-        # Special handling for simulation_experiments
-        if key == "simulation_experiments" and isinstance(value, list):
-            result[key] = [experiment_from_openminds(exp) for exp in value]
-        else:
-            result[key] = _from_openminds_value(value)
-
-    return result
-
-
-# File I/O Utilities
-
-
-def save_openminds(
-    obj: Any,
-    filepath: str,
-    base_id: str | None = None,
-    indent: int = 2,
-) -> None:
-    """Save a TVBO object as openMINDS JSON-LD file.
-
-    Parameters
-    ----------
-    obj : SimulationExperiment or SimulationStudy
-        The object to save.
-    filepath : str
-        Output file path (should end in .jsonld or .json).
-    base_id : str, optional
-        Base URI for @id values.
-    indent : int
-        JSON indentation level.
-    """
-    # Determine conversion function based on type
-    cls_name = type(obj).__name__
-
-    if cls_name == "SimulationStudy" or "Study" in cls_name:
-        data = study_to_openminds(obj, base_id=base_id)
-    elif cls_name == "SimulationExperiment" or "Experiment" in cls_name:
-        data = experiment_to_openminds(obj, base_id=base_id)
-    else:
-        data = _object_to_openminds(obj) or {}
-        data = {"@context": OPENMINDS_CONTEXT, **data}
-
-    with open(filepath, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=indent, ensure_ascii=False)
-        f.write("\n")
-
-
-def load_openminds(filepath: str) -> dict[str, Any]:
-    """Load an openMINDS JSON-LD file and return conversion-ready dict.
-
-    Parameters
-    ----------
-    filepath : str
-        Path to JSON-LD file.
-
-    Returns:
-    -------
-    dict
-        Dictionary suitable for constructing TVBO objects.
-    """
-    with open(filepath, encoding="utf-8") as f:
-        data = json.load(f)
-
-    # Determine type and use appropriate converter
-    om_type = data.get("@type", "")
-
-    if "SimulationStudy" in om_type:
-        return study_from_openminds(data)
-    elif "SimulationExperiment" in om_type:
-        return experiment_from_openminds(data)
-    else:
-        # Generic conversion
-        return _from_openminds_value(data)
+def load_openminds(path: str | os.PathLike):
+    """The TVB-O object a graph file records: the study for a study's graph, which holds a ``WorkflowExecution``, else the experiment of its one simulation."""
+    nodes, root = _read(path, None)
+    if any(isinstance(node, _openminds().v5.computation.WorkflowExecution) for node in nodes):
+        return _study(nodes, root)
+    return _experiment(nodes, root, None)

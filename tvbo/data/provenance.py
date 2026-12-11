@@ -220,10 +220,15 @@ PROV_AGENT = "prov:SoftwareAgent"
 """The three PROV-O node types these records describe: what ran, what came out, and what it ran with."""
 
 
+def package_versions(software: dict | None) -> dict[str, str | None]:
+    """``{package: version}`` of the ``soft`` record :func:`read_records` gives a run."""
+    return {p.get("name"): p.get("version") for p in (software or {}).get("packages") or () if isinstance(p, dict)}
+
+
 def read_records(study_root: Path | str) -> dict[str, dict]:
     """Every run *study_root* has recorded, keyed by its label, in BEP028's four-kind shape.
 
-    The records live one per container, in that container's sidecar; this reads the study's results directory back as the set they collectively form. The four kinds are reconstructed rather than stored: ``act`` is the activity, ``ent`` is what the sidecar's own location and ``outputs`` say about the container, and ``env``/``soft`` are the environment and the requirements it aggregates. A consumer written against BEP028 therefore reads a tvbo study without knowing where the four went.
+    The records live one per container, in that container's sidecar; this reads the study's results directory back as the set they collectively form. The four kinds are reconstructed rather than stored: ``act`` is the activity, ``ent`` is what the sidecar's own location, ``outputs`` and ``digest`` say about the container, the sidecar named too and each checksum as ``{function: hex digest}``, and ``env``/``soft`` are the environment and the requirements it aggregates. A consumer written against BEP028 therefore reads a tvbo study without knowing where the four went.
 
     The study root is the argument rather than the results directory because an entity has to be named here exactly as :func:`input_containers` names it at the other end of a ``prov:used`` edge — relative to the study — or the graph reads one artifact as two.
 
@@ -259,8 +264,13 @@ def read_records(study_root: Path | str) -> dict[str, dict]:
                     "act": activity,
                     "ent": {
                         "container": _study_name(container, study_root),
+                        "sidecar": _study_name(path, study_root),
                         "produced_by": activity.get("iri"),
                         "outputs": record.get("outputs"),
+                        "digest": {
+                            name: entry.get("value") if isinstance(entry, dict) else entry
+                            for name, entry in (record.get("digest") or {}).items()
+                        },
                     },
                     "env": environment,
                     "soft": {"packages": requirements},
@@ -313,7 +323,7 @@ def provenance_graph(study_root: Path | str) -> dict:
             if act_id:
                 edges.append({"source": ent_id, "target": act_id, "relation": "prov:wasGeneratedBy"})
         if act_id:
-            versions = {p.get("name"): p.get("version") for p in (software or {}).get("packages") or () if isinstance(p, dict)}
+            versions = package_versions(software)
             for package in activity.get("associated_with", []) or []:
                 agent = node(f"agent:{package}", PROV_AGENT, str(package), version=versions.get(package))
                 edges.append({"source": act_id, "target": agent, "relation": "prov:wasAssociatedWith"})

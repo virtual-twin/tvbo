@@ -255,7 +255,6 @@ python -m twine check dist/*        # Verify package metadata
 ### Schema Generation (after modifying schema/tvbo_datamodel.yaml)
 ```bash
 make gen-linkml                     # Regenerate tvbo/datamodel/ from LinkML schema
-make gen-openminds                  # Generate openMINDS schemas (optional)
 ```
 
 ## Project Layout
