@@ -122,7 +122,7 @@ def test_a_matrix_is_labelled_by_position_on_both_dims(workbook):
     [
         ({"t": {"column": "0"}}, ValueError, "indexes 't', which is not among its dims"),
         ({"time": {"column": "absent"}}, KeyError, "no column 'absent'"),
-        ({"time": {"column": "0", "positional": True}}, ValueError, "either a column or its position"),
+        ({"time": {"column": "0", "positional": True}}, ValueError, "labelled by one of a column, its position"),
         ({"time": {"column": "0"}, "node": {"column": "1"}}, ValueError, "labelled by its headers or by position"),
     ],
     ids=["undeclared dim", "absent column", "column and position", "a column on the header axis"],
