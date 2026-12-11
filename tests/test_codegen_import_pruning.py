@@ -15,6 +15,8 @@ from tvbo.codegen.prune import (
     unused_import_names,
 )
 
+from .test_codegen_style_contract import REFUSES, SPECS
+
 
 def test_drops_an_unreferenced_import():
     src = "import os\nimport sys\n\nprint(sys.argv)\n"
@@ -254,14 +256,16 @@ def test_only_a_functions_own_body_shadows_a_module_import(src):
     assert not unused_import_names(src)
 
 
-@pytest.mark.parametrize("fmt", ["tvb", "jax", "tvboptim"])
-def test_backends_emit_no_unused_imports(fmt):
+RENDERED = [(name, fmt) for name in sorted(SPECS) for fmt in ("tvb", "jax", "tvboptim") if f"{name}.{fmt}" not in REFUSES]
+
+
+@pytest.mark.parametrize("name,fmt", RENDERED, ids=[f"{n}.{f}" for n, f in RENDERED])
+def test_backends_emit_no_unused_imports(name, fmt):
     """The end-to-end claim: a rendered experiment carries no import it does not use."""
-    from tests.test_codegen_style_contract import KURAMOTO_FACTORED
     from tvbo import SimulationExperiment
 
     try:
-        code = SimulationExperiment(**KURAMOTO_FACTORED).render_code(format=fmt)
+        code = SimulationExperiment(**SPECS[name]).render_code(format=fmt)
     except ImportError as exc:
         pytest.skip(f"{fmt} backend unavailable: {exc}")
     leftover = unused_import_names(code)

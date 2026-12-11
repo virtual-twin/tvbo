@@ -100,7 +100,17 @@ them. Four defects that ``black`` and ``F821`` catch between them, in a spec sma
 enough to read.
 """
 
-SPECS = {"kuramoto_factored": KURAMOTO_FACTORED}
+KURAMOTO_DIFFERENCE = {
+    **KURAMOTO_FACTORED,
+    "label": "coupling with no parameters, pre-expression reading both ends",
+    "network": {
+        "number_of_nodes": 4,
+        "coupling": {"c": {"delayed": False, "pre_expression": {"rhs": "sin(theta_j - theta_i)"}}},
+    },
+}
+"""The same parameterless coupling written as one pre-expression over both ends, which every backend renders, the tvb backend included."""
+
+SPECS = {"kuramoto_factored": KURAMOTO_FACTORED, "kuramoto_difference": KURAMOTO_DIFFERENCE}
 
 REFUSES = {"kuramoto_factored.tvb"}
 """Pairs whose backend refuses the spec by name, which the contract checks instead of the source: the tvb backend hands a coupling's post-expression only the summed input, and ``kuramoto_factored`` reads the target's ``theta_i`` there."""
