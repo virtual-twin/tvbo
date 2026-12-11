@@ -157,7 +157,7 @@ document:
         - title: License
           blocks:
               - kind: text
-                text: "Copyright © 2025 Charité — Universitätsmedizin Berlin. The code and documentation are licensed under the European Union Public Licence (EUPL) v1.2 or later ([LICENSE](https://github.com/virtual-twin/tvbo/blob/main/LICENSE)); the ontology, the LinkML schema and the curated records under [CC BY 4.0](https://github.com/virtual-twin/tvbo/blob/main/LICENSES/CC-BY-4.0.txt). Third-party data files, and records that inline third-party labels, coordinates or values, carry their sources' licences as well, which [REUSE.toml](https://github.com/virtual-twin/tvbo/blob/main/REUSE.toml) states file by file; the licence texts are in [LICENSES](https://github.com/virtual-twin/tvbo/tree/main/LICENSES)."
+                text: "Copyright © 2025 Charité — Universitätsmedizin Berlin. TVB-O's original ontology content, LinkML schema and original curated records are licensed under [CC BY 4.0](https://github.com/virtual-twin/tvbo/blob/main/LICENSES/CC-BY-4.0.txt). Third-party material is subject to its applicable licence and attribution requirements, as documented file by file in [REUSE.toml](https://github.com/virtual-twin/tvbo/blob/main/REUSE.toml); the licence texts are in [LICENSES](https://github.com/virtual-twin/tvbo/tree/main/LICENSES). The TVB-O software and its documentation are licensed under the European Union Public Licence (EUPL) v1.2 or later ([LICENSE](https://github.com/virtual-twin/tvbo/blob/main/LICENSE))."
 
         - title: Funding
           blocks:

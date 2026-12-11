@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Post-process the LinkML-generated `tvb-o-struct.owl` (T-box).
+"""Post-process the Turtle `gen-owl` writes for the LinkML schema into `tvb-o-struct.owl` (T-box).
 
 LinkML's `gen-owl` emits a usable OWL file but stops short of the publication-readiness items in §2.3 of the ontology restructuring plan:
 
@@ -8,12 +8,16 @@ LinkML's `gen-owl` emits a usable OWL file but stops short of the publication-re
 * `owl:versionInfo` mirroring `pav:version`;
 * `dcterms:created` / `dcterms:modified` / `dcterms:creator` / `dcterms:contributor` / `dcterms:description`;
 * an `rdfs:label` on every TVB-O class and property, its name qualified as `_qualify_labels` describes;
+* a class's `title` as its `rdfs:label` and `skos:prefLabel`, with its name as a `skos:altLabel`;
 * no triple for a LinkML annotation tag;
-* a slot's `equals_string` as the one-value data range it means.
+* a slot's `equals_string` as the one-value data range it means;
+* the data range of a slot open beyond an enum as its datatypes alone;
+* a datatype as filler only of a datatype property;
+* a description of every schema module that terms are `skos:inScheme` of.
 
 We do this as a post-process rather than fighting LinkML's emitter so that future LinkML upgrades remain drop-in.
 
-The result is a pure function of the schema: every header date comes from the schema rather than the clock, and the graph is written through `canonical_ttl.write_canonical`, so regenerating from an unchanged schema reproduces the committed file byte for byte.
+The result is a pure function of the schema: every header date comes from the schema rather than the clock, and the graph is written through `canonical_ttl.write_canonical` as RDF/XML, the syntax the file's `.owl` name promises, so regenerating from an unchanged schema reproduces the file byte for byte.
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ import sys
 
 import yaml
 from canonical_ttl import write_canonical
+from linkml.generators.owlgen import OwlSchemaGenerator
 from linkml_runtime.utils.schemaview import SchemaView
 from rdflib import BNode, Graph, Literal, Namespace, URIRef
 from rdflib.collection import Collection
@@ -87,6 +92,72 @@ def _equals_string_as_one_of(g: Graph, view: SchemaView) -> None:
         g.add((filler, OWL.oneOf, one_of))
 
 
+def _data_ranges_hold_no_enum(g: Graph, enums: set[URIRef]) -> None:
+    """Write the data range of a slot that is open beyond an enum as its datatypes alone, and point the property at the enum with `rdfs:seeAlso`.
+
+    `any_of: [{range: UnitEnum}, {range: string}]` makes a datatype property, and `gen-owl` writes its range and every `owl:allValuesFrom` on it as a union of the enum's class and `xsd:string`. A class is no data range, so OWLAPI reads the enum and each of its members as a datatype it cannot parse and mints `owlapi/error#ErrorN` for it. Every value of such a slot is a literal, so the datatypes that remain state the range exactly; one that remains alone replaces the union, which needs two members. A union with any member that is neither an enum nor a datatype is left as written.
+
+    Args:
+        g: The parsed T-box, mutated in place.
+        enums: The IRIs `gen-owl` gives the schema's enums.
+    """
+    for union, members in list(g.subject_objects(OWL.unionOf)):
+        items = list(g.items(members))
+        enum_members = [member for member in items if member in enums]
+        datatypes = [member for member in items if member in XSD or (member, RDF.type, RDFS.Datatype) in g]
+        if not enum_members or not datatypes or len(enum_members) + len(datatypes) != len(items):
+            continue
+        single = datatypes[0] if len(datatypes) == 1 else None
+        for holder, predicate in list(g.subject_predicates(union)):
+            prop = holder if predicate == RDFS.range else g.value(holder, OWL.onProperty)
+            if prop is not None:
+                for enum in enum_members:
+                    g.add((prop, RDFS.seeAlso, enum))
+            if single is not None:
+                g.remove((holder, predicate, union))
+                g.add((holder, predicate, single))
+        Collection(g, members).clear()
+        if single is not None:
+            g.remove((union, None, None))
+        else:
+            Collection(g, members, datatypes)
+
+
+def _only_datatype_properties_take_a_datatype_filler(g: Graph) -> None:
+    """Remove every `owl:allValuesFrom` restriction that gives a datatype as filler to a property not declared a datatype property.
+
+    A slot declared `implements: owl:ObjectProperty` over the range `uriorcurie` holds IRIs. `gen-owl` types its property accordingly and still writes the range's datatype, `xsd:anyURI`, as the filler of the property's restriction. A data range on any other kind of property is not OWL 2 DL: OWLAPI then declares the property a datatype property as well and can no longer read its values.
+
+    Args:
+        g: The parsed T-box, mutated in place.
+    """
+    for restriction, prop in list(g.subject_objects(OWL.onProperty)):
+        filler = g.value(restriction, OWL.allValuesFrom)
+        if filler in XSD and (prop, RDF.type, OWL.DatatypeProperty) not in g:
+            g.remove((None, None, restriction))
+            g.remove((restriction, None, None))
+
+
+def _describe_schemes(g: Graph, view: SchemaView) -> None:
+    """Describe every TVB-O schema module that terms are `skos:inScheme` of as the `skos:ConceptScheme` it is, labelled with the module's title and defined by its description.
+
+    `gen-owl` files each term under the `id` of the schema module that declares it and says nothing about that IRI, so a reader who follows `skos:inScheme` finds no statement about it.
+
+    Args:
+        g: The parsed T-box, mutated in place.
+        view: The LinkML schema with its imports, read for every module's `id`, `title` and `description`.
+    """
+    for module in view.all_schema():
+        scheme = URIRef(module.id)
+        in_namespace = str(scheme) == str(TVBO).rstrip("/") or scheme.startswith(str(TVBO))
+        if (None, SKOS.inScheme, scheme) not in g or not in_namespace:
+            continue
+        g.add((scheme, RDF.type, SKOS.ConceptScheme))
+        g.add((scheme, RDFS.label, Literal(module.title or module.name)))
+        if module.description:
+            g.add((scheme, SKOS.definition, Literal(module.description.strip())))
+
+
 def _split_scope(local: str) -> tuple[str | None, str]:
     """Split a TVB-O local name into the scope it is nested in and its bare name.
 
@@ -147,6 +218,26 @@ def _qualify_labels(g: Graph) -> None:
         g.add((term, RDFS.label, Literal(f"{name} ({qualifier})" if qualifier else name)))
 
 
+def _name_classes_by_title(g: Graph, view: SchemaView) -> None:
+    """Name every class that has a `title` by that title, as its `rdfs:label` and `skos:prefLabel`, and keep the class name as a `skos:altLabel`.
+
+    The class name is what code and specs write, the title the name a reader is shown: `Dynamics` is titled `DynamicalSystem`. `gen-owl` labels a class by its name and writes its title as `dcterms:title`, a document's title.
+
+    Args:
+        g: The parsed T-box, mutated in place.
+        view: The LinkML schema with its imports, read for every class's `title`.
+    """
+    for cls in view.all_classes().values():
+        if not cls.title:
+            continue
+        term, title = URIRef(view.get_uri(cls, expand=True)), Literal(cls.title)
+        g.remove((term, RDFS.label, None))
+        g.remove((term, DCTERMS.title, title))
+        g.add((term, RDFS.label, title))
+        g.add((term, SKOS.prefLabel, title))
+        g.add((term, SKOS.altLabel, Literal(cls.name)))
+
+
 def _augment(g: Graph, schema: dict) -> None:
     """Write the §2.3 ontology header into *g* and repair the labels ROBOT report flags on imported terms.
 
@@ -201,7 +292,7 @@ def _augment(g: Graph, schema: dict) -> None:
     g.add((onto, DCTERMS.publisher, URIRef("https://www.thevirtualbrain.org/")))
 
     g.add((onto, RDFS.seeAlso, URIRef("https://w3id.org/tvbo/axioms")))
-    g.add((onto, RDFS.seeAlso, URIRef("https://w3id.org/tvbo/data")))
+    g.add((onto, RDFS.seeAlso, URIRef("https://w3id.org/tvbo/abox")))
 
     # ROBOT report flags `missing_label` on imported externals that LinkML references but does not relabel. Inject minimal `rdfs:label`s based on the IRI local name so downstream tooling has something to display.
     SCHEMA = Namespace("http://schema.org/")
@@ -249,21 +340,28 @@ def _augment(g: Graph, schema: dict) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--schema", type=pathlib.Path, default=DEFAULT_SCHEMA)
-    ap.add_argument("--owl", type=pathlib.Path, default=DEFAULT_OWL)
+    ap.add_argument("--input", type=pathlib.Path, required=True, help="The Turtle `gen-owl` wrote for the schema")
+    ap.add_argument("--owl", type=pathlib.Path, default=DEFAULT_OWL, help="Where to write the T-box, as RDF/XML")
     args = ap.parse_args()
 
     schema = yaml.safe_load(args.schema.read_text())
     g = Graph()
-    g.parse(args.owl, format="turtle")
+    g.parse(args.input, format="turtle")
     g.bind("dcterms", DCTERMS)
     g.bind("pav", PAV)
     g.bind("owl", OWL)
+    generator = OwlSchemaGenerator(str(args.schema))
+    view = generator.schemaview
     _retype_float_facets(g)
-    _equals_string_as_one_of(g, SchemaView(str(args.schema)))
+    _equals_string_as_one_of(g, view)
+    _data_ranges_hold_no_enum(g, {generator._enum_uri(name) for name in view.all_enums()})
+    _only_datatype_properties_take_a_datatype_filler(g)
+    _describe_schemes(g, view)
     _drop_annotation_tags(g)
     _qualify_labels(g)
+    _name_classes_by_title(g, view)
     _augment(g, schema)
-    write_canonical(g, args.owl)
+    write_canonical(g, args.owl, format="xml")
     print(f"\u2713 Augmented ontology header in {args.owl}")
     return 0
 
