@@ -1477,7 +1477,7 @@
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/colormaps">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>colormaps (slot)</rdfs:label>
-        <skos:definition>The continuous scales, so both kinds of colour move together and no figure names a colormap of its own.</skos:definition>
+        <skos:definition>The continuous scales, by key, so both kinds of colour move together and no figure names a colormap of its own. Written `{key: value}`: `sequential: viridis`, `meg: plasma`, `bold: [&apos;#000000&apos;, &apos;#ffffff&apos;]`.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/figure"/>
         <skos:notation>colormaps</skos:notation>
     </owl:ObjectProperty>
@@ -8692,18 +8692,6 @@
     
 
 
-    <!-- https://w3id.org/tvbo/diverging -->
-
-    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/diverging">
-        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>diverging (slot)</rdfs:label>
-        <skos:definition>Signed quantities read against a midpoint, where the two directions must be told apart at a glance. The scale a mark whose limits are centred takes, so a map of signed deviations is not drawn on a one-directional ramp.</skos:definition>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/figure"/>
-        <skos:notation>diverging</skos:notation>
-    </owl:DatatypeProperty>
-    
-
-
     <!-- https://w3id.org/tvbo/doi -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/doi"/>
@@ -10865,18 +10853,6 @@
     <!-- https://w3id.org/tvbo/select -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/select"/>
-    
-
-
-    <!-- https://w3id.org/tvbo/sequential -->
-
-    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/sequential">
-        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>sequential (slot)</rdfs:label>
-        <skos:definition>Ordered magnitudes with no meaningful zero. The scale an undeclared continuous mark takes, and what `image.cmap` is set to.</skos:definition>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/figure"/>
-        <skos:notation>sequential</skos:notation>
-    </owl:DatatypeProperty>
     
 
 
@@ -18608,61 +18584,49 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
     
 
 
-    <!-- https://w3id.org/tvbo/Colormaps -->
+    <!-- https://w3id.org/tvbo/Colormap -->
 
-    <owl:Class rdf:about="https://w3id.org/tvbo/Colormaps">
+    <owl:Class rdf:about="https://w3id.org/tvbo/Colormap">
         <rdfs:subClassOf rdf:resource="http://www.w3.org/2002/07/owl#Thing"/>
         <rdfs:subClassOf>
             <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/diverging"/>
-                <owl:allValuesFrom>
-                    <rdfs:Datatype>
-                        <owl:intersectionOf rdf:parseType="Collection">
-                            <rdf:Description rdf:about="http://www.w3.org/2001/XMLSchema#string"/>
-                        </owl:intersectionOf>
-                    </rdfs:Datatype>
-                </owl:allValuesFrom>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/name"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/sequential"/>
-                <owl:allValuesFrom>
-                    <rdfs:Datatype>
-                        <owl:intersectionOf rdf:parseType="Collection">
-                            <rdf:Description rdf:about="http://www.w3.org/2001/XMLSchema#string"/>
-                        </owl:intersectionOf>
-                    </rdfs:Datatype>
-                </owl:allValuesFrom>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/value"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/ScalarValue"/>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/diverging"/>
-                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/name"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/sequential"/>
-                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/value"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/diverging"/>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/name"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/sequential"/>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/value"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>Colormaps</rdfs:label>
-        <skos:definition>Continuous colour scales, by key: anything ordinal or continuous draws from one of these, anything categorical draws from `Palette.palette`, and an ordinal scale drawn as discrete swatches samples one rather than picking hues that imply no order. A value is either a registered colormap name (`viridis`) or the list of colours to ramp between (`[&apos;#000000&apos;, &apos;#ffffff&apos;]`). The namespace is open — a project adds its own keys for the scales it distinguishes (`bold: viridis, meg: plasma, eeg: cividis`) and names them anywhere a colormap is named. `sequential` and `diverging` are the two the renderer reaches for on its own, so they are typed here and always present: a project that declares neither still has both. An open namespace cannot catch a misspelt key — `sequentiel` is read as a project key, not as a typo — which is the price of letting a project name its own scales. A key that shadows a registered colormap name is refused, so a name cannot mean two things at once.</skos:definition>
+        <rdfs:label>Colormap</rdfs:label>
+        <skos:definition>One continuous scale, under the key a figure names it by: anything ordinal or continuous draws from one of these, anything categorical draws from `Palette.palette`, and an ordinal scale drawn as discrete swatches samples one rather than picking hues that imply no order. The keys are open: a project adds its own for the scales it distinguishes (`bold: viridis, meg: plasma, eeg: cividis`) and names them anywhere a colormap is named. `sequential` and `diverging` are the two the renderer reaches for on its own, and are always present: a project that declares neither still has both, `sequential` for ordered magnitudes with no meaningful zero (an undeclared continuous mark, and `image.cmap`), `diverging` for signed quantities read against a midpoint (a mark whose limits are centred). An open set of keys cannot catch a misspelt one, so `sequentiel` is read as a project key, not as a typo; a key that shadows a registered colormap name is refused, so a name cannot mean two things at once.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/figure"/>
     </owl:Class>
     
@@ -34211,7 +34175,7 @@ Refused, naming what is wrong: a label the network does not carry, ``keep`` besi
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/colormaps"/>
-                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/Colormaps"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/Colormap"/>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
@@ -34301,12 +34265,6 @@ Refused, naming what is wrong: a label the network does not carry, ``keep`` besi
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/base"/>
-                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
-            </owl:Restriction>
-        </rdfs:subClassOf>
-        <rdfs:subClassOf>
-            <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/colormaps"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -64880,7 +64838,7 @@ is the dyadic map with symbolic dynamics given by binary shift.</terms:descripti
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CakanObermayer">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5958"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5953"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -64928,7 +64886,7 @@ Defaults are taken verbatim from ``neurolib/models/aln/loadDefaultParams.py``. N
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/CakanObermayer/state_variables/mu_se"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/CakanObermayer/state_variables/mu_si"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5958">
+    <rdf:Description rdf:nodeID="genid5953">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -65046,7 +65004,7 @@ bifurcation route to chaos. [^Chua2007]</terms:description>
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CoombesByrne">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5959"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5954"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -65075,7 +65033,7 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/CoombesByrne/state_variables/q"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/CoombesByrne/state_variables/r"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5959">
+    <rdf:Description rdf:nodeID="genid5954">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -65086,7 +65044,7 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CoombesByrne2D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5960"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5955"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -65106,7 +65064,7 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/CoombesByrne2D/state_variables/V"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/CoombesByrne2D/state_variables/r"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5960">
+    <rdf:Description rdf:nodeID="genid5955">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -65254,7 +65212,7 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/DumontGutkin">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5961"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5956"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -65291,7 +65249,7 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/DumontGutkin/state_variables/s_ie"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/DumontGutkin/state_variables/s_ii"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5961">
+    <rdf:Description rdf:nodeID="genid5956">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -65302,8 +65260,8 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5962"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5963"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5957"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5958"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -65350,13 +65308,13 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Epileptor/state_variables/y2"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Epileptor/state_variables/z"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5962">
-        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
-    </rdf:Description>
-    <rdf:Description rdf:nodeID="genid5963">
+    <rdf:Description rdf:nodeID="genid5957">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/HomoclinicBifurcation"/>
+    </rdf:Description>
+    <rdf:Description rdf:nodeID="genid5958">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
     
 
@@ -65365,7 +65323,7 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor2D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5964"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5959"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -65404,7 +65362,7 @@ Note:
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Epileptor2D/state_variables/x1"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Epileptor2D/state_variables/z"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5964">
+    <rdf:Description rdf:nodeID="genid5959">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -65443,7 +65401,7 @@ Note:
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor5D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5965"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5960"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -65503,7 +65461,7 @@ Note:
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Epileptor5D/state_variables/y2"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Epileptor5D/state_variables/z"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5965">
+    <rdf:Description rdf:nodeID="genid5960">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -65616,7 +65574,7 @@ Note:
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/EpileptorRestingState">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5966"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5961"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -65680,7 +65638,7 @@ This model, its motivation and derivation can be found in the published article 
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/EpileptorRestingState/state_variables/y_rs"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/EpileptorRestingState/state_variables/z"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5966">
+    <rdf:Description rdf:nodeID="genid5961">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -65747,7 +65705,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/GastSchmidtKnosche_SD">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5967"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5962"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -65792,7 +65750,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/GastSchmidtKnosche_SD/state_variables/V"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/GastSchmidtKnosche_SD/state_variables/r"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5967">
+    <rdf:Description rdf:nodeID="genid5962">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -65803,7 +65761,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/GastSchmidtKnosche_SF">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5968"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5963"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -65831,7 +65789,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/GastSchmidtKnosche_SF/state_variables/V"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/GastSchmidtKnosche_SF/state_variables/r"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5968">
+    <rdf:Description rdf:nodeID="genid5963">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -65842,8 +65800,8 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Generic2dOscillator">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5969"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5970"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5964"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5965"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Excitable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -65874,13 +65832,13 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Generic2dOscillator/state_variables/V"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Generic2dOscillator/state_variables/W"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5969">
-        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
-    </rdf:Description>
-    <rdf:Description rdf:nodeID="genid5970">
+    <rdf:Description rdf:nodeID="genid5964">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
+    </rdf:Description>
+    <rdf:Description rdf:nodeID="genid5965">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
     
 
@@ -66384,7 +66342,7 @@ rich strange attractors.</terms:description>
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Jansen1995">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5971"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5966"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -66421,7 +66379,7 @@ rich strange attractors.</terms:description>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Jansen1995/state_variables/y4"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/Jansen1995/state_variables/y5"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5971">
+    <rdf:Description rdf:nodeID="genid5966">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -66432,7 +66390,7 @@ rich strange attractors.</terms:description>
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/JansenRit">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5972"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5967"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -66477,7 +66435,7 @@ rich strange attractors.</terms:description>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/JansenRit/state_variables/y4"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/JansenRit/state_variables/y5"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5972">
+    <rdf:Description rdf:nodeID="genid5967">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -66488,7 +66446,7 @@ rich strange attractors.</terms:description>
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/JansenRit1995">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5973"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5968"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -66520,7 +66478,7 @@ This is the single-column model of Jansen &amp; Rit (1995), Biol. Cybern. 73, 35
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/JansenRit1995/state_variables/y4"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/JansenRit1995/state_variables/y5"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5973">
+    <rdf:Description rdf:nodeID="genid5968">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -66531,7 +66489,7 @@ This is the single-column model of Jansen &amp; Rit (1995), Biol. Cybern. 73, 35
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/KIonEx">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5974"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5969"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -66620,7 +66578,7 @@ The model is derived as the mathematical limit of an infinite number of all-to-a
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/KIonEx/state_variables/n"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/KIonEx/state_variables/x"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5974">
+    <rdf:Description rdf:nodeID="genid5969">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -66698,7 +66656,7 @@ vector field.</terms:description>
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/LarterBreakspear">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5975"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5970"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Chaotic"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -66775,7 +66733,7 @@ Note:
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/LarterBreakspear/state_variables/W"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/LarterBreakspear/state_variables/Z"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5975">
+    <rdf:Description rdf:nodeID="genid5970">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -67033,8 +66991,8 @@ bursts separated by quiescent phases.</terms:description>
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/MontbrioPazoRoxin">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5976"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5977"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5971"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5972"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -67058,13 +67016,13 @@ bursts separated by quiescent phases.</terms:description>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/MontbrioPazoRoxin/state_variables/V"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/MontbrioPazoRoxin/state_variables/r"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5976">
-        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
-    </rdf:Description>
-    <rdf:Description rdf:nodeID="genid5977">
+    <rdf:Description rdf:nodeID="genid5971">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
+    </rdf:Description>
+    <rdf:Description rdf:nodeID="genid5972">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
     
 
@@ -67795,7 +67753,7 @@ dynamics decouple giving stable limit cycle of radius sqrt(mu) for mu &gt; 0.</t
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/SupHopf">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5978"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5973"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -67816,7 +67774,7 @@ This normal form has a supercritical bifurcation at &apos;a=0&apos; with &apos;a
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/SupHopf/state_variables/x"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/SupHopf/state_variables/y"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5978">
+    <rdf:Description rdf:nodeID="genid5973">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SupercriticalHopf"/>
     </rdf:Description>
@@ -68039,8 +67997,8 @@ forcing it displays entrainment, quasi-periodicity or chaos depending on paramet
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/WilsonCowan">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5979"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5980"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5974"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5975"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -68107,13 +68065,13 @@ Note:
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/WilsonCowan/state_variables/E"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/WilsonCowan/state_variables/I"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5979">
-        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
-    </rdf:Description>
-    <rdf:Description rdf:nodeID="genid5980">
+    <rdf:Description rdf:nodeID="genid5974">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
+    </rdf:Description>
+    <rdf:Description rdf:nodeID="genid5975">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
     
 
@@ -68142,7 +68100,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/ZerlautAdaptationFirstOrder">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5981"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5976"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -68262,7 +68220,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/ZerlautAdaptationFirstOrder/state_variables/W_i"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/ZerlautAdaptationFirstOrder/state_variables/ou_drift"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5981">
+    <rdf:Description rdf:nodeID="genid5976">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -68364,7 +68322,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/ZetterbergJansen">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5982"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid5977"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/LimitCycle"/>
@@ -68412,7 +68370,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/ZetterbergJansen/state_variables/y4"/>
         <tvbo:hasStateVariable rdf:resource="https://w3id.org/tvbo/models/ZetterbergJansen/state_variables/y5"/>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5982">
+    <rdf:Description rdf:nodeID="genid5977">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -98073,14 +98031,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E-1L0I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/NanoA"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/HZ"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/HZ"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/NanoA"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>Hz.nA-1</qudt:ucumCode>
@@ -98695,14 +98653,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E-1L2I0M1H0T-4D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mV.ms-1</qudt:ucumCode>
@@ -98819,14 +98777,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E0L1I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mm.ms-1</qudt:ucumCode>
@@ -98907,7 +98865,13 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasFactorUnit>
             <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/A"/>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
+            </rdf:Description>
+        </qudt:hasFactorUnit>
+        <qudt:hasFactorUnit>
+            <rdf:Description>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
@@ -98919,13 +98883,7 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasFactorUnit>
             <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
-            </rdf:Description>
-        </qudt:hasFactorUnit>
-        <qudt:hasFactorUnit>
-            <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/A"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mol.m-1.A-1.s-1</qudt:ucumCode>
@@ -99019,14 +98977,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E3L-4I0M-2H0T6D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/NanoS"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/NanoS"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>nS.mV-1</qudt:ucumCode>
@@ -99346,14 +99304,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E0L0I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/RAD"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/RAD"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>rad.ms-1</qudt:ucumCode>
@@ -99461,14 +99419,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T4D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MicroFARAD"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MicroFARAD"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>uF.cm-2</qudt:ucumCode>
