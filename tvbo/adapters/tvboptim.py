@@ -22,6 +22,7 @@ from tvbo.adapters.base import (
     run_seed,
 )
 from tvbo.adapters.smallscale.lowering import node_dynamics_name
+from tvbo.semantics.coupling import wiring
 from tvbo.utils import keyed_items, network_couplings, noise_sigma, normalize_params
 
 if TYPE_CHECKING:
@@ -321,35 +322,12 @@ def to_tvboptim(
     else:
         dyn_obj = None
 
-    # CouplingInput.source remaps function keys to CI keys, then name matching, then position.
+    # Each coupling input takes the coupling `tvbo.semantics.coupling.wiring` feeds it; a model that declares none takes the couplings as keyed.
     if coupling is None and network_couplings(network):
-        coup_dict = {key: coup_obj.execute("tvboptim") for key, coup_obj in network_couplings(network).items()}
-        if dynamics is not None and hasattr(dynamics, "COUPLING_INPUTS"):
-            ci_keys = set(dynamics.COUPLING_INPUTS.keys())
-            func_keys = list(coup_dict.keys())
-
-            # Build func_name → ci_name mapping from source attribute
-            remap = {}
-            if dyn_obj is not None and hasattr(dyn_obj, "coupling_inputs") and dyn_obj.coupling_inputs:
-                for ci_name, ci_obj in dyn_obj.coupling_inputs.items():
-                    src = getattr(ci_obj, "source", None)
-                    if src and src in coup_dict:
-                        remap[src] = ci_name
-
-            if remap:
-                # Apply explicit source remapping
-                coupling = {}
-                for fk, fv in coup_dict.items():
-                    ci_name = remap.get(fk, fk)
-                    coupling[ci_name] = fv
-            elif set(func_keys) <= ci_keys:
-                # Names already match COUPLING_INPUTS
-                coupling = coup_dict
-            else:
-                # Positional fallback
-                coupling = list(coup_dict.values())
-        else:
-            coupling = coup_dict
+        couplings = network_couplings(network)
+        coup_dict = {key: coup_obj.execute("tvboptim") for key, coup_obj in couplings.items()}
+        fed = wiring(dyn_obj, couplings) if dyn_obj is not None else {}
+        coupling = {name: coup_dict[key] for name, (key, _) in fed.items()} or coup_dict
 
     if dynamics is None or coupling is None:
         raise ValueError(

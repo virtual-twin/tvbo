@@ -79,6 +79,7 @@ ${compact.render_compact_delayed_coupling()}
     post_is_list = spec['post_is_list']
     _state_aliases_j = spec['state_aliases_j']
     _state_aliases_i = spec['state_aliases_i']
+    _pre_bare = spec['pre_bare']
     _gx_symbols = spec['gx_symbols']
     all_symbols = spec['all_symbols']
     description = spec['description']
@@ -146,17 +147,9 @@ class ${class_name}(${base_class}):
         % for name in referenced(param_names, _pre_ref):
         ${name} = params.${name}
         % endfor
-## Assign incoming state variables (skip when name collides with local)
-        % for i, state_name in enumerate(incoming_states):
-        % if state_name not in local_states and referenced([state_name], _pre_ref):
-        ${state_name} = incoming_states[${i}]
-        % endif
-        % endfor
-## The base class aligns local states to the message axes, so pre() indexes straight in and stays elementwise.
-        % for i, state_name in enumerate(local_states):
-        % if state_name not in incoming_states and referenced([state_name], _pre_ref):
-        ${state_name} = local_states[${i}]
-        % endif
+## States read by bare name; the base class aligns local states to the message axes, so pre() indexes straight in and stays elementwise.
+        % for state_name, rows, i in _pre_bare:
+        ${state_name} = ${rows}[${i}]
         % endfor
 <%
         # pre() names states as x_i/x_j placeholders, theta_i/theta_j state subscripts, or the literal incoming_states/local_states.

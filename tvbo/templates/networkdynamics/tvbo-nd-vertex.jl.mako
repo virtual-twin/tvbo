@@ -6,14 +6,13 @@ Generates:
   - f!(dx, x, esum, p, t): node-local dynamics
   - VertexModel constructor with symbolic state/param names
 
-The vertex outputs the states the coupling transmits, the StateMask of layout['mask'], and receives esum, the sum of its edges' outputs, with outdim components. Each global coupling input is the coupling's post-expression applied once to its component of esum, with the post-expression's parameters carried by the vertex under their coupling_split symbols; the global inputs past outdim, and a local input, which the connectome does not drive, are zero. A vertex that holds its input per step (coupling_evaluation: per_step) reads esum off its layout['held'] parameters, which a callback sets at the start of every step.
+The vertex outputs the states the coupling transmits, the StateMask of layout['mask'], and receives esum, the sum of its edges' outputs, with outdim components. Each coupling input the edges feed is the coupling's post-expression applied once to the component of esum layout['inputs'] names, with the post-expression's parameters carried by the vertex under their coupling_split symbols; an input no coupling feeds, such as a local input, which the connectome does not drive, is zero. A vertex that holds its input per step (coupling_evaluation: per_step) reads esum off its layout['held'] parameters, which a callback sets at the start of every step.
 
 Context: model (Dynamics instance), outdim (components of esum), split (coupling_split of the coupling on the edges, or None), layout (NetworkDynamicsAdapter.vertex_layout)
 </%doc>
 <%page args="model, outdim, layout, split=None"/>
 <%!
 from tvbo.codegen import render_expression
-from tvbo.templates.base.utils import get_coupling_terms
 %>
 <%
 sv_names = list(model.state_variables.keys())
@@ -23,7 +22,7 @@ dv_names = list(model.in_dependency_order('derived_variables').keys()) if model.
 dp_names = list(model.in_dependency_order('derived_parameters').keys()) if model.derived_parameters else []
 n_sv = len(sv_names)
 n_out = len(layout['outputs'])
-esum_ct_names = get_coupling_terms(model)[1][:outdim]
+inputs = layout['inputs']
 insym = layout['insym']
 held = layout['held']
 
@@ -39,7 +38,7 @@ use_broadcast = (
             for sv in model.state_variables.values())
 )
 # The post-expression and its parameters reach only a vertex that reads esum
-post = split if split is not None and split['post'] is not None and (use_broadcast or esum_ct_names) else None
+post = split if split is not None and split['post'] is not None and (use_broadcast or inputs) else None
 post_parameters = post['post_parameters'] if post else []
 post_syms = [sym for _, sym, _ in post_parameters]
 f_params = param_names + post_syms + held
@@ -72,12 +71,8 @@ function ${model.name}_f!(dx, ${arg_x}, esum, p, t)
     % else:
     ## Coupling terms: map edge outputs to named coupling variables
     % for ct in ct_names:
-    % if ct in esum_ct_names:
-    % if len(esum_ct_names) == 1:
-    ${ct} = ${summed('esum[1]', post, post_syms)}
-    % else:
-    ${ct} = ${summed(f'esum[{esum_ct_names.index(ct) + 1}]', post, post_syms)}
-    % endif
+    % if ct in inputs:
+    ${ct} = ${summed(f'esum[{inputs[ct] + 1}]', post, post_syms)}
     % else:
     ${ct} = 0.0
     % endif

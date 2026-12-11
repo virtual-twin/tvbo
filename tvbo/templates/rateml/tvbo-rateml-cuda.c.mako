@@ -18,7 +18,9 @@ Output:
 <%
 from tvbo.adapters.base import baked_opening, declared_node_count, run_seed
 from tvbo.templates.base.utils import get_coupling_terms, get_func_name
+from tvbo.semantics.coupling import accumulated_states
 from tvbo.templates.rateml.utils import cuda_code, get_boundary_str
+from tvbo.utils import network_couplings
 
 # Model name: the one sanitized identifier.
 model_name = get_func_name(model)
@@ -39,10 +41,10 @@ derived_params = list(model.in_dependency_order('derived_parameters').items()) i
 # Derived variables (intermediate calculations)
 derived_vars = list(model.in_dependency_order('derived_variables').items()) if model.derived_variables else []
 
-# All inputs are declared and zeroed; only the global ones accumulate from the connectome.
+# All inputs are declared and zeroed; those a coupling feeds accumulate its transmitted state from the connectome.
 _all_ct, _global_ct, _local_ct = get_coupling_terms(model)
 coupling_terms = _all_ct or ['c_glob']
-global_coupling_terms = _global_ct or coupling_terms
+accumulated = accumulated_states(model, network_couplings(getattr(_experiment, 'network', None)))
 
 # Swept parameters (for parameter space exploration)
 if 'swept_params' not in context.keys():
@@ -204,14 +206,14 @@ extern "C" __global__ void ${model_name}(
 
                 // Get delayed state from source node
                 % for i, (sv_name, sv) in enumerate(state_vars):
-                % if getattr(sv, 'coupling_variable', False):
+                % if sv_name in accumulated.values():
                 float ${sv_name}_j = state(((t - dij_i + nh) % nh), j_node + ${i} * n_node);
                 % endif
                 % endfor
 
                 // Accumulate coupling (linear coupling: c_pop0 += wij * S_j)
-                % for ct in global_coupling_terms:
-                ${ct} += wij * global_coupling * ${state_vars[0][0]}_j;
+                % for ct, sv_name in accumulated.items():
+                ${ct} += wij * global_coupling * ${sv_name}_j;
                 % endfor
             }
 

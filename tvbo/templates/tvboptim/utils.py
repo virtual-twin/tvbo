@@ -1132,6 +1132,7 @@ def resolve_coupling_spec(
     post_expr = getattr(coupling, "post_expression", None) or None
 
     binding = bind(model, coupling) if model is not None else None
+    declared_incoming = incoming_states
     if binding is not None:
         incoming_states = list(binding.gathered) or incoming_states
         reads_target = binding.reads_x_i or binding.target or binding.post_reads_x_i or binding.post_target
@@ -1164,7 +1165,7 @@ def resolve_coupling_spec(
     if (
         not vectorized
         and (incoming_states or local_states)
-        and (vec_identity_sentinel or (local_states and not incoming_states))
+        and (vec_identity_sentinel or (local_states and not declared_incoming))
     ):
         vectorized = True
     vec_states = list(dict.fromkeys(incoming_states + local_states))
@@ -1205,6 +1206,20 @@ def resolve_coupling_spec(
         _pre_rhs_str = str(pre_expr.rhs)
         state_aliases_j = [(f"{s}_j", idx) for idx, s in enumerate(incoming_states) if f"{s}_j" in _pre_rhs_str]
         state_aliases_i = [(f"{s}_i", idx) for idx, s in enumerate(local_states) if f"{s}_i" in _pre_rhs_str]
+    # States the per-edge pre() reads by bare name, each as (name, the argument it is read from, row): the source's, `bind`'s where the coupling gathers states.
+    if binding is not None and binding.gathered:
+        pre_bare = [(s, "incoming_states", k) for k, s in enumerate(incoming_states) if s in binding.bare]
+    else:
+        pre_bare = [
+            (s, "incoming_states", k)
+            for k, s in enumerate(incoming_states)
+            if s not in local_states and referenced([s], _pre_rhs0)
+        ]
+        pre_bare += [
+            (s, "local_states", k)
+            for k, s in enumerate(local_states)
+            if s not in incoming_states and referenced([s], _pre_rhs0)
+        ]
     alias_symbols = [a[0] for a in state_aliases_j] + [a[0] for a in state_aliases_i]
     # pre() reads a target-local state: a <state>_i alias, or x_i / local_states as whole tokens.
     uses_local = (
@@ -1253,6 +1268,7 @@ def resolve_coupling_spec(
         "post_is_list": post_is_list,
         "state_aliases_j": state_aliases_j,
         "state_aliases_i": state_aliases_i,
+        "pre_bare": pre_bare,
         "uses_local": uses_local,
         "gx_symbols": gx_symbols,
         "all_symbols": all_symbols,

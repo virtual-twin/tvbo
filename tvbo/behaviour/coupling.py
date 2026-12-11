@@ -393,7 +393,7 @@ class CouplingBehaviour(Catalogued):
 
         return i, j, N, IndexedBase("w"), incoming, local
 
-    def symbolic(self, delays=False):
+    def symbolic(self, delays=False, row=0):
         """Full symbolic coupling equation with proper indexed state variables.
 
         Resolves all expression styles (``theta_j``/``theta_i``, ``x_j``/``x_i``, ``incoming_states``/``local_states``) into proper ``IndexedBase`` notation and wraps the pre-expression in a weighted summation over connected nodes.
@@ -403,6 +403,8 @@ class CouplingBehaviour(Catalogued):
         delays : bool
             If True, incoming states carry an explicit time-delay index:
             ``y1[j, t - tau[i, j]]`` instead of plain ``y1[j]``.
+        row : int
+            The row of the coupling's output to show, the one `tvbo.semantics.coupling.wiring` feeds an input: ``x_j`` stands for the row-th gathered state, and ``x_i`` for the row-th local state where there are as many.
 
         Returns:
         -------
@@ -411,40 +413,29 @@ class CouplingBehaviour(Catalogued):
 
         Notes:
         -----
-        Parsing and substitution both stay inside ``evaluate(False)`` so that sympy neither canonicalizes signs nor reorders an ``Add`` before the states are indexed. In the factored case a bare state name refers to the summed (``j``) node even where it is declared ``local``; only an explicit ``_i`` stays local.
+        The names bind as `tvbo.semantics.coupling.bind` binds them for every backend: ``x_j`` and a gathered state's bare name or ``<state>_j`` are the source node's, ``x_i`` and ``<state>_i`` the target's, ``x_i`` standing for the local states, else the gathered ones. Parsing and substitution both stay inside ``evaluate(False)`` so that sympy neither canonicalizes signs nor reorders an ``Add`` before the states are indexed. In the factored case a bare state name refers to the summed (``j``) node even where it is declared ``local``; only an explicit ``_i`` stays local.
         """
         import sympy as sp
         from sympy import Sum, Symbol
 
         from tvbo.parse.expression import parse_eq
+        from tvbo.semantics.coupling import bind
 
         post_expression = self.fill_post_expression().post_expression
         i, j, N, w, _incoming, _local = self._edge_indexing(delays)
         gx = Symbol("gx")
 
-        incoming = [str(s) for s in (self.incoming_states or [])]
-        local = [str(s) for s in (self.local_states or [])]
-
-        subs_map = {}
-        for sn in incoming:
-            subs_map[Symbol(sn)] = _incoming(sn)
-        for sn in local:
-            subs_map[Symbol(sn)] = _local(sn)
-
-        for sn in incoming:
-            subs_map[Symbol(f"{sn}_j")] = _incoming(sn)
-        for sn in local:
-            subs_map[Symbol(f"{sn}_i")] = _local(sn)
-
-        if incoming:
-            subs_map[Symbol("x_j")] = _incoming(incoming[0])
-        if local:
-            subs_map[Symbol("x_i")] = _local(local[0])
-
-        if incoming:
-            subs_map[Symbol("incoming_states")] = _incoming(incoming[0])
-        if local:
-            subs_map[Symbol("local_states")] = _local(local[0])
+        binding = bind(None, self)
+        subs_map = {Symbol(sn): _incoming(sn) for sn in binding.gathered}
+        subs_map.update({Symbol(f"{sn}_j"): _incoming(sn) for sn in binding.gathered})
+        subs_map.update({Symbol(f"{sn}_i"): _local(sn) for sn in binding.states})
+        if binding.gathered:
+            subs_map[Symbol("x_j")] = _incoming(binding.gathered[min(row, len(binding.gathered) - 1)])
+            subs_map[Symbol("incoming_states")] = _incoming(binding.gathered[0])
+        if binding.x_i_states:
+            subs_map[Symbol("x_i")] = _local(binding.x_i_states[min(row, len(binding.x_i_states) - 1)])
+        if binding.local:
+            subs_map[Symbol("local_states")] = _local(binding.local[0])
 
         local_dict = {str(k): k for k in subs_map}
         local_dict["gx"] = gx
@@ -460,7 +451,7 @@ class CouplingBehaviour(Catalogued):
 
         if isinstance(pre_expr, (list, tuple)):
             pre_subs = dict(subs_map)
-            for sn in set(incoming) | set(local):
+            for sn in binding.states:
                 pre_subs[Symbol(sn)] = _incoming(sn)
             return self._factored_symbolic(pre_expr, post_expr, subs_map, pre_subs, w, i, j, N)
 

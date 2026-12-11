@@ -744,17 +744,17 @@ def test_the_identity_pre_expression_reads_the_declared_state_at_the_source():
 
 
 def test_a_name_no_vertex_output_carries_raises():
-    """``W`` is a state the coupling declares and the vertex does not output, since Generic2dOscillator transmits ``V`` alone; ``U_j`` names nothing."""
+    """``W`` is a state the coupling declares and the vertex does not output, since Generic2dOscillator transmits ``V`` alone, so its target value is out of an edge's reach; ``U_j`` names nothing."""
     unsent = {
         "Unsent": {
             "name": "Unsent",
             "delayed": False,
             "incoming_states": ["V"],
             "local_states": ["W"],
-            "pre_expression": {"rhs": "W_j - x_i"},
+            "pre_expression": {"rhs": "V_j - W_i"},
         }
     }
-    with pytest.raises(NotImplementedError, match="reads the state `W` at the source"):
+    with pytest.raises(NotImplementedError, match="reads the state `W` at the target"):
         _experiment(_probe_digraph_edges(coupling=unsent)).render_code(format="networkdynamics")
     unbound = {"Unbound": {"name": "Unbound", "delayed": False, "pre_expression": {"rhs": "U_j - x_i"}}}
     with pytest.raises(NotImplementedError, match="reads `U_j`, which is neither"):

@@ -38,10 +38,11 @@ def test_a_state_is_read_at_the_source_by_its_bare_name_and_as_state_j_and_at_th
     assert (binding.bare, binding.source, binding.target) == (("y",), ("y",), ("y",))
 
 
+@pytest.mark.parametrize("pre", ["y - x_j", "y_j - x_j"])
 @pytest.mark.parametrize("states", [{"incoming_states": ["x"]}, {"incoming_states": ["x"], "local_states": ["y"]}])
-def test_a_bare_name_the_coupling_does_not_transmit_is_refused(states):
-    with pytest.raises(ValueError, match=r"reads \['y'\] by bare name"):
-        bind(MODEL, coupling("y - x_j", **states))
+def test_a_source_state_the_coupling_does_not_transmit_is_refused(states, pre):
+    with pytest.raises(ValueError, match=r"reads \['y'\] at the source"):
+        bind(MODEL, coupling(pre, **states))
 
 
 def inputs_model(*inputs: str, local: str | None = None, **sources: str) -> Dynamics:

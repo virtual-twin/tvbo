@@ -13,7 +13,8 @@ import re
 from tvbo.adapters.base import dense_matrix
 from tvbo.codegen import render_expression
 from tvbo.parse.expression import parse_eq, states_an_expression
-from tvbo.utils import initial_value
+from tvbo.semantics.coupling import accumulated_states
+from tvbo.utils import initial_value, network_couplings
 
 JULIA_SOLVERS = {
     "Euler": "Euler",
@@ -243,24 +244,16 @@ def _build_network_context(model, network, n_nodes, constraints=None) -> dict:
         raise ValueError(f"weight matrix shape {None if W is None else W.shape} != ({n_nodes}, {n_nodes})")
     w_const = "[" + ";\n ".join(" ".join(repr(float(v)) for v in row) for row in W) + "]"
 
-    # Coupling source = the state variable flagged coupling_variable (fallback: sv[0]).
-    csv_k = 0
-    for k, s in enumerate(model.state_variables.values()):
-        if getattr(s, "coupling_variable", False):
-            csv_k = k
-            break
-    csv_lo, csv_hi = csv_k * n_nodes + 1, (csv_k + 1) * n_nodes
-
-    # Per coupling term: local → 0.0 per node; long-range → W·s matvec once + gather.
-    cinputs = model.coupling_inputs
+    # Each input a coupling feeds: W·s of the state it reads at the source (`accumulated_states`), once per step, then gathered per node; any other input is 0.0.
+    read = accumulated_states(model, network_couplings(network))
     coupling_pre, coupling_body = [], []
     for c in coupling:
-        ci = cinputs.get(c) if hasattr(cinputs, "get") else None
-        if ci is not None and bool(getattr(ci, "local", False)):
-            coupling_body.append(f"{c} = 0.0")
-        else:
-            coupling_pre.append(f"_coup_{c} = W_NET * (@view {arg_x}[{csv_lo}:{csv_hi}])")
+        if c in read:
+            k = sv.index(read[c])
+            coupling_pre.append(f"_coup_{c} = W_NET * (@view {arg_x}[{k * n_nodes + 1}:{(k + 1) * n_nodes}])")
             coupling_body.append(f"{c} = _coup_{c}[i]")
+        else:
+            coupling_body.append(f"{c} = 0.0")
 
     # Per-node state unpack and derivative LHS (block index k*N + i; k=0 ⇒ i).
     unpack, dfun = [], []

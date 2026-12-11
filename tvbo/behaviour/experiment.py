@@ -570,28 +570,22 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         # Start from local dynamics
         dyn_sym = self.dynamics.symbolic
 
-        # Collect coupling input → _dm().Coupling object mapping
-        coupling_map = {}
-        net_coup = network_couplings(self.network)
-        dyn_ci = getattr(self.dynamics, "coupling_inputs", {}) or {}
+        from tvbo.semantics.coupling import wiring
 
-        # A network's one coupling serves every input; several must be named to be used.
-        only = next(iter(net_coup.values())) if len(net_coup) == 1 else None
-        for ci_name in dyn_ci:
-            if ci_name in net_coup:
-                coupling_map[ci_name] = net_coup[ci_name]
-            elif only is not None and str(getattr(only, "name", "")) != "Linear":
-                coupling_map[ci_name] = only
+        # Each input the network's couplings feed (`wiring`), but by a `Linear` it does not name, which stays a free symbol.
+        net_coup = network_couplings(self.network)
+        coupling_map = {
+            name: (net_coup[key], row)
+            for name, (key, row) in wiring(self.dynamics, net_coup).items()
+            if key == name or str(getattr(net_coup[key], "name", "")) != "Linear"
+        }
 
         # If no coupling to resolve, return dynamics as-is
         if not coupling_map:
             dyn_sym["coupling"] = {}
             return dyn_sym
 
-        # Build coupling symbolic expressions
-        coupling_exprs = {}
-        for ct_name, coup in coupling_map.items():
-            coupling_exprs[ct_name] = coup.symbolic(delays=delays)
+        coupling_exprs = {name: coup.symbolic(delays=delays, row=row) for name, (coup, row) in coupling_map.items()}
 
         subs_index = {}
         subs_coupling = {}

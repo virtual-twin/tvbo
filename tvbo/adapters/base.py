@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 from tvbo.adapters.smallscale.lowering import node_dynamics_name
 from tvbo.export.registry import StartKind
+from tvbo.semantics.coupling import transmitted_states
 from tvbo.templates.base.utils import (
     collect_param_distributions,
     collect_sv_distributions,
@@ -610,19 +611,11 @@ class BaseAdapter:
     # ── Coupling dimension ───────────────────────────────────────────────
 
     @staticmethod
-    def get_coupling_vars(dynamics) -> list[str]:
-        """Get names of state variables marked as coupling variables."""
-        if not dynamics or not dynamics.state_variables:
-            return []
-        return [name for name, sv in dynamics.state_variables.items() if getattr(sv, "coupling_variable", False)]
-
-    @staticmethod
-    def get_outdim(dynamics) -> int:
-        """Coupling output dimension: number of coupling variables, or n_sv."""
+    def get_outdim(dynamics, coupling=None) -> int:
+        """Coupling output dimension: the number of states *coupling* transmits (`transmitted_states`), else of all states."""
         if not dynamics or not dynamics.state_variables:
             return 1
-        cvars = BaseAdapter.get_coupling_vars(dynamics)
-        return len(cvars) if cvars else len(dynamics.state_variables)
+        return len(transmitted_states(dynamics, coupling)) or len(dynamics.state_variables)
 
     @staticmethod
     def get_outsym_names(dynamics, outdim: int, coupling=None) -> list[str]:
@@ -635,7 +628,7 @@ class BaseAdapter:
             return list(coupling.outsym)
         if outdim == 1:
             return ["coupling"]
-        cvars = BaseAdapter.get_coupling_vars(dynamics)
+        cvars = transmitted_states(dynamics, coupling)
         if cvars:
             return [f"flow_{v}" for v in cvars]
         return [f"flow_{name}" for name in list(dynamics.state_variables.keys())[:outdim]]
@@ -929,8 +922,8 @@ class BaseAdapter:
         all_couplings = self.resolve_couplings()
         coupling = self.get_default_coupling(all_couplings)
 
-        coupling_vars = self.get_coupling_vars(model)
-        outdim = self.get_outdim(model)
+        coupling_vars = transmitted_states(model, coupling)
+        outdim = self.get_outdim(model, coupling)
         outsym_names = self.get_outsym_names(model, outdim, coupling)
 
         network_info = self.get_network_info()

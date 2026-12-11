@@ -39,7 +39,7 @@ def transmitted_states(model, coupling=None) -> list[str]:
 class CouplingBinding:
     """One coupling bound to the model it couples, by the contract every backend translates (CS1).
 
-    ``x_j`` stands for the ``gathered`` states of the source node, row by row, and ``x_i`` for the ``local`` states of the target node, the gathered ones where the coupling declares no local states (`x_i_states`); and ``states`` the states it declares, incoming then local. The pre-expression reads a gathered state at the source by its bare name (``bare``) or as ``<state>_j`` (``source``), and a declared state at the target as ``<state>_i`` (``target``); the post-expression reads a declared state at the target as ``<state>_i`` (``post_target``), and ``x_i`` where ``post_reads_x_i``; ``reads_x_i`` and ``reads_x_j`` say whether the pre-expression reads the target's rows and the source's. ``x_j`` and ``x_i`` are always the placeholders, so a state called ``x`` is reached as ``x_j[k]``. ``pre`` and ``post`` are the two expressions as written; a pre-expression of several ``components`` is a list, summed component by component into ``gx_0``, ``gx_1`` and so on. ``parameters`` are the coupling's parameter values, and ``delayed`` whether it reads delayed states.
+    ``x_j`` stands for the ``gathered`` states of the source node, row by row, and ``x_i`` for the ``local`` states of the target node, the gathered ones where the coupling declares no local states (`x_i_states`); and ``states`` the states it declares, incoming then local. The pre-expression reads a gathered state at the source by its bare name (``bare``) or as ``<state>_j`` (``source``), and a declared state at the target as ``<state>_i`` (``target``); the post-expression reads a declared state at the target as ``<state>_i`` (``post_target``), and ``x_i`` where ``post_reads_x_i``; ``reads_x_i`` and ``reads_x_j`` say whether the pre-expression reads the target's rows and the source's. ``x_j`` and ``x_i`` are always the placeholders, so a state called ``x`` is reached as ``x_j[k]``. ``outputs`` are the names the coupling declares for the values it sends (``outsym``). ``pre`` and ``post`` are the two expressions as written; a pre-expression of several ``components`` is a list, summed component by component into ``gx_0``, ``gx_1`` and so on. ``parameters`` are the coupling's parameter values, and ``delayed`` whether it reads delayed states.
     """
 
     gathered: tuple[str, ...]
@@ -49,6 +49,7 @@ class CouplingBinding:
     source: tuple[str, ...]
     target: tuple[str, ...]
     post_target: tuple[str, ...]
+    outputs: tuple[str, ...]
     pre: str
     post: str
     components: int
@@ -70,7 +71,9 @@ class CouplingBinding:
 
     @property
     def rows(self) -> int:
-        """The rows of the coupling's output: one per gathered state where the pre-expression reads ``x_j`` unindexed, so it applies to every gathered state as TVB applies a coupling to every coupling variable; one otherwise."""
+        """The rows of the coupling's output: one per declared output where it names them, else one per gathered state where the pre-expression reads ``x_j`` unindexed, so it applies to every gathered state as TVB applies a coupling to every coupling variable; one otherwise."""
+        if self.outputs:
+            return len(self.outputs)
         if self.is_list or not re.search(r"\bx_j\b(?!\s*\[)", self.pre):
             return 1
         return len(self.gathered)
@@ -91,7 +94,7 @@ def bind(model, coupling) -> CouplingBinding:
     """*coupling* bound to *model* (`CouplingBinding`); *model* is ``None`` for a coupling read on its own, whose declared states stand for the model's.
 
     Raises:
-        ValueError: A local state *model* does not declare, or a state the pre-expression reads by its bare name, which is the source's, that the coupling does not transmit, a local state included: every backend would bind it differently or not at all.
+        ValueError: A local state *model* does not declare, or a state the pre-expression reads at the source, by its bare name or as ``<state>_j``, that the coupling does not transmit, a local state included: every backend would bind it differently or not at all.
     """
     from tvbo.templates.base.utils import parse_list_elements, referenced
 
@@ -110,10 +113,11 @@ def bind(model, coupling) -> CouplingBinding:
     pre = str(coupling.pre_expression.rhs) if coupling.pre_expression else ""
     post = str(coupling.post_expression.rhs) if coupling.post_expression else ""
     read_bare = [s for s in referenced(states, pre) if s not in PLACEHOLDERS]
-    ungathered = [s for s in read_bare if s not in gathered]
+    read_source = [s for s in states if f"{s}_j" not in PLACEHOLDERS and referenced([f"{s}_j"], pre)]
+    ungathered = [s for s in dict.fromkeys(read_bare + read_source) if s not in gathered]
     if ungathered:
         raise ValueError(
-            f"coupling `pre_expression` reads {ungathered} by bare name, which is a source state, but only {gathered} are transmitted, so there is no gathered row for them. List them in the coupling's `incoming_states` (or mark them `coupling_variable: true` on the model), or read the target's own value as {[s + '_i' for s in ungathered]}."
+            f"coupling `pre_expression` reads {ungathered} at the source, by bare name or as `<state>_j`, but only {gathered} are transmitted, so there is no gathered row for them. List them in the coupling's `incoming_states` (or mark them `coupling_variable: true` on the model), or read the target's own value as {[s + '_i' for s in ungathered]}."
         )
 
     def aliased(suffix, expression, among):
@@ -133,6 +137,7 @@ def bind(model, coupling) -> CouplingBinding:
         source=source,
         target=aliased("_i", pre, states),
         post_target=aliased("_i", post, states),
+        outputs=tuple(_names(getattr(coupling, "outsym", None))),
         pre=pre,
         post=post,
         components=len(parse_list_elements(pre.strip())) if _is_list(pre) else 1,
@@ -158,13 +163,15 @@ def _is_list(expression: str) -> bool:
 def wiring(model, couplings: Mapping[str, Any]) -> dict[str, tuple[str, int]]:
     """Which of *couplings*, by key, feeds each coupling input of *model*, and which row of its output (`CouplingBinding.rows`).
 
-    An input names its coupling by ``source``, else shares a coupling's key. The inputs left are fed by the one coupling left, the k-th of them its k-th row where its output has several, as TVB hands a model the coupling of its k-th coupling variable, and its one row each otherwise; or, where as many couplings as inputs are left, one each in declaration order. A local input (``local: true``) is a node's own coupling, which no network coupling feeds.
+    An input names its coupling by ``source``, else shares a coupling's key. The inputs left are fed by the one coupling left, the k-th of them its k-th row where its output has several, as TVB hands a model the coupling of its k-th coupling variable, and its one row each otherwise; or, where as many couplings as inputs are left, one each in declaration order. A local input (`is_local_coupling`) is a node's own coupling, which no network coupling feeds.
 
     Raises:
         ValueError: The one coupling left has several rows, but fewer than the inputs it is left to feed.
     """
+    from tvbo.templates.base.utils import is_local_coupling
+
     inputs = (
-        {name: ci for name, ci in (getattr(model, "coupling_inputs", None) or {}).items() if not getattr(ci, "local", False)}
+        {name: ci for name, ci in (getattr(model, "coupling_inputs", None) or {}).items() if not is_local_coupling(name, ci)}
         if model is not None
         else {}
     )
@@ -191,3 +198,9 @@ def wiring(model, couplings: Mapping[str, Any]) -> dict[str, tuple[str, int]]:
     elif len(unused) == len(left):
         fed.update({name: (key, 0) for name, key in zip(left, unused, strict=True)})
     return fed
+
+
+def accumulated_states(model, couplings: Mapping[str, Any]) -> dict[str, str]:
+    """The state each coupling input of *model* reads at the source, for a backend that lowers every coupling as the weighted sum of one transmitted state: the k-th state its coupling transmits where `wiring` feeds the inputs row by row, the first otherwise. An input no coupling feeds, or one whose coupling transmits nothing, reads none."""
+    gathered = {key: transmitted_states(model, coupling) for key, coupling in couplings.items()}
+    return {name: gathered[key][row] for name, (key, row) in wiring(model, couplings).items() if gathered[key]}
