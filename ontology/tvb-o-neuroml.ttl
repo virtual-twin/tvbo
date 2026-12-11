@@ -9,6 +9,8 @@
 tvbo:neuroml a owl:Ontology ;
     dcterms:description "OWL rendering of the NeuroML2 core LEMS ComponentType hierarchy: one class per ComponentType, extends as rdfs:subClassOf, cross-referenced to the canonical NeuroML type via skos:exactMatch."@en ;
     dcterms:license <https://creativecommons.org/licenses/by/4.0/> ;
+    dcterms:rights "The class descriptions are the NeuroML 2 component type descriptions by the NeuroML contributors, as published in the NeuroML documentation (https://docs.neuroml.org) under CC BY 4.0. Class names, hierarchy and annotations are derived from the NeuroML 2 core ComponentType definitions (https://github.com/NeuroML/NeuroML2)."@en ;
+    dcterms:source <https://docs.neuroml.org/Userdocs/Schemas/Index.html> ;
     dcterms:title "TVB-O NeuroML-core reference"@en ;
     rdfs:seeAlso <http://www.neuroml.org/schema/neuroml2> .
 
@@ -512,7 +514,6 @@ nml:exposes a owl:AnnotationProperty ;
 
 nml:fitzHughNagumo1969Cell a owl:Class ;
     rdfs:label "fitzHughNagumo1969Cell"@en ;
-    dcterms:description "The Fitzhugh Nagumo model is a two-dimensional simplification of the Hodgkin-Huxley model of spike generation in squid giant axons.  This system was suggested by FitzHugh (FitzHugh R. [1961]: Impulses and physiological states in theoretical models of nerve membrane.  Biophysical J.  1:445-466), who called it \" Bonhoeffer-van der Pol model \", and the equivalent circuit by Nagumo et al.  (Nagumo J., Arimoto S., and Yoshizawa S. [1962] An active pulse transmission line simulating nerve axon. Proc IRE. 50:2061-2070.1962). This version corresponds to the one described in FitzHugh R.[1969]: Mathematical models of excitation and propagation in nerve.  Chapter 1 (pp. 1-85 in H.P. Schwan, ed. Biological Engineering, McGraw-Hill Book Co., N.Y.)"@en ;
     rdfs:subClassOf nml:baseCellMembPotDL ;
     skos:exactMatch neuroml2:fitzHughNagumo1969Cell ;
     nml:exposes "F",
@@ -563,42 +564,34 @@ nml:fixedTimeCourse a owl:Class ;
 
 nml:foaf_account a owl:Class ;
     rdfs:label "foaf_account"@en ;
-    dcterms:description "https://docs.biosimulations.org/concepts/conventions/simulation-project-metadata/"@en ;
     skos:exactMatch neuroml2:foaf_account .
 
 nml:foaf_fundedBy a owl:Class ;
     rdfs:label "foaf_fundedBy"@en ;
-    dcterms:description "https://docs.biosimulations.org/concepts/conventions/simulation-project-metadata/"@en ;
     skos:exactMatch neuroml2:foaf_fundedBy .
 
 nml:foaf_homepage a owl:Class ;
     rdfs:label "foaf_homepage"@en ;
-    dcterms:description "https://docs.biosimulations.org/concepts/conventions/simulation-project-metadata/"@en ;
     skos:exactMatch neuroml2:foaf_homepage .
 
 nml:foaf_mbox a owl:Class ;
     rdfs:label "foaf_mbox"@en ;
-    dcterms:description "https://docs.biosimulations.org/concepts/conventions/simulation-project-metadata/"@en ;
     skos:exactMatch neuroml2:foaf_mbox .
 
 nml:foaf_name a owl:Class ;
     rdfs:label "foaf_name"@en ;
-    dcterms:description "https://docs.biosimulations.org/concepts/conventions/simulation-project-metadata/"@en ;
     skos:exactMatch neuroml2:foaf_name .
 
 nml:foaf_publications a owl:Class ;
     rdfs:label "foaf_publications"@en ;
-    dcterms:description "https://docs.biosimulations.org/concepts/conventions/simulation-project-metadata/"@en ;
     skos:exactMatch neuroml2:foaf_publications .
 
 nml:foaf_thumbnail a owl:Class ;
     rdfs:label "foaf_thumbnail"@en ;
-    dcterms:description "https://docs.biosimulations.org/concepts/conventions/simulation-project-metadata/"@en ;
     skos:exactMatch neuroml2:foaf_thumbnail .
 
 nml:foaf_weblog a owl:Class ;
     rdfs:label "foaf_weblog"@en ;
-    dcterms:description "https://docs.biosimulations.org/concepts/conventions/simulation-project-metadata/"@en ;
     skos:exactMatch neuroml2:foaf_weblog .
 
 nml:forwardTransition a owl:Class ;
@@ -903,7 +896,6 @@ nml:openState a owl:Class ;
 
 nml:orcid_id a owl:Class ;
     rdfs:label "orcid_id"@en ;
-    dcterms:description "https://docs.biosimulations.org/concepts/conventions/simulation-project-metadata/"@en ;
     skos:exactMatch neuroml2:orcid_id .
 
 nml:parent a owl:Class ;
