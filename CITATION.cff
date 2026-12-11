@@ -18,7 +18,7 @@ authors:
     family-names: Martin
     orcid: "https://orcid.org/0000-0002-2599-0165"
     affiliation: Berlin Institute of Health (BIH) at Charité - Universitätsmedizin Berlin
-    email: leon.martin@charite.de
+    email: leon.martin@bih-charite.de
   - given-names: Konstantin
     family-names: Bülau
     orcid: "https://orcid.org/0000-0001-5266-7235"
@@ -43,6 +43,7 @@ authors:
     affiliation: Berlin Institute of Health (BIH) at Charité - Universitätsmedizin Berlin
   - given-names: Michael
     family-names: Schirner
+    orcid: "https://orcid.org/0000-0001-8227-8476"
     affiliation: Berlin Institute of Health (BIH) at Charité - Universitätsmedizin Berlin
   - given-names: Leon
     family-names: Stefanovski
@@ -50,8 +51,9 @@ authors:
     affiliation: Charité – Universitätsmedizin Berlin
   - given-names: Petra
     family-names: Ritter
+    orcid: "https://orcid.org/0000-0002-4643-4782"
     affiliation: Berlin Institute of Health (BIH) at Charité - Universitätsmedizin Berlin
-    email: petra.ritter@charite.de
+    email: petra.ritter@bih-charite.de
 preferred-citation:
   type: article
   title: "The Virtual Brain Ontology: A Digital Knowledge Framework for Reproducible Brain Network Modeling"
@@ -76,12 +78,14 @@ preferred-citation:
       family-names: Perdikis
     - given-names: Michael
       family-names: Schirner
+      orcid: "https://orcid.org/0000-0001-8227-8476"
     - given-names: Petra
       family-names: Ritter
+      orcid: "https://orcid.org/0000-0002-4643-4782"
   journal: bioRxiv
   doi: 10.1101/2025.11.19.689211
-  publisher: Cold Spring Harbor Laboratory
+  publisher:
+    name: Cold Spring Harbor Laboratory
   year: 2025
   month: 11
   url: "https://doi.org/10.1101/2025.11.19.689211"
-references: []
