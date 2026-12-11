@@ -16,13 +16,23 @@ import sys
 RUNTIME = "tvbo/data/ontology/tvbo.owl"
 SOURCES = [
     "schema/",  # the LinkML T-box source; gen-owl's output is derived and untracked
-    "ontology/tvb-o-axioms.ttl",  # hand-authored OWL axioms
-    "ontology/tvb-o-coupling.ttl",  # coupling-evaluation scheme enrichment
     "tvbo/database/",  # the A-box source; gen-abox's output is derived and untracked
+    "scripts/ontology/postprocess_struct_owl.py",  # writes the derived T-box
+    "scripts/ontology/canonical_ttl.py",
+    "scripts/ontology/gen_abox.py",  # writes the derived A-box
+    "scripts/ontology/_bib.py",
+    "scripts/ontology/gen_modules.py",  # writes the derived module descriptions
+    "ontology/tvb-o-axioms.ttl",  # hand-authored OWL axioms
+    "ontology/tvb-o-bifurcation.ttl",
+    "ontology/tvb-o-coupling.ttl",  # coupling-evaluation scheme enrichment
+    "ontology/tvb-o-neuroml.ttl",
+    "ontology/tvb-o-neuroml-mappings.ttl",
+    "ontology/tvb-o-units.ttl",
     "ontology/tvb-o-clinical.ttl",  # clinical addon
     "ontology/tvb-o-clinical-nmm.ttl",
+    "ontology/tvbo-header.ttl",  # the header gen-merged stamps on the merge
     "ontology/clinical-postmerge.ru",  # SPARQL updates applied on merge
-    "ontology/fix-punning.ru",
+    "ontology/is-defined-by.ru",
 ]
 
 

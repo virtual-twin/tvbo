@@ -571,15 +571,18 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             session: The label of the `ses-` entity of that subject whose values are laid over it, if any.
 
         Returns:
-            A new `SimulationExperiment`, each file its description names by BIDS URI read from the dataset.
+            A new `SimulationExperiment`, each file its description names by BIDS URI read from the dataset, and the modules its callables name importable from the dataset's `code/` where it has one (`tvbo.utils.register_recipe_code_paths`).
 
         Raises:
             FileNotFoundError: The dataset has no such subject or session.
             ValueError: A session is named without its subject.
         """
         from tvbo.adapters.bids import read_description
+        from tvbo.utils import register_recipe_code_paths
 
-        return cls.from_dict(read_description(dataset, simulation, subject, session))
+        description = read_description(dataset, simulation, subject, session)
+        register_recipe_code_paths(Path(dataset) / "dataset_description.json")
+        return cls.from_dict(description)
 
     @classmethod
     def _from_document(cls, source) -> SimulationExperiment:

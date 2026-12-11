@@ -290,6 +290,11 @@ def bep034(
         "--connectome",
         help="How a connectome's arrays are written to `sourcedata/networks/`: `h5`, the container the run wrote, or `pconn`, a CIFTI-2 parcellated connectivity file for each dense node-by-node layer.",
     ),
+    code: Path | None = typer.Option(
+        None,
+        "--code",
+        help="The study's own modules, such as its `code/`: each one an experiment names, with the ones it imports, is copied to the dataset's `code/`.",
+    ),
 ) -> None:
     """Write finished results as a BIDS dataset in the layout the revised BEP034 proposes.
 
@@ -298,8 +303,8 @@ def bep034(
     from tvbo.adapters.bep034 import export_results
 
     try:
-        export = export_results(source, out, connectome=connectome)
-    except (FileExistsError, FileNotFoundError, ImportError, ValueError) as exc:
+        export = export_results(source, out, connectome=connectome, code=code)
+    except (FileExistsError, FileNotFoundError, ImportError, SyntaxError, ValueError) as exc:
         raise typer.BadParameter(str(exc)) from exc
     for path in export.written:
         typer.echo(f"  write    {path.relative_to(out)}")
