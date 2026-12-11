@@ -1,6 +1,6 @@
 """The plan of an experiment: frozen, typed parts of derived values for one run, one part per concern.
 
-`plan` builds it from the elaborated experiment (`elaborate`): the window, the solver, each coupling bound by the coupling contract (`bind`), the connectivity, the per-node values, the noise process, the delays, and the observations, events and continuations each run of the experiment carries. A plan is never authored and never serialised; it is what a backend translates. Every value is the shared answer the backends read today (`BaseAdapter.get_integration_info`, `bind`, `node_parameter_arrays`, `SimulationExperiment.noise_sigma_array`, `SimulationExperiment.network_delays`), computed once. Arrays are read-only views, so no reader of a plan can write through one into the arrays it was derived from.
+`plan` builds it from the elaborated experiment (`elaborate`): the window, the solver, each coupling bound by the coupling contract (`bind`) and the coupling that feeds each input (`wiring`), the connectivity, the per-node values, the noise process, the delays, and the observations, events and continuations each run of the experiment carries. A plan is never authored and never serialised; it is what a backend translates. Every value is the shared answer the backends read today (`BaseAdapter.get_integration_info`, `bind`, `wiring`, `node_parameter_arrays`, `SimulationExperiment.noise_sigma_array`, `SimulationExperiment.network_delays`), computed once. Arrays are read-only views, so no reader of a plan can write through one into the arrays it was derived from.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from typing import Any
 
 import numpy as np
 
-from tvbo.semantics.coupling import CouplingBinding, bind
+from tvbo.semantics.coupling import CouplingBinding, bind, wiring
 
 
 @dataclass(frozen=True)
@@ -104,11 +104,12 @@ class ContinuationSetup:
 
 @dataclass(frozen=True)
 class Plan:
-    """The derived values of one run of an experiment, one part per concern; keyed parts are keyed as the experiment keys them."""
+    """The derived values of one run of an experiment, one part per concern; keyed parts are keyed as the experiment keys them. ``inputs`` maps each coupling input of the model a network coupling feeds to the coupling's key and the row of its output it reads."""
 
     window: Window
     solver: Solver
     couplings: Mapping[str, CouplingBinding]
+    inputs: Mapping[str, tuple[str, int]]
     connectivity: Connectivity
     nodes: NodeValues
     noise: NoiseProcess
@@ -122,13 +123,15 @@ def plan(experiment) -> Plan:
     """The plan of *experiment*, built from its elaborated record; *experiment* is left as it was.
 
     Raises:
-        ValueError: The experiment does not elaborate (`elaborate`), or a coupling reads a state it does not transmit (`bind`).
+        ValueError: The experiment does not elaborate (`elaborate`), a coupling reads a state it does not transmit (`bind`), or a coupling has fewer rows than the inputs it is left to feed (`wiring`).
     """
     from tvbo.adapters.base import BaseAdapter, coupling_evaluation_in_effect
     from tvbo.semantics.elaborate import elaborate
+    from tvbo.utils import network_couplings
 
     elaborated = elaborate(experiment)
     info = BaseAdapter(elaborated).get_integration_info()
+    couplings = network_couplings(elaborated.network)
     connectivity = _connectivity(elaborated)
     return Plan(
         window=Window(
@@ -142,7 +145,8 @@ def plan(experiment) -> Plan:
             method=info["method"],
             coupling_evaluation=coupling_evaluation_in_effect(elaborated.integration, connectivity.n_nodes),
         ),
-        couplings=_frozen(_couplings(elaborated)),
+        couplings=_frozen({str(key): bind(elaborated.dynamics, coupling) for key, coupling in couplings.items()}),
+        inputs=_frozen(wiring(elaborated.dynamics, couplings)),
         connectivity=connectivity,
         nodes=_node_values(elaborated),
         noise=_noise(elaborated),
@@ -151,13 +155,6 @@ def plan(experiment) -> Plan:
         events=_frozen(_events(elaborated)),
         continuations=_frozen(_continuations(elaborated)),
     )
-
-
-def _couplings(experiment) -> dict[str, CouplingBinding]:
-    """Each network coupling of *experiment* bound to its model (`bind`)."""
-    from tvbo.utils import network_couplings
-
-    return {str(key): bind(experiment.dynamics, coupling) for key, coupling in network_couplings(experiment.network).items()}
 
 
 def _connectivity(experiment) -> Connectivity:

@@ -64,3 +64,12 @@ def test_a_coupling_is_bound_to_the_states_it_gathers():
         True,
     )
     assert coupling.delayed is True
+
+
+def test_the_plan_states_which_coupling_feeds_each_input():
+    """Epileptor's two global inputs each take one row of the one coupling, as TVB hands a model the coupling of its k-th coupling variable; its local input is fed by none."""
+    experiment = SimulationExperiment(
+        dynamics={"name": "Epileptor", "iri": "tvbo:models/Epileptor"},
+        network={"number_of_nodes": 3, "coupling": {"Linear": {"iri": "tvbo:coupling_functions/Linear"}}},
+    )
+    assert dict(plan(experiment).inputs) == {"c_glob0": ("Linear", 0), "c_glob1": ("Linear", 1)}
