@@ -43,7 +43,7 @@ class PomeauMannevilleMap(Model):
         },
     )
 
-    cvar = np.array([], dtype=np.int32)
+    cvar = np.array([0], dtype=np.int32)
 
     coupling_terms = Final(label="Coupling terms", default=[])
 
