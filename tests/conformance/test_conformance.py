@@ -41,6 +41,7 @@ REFUSES = {
     *(("stimulus", backend) for backend in ("networkdynamics", "modelingtoolkit", "julia")),
     *((fixture, backend) for fixture in NETWORK_FIXTURES for backend in ("modelingtoolkit", "julia")),
     ("delay", "networkdynamics"),
+    ("two_inputs", "networkdynamics"),
     ("coupling_local_state", "tvb"),
 }
 
@@ -72,8 +73,7 @@ DEFECTS = {
     ("solver_rk4", "networkdynamics"): "returns the initial state as a first sample",
     ("coupling_linear", "networkdynamics"): "returns the initial state as a first sample",
     ("coupling_undeclared_states", "networkdynamics"): "returns the initial state as a first sample",
-    ("coupling_local_state", "networkdynamics"): "fails with a JuliaError on a pre-expression that reads the target state",
-    ("two_inputs", "networkdynamics"): "returns the initial state as a first sample and feeds the couplings to other inputs",
+    ("coupling_local_state", "networkdynamics"): "fails with a JuliaError on a post-expression that reads the target state",
     ("per_node", "networkdynamics"): "fails with a JuliaError on a network that declares no coupling",
     ("noise_per_variable", "networkdynamics"): "fails with a JuliaError on a network that declares no coupling",
     ("noise_integration", "networkdynamics"): "fails with a JuliaError on a network that declares no coupling",

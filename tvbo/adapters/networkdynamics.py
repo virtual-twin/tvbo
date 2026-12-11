@@ -639,7 +639,7 @@ class NetworkDynamicsAdapter(BaseAdapter):
         elsewhere = {name: key for name, (key, _) in fed.items() if key != edge}
         if elsewhere:
             raise NotImplementedError(
-                f"the coupling inputs {sorted(elsewhere)} of {model.name} are fed by the couplings {sorted(set(elsewhere.values()))}, and the NetworkDynamics.jl templates place one coupling, {edge}, on the network's edges. Run it on tvboptim, jax or tvb."
+                f"the coupling inputs {sorted(elsewhere)} of {model.name} are fed by the couplings {sorted(set(elsewhere.values()))}, and the NetworkDynamics.jl templates place one coupling, {edge}, on the network's edges. Run it on tvboptim or python."
             )
         return {name: row for name, (_, row) in fed.items()}
 
