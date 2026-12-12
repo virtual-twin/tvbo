@@ -633,7 +633,7 @@ def render_inprocess(analysis, kwargs):
 
     ``callable:`` calls the function with the resolved arguments. ``class_call:`` instantiates the class with its ``constructor_args`` afresh for every call and calls the instance with the resolved arguments, so an analysis carried by a class (a fitted estimator, a stateful reduction) declares the same way a monitor does. Every other form an analysis can declare (:data:`tvbo.datamodel.dialect.ANALYSIS_FORMS`) is refused by name rather than half-executed — ``function:`` and ``equation:`` describe a step inside an observation pipeline, whose inputs come from a running solve, not a container, equations and procedures over containers are lowered by the ``tvboptim`` renderer, and a ``table`` is converted by its importer.
 
-    ``apply_on_dimension`` calls the invocation once per entry of that axis (:func:`_per_entry`), as the ``tvboptim`` renderer vmaps an equation over it.
+    ``apply_on_dimension`` calls the invocation once per cell of the axes it names (:func:`_per_entry`), as the ``tvboptim`` renderer vmaps an equation over them.
 
     It imposes no array library: whatever the declared code uses is what runs. The written container is xarray either way.
     """
@@ -665,33 +665,59 @@ def render_inprocess(analysis, kwargs):
             "pipeline, which is evaluated inside a run, and an `equation:` or `procedure:` "
             "over saved data is rendered by `execution.backend: tvboptim`."
         )
-    mapped = _slot(analysis, "apply_on_dimension")
-    return _per_entry(analysis, invoke, kwargs, str(mapped)) if mapped else invoke(**kwargs)
+    mapped = _mapped_axes(analysis)
+    return _per_entry(analysis, invoke, kwargs, mapped) if mapped else invoke(**kwargs)
 
 
-def _per_entry(analysis, invoke, kwargs: dict, dim: str):
-    """*invoke* called once per entry of axis *dim*, each argument carrying it taken at that entry and every other whole, the results stacked along *dim* (:func:`_stacked_results`).
+def _per_entry(analysis, invoke, kwargs: dict, mapped: list):
+    """*invoke* called once per cell of the axes *mapped*, every combination of their entries, each argument taken at that cell along the mapped axes it carries and whole along every other, the results stacked along *mapped* in the order named (:func:`_stacked_results`); an axis no argument labels stays unlabelled.
 
-    The arguments that carry *dim* must carry the same labels in the same order, or the same length where none has a coordinate, since their entries are paired by position along it; arguments laid out by label first (``join``) satisfy that.
+    The arguments that carry one axis must label it alike, or hold as many entries along it where none labels it, since their entries are paired by position along it (:func:`_carriers`); arguments laid out by label first (``join``) satisfy that.
     """
+    carriers = _carriers(analysis, kwargs, mapped)
+    firsts = {d: next(iter(carriers[d].values())) for d in mapped}
+
+    def at(cell):
+        return {
+            k: v.isel(entry, drop=True) if (entry := {d: i for d, i in cell.items() if k in carriers[d]}) else v
+            for k, v in kwargs.items()
+        }
+
+    sizes = [range(firsts[d].sizes[d]) for d in mapped]
+    results = [invoke(**at(dict(zip(mapped, cell, strict=True)))) for cell in itertools.product(*sizes)]
+    labels = {d: firsts[d][d].values if d in firsts[d].coords else size for d, size in zip(mapped, sizes, strict=True)}
+    return _stacked_results(analysis, results, labels).drop_vars([d for d in mapped if d not in firsts[d].coords])
+
+
+def _mapped_axes(analysis) -> list[str]:
+    """The axes ``apply_on_dimension`` names, as the containers name them: a swept parameter by its whole path."""
+    return [str(d) for d in as_list(_slot(analysis, "apply_on_dimension"))]
+
+
+def _carriers(analysis, kwargs: dict, dims: list) -> dict:
+    """``{dim: {argument: array}}``, the arguments carrying each of the mapped axes *dims*. Refused, naming the analysis: an axis no argument carries, and one the arguments do not label alike (:func:`_labels_agree`), since their entries would be paired by position."""
     name = analysis_name(analysis)
-    carriers = {k: v for k, v in kwargs.items() if dim in _labelled(v)[0]}
-    if not carriers:
+    out = {dim: {k: v for k, v in kwargs.items() if dim in _labelled(v)[0]} for dim in dims}
+    missing = [dim for dim in dims if not out[dim]]
+    if missing:
         raise ValueError(
-            f"analysis {name!r}: `apply_on_dimension: {dim}` names an axis no argument carries "
-            f"(they carry {sorted({d for v in kwargs.values() for d in _labelled(v)[0]})}). The mapped axis must exist on at least one input."
+            f"analysis {name!r}: `apply_on_dimension: {', '.join(missing)}` names {'an axis' if len(missing) == 1 else 'axes'} no argument carries "
+            f"(they carry {sorted({d for v in kwargs.values() for d in _labelled(v)[0]})}). A mapped axis must exist on at least one input."
         )
-    entries = {(tuple(v[dim].values.tolist()) if dim in v.coords else v.sizes[dim]) for v in carriers.values()}
-    if len(entries) > 1:
-        raise ValueError(
-            f"analysis {name!r}: the arguments {sorted(carriers)} carry `apply_on_dimension: {dim}` with different labels or lengths, so their entries would be paired by position. Lay them out on one set of labels with `join` first."
-        )
-    first = next(iter(carriers.values()))
-    n = first.sizes[dim]
-    results = [invoke(**{k: v.isel({dim: i}, drop=True) if k in carriers else v for k, v in kwargs.items()}) for i in range(n)]
-    if dim in first.coords:
-        return _stacked_results(analysis, results, {dim: first[dim].values})
-    return _stacked_results(analysis, results, {dim: range(n)}).drop_vars(dim)
+    for dim, carriers in out.items():
+        if not _labels_agree(carriers.values(), dim):
+            raise ValueError(
+                f"analysis {name!r}: the arguments {sorted(carriers)} carry `apply_on_dimension: {dim}` with different labels or lengths, so their entries would be paired by position. Lay them out on one set of labels with `join` first."
+            )
+    return out
+
+
+def _labels_agree(arrays, dim: str) -> bool:
+    """Whether the labelled *arrays* label *dim* alike (:func:`tvbo.codegen.dims._same`, which tolerates roundoff), or hold as many entries along it where none of them labels it; one that labels it beside one that does not is no match."""
+    from tvbo.codegen.dims import _same
+
+    labels = [v[dim].values if dim in v.coords else v.sizes[dim] for v in arrays]
+    return all(_same(labels[0], other) for other in labels[1:])
 
 
 class _Overlay:
@@ -815,27 +841,37 @@ def _lowered(
     rhs: str,
     names: tuple[str, ...],
     fmt: str,
-    constants: tuple[tuple[str, int], ...],
+    constants: tuple[tuple[str, int | str], ...],
     dims: tuple[tuple[str, tuple[str, ...]], ...] = (),
 ):
-    """``(function, source, expression)`` of the expression *rhs* over *names*, printed for *fmt*, with each ``(name, value)`` of *constants* bound in as its integer, as an observation step binds a literal argument, and each ``(name, axes)`` of *dims* the axes that argument carries, so the printer resolves an axis named in the expression.
+    """``(function, source, expression)`` of the expression *rhs* over *names*, printed for *fmt*, with each ``(name, value)`` of *constants* bound in as its integer, as an observation step binds a literal argument, or as its text where it stands in an axis or a name position (:func:`tvbo.codegen.dims.text_arguments`), text anywhere else being refused by name, and each ``(name, axes)`` of *dims* the axes that argument carries, so the printer resolves an axis named in the expression.
 
     One function object per expression, constants and axes, so ``jax.jit``, whose trace and compile cache is keyed on it, compiles an analysis on one device once however many cells of a sweep call it with new values of its traced arguments (:func:`_jitted`); a new value of a constant is a new program.
     """
     import sympy as sp
 
     from tvbo.codegen.code import get_printer
-    from tvbo.codegen.dims import broadcast_by_name
+    from tvbo.codegen.dims import broadcast_by_name, text_arguments
     from tvbo.parse.expression import ARRAY_FUNCTIONS, array_syntax
 
     axis_names = {a for _, axes in dims for a in axes}
+    texts = {n: v for n, v in constants if isinstance(v, str)}
     vocab = {
         **ARRAY_FUNCTIONS,
         "pi": sp.pi,
-        **{n: sp.Symbol(n) for n in (*axis_names, *names)},
-        **{n: sp.Integer(v) for n, v in constants},
+        **{n: sp.Symbol(n) for n in (*axis_names, *names, *texts)},
+        **{n: sp.Integer(v) for n, v in constants if n not in texts},
     }
-    expr = broadcast_by_name(sp.sympify(array_syntax(rhs), locals=vocab), {**dict.fromkeys(names, ()), **dict(dims)})
+    expr = sp.sympify(array_syntax(rhs), locals=vocab)
+    bound, elsewhere = text_arguments(expr, texts)
+    if elsewhere:
+        n = sorted(elsewhere)[0]
+        raise ValueError(
+            f"argument {n!r} is the text {texts[n]!r}, which an equation reads only where it stands in an axis or a name position, as `median(x, axis)` or the `scaling` of `welch`; give a number or an array here."
+        )
+    expr = broadcast_by_name(
+        expr.xreplace({sp.Symbol(n): b for n, b in bound.items()}), {**dict.fromkeys(names, ()), **dict(dims)}
+    )
     printer = get_printer(fmt)
     printer.dims_env = dict(dims)
     src = printer.doprint(expr)
@@ -845,11 +881,20 @@ def _lowered(
 
 
 @functools.lru_cache(maxsize=256)
-def _jitted(fn, in_axes: tuple | None):
-    """*fn* under ``jax.jit``, mapped over *in_axes* with ``jax.vmap`` when given: one wrapper per function and mapping, so its compiled executable is reused by every call with the same shapes. Bounded, since each entry holds its executables for as long as it is cached."""
+def _jitted(fn, in_axes: tuple):
+    """*fn* under ``jax.jit``, mapped over every mapped axis (:func:`_vmapped`): one wrapper per function and mapping, so its compiled executable is reused by every call with the same shapes. Bounded, since each entry holds its executables for as long as it is cached."""
     import jax
 
-    return jax.jit(jax.vmap(fn, in_axes=in_axes) if in_axes is not None else fn)
+    return jax.jit(_vmapped(fn, in_axes))
+
+
+def _vmapped(fn, in_axes: tuple):
+    """*fn* under one ``jax.vmap`` per entry of *in_axes*, the first outermost, each entry the ``in_axes`` of one mapped axis: ``0`` for an argument that carries it, leading the axes it has left there, and ``None`` for one that lacks it, which is broadcast rather than copied."""
+    import jax
+
+    for axes in reversed(in_axes):
+        fn = jax.vmap(fn, in_axes=axes)
+    return fn
 
 
 def _held(value, inner) -> tuple:
@@ -874,15 +919,14 @@ def _labelled_axes(kwargs, names, inner) -> dict:
     return {key: axes(kwargs[key]) for key in names}
 
 
-def _aligned(value, arg_dims, dims, mapped):
-    """``(array, is_mapped)`` — one argument with its own axes in the expression's axis order, the mapped axis first.
+def _aligned(value, arg_dims, dims):
+    """One argument as an array with its own axes in the expression's axis order *dims*, the mapped axes first.
 
     The containers the arguments come from are keyed, so two inputs may carry the same axes in different orders — ``(node, time)`` and ``(time, node)`` are the same data. Each argument keeps only the axes it carries, in the order of *dims*, and the expression combines its operands by those names (:func:`tvbo.codegen.dims.broadcast_by_name`), never by position, so a per-node vector meets a ``(node, time)`` array on its node axis whether or not a reduction came between.
     """
     import numpy as np
 
-    order = tuple(d for d in dims if d in arg_dims)
-    return np.asarray(value.transpose(*order).values), bool(mapped) and mapped in arg_dims
+    return np.asarray(value.transpose(*(d for d in dims if d in arg_dims)).values)
 
 
 def _is_integer(value) -> bool:
@@ -897,23 +941,13 @@ def cell_value(declared, value):
     return value
 
 
-def _elementwise_dims(kwargs, mapped) -> tuple:
-    """Axis names an elementwise expression over *kwargs* produces, mapped axis first.
+def _elementwise_dims(kwargs, mapped: list) -> tuple:
+    """Axis names an elementwise expression over *kwargs* produces, the mapped axes first, in the order named.
 
     Order is first-mention across the labelled inputs, which is what makes the derivation reproducible from the recipe rather than from any one input's storage layout.
     """
-    order: list = []
-    for value in kwargs.values():
-        for d in _labelled(value)[0]:
-            if d not in order:
-                order.append(d)
-    if mapped and mapped not in order:
-        raise ValueError(
-            f"`apply_on_dimension: {mapped}` names an axis no argument carries "
-            f"(they carry {order}). The mapped axis must exist on at least one input."
-        )
-    rest = [d for d in order if d != mapped]
-    return tuple(([mapped] if mapped else []) + rest)
+    order = dict.fromkeys(d for value in kwargs.values() for d in _labelled(value)[0])
+    return (*mapped, *(d for d in order if d not in mapped))
 
 
 def _pin_accelerator(execution) -> None:
@@ -965,7 +999,7 @@ def _declared_precision(execution):
 
 
 def _device_plan(analysis, n_items, per_lane_bytes):
-    """``(n_pmap, n_vmap)`` for the mapped axis — how many shards, how wide each batch.
+    """``(n_pmap, n_vmap)`` for the first mapped axis — how many shards, how wide each batch.
 
     ``n_workers`` is the shard count, exactly as it is for an experiment: the devices the mapped axis spreads across. It is clamped to the devices that actually exist (and to the item count), and a shortfall is logged rather than raised — a recipe declaring 8 shards must still run on a one-device laptop, just not silently as if it had 8. ``batch_size`` is the per-device vmap width; unset means ``auto``, which resolves against the same per-cell memory budget an exploration's ``n_parallel: auto`` uses. The live batch is ``n_pmap x n_vmap`` lanes in whatever RAM those devices share, which is what :func:`shared_ram_device_count` accounts for on host-replicated CPU devices.
     """
@@ -984,7 +1018,7 @@ def _device_plan(analysis, n_items, per_lane_bytes):
             workers,
             jax.local_device_count(),
             int(n_items),
-            str(_slot(analysis, "apply_on_dimension")),
+            ", ".join(_mapped_axes(analysis)),
             n_pmap,
         )
     per_shard = -(-int(n_items) // n_pmap)
@@ -994,9 +1028,9 @@ def _device_plan(analysis, n_items, per_lane_bytes):
 
 
 def _map_over(analysis, fn, names, args, in_axes, mapped):
-    """Evaluate *fn* over every element of the mapped axis, honouring ``execution``.
+    """Evaluate *fn* over every cell of the mapped axes *mapped*, each axis' *in_axes* those of :func:`_vmapped`, honouring ``execution``.
 
-    One device by default (``jax.vmap`` under ``jit``). When the analysis declares ``n_workers`` or ``batch_size``, the axis instead runs through tvboptim's own :class:`ParallelExecution` — the pmap-of-``lax.map`` an experiment's grid runs on — so a cohort-sized analysis spreads across devices and chunks within one instead of holding every lane at once. Reusing that path rather than re-deriving it is what keeps the padding, shard reshape and trim identical to an experiment's.
+    One device by default (``jax.vmap`` under ``jit``, one per axis). When the analysis declares ``n_workers`` or ``batch_size``, the first axis instead runs through tvboptim's own :class:`ParallelExecution` — the pmap-of-``lax.map`` an experiment's grid runs on — each of its lanes vmapped over the others, so a cohort-sized analysis spreads across devices and chunks within one instead of holding every lane at once. Reusing that path rather than re-deriving it is what keeps the padding, shard reshape and trim identical to an experiment's.
 
     Parallelism is declared, never inferred: an analysis with no ``execution`` block takes the single-device path and produces the same array it always did. Only that path reuses one compiled executable across calls (:func:`_jitted`); a ``ParallelExecution`` compiles for each call, so each cell of a sweep compiles anew there.
     """
@@ -1014,20 +1048,21 @@ def _map_over(analysis, fn, names, args, in_axes, mapped):
                 "is evaluated whole.",
                 analysis_name(analysis),
             )
-        return np.asarray(_jitted(fn, tuple(in_axes) if mapped else None)(*args))
+        return np.asarray(_jitted(fn, in_axes)(*args))
 
     from tvboptim.execution import ParallelExecution
     from tvboptim.types.spaces import DataAxis, Space
 
     from tvbo.templates.tvboptim.callbacks import estimate_per_cell_bytes
 
-    n_items = int(args[in_axes.index(0)].shape[0])
-    lane = tuple(a[0] if ax == 0 else a for a, ax in zip(args, in_axes, strict=True))
-    per_lane = estimate_per_cell_bytes(lambda one: fn(*one), lane) if batch is None else None
+    outer, per_cell = in_axes[0], _vmapped(fn, in_axes[1:])
+    n_items = int(args[outer.index(0)].shape[0])
+    lane = tuple(a[0] if ax == 0 else a for a, ax in zip(args, outer, strict=True))
+    per_lane = estimate_per_cell_bytes(lambda one: per_cell(*one), lane) if batch is None else None
     n_pmap, n_vmap = _device_plan(analysis, n_items, per_lane)
 
     space = Space(
-        {n: (DataAxis(a) if ax == 0 else a) for n, a, ax in zip(names, args, in_axes, strict=True)},
+        {n: (DataAxis(a) if ax == 0 else a) for n, a, ax in zip(names, args, outer, strict=True)},
         mode="zip",
     )
     logger.debug(
@@ -1040,7 +1075,7 @@ def _map_over(analysis, fn, names, args, in_axes, mapped):
         per_lane,
     )
     result = ParallelExecution(
-        lambda lane_state: fn(**{n: lane_state[n] for n in names}),
+        lambda lane_state: per_cell(*(lane_state[n] for n in names)),
         space,
         n_vmap=n_vmap,
         n_pmap=n_pmap,
@@ -1052,13 +1087,13 @@ def _map_over(analysis, fn, names, args, in_axes, mapped):
 def render_tvboptim(analysis, kwargs):
     """Renderer that lowers a declarative ``equation:`` analysis to JAX and vmaps it.
 
-    This is the metadata-native form: instead of pointing at arbitrary ``code/`` Python, the analysis states an expression over its named arguments and the axis to map it over, and tvbo emits the realization — so the framework, not the study, owns the parallelism. ``apply_on_dimension`` becomes a ``jax.vmap`` over that axis of every argument carrying it (arguments without it are broadcast, not copied per element), and ``aggregate`` reduces a named axis of the result.
+    This is the metadata-native form: instead of pointing at arbitrary ``code/`` Python, the analysis states an expression over its named arguments and the axis to map it over, and tvbo emits the realization — so the framework, not the study, owns the parallelism. ``apply_on_dimension`` becomes one ``jax.vmap`` per axis it names, over that axis of every argument carrying it (arguments without it are broadcast, not copied per element), and ``aggregate`` reduces a named axis of the result.
 
     Output axes are followed by name and label through the expression (:func:`tvbo.codegen.dims.expression_axes`): ``apply_on_dimension`` first, then the axes the expression leaves, minus ``aggregate.over``, so a primitive that names what it keeps, as ``welch`` puts ``frequency`` in place of the leading axis, needs no help, and a slice keeps the coordinates of the entries it keeps (:func:`_coordinates`). An expression whose axes cannot be followed is read as ELEMENTWISE over the inputs' axes. Either is cross-checked against the result's rank, never read off its shape, and an expression that reshapes or reduces on its own (an outer product, a correlation) fails that check and must declare ``dims:``, which name the axes its expression does not tell; declared ``dims`` that name the axes it does tell otherwise, renamed or reordered, are refused.
 
     An integer argument, a literal or a 0-d integer array a ``used:`` reads, is a compile-time constant, bound into the expression as its number as an observation step binds a literal, since it may set the shape of the result (``WelchPSD``'s segment and FFT lengths), which a traced value cannot. Every other argument is traced, so the cells of a sweep over a float share one compiled kernel. A 0-d float's exact value is still read where the result's axes are followed, as the frequencies a spectrum lies on (:func:`tvbo.codegen.dims._frequencies`), without being bound into the kernel.
 
-    How that map is spread is declared too. By default it is one ``jit``-ed vmap on one device; ``execution.n_workers`` shards the mapped axis across devices and ``execution.batch_size`` bounds how many lanes are live per device, both through the same tvboptim machinery an experiment's grid uses (see :func:`_map_over`).
+    How that map is spread is declared too. By default it is one ``jit``-ed vmap on one device; ``execution.n_workers`` shards the first mapped axis across devices and ``execution.batch_size`` bounds how many lanes are live per device, both through the same tvboptim machinery an experiment's grid uses (see :func:`_map_over`).
     ``execution.accelerator`` pins the platform when JAX has not yet initialised.
 
     Host-only work stays host-only: a sparse eigensolve, a CIFTI read or a spin-permutation generator is not JAX-expressible and belongs on the ``inprocess`` renderer. This renderer refuses a ``callable:``/``class_call:`` analysis rather than silently jitting code that was never written to be traced.
@@ -1087,18 +1122,20 @@ def _render_equation(analysis, kwargs) -> tuple:
         )
 
     scalars = {key: np.asarray(v) for key, v in kwargs.items() if np.ndim(v) == 0}
-    constants = {key: int(a) for key, a in scalars.items() if a.dtype.kind in "iu"}
+    constants = {k: int(a) for k, a in scalars.items() if a.dtype.kind in "iu"} | {
+        k: v for k, v in kwargs.items() if isinstance(v, str)
+    }
     names = [key for key in kwargs if key not in constants]
     _pin_accelerator(_slot(analysis, "execution"))
-    mapped = _slot(analysis, "apply_on_dimension")
-    mapped = str(mapped) if mapped else None  # as the container names it: a swept parameter by its whole path
+    mapped = _mapped_axes(analysis)
+    _carriers(analysis, kwargs, mapped)
     frame = _elementwise_dims(kwargs, mapped)
-    lane = frame[1:] if mapped else frame
+    lane = frame[len(mapped) :]
     fn, src, expr = _expression_fn(analysis, names, tuple(constants.items()), dims={k: _held(kwargs[k], lane) for k in names})
     floats = {sp.Symbol(key): sp.Rational(float(a)) for key, a in scalars.items() if a.dtype.kind == "f" and np.isfinite(a)}
     axes = expression_axes(expr.xreplace(floats), _labelled_axes(kwargs, names, lane))
-    if axes is not None and mapped:
-        axes = ((mapped, _first_coordinate(kwargs, names, mapped)),) + axes
+    if axes is not None:
+        axes = tuple((d, _first_coordinate(kwargs, names, d)) for d in mapped) + axes
     dims = frame if axes is None else tuple(a for a, _ in axes)
 
     agg = _slot(analysis, "aggregate")
@@ -1111,21 +1148,14 @@ def _render_equation(analysis, kwargs) -> tuple:
         )
 
     precision, at_precision = _declared_precision(_slot(analysis, "execution"))
-    in_axes, args = [], []
+    args = []
     for key in names:
         arg_dims, array = _labelled(kwargs[key])
-        if not arg_dims:
-            scalar = np.asarray(array)
-            if precision is not None and scalar.dtype.kind == "f":
-                scalar = scalar.astype(precision, copy=False)
-            in_axes.append(None)
-            args.append(scalar)
-            continue
-        arr, is_mapped = _aligned(kwargs[key], arg_dims, frame, mapped)
+        arr = _aligned(kwargs[key], arg_dims, frame) if arg_dims else np.asarray(array)
         if precision is not None and arr.dtype.kind == "f":
             arr = arr.astype(precision, copy=False)
-        in_axes.append(0 if is_mapped else None)
         args.append(arr)
+    in_axes = tuple(tuple(0 if d in _labelled(kwargs[key])[0] else None for key in names) for d in mapped)
 
     with at_precision:
         produced = _map_over(analysis, fn, names, args, in_axes, mapped)
@@ -1167,7 +1197,7 @@ def _first_coordinate(kwargs, names, d):
 def _coordinates(kwargs, names, dims, axes, expr, mapped) -> dict:
     """Each output axis's coordinate: the labels the expression kept along it (:func:`tvbo.codegen.dims.expression_axes`), by position, where they were followed; an axis whose labels are unknown or name no entry has none.
 
-    Where the axes could not be followed at all, the first argument's coordinate of each name is taken whole, unless the expression moves entries along an axis (:data:`tvbo.codegen.dims.MOVING`); then only the mapped axis, which the map keeps whole, is labelled.
+    Where the axes could not be followed at all, the first argument's coordinate of each name is taken whole, unless the expression moves entries along an axis (:data:`tvbo.codegen.dims.MOVING`); then only the mapped axes, which the map keeps whole, are labelled.
     """
     import numpy as np
     import sympy as sp
@@ -1177,7 +1207,7 @@ def _coordinates(kwargs, names, dims, axes, expr, mapped) -> dict:
     if axes is not None:
         return {d: labels for d, (_, labels) in zip(dims, axes, strict=True) if isinstance(labels, np.ndarray)}
     moving = any(getattr(node.func, "__name__", "") in MOVING for node in sp.preorder_traversal(expr))
-    coords = {d: _first_coordinate(kwargs, names, d) for d in dims if not moving or d == mapped}
+    coords = {d: _first_coordinate(kwargs, names, d) for d in dims if not moving or d in mapped}
     return {d: c for d, c in coords.items() if c is not None}
 
 
@@ -1197,6 +1227,9 @@ def _render_procedure(analysis, kwargs) -> dict:
             )
         else:
             produced, told = driver.call(call, env), True
+            if kind != "steps":
+                produced = _call_output(where, step, driver.output(key, produced))
+        produced = with_coordinates(where, produced, declared_coordinates(where, _slot(step, "coords"), env))
         if kind == "steps":
             env[key] = produced
             given = set(() if told else as_list(_slot(step, "dims"))).union(
@@ -1206,7 +1239,7 @@ def _render_procedure(analysis, kwargs) -> dict:
                 d for d in getattr(produced, "dims", ()) if d in given and d not in produced.coords
             }
         else:
-            outputs[key] = produced if call is None else _call_output(where, step, driver.output(key, produced))
+            outputs[key] = produced
     return outputs
 
 
@@ -1232,7 +1265,7 @@ def _procedure_steps(analysis):
 def _procedure_plan(analysis, names: list) -> list[tuple]:
     """``(kind, key, where, step, reads, call)`` for each step and then each output of the analysis's ``procedure``, in order, *names* being its arguments and swept axes: what the step reads among them and the earlier steps, and the library call a ``call`` step makes (:func:`_step_call`), ``None`` for an equation step.
 
-    Refused, naming it: a step of another type than ``equation`` or ``call``, a ``call`` step without a ``callable`` or with an ``equation``, an equation step with a ``callable`` or ``arguments``, ``dims`` on a ``call`` step that is no output, a step named like an argument or an earlier step or output, and a step no later step or output reads.
+    Refused, naming it: a step of another type than ``equation`` or ``call``, a ``call`` step without a ``callable`` or with an ``equation``, an equation step with a ``callable`` or ``arguments``, ``dims`` or ``coords`` on a ``call`` step that is no output, a step named like an argument or an earlier step or output, and a step no later step or output reads.
     """
     name = analysis_name(analysis)
     procedure, env, taken, plan, read = _slot(analysis, "procedure"), list(names), set(names), [], set()
@@ -1253,9 +1286,10 @@ def _procedure_plan(analysis, names: list) -> list[tuple]:
             raise ValueError(
                 f"{where}: is {'a `call` step' if calls else 'an equation step'} and declares {', '.join(wrong) or 'no `callable`'}; a `call` step calls its `callable` with its `arguments`, an `equation` step evaluates its `equation`."
             )
-        if _slot(step, "dims") and calls and kind != "output":
+        described = [f"`{s}`" for s in ("dims", "coords") if _slot(step, s)]
+        if described and calls and kind != "output":
             raise ValueError(
-                f"{where}: declares `dims`, which state what a `call` output returns; a `call` step that is no output is never stored, and the steps after it read its result as the call returns it."
+                f"{where}: declares {' and '.join(described)}, which state what a `call` output returns; a `call` step that is no output is never stored, and the steps after it read its result as the call returns it."
             )
         if key in taken:
             raise ValueError(
@@ -1263,7 +1297,7 @@ def _procedure_plan(analysis, names: list) -> list[tuple]:
             )
         call = _step_call(where, step, env) if calls else None
         reads = _step_reads(step, env)
-        read |= reads
+        read |= reads | _coordinate_reads(step, env)
         plan.append((kind, key, where, step, reads, call))
         taken.add(key)
         if kind == "steps":
@@ -1310,14 +1344,93 @@ def _step_call(where: str, step, names: list) -> dict:
 
 
 def _step_reads(step, env: list) -> set:
-    """The names among *env* a procedure step reads: those its equation's expression names, or those its call's arguments read (``of``), a string ``value`` equal to one counted too, so that :func:`_step_call` refuses it by name rather than the argument going unread."""
+    """The names among *env* a procedure step takes as operands: those its equation's expression names, or those its call's arguments read (``of``), a string ``value`` equal to one counted too, so that :func:`_step_call` refuses it by name rather than the argument going unread. What its coordinates read (:func:`_coordinate_reads`) only labels its result."""
     if _slot(step, "callable") is not None:
         named = (
             _slot(a, "of") if _slot(a, "of") is not None else _plain(_slot(a, "value"))
             for _, a in _arg_items(_slot(step, "arguments"))
         )
         return {str(n) for n in named if isinstance(n, str)} & set(env)
-    return set(_names_read(_slot(_slot(step, "equation"), "rhs"), env))
+    return set(_names_read(_slot(_slot(step, "equation"), "rhs"), tuple(env)))
+
+
+def _coordinate_reads(holder, names: list) -> set:
+    """The entries of *names* the expressions of *holder*'s ``coords`` read."""
+    return {
+        n
+        for _, c in _arg_items(_slot(holder, "coords"), "coords")
+        for n in _names_read(_slot(_slot(c, "equation"), "rhs"), tuple(names))
+    }
+
+
+def declared_coordinates(where: str, coords, values: Mapping) -> dict:
+    """``{name: (dim, labels, value)}`` for each coordinate *coords* declares, its ``equation`` evaluated once over the entries of *values* it reads, printed for numpy as an analysis's expression is (:func:`_lowered`): an analysis's arguments, a procedure's earlier steps, none for an observation's. *dim* is the axis it lies along, its own name unless it declares one, and *labels* the labels along *dim* of the entries it reads that carry them, by which a coordinate that is no dimension is joined (:func:`with_coordinates`), or ``None``.
+
+    Refused, naming *where* and the coordinate: an expression reading a name *values* does not hold, a value that is not one-dimensional, entries it reads that label *dim* differently, and a coordinate that is no dimension whose expression reads nothing labelled along its axis or whose value holds another number of entries than those labels.
+    """
+    import numpy as np
+
+    from tvbo.codegen.dims import axis_symbols
+
+    out = {}
+    for name, coordinate in _arg_items(coords, "coords"):
+        at, rhs = f"{where}, coordinate {name!r}", str(_slot(_slot(coordinate, "equation"), "rhs"))
+        dim = str(_slot(coordinate, "dim") or name)
+        names = _names_read(rhs, tuple(values))
+        dims = tuple((n, _labelled(values[n])[0]) for n in names)
+        fn, _, expr = _lowered(rhs, names, "numpy", (), dims)
+        unknown = sorted({str(s) for s in expr.free_symbols} - set(names) - axis_symbols(expr, dict(dims)))
+        if unknown:
+            raise ValueError(f"{at}: reads {unknown}, which name no argument it can read (have {sorted(values)}).")
+        value = np.asarray(fn(*(_labelled(values[n])[1] for n in names)))
+        if value.ndim != 1:
+            raise ValueError(f"{at}: is {value.ndim}-dimensional; a coordinate is one label per entry of its axis.")
+        labelled = {n: values[n] for n in names if dim in getattr(values[n], "coords", {})}
+        if not _labels_agree(labelled.values(), dim):
+            raise ValueError(
+                f"{at}: reads {sorted(labelled)}, which label `{dim}` differently, so its value would pair their entries by position; lay them out on one set of labels with `join` first."
+            )
+        first = next(iter(labelled), None)
+        labels = None if first is None else np.asarray(labelled[first][dim])
+        if dim != name:
+            if first is None:
+                raise ValueError(
+                    f"{at}: lies along `{dim}` and reads nothing labelled along it, so it has no labels to be joined on."
+                )
+            if len(value) != len(labels):
+                raise ValueError(
+                    f"{at}: holds {len(value)} values where `{dim}` has the {len(labels)} labels of `{first}`; a coordinate that is no dimension is joined one value per label."
+                )
+        out[name] = (dim, labels, value)
+    return out
+
+
+def with_coordinates(where: str, value, coords: Mapping):
+    """*value*, an array or a dataset, with each coordinate of *coords* (:func:`declared_coordinates`): an axis's labels by position, and a coordinate that is no dimension joined on the labels of its axis. Refused, naming *where* and the coordinate: an axis *value* does not carry, one it labels already, labels of another length than the axis, and a coordinate that is no dimension along an axis *value* does not label or that lacks one of its labels."""
+    import xarray as xr
+
+    for name, (dim, labels, values) in coords.items():
+        at = f"{where}, coordinate {name!r}"
+        if dim not in value.dims:
+            raise ValueError(f"{at}: labels an axis no output carries (they carry {sorted(map(str, value.dims))}).")
+        if dim != name:
+            if dim not in value.coords:
+                raise ValueError(f"{at}: lies along `{dim}`, which the output carries without labels to join it on.")
+            known = set(labels.tolist())
+            missing = [label for label in value[dim].values.tolist() if label not in known]
+            if missing:
+                raise ValueError(f"{at}: holds no value for the labels {missing[:5]} of `{dim}`.")
+            joined = xr.DataArray(values, dims=[dim], coords={dim: labels}).sel({dim: value[dim].values})
+            value = value.assign_coords({name: (dim, joined.values)})
+            continue
+        if name in value.coords:
+            raise ValueError(
+                f"{at}: labels an axis its inputs already label; a coordinate is declared for an axis without one."
+            )
+        if len(values) != value.sizes[name]:
+            raise ValueError(f"{at}: holds {len(values)} labels where the axis has {value.sizes[name]}.")
+        value = value.assign_coords({name: values})
+    return value
 
 
 def _call_output(where: str, step, value):
@@ -1338,7 +1451,13 @@ def _call_output(where: str, step, value):
 
 
 def _reads(analysis, names: list):
-    """The entries of *names* the analysis's ``equation``, any step or output of its ``procedure``, or a placeholder of its ``callable.command`` reads, or ``None`` for an invocation whose reads cannot be told from its declaration (a ``callable:`` naming a function, a ``class_call:``, a procedure with an equation step that has no expression or a call step reading a name not in scope, which :func:`_procedure_plan` refuses by name)."""
+    """The entries of *names* the analysis reads: those its invocation reads (:func:`_invocation_reads`) and those its own ``coords`` read (:func:`_coordinate_reads`), or ``None`` where its invocation's reads cannot be told."""
+    reads = _invocation_reads(analysis, names)
+    return None if reads is None else reads | _coordinate_reads(analysis, names)
+
+
+def _invocation_reads(analysis, names: list):
+    """The entries of *names* the analysis's ``equation``, any step or output of its ``procedure`` (its ``coords`` included) or a placeholder of its ``callable.command`` read, or ``None`` for an invocation whose reads cannot be told from its declaration (a ``callable:`` naming a function, a ``class_call:``, a procedure with an equation step that has no expression or a call step reading a name not in scope, which :func:`_procedure_plan` refuses by name)."""
     command = _slot(_slot(analysis, "callable"), "command")
     if command is not None:
         from tvbo.run.command import placeholders
@@ -1354,11 +1473,11 @@ def _reads(analysis, names: list):
                 str(_slot(a, "of")) not in env for _, a in _arg_items(_slot(step, "arguments")) if _slot(a, "of") is not None
             ):
                 return None
-            read |= _step_reads(step, env)
+            read |= _step_reads(step, env) | _coordinate_reads(step, env)
             env.append(key)
         return read & set(names)
     rhs = _slot(_slot(analysis, "equation"), "rhs")
-    return None if rhs is None else set(_names_read(rhs, names))
+    return None if rhs is None else set(_names_read(rhs, tuple(names)))
 
 
 def _refuse_unread(analysis, views: list, names: list) -> None:
@@ -1373,15 +1492,16 @@ def _refuse_unread(analysis, views: list, names: list) -> None:
         )
 
 
-def _names_read(rhs, names: list) -> list:
-    """The entries of *names* the expression *rhs* reads, in the order of *names*, parsed against the vocabulary :func:`_expression_fn` lowers it with."""
+@functools.lru_cache(maxsize=1024)
+def _names_read(rhs, names: tuple) -> tuple:
+    """The entries of *names* the expression *rhs* reads, in the order of *names*, parsed against the vocabulary :func:`_expression_fn` lowers it with, once per expression and names."""
     import sympy as sp
 
     from tvbo.parse.expression import ARRAY_FUNCTIONS, array_syntax
 
     symbols = {n: sp.Symbol(n) for n in names}
     free = sp.sympify(array_syntax(str(rhs)), locals={**ARRAY_FUNCTIONS, "pi": sp.pi, **symbols}).free_symbols
-    return [n for n in names if symbols[n] in free]
+    return tuple(n for n in names if symbols[n] in free)
 
 
 def render_command(analysis, kwargs):
@@ -1455,23 +1575,25 @@ _DEFAULT_RENDERER = "inprocess"
 
 
 def _render(analysis, kwargs):
-    """Dispatch the declared invocation to the renderer its ``execution.backend`` names, after refusing a clash of forms (:func:`_refuse_beside`) and an argument nothing reads (:func:`_refuse_unread`)."""
+    """Dispatch the declared invocation to the renderer its ``execution.backend`` names, after refusing a clash of forms (:func:`_refuse_beside`) and an argument nothing reads (:func:`_refuse_unread`), handing it the arguments its invocation reads: one only the analysis's own ``coords`` read labels the result (:func:`declared_coordinates`) and is no operand."""
     if _slot(_slot(analysis, "execution"), "timing") is not None and _backend(analysis) not in TIMED_RENDERERS:
         raise NotImplementedError(
             f"analysis {analysis_name(analysis)!r} declares `execution.timing`, and only an analysis that runs a command (`execution.backend: command`) or in an `environment` times what it runs: any other timing record is a run's, declared under an experiment's `execution`."
         )
     _refuse_beside(analysis)
     _refuse_unread(analysis, [analysis], list(kwargs))
-    return _renderer(analysis)(analysis, kwargs)
+    reads = _invocation_reads(analysis, list(kwargs)) if _slot(analysis, "coords") else None
+    operands = kwargs if reads is None else {k: v for k, v in kwargs.items() if k in reads}
+    return _renderer(analysis)(analysis, operands)
 
 
 _TAKES_NONE = {
-    "table": ("arguments", "explorations", "dims", "aggregate", "apply_on_dimension", "execution", "environment"),
-    "procedure": ("dims", "aggregate", "apply_on_dimension"),
+    "table": ("arguments", "explorations", "dims", "coords", "aggregate", "apply_on_dimension", "execution", "environment"),
+    "procedure": ("dims", "coords", "aggregate", "apply_on_dimension"),
     "callable.command": ("aggregate", "apply_on_dimension"),
     "environment": ("aggregate", "apply_on_dimension"),
 }
-"""The slots a form of :data:`tvbo.datamodel.dialect.ANALYSIS_FORMS` takes none of, a form inside one spelled as its slot path: a table is converted as its mapping declares it, by no renderer, a procedure's outputs are each lowered on their own, and a command's process reads each argument whole and writes its outputs as they are, so nothing maps it over an axis or reduces what it wrote; an analysis run in an interpreter ``environment`` (:func:`interpreter_environment`), which is no form but a slot beside one, hands its calls their arguments whole in another process, so nothing maps or reduces there either. A table's ``environment`` is likewise one that names an interpreter; one that lists packages only is no clash."""
+"""The slots a form of :data:`tvbo.datamodel.dialect.ANALYSIS_FORMS` takes none of, a form inside one spelled as its slot path: a table is converted as its mapping declares it, by no renderer, a procedure's outputs are each lowered on their own, under their own ``dims`` and ``coords``, and a command's process reads each argument whole and writes its outputs as they are, so nothing maps it over an axis or reduces what it wrote; an analysis run in an interpreter ``environment`` (:func:`interpreter_environment`), which is no form but a slot beside one, hands its calls their arguments whole in another process, so nothing maps or reduces there either. A table's ``environment`` is likewise one that names an interpreter; one that lists packages only is no clash."""
 
 
 def _declares(analysis, slot: str):
@@ -1933,10 +2055,10 @@ def _invocation_record(analysis, call, cls_ref, invoked) -> dict:
     equation = _slot(analysis, "equation")
     if call is None and cls_ref is None and equation is not None:
         aggregate = _slot(analysis, "aggregate")
-        mapped = _slot(analysis, "apply_on_dimension")
+        mapped = _mapped_axes(analysis)
         return {
             "equation": {"rhs": str(_slot(equation, "rhs"))},
-            **({"apply_on_dimension": str(mapped)} if mapped else {}),
+            **({"apply_on_dimension": ", ".join(mapped)} if mapped else {}),
             **(
                 {"aggregate": {"over": str(_slot(aggregate, "over")), "type": str(_slot(aggregate, "type", "mean"))}}
                 if aggregate is not None
@@ -1951,7 +2073,7 @@ def _invocation_record(analysis, call, cls_ref, invoked) -> dict:
         }
         outputs = _arg_items(_slot(command, "outputs"), "outputs")
         record["outputs"] = {
-            key: {k: _plain(_slot(o, k)) for k in ("file", "key", "dims") if _slot(o, k)} for key, o in outputs
+            key: {k: _plain(_slot(o, k)) for k in ("file", "stdout", "key", "dims") if _slot(o, k)} for key, o in outputs
         }
         return {"command": record}
     key = "class_call" if call is None and cls_ref is not None else "callable"
@@ -2059,8 +2181,10 @@ def swept_axes(analysis) -> list:
 
 
 def _evaluate(analysis, kwargs, node_coords):
-    """One invocation of *analysis* on *kwargs*, already on one node order (:func:`_on_one_node_order`, which gave *node_coords*), as the ``Dataset`` its container holds (:func:`_as_dataset`)."""
-    return _as_dataset(analysis_name(analysis), _render(analysis, kwargs), _slot(analysis, "dims"), node_coords)
+    """One invocation of *analysis* on *kwargs*, already on one node order (:func:`_on_one_node_order`, which gave *node_coords*), as the ``Dataset`` its container holds (:func:`_as_dataset`), with the coordinates it declares (:func:`declared_coordinates`)."""
+    where = f"analysis {analysis_name(analysis)!r}"
+    ds = _as_dataset(analysis_name(analysis), _render(analysis, kwargs), _slot(analysis, "dims"), node_coords)
+    return with_coordinates(where, ds, declared_coordinates(where, _slot(analysis, "coords"), kwargs))
 
 
 def _curated_cells(analysis, axes, names) -> dict:

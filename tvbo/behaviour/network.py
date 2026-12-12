@@ -41,7 +41,7 @@ from tvbo.data.registry import (
     stem_entities,
     told_apart,
 )
-from tvbo.utils import edge_param, keyed_items, normalize_params, to_dict, transform_target
+from tvbo.utils import edge_param, is_unset, keyed_items, normalize_params, to_dict, transform_target
 from tvbo.utils.pytree import Pytree, static_spec
 from tvbo.utils.source import constructing_as_written, current_source_dir
 from tvbo.utils.yaml_loader import resolve_edge_var_aliases
@@ -310,11 +310,6 @@ def _default_conduction_speed():
     return _dm().Parameter(name="conduction_speed", label="v", value=3.0, unit="mm_per_ms")
 
 
-def _is_unset(value) -> bool:
-    """True for None or an empty container, the only values a node holds when nothing set the field; checked by type, since an array field cannot be compared with ``[]``."""
-    return value is None or (isinstance(value, (list, tuple, dict)) and len(value) == 0)
-
-
 def _merge_partial_node(node, spec: dict, *, override: bool) -> None:
     """Merge the partial node *spec* into the materialised *node*.
 
@@ -329,7 +324,7 @@ def _merge_partial_node(node, spec: dict, *, override: bool) -> None:
         value = spec[field] if field == "subnetwork" else getattr(partial, field)
         if field != "subnetwork" and isinstance(value, dict) and isinstance(current, dict):
             current.update(value if override else {k: v for k, v in value.items() if k not in current})
-        elif override or _is_unset(current):
+        elif override or is_unset(current):
             setattr(node, field, copy.deepcopy(value) if field == "subnetwork" else value)
 
 
@@ -1649,14 +1644,14 @@ class NetworkBehaviour(YamlDocument, Pytree):
         defaults = {"conduction_speed": _default_conduction_speed()}
         for name, field in _dm().Network.model_fields.items():
             theirs = getattr(source, name, None)
-            if name == "data_file" or _is_unset(theirs):
+            if name == "data_file" or is_unset(theirs):
                 continue
             mine = getattr(self, name, None)
             if isinstance(mine, dict):
                 for key, value in theirs.items():
                     if mine.get(key) in (None, defaults.get(key)):
                         mine[key] = copy.deepcopy(value)
-            elif _is_unset(mine) or mine == field.get_default(call_default_factory=True):
+            elif is_unset(mine) or mine == field.get_default(call_default_factory=True):
                 setattr(self, name, copy.deepcopy(theirs))
 
     def _stored_square_layers(self) -> list[tuple[str, int]]:

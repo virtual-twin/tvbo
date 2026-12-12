@@ -2785,9 +2785,9 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
                 )
             if _eq is not None and _first:
                 _sample_dt = derived_equation_sample_period(dobs, _all_observations, dt)
-                pipeline_equation, pipeline_equation_params, pipeline_equation_locals = equation_stage_bindings(
+                pipeline_equation, pipeline_equation_expr, pipeline_equation_params, pipeline_equation_locals = equation_stage_bindings(
                     dobs_name, stage, src_obs_list, lambda value: str(_canonical_observation_ref(value, _all_observations)),
-                    {} if _sample_dt is None else {'dt': _sample_dt},
+                    {} if _sample_dt is None else {'dt': _sample_dt}, user_functions, src_node_arrays,
                 )
                 pipeline_equation_per_node = _per_node
                 pipeline_equation_windowed = is_windowed_reducer(step_identity(stage))
@@ -2848,12 +2848,13 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
 <%
     try:
         _src_dims = {s: _obs_dims.get(s) for s in src_obs_list}
+        _eq_dims = {**_src_dims, **{n: _src_dims[s] for n, s in pipeline_equation_locals.items()}}
         refuse_unbound_equation_names(
-            pipeline_equation, {*src_obs_list, *src_node_arrays, *pipeline_equation_params, *pipeline_equation_locals}, user_functions
+            pipeline_equation_expr,
+            {*src_obs_list, *src_node_arrays, *pipeline_equation_params, *pipeline_equation_locals},
+            {**dict.fromkeys(pipeline_equation_params, ()), **_eq_dims},
         )
-        _derived_code = jaxcode(
-            pipeline_equation, pipeline_equation_params, dims={**_src_dims, **{n: _src_dims[s] for n, s in pipeline_equation_locals.items()}}
-        )
+        _derived_code = jaxcode(pipeline_equation, pipeline_equation_params, dims=_eq_dims)
     except ValueError as _error:
         raise ValueError(f"Observation {dobs_name!r}: {_error}") from None
     _eq_names = sorted({*src_obs_list, *pipeline_equation_locals})

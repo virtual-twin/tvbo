@@ -777,3 +777,61 @@ def test_a_stack_of_one_machine_keeps_it_as_attributes(study):
     )
     x = analysis_io._kwargs_of(analysis, analysis_io.reference_context(study / "derivatives" / "tvbo", source_dir=study))["x"]
     assert x.attrs["cpu_model"] == "Intel Xeon Gold 6140" and "cpu_model" not in x.coords
+
+
+PRINTER = "import sys; print('warming up'); print('loss 0.5 at step 1'); print('loss 0.25 at step 2'); print('noise', file=sys.stderr)"
+
+
+def _printing(outputs):
+    return _command(argv=["{python}", "-c", PRINTER], outputs=outputs, arguments={"python": {"value": sys.executable}})
+
+
+def test_a_scalar_is_read_from_what_the_command_prints_by_its_declared_pattern(study):
+    """`stdout:` is a regular expression; the number its one group captures in the last match of the standard output is the output, a scalar."""
+    ds, path = _run(_printing({"loss": {"stdout": r"loss (\S+) at step"}, "step": {"stdout": r"at step (\d+)"}}), study)
+    assert float(ds["observation__loss"]) == 0.25 and ds["observation__loss"].dims == ()
+    assert float(ds["observation__step"]) == 2.0
+    record = yaml.safe_load(analysis_io._dref.sidecar_path(path).read_text())
+    assert record["command"]["outputs"]["loss"] == {"stdout": r"loss (\S+) at step"}
+
+
+@pytest.mark.parametrize(
+    ("output", "match"),
+    [
+        (
+            {"stdout": r"accuracy (\S+)"},
+            r"output 'x': the command printed nothing that matches `accuracy \(\\S\+\)` on its standard output",
+        ),
+        ({"stdout": r"noise (\S+)"}, r"output 'x': the command printed nothing that matches"),
+        ({"stdout": r"warming (up)"}, r"output 'x': the pattern `warming \(up\)` captured 'up', which is no number"),
+    ],
+    ids=["no-match", "stderr-only", "no-number"],
+)
+def test_a_printed_output_that_cannot_be_read_is_refused_by_name(study, output, match):
+    """Standard error is not read, and what a pattern captures is a number."""
+    with pytest.raises(ValueError, match=match):
+        _run(_printing({"x": output}), study)
+
+
+@pytest.mark.parametrize(
+    ("output", "match"),
+    [
+        (
+            {"stdout": r"(loss) (\S+)"},
+            r"output 'x': the pattern `\(loss\) \(\\S\+\)` captures 2 groups; it captures the one number",
+        ),
+        ({"stdout": r"loss (\S+)", "file": "x.npy"}, r"output 'x': declares `file` and `stdout`; an output is read from one"),
+        ({"dims": ["node"]}, r"output 'x': declares neither `file` nor `stdout`"),
+        ({"stdout": r"loss (\S+)", "dims": ["node"]}, r"output 'x': declares `dims` beside `stdout`, which reads one number"),
+    ],
+    ids=["two-groups", "both", "neither", "dims"],
+)
+def test_an_output_declared_so_it_cannot_be_read_is_refused_before_the_command_runs(study, output, match):
+    """A pattern captures one number, and an output is read from a file or from what is printed, never both. The command exits with a failure, so a declaration checked only after the run would be reported as that failure."""
+    failing = _command(
+        argv=["{python}", "-c", "import sys; sys.exit(3)"],
+        outputs={"x": output},
+        arguments={"python": {"value": sys.executable}},
+    )
+    with pytest.raises(ValueError, match=match):
+        _run(failing, study)

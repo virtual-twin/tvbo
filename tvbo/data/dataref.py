@@ -1224,16 +1224,29 @@ def resolve_dataref(
 
 
 def _finish(da, ref, alias_map, model_labels, reconcile=True):
-    """TRANSFORM then RECONCILE, the two steps a resolved array takes after it leaves its container. RECONCILE runs when *reconcile* is set and lays out the node axes only, so a stacked cohort keeps its members in their order (:func:`reconcile_by_label`); a ``by_label`` reference given no node order to lay out on is refused by name."""
+    """TRANSFORM then RECONCILE, the two steps a resolved array takes after it leaves its container, then the ``coordinate`` it hands over in its place where it names one (:func:`_coordinate`). RECONCILE runs when *reconcile* is set and lays out the node axes only, so a stacked cohort keeps its members in their order (:func:`reconcile_by_label`); a ``by_label`` reference given no node order to lay out on is refused by name."""
     da = apply_transform(da, getattr(ref, "transform", None))
-    if not reconcile or reconcile_mode(ref) != "by_label":
+    if reconcile and reconcile_mode(ref) == "by_label":
+        if alias_map is None or model_labels is None:
+            raise ValueError(
+                f"`reconcile: by_label` on {reference_text(ref)} lays it out on a node order by label, and nothing gave it one, so it would come back in its source's order. "
+                "A network gives one to its layers and transform arguments and to a parameter's, producer's or exploration builder's argument, and a study analysis lays its `by_label` arguments out on one order between them; anywhere else, drop `reconcile`."
+            )
+        da = reconcile_by_label(da, alias_map, model_labels, what=reference_text(ref))
+    return _coordinate(da, ref)
+
+
+def _coordinate(da, ref):
+    """*da*, or the coordinate *ref*'s ``coordinate`` names, found as a ``sel`` key is (:func:`resolve_dim`), as a labelled array along the dimensions it runs along; a name *da* carries no coordinate of is refused, naming those it carries."""
+    name = getattr(ref, "coordinate", None)
+    if name is None:
         return da
-    if alias_map is None or model_labels is None:
+    found = resolve_dim(da, str(name))
+    if found not in da.coords:
         raise ValueError(
-            f"`reconcile: by_label` on {reference_text(ref)} lays it out on a node order by label, and nothing gave it one, so it would come back in its source's order. "
-            "A network gives one to its layers and transform arguments and to a parameter's, producer's or exploration builder's argument, and a study analysis lays its `by_label` arguments out on one order between them; anywhere else, drop `reconcile`."
+            f"{reference_text(ref)}: `coordinate: {name}` names no coordinate of the array, which carries {sorted(map(str, da.coords))}."
         )
-    return reconcile_by_label(da, alias_map, model_labels, what=reference_text(ref))
+    return da[found].reset_coords(drop=True)
 
 
 def _read_one(xr, path, ref, *, stacking=False):

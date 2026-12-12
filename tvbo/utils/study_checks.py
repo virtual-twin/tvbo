@@ -116,12 +116,13 @@ def names_a_run(ref) -> bool:
 def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
     """Every container ``used:`` of an analysis argument, checked against the study and the containers present.
 
-    Every DataRef an argument reads is checked: its ``used``, and the ``used`` of each entry of a ``stack`` where the grammar has one (:func:`tvbo.data.analysis_io.argument_refs`). A reference, and each reference a ``sel`` of it reads a label from (:func:`tvbo.data.dataref.with_label_references`), must name an experiment or an analysis the study declares (:func:`undeclared_source`), and waits for its run while its container, or a label's, is not on disk, each located once. Once they are, the output it names must be one :func:`tvbo.data.dataref.output_array` finds there and its ``sel`` one the array takes, its labels read first (:func:`tvbo.data.dataref.with_referenced_labels`), each container opened lazily and once, so nothing is loaded but the labels; a label that names no run or analysis, such as a cohort's, is read as an analysis reads it (:func:`tvbo.data.analysis_io.reference_context`). Whatever stops a reference from being read is listed as its problem. Returns ``(problems, checked, waiting)``.
+    Every DataRef an argument reads is checked: its ``used``, and the ``used`` of each entry of a ``stack`` where the grammar has one (:func:`tvbo.data.analysis_io.argument_refs`). A reference, and each reference a ``sel`` of it reads a label from (:func:`tvbo.data.dataref.with_label_references`), must name an experiment or an analysis the study declares (:func:`undeclared_source`), and waits for its run while its container, or a label's, is not on disk, each located once. Once they are, the output it names must be one :func:`tvbo.data.dataref.output_array` finds there, its ``sel`` one the array takes and its ``coordinate`` one the selection carries, its labels read first (:func:`tvbo.data.dataref.with_referenced_labels`), each container opened lazily and once, so nothing is loaded but the labels; a label that names no run or analysis, such as a cohort's, is read as an analysis reads it (:func:`tvbo.data.analysis_io.reference_context`). Whatever stops a reference from being read is listed as its problem. Returns ``(problems, checked, waiting)``.
     """
     import xarray as xr
 
     from tvbo.data.analysis_io import _arg_items, analysis_name, argument_refs, reference_context, study_analyses
     from tvbo.data.dataref import (
+        _coordinate,
         locate_container,
         network_trial,
         output_array,
@@ -156,7 +157,7 @@ def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
                 containers[path] = opened.enter_context(xr.open_dataset(path, engine="h5netcdf"))
             ref = with_referenced_labels(ref, lazily)
             trial, sel = network_trial(ref.output, sel_dict(ref))
-            return select_labeled(output_array(containers[path], path, ref.output, trial), sel)
+            return _coordinate(select_labeled(output_array(containers[path], path, ref.output, trial), sel), ref)
 
         for analysis in study_analyses(study):
             for argument, value in _arg_items(analysis.arguments):

@@ -781,6 +781,11 @@ def pretty_print_pytree(
 
 
 # ---- YAML utilities ----
+def is_unset(value) -> bool:
+    """Whether *value* carries no declaration: ``None``, or an empty list, tuple or mapping, which LinkML leaves a multivalued slot nobody filled in; checked by type, since an array cannot be compared with ``[]``."""
+    return value is None or (isinstance(value, (list, tuple, dict)) and not value)
+
+
 def record_dict(model) -> dict:
     """A generated Pydantic model as the mapping a record states it by.
 
