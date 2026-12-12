@@ -590,13 +590,15 @@ def _phase_series(phase, dim: str):
 
 
 def _node_pairs(value, phase):
-    """*value*, one entry per two nodes of the ``(dim, node)`` *phase*, on the node dimension and the same name with ``_j`` appended, both labelled as *phase*'s nodes are."""
+    """*value*, one entry per two nodes of the ``(dim, node)`` *phase*, on the two axes :func:`tvbo.codegen.dims.pair_dims` names for the node dimension, both labelled as *phase*'s nodes are: ``(node_i, node_j)``, the network's edge axes, for nodes along ``node``."""
     import xarray as xr
+
+    from tvbo.codegen.dims import pair_dims
 
     node = phase.dims[1]
     labels = phase.indexes.get(node)
-    coords = {} if labels is None else {node: labels.values, f"{node}_j": labels.values}
-    return xr.DataArray(value, dims=[node, f"{node}_j"], coords=coords)
+    pair = pair_dims(node)
+    return xr.DataArray(value, dims=pair, coords={} if labels is None else dict.fromkeys(pair, labels.values))
 
 
 def phase_locking_value(phase, dim: str = "time"):

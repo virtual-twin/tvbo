@@ -149,5 +149,6 @@ def axis_value(expr, transform, col):
                 n_steps=${refine['max_steps']},
                 hyperparameters=Bunch(learning_rate=${refine['learning_rate']}, optimizer=${repr(refine['optimizer'])}, max_steps=${refine['max_steps']}),
                 starts=_starts, seeds=_refine_rows, pareto=_pareto, pareto_X=_pareto_X,
+                parameter_dims=${repr(refine['parameter_dims'])},
             )
 </%def>\

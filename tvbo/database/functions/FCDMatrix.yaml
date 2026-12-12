@@ -7,3 +7,4 @@ arguments:
   step: {description: 'Number of samples between the starts of consecutive windows, an integer.'}
   skip_t: {value: 0, description: 'Number of leading samples left out before the first window, an integer, as FCMatrix and compute_fcd name it.'}
 callable: {name: fcd_matrix, module: tvbo.analysis.connectivity_dynamics}
+output_dims: {add: [window_i, window_j]}

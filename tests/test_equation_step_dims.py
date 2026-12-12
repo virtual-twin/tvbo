@@ -61,7 +61,6 @@ def test_the_axes_of_an_expression_follow_its_operations(rhs, expected):
     [
         "upper_triangle(x, 1)",
         "diag(x)",
-        "hann(10)",
         "scatter_sum(x, x, 3)",
         "x + y",
         "sum_axis(x, 0) + sum_axis(x, 1)",
@@ -297,7 +296,7 @@ def test_a_monitor_pipeline_over_the_trajectory_is_followed_from_its_axes():
     )
     dims = observation_dims(exp)
     assert dims["x_mon_t"] == ("node", "time")
-    assert dims["x_mon_fc"] == ("node", "node_j")
+    assert dims["x_mon_fc"] == ("node_i", "node_j")
     assert "x_mon_opaque" not in dims
 
 

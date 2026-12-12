@@ -107,7 +107,7 @@ def _stored(name, root):
 
 
 def _matrix(rng):
-    return xr.DataArray(rng.standard_normal((4, 4)), dims=["node", "node_j"], coords={"node": NODES, "node_j": NODES})
+    return xr.DataArray(rng.standard_normal((4, 4)), dims=["node_i", "node_j"], coords={"node_i": NODES, "node_j": NODES})
 
 
 def _stack(dims, items):
@@ -147,9 +147,9 @@ def test_a_stack_reads_every_item_onto_its_labels_whatever_order_they_are_listed
     stacked = _read(_stack(["reading", "repetition"], FIT_ITEMS), tmp_path)
     reversed_ = _read(_stack(["reading", "repetition"], FIT_ITEMS[::-1]), tmp_path)
 
-    assert stacked.dims == ("reading", "repetition", "node", "node_j")
+    assert stacked.dims == ("reading", "repetition", "node_i", "node_j")
     assert stacked["reading"].values.tolist() == ["manuscript", "notebook"]
-    assert stacked["node"].values.tolist() == NODES
+    assert stacked["node_i"].values.tolist() == NODES
     xr.testing.assert_identical(stacked, reversed_)
     np.testing.assert_array_equal(stacked.sel(reading="manuscript", repetition=1).values, fits[4011].values)
 
@@ -274,7 +274,7 @@ def test_a_stack_that_is_not_keyed_one_to_one_is_refused(tmp_path, fits, items, 
 
 def test_an_item_carrying_a_stacked_dimension_is_refused(tmp_path, fits):
     with pytest.raises(ValueError, match="carries the stacked dimension"):
-        _read(_stack(["node"], [({"node": "x"}, {"experiment": 40, "output": "wLRE"})]), tmp_path)
+        _read(_stack(["node_i"], [({"node_i": "x"}, {"experiment": 40, "output": "wLRE"})]), tmp_path)
 
 
 def test_a_stack_beside_a_value_is_refused(tmp_path):

@@ -16,7 +16,9 @@ Symbolic summation uses SymPy's own `Sum`, which needs explicit index variables:
 """
 
 import ast
+import builtins
 import re
+import types
 
 from sympy import Function, IndexedBase, Piecewise, Product, Sum, Symbol, parse_expr, sqrt, true
 from sympy.core.basic import Basic
@@ -299,13 +301,31 @@ _EQUALITIES = {ast.Eq: "Eq", ast.NotEq: "Ne"}
 """The SymPy relation each equality operator names. SymPy reads a bare ``x == y`` as a structural test of the two expressions, ``False`` for two different symbols, so an equality is spelled out wherever it stands, a ``Piecewise`` condition included."""
 
 
+_BUILTIN_FUNCTIONS = frozenset(name for name, obj in vars(builtins).items() if isinstance(obj, types.BuiltinFunctionType))
+"""The names SymPy's parser resolves to a Python builtin function where no vocabulary binds them, ``bin`` and ``hex`` among them, which no SymPy expression can hold."""
+
+_UNCALLED_BUILTIN = re.compile(rf"\b(?:{'|'.join(sorted(_BUILTIN_FUNCTIONS))})\b(?!\s*\()")
+"""A name of :data:`_BUILTIN_FUNCTIONS` that is not called, the only way one can stand as an axis or a name argument."""
+
+
 class _ArraySyntax(ast.NodeTransformer):
     """Writes the array syntax a SymPy expression cannot hold in terms it can, and records in ``changed`` whether it wrote anything.
 
-    ``a @ b`` becomes ``matmul(a, b)``, the array product the vocabulary names, since a SymPy symbol has no ``@``. A comparison that arithmetic applies to, the ``p <= alpha`` of ``(p <= alpha) * mask``, becomes ``Piecewise((1, p <= alpha), (0, True))``, 1 where it holds and 0 where not, since a SymPy relational is a truth value and takes no arithmetic. A comparison anywhere else (a ``Piecewise`` condition, an index, an argument of ``any``) stays a comparison. Wherever it stands, ``==`` becomes ``Eq`` and ``!=`` becomes ``Ne`` (:data:`_EQUALITIES`).
+    ``a @ b`` becomes ``matmul(a, b)``, the array product the vocabulary names, since a SymPy symbol has no ``@``. A comparison that arithmetic applies to, the ``p <= alpha`` of ``(p <= alpha) * mask``, becomes ``Piecewise((1, p <= alpha), (0, True))``, 1 where it holds and 0 where not, since a SymPy relational is a truth value and takes no arithmetic. A comparison anywhere else (a ``Piecewise`` condition, an index, an argument of ``any``) stays a comparison. Wherever it stands, ``==`` becomes ``Eq`` and ``!=`` becomes ``Ne`` (:data:`_EQUALITIES`). A name in an axis or a name position (:data:`tvbo.codegen.dims.AXIS_ARGUMENTS`, :data:`tvbo.codegen.dims.NAME_ARGUMENTS`) that a Python builtin function holds becomes ``Symbol("<name>")``, so ``sum(x, bin)`` reads the axis ``bin`` rather than the builtin (:data:`_BUILTIN_FUNCTIONS`).
     """
 
     changed = False
+
+    def visit_Call(self, node):
+        from tvbo.codegen.dims import AXIS_ARGUMENTS, NAME_ARGUMENTS
+
+        name = getattr(node.func, "id", None)
+        at = AXIS_ARGUMENTS.get(name, NAME_ARGUMENTS.get(name))
+        if at is not None and len(node.args) > at and getattr(node.args[at], "id", None) in _BUILTIN_FUNCTIONS:
+            self.changed = True
+            node.args[at] = ast.Call(func=ast.Name("Symbol", ast.Load()), args=[ast.Constant(node.args[at].id)], keywords=[])
+        self.generic_visit(node)
+        return node
 
     def visit_BinOp(self, node):
         if isinstance(node.op, _ARITHMETIC):
@@ -347,7 +367,7 @@ def array_syntax(expression: str) -> str:
 
     Every reader of a declared expression calls it: :func:`parse_eq`, and the readers that parse against their own vocabularies with ``sympy.sympify`` (an observer's equations and function bodies, an analysis ``equation:``, a streaming reducer's recipe, a field equation, a Brian2 synapse, a stimulus waveform, the schematic, the Python backend's integration scheme and the ontology's model equations), so the one equation reads alike wherever it is declared.
     """
-    if not any(mark in expression for mark in "@<>="):
+    if not any(mark in expression for mark in "@<>=") and not _UNCALLED_BUILTIN.search(expression):
         return expression
     try:
         tree = ast.parse(expression, mode="eval")

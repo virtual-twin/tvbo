@@ -15,6 +15,10 @@ description: The Pearson correlation between the functional connectivity of ever
   because they set the shape of the result and the number of windows, which is checked
   before anything is computed. It is tvboptim's compute_fcd (tvboptim.observations.observation)
   on a two-dimensional series, which also returns the per-window FC matrices.
+output_dims:
+  add:
+  - window_i
+  - window_j
 arguments:
   bold:
     name: bold

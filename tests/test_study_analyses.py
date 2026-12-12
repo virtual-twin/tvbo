@@ -93,11 +93,11 @@ def test_a_bare_array_return_is_keyed_by_the_analysis_name(tmp_path, calls):
 
 def test_a_bare_array_takes_the_dims_its_analysis_declares(tmp_path, calls):
     """The in-process renderer binds a declared ``dims:`` as the tvboptim one does, rather than naming the axes ``<key>_d<i>``."""
-    analysis_io.run_analysis(_analysis("eye", "square", {"n": {"value": 2}}, dims=["node", "node_j"]), tmp_path)
+    analysis_io.run_analysis(_analysis("eye", "square", {"n": {"value": 2}}, dims=["node_i", "node_j"]), tmp_path)
 
     ds = xr.open_dataset(tmp_path / "ana-eye_result.h5", engine="h5netcdf")
     try:
-        assert ds["observation__eye"].dims == ("node", "node_j")
+        assert ds["observation__eye"].dims == ("node_i", "node_j")
     finally:
         ds.close()
 

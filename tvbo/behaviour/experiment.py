@@ -2638,12 +2638,12 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         return matrices
 
     def _host_observations(self) -> dict:
-        """Each observation a tvb run takes from data rather than records, by name, with its declared ``dims`` and the network's node labels bound as :class:`SimulationResult` binds tvboptim's.
+        """Each observation a tvb run takes from data rather than records, by name, with the axes :func:`tvbo.templates.tvboptim.utils.observation_dims` gives it and the network's node labels, bound as :class:`SimulationResult` binds tvboptim's.
 
         Raises:
             ValueError: If an observation reads one subject's data and no subject is active.
         """
-        from tvbo.data.types import _observation_dataarray
+        from tvbo.data.types import _known_observation_dims, _observation_dataarray
 
         values = {**self.bound_observations(), **self.connectome_observations()}
         unbound = sorted(set(self.dataset_observation_targets) - set(values))
@@ -2652,12 +2652,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                 f"tvb reads {', '.join(repr(name) for name in unbound)} from one subject's data (`dataset.subject.*`), and no subject is active. "
                 "Run it with `active_subject`, as the per-subject workflow fan-out does."
             )
-        declared = dict(keyed_items(self.observations, "observations"))
+        dims = _known_observation_dims(self)
         nodes = self.network.node_labels if self.network is not None else None
-        return {
-            name: _observation_dataarray(value, as_list(getattr(declared[name], "dims", None)) or None, nodes, name=name)
-            for name, value in values.items()
-        }
+        return {name: _observation_dataarray(value, dims.get(name), nodes, name=name) for name, value in values.items()}
 
     def bake_real_node_labels(self) -> bool:
         """Replace the model network's placeholder labels with real ones in place.
