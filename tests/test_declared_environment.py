@@ -223,6 +223,18 @@ def test_an_experiment_workflow_block_replaces_the_declared_packages_for_its_run
     assert unmet_requirements(study) == []
 
 
+def test_the_requirements_an_analysis_workflow_block_sets_are_asked_for_as_the_kit_installs_them():
+    """A kit installs the requirements an analysis's ``workflow`` block sets beside the experiments', so the check asks for those too."""
+    from tvbo.run.workflow import unmet_requirements
+
+    study = tvbo.SimulationStudy(
+        key="Needs",
+        experiments=[{"id": 1}],
+        analyses=[{"name": "fit", "workflow": {"requirements": [{"name": "tvbo-test-absent-package"}]}}],
+    )
+    assert unmet_requirements(study) == [("tvbo-test-absent-package", "not installed")]
+
+
 @pytest.mark.parametrize(
     ("written", "role"),
     [

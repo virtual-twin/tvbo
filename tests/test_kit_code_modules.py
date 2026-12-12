@@ -174,11 +174,12 @@ def kit(tmp_path) -> Path:
 
 
 def _run_args(snakefile: str, rule: str, rendered: str = "") -> list[str]:
-    """The ``tvbo run`` arguments of *rule*'s shell as the kit passes them, ``$RENDERED`` spelled as *rendered* (empty in spec mode, ``--rendered <script>`` under ``TVBO_CODE_SOURCE=frozen``) and the output directory spelled out."""
-    shell = "".join(re.findall(r'^\s*"(.*)"\s*$', _rule(snakefile, rule).split("shell:")[1], re.M))
-    command = (
-        shell.split("tvbo run ", 1)[1].replace("$RENDERED", rendered).replace("$(dirname {output})", "derivatives/tvbo/2")
-    )
+    """The ``tvbo run`` arguments of *rule*'s shell as the kit passes them, ``$RENDERED`` spelled as *rendered* (empty in spec mode, ``--rendered <script>`` under ``TVBO_CODE_SOURCE=frozen``) and ``$(dirname {output})`` as the directory of the rule's output under the kit's ``OUT_DIR``."""
+    text = _rule(snakefile, rule)
+    out_dir = re.search(r'^OUT_DIR = "(.*)"$', snakefile, re.M).group(1)
+    output = Path(out_dir, re.search(r'output:\s*f"\{OUT_DIR\}/(.*)"', text).group(1))
+    shell = "".join(re.findall(r'^\s*"(.*)"\s*$', text.split("shell:")[1], re.M))
+    command = shell.split("tvbo run ", 1)[1].replace("$RENDERED", rendered).replace("$(dirname {output})", str(output.parent))
     return ["run", *shlex.split(command)]
 
 
@@ -233,7 +234,7 @@ def test_only_the_rules_that_read_a_transform_import_the_figure_code(kit):
     for exp in ("1", "3"):
         assert f'"tvbo run spec/{exp}/experiment.yaml "' in _rule(snakefile, f"KitModules_exp_{exp}")
     plain = _rule(snakefile, "KitModules_ana_plain")
-    assert '"tvbo run spec/study.yaml --analysis=plain --results-root derivatives/tvbo -o derivatives/tvbo"' in plain
+    assert '"tvbo run spec/study.yaml --analysis=plain --results-root derivatives/tvbo -o $(dirname {output})"' in plain
     assert snakefile.count("--code-module") == 2
 
 

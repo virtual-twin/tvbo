@@ -203,7 +203,7 @@ def _analysis_fingerprint(analysis: Any, cohorts: Any = None, sources: Any = Non
 
     A slot that is empty (``None``, an empty list or mapping) or at its default is left out, at every depth, so a slot added to the datamodel leaves the digest of every declaration that does not set it unchanged (:func:`_set_slots`).
 
-    *cohorts* (:func:`tvbo.data.analysis_io.used_cohorts`) are the cohorts it reads with their members, and *sources* (:func:`tvbo.data.analysis_io.source_digests`) what it reads from outside the study's containers, each by a digest: a network it reads a layer of, over its declaration and its arrays, the file its ``table`` converts, over its bytes, and a file or folder its command takes as a path, over what it holds. Both change its numbers as surely as its own declaration does. An analysis that reads neither digests exactly as its declaration alone.
+    *cohorts* (:func:`tvbo.data.analysis_io.used_cohorts`) are the cohorts it reads with their members, and *sources* (:func:`tvbo.data.analysis_io.source_digests`) what it reads from outside the study's containers, each by a digest: a network it reads a layer of, over its declaration and its arrays, the file its ``table`` converts, over its bytes, and a file or folder its command takes as a path, over what it holds. Both change its numbers as surely as its own declaration does. An analysis that reads neither digests exactly as its declaration alone. Its ``workflow`` places its rule in a kit and changes no number, so it is not digested.
     """
     import hashlib
     import json
@@ -217,7 +217,10 @@ def _analysis_fingerprint(analysis: Any, cohorts: Any = None, sources: Any = Non
             return {str(k): plain(v, depth + 1) for k, v in sorted(obj.items())}
         return {k: plain(v, depth + 1) for k, v in sorted(_set_slots(obj).items())}
 
-    blob = json.dumps(plain(analysis), sort_keys=True, default=str)
+    digested = plain(analysis)
+    if isinstance(digested, dict):
+        digested.pop("workflow", None)
+    blob = json.dumps(digested, sort_keys=True, default=str)
     if cohorts:
         blob += json.dumps(plain(cohorts), sort_keys=True, default=str)
     if sources:

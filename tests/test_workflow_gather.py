@@ -766,3 +766,16 @@ def test_the_kit_targets_one_gathered_result(tmp_path, recipe_text):
         f"tvbo workflow finalize --parts-from {{_parts:q}} -o $(dirname {{output}}) --stem {STEM} --spec spec/200/experiment.yaml --results-root "
         in gather
     )
+
+
+@pytest.mark.parametrize(
+    ("declared", "pins"),
+    [(("1e-3", "1e-2"), (0.001, 0.01)), ((0, 1), (False, True)), ((0.1, 0.2), (0.1 + 1e-12, 0.2)), (("a", "b"), ("a", "b"))],
+    ids=["text-spelled-numbers", "bool-pins", "round-tripped-float", "text"],
+)
+def test_a_cell_is_placed_by_its_pin_read_as_a_number_where_it_is_one(declared, pins):
+    """A pin matches its declared value as a number wherever both read as one, a value YAML kept as the text ``1e-3`` and a bool pin included, and by its text otherwise."""
+    from tvbo.data.types import place_pinned_cells
+
+    cells = place_pinned_cells(["a.h5", "b.h5"], [{"x": pin} for pin in pins], ["x"], {"x": declared})
+    assert cells == {(0,): 0, (1,): 1}
