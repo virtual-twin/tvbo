@@ -1,0 +1,1 @@
+- **A timed run on macOS no longer fails where `PATH` lacks `/usr/sbin`.** The CPU model every timing record names is read from `/usr/sbin/sysctl` by its path, where macOS always installs it, rather than looked up on `PATH`.
