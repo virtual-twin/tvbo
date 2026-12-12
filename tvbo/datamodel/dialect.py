@@ -464,6 +464,12 @@ def refuse_dotted_parent(data: dict) -> None:
             )
 
 
+def _fold_software_requirement(data: dict) -> None:
+    """Read the ``optional`` flag an older tvbo wrote on every requirement, so its records and run sidecars still load: ``optional: true``, written as a boolean or as text, is ``role: optional`` (a ``dev`` package, which no run needs either, keeps its role), and ``optional: false`` says nothing the role does not."""
+    if str(data.pop("optional", False)).lower() == "true" and data.get("role") != "dev":
+        data["role"] = "optional"
+
+
 SEMANTIC_FOLDS = {
     "StateVariable": _fold_state_variable_domain,
     "Dynamics": _fold_dynamics,
@@ -471,6 +477,7 @@ SEMANTIC_FOLDS = {
     "NodeTemplate": _fold_node_template,
     "Network": _fold_network,
     "Edge": refuse_dotted_parent,
+    "SoftwareRequirement": _fold_software_requirement,
 }
 """Per-class dialect a table of renames cannot express, keyed like the other tables.
 

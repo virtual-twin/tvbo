@@ -1,4 +1,4 @@
-"""A study, its analyses, its experiments and the functions and solvers they use each declare the packages their code needs in one ``environment`` slot; every reader takes the union of all of them, and `tvbo run` refuses to start without them."""
+"""A study, its analyses, its experiments and the functions and solvers they use each declare the packages their code needs in one ``environment`` slot; every reader takes the union of all of them, and a run refuses to start without those of what it runs."""
 
 from __future__ import annotations
 
@@ -105,16 +105,26 @@ def test_the_study_analysis_and_experiment_environments_reach_the_kits_requireme
         ({"name": "fooof", "version": "1.1.1", "version_spec": ">=1"}, ["fooof>=1"]),
         ({"name": "lapy", "url": "https://github.com/Deep-MI/LaPy"}, ["lapy"]),
         ({"name": "lapy", "source_url": "git+https://github.com/Deep-MI/LaPy"}, ["git+https://github.com/Deep-MI/LaPy"]),
+        ({"name": "black", "role": "dev"}, []),
+        ({"name": "fooof", "role": "optional"}, ["fooof"]),
     ],
-    ids=["julia-package-not-pip", "version-pins-exactly", "version-spec-wins", "homepage-not-installed", "source-installed"],
+    ids=[
+        "julia-package-not-pip",
+        "version-pins-exactly",
+        "version-spec-wins",
+        "homepage-not-installed",
+        "source-installed",
+        "dev-not-installed",
+        "optional-installed",
+    ],
 )
 def test_the_kit_installs_with_pip_what_pip_installs_as_declared(declared: dict, pip: list):
-    """Only a ``pypi`` package is a pip line, the deprecated ``version`` pins it exactly, and the deprecated ``url``, a homepage, is not installed from."""
+    """Only a ``pypi`` package a run may use is a pip line: a ``dev`` one, needed to build, is not, and an ``optional`` one is. The deprecated ``version`` pins exactly, and the deprecated ``url``, a homepage, is not installed from."""
     from tvbo.datamodel.pydantic import SoftwareRequirement
-    from tvbo.run.workflow import WorkflowPlan, _normalised
+    from tvbo.run.workflow import WorkflowPlan, required
 
     plan = WorkflowPlan.__new__(WorkflowPlan)
-    plan.requirements = _normalised([SoftwareRequirement(**declared)])
+    plan.requirements = required(None, {"requirements": [SoftwareRequirement(**declared)]})
     assert plan.pip_specs == pip
 
 
@@ -187,7 +197,7 @@ def test_a_function_built_from_a_callable_declares_its_package_and_reimports_it_
         ({"name": "numpy", "version_spec": ">=1"}, []),
         ({"name": "numpy", "version_spec": "<1"}, [("numpy<1", f"{version('numpy')} installed")]),
         ({"name": "tvbo-test-absent-package"}, [("tvbo-test-absent-package", "not installed")]),
-        ({"name": "tvbo-test-absent-package", "optional": True}, []),
+        ({"name": "tvbo-test-absent-package", "role": "optional"}, []),
         ({"name": "tvbo-test-absent-package", "role": "dev"}, []),
         ({"name": "numpy", "version_spec": "latest"}, [("numpylatest", "`latest` is not a version specifier")]),
         ({"name": "BifurcationKit", "ecosystem": "julia_registry"}, []),
@@ -213,17 +223,108 @@ def test_an_experiment_workflow_block_replaces_the_declared_packages_for_its_run
     assert unmet_requirements(study) == []
 
 
-def test_a_skipped_sub_study_asks_for_none_of_its_packages():
-    """A sub-study ``--skip`` drops runs nothing, so its packages are not asked for; those of the study it sits beside are."""
-    from tvbo.run.study import StudyRunError, require_declared
+@pytest.mark.parametrize(
+    ("written", "role"),
+    [
+        ({"optional": True}, "optional"),
+        ({"optional": False}, "runtime"),
+        ({"optional": "false"}, "runtime"),
+        ({"optional": True, "role": "dev"}, "dev"),
+    ],
+    ids=["optional", "not-optional", "not-optional-as-text", "dev-keeps-its-role"],
+)
+def test_the_optional_flag_an_older_tvbo_wrote_reads_as_the_role(written: dict, role: str):
+    """Every run sidecar an older tvbo wrote carries ``optional`` on each requirement, so the flag still loads, as the role that says the same."""
+    from tvbo.datamodel.pydantic import SoftwareRequirement
 
-    def needs(key, package):
-        return {"key": key, "environment": {"name": key, "requirements": [{"name": package}]}}
+    requirement = SoftwareRequirement(name="fooof", **written)
+    assert requirement.role == role
+    assert "optional" not in requirement.model_dump(exclude_none=True)
 
-    paper = tvbo.SimulationStudy(key="Paper", studies=[needs("Pang2023", "tvbo-test-absent-package"), needs("Kept", "numpy")])
+
+def _needs(key: str, package: str) -> dict:
+    return {"key": key, "environment": {"name": key, "requirements": [{"name": package}]}}
+
+
+def test_a_tree_run_asks_before_its_first_study_for_the_packages_of_every_study_it_runs(monkeypatch, tmp_path: Path):
+    """A sub-study ``--skip`` drops runs nothing, so its packages are not asked for; those of every study the tree runs are, before the first one starts."""
+    from tvbo.run import study as study_run
+
+    ran = []
+    monkeypatch.setattr(study_run, "run_study", lambda study, *_, **__: ran.append(study.key) or True)
+    paper = tvbo.SimulationStudy(
+        key="Paper", studies=[_needs("Pang2023", "tvbo-test-absent-package"), _needs("Kept", "numpy")]
+    )
+    spec = str(tmp_path / "Paper.yaml")
+    with pytest.raises(study_run.StudyRunError, match="tvbo-test-absent-package"):
+        study_run.run_tree(paper, spec)
+    assert ran == []
+    study_run.run_tree(paper, spec, skip=("Pang2023",))
+    assert ran == ["Kept", "Paper"]
+
+
+@pytest.fixture
+def fourth_needs_absent(recipe: Path, monkeypatch) -> list:
+    """The study with experiment 4 declaring a package no interpreter has, every other package one tvbo itself installs, and the experiments a run of it runs recorded in place of running them."""
+    from tvbo.run import study as study_run
+
+    written = (
+        STUDY.replace("{name: pandas}", "{name: tvbo-test-absent-package}")
+        .replace('{name: lapy, version_spec: ">=1.6"}', "{name: numpy}")
+        .replace('{name: nibabel, version_spec: ">=5"}', "{name: scipy}")
+    )
+    recipe.write_text(written, encoding="utf-8")
+    ran = []
+    monkeypatch.setattr(study_run, "run_experiment", lambda experiment, *_, **__: ran.append(experiment.id))
+    return ran
+
+
+def test_a_run_asks_only_for_the_packages_of_the_experiments_it_runs(recipe: Path, fourth_needs_absent: list):
+    """``--experiment 3`` does not run experiment 4, so the package only experiment 4 declares is not asked for; selecting experiment 4 asks for it before anything runs."""
+    from tvbo.run import study as study_run
+
+    study = tvbo.SimulationStudy.from_file(str(recipe))
+    study_run.run_study(study, str(recipe), experiment="3")
+    assert fourth_needs_absent == [3]
+    with pytest.raises(study_run.StudyRunError, match="tvbo-test-absent-package"):
+        study_run.run_study(study, str(recipe), experiment="4")
+    assert fourth_needs_absent == [3]
+
+
+def test_a_run_of_named_analyses_asks_for_none_of_the_experiments_packages(
+    recipe: Path, fourth_needs_absent: list, monkeypatch
+):
+    """``--analysis`` runs no experiment, so it asks for the packages of the analyses it runs and the study's own, not experiment 4's."""
+    from tvbo.run import study as study_run
+
+    produced = []
+    monkeypatch.setattr(
+        study_run, "_run_study_analyses", lambda study, analyses, *_, **__: produced.extend(a.name for a in analyses) or True
+    )
+    study_run.run_named_analyses(tvbo.SimulationStudy.from_file(str(recipe)), str(recipe), "eigenmodes")
+    assert produced == ["eigenmodes"]
+    assert fourth_needs_absent == []
+
+
+def test_a_study_run_from_python_refuses_before_it_runs(recipe: Path, fourth_needs_absent: list, tmp_path: Path):
+    """``SimulationStudy.run()`` takes the path ``tvbo run`` takes, so it refuses as the CLI does, before any experiment runs."""
+    from tvbo.run.study import StudyRunError
+
     with pytest.raises(StudyRunError, match="tvbo-test-absent-package"):
-        require_declared(paper)
-    require_declared(paper, ("Pang2023",))
+        tvbo.SimulationStudy.from_file(str(recipe)).run(root=tmp_path / "out")
+    assert fourth_needs_absent == []
+
+
+def test_a_dry_run_of_a_tree_runs_nothing_and_asks_for_nothing(tmp_path: Path):
+    """``--dry-run`` lists what a tree would run and runs none of it, so it asks for no package."""
+    tree = tmp_path / "Paper.yaml"
+    tree.write_text(
+        "tvbo_class: tvbo:SimulationStudy\nkey: Paper\nstudies:\n"
+        "  - {key: Pang2023, environment: {name: pang, requirements: [{name: tvbo-test-absent-package}]}}\n",
+        encoding="utf-8",
+    )
+    result = CliRunner().invoke(app, ["run", str(tree), "--dry-run"])
+    assert result.exit_code == 0, result.output
 
 
 def test_a_local_function_rebuilt_from_its_record_is_read_from_its_source():
