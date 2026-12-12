@@ -3104,10 +3104,10 @@ def _used_ref(used):
     return str(ana) if ana is not None else None
 
 
-def _refuse_by_label(used) -> None:
-    """Refuse a figure binding that declares ``reconcile: by_label``, naming it.
+def _refuse_unread_slots(used) -> None:
+    """Refuse a figure binding that declares ``reconcile: by_label`` or a ``coordinate``, naming it.
 
-    A figure draws what a binding reads in its container's order and lays nothing out on another node order, so the directive would pass for an alignment that never happened. Every binding a figure opens is checked here before its container is looked up: by :func:`_resolve_layer` a layer of any panel, inset or grid cell, its ``label_used``, and an annotation's ``used``, ``tail_used`` and ``significance``, and by :func:`_mesh_container` a surface's mesh. The slot defaults to ``none``, so only a declared ``by_label`` is refused.
+    A figure draws what a binding reads in its container's order and lays nothing out on another node order, so the directive would pass for an alignment that never happened; and it draws the values a binding reads, so a ``coordinate`` to hand over in their place would be ignored. Every binding a figure opens is checked here before its container is looked up: by :func:`_resolve_layer` a layer of any panel, inset or grid cell, its ``label_used``, and an annotation's ``used``, ``tail_used`` and ``significance``, and by :func:`_mesh_container` a surface's mesh. ``reconcile`` defaults to ``none``, so only a declared ``by_label`` is refused.
     """
     from tvbo.data.dataref import reconcile_mode, reference_text
 
@@ -3116,15 +3116,19 @@ def _refuse_by_label(used) -> None:
             f"`reconcile: by_label` on {reference_text(used)} lays it out on a node order by label, and a figure draws what it reads in its container's order, so it would pass for an alignment that never happened. "
             "A `surface`, `volume` or `network` panel places a per-node layer on its nodes by label without it; on a figure's bindings, drop `reconcile`."
         )
+    if getattr(used, "coordinate", None) is not None:
+        raise ValueError(
+            f"`coordinate: {used.coordinate}` on {reference_text(used)} hands over a coordinate in place of the values, and a figure draws the values its binding reads. Draw the coordinate as an axis of those values through the layer's `encoding`, or read it in an analysis and bind that."
+        )
 
 
 def _mesh_container(ref: dict, base_dir) -> str:
     """The result container a surface's ``used`` binding names, found by the lookup a layer's ``used`` takes, or the path its analysis writes while that analysis has not run (:func:`_container_path` with ``planned``).
 
-    A mesh is the container's ``vertices`` and ``faces`` together, so the binding says only where the result is: an ``output``, ``sel`` or ``transform`` on it would be accepted and then ignored, and is refused instead, as ``reconcile: by_label`` is on every figure binding (:func:`_refuse_by_label`).
+    A mesh is the container's ``vertices`` and ``faces`` together, so the binding says only where the result is: an ``output``, ``sel`` or ``transform`` on it would be accepted and then ignored, and is refused instead, as ``reconcile: by_label`` and a ``coordinate`` are on every figure binding (:func:`_refuse_unread_slots`).
     """
     used = SimpleNamespace(**ref)
-    _refuse_by_label(used)
+    _refuse_unread_slots(used)
     stated = sorted(name for name in ("output", "sel", "transform") if ref.get(name))
     if stated:
         raise ValueError(
@@ -3138,7 +3142,7 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
 
     Under an ``animation`` the layer also gets its frame role. Undeclared, the role is read off the data: a layer carrying the animated dimension is what moves, one that does not is the fixed backdrop. That inference is the whole reason a two-panel movie needs no per-layer annotation, and a `frame:` on the layer overrides it.
 
-    Every layer and annotation binding a figure draws or prints passes through here, so a ``used`` declaring ``reconcile: by_label`` is refused here (:func:`_refuse_by_label`), before anything is opened.
+    Every layer and annotation binding a figure draws or prints passes through here, so a ``used`` declaring ``reconcile: by_label`` or a ``coordinate`` is refused here (:func:`_refuse_unread_slots`), before anything is opened.
 
     A ``used`` naming a network (:func:`~tvbo.data.dataref.names_a_network`) is read from that network (:func:`network_layer`), and the entry carries its sidecar under ``network``; an entry gains ``twin`` when the layer is drawn on its panel's second y axis. Both keys are absent otherwise, so an entry that uses neither is what it always was.
 
@@ -3149,7 +3153,7 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
     from tvbo.data.dataref import names_a_network
 
     used, enc = layer.used, getattr(layer, "encoding", None)
-    _refuse_by_label(used)
+    _refuse_unread_slots(used)
     network = names_a_network(used, base_dir)
     # str() collapses the MarkType enum (dataclass flavor) to a plain string the template compares.
     mark = str(layer.mark) if layer.mark else ("heatmap" if panel_kind == "heatmap" else "line")

@@ -12,6 +12,7 @@ import shutil
 import string
 import subprocess
 import tempfile
+from collections import deque
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -52,7 +53,7 @@ def placeholders(command) -> set[str]:
 def render_command(analysis, kwargs: dict) -> dict:
     """The arrays the analysis's command writes, keyed by output name, and under ``execution.timing`` its timing record as ``timing__<name>``.
 
-    The command runs as ``Command`` states: placeholders filled from *kwargs*, in a working directory emptied before each pass, inside its ``container`` when it declares one. Its outputs are read once the last pass has ended. The record's ``peak_memory`` is the largest peak of one pass's process, as the kernel reports it for that process once reaped (:func:`os.wait4`), start-up included. A declared ``null_argv`` is timed first, the same way, as the part :data:`~tvbo.run.timing.NULL_PART`, and its largest peak is the record's ``baseline_memory``; without one the record has no baseline.
+    The command runs as ``Command`` states: placeholders filled from *kwargs*, in a working directory emptied before each pass, inside its ``container`` when it declares one. Its outputs are read once the last pass has ended, an output declared so that it cannot be read being refused before the first (:func:`_refuse_unreadable_outputs`). The record's ``peak_memory`` is the largest peak of one pass's process, as the kernel reports it for that process once reaped (:func:`os.wait4`), start-up included. A declared ``null_argv`` is timed first, the same way, as the part :data:`~tvbo.run.timing.NULL_PART`, and its largest peak is the record's ``baseline_memory``; without one the record has no baseline.
     """
     call = _slot(analysis, "callable")
     command = _slot(call, "command")
@@ -65,6 +66,7 @@ def render_command(analysis, kwargs: dict) -> dict:
         raise ValueError(f"{where}: declares an argument named `{WORKDIR}`, the placeholder of the pass's working directory.")
     if _slot(command, "binds") and not _slot(command, "container"):
         raise ValueError(f"{where}: declares `binds` and no `container`; a bind mount is a container's.")
+    _refuse_unreadable_outputs(where, command)
     with tempfile.TemporaryDirectory(prefix="tvbo-command-") as scratch:
         workdir, log = Path(scratch) / WORKDIR, Path(scratch) / "output.log"
         values, paths = _values(where, kwargs, Path(scratch) / "inputs")
@@ -77,7 +79,7 @@ def render_command(analysis, kwargs: dict) -> dict:
             workdir.mkdir()
 
         def read(_=None) -> dict:
-            produced.update(_outputs(where, command, values, workdir))
+            produced.update(_outputs(where, command, values, workdir, log))
             return produced
 
         if _slot(_slot(analysis, "execution"), "timing") is None:
@@ -286,11 +288,11 @@ def _program(where: str, program: str) -> str:
 
 
 def _run(where: str, argv: list[str], workdir: Path, log: Path, failure: str | None = None) -> int:
-    """One pass: the process run to its exit in *workdir*, what it prints kept in *log*, and the peak resident set size of its largest process in bytes (:class:`tvbo.run.timing.ProcessPeak`); refused with the end of what it printed when its status is not zero, as the command's exit or, given *failure*, as that failing."""
-    with open(log, "w+b") as out:
+    """One pass: the process run to its exit in *workdir*, its standard output kept in *log* and its standard error beside it, with the suffix ``.err``, and the peak resident set size of its largest process in bytes (:class:`tvbo.run.timing.ProcessPeak`); refused with the end of what it printed when its status is not zero, as the command's exit or, given *failure*, as that failing."""
+    with open(log, "w+b") as out, open(log.with_suffix(".err"), "w+b") as err:
         from tvbo.run.timing import ProcessPeak
 
-        process = subprocess.Popen(argv, cwd=workdir, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
+        process = subprocess.Popen(argv, cwd=workdir, stdin=subprocess.DEVNULL, stdout=out, stderr=err)
         peak = ProcessPeak(process.pid)
         try:
             _, status, usage = os.wait4(process.pid, 0)
@@ -302,20 +304,49 @@ def _run(where: str, argv: list[str], workdir: Path, log: Path, failure: str | N
             peak.stop()
         process.returncode = os.waitstatus_to_exitcode(status)
         if process.returncode:
-            out.seek(0)
-            tail = "\n".join(out.read().decode(errors="replace").strip().splitlines()[-20:])
+            printed = []
+            for stream in (out, err):
+                stream.seek(0)
+                printed += stream.read().decode(errors="replace").strip().splitlines()
+            tail = "\n".join(printed[-20:])
             said = f"{failure} failed" if failure else f"the command {argv[0]} exited"
             raise RuntimeError(f"{where}: {said} with status {process.returncode}:\n{tail}")
     return peak.bytes(usage)
 
 
-def _outputs(where: str, command, values: dict, workdir: Path) -> dict:
-    """Each declared output read from the file the last pass wrote in *workdir*, under its declared dims."""
+def _refuse_unreadable_outputs(where: str, command) -> None:
+    """Refuse, before the command runs and naming *where* and the output, a declared output that cannot be read: one declaring both or neither of ``file`` and ``stdout``, and one read from ``stdout``, which is one number, that declares ``dims`` or whose pattern has several groups."""
+    for key, output in _arg_items(_slot(command, "outputs"), "outputs"):
+        at, file, pattern = f"{where}, output {key!r}", _slot(output, "file"), _slot(output, "stdout")
+        if (file is None) == (pattern is None):
+            said = (
+                "declares `file` and `stdout`; an output is read from one" if file else "declares neither `file` nor `stdout`"
+            )
+            raise ValueError(f"{at}: {said}, the file the command writes or what it prints.")
+        if pattern is None:
+            continue
+        if _slot(output, "dims"):
+            raise ValueError(f"{at}: declares `dims` beside `stdout`, which reads one number.")
+        groups = re.compile(pattern).groups
+        if groups > 1:
+            raise ValueError(
+                f"{at}: the pattern `{pattern}` captures {groups} groups; it captures the one number the output is."
+            )
+
+
+def _outputs(where: str, command, values: dict, workdir: Path, log: Path) -> dict:
+    """Each declared output read from the file the last pass wrote in *workdir*, under its declared dims, or from its standard output *log*, read once where an output declares ``stdout`` (:func:`_printed`), the declarations checked before the command ran (:func:`_refuse_unreadable_outputs`)."""
     from tvbo.data.array_formats import read_array
 
+    outputs = _arg_items(_slot(command, "outputs"), "outputs")
+    printed = log.read_text(errors="replace") if any(_slot(o, "stdout") is not None for _, o in outputs) else ""
     out = {}
-    for key, output in _arg_items(_slot(command, "outputs"), "outputs"):
-        path = (workdir / _fill(where, str(_slot(output, "file")), values)).resolve()
+    for key, output in outputs:
+        file, pattern = _slot(output, "file"), _slot(output, "stdout")
+        if pattern is not None:
+            out[key] = _printed(f"{where}, output {key!r}", pattern, printed)
+            continue
+        path = (workdir / _fill(where, str(file), values)).resolve()
         if not path.is_relative_to(workdir.resolve()):
             raise ValueError(f"{where}, output {key!r}: its file {path} is outside the pass's working directory.")
         if not path.is_file():
@@ -323,3 +354,14 @@ def _outputs(where: str, command, values: dict, workdir: Path) -> dict:
             raise FileNotFoundError(f"{where}, output {key!r}: the command wrote no {path.name} (it wrote {wrote}).")
         out[key] = read_array(path, _slot(output, "key"), dims=tuple(as_list(_slot(output, "dims"))))
     return out
+
+
+def _printed(where: str, pattern: str, printed: str) -> float:
+    """The number the regular expression *pattern*, of at most one group (:func:`_refuse_unreadable_outputs`), captures in its last match of *printed*, the command's standard output: its group, or the whole match where it has none. Refused, naming *where*: no match, and a capture that is no number."""
+    last = next(iter(deque(re.finditer(pattern, printed, re.MULTILINE), maxlen=1)), None)
+    if last is None:
+        raise ValueError(f"{where}: the command printed nothing that matches `{pattern}` on its standard output.")
+    captured = last.group(1 if last.re.groups else 0) or ""
+    if not _number(captured):
+        raise ValueError(f"{where}: the pattern `{pattern}` captured {captured!r}, which is no number.")
+    return float(captured)

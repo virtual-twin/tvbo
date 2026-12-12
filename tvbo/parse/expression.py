@@ -118,7 +118,7 @@ ARRAY_FUNCTIONS = {
     ),  # mode_sum(X) → sum over the mode axis, keepdims ({np,jnp}.sum(X, axis=-1, keepdims=True))
     # Linear-algebra ops (e.g. streaming co-moment reducers, projections).
     "outer": Function("outer"),  # outer(a, b) → rank-1 outer product a_i b_j
-    "diag": Function("diag"),  # diag(M) → the main diagonal of M as a vector
+    "diag": Function("diag"),  # diag(M) → the main diagonal of the trailing two axes of M, its leading axes kept
     "zero_diagonal": Function("zero_diagonal"),  # zero_diagonal(M) → M with its main diagonal set to 0
     "matmul": Function("matmul"),  # matmul(A, B) → ordinary matrix product A @ B
     "strided_convolve": Function(
@@ -156,10 +156,11 @@ ARRAY_FUNCTIONS = {
     ),  # rankdata(x, axis) → 1-based ranks along axis, ties averaged (scipy.stats.rankdata, method='average')
     "pinv": Function("pinv"),  # pinv(M, rtol) → Moore-Penrose pseudo-inverse, singular values ≤ rtol·max treated as zero
     "hann": Function("hann"),  # hann(n) → periodic Hann window of n samples (scipy.signal.get_window('hann', n))
+    "ravel": Function("ravel"),  # ravel(x, name) → every entry of x along one axis of that name
     "rfftfreq": Function("rfftfreq"),  # rfftfreq(n, d) → frequencies of a length-n real FFT at sample spacing d
     "welch": Function(
         "welch"
-    ),  # welch(x, window, fs, noverlap, nfft, detrend) → one-sided Welch PSD along the leading axis (scipy.signal.welch)
+    ),  # welch(x, window, fs, noverlap, nfft, detrend[, scaling]) → one-sided Welch PSD along the leading axis, or its power with 'spectrum' (scipy.signal.welch)
     "any": Function("any"),  # any(x) → True if any element is truthy ({np,jnp}.any); e.g. any(p_div <= sig)
     "all": Function("all"),  # all(x) → True if every element is truthy ({np,jnp}.all)
     # Order statistics and one-axis operations, each with numpy's positional arguments and defaults; an axis is an integer literal or an axis name.
@@ -200,7 +201,7 @@ ARRAY_FUNCTIONS = {
     ),  # histogram(x, n_bins, lower, upper, density) → counts (or density) in n_bins equal bins on [lower, upper] ({np,jnp}.histogram), traceable
     "spectrogram": Function(
         "spectrogram"
-    ),  # spectrogram(x, window, fs, noverlap, nfft, detrend) → one-sided density of each segment along the leading axis (scipy.signal.spectrogram)
+    ),  # spectrogram(x, window, fs, noverlap, nfft, detrend[, scaling]) → one-sided density of each segment along the leading axis, or its power with 'spectrum' (scipy.signal.spectrogram)
     "tukey": Function(
         "tukey"
     ),  # tukey(n, alpha) → periodic Tukey window of n samples (scipy.signal.windows.tukey(n, alpha, sym=False))

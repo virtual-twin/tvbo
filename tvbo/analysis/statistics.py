@@ -1,9 +1,11 @@
 """Statistics over stored, labelled arrays: the implementations behind the software-based curated functions.
 
-Each function here is named by a record in ``tvbo/database/functions/`` (``SpreadBand``, ``Correlation``, ``GroupedCorrelation``, ``ConcordanceCorrelation``, ``FalseDiscoveryControl``, ``Histogram``, ``PhaseLockingValue``, ``PhaseLagIndex``, ``AtOptimum``, ``HierarchicalClustering``, ``ArrayDifference``, ``PairedAgreement``, ``PairwiseCorrelation``, ``TwoSampleKS``, ``ChiSquareQuantile``, ``GridAgreement``, ``KernelDensity``, ``TableToArray``, ``Rank``) and returns a labelled array or a mapping of them, which a study-level analysis stores under its own name or one variable per key. The correlations, the counts and the false discovery control run along one named dimension and keep every other one, so a statistic per question, region or pair is one call on the whole array rather than a loop in the study; the phase-synchrony measures pair the nodes of the one other, the value at an optimum is searched over every dimension of its score, and the agreement measures set a reproduced array beside a reference one.
+Each function here is named by a record in ``tvbo/database/functions/`` (``SpreadBand``, ``Correlation``, ``GroupedCorrelation``, ``ConcordanceCorrelation``, ``FalseDiscoveryControl``, ``Histogram``, ``PhaseLockingValue``, ``PhaseLagIndex``, ``AtOptimum``, ``HierarchicalClustering``, ``ArrayDifference``, ``PairedAgreement``, ``PairwiseCorrelation``, ``TwoSampleKS``, ``ChiSquareQuantile``, ``GridAgreement``, ``KernelDensity``, ``TableToArray``, ``Rank``, ``Reduce``) and returns a labelled array or a mapping of them, which a study-level analysis stores under its own name or one variable per key. The correlations, the counts and the false discovery control run along one named dimension and keep every other one, so a statistic per question, region or pair is one call on the whole array rather than a loop in the study; the phase-synchrony measures pair the nodes of the one other, the value at an optimum is searched over every dimension of its score, and the agreement measures set a reproduced array beside a reference one.
 """
 
 from __future__ import annotations
+
+import warnings
 
 import numpy as np
 
@@ -24,6 +26,14 @@ METHODS = ("bh", "by")
 
 DIRECTIONS = ("max", "min", "median")
 """Where a score's optimum lies: at the largest score, at the smallest, or at the lower median."""
+
+REDUCE_STATISTICS = ("mean", "median", "min", "first", "none")
+"""How :func:`reduce_along` reads values along a dimension: their mean, median or minimum, NaN left out, the first entry, or every entry."""
+
+
+def _quiet_nan_slices():
+    """A context in which a slice of nothing but NaN gives NaN without a ``RuntimeWarning``, as the NaN-skipping reductions of numpy return it."""
+    return warnings.catch_warnings(action="ignore", category=RuntimeWarning)
 
 
 def group_index(values, n_groups: int, grouping: str = "equal_width") -> np.ndarray:
@@ -255,8 +265,6 @@ def spread_band(values, dim: str, statistic: str, ddof=None) -> dict:
     Returns:
         ``center`` on the other dimensions of *values*, and ``band`` on them and a last dimension ``bound`` labelled ``lower`` and ``upper``, the order in which the ``band`` and ``errorbar`` marks read the two edges.
     """
-    import warnings
-
     import xarray as xr
 
     if statistic not in STATISTICS:
@@ -268,8 +276,7 @@ def spread_band(values, dim: str, statistic: str, ddof=None) -> dict:
     if statistic == "median_iqr" and ddof is not None:
         raise ValueError(f"`median_iqr` takes no `ddof`, got {ddof!r}; a percentile has no degrees of freedom.")
     values = _along(values, dim, "values")
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)  # a slice of nothing but NaN gives NaN, not a warning
+    with _quiet_nan_slices():
         if statistic == "mean_sd":
             center = values.reduce(np.nanmean, dim)
             sd = values.reduce(np.nanstd, dim, ddof=ddof)
@@ -375,6 +382,24 @@ def _ranked_cells(scores: np.ndarray, labels: dict, keep: np.ndarray) -> list:
     order = sorted(labels)
     found = [(scores[tuple(at)], {d: labels[d][i] for d, i in zip(labels, at, strict=True)}) for at in np.argwhere(keep)]
     return sorted(found, key=lambda pair: (pair[0], tuple(pair[1][d] for d in order)))
+
+
+def reduce_along(values, dim: str, statistic: str):
+    """*values* reduced along *dim* by *statistic* (:data:`REDUCE_STATISTICS`): ``mean``, ``median`` and ``min`` leave out NaN entries, as :func:`numpy.nanmean`, :func:`numpy.nanmedian` and :func:`numpy.nanmin` do, a slice of nothing but NaN giving NaN, the reductions a target's ``reduce`` reads (:data:`tvbo.analysis.targets._REDUCTIONS`); ``first`` is the first entry along *dim* in its stored order; ``none`` keeps every entry.
+
+    *dim* stays, as one unlabelled axis of one entry for a reduction and of every entry for ``none``, so the results of all statistics have the same dimensions and coordinates and a ``space`` over *statistic* stacks them, padding the shorter with NaN as it pads every axis that carries no labels: every coordinate along *dim*, its labels and any other, is dropped. Every other dimension keeps its labels; a bare 1-D *values* runs along *dim*.
+    """
+    from tvbo.analysis.targets import _REDUCTIONS
+
+    if statistic not in REDUCE_STATISTICS:
+        raise ValueError(f"statistic must be one of {REDUCE_STATISTICS}, got {statistic!r}.")
+    values = _along(values, dim, "values")
+    with _quiet_nan_slices():
+        if statistic in _REDUCTIONS:
+            values = values.reduce(_REDUCTIONS[statistic], dim, keepdims=True)
+        elif statistic == "first":
+            values = values.isel({dim: [0]})
+    return values.drop_vars([c for c in values.coords if dim in values[c].dims])
 
 
 def at_optimum(score, value, direction: str) -> dict:

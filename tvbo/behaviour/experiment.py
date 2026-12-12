@@ -910,13 +910,16 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def configure(self):
         """Resolve coupling declarations and normalize delay flags.
 
-        Runs at the execution boundary and is backend-agnostic and idempotent: the resolved state persists on the experiment so YAML re-serialization and metadata export reflect what was actually executed. Delayed integration/coupling is disabled when the network has no delays (`Network.integrated_delays`, asked with this experiment's integration step and clock) or they are all zero, as with an infinite conduction speed. Tract lengths or a delay layer that depend on a ``used:`` reference, their own or an argument's of a transform on them (:meth:`Network.reads_references`), have no values until a run binds the network's references (:meth:`Network.bind_references`), so until then the declared delay flags stand, and once they are bound an error reading them is raised here. So is an error reading the delays of a network that declares them (:meth:`Network.declares_delays`): a delay layer in a unit that is no time is refused, not answered with an undelayed run. A transform aimed at a layer the network does not have is refused (:meth:`Network.refuse_transforms_without_a_layer`). Declarative stimulus events are lowered at the same boundary, turning `target_variable` into a name and `target_regions` into node indices — the fields codegen consumes. An optimization's ``trajectory_observations``, its loss and its fit controls are checked here too (`_validate_trajectory_observations`, `_validate_optimization_losses`, `_validate_fit_controls`), so one set after construction is refused before any backend renders it.
+        Runs at the execution boundary and is backend-agnostic and idempotent: the resolved state persists on the experiment so YAML re-serialization and metadata export reflect what was actually executed. Delayed integration/coupling is disabled when the network has no delays (`Network.integrated_delays`, asked with this experiment's integration step and clock) or they are all zero, as with an infinite conduction speed. Tract lengths or a delay layer that depend on a ``used:`` reference, their own or an argument's of a transform on them (:meth:`Network.reads_references`), have no values until a run binds the network's references (:meth:`Network.bind_references`), so until then the declared delay flags stand, and once they are bound an error reading them is raised here. So is an error reading the delays of a network that declares them (:meth:`Network.declares_delays`): a delay layer in a unit that is no time is refused, not answered with an undelayed run. A transform aimed at a layer the network does not have is refused (:meth:`Network.refuse_transforms_without_a_layer`). Declarative stimulus events are lowered at the same boundary, turning `target_variable` into a name and `target_regions` into node indices — the fields codegen consumes. An optimization's ``trajectory_observations``, its loss and its fit controls are checked here too (`_validate_trajectory_observations`, `_validate_optimization_losses`, `_validate_fit_controls`), so one set after construction is refused before any backend renders it, and so are the coordinates the observations declare, which read literals only and are evaluated here (:func:`tvbo.data.types.declared_observation_coords`).
         """
+        from tvbo.data.types import declared_observation_coords
+
         _resolve_coupling(self)
         self._resolve_events()
         self._validate_trajectory_observations()
         self._validate_optimization_losses()
         self._validate_fit_controls()
+        declared_observation_coords(self)
 
         network = getattr(self, "network", None)
         if network is None:
@@ -1498,6 +1501,17 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         return [found[name] for name in sorted(found)]
 
     @contextmanager
+    def references_bound(self, results_root=None, *, arguments: bool = True, subject_pending: bool = False):
+        """Bind what this experiment's references read in a run whose containers lie under *results_root*: its network's and its producers' ``used:`` references (:meth:`_bind_network_references`), which stay bound after the block as a run leaves them, and, when *arguments*, its bound arguments, which hold their values while the block runs (:meth:`arguments_bound`).
+
+        :meth:`run` executes inside it, its arguments held unless it runs pre-rendered code, and a kit renders its frozen script inside it (``tvbo.cli.workflow._freeze_backend_script``), so the two render the same code. *subject_pending* states that the code is rendered before the subject it runs for is named, as a kit's frozen script is: an experiment that reads the running subject's own member of a cohort (:meth:`per_subject_cohorts`) then leaves its references unbound, and each subject's run binds its own member.
+        """
+        if not (subject_pending and self.per_subject_cohorts()):
+            self._bind_network_references(results_root)
+        with self.arguments_bound(results_root) if arguments else nullcontext():
+            yield self
+
+    @contextmanager
     def arguments_bound(self, results_root=None):
         """Hold, while the block runs, each bound argument's value (:meth:`bound_arguments`) as its ``value`` in place of its reference, which is restored after it.
 
@@ -1655,13 +1669,13 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         Returns:
             An `ExperimentResult` holding the integrated time series and any observations, with `source` set to this experiment.
 
-        Everything the backend needs but the spec does not carry inline is resolved just before the call: network-sourced observations such as an empirical FC target, this subject's dataset-sourced targets reconciled to the model's node labels, parameters sourced from another experiment's operating point (injected as `seed_params`), exploration-builder arguments sourced from another experiment (injected as `builder_data`), and the arguments bound to another run's or an analysis's output, which the rendered code carries as literals (`arguments_bound`, against *results_root*). Each is set only when present, so an experiment declaring none is unaffected.
+        Everything the backend needs but the spec does not carry inline is resolved just before the call: network-sourced observations such as an empirical FC target, this subject's dataset-sourced targets reconciled to the model's node labels, parameters sourced from another experiment's operating point (injected as `seed_params`), exploration-builder arguments sourced from another experiment (injected as `builder_data`), and, against *results_root*, the network's ``used:`` references and the arguments bound to another run's or an analysis's output, which the rendered code carries as literals (`references_bound`). Each is set only when present, so an experiment declaring none is unaffected.
 
         """
         from tvbo.adapters.base import require_observations
 
         self._activate_subject(kwargs)
-        with self.arguments_bound(results_root) if rendered_code is None else nullcontext():
+        with self.references_bound(results_root, arguments=rendered_code is None):
             result = self._run_backend(format, initial_conditions, results_root, rendered_code, **kwargs)
             require_observations(self, result, self._backend(format))
         return result
@@ -1703,7 +1717,6 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         if self._active_subject is None and self.dataset_on_device():
             self._refuse_per_subject_reads_on_device(results_root)
-        self._bind_network_references(results_root)
 
         self.configure()
         Bunch()

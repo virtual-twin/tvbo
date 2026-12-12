@@ -1728,6 +1728,23 @@ def test_the_kit_lists_the_input_files_it_names_but_does_not_carry(tmp_path: Pat
     assert referenced == "spec/experiment.yaml"
 
 
+def test_a_path_beside_a_spec_that_leads_out_of_the_kit_is_listed(tmp_path: Path):
+    """A relative path a spec names counts as carried beside it only while it stays inside the kit; one that leads out is a file the kit does not hold, so it is listed."""
+    from tvbo.cli import workflow as workflow_cli
+
+    shared = tmp_path / "shared" / "surface-lh.vtk"
+    shared.parent.mkdir()
+    shared.write_text("# vtk\n", encoding="utf-8")
+    study, kit = tmp_path / "x" / "study", tmp_path / "kit"
+    study.mkdir(parents=True)
+    (kit / "spec").mkdir(parents=True)
+    (kit / "spec" / "experiment.yaml").write_text("surface: {value: '../../shared/surface-lh.vtk'}\n", encoding="utf-8")
+
+    assert workflow_cli._write_external_inputs_manifest(kit, study) == 1
+    path, as_written, _, _ = (kit / "external_inputs.tsv").read_text(encoding="utf-8").splitlines()[1].split("\t")
+    assert (Path(path), as_written) == (shared.resolve(), "../../shared/surface-lh.vtk")
+
+
 def test_figure_kit_binds_each_container_to_the_kit_path(monkeypatch):
     """The kit's frozen ``plot.py`` reads the result where the KIT stores it (``results/<key>/<stem>``, the path the render rule's ``input:`` uses), including when the study has never run where the kit is emitted, so no author-time container exists."""
     from tvbo.adapters import figure_workflow as fw

@@ -20,7 +20,7 @@ from sympy.printing.codeprinter import CodePrinter
 from sympy.printing.precedence import PRECEDENCE
 from sympy.printing.pycode import PythonCodePrinter as _PythonCodePrinter
 
-from tvbo.codegen.dims import is_static
+from tvbo.codegen.dims import MODULE_REDUCTIONS, NAME_ARGUMENTS, dims_reader, is_static, named_axis
 from tvbo.datamodel import Equation
 from tvbo.parse.expression import parse_eq
 
@@ -292,6 +292,30 @@ def _afp_positions(p, expr):
     return f"{p._afn('arange')}({_shape_of(p, x, axis, 'positions(x, axis)')})"
 
 
+def _afp_ravel(p, expr):
+    """``ravel(x[, name])`` -> every entry of *x* along one axis, in row-major order; the name only names that axis."""
+    return f"{p._afn('ravel')}({p._print(expr.args[0])})"
+
+
+def _afp_reduction(p, expr):
+    """``name(x[, axis])``, a module reduction (:data:`tvbo.codegen.dims.MODULE_REDUCTIONS`): an axis given by the name of one of the operand's axes is printed as its position, as :func:`_afp_axis` prints it (:func:`tvbo.codegen.dims.named_axis`), and every other call as the printer's own function table prints it, any other name in the axis's place being a variable."""
+    if named_axis(expr, p._operand_dims) is None:
+        return super(_ArrayFunctionPrinterMixin, p)._print_Function(expr)
+    name = expr.func.__name__
+    return _afp_axis(name, 1, f"{name}(x[, axis])")(p, expr)
+
+
+def _afp_diag(p, expr):
+    """``diag(M)`` -> ``_diag``. An operand whose axes are known (:func:`tvbo.codegen.dims.expression_dims`) and are fewer than two is refused by name, since ``diag`` takes a diagonal and builds no matrix from a vector."""
+    (m,) = _afp_arity(expr, 1, "diag(M)")
+    known = p._operand_dims(m)
+    if known is not None and len(known) < 2:
+        raise ValueError(
+            f"diag(M): `{m}` carries the axes {list(known)}, fewer than the two whose main diagonal `diag` takes; it builds no matrix from a vector."
+        )
+    return p._diag(p._print(m))
+
+
 def _afp_global_mean(p, expr):
     return p._reduce_axis("mean", p._print(expr.args[0]), -2, keepdims=True)
 
@@ -329,12 +353,14 @@ def _afp_mode_sum(p, expr):
 
 
 def _afp_arity(expr, n, signature):
-    """Check a primitive's argument count.
+    """Check a primitive's argument count, *n*, or a ``range`` of counts where trailing arguments are optional.
 
     Indexing ``expr.args`` blind raises a bare ``IndexError: tuple index out of range`` from inside the printer, naming neither the primitive nor the step that wrote it.
     """
-    if len(expr.args) != n:
-        raise ValueError(f"{signature} expects {n} argument(s), got {len(expr.args)}.")
+    counts = range(n, n + 1) if isinstance(n, int) else n
+    if len(expr.args) not in counts:
+        expected = n if isinstance(n, int) else f"{counts.start} to {counts.stop - 1}"
+        raise ValueError(f"{signature} expects {expected} argument(s), got {len(expr.args)}.")
     return expr.args
 
 
@@ -343,11 +369,11 @@ def _literal_axis(p, operand, axis, signature, name="axis"):
 
     An array axis is fixed when the code is compiled. With no *operand* the argument is a plain offset (a diagonal's ``k``) that only a literal can give.
     """
-    from tvbo.codegen.dims import expression_dims, resolve_axis
+    from tvbo.codegen.dims import resolve_axis
 
     if operand is None and not getattr(axis, "is_Integer", False):
         raise ValueError(f"{signature}: {name} must be an integer literal, got {axis!r}.")
-    known = expression_dims(operand, p.dims_env) if isinstance(axis, Symbol) else None
+    known = p._operand_dims(operand) if isinstance(axis, Symbol) else None
     return resolve_axis(axis, known, signature, name)
 
 
@@ -391,14 +417,25 @@ def _flag(arg, signature, name, meaning):
     return bool(int(arg))
 
 
+SCALINGS = ("density", "spectrum")
+"""How ``welch`` and ``spectrogram`` scale a segment's power, as scipy's ``scaling`` does: per unit frequency (``density``, the default), or as power (``spectrum``)."""
+
+_SPECTRAL_SIGNATURE = "{}(x, window, fs, noverlap, nfft, detrend[, scaling])"
+"""The call ``welch`` and ``spectrogram`` take, as their errors name it."""
+
+
 def _afp_spectral(primitive):
-    """Build the handler for ``welch`` or ``spectrogram``, ``(x, window, fs, noverlap, nfft, detrend)`` along the leading axis, handed to the printer method of the same name; ``detrend`` must be the literal 0 or 1."""
-    signature = f"{primitive}(x, window, fs, noverlap, nfft, detrend)"
+    """Build the handler for ``welch`` or ``spectrogram``, ``(x, window, fs, noverlap, nfft, detrend[, scaling])`` along the leading axis, handed to the printer method of the same name; ``detrend`` must be the literal 0 or 1, and ``scaling`` one of :data:`SCALINGS`, quoted, ``'density'`` where it is left out."""
+    signature = _SPECTRAL_SIGNATURE.format(primitive)
+    at = NAME_ARGUMENTS[primitive]
 
     def handler(p, expr):
-        args = _afp_arity(expr, 6, signature)
+        args = _afp_arity(expr, range(at, at + 2), signature)
         detrend = _flag(args[5], signature, "detrend", "0 (none) or 1 (remove each segment's mean)")
-        return getattr(p, f"_{primitive}")(*map(p._print, args[:5]), detrend=detrend)
+        scaling = SCALINGS[0] if len(args) == at else str(args[at]) if isinstance(args[at], Symbol) else None
+        if scaling not in SCALINGS:
+            raise ValueError(f"{signature}: scaling must be 'density' or 'spectrum', quoted, got {args[at]}.")
+        return getattr(p, f"_{primitive}")(*map(p._print, args[:5]), detrend=detrend, scaling=scaling)
 
     handler.__name__ = f"_afp_{primitive}"
     handler.__doc__ = f"``{signature}`` -> ``_{primitive}``."
@@ -423,9 +460,7 @@ def _afp_axis(name, n_required, signature):
     at = AXIS_ARGUMENTS[name]
 
     def handler(p, expr):
-        args = expr.args
-        if not n_required <= len(args) <= at + 1:
-            raise ValueError(f"{signature} expects {n_required} to {at + 1} argument(s), got {len(args)}.")
+        args = _afp_arity(expr, range(n_required, at + 2), signature)
         printed = [str(_literal_axis(p, args[0], a, signature)) if i == at else p._print(a) for i, a in enumerate(args)]
         return f"{p._afn(name)}({', '.join(printed)})"
 
@@ -505,6 +540,8 @@ _ARRAY_FUNCTION_PRINTERS = {
     "slice_from": _afp_slice_from,
     "shape": _afp_shape,
     "positions": _afp_positions,
+    "ravel": _afp_ravel,
+    **dict.fromkeys(MODULE_REDUCTIONS, _afp_reduction),
     "global_mean": _afp_global_mean,
     "node_mean": _afp_node_mean,
     "transpose": _afp_transpose,
@@ -512,7 +549,7 @@ _ARRAY_FUNCTION_PRINTERS = {
     "mode_dot": _afp_mode_dot,
     "mode_sum": _afp_mode_sum,
     "outer": _afp_forward("_outer", 2, "outer(a, b)"),
-    "diag": _afp_forward("_diag", 1, "diag(M)"),
+    "diag": _afp_diag,
     "zero_diagonal": _afp_forward("_zero_diagonal", 1, "zero_diagonal(M)"),
     "matmul": _afp_forward("_matmul", 2, "matmul(A, B)"),
     "strided_convolve": _afp_forward("_strided_convolve", 3, "strided_convolve(X, k, s)"),
@@ -614,6 +651,12 @@ class _ArrayFunctionPrinterMixin:
     dims_env: dict = {}
     """The axis names of each symbol an expression reads, set by :func:`render_expression` so a primitive may name the axis it acts on (``sum_axis(x, node)``); empty, only a position names an axis."""
 
+    def _operand_dims(self, node):
+        """The axis names *node*'s value carries, followed through :attr:`dims_env` in one pass per printer (:func:`tvbo.codegen.dims.dims_reader`), or ``None`` where they cannot be followed."""
+        if "_dims_of" not in vars(self):
+            self._dims_of = dims_reader(self.dims_env)
+        return self._dims_of(node)
+
     def _print_Float(self, expr):
         """A double-precision float as a literal that parses back to the same double.
 
@@ -670,8 +713,8 @@ class _ArrayFunctionPrinterMixin:
         return f"{self._afn('outer')}({a}, {b})"
 
     def _diag(self, base):
-        """``diag(M)``: the main diagonal of matrix ``M`` as a vector."""
-        return f"{self._afn('diag')}({base})"
+        """``diag(M)``: the main diagonal of the trailing two axes of ``M``, its leading axes kept, so a matrix gives one vector and a stack of matrices one per matrix."""
+        return f"{self._afn('diagonal')}({base}, axis1=-2, axis2=-1)"
 
     def _zero_diagonal(self, base):
         """``zero_diagonal(M)``: ``M`` with its main diagonal set to 0 (e.g. FC self-links)."""
@@ -819,26 +862,26 @@ class _ArrayFunctionPrinterMixin:
         """``rfftfreq(n, d)``: the frequencies of a real FFT of length ``n`` at sample spacing ``d``, ``k / (n d)`` for ``k`` up to ``n // 2``, as ``numpy.fft.rfftfreq`` gives them; the frequency axis of ``welch`` with ``d = 1 / fs``."""
         return f"{self._afn('fft.rfftfreq')}({self._length(n, 'rfftfreq(n, d)', 'n')}, {d})"
 
-    def _welch(self, x, w, fs, noverlap, nfft, *, detrend):
-        """``welch(x, window, fs, noverlap, nfft, detrend)``: Welch's power spectral density of ``x`` along its leading (time) axis, one-sided and density-scaled, as ``scipy.signal.welch(x, fs, window, len(window), noverlap, nfft, detrend, axis=0)`` computes it: the segments' densities of :meth:`_spectral`, averaged over segments. The result has ``nfft // 2 + 1`` rows, at ``rfftfreq(nfft, 1 / fs)``, and the trailing axes of ``x``."""
+    def _welch(self, x, w, fs, noverlap, nfft, *, detrend, scaling):
+        """``welch(x, window, fs, noverlap, nfft, detrend[, scaling])``: Welch's power spectral density of ``x`` along its leading (time) axis, one-sided and density-scaled, or a power spectrum with ``scaling`` ``spectrum``, as ``scipy.signal.welch(x, fs, window, len(window), noverlap, nfft, detrend, scaling=scaling, axis=0)`` computes it: the segments' densities of :meth:`_spectral`, averaged over segments. The result has ``nfft // 2 + 1`` rows, at ``rfftfreq(nfft, 1 / fs)``, and the trailing axes of ``x``."""
 
         def average(power, weights, trailing):
             return f"{self._afn('mean')}({power}, axis=0) * {self._afn('reshape')}({weights}, (-1,) + {trailing})"
 
-        return self._spectral("welch", x, w, fs, noverlap, nfft, detrend, average)
+        return self._spectral("welch", x, w, fs, noverlap, nfft, detrend, scaling, average)
 
-    def _spectrogram(self, x, w, fs, noverlap, nfft, *, detrend):
-        """``spectrogram(x, window, fs, noverlap, nfft, detrend)``: the one-sided, density-scaled power of each segment of ``x`` along its leading (time) axis, as ``scipy.signal.spectrogram(x, fs, window, len(window), noverlap, nfft, detrend, axis=0)`` computes it: the segments' densities of :meth:`_spectral`, frequency first. The result is frequency (``nfft // 2 + 1`` rows, at ``rfftfreq(nfft, 1 / fs)``) by segment by the trailing axes of ``x``; segment ``i`` is centred on sample ``i * (len(window) - noverlap) + len(window) / 2``."""
+    def _spectrogram(self, x, w, fs, noverlap, nfft, *, detrend, scaling):
+        """``spectrogram(x, window, fs, noverlap, nfft, detrend[, scaling])``: the one-sided, density-scaled power of each segment of ``x`` along its leading (time) axis, or its power with ``scaling`` ``spectrum``, as ``scipy.signal.spectrogram(x, fs, window, len(window), noverlap, nfft, detrend, scaling=scaling, axis=0)`` computes it: the segments' densities of :meth:`_spectral`, frequency first. The result is frequency (``nfft // 2 + 1`` rows, at ``rfftfreq(nfft, 1 / fs)``) by segment by the trailing axes of ``x``; segment ``i`` is centred on sample ``i * (len(window) - noverlap) + len(window) / 2``."""
 
         def per_segment(power, weights, trailing):
             return f"{self._afn('moveaxis')}({power}, 0, 1) * {self._afn('reshape')}({weights}, (-1, 1) + {trailing})"
 
-        return self._spectral("spectrogram", x, w, fs, noverlap, nfft, detrend, per_segment)
+        return self._spectral("spectrogram", x, w, fs, noverlap, nfft, detrend, scaling, per_segment)
 
-    def _spectral(self, primitive, x, w, fs, noverlap, nfft, detrend, assemble):
+    def _spectral(self, primitive, x, w, fs, noverlap, nfft, detrend, scaling, assemble):
         """The segment densities ``welch`` averages and ``spectrogram`` keeps, which *assemble* lays out.
 
-        ``x`` is cut into segments of ``len(window)`` samples, ``len(window) - noverlap`` apart, a trailing remainder dropped. With ``detrend`` each segment's mean is removed first (scipy's ``'constant'``). Each segment is multiplied by ``window`` and transformed by a real FFT of length ``nfft``. *assemble* receives the squared magnitudes (segment by frequency by the trailing axes of ``x``), the one-sided weights (2 on every bin but DC and an even ``nfft``'s Nyquist bin, 1 there) and the trailing axes' broadcast shape, and the result is divided by ``fs * sum(window**2)``. ``x`` and ``window`` are bound once through a lambda, so each is evaluated once however often the formula reads it.
+        ``x`` is cut into segments of ``len(window)`` samples, ``len(window) - noverlap`` apart, a trailing remainder dropped. With ``detrend`` each segment's mean is removed first (scipy's ``'constant'``). Each segment is multiplied by ``window`` and transformed by a real FFT of length ``nfft``. *assemble* receives the squared magnitudes (segment by frequency by the trailing axes of ``x``), the one-sided weights (2 on every bin but DC and an even ``nfft``'s Nyquist bin, 1 there) and the trailing axes' broadcast shape, and the result is divided by ``fs * sum(window**2)``, power per unit frequency, or with ``scaling`` ``spectrum`` by ``sum(window)**2``, power, as scipy scales them. ``x`` and ``window`` are bound once through a lambda, so each is evaluated once however often the formula reads it.
         """
         af, X, W, n = self._afn, "_x", "_w", "_n"
         length = f"{W}.shape[0]"
@@ -850,9 +893,10 @@ class _ArrayFunctionPrinterMixin:
         power = f"{af('abs')}({af('fft.rfft')}({seg} * {af('reshape')}({W}, (1, -1) + {trailing}), n={n}, axis=1)) ** 2"
         k = f"{af('arange')}({n} // 2 + 1)"
         weights = f"{af('where')}(({k} == 0) | (2 * {k} == {n}), 1, 2)"
-        signature = f"{primitive}(x, window, fs, noverlap, nfft, detrend)"
+        signature = _SPECTRAL_SIGNATURE.format(primitive)
         lengths = f"{self._length(noverlap, signature, 'noverlap')}, {self._length(nfft, signature, 'nfft')}"
-        return f"(lambda _x, _w, _o, _n: {assemble(power, weights, trailing)} / (({fs}) * {af('sum')}({W} ** 2)))({x}, {w}, {lengths})"
+        scale = f"({fs}) * {af('sum')}({W} ** 2)" if scaling == "density" else f"{af('sum')}({W}) ** 2"
+        return f"(lambda _x, _w, _o, _n: {assemble(power, weights, trailing)} / ({scale}))({x}, {w}, {lengths})"
 
     def _histogram(self, x, n_bins, lower, upper, *, density):
         """``histogram(x, n_bins, lower, upper, density)``: the number of entries of ``x``, read flat, in each of ``n_bins`` bins of equal width from ``lower`` to ``upper``, as ``numpy.histogram(x, n_bins, (lower, upper))`` cuts them: each bin closed below and open above, the last closed on both sides, an entry outside the range or NaN not counted. With ``density`` each count is divided by the bin width and the total count, so the result integrates to 1 over the range.
@@ -1338,6 +1382,8 @@ class JuliaPrinter(_ArrayFunctionPrinterMixin, spj.JuliaCodePrinter):
         The slice and stride family plus `shape` go through the mixin, which then calls the Julia-overridden primitives below. Everything else — `concatenate` to `vcat`, transposes, reductions — defers to Julia's own name mappings, so existing Julia output cannot regress. That means bypassing the mixin's catch-all `_print_Function`, which would route every registered op, by dispatching to the SymPy base directly.
         """
         name = expr.func.__name__
+        if name == "diag" and expr.args:
+            self._refuse_a_stack_of_matrices(expr.args[0])
         if name in _JULIA_HANDLED_OPS:
             return _ARRAY_FUNCTION_PRINTERS[name](self, expr)
         return spj.JuliaCodePrinter._print_Function(self, expr)
@@ -1418,6 +1464,14 @@ class JuliaPrinter(_ArrayFunctionPrinterMixin, spj.JuliaCodePrinter):
 
     def _diag(self, base):
         return f"diag({base})"
+
+    def _refuse_a_stack_of_matrices(self, m):
+        """Refuse ``diag(M)`` of an operand *m* known to carry more than two axes, naming them: Julia's ``diag`` takes one matrix, and the diagonal of each matrix of a stack (:meth:`_ArrayFunctionPrinterMixin._diag`) is printed for numpy and jax only."""
+        known = self._operand_dims(m)
+        if known is not None and len(known) > 2:
+            raise ValueError(
+                f"diag(M): `{m}` carries the axes {list(known)}; the diagonal of each matrix of a stack is printed for numpy and jax only, and Julia's `diag` takes one matrix."
+            )
 
     def _zero_diagonal(self, base):
         # M - Diagonal(diag(M)) -> zero the main diagonal (needs `using LinearAlgebra`).

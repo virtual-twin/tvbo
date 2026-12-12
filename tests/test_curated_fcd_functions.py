@@ -76,6 +76,12 @@ def test_fcd_matrix_refuses_fewer_than_three_windows(n_samples, n_windows, jit):
         fcd_matrix(jnp.ones((n_samples, 4)), WINDOW, STEP)
 
 
+@pytest.mark.parametrize("skip_t", [0, 17])
+def test_fcd_matrix_leaves_out_the_leading_samples_as_tvboptims_skip_t(bold, skip_t):
+    """`skip_t` drops the series' leading samples before the first window, as `compute_fcd`'s does; 0, its default, drops none."""
+    _close(_curated("FCDMatrix")(bold, WINDOW, STEP, skip_t=skip_t), compute_fcd(bold, WINDOW, STEP, skip_t=skip_t)[0])
+
+
 def test_three_windows_are_an_fcd(bold):
     assert _curated("FCDMatrix")(bold[: WINDOW + 2 * STEP], WINDOW, STEP).shape == (3, 3)
 
