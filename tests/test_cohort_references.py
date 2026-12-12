@@ -679,9 +679,8 @@ def _write_fc(fc_root, subject: str):
     net.save(folder / f"sub-{subject}_atlas-Toy_desc-FC_relmat.yaml")
 
 
-def test_a_bundled_kit_carries_the_cohort_each_members_connectome_and_the_aggregates(root, tmp_path):
-    from tvbo import SimulationExperiment
-    from tvbo.cli import workflow as kit
+def _kit_study_experiment(root, tmp_path):
+    """The fan-out experiment of a study under *tmp_path* that holds the cohort aggregates in its results and each listed subject's FC target."""
     from tvbo.utils.study_layout import study_path
 
     (tmp_path / "dataset_description.json").write_text('{"Name": "ToyCohort", "BIDSVersion": "1.9.0"}')
@@ -689,7 +688,14 @@ def test_a_bundled_kit_carries_the_cohort_each_members_connectome_and_the_aggreg
     fc_root = tmp_path / "functional_connectomes"
     for subject in LISTED:
         _write_fc(fc_root, subject)
-    experiment = _fan_out_experiment(root, tmp_path, fc_root=fc_root)
+    return _fan_out_experiment(root, tmp_path, fc_root=fc_root)
+
+
+def test_a_bundled_kit_carries_the_cohort_each_members_connectome_and_the_aggregates(root, tmp_path):
+    from tvbo import SimulationExperiment
+    from tvbo.cli import workflow as kit
+
+    experiment = _kit_study_experiment(root, tmp_path)
 
     out = tmp_path / "kit"
     spec_dir = out / "spec"
@@ -722,6 +728,23 @@ def test_a_bundled_kit_carries_the_cohort_each_members_connectome_and_the_aggreg
             np.testing.assert_array_equal(
                 np.asarray(stored.todense() if hasattr(stored, "todense") else stored), rerun.network.array(layer)
             )
+
+
+def test_a_kit_freezes_the_script_of_a_network_read_per_subject_with_no_subject_bound(root, tmp_path, monkeypatch):
+    """The script is frozen before any subject runs and a subject's run binds its own member, so the freeze binds nothing and reads no member's tract lengths: the script is frozen, with no warning."""
+    pytest.importorskip("tvboptim")
+    from tvbo.cli import workflow as kit
+
+    warned = []
+    monkeypatch.setattr("tvbo.cli._common.warn", warned.append)
+    experiment = _kit_study_experiment(root, tmp_path)
+    out = tmp_path / "kit"
+    spec = out / "spec" / "1.yaml"
+    spec.parent.mkdir(parents=True)
+    bundle = kit._bundle_dataset(experiment, out, spec.parent, {})
+    kit._freeze_experiment_spec(experiment, spec, out, workflow_spec={}, bundle_root=bundle, written=set())
+    assert kit._freeze_backend_script(spec, kit._authoring_results(experiment), out, "tvboptim", "1") == "scripts/1.py"
+    assert warned == []
 
 
 def test_a_bundle_carries_a_network_read_per_subject_without_a_dataset_target(root, tmp_path):

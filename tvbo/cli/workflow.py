@@ -247,12 +247,12 @@ def _network_has_matrices(net) -> bool:
         return False
 
 
-def _freeze_referenced_networks(experiment, spec_dir: Path, restore: list[tuple[object, str]]) -> None:
+def _freeze_referenced_networks(experiment, spec_dir: Path, restore: list[tuple[object, str, object]]) -> None:
     """Freeze every Network an observation reaches through ``data_source`` into *spec_dir*.
 
     A kit is self-contained only if EVERY network the run reads travels with it, not just the experiment's own connectome. An EEG/MEG/iEEG observation names its sensor array — and the gain matrix projecting regions onto it — through ``data_source.path``, which resolves on the author's machine against the curated database or the study's own ``spec/`` and against neither on a compute node. Each such network is resolved (running its ``graph_generator``, so a gain built from inputs the study may not redistribute is baked as numbers rather than as a path into ``sourcedata/``), saved beside the frozen spec, and its ``path`` rewritten to the bundled copy.
 
-    Each ``(data_source, original_path)`` pair is appended to *restore* as it is rewritten — the caller owns that list and undoes it in a ``finally``, so a network that fails to resolve halfway through leaves no half-rewritten spec behind. A path that does not resolve is fatal (:func:`_common.die`), like an unresolvable dataset file: silently keeping the author's path ships a kit that fails on every node.
+    Each ``path`` is rewritten through :func:`_rewrite`, which records it in *restore* — the caller owns that list and undoes it in a ``finally``, so a network that fails to resolve halfway through leaves no half-rewritten spec behind. A path that does not resolve is fatal (:func:`_common.die`), like an unresolvable dataset file: silently keeping the author's path ships a kit that fails on every node.
     """
     from tvbo.classes.network import Network
     from tvbo.data.registry import database_dir
@@ -286,8 +286,26 @@ def _freeze_referenced_networks(experiment, spec_dir: Path, restore: list[tuple[
         spec_dir.mkdir(parents=True, exist_ok=True)
         net.save(spec_dir / f"{stem}.yaml", binary_format="h5")
         _common.info(f"wrote spec/{stem}.yaml + spec/{stem}.h5")
-        restore.append((ds, original))
-        ds.path = f"{stem}.yaml"
+        _rewrite(restore, ds, "path", f"{stem}.yaml")
+
+
+def _stage_sourced_parameters(experiment, out_dir: Path, written: set[Path]) -> None:
+    """Copy the file each parameter of *experiment* reads through a relative ``source`` into the kit's ``constants/``, under its own name, and leave that ``source`` as declared.
+
+    The file is the one the authoring run reads (:func:`tvbo.data.param_io._resolve_path`). In a kit the declared ``source`` resolves against the frozen spec's folder, which does not hold it, so the reader takes the file of that name under ``$TVBO_CONSTANTS_DIR`` or the run directory's ``constants/`` (:func:`tvbo.data.matrix_io.resolve_staged_path`), as a frozen script finds the arrays it loads, and a kit rule runs from the kit root. Two different files under one name are refused (:func:`_copy_into_bundle`, with *written* the emission's record of the files it has placed). An absolute ``source`` is staged with the arrays a frozen script loads (:func:`_bundle_script_artifacts`), and one that names no file is left to the run.
+    """
+    from tvbo.data.param_io import _resolve_path
+    from tvbo.utils import traverse_metadata
+
+    source_dir = experiment._reference_context()["source_dir"]
+
+    def stage(_name, param, _path):
+        source = str(param.source or "")
+        file = _resolve_path(source, source_dir) if source and not Path(source).is_absolute() else None
+        if file is not None and file.is_file():
+            _copy_into_bundle(file, out_dir / "constants" / file.name, written)
+
+    traverse_metadata(experiment, callback=stage)
 
 
 def _freeze_spec_yaml(
@@ -295,12 +313,11 @@ def _freeze_spec_yaml(
 ) -> str:
     """Render the experiment as a self-contained YAML spec next to *spec_dir*.
 
-    When the experiment has a connectome, its matrices are saved as an HDF5 companion (``network.h5``) with a YAML sidecar (``network.yaml``) and the rendered spec references them through ``network.data_file`` while preserving any inline coupling / transforms / parameters. Without a connectome the plain metadata render already round-trips.
+    When the experiment has a connectome, its matrices are saved as an HDF5 companion (``network.h5``) with a YAML sidecar (``network.yaml``) and the rendered spec references them through ``network.data_file`` while preserving any inline coupling / transforms / parameters. Without a connectome the plain metadata render already round-trips. The networks its observations read are saved beside it too (:func:`_freeze_referenced_networks`). Every slot the freeze rewrites on *experiment* is recorded where it is rewritten (:func:`_rewrite`) and restored, in reverse order, before this returns.
 
     The reference is built by :meth:`Network.as_data_file_reference`, which is also what freezes a result's provenance sidecar — one definition of "what a network has to carry to still be itself", since a field missing from only one of the two is a kit that fails on the compute node while the sidecar looks fine.
 
-    *workflow_spec* is the effective merged workflow config (study < experiment <
-    ``--set``). When given, the frozen spec's ``workflow`` block is rewritten to it, so the spec records exactly what ran and re-emits identically without the flags.
+    *workflow_spec* is the effective merged workflow config (study < experiment < ``--set``). When given, the frozen spec's ``workflow`` block is rewritten to it, so the spec records exactly what ran and re-emits identically without the flags.
 
     *dataset_bids_root* rewrites the frozen ``dataset.bids_root`` to the kit's bundled tree (a path relative to *spec_dir*, see :func:`_bundle_dataset`) instead of the author's machine-specific path, and the frozen dataset then lists exactly the subjects the experiment fans over, since that tree may also hold other experiments' subjects. An experiment with no dataset of its own, which reads a cohort one of its study's datasets declares, is frozen with one that holds that tree and the cohorts (:func:`_kit_dataset_id`).
 
@@ -313,34 +330,29 @@ def _freeze_spec_yaml(
     net = getattr(experiment, "network", None)
     has_net = _network_has_matrices(net)
 
-    original_net = getattr(experiment, "network", None)
-    original_wf = getattr(experiment, "workflow", None)
     own_ds = getattr(experiment, "dataset", None)
     ds = own_ds
     if own_ds is None and dataset_bids_root is not None:
         ds = Dataset(dataset_id=_kit_dataset_id(experiment))
-    original_ds_root = getattr(ds, "bids_root", None) if ds is not None else None
-    original_cohorts = getattr(ds, "cohorts", None) if ds is not None else None
-    original_subjects = getattr(ds, "subjects", None) if ds is not None else None
-    original_subjects_file = getattr(ds, "subjects_file", None) if ds is not None else None
+    subjects_file = getattr(ds, "subjects_file", None) if ds is not None else None
     rebundle = dataset_bids_root is not None and ds is not None
     # Read while the dataset still names its own root and files, and before anything below needs restoring.
     bundled = experiment.bundled_cohorts() if rebundle and hasattr(experiment, "bundled_cohorts") else []
     fan_out = [str(s) for s in experiment.dataset_subject_ids()] if rebundle else []
-    listed = dataset_subjects(ds, experiment._reference_context()["source_dir"]) if rebundle or original_subjects_file else {}
+    listed = dataset_subjects(ds, experiment._reference_context()["source_dir"]) if rebundle or subjects_file else {}
     in_files = {
         str(c.cohort_id) for c in bundled if lists_from_file(find_cohort(experiment._reference_datasets(), c.cohort_id)[1])
     }
-    restore_ds: list[tuple[object, str]] = []
+    restore: list[tuple[object, str, object]] = []
     written: dict = {}
     subjects = listed
     try:
         if rebundle:
             if own_ds is None:
-                experiment.dataset = ds
-            ds.bids_root = dataset_bids_root
+                _rewrite(restore, experiment, "dataset", ds)
+            _rewrite(restore, ds, "bids_root", dataset_bids_root)
             subjects = _fan_out_subjects(listed, fan_out)
-            ds.subjects = subjects
+            _rewrite(restore, ds, "subjects", subjects)
             for cohort in bundled:
                 if str(cohort.cohort_id) in in_files:
                     cohort.members_file = _write_listing(
@@ -349,17 +361,17 @@ def _freeze_spec_yaml(
                     cohort.members = []
             if bundled:
                 ids = {str(c.cohort_id) for c in bundled}
-                kept = [c for _, c in keyed_items(original_cohorts, "cohorts") if str(c.cohort_id) not in ids]
-                ds.cohorts = {str(c.cohort_id): c for c in kept + bundled}
-        if original_subjects_file:
+                kept = [c for _, c in keyed_items(ds.cohorts, "cohorts") if str(c.cohort_id) not in ids]
+                _rewrite(restore, ds, "cohorts", {str(c.cohort_id): c for c in kept + bundled})
+        if subjects_file:
             entries = [{"subject_id": sid, **_to_plain(entry)} for sid, entry in subjects.items()]
-            ds.subjects = {}
-            ds.subjects_file = _write_listing(spec_dir, "dataset", ds.dataset_id, entries, written)
+            _rewrite(restore, ds, "subjects", {})
+            _rewrite(restore, ds, "subjects_file", _write_listing(spec_dir, "dataset", ds.dataset_id, entries, written))
         if workflow_spec:
             effective = _wf.workflow_config_from_spec(workflow_spec)
             if effective is not None:
-                experiment.workflow = effective
-        _freeze_referenced_networks(experiment, spec_dir, restore_ds)
+                _rewrite(restore, experiment, "workflow", effective)
+        _freeze_referenced_networks(experiment, spec_dir, restore)
         if not has_net:
             return experiment.render(format="yaml")
 
@@ -370,24 +382,17 @@ def _freeze_spec_yaml(
         net.save(spec_dir / "network.yaml", binary_format="h5")
         _common.info("wrote spec/network.yaml + spec/network.h5")
 
-        ref = net.as_data_file_reference("network.h5")
-
-        experiment.network = ref
+        _rewrite(restore, experiment, "network", net.as_data_file_reference("network.h5"))
         return experiment.to_yaml()
     finally:
-        experiment.network = original_net
-        for _ds, _orig in restore_ds:
-            _ds.path = _orig
-        if workflow_spec:
-            experiment.workflow = original_wf
-        if ds is not None:
-            ds.subjects = original_subjects
-            ds.subjects_file = original_subjects_file
-        if rebundle:
-            ds.bids_root = original_ds_root
-            ds.cohorts = original_cohorts
-            if own_ds is None:
-                experiment.dataset = None
+        for obj, slot, original in reversed(restore):
+            setattr(obj, slot, original)
+
+
+def _rewrite(restore: list[tuple[object, str, object]], obj, slot: str, value) -> None:
+    """Set *slot* of *obj* to *value* for a freeze, appending what it held to *restore*, which the freeze sets back in reverse order when it ends."""
+    restore.append((obj, slot, getattr(obj, slot, None)))
+    setattr(obj, slot, value)
 
 
 def _kit_dataset_id(experiment) -> str:
@@ -706,7 +711,7 @@ def _kit_imports(names, bundled: list[str]) -> list[str]:
 def _kit_analyses(study, exp_plans: list[dict], key_of: dict, source_dir, rule_prefix: str, owner: str) -> dict[str, dict]:
     """The rule of each persisted analysis this kit can run, keyed by name in dependency order: one whose ``used:`` edges (:func:`~tvbo.data.analysis_io.dependencies`), through every transient analysis it recomputes in its own process (:func:`~tvbo.data.analysis_io.analysis_closure`), read only analyses the kit runs and experiments it runs whole or per subject.
 
-    An analysis that reads anything else (:func:`~tvbo.data.analysis_io.reads_outside_study`, an experiment the kit leaves out, or one whose fanned cells the kit does not gather, :func:`tvbo.run.workflow.gathers`) stays out, and an experiment of the kit that reads it is staged its container as before. *key_of* maps each spelling an experiment answers to (:func:`tvbo.run.study.experiment_ids`) to its kit key. Each rule is ``{rule_name, iri, output, experiments, analyses, reads_transform}``: its rule name under *rule_prefix*, as the experiments' are, the IRI its container is recorded under (:func:`tvbo.run.study.analysis_iri` of *owner*, :func:`tvbo.run.study.study_id`), its container's file name, the kit keys of the experiments it waits for, the file names of the analysis containers it reads, and whether it or a transient analysis it recomputes may read a ``used:`` transform, through a network it names too (:func:`_reads_transform`).
+    An analysis that reads anything else (:func:`~tvbo.data.analysis_io.reads_outside_study`, an experiment the kit leaves out, or one whose fanned cells the kit does not gather, :func:`tvbo.run.workflow.gathers`) stays out, and an experiment of the kit that reads it is staged its container as before. *key_of* maps each spelling an experiment answers to (:func:`tvbo.run.study.experiment_ids`) to its kit key. Each rule is ``{rule_name, iri, output, experiments, analyses, closure, reads_transform}``: its rule name under *rule_prefix*, as the experiments' are, the IRI its container is recorded under (:func:`tvbo.run.study.analysis_iri` of *owner*, :func:`tvbo.run.study.study_id`), its container's file name, the kit keys of the experiments it waits for, the file names of the analysis containers it reads, the names of the analyses it computes, itself and the transient ones it recomputes, and whether it or a transient analysis it recomputes may read a ``used:`` transform, through a network it names too (:func:`_reads_transform`).
     """
     from tvbo.data.analysis_io import (
         analysis_closure,
@@ -744,18 +749,22 @@ def _kit_analyses(study, exp_plans: list[dict], key_of: dict, source_dir, rule_p
             "output": container_path(name).name,
             "experiments": sorted(keys),
             "analyses": sorted(rules[a]["output"] for a in upstream),
+            "closure": closure,
             "reads_transform": any(_reads_transform(by_name[n], source_dir=source_dir) for n in closure),
         }
     return rules
 
 
-def _freeze_study_analyses(study, study_key, out_dir: Path) -> bool:
-    """Freeze the study's analyses as the author declared them into the kit's :data:`STUDY_SPEC`, under the study's identity (*study_key*, :func:`_load_spec`, and its ``citekey``), and copy the modules they call into its ``code/``; True when any module was copied.
+def _freeze_study_analyses(study, study_key, out_dir: Path, written: set[Path], computed: set[str], source_dir: Path) -> bool:
+    """Freeze the study's analyses as the author declared them into the kit's :data:`STUDY_SPEC`, under the study's identity (*study_key*, :func:`_load_spec`, and its ``citekey``), copy the file each ``table:`` the kit's rules convert beside it and the modules they call into its ``code/``; True when any module was copied.
 
     The frozen study holds the analyses alone, every one of them, so a rule finds each transient analysis it recomputes: an analysis rule reads every experiment container from the results directory, so it needs no experiment, and the code its analyses call travels in ``code/``, which each rule puts on ``PYTHONPATH``, so it declares no ``code_source``. The identity is kept so the provenance a rule records names the study the authoring run names.
+
+    A rule resolves a relative table ``source`` against the frozen study's folder, as the authoring run resolves it against the study's (:func:`~tvbo.data.analysis_io.table_path`), so the file of each analysis the kit's rules compute, *computed* (each rule's ``closure``, :func:`_kit_analyses`), found against the study's directory *source_dir*, lands at that path under ``spec/`` (:func:`_copy_into_bundle`, with *written* the emission's record of the files it has placed) and the declared ``source`` stays as the author wrote it. A table not on this machine is fatal, as an unresolvable dataset file is, and so is a ``source`` that leads out of the kit from the frozen study's folder, where the kit holds nothing. An absolute ``source`` is read where it is and listed among the kit's external inputs (:func:`_write_external_inputs_manifest`).
     """
     import yaml
 
+    from tvbo.data.analysis_io import _slot, analysis_name, study_analyses, table_path
     from tvbo.utils import yaml_loader
 
     declared = yaml_loader.load_as_dict(str(study._source_file)).get("analyses")
@@ -768,8 +777,23 @@ def _freeze_study_analyses(study, study_key, out_dir: Path) -> bool:
         "analyses": declared,
     }
     text = yaml.safe_dump(record, sort_keys=False)
-    (out_dir / STUDY_SPEC).parent.mkdir(parents=True, exist_ok=True)
-    (out_dir / STUDY_SPEC).write_text(text, encoding="utf-8")
+    study_spec = out_dir / STUDY_SPEC
+    study_spec.parent.mkdir(parents=True, exist_ok=True)
+    study_spec.write_text(text, encoding="utf-8")
+    for analysis in study_analyses(study):
+        table = _slot(analysis, "table")
+        if table is None or analysis_name(analysis) not in computed or table_path(table).is_absolute():
+            continue
+        source, carried = table_path(table, source_dir), table_path(table, study_spec.parent).resolve()
+        if not carried.is_relative_to(out_dir.resolve()):
+            _common.die(
+                f"analysis {analysis_name(analysis)!r} converts the table {source}, which its frozen study would read from {carried}, outside the kit, so the kit cannot carry it. Move the table into the study's folder."
+            )
+        if not source.is_file():
+            _common.die(
+                f"analysis {analysis_name(analysis)!r} converts the table {source}, which is not on this machine, so the kit cannot carry it."
+            )
+        _copy_into_bundle(source, carried, written)
     return _bundle_callable_modules(text, out_dir)
 
 
@@ -863,7 +887,7 @@ def _emit_kit(*, engine: str, plan, experiment, out_dir: Path, bundle_select: di
 
         out_dir/
           <artefact>            # Snakefile / run.sbatch / main.nf (with nextflow.config)
-          scripts/<exp>.<ext>   # frozen backend code from experiment.render_code(backend)
+          scripts/<exp>.<ext>   # frozen backend code, the render of spec/<exp>.yaml
           spec/<exp>.yaml       # frozen YAML snapshot of the experiment
           data/<dataset_id>/    # the dataset files the experiment reads (see _bundle_dataset)
           README.md             # provenance + how-to-run
@@ -903,16 +927,20 @@ def _emit_kit(*, engine: str, plan, experiment, out_dir: Path, bundle_select: di
     bundled_code = False
     try:
         bundled_code = _freeze_experiment_spec(
-            experiment, spec_path, out_dir, workflow_spec=plan.workflow_spec, bundle_root=bundle_root
+            experiment, spec_path, out_dir, workflow_spec=plan.workflow_spec, bundle_root=bundle_root, written=written
         )
         spec_relpath = str(spec_path.relative_to(out_dir))
     except typer.Exit:
         raise  # a deliberate abort (an unresolvable data_source network) is fatal, not a skipped snapshot
     except Exception as exc:
-        _common.info(f"(could not snapshot YAML spec: {exc})")
+        _common.info(f"(could not snapshot YAML spec: {exc}, so the kit runs the authoring spec and freezes no script)")
     _stage_reference_containers(experiment, out_dir / plan.out_dir, plan.depends_on, written=written)
 
-    script_relpath = _freeze_backend_script(experiment, out_dir, plan.backend.name, plan.experiment_key)
+    script_relpath = (
+        _freeze_backend_script(spec_path, _authoring_results(experiment), out_dir, plan.backend.name, plan.experiment_key)
+        if spec_relpath
+        else None
+    )
 
     artefact = out_dir / _ARTEFACT_NAME[engine]
     # BIDS result stem (no subject) so the engine can declare the exact output a per-subject `tvbo run` writes (sub-<subject>_<stem>.h5), not a bare result.h5.
@@ -1074,14 +1102,15 @@ def _unsplittable(experiment) -> str | None:
 
 
 def _freeze_experiment_spec(
-    experiment, spec_path: Path, out_dir: Path, *, workflow_spec: dict, bundle_root: str | None
+    experiment, spec_path: Path, out_dir: Path, *, workflow_spec: dict, bundle_root: str | None, written: set[Path]
 ) -> bool:
-    """Freeze *experiment* to *spec_path* and copy the custom modules it names into the kit's ``code/``; True when any module was copied.
+    """Freeze *experiment* to *spec_path*, copy the custom modules it names into the kit's ``code/`` and the files its parameters read through a relative ``source`` into its ``constants/``; True when any module was copied.
 
-    Its connectome and every network an observation reads are saved beside *spec_path* (see :func:`_freeze_spec_yaml`), which also records *workflow_spec* as the effective ``workflow`` block and *bundle_root* — the relative root of a dataset already bundled there — as ``dataset.bids_root``.
+    Its connectome and every network an observation reads are saved beside *spec_path* (see :func:`_freeze_spec_yaml`), which also records *workflow_spec* as the effective ``workflow`` block and *bundle_root* — the relative root of a dataset already bundled there — as ``dataset.bids_root``. The sourced files are staged by :func:`_stage_sourced_parameters`, with *written* the emission's record of the files it has placed.
     """
     yaml_text = _freeze_spec_yaml(experiment, spec_path.parent, workflow_spec=workflow_spec, dataset_bids_root=bundle_root)
     spec_path.write_text(yaml_text, encoding="utf-8")
+    _stage_sourced_parameters(experiment, out_dir, written)
     return _bundle_callable_modules(yaml_text, out_dir)
 
 
@@ -1208,7 +1237,8 @@ def _bundle_script_artifacts(code: str, out_dir: Path) -> int:
                 "the other. Rename one, or point both at the same file."
             )
         dest.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dest / src.name)
+        if (dest / src.name).resolve() != src.resolve():  # not one the freeze already staged in the kit's constants/
+            shutil.copy2(src, dest / src.name)
         staged[src.name] = src.resolve()
     if missing:
         _common.warn(
@@ -1260,19 +1290,35 @@ def _refuse_results_of_another_study(experiment) -> None:
         )
 
 
-def _freeze_backend_script(experiment, out_dir: Path, backend_name: str, key: str) -> str | None:
-    """Freeze *experiment*'s pre-rendered backend script under ``out_dir/scripts/<key>.<ext>``, staging every array it loads into ``constants/``.
+def _authoring_results(experiment):
+    """The results directory of the study *experiment* was loaded from (:func:`tvbo.data.dataref.reference_results_root`), which holds what its kit stages; ``None`` for one loaded from no study."""
+    from tvbo.data.dataref import reference_results_root
 
-    The rendered tvboptim/jax/… code imports only stable tvbo runtime modules (never codegen), so a kit executes it as-is via ``tvbo run … --rendered`` — no code generation on the node. Returns the kit-relative path, or ``None`` when the render fails, in which case the kit falls back to re-rendering from the frozen spec and a warning names the experiment and the error, since that run is no longer the frozen code the kit was meant to carry.
+    return reference_results_root(source_dir=experiment._reference_context()["source_dir"])
 
-    The script is rendered as a run renders it, through :meth:`SimulationExperiment.render_code`, which configures the experiment first, so it is the code ``run()`` executes: a network whose delays all vanish (an infinite conduction speed, or tract lengths of zero) freezes the instantaneous coupling a run integrates, not the delayed coupling its couplings declare.
+
+def _freeze_backend_script(spec_path: Path, results_root, out_dir: Path, backend_name: str, key: str) -> str | None:
+    """Freeze the backend script of *spec_path*, a spec the kit froze, under ``out_dir/scripts/<key>.<ext>``, staging every array it loads into ``constants/``.
+
+    The rendered tvboptim/jax/… code imports only stable tvbo runtime modules (never codegen), so a kit executes it as-is via ``tvbo run … --rendered`` — no code generation on the node. Returns the kit-relative path, or ``None`` when the render fails, in which case the kit falls back to re-rendering from the frozen spec and a warning names the experiment and the error, since that run is no longer the frozen code the kit was meant to carry. A deliberate abort (:func:`_common.die`), such as two staged arrays under one name, stops the emission.
+
+    The script is the code spec mode renders on the node: the frozen spec, loaded from *spec_path*, rendered through :meth:`SimulationExperiment.render_code` inside :meth:`SimulationExperiment.references_bound`, which binds its references as a run binds them, against *results_root*, the results of the authoring study, which hold what the kit stages. It renders with the kit's ``constants/`` as ``$TVBO_CONSTANTS_DIR``, as a kit rule does, so it reads the files the kit staged there and stages what its bound arguments hold there. So it reads the network and the files the kit carries, never the author's files a network loaded from a BIDS folder names, and, since ``render_code`` configures the experiment first, it is the code ``run()`` executes: a network whose delays all vanish (an infinite conduction speed, or tract lengths of zero) freezes the instantaneous coupling a run integrates, not the delayed coupling its couplings declare. The script is frozen before any subject runs, so an experiment that reads the running subject's own member of a cohort is left unbound (*subject_pending*), and each subject's run binds its own member on the node.
     """
+    from unittest import mock
+
+    from tvbo import SimulationExperiment
     from tvbo import export as _export
 
     try:
         fmt = _export.resolve(backend_name)
         ext = (fmt.extension or ".py").lstrip(".")
-        code = experiment.render_code(backend_name)
+        frozen = SimulationExperiment.from_file(str(spec_path))
+        constants = str((out_dir / "constants").resolve())
+        with (
+            mock.patch.dict(os.environ, {"TVBO_CONSTANTS_DIR": constants}),
+            frozen.references_bound(results_root, subject_pending=True),
+        ):
+            code = frozen.render_code(backend_name)
         scripts_dir = out_dir / "scripts"
         scripts_dir.mkdir(parents=True, exist_ok=True)
         path = scripts_dir / f"{key}.{ext}"
@@ -1283,6 +1329,8 @@ def _freeze_backend_script(experiment, out_dir: Path, backend_name: str, key: st
         if staged:
             _common.info(f"staged {staged} producer constant(s) → constants/")
         return rel
+    except typer.Exit:
+        raise
     except Exception as exc:
         _common.warn(f"experiment {key}: its {backend_name!r} script did not render ({exc}), so its kit runs it in spec mode")
         return None
@@ -1325,7 +1373,7 @@ def _emit_snakemake_study(
     bundle_select: dict | None = None,
     code_source: str = "spec",
 ):
-    """Emit one Snakefile that fans every experiment (and, per experiment, every subject / sweep cell) into its own job, and, in kit mode, runs each analysis it can (:func:`_kit_analyses`) as a rule of its own from the frozen :data:`STUDY_SPEC`, after the rules whose containers it reads and before the experiments and figures that read it. In kit mode each experiment is frozen BOTH as a self-contained ``spec/<key>/experiment.yaml`` (re-rendered at run time) AND as a pre-rendered ``scripts/<key>.<ext>`` (run as-is, no codegen). Each rule picks between them at run time from ``$TVBO_CODE_SOURCE`` (default *code_source*, ``'spec'`` for back-compat), so ONE kit runs either way; ``--stdout`` writes nothing and its rules run ``tvbo run <source-spec> --experiment <id>``.
+    """Emit one Snakefile that fans every experiment (and, per experiment, every subject / sweep cell) into its own job, and, in kit mode, runs each analysis it can (:func:`_kit_analyses`) as a rule of its own from the frozen :data:`STUDY_SPEC`, after the rules whose containers it reads and before the experiments and figures that read it. In kit mode each experiment is frozen BOTH as a self-contained ``spec/<key>/experiment.yaml`` (re-rendered at run time) AND as ``scripts/<key>.<ext>``, the code that spec renders, pre-rendered (run as-is, no codegen). Each rule picks between them at run time from ``$TVBO_CODE_SOURCE`` (default *code_source*, ``'spec'``), so ONE kit runs either way; ``--stdout`` writes nothing and its rules run ``tvbo run <source-spec> --experiment <id>``.
 
     Fan-out note: an experiment that fans a ``parameters`` axis over the workflow (one ``--pin`` per cell, e.g. a per-cell host observation) is emitted spec-mode ONLY, with NO frozen script. A frozen script bakes the model/coupling/network parameters at a single point and hardcodes the whole grid, so the per-cell ``--pin`` can never reach them — pins collapse the exploration on the experiment OBJECT, which only a spec-mode re-render reads. Skipping the (invalid) frozen script also means a run forcing ``--code-source frozen`` still falls back to spec for these rules. Subject / seed / IC fans keep their frozen script: their per-cell value reaches the frozen run at call time (``--subject``, seed / initial-condition kwargs).
     """
@@ -1372,7 +1420,12 @@ def _emit_snakemake_study(
             # Custom callable/builder modules the recipe references travel with the kit (shared code/ dir), so `tvbo run` resolves them on the node.
             bundled_code = (
                 _freeze_experiment_spec(
-                    exp, edir / "experiment.yaml", out_dir, workflow_spec=plan.workflow_spec, bundle_root=bundle_root
+                    exp,
+                    edir / "experiment.yaml",
+                    out_dir,
+                    workflow_spec=plan.workflow_spec,
+                    bundle_root=bundle_root,
+                    written=written,
                 )
                 or bundled_code
             )
@@ -1380,9 +1433,11 @@ def _emit_snakemake_study(
             _refuse_results_of_another_study(exp)
             reads_transform = _spec_reads_transform(edir)
             inputs = sorted(str(f.relative_to(out_dir)) for f in edir.rglob("*") if f.is_file())
-            # Freeze the pre-rendered backend script ALONGSIDE the spec, so the SAME kit runs either way: `--code-source frozen` runs `scripts/<key>.<ext>` with no codegen on the node. A render failure is non-fatal — the spec path still works; the rule falls back to it when the script is absent.
+            # Freeze the backend script that spec renders ALONGSIDE it, so the SAME kit runs either way: `--code-source frozen` runs `scripts/<key>.<ext>` with no codegen on the node. A render failure is non-fatal — the spec path still works; the rule falls back to it when the script is absent.
             if not _spec_only:
-                scripts_relpath = _freeze_backend_script(exp, out_dir, plan.backend.name, key)
+                scripts_relpath = _freeze_backend_script(
+                    edir / "experiment.yaml", _authoring_results(exp), out_dir, plan.backend.name, key
+                )
                 _common.info(f"froze experiment {key} ({len(plan.workflow_axes)} fan-out axes)")
             elif _fanned_parameter:
                 _fanned = "axis(es) of whole-run cells" if _whole_run else "fanned parameter axis(es)"
@@ -1447,6 +1502,7 @@ def _emit_snakemake_study(
 
     # An analysis rule writes into OUT_DIR, so it runs only in a written kit whose every experiment reads from there and whose study has a file to freeze its analyses from.
     one_root = all(ep["reference_root"] == exp_plans[0]["out_dir"] for ep in exp_plans)
+    study_dir = _study_run.spec_base(spec)
     kit_analyses = (
         {}
         if stdout or not one_root or not getattr(study, "_source_file", None)
@@ -1454,7 +1510,7 @@ def _emit_snakemake_study(
             study,
             exp_plans,
             _key_of,
-            _study_run.spec_base(spec),
+            study_dir,
             rule_prefix=f"{study_rule}_",
             owner=_study_run.study_id(study, spec),
         )
@@ -1469,7 +1525,8 @@ def _emit_snakemake_study(
             )
             ep["inputs"] = sorted({*ep["inputs"], *(str(f.relative_to(out_dir)) for f in staged)})
     if kit_analyses:
-        bundled_code = _freeze_study_analyses(study, study_key, out_dir) or bundled_code
+        computed = set().union(*(rule["closure"] for rule in kit_analyses.values()))
+        bundled_code = _freeze_study_analyses(study, study_key, out_dir, written, computed, study_dir) or bundled_code
         _common.info(f"froze {STUDY_SPEC}: {len(kit_analyses)} analysis rule(s), {', '.join(kit_analyses)}")
 
     # Figures are resolved BEFORE the Snakefile renders: their outputs join the default target (so `tvbo workflow submit` renders them right after the grid) and their code_modules bundle into code/ and are passed to each experiment and analysis rule that reads a `used:` transform (so plot.py imports and that transform resolve on a node).
@@ -1691,12 +1748,11 @@ _PATH_HINT = re.compile(r"""["'\s:]((?:/|\./|\.\./|[A-Za-z0-9_.-]+/)[^"'\s,\]}]*
 
 
 def _write_external_inputs_manifest(out_dir: Path, source_dir: Path | None) -> int:
-    """List every file outside the kit that the kit's own files name. Returns the count.
+    """List every file outside the kit that the kit's own files name in ``external_inputs.tsv``; returns the count.
 
-    A kit is self-contained for CODE and for producer CONSTANTS, and was silently not for anything a spec merely points at — a surface mesh, a parcellation, a template volume.
-    Those are read at run time by whatever resolves them, so the kit lands on the cluster complete-looking and fails on the first rule that opens one. There is no general fix by copying (some of these are datasets, not files), so the fix is a manifest: the kit says exactly what it expects to find and where it expected it, and staging becomes one rsync of a named list rather than a guess after a failure.
+    Each row gives the file, the spelling a kit file used for it, its size and the kit files that name it, so staging what the kit reads at run time without carrying it, such as a surface mesh, a parcellation or a template volume, is one rsync of a named list. A file the kit carries is not listed: one under the kit, one staged in ``constants/`` under its own name, and one beside the kit file that names it.
 
-    A relative path is read KIT-relative first — the emitted rules are full of ``results/…`` and ``figures/…`` targets the kit makes itself, and resolving those against the author's tree lists the kit's own products as things it is missing. Only a relative path the kit has no directory for is resolved against the AUTHORING study's directory, because that is what it meant when it was written; the manifest records both spellings so the reader can see which form the spec used.
+    A relative path is read kit-relative first, since the emitted rules name ``results/…`` and ``figures/…`` targets the kit makes itself. One the kit carries beside the file that names it, where a frozen spec resolves it (a table :func:`_freeze_study_analyses` copies), is the kit's too, as long as it stays inside the kit. Any other relative path is resolved against the authoring study's directory, *source_dir*, which is what it meant when it was written.
     """
     kit_root = out_dir.resolve()
     seen: dict[Path, tuple[str, set[str]]] = {}
@@ -1715,6 +1771,9 @@ def _write_external_inputs_manifest(out_dir: Path, source_dir: Path | None) -> i
                 inside = out_dir / candidate
                 if inside.exists() or inside.parent.is_dir():
                     continue  # the kit's own layout, produced or carried here
+                beside = (path.parent / candidate).resolve()
+                if beside.is_relative_to(kit_root) and beside.exists():
+                    continue  # carried beside the file naming it
                 if source_dir is None:
                     continue
                 candidate = (source_dir / candidate).resolve()
