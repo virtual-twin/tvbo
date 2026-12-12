@@ -283,16 +283,12 @@ def analysis_iri(study: str, name: str) -> str:
     return f"tvbo:ana/{study}/{name}"
 
 
-def require_declared(owner: Any, skip=()) -> None:
-    """Refuse, before anything runs, a run of *owner* whose study, analyses, experiments or the functions they use declare a ``pypi`` package this interpreter lacks or holds at a version they exclude, naming each and the command that installs them. A sub-study *skip* drops (`_tree_to_run`) runs nothing, so its packages are not asked for.
+def require_declared(*owners) -> None:
+    """Refuse, before anything runs, a run of *owners* whose environments declare a ``pypi`` package this interpreter lacks or holds at a version they exclude, naming each and the command that installs them. Each owner is an experiment run on its own or a study holding only what the run runs (:func:`_running`), so a package of an experiment, analysis or sub-study the run leaves out is not asked for.
 
     Raises:
         StudyRunError: A declared package is missing or at an excluded version.
     """
-    owners = [owner]
-    if skip and has_nested(owner):
-        kept, _ = _tree_to_run(owner, tuple(skip))
-        owners = [study.model_copy(update={"studies": []}) for study in (owner, *(nested for _, nested in kept))]
     unmet = unmet_requirements(*owners)
     if unmet:
         listed = ", ".join(f"{spec} ({why})" for spec, why in unmet)
@@ -300,6 +296,11 @@ def require_declared(owner: Any, skip=()) -> None:
         raise StudyRunError(
             f"this environment lacks packages the spec declares: {listed}. Install them with `pip install {install}`, or pass `--container` an image that holds them."
         )
+
+
+def _running(study, experiments: list, analyses: list):
+    """*study* holding only what one run of it runs: *experiments*, *analyses*, and none of its sub-studies, each of which runs on its own."""
+    return study.model_copy(update={"experiments": experiments, "analyses": analyses, "studies": None})
 
 
 def provenance_ctx(spec: str, owner: Any, out_dir: Path | None = None, *, base: Path | None = None) -> dict:
@@ -744,19 +745,18 @@ def run_experiment(
         base: The study root the run writes into; defaults to the recipe's own directory.
 
     Raises:
-        StudyRunError: An override or pin names nothing on the experiment, an element pin names no per-node parameter, or a shard or limit asks a backend to slice a sweep it does not vectorise.
+        StudyRunError: An override or pin names nothing on the experiment, an element pin names no per-node parameter, a shard or limit asks a backend to slice a sweep it does not vectorise, or, run on its own, the experiment declares a package this environment lacks (:func:`require_declared`).
     """
     options = options or RunOptions()
     rebuild_invalidated(apply_overrides(experiment, options.overrides), experiment)
     apply_axis_pins(experiment, options.pins)
     apply_max_iterations(experiment, options.max_iterations)
+    # A study's run checks its packages and declares what its sample produces once, for every experiment it runs.
+    reading = nullcontext()
+    if owner is None:
+        require_declared(experiment)
+        reading = _reading_sample(spec, out_dir, base, options, experiments=experiment_ids(experiment), analyses=())
     ctx = provenance_ctx(spec, experiment if owner is None else owner, out_dir, base=base)
-    # A study's run declares what its sample produces once, for every experiment it runs.
-    reading = (
-        nullcontext()
-        if owner is not None
-        else _reading_sample(spec, out_dir, base, options, experiments=experiment_ids(experiment), analyses=())
-    )
     with reading:
         _run_one(
             experiment,
@@ -1110,7 +1110,7 @@ def run_named_analyses(
     *reads* (``--results-root``) is where the containers it reads are, when that is not where it writes: a workflow rule reads what the rules before it wrote. There a persisted upstream is never produced on the side, since it would land where nothing reads it; a transient one is recomputed in this process as always. *pins* (``--pin``) hold axes of the one analysis named (:func:`pin_analysis_cell`), so a rule runs one cell of its sweep.
 
     Raises:
-        StudyRunError: *wanted* names nothing, names an analysis the study does not declare, is pinned while naming more than one, reads a persisted upstream *reads* does not hold, or, with *reads* apart from where it writes, names an analysis together with one it reads.
+        StudyRunError: *wanted* names nothing, names an analysis the study does not declare, is pinned while naming more than one, reads a persisted upstream *reads* does not hold, with *reads* apart from where it writes names an analysis together with one it reads, or an analysis it runs declares a package this environment lacks (:func:`require_declared`).
     """
     from tvbo.data.analysis_io import analysis_closure, analysis_name, container_path, is_persisted
 
@@ -1159,6 +1159,7 @@ def run_named_analyses(
             f"--analysis {','.join(names)} reads {', '.join(absent)}, whose container is not under --results-root {read}. Produce it there first (`tvbo run {spec} --analysis {','.join(absent)} -o {read}`)."
         )
     ordered = [a for a in analyses if analysis_name(a) in needed]
+    require_declared(_running(study, [], ordered))
     if len(ordered) > len(names):
         logger.info(f"also producing {len(ordered) - len(names)} upstream analysis container(s) that do not exist yet")
     _run_study_analyses(study, ordered, spec, read, stage="named", out_dir=out_dir, write_root=write)
@@ -1368,7 +1369,7 @@ def run_study(
         Whether the after-experiment analysis stage held and the targets were scored; figures are skipped when the stage did not hold, and drawn when only the scoring failed.
 
     Raises:
-        StudyRunError: *experiment* matches nothing, a pre-rendered script is given for several experiments, an experiment of a whole run reads an after-analysis, or an experiment cannot be materialised, overridden or sharded as asked.
+        StudyRunError: *experiment* matches nothing, a pre-rendered script is given for several experiments, an experiment of a whole run reads an after-analysis, what the run runs declares a package this environment lacks (:func:`require_declared`), or an experiment cannot be materialised, overridden or sharded as asked.
     """
     from tvbo.data.analysis_io import analysis_name
     from tvbo.utils import as_list
@@ -1394,7 +1395,9 @@ def run_study(
     if whole:
         _refuse_reads_of_later_analyses(records, after)
     staged = before if whole else _transient_reads(study, before, records, base)
-    produced = [analysis_name(a) for a in staged + (after if whole else [])]
+    running = staged + (after if whole else [])
+    require_declared(_running(study, records, running))
+    produced = [analysis_name(a) for a in running]
     ran = [i for r in records for i in experiment_ids(r)]
     with _reading_sample(spec, out_dir, base, options, experiments=ran, analyses=produced):
         _run_study_analyses(study, staged, spec, root, stage="before", out_dir=out_dir, base=base)
@@ -1478,7 +1481,7 @@ def run_tree(
     ``base`` redirects everything this run WRITES, leaving what it READS alone: nested recipes still resolve against their own directories, while each one's results land in a subdirectory of ``base`` named for its label. Defaults to the recipe's directory, which is the CLI's behaviour. *out_dir* moves this study's own results only.
 
     Raises:
-        StudyRunError: A study's analysis stage failed, or a result key does not resolve; the manifest is not written in either case.
+        StudyRunError: A study the tree runs declares a package this environment lacks (:func:`require_declared`), checked before the first study starts; a study's analysis stage failed, or a result key does not resolve, and the manifest is not written.
     """
     from tvbo.data.analysis_io import analysis_name, study_analyses
     from tvbo.data.study_manifest import MANIFEST_NAME, emit_manifest
@@ -1519,6 +1522,12 @@ def run_tree(
         _emit()
         return
 
+    require_declared(
+        *(
+            _running(study, select_experiments(study), study_analyses(study))
+            for study in (inv, *(nested for _, nested in to_run))
+        )
+    )
     options = RunOptions(backend=backend)
     # A failed analysis stage means the containers the manifest reads are stale or absent, so emitting from them would report a number the run did not produce. Every study is attempted first — one broken study should not hide the state of the others.
     failed: list[str] = []

@@ -237,8 +237,8 @@ class WorkflowPlan:
 
     @property
     def pip_specs(self) -> list[str]:
-        """The ``pypi`` requirements as pip-installable strings (:func:`pip_spec`)."""
-        return [spec for spec in map(pip_spec, self.requirements) if spec]
+        """The requirements a kit installs with pip, as pip-installable strings (:func:`pip_spec`), each once."""
+        return list(dict.fromkeys(spec for spec in map(pip_spec, self.requirements) if spec))
 
     @property
     def needs_env_layer(self) -> bool:
@@ -485,32 +485,44 @@ def _subject_selection(experiment) -> dict:
 
 
 def _norm_requirement(item) -> dict[str, Any]:
-    """Normalize a dep (``'libigl>=2.5'`` string, a dict, or a SoftwareRequirement object) into ``{package, version_spec, source_url, ecosystem}`` for the env-file emitters.
+    """Normalize a dep (``'libigl>=2.5'`` string, a dict, or a SoftwareRequirement object) into ``{package, version_spec, source_url, ecosystem, role}`` for the env-file emitters and the check before a run.
 
-    The deprecated ``version`` pins exactly (``==<version>``) where no ``version_spec`` is given, and the deprecated ``url``, a homepage, is not an install source. A string and a requirement with no ``ecosystem`` are ``pypi``.
+    The deprecated ``version`` pins exactly (``==<version>``) where no ``version_spec`` is given, and the deprecated ``url``, a homepage, is not an install source. A string and a requirement with no ``ecosystem`` are ``pypi``, and one with no ``role`` is ``runtime``.
     """
     if item is None:
         return {}
     if isinstance(item, str):
         m = re.match(r"^\s*([A-Za-z0-9_.\-]+)\s*(.*)$", item)
-        return {"package": m.group(1), "version_spec": (m.group(2).strip() or None), "ecosystem": "pypi"} if m else {}
+        if not m:
+            return {}
+        item = {"package": m.group(1), "version_spec": m.group(2).strip() or None}
     get = item.get if isinstance(item, dict) else (lambda k, d=None: getattr(item, k, d))
     version = get("version")
     ecosystem = get("ecosystem")
+    role = get("role")
     return {
         "package": get("package") or get("name"),
         "version_spec": get("version_spec") or (f"=={version}" if version else None),
         "source_url": get("source_url"),
         "ecosystem": str(getattr(ecosystem, "value", ecosystem) or "pypi"),
+        "role": str(getattr(role, "value", role) or "runtime"),
     }
 
 
+_WEAK_ROLES = ("dev", "optional")  # weakest first; every other role is needed to run
+
+
 def _normalised(items) -> list[dict[str, Any]]:
-    """Each of *items* normalised by :func:`_norm_requirement` and listed once, dropping any that names neither a package nor a source."""
+    """Each of *items* normalised by :func:`_norm_requirement` and listed once per install (package, version, source and ecosystem), dropping any that names neither a package nor a source. A package declared in several roles keeps the strongest: any role a run needs, then ``optional``, then ``dev``."""
+    strength = {role: rank for rank, role in enumerate(_WEAK_ROLES)}
     found: dict[tuple, dict[str, Any]] = {}
     for requirement in map(_norm_requirement, items):
-        if requirement.get("package") or requirement.get("source_url"):
-            found.setdefault(tuple(requirement.values()), requirement)
+        if not (requirement.get("package") or requirement.get("source_url")):
+            continue
+        install = tuple(v for k, v in requirement.items() if k != "role")
+        held = found.setdefault(install, requirement)
+        if strength.get(requirement["role"], len(_WEAK_ROLES)) > strength.get(held["role"], len(_WEAK_ROLES)):
+            found[install] = requirement
     return list(found.values())
 
 
@@ -564,18 +576,20 @@ def pip_spec(requirement: dict[str, Any]) -> str | None:
 
 
 def required(owner, workflow_spec: dict[str, Any], declared: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
-    """What a run of *owner* needs installed: the ``requirements`` of its *workflow_spec* where that block sets them, which replace the declared ones, else :func:`declared_requirements`, or *declared* where the caller already read them."""
+    """What a run of *owner* needs installed: the ``requirements`` of its *workflow_spec* where that block sets them, which replace the declared ones, else :func:`declared_requirements`, or *declared* where the caller already read them; never a ``dev`` package, which is needed to build rather than to run."""
     from tvbo.utils import as_list
 
     if workflow_spec.get("requirements"):
-        return _normalised(as_list(workflow_spec["requirements"]))
-    return declared if declared is not None else declared_requirements(owner)
+        declared = _normalised(as_list(workflow_spec["requirements"]))
+    elif declared is None:
+        declared = declared_requirements(owner)
+    return [r for r in declared if r["role"] != "dev"]
 
 
 def unmet_requirements(*owners) -> list[tuple[str, str]]:
     """Each ``pypi`` package a run of *owners* needs that this interpreter lacks or holds at a version its ``version_spec`` excludes, as its pip spec and why.
 
-    What a run needs is what a kit of each owner installs: :func:`required` under each experiment's ``workflow`` block merged onto the study's, or under the owner's own block when it holds no experiments. A package declared only as ``optional``, or only in the ``optional`` or ``dev`` role, is not needed.
+    What a run needs is what a kit of each owner installs (:func:`required` under each experiment's ``workflow`` block merged onto the study's, or under the owner's own block when it holds no experiments) but the ``optional`` packages, which the run uses where they are installed.
     """
     from importlib.metadata import PackageNotFoundError, version
 
@@ -584,24 +598,17 @@ def unmet_requirements(*owners) -> list[tuple[str, str]]:
 
     from tvbo.utils import as_list
 
-    needs, optional, needed = [], set(), set()
+    needs = []
     for owner in owners:
-        declared = list(_declared(owner))
-        for requirement in declared:
-            role = getattr(requirement.role, "value", requirement.role)
-            (optional if requirement.optional or role in ("optional", "dev") else needed).add(
-                _norm_requirement(requirement).get("package")
-            )
-        own = _normalised(declared)
+        own = declared_requirements(owner)
         blocks = [merge_workflow_spec(owner, e) for e in as_list(getattr(owner, "experiments", None))] or [
             merge_workflow_spec(owner)
         ]
         needs += [r for block in blocks for r in required(owner, block, own)]
-    optional -= needed
     unmet = []
     for requirement in _normalised(needs):
         spec, package, version_spec = pip_spec(requirement), requirement.get("package"), requirement.get("version_spec")
-        if spec is None or package is None or package in optional:
+        if spec is None or package is None or requirement["role"] == "optional":
             continue
         try:
             installed = version(package)

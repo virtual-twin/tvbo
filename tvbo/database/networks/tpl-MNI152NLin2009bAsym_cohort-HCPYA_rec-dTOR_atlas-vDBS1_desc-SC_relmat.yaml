@@ -3758,23 +3758,18 @@ provenance:
     requirements:
     - name: nibabel
       role: runtime
-      optional: false
       version: 5.4.2
     - name: nilearn
       role: runtime
-      optional: false
       version: 0.14.1
     - name: numpy
       role: runtime
-      optional: false
       version: 2.5.3
     - name: scipy
       role: runtime
-      optional: false
       version: 1.18.1
     - name: tvbo
       role: runtime
-      optional: false
       version: 0.9.0rc1
   date_created: '2026-10-07'
   outputs:

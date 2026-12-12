@@ -1,0 +1,1 @@
+- **`SoftwareRequirement.optional` is gone; `role: optional` says it.** A record or run sidecar an older tvbo wrote still loads: `optional: true` reads as `role: optional` (a `dev` package keeps its role), and `optional: false` is dropped.
