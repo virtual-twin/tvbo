@@ -5349,14 +5349,20 @@ class NetworkBehaviour(YamlDocument, Pytree):
         """Whether the tract lengths or the delays of this network read a ``used:`` reference that no run has bound (`bind_references`), so they have no values yet."""
         return self.delays_read_references() and not self._binding()
 
-    def declared_references(self) -> list:
-        """Every ``used:`` reference of this network: its layers' in edge order, then its transform arguments'."""
+    def _own_references(self) -> list:
+        """The ``used:`` references this network declares: its layers' in edge order, then its transform arguments'."""
         refs = [edge.used for edge in self.edges or [] if getattr(edge, "used", None) is not None]
         return refs + [arg.used for t in self.transforms or [] for arg in self._sourced_arguments(t).values()]
 
+    def declared_references(self) -> list:
+        """Every ``used:`` reference of this network: its own (:meth:`_own_references`), each followed by those a ``sel`` of it reads its labels from (:func:`tvbo.data.dataref.with_label_references`)."""
+        from tvbo.data.dataref import with_label_references
+
+        return with_label_references(self._own_references())
+
     def declares_references(self) -> bool:
         """Whether a layer or a transform argument of this network is declared with ``used:``, so reading it needs :meth:`bind_references` first."""
-        return bool(self.declared_references())
+        return bool(self._own_references())
 
     def unread_sourced_layers(self) -> list[str]:
         """The layers declared with ``used:`` that the current binding has not read: a companion saved now holds no values for them, so a copy of this network that points at it must keep their references."""

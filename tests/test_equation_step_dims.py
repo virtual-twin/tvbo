@@ -121,18 +121,16 @@ def test_a_slice_of_a_spectrum_keeps_the_frequencies_of_the_bins_it_keeps():
     np.testing.assert_array_equal(_frequencies(f"slice_from({WELCH}, 0, 2)", fs=100.0), _bins(256, 100.0)[2:])
 
 
-@pytest.mark.parametrize(
-    "rhs,numbers",
-    [
-        (WELCH, {}),
-        (WELCH, {"fs": 0.0}),
-        (f"{WELCH} - welch(x, hann(128), 50.0, 64, 256, 1)", {"fs": 100.0}),
-    ],
-    ids=["traced-sampling-rate", "zero-sampling-rate", "two-spectra-disagree"],
-)
-def test_frequencies_nothing_fixes_are_left_without_labels(rhs, numbers):
-    """A sampling rate that is not a number or is 0, or two spectra on different frequencies, labels no bin rather than guessing."""
-    assert not isinstance(_frequencies(rhs, **numbers), np.ndarray)
+@pytest.mark.parametrize("numbers", [{}, {"fs": 0.0}], ids=["traced-sampling-rate", "zero-sampling-rate"])
+def test_frequencies_nothing_fixes_are_left_without_labels(numbers):
+    """A sampling rate that is not a number or is 0 labels no bin rather than guessing."""
+    assert not isinstance(_frequencies(WELCH, **numbers), np.ndarray)
+
+
+def test_two_spectra_on_different_frequencies_are_refused_rather_than_paired_by_position():
+    """Bin k of a spectrum at 100 Hz and bin k of one at 50 Hz lie at different frequencies, so their difference is refused, naming both, rather than taken bin by bin."""
+    with pytest.raises(ValueError, match=r"the operands label `frequency` differently"):
+        _frequencies(f"{WELCH} - welch(x, hann(128), 50.0, 64, 256, 1)", fs=100.0)
 
 
 def test_every_axis_taking_primitive_has_a_rule_or_is_unknown():

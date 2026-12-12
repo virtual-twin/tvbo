@@ -14,9 +14,12 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from functools import cache, lru_cache
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
+
+from tvbo.utils import keyed_items
 
 # --------------------------------------------------------------------------- WHERE
 
@@ -571,9 +574,9 @@ def file_path(ref, source_dir=None) -> Path | None:
     unapplied += ["reconcile"] if reconcile_mode(ref) == "by_label" else []
     if unapplied:
         raise ValueError(
-            f"{_reference_text(ref)} declares no `output`, so a command reads it as a path, and {', '.join(unapplied)} has no meaning on a path; name the array to read in `output:`."
+            f"{reference_text(ref)} declares no `output`, so a command reads it as a path, and {', '.join(unapplied)} has no meaning on a path; name the array to read in `output:`."
         )
-    return located(iri, source_dir, f"{_reference_text(ref)} names a file or folder")
+    return located(iri, source_dir, f"{reference_text(ref)} names a file or folder")
 
 
 def names_a_network(ref, source_dir=None) -> Path | None:
@@ -586,7 +589,7 @@ def names_a_network(ref, source_dir=None) -> Path | None:
 def network_reference_array(ref, network, where: str, **context):
     """The array the reference *ref* reads from a network, or ``None`` where it names none.
 
-    A reference whose ``iri`` names a network (:func:`names_a_network`) reads it through :func:`resolve_dataref` with *context*. A local one (:func:`is_local_ref`) whose ``output`` is ``network.<name>`` names this run's network, as it does from the network a saved run froze (:func:`_run_network`), so it reads what *network*, the network of the experiment that declares it, delivers as *name* (:func:`tvbo.data.cohort.network_array`). Its ``sel`` picks by node label; a label the network does not hold, and a selection on a dimension the array has no labels on, are refused, *where* naming the reference and the labels it holds.
+    A reference whose ``iri`` names a network (:func:`names_a_network`) reads it through :func:`resolve_dataref` with *context*. A local one (:func:`is_local_ref`) whose ``output`` is ``network.<name>`` names this run's network, as it does from the network a saved run froze (:func:`_run_network`), so it reads what *network*, the network of the experiment that declares it, delivers as *name* (:func:`tvbo.data.cohort.network_array`). Its ``sel`` picks by node label, a label read from a reference read first (:func:`with_referenced_labels`) against *context*; a label the network does not hold, and a selection on a dimension the array has no labels on, are refused, *where* naming the reference and the labels it holds.
     """
     if names_a_network(ref, context.get("source_dir")) is not None:
         return resolve_dataref(ref, **context)
@@ -597,8 +600,10 @@ def network_reference_array(ref, network, where: str, **context):
 
     name = output.removeprefix("network.")
     da = network_array(network, name, where)
+    ref = with_referenced_labels(ref, lambda used: resolve_dataref(used, **context))
     sel = sel_dict(ref)
     for dim, value in sel.items():
+        value = plain_label(value)
         if dim not in da.coords:
             raise ValueError(
                 f"{where}: `sel` selects on `{dim}`, on which the network's `{name}` has no labels; it has labels on {list(da.coords)}."
@@ -663,10 +668,10 @@ def match_output(keys: Iterable[str], output: str, prefer: Iterable[str] = ()) -
 
 
 def network_trial(output, sel) -> tuple:
-    """The trial a selection names for a ``network.`` output, and the selection without it: the trial goes to the per-trial check (:func:`output_array`), since the network a run froze holds one realisation and has no ``trial`` axis to select on. Any other output keeps its whole selection."""
+    """The trial a selection names for a ``network.`` output, as its value where it was read from a reference (:class:`Label`), and the selection without it: the trial goes to the per-trial check (:func:`output_array`), since the network a run froze holds one realisation and has no ``trial`` axis to select on. Any other output keeps its whole selection."""
     sel = dict(sel or {})
     trial = sel.pop("trial", None) if str(output).startswith("network.") else None
-    return trial, sel
+    return plain_label(trial), sel
 
 
 def output_array(ds, container, output, trial=None):
@@ -718,7 +723,7 @@ def _run_network(container, name: str, trial=None):
     references = net.declared_references()
     if references:
         raise ValueError(
-            f"{companion}: the network its run froze takes {'; '.join(map(_reference_text, references))} when it is bound to a run, and keeps the reference rather than what the run read, so `network.{name}` is not read from it; read that source where it is kept."
+            f"{companion}: the network its run froze takes {'; '.join(map(reference_text, references))} when it is bound to a run, and keeps the reference rather than what the run read, so `network.{name}` is not read from it; read that source where it is kept."
         )
     refuse_per_trial_read(net, name, companion, trial)
     return network_array(net, name, companion)
@@ -818,17 +823,19 @@ def index_bare_axes(da, sel: Mapping[str, object] | None):
 def select_labeled(da, sel: Mapping[str, object] | None):
     """Apply a label-keyed ``.sel`` to ``da``, never positional.
 
-    Each entry selects along a dimension by coordinate label (``method="nearest"`` for a numeric selection, e.g. the sampled K on a continuous sweep; exact for a label, and for the cells of an exploration whose every cell is a whole run, whose axis is marked ``each_cell: run`` (:data:`WHOLE_RUN_AXIS`), so a cell that was never run is refused rather than answered with its neighbour).
+    Each entry selects along a dimension by coordinate label (``method="nearest"`` for a numeric selection, e.g. the sampled K on a continuous sweep; exact for a label, and for the cells of an exploration whose every cell is a whole run, whose axis is marked ``each_cell: run`` (:data:`WHOLE_RUN_AXIS`), so a cell that was never run is refused rather than answered with its neighbour, and for a :class:`Label` read from a reference, on an axis or coordinate that holds labels, :func:`_select_label`).
     A selection key that is a *non-dimension* coordinate defined along a single dimension is honoured too (the operating-point-out-of-a-branch case: the container is dimmed by ``branch_point`` with ``K`` a coordinate along it) — the nearest index along that coordinate is taken. An array read from a container gathered from whole-run cells comes back with the gather's padding taken off (:func:`trim_to_cell`); any other array comes back unchanged for an empty sel.
     """
     if not sel:
         return trim_to_cell(da)
     import numpy as np
 
-    da = index_bare_axes(da, sel)
+    da = index_bare_axes(da, {dim: value for dim, value in sel.items() if not isinstance(value, Label)})
     for dim, value in sel.items():
         dim = resolve_dim(da, dim)
-        if dim in da.dims and da[dim].attrs.get(WHOLE_RUN_AXIS) == "run":
+        if isinstance(value, Label):
+            da = _select_label(da, dim, value.label)
+        elif dim in da.dims and da[dim].attrs.get(WHOLE_RUN_AXIS) == "run":
             missing = [v for v in (value if isinstance(value, (list, tuple)) else [value]) if v not in da.indexes[dim]]
             if missing:
                 raise KeyError(
@@ -958,7 +965,7 @@ def refuse_whole_run_source(ds, source) -> None:
 # --------------------------------------------------------------------------- RECONCILE
 
 
-def _reference_text(ref) -> str:
+def reference_text(ref) -> str:
     """How an error names a reference: what it reads from and the ``output`` it takes."""
     where = next(
         (
@@ -1019,21 +1026,101 @@ def reconcile_by_label(
 # --------------------------------------------------------------------------- sel extraction
 
 
+@dataclass(frozen=True)
+class Label:
+    """A ``sel`` label read from a reference (``sel: {dim: {used: ...}}``) once that reference is resolved (:func:`with_referenced_labels`), which :func:`select_labeled` matches exactly."""
+
+    label: Any
+
+
 def sel_dict(ref) -> dict:
     """``DataRef.sel`` (a collection of ``Argument``) as a plain ``{dim: value}`` mapping.
 
     The Argument name is the dimension/coordinate; its ``value`` the coordinate label.
     Keyed by name, never positional. Empty when the reference carries no ``sel``.
 
-    Both spellings resolve: the keyed dict a study writes (``sel: {variable: phi}``) and the list of Arguments a dataclass build produces.
+    Both spellings resolve: the keyed dict a study writes (``sel: {variable: phi}``) and the list of Arguments a dataclass build produces. An entry that reads its label from a reference is its :class:`Label` once :func:`with_referenced_labels` resolved it, and refused by name before, since only a reader that resolves references (:func:`resolve_dataref`) can read it.
     """
-    from tvbo.utils import keyed_items
+    return {name: _sel_label(ref, name, arg) for name, arg in _sel_items(ref)}
 
-    return {
-        str(name): getattr(arg, "value", arg)
-        for name, arg in keyed_items(getattr(ref, "sel", None), "sel")
-        if name is not None
-    }
+
+def _sel_items(ref) -> list:
+    """``(dim, entry)`` for each named entry of *ref*'s ``sel``, in either spelling (:func:`tvbo.utils.keyed_items`), the dim a plain ``str`` and the entry as written."""
+    return [(str(name), arg) for name, arg in keyed_items(getattr(ref, "sel", None), "sel") if name is not None]
+
+
+def sel_entry(ref, dim: str):
+    """The entry *ref*'s ``sel`` holds for *dim* as written, or ``None`` when it holds none: a label, an ``Argument`` that gives one or reads it from a reference (``used``), or the :class:`Label` :func:`with_referenced_labels` read. Nothing is resolved."""
+    return dict(_sel_items(ref)).get(dim)
+
+
+def label_references(ref) -> list:
+    """The references *ref*'s ``sel`` entries read their labels from (``sel: {dim: {used: ...}}``), in entry order."""
+    return [used for _, arg in _sel_items(ref) if (used := getattr(arg, "used", None)) is not None]
+
+
+def plain_label(value):
+    """A ``sel`` label as a value: what a :class:`Label` read from a reference holds, any other label as it is."""
+    return value.label if isinstance(value, Label) else value
+
+
+def _sel_label(ref, name, arg):
+    """The label of *ref*'s ``sel`` entry *name*, refused by name when it is read from a reference that is not resolved yet."""
+    used = getattr(arg, "used", None)
+    if used is not None:
+        raise ValueError(
+            f"`sel` of {reference_text(ref)}: {str(name)!r} takes its label from {reference_text(used)}, which only a reader that resolves the reference (`resolve_dataref`) reads; read it through one, or give the label as written."
+        )
+    return getattr(arg, "value", arg)
+
+
+def with_label_references(refs: list) -> list:
+    """*refs*, each followed by the references its ``sel`` reads its labels from (:func:`label_references`), and theirs in turn: every reference a reader of *refs* depends on."""
+    return [r for ref in refs for r in (ref, *with_label_references(label_references(ref)))]
+
+
+def with_referenced_labels(ref, read):
+    """*ref* with each ``sel`` entry that reads its label from a reference replaced by that label (:class:`Label`), the one value *read* gives for the reference; *ref* itself where no entry reads one. Refused, naming the dim: a reference holding another number of values than one, read no further than its size."""
+    import numpy as np
+
+    if not label_references(ref):
+        return ref
+    sel = {}
+    for dim, arg in _sel_items(ref):
+        used = getattr(arg, "used", None)
+        if used is None:
+            sel[dim] = arg
+            continue
+        value = read(used)
+        if np.size(value) != 1:
+            raise ValueError(
+                f"`sel` of {reference_text(ref)}: {dim!r} takes its label from {reference_text(used)}, which holds {np.size(value)} values of shape {np.shape(value)}; a label is one value. Select one with that reference's own `sel`."
+            )
+        sel[dim] = Label(np.asarray(value).item())
+    return ref.model_copy(update={"sel": sel})
+
+
+def _select_label(da, dim: str, label):
+    """*da* at *label* along *dim*, a dimension or a one-dimensional coordinate, matched exactly. Refused, naming the labels held (:func:`tvbo.utils.labels_offered`): an axis that holds none, which would match the label against positions, a label it does not hold, and one a coordinate holds more than once."""
+    import numpy as np
+
+    from tvbo.utils import labels_offered
+
+    if dim in da.dims and dim not in da.coords:
+        raise ValueError(
+            f"`sel`: {dim!r} takes the label {label!r} from a reference, and the array holds no labels along it, so the label would be matched against positions."
+        )
+    if dim not in da.coords or da.coords[dim].ndim != 1:
+        raise ValueError(
+            f"`sel`: {dim!r} takes the label {label!r} from a reference, and is no axis or one-dimensional coordinate of the array (dims {list(da.dims)}, coords {list(da.coords)})."
+        )
+    coord = da.coords[dim]
+    at = np.flatnonzero(coord.values == label)
+    if len(at) != 1:
+        raise ValueError(
+            f"`sel`: {dim!r} takes the label {label!r} from a reference, which is {'held more than once among' if len(at) else 'not among'} the labels {labels_offered([label], coord.values.tolist())} the array holds along it."
+        )
+    return da.isel({coord.dims[0]: at[0]})
 
 
 def reconcile_mode(ref) -> str:
@@ -1061,7 +1148,7 @@ def resolve_dataref(
 ):
     """Resolve a container-backed ``DataRef`` to a labelled :class:`xarray.DataArray`.
 
-    Runs the four steps in order — WHERE (:func:`locate_container`), WHICH (:func:`match_output`), SLICE (:func:`select_labeled`), RECONCILE (:func:`reconcile_by_label`, only when the reference asks for ``by_label``) — and returns the array detached from the source file. ``alias_map`` / ``model_labels`` are the consuming network's ``region_alias_map()`` and node order, injected so this stays network-agnostic. A ``by_label`` reference resolved without them raises, naming it, since returning it in its source's order would pass for an alignment that never happened; *reconcile* False leaves the step to a caller that lays several references out on one node order itself, as a study analysis does with its ``by_label`` arguments (:mod:`tvbo.data.analysis_io`).
+    Runs the four steps in order — WHERE (:func:`locate_container`), WHICH (:func:`match_output`), SLICE (:func:`select_labeled`), RECONCILE (:func:`reconcile_by_label`, only when the reference asks for ``by_label``) — and returns the array detached from the source file. A ``sel`` entry that reads its label from a reference (``sel: {repetition: {used: {analysis: drawn, output: seed}}}``) is resolved first, against the same context, and selects by that one label exactly in the SLICE step, as a label written there does (:func:`with_referenced_labels`). ``alias_map`` / ``model_labels`` are the consuming network's ``region_alias_map()`` and node order, injected so this stays network-agnostic. A ``by_label`` reference resolved without them raises, naming it, since returning it in its source's order would pass for an alignment that never happened; *reconcile* False leaves the step to a caller that lays several references out on one node order itself, as a study analysis does with its ``by_label`` arguments (:mod:`tvbo.data.analysis_io`).
 
     An ``output`` naming a DataFrame-backed container as a whole returns the frame instead (:func:`as_table`). SLICE and RECONCILE do not apply to a table, so a reference that declares one of them against that shape raises rather than returning something the directive was never applied to.
 
@@ -1078,6 +1165,20 @@ def resolve_dataref(
     A *local* reference (no WHERE) raises, as it does in :func:`locate_container`; callers test :func:`is_local_ref` first and route those to the in-run resolver.
     """
     import xarray as xr
+
+    context = dict(
+        results_root=results_root,
+        fallback_experiment=fallback_experiment,
+        alias_map=alias_map,
+        model_labels=model_labels,
+        subject=subject,
+        session=session,
+        datasets=datasets,
+        source_dir=source_dir,
+        transient=transient,
+        reconcile=reconcile,
+    )
+    ref = with_referenced_labels(ref, lambda used: resolve_dataref(used, **context))
 
     if getattr(ref, "cohort", None) is not None:
         from tvbo.data.cohort import read_cohort
@@ -1129,10 +1230,10 @@ def _finish(da, ref, alias_map, model_labels, reconcile=True):
         return da
     if alias_map is None or model_labels is None:
         raise ValueError(
-            f"`reconcile: by_label` on {_reference_text(ref)} lays it out on a node order by label, and nothing gave it one, so it would come back in its source's order. "
+            f"`reconcile: by_label` on {reference_text(ref)} lays it out on a node order by label, and nothing gave it one, so it would come back in its source's order. "
             "A network gives one to its layers and transform arguments and to a parameter's, producer's or exploration builder's argument, and a study analysis lays its `by_label` arguments out on one order between them; anywhere else, drop `reconcile`."
         )
-    return reconcile_by_label(da, alias_map, model_labels, what=_reference_text(ref))
+    return reconcile_by_label(da, alias_map, model_labels, what=reference_text(ref))
 
 
 def _read_one(xr, path, ref, *, stacking=False):

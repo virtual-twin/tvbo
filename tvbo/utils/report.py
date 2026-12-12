@@ -25,7 +25,7 @@ from typing import Any, NamedTuple
 
 from tvbo.codegen.dims import shape_terms
 from tvbo.data import db
-from tvbo.data.dataref import _reference_text as _dataref_text
+from tvbo.data.dataref import reference_text
 from tvbo.utils import as_list, delay_declaration, keyed_items, normalize_params
 from tvbo.utils.yaml_loader import looks_like_path
 
@@ -1919,7 +1919,7 @@ def _axis_range(axis):
         return text
     values = slot(axis, "values", None)
     if present(values):
-        return f"the values read from {_dataref_text(values)}"
+        return f"the values read from {reference_text(values)}"
     builder = slot(axis, "builder", None)
     if present(builder):
         name = slot(builder, "name", None) or slot(slot(builder, "callable", None), "name", None)

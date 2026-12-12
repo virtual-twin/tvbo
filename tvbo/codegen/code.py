@@ -276,9 +276,20 @@ def _afp_slice_from(p, expr):
     return p._slice_from(p._print(a[0]), _literal_axis(p, a[0], a[1], "slice_from(x, axis, start)"), a[2])
 
 
+def _shape_of(p, x, axis, signature):
+    """The length of *x* along *axis* as *p* prints it; an operand that binds looser than a call is parenthesised, since ``.shape`` would bind to its last factor alone."""
+    return p._shape(p.parenthesize(x, PRECEDENCE["Func"], strict=True), _literal_axis(p, x, axis, signature))
+
+
 def _afp_shape(p, expr):
     """``shape(x, axis)`` -> length of ``x`` along ``axis`` (for open-ended slices etc.)."""
-    return p._shape(p._print(expr.args[0]), _literal_axis(p, expr.args[0], expr.args[1], "shape(x, axis)"))
+    return _shape_of(p, expr.args[0], expr.args[1], "shape(x, axis)")
+
+
+def _afp_positions(p, expr):
+    """``positions(x, axis)`` -> ``0, 1, …, n - 1``, *n* the length of *x* along ``axis``."""
+    x, axis = _afp_arity(expr, 2, "positions(x, axis)")
+    return f"{p._afn('arange')}({_shape_of(p, x, axis, 'positions(x, axis)')})"
 
 
 def _afp_global_mean(p, expr):
@@ -493,6 +504,7 @@ _ARRAY_FUNCTION_PRINTERS = {
     "slice_axis": _afp_slice_axis,
     "slice_from": _afp_slice_from,
     "shape": _afp_shape,
+    "positions": _afp_positions,
     "global_mean": _afp_global_mean,
     "node_mean": _afp_node_mean,
     "transpose": _afp_transpose,

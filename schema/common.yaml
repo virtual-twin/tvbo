@@ -138,11 +138,7 @@ classes:
                 multivalued: true
                 inlined: true
                 description: >-
-                    SLICE: label-based selector (xarray ``.sel``), keyed by dimension
-                    (reuses ``Argument``; name = dim, value = coordinate label), taking
-                    the nearest coordinate for a numeric selection. Never positional —
-                    picks e.g. one operating point out of a swept branch by its
-                    parameter value.
+                    SLICE: label-based selector (xarray ``.sel``), keyed by dimension (reuses ``Argument``; name = dim, value = coordinate label), taking the nearest coordinate for a numeric selection. Never positional: it picks e.g. one operating point out of a swept branch by its parameter value. An entry may read its label from another result instead (``sel: {repetition: {used: {analysis: drawn, output: seed}}}``): that reference is resolved first, is a dependency of whatever reads this one, must hold one value, and selects that label exactly, a label the array does not hold being refused.
             transform:
                 range: string
                 description: >-

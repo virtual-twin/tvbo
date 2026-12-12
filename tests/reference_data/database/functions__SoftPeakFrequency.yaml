@@ -2,19 +2,20 @@ name: SoftPeakFrequency
 label: Soft peak frequency
 equation:
   rhs: sum(transpose(slice_from(freqs, 0, skip) * transpose(exp(beta * (slice_from(psd,
-    0, skip) / max(slice_from(psd, 0, skip), 0) - 1)))), 0) / sum(exp(beta * (slice_from(psd,
-    0, skip) / max(slice_from(psd, 0, skip), 0) - 1)), 0)
+    0, skip) / (max(slice_from(psd, 0, skip), 0) + eps) - 1)))), 0) / sum(exp(beta
+    * (slice_from(psd, 0, skip) / (max(slice_from(psd, 0, skip), 0) + eps) - 1)),
+    0)
   latex: false
 description: A differentiable peak frequency of each spectrum an array holds. The
   frequencies are averaged with softmax weights over the power, normalised to its
-  maximum and sharpened by beta, so the result approaches the frequency of the largest
-  peak as beta grows while keeping a gradient with respect to the spectrum. The leading
-  skip bins are left out, which drops the DC bin and the slow drift a finite record
-  leaves at the lowest frequencies. The normalised power peaks at exactly 1, so the
-  weights are written as exp(beta * (power / max(power) - 1)), the max-shifted softmax,
-  which cannot overflow. The spectra lie along the leading axis, one per column, so
-  a frequency-by-node array gives one frequency per node, as PeakFrequency gives each
-  column's hard peak, and one spectrum gives one frequency.
+  maximum plus eps and sharpened by beta, so the result approaches the frequency of
+  the largest peak as beta grows while keeping a gradient with respect to the spectrum.
+  The leading skip bins are left out, which drops the DC bin and the slow drift a
+  finite record leaves at the lowest frequencies. The normalised power peaks at most
+  at 1, so the weights are written as exp(beta * (power / (max(power) + eps) - 1)),
+  the max-shifted softmax, which cannot overflow. The spectra lie along the leading
+  axis, one per column, so a frequency-by-node array gives one frequency per node,
+  as PeakFrequency gives each column's hard peak, and one spectrum gives one frequency.
 arguments:
   psd:
     name: psd
@@ -30,3 +31,8 @@ arguments:
   skip:
     name: skip
     description: Number of leading bins left out.
+  eps:
+    name: eps
+    description: Added to the maximum the power is normalised by, as a guard against
+      an all-zero spectrum; 0 normalises by the maximum itself.
+    value: 0.0

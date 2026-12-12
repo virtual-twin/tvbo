@@ -146,23 +146,55 @@ observations:
     np.testing.assert_allclose(_values(observed.doubled), 2 * _values(observed.x_trace), rtol=1e-12)
 
 
+def _combo(stages, source="x"):
+    """The experiment with the observation `combo` of *source* running the pipeline *stages*, and the trace `x_trace`."""
+    pipeline = "".join(f"\n      - {stage}" for stage in stages)
+    return SimulationExperiment.from_string(
+        _DYNAMICS
+        + f"\nobservations:\n  x_trace: {{source: [x], aggregation: none}}\n  combo:\n    source: [{source}]\n    pipeline:{pipeline}\n"
+    )
+
+
+_SCALED = '{name: scaled, equation: {rhs: "X * 2"}}'
+
+
+_HALVED = '{name: halved, equation: {rhs: "X / 2"}}'
+
+
 @pytest.mark.parametrize(
     ("arguments", "refused"),
     [("{X: {}, a: {}}", r"\['X', 'a'\]"), ("{a: {}}", r"\['a'\]")],
     ids=["two-inputs", "beside-the-implicit-input"],
 )
 def test_a_later_stage_argument_without_a_value_is_refused(arguments, refused):
-    """A later stage is handed one series, the output of the stage before, which its one input names: `X` and `a` both left without a value, or `a` left without one beside the `X` its equation reads, are refused by name instead of reading the series twice."""
-    spec = (
-        _DYNAMICS
-        + f"""
-observations:
-  combo:
-    source: [x]
-    pipeline:
-      - {{name: scaled, equation: {{rhs: "X * 2"}}}}
-      - {{name: mix, equation: {{rhs: "X + a"}}, arguments: {arguments}}}
-"""
+    """A later stage is handed one series, the output of the stage before, which its one input takes: `X` and `a` both left without a value, or `a` left without one beside the `X` its equation reads, are refused by name instead of reading the series twice. With no step before the one before it, the refusal names none to bind, since binding the step before would read its series twice."""
+    experiment = _combo([_SCALED, f'{{name: mix, equation: {{rhs: "X + a"}}, arguments: {arguments}}}'])
+    with pytest.raises(
+        ValueError,
+        match=rf"'combo'.*'mix'.*{refused}.*one series.*which its one input takes, and every other argument needs a value of its own\. Give",
+    ) as refusal:
+        experiment.run("tvboptim", quiet=True)
+    assert "value: scaled" not in str(refusal.value)
+
+
+@pytest.mark.parametrize(("first", "hint"), [(_SCALED, True), ('{equation: {rhs: "X * 2"}}', False)], ids=["named", "unnamed"])
+def test_the_refusal_names_a_step_before_the_one_before_where_one_is_named(first, hint):
+    experiment = _combo([first, _HALVED, '{name: mix, equation: {rhs: "X + a"}, arguments: {a: {}}}'])
+    with pytest.raises(ValueError, match=r"'combo'.*'mix'.*\['a'\]") as refusal:
+        experiment.run("tvboptim", quiet=True)
+    assert ("an earlier step's output is bound by naming it, as in `a: {value: scaled}`" in str(refusal.value)) is hint
+
+
+@pytest.mark.parametrize("source", ["x", "x_trace"], ids=["monitor", "derived"])
+def test_a_first_stage_argument_without_a_value_is_refused(source):
+    """The first stage of an observation with a source is handed that one series, so `a` left without a value beside the `X` its equation reads is refused by name, where it was bound to the same series and gave twice the trace."""
+    with pytest.raises(ValueError, match=r"'combo'.*'mix'.*\['a'\].*one series"):
+        _combo(['{name: mix, equation: {rhs: "X + a"}, arguments: {a: {}}}'], source).run("tvboptim", quiet=True)
+
+
+def test_an_earlier_step_is_bound_by_naming_it():
+    """`a: {value: scaled}` on the third stage binds the output of the first, `scaled`, as the refusal advises: `X + a` after `X * 2` and `X / 2` is three times the trace."""
+    observed = _combo([_SCALED, _HALVED, '{name: mix, equation: {rhs: "X + a"}, arguments: {a: {value: scaled}}}']).run(
+        "tvboptim", quiet=True
     )
-    with pytest.raises(ValueError, match=rf"'combo'.*'mix'.*{refused}.*one series"):
-        SimulationExperiment.from_string(spec).run("tvboptim", quiet=True)
+    np.testing.assert_allclose(_values(observed.observations.combo), 3 * _values(observed.observations.x_trace), rtol=1e-12)
