@@ -245,9 +245,6 @@ def run(
         return
 
     kind, obj = _common.resolve_spec(spec)
-    if not (dry_run or manifest_only):
-        with _common.fatal():
-            _study_run.require_declared(obj, skip)
 
     # Flags that select or reshape SIMULATION work.
     _sim_flags = [
@@ -269,6 +266,12 @@ def run(
 
     if parts_from is not None and analysis is None:
         _common.die("--parts-from gathers the cells of an analysis's sweep; name the analysis with --analysis.")
+    runs_tree = not targets and analysis is None and _study_run.has_nested(obj)
+    tree_only = [f for f, v in (("--skip", skip), ("--dry-run", dry_run), ("--manifest-only", manifest_only)) if v]
+    if tree_only and not runs_tree:
+        # Ignoring --dry-run would run and write everything it was asked only to list.
+        what = "--targets" if targets else "--analysis" if analysis is not None else f"a run of the {kind} {spec}"
+        _common.die(f"{', '.join(tree_only)} only act on a run of a SPEC that nests studies; {what} would ignore them.")
 
     if targets:
         if kind != "study" or analysis is not None or _sim_flags:
@@ -281,7 +284,7 @@ def run(
             _study_run.write_targets(obj, spec, out_dir)
         return
 
-    if _study_run.has_nested(obj) and analysis is None:
+    if runs_tree:
         # A study-of-studies runs every nested study end to end with the recipe's own settings, so any of these would be silently dropped — turning a one-container request into the whole tree, or reporting success for a --save-all that saved record-only.
         rejected = _sim_flags + [
             f

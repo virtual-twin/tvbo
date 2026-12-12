@@ -18,6 +18,7 @@ import logging
 import numbers
 import os
 import sys
+from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -86,8 +87,11 @@ def argument_refs(arg) -> list:
 
 
 def analysis_refs(analysis) -> list:
-    """Every DataRef the analysis's arguments read (:func:`argument_refs`), in argument order: what its dependencies, its cohorts, the networks it reads and its provenance are taken from."""
-    return [ref for _, arg in _arg_items(_slot(analysis, "arguments")) for ref in argument_refs(arg)]
+    """Every DataRef the analysis reads, its arguments' (:func:`argument_refs`) in argument order, then those labelling its table's axes (``TableIndex.labels``), each followed by those a ``sel`` of it reads its labels from (:func:`tvbo.data.dataref.with_label_references`): what its dependencies, its cohorts, the networks it reads and its provenance are taken from."""
+    labels = [ref for _, _, by in _table_indexes(_slot(analysis, "table")) if (ref := _slot(by, "labels")) is not None]
+    return _dref.with_label_references(
+        [ref for _, arg in _arg_items(_slot(analysis, "arguments")) for ref in argument_refs(arg)] + labels
+    )
 
 
 # --------------------------------------------------------------------------- WHERE
@@ -359,8 +363,15 @@ TABLE_INDEX_SLOTS = ("column", "positional", "unit")
 """The slots of a ``TableIndex`` the importer reads."""
 
 
-def convert_table(analysis, source_dir=None, sha256: str | None = None):
-    """The arrays an analysis's ``table`` declares, read from its file by the importer its ``format`` names, or its suffix names (:mod:`tvbo.export.registry`); *sha256* is the file's checksum when the caller has taken it already.
+def _table_indexes(table):
+    """``(variable, dim, entry)`` for each ``index`` entry of each variable of *table*, in declaration order."""
+    for _, var in keyed_items(_slot(table, "variables"), "variables"):
+        for dim, by in _arg_items(_slot(var, "index"), "index"):
+            yield var, str(dim), by
+
+
+def convert_table(analysis, source_dir=None, sha256: str | None = None, refs: dict | None = None):
+    """The arrays an analysis's ``table`` declares, read from its file by the importer its ``format`` names, or its suffix names (:mod:`tvbo.export.registry`); *sha256* is the file's checksum when the caller has taken it already. A dim whose ``index`` gives ``labels`` takes the labels the reference carries (:func:`_index_labels`), read against *refs*, the context its arguments are read against (:func:`reference_context`), that of *source_dir* alone where none is given.
 
     Refused, naming the analysis: a file whose checksum differs from a ``digest`` the table declares.
     """
@@ -379,17 +390,48 @@ def convert_table(analysis, source_dir=None, sha256: str | None = None):
     fmt = export.resolve(key) if key else export.resolve_by_extension(path.suffix)
     if fmt.importer is None:
         raise ValueError(f"analysis {name!r}: format {fmt.key!r} has no importer to read {path.name}.")
-    variables = [
-        {
-            **{slot: _slot(var, slot) for slot in TABLE_VARIABLE_SLOTS},
-            "index": {
-                str(dim): {slot: _slot(by, slot) for slot in TABLE_INDEX_SLOTS}
-                for dim, by in _arg_items(_slot(var, "index"), "index")
-            },
+    refs = reference_context(source_dir=source_dir) if refs is None else refs
+    read: dict[str, Any] = {}
+    index: dict[int, dict] = defaultdict(dict)
+    for var, dim, by in _table_indexes(table):
+        index[id(var)][dim] = {
+            **{slot: _slot(by, slot) for slot in TABLE_INDEX_SLOTS},
+            "labels": _index_labels(_slot(by, "labels"), dim, f"analysis {name!r}, `index` of {dim!r}", refs, read),
         }
+    variables = [
+        {**{slot: _slot(var, slot) for slot in TABLE_VARIABLE_SLOTS}, "index": index[id(var)]}
         for _, var in keyed_items(_slot(table, "variables"), "variables")
     ]
     return export.load(fmt.key, path, variables=variables)
+
+
+def _index_labels(ref, dim: str, where: str, refs: dict, read: dict):
+    """The labels the reference *ref* carries for *dim*: the array's coordinate along *dim*, or along ``<dim>_i`` and ``<dim>_j`` where it has no *dim* and they agree, as a network layer's do, each axis found as a ``sel`` finds it (:func:`tvbo.data.dataref.resolve_dim`); ``None`` without a reference. The array is read against *refs* once per reference and kept in *read*, keyed by the reference's dump, for the other dims it labels. Refused, naming the array's axes: a reference with none of these axes, and one whose axis carries no coordinate or whose two axes are labelled differently, since the sheet would otherwise be labelled by position."""
+    import numpy as np
+
+    if ref is None:
+        return None
+    key = ref.model_dump_json()
+    if key not in read:
+        read[key] = _resolved(ref, where, **refs)
+    array = read[key]
+    found = [_dref.resolve_dim(array, axis) for axis in (dim, f"{dim}_i", f"{dim}_j")]
+    axes = found[:1] if found[0] in array.dims else [axis for axis in found[1:] if axis in array.dims]
+    if not axes:
+        raise ValueError(
+            f"{where}: the reference carries no axis {dim!r} and has {array.ndim} axes {list(array.dims)}, so it gives no labels for {dim!r}; name an array that carries {dim!r}, or {dim}_i and {dim}_j."
+        )
+    bare = [axis for axis in axes if axis not in array.coords]
+    if bare:
+        raise ValueError(
+            f"{where}: the reference's axis {bare[0]!r} carries no labels, so the sheet would be labelled by position; name an array whose {bare[0]!r} carries a coordinate."
+        )
+    labels = [array[axis].values for axis in axes]
+    if any(not np.array_equal(labels[0], other) for other in labels[1:]):
+        raise ValueError(
+            f"{where}: the reference labels {axes[0]!r} and {axes[1]!r} differently, so it gives no one list of labels for {dim!r}."
+        )
+    return labels[0]
 
 
 def dependencies(analysis, source_dir=None) -> dict:
@@ -424,11 +466,8 @@ def dependencies(analysis, source_dir=None) -> dict:
 
 
 def reads_outside_study(analysis) -> bool:
-    """Whether a ``used:`` edge of *analysis* reads what no experiment or analysis of its study makes: a cohort, a query, or an ``iri`` that names no experiment (a network layer, a curated entity, another tree's container); the edges :func:`dependencies` reads are the others."""
-    for _, arg in _arg_items(_slot(analysis, "arguments")):
-        used = _slot(arg, "used")
-        if used is None:
-            continue
+    """Whether a reference of *analysis* (:func:`analysis_refs`) reads what no experiment or analysis of its study makes: a cohort, a query, or an ``iri`` that names no experiment (a network layer, a curated entity, another tree's container); the edges :func:`dependencies` reads are the others."""
+    for used in analysis_refs(analysis):
         if _slot(used, "cohort") is not None or _slot(used, "query") is not None:
             return True
         iri = _slot(used, "iri")
@@ -1033,7 +1072,7 @@ def render_tvboptim(analysis, kwargs):
 
     This is the metadata-native form: instead of pointing at arbitrary ``code/`` Python, the analysis states an expression over its named arguments and the axis to map it over, and tvbo emits the realization — so the framework, not the study, owns the parallelism. ``apply_on_dimension`` becomes a ``jax.vmap`` over that axis of every argument carrying it (arguments without it are broadcast, not copied per element), and ``aggregate`` reduces a named axis of the result.
 
-    Output axes are followed by name and label through the expression (:func:`tvbo.codegen.dims.expression_axes`): ``apply_on_dimension`` first, then the axes the expression leaves, minus ``aggregate.over``, so a primitive that names what it keeps, as ``welch`` puts ``frequency`` in place of the leading axis, needs no help, and a slice keeps the coordinates of the entries it keeps (:func:`_coordinates`). An expression whose axes cannot be followed is read as ELEMENTWISE over the inputs' axes. Either is cross-checked against the result's rank, never read off its shape, and an expression that reshapes or reduces on its own (an outer product, a correlation) fails that check and must declare ``dims:``, which is honoured as written.
+    Output axes are followed by name and label through the expression (:func:`tvbo.codegen.dims.expression_axes`): ``apply_on_dimension`` first, then the axes the expression leaves, minus ``aggregate.over``, so a primitive that names what it keeps, as ``welch`` puts ``frequency`` in place of the leading axis, needs no help, and a slice keeps the coordinates of the entries it keeps (:func:`_coordinates`). An expression whose axes cannot be followed is read as ELEMENTWISE over the inputs' axes. Either is cross-checked against the result's rank, never read off its shape, and an expression that reshapes or reduces on its own (an outer product, a correlation) fails that check and must declare ``dims:``, which name the axes its expression does not tell; declared ``dims`` that name the axes it does tell otherwise, renamed or reordered, are refused.
 
     An integer argument, a literal or a 0-d integer array a ``used:`` reads, is a compile-time constant, bound into the expression as its number as an observation step binds a literal, since it may set the shape of the result (``WelchPSD``'s segment and FFT lengths), which a traced value cannot. Every other argument is traced, so the cells of a sweep over a float share one compiled kernel. A 0-d float's exact value is still read where the result's axes are followed, as the frequencies a spectrum lies on (:func:`tvbo.codegen.dims._frequencies`), without being bound into the kernel.
 
@@ -1044,6 +1083,13 @@ def render_tvboptim(analysis, kwargs):
 
     A ``procedure:`` is a sequence of such equations, each lowered here in turn (:func:`_render_procedure`).
     """
+    if _slot(analysis, "procedure") is not None:
+        return _render_procedure(analysis, kwargs)
+    return _render_equation(analysis, kwargs)[0]
+
+
+def _render_equation(analysis, kwargs) -> tuple:
+    """The result of the ``equation:`` analysis :func:`render_tvboptim` renders, and whether its expression told the result's axes, so that none of them came from its declared ``dims``."""
     import numpy as np
     import sympy as sp
     import xarray as xr
@@ -1051,8 +1097,6 @@ def render_tvboptim(analysis, kwargs):
     from tvbo.codegen.dims import expression_axes
 
     name = analysis_name(analysis)
-    if _slot(analysis, "procedure") is not None:
-        return _render_procedure(analysis, kwargs)
     if _slot(analysis, "equation") is None:
         raise ValueError(
             f"analysis {name!r}: `execution.backend: tvboptim` renders the declarative "
@@ -1111,9 +1155,13 @@ def render_tvboptim(analysis, kwargs):
             dims = tuple(d for d in dims if d != over)
             axes = None if axes is None else tuple(axis for axis in axes if axis[0] != over)
 
-    declared = _slot(analysis, "dims")
+    declared = tuple(str(d) for d in as_list(_slot(analysis, "dims")))
+    if declared and axes is not None and len(dims) == np.ndim(produced) and dims != declared:
+        raise ValueError(
+            f"analysis {name!r}: declares the axes {list(declared)} where its expression leaves {list(dims)}; `dims` names the axes of a result whose axes its expression does not tell, and never renames or reorders the axes it does."
+        )
     if declared:
-        dims = tuple(str(d) for d in declared)
+        dims = declared
     elif np.ndim(produced) == 0:
         dims = ()  # an expression that reduces every axis leaves none to name, and an empty `dims:` cannot be told from an absent one
     if produced.ndim != len(dims):
@@ -1125,7 +1173,8 @@ def render_tvboptim(analysis, kwargs):
         )
     if axes is not None and len(axes) != len(dims):
         axes = None
-    return xr.DataArray(produced, dims=list(dims), coords=_coordinates(kwargs, names, dims, axes, expr, mapped))
+    coords = _coordinates(kwargs, names, dims, axes, expr, mapped)
+    return xr.DataArray(produced, dims=list(dims), coords=coords), axes is not None
 
 
 def _first_coordinate(kwargs, names, d):
@@ -1151,24 +1200,43 @@ def _coordinates(kwargs, names, dims, axes, expr, mapped) -> dict:
 
 
 def _render_procedure(analysis, kwargs) -> dict:
-    """The outputs of the analysis's ``procedure``, keyed by name, evaluated in order in this process (:func:`_procedure_plan`): an equation step lowered as an ``equation:`` analysis (:func:`render_tvboptim`) over the arguments and earlier steps its expression reads, a ``call`` step calling its library function (:func:`tvbo.run.driver.call`), each result a name the later steps read. A procedure beside another invocation, and an argument no step or output reads, are refused before dispatch (:func:`_refuse_beside`, :func:`_refuse_unread`)."""
+    """The outputs of the analysis's ``procedure``, keyed by name, evaluated in order in this process (:func:`_procedure_plan`): an equation step lowered as an ``equation:`` analysis (:func:`render_tvboptim`) over the arguments and earlier steps its expression reads, on the axes its own ``dims`` declare, else the ones its expression leaves, a ``call`` step calling its library function (:func:`tvbo.run.driver.call`), each result a name the later steps read. A procedure beside another invocation, and an argument no step or output reads, are refused before dispatch (:func:`_refuse_beside`, :func:`_refuse_unread`)."""
     from tvbo.run import driver
 
     name = analysis_name(analysis)
-    env, outputs = dict(kwargs), {}
+    env, outputs, unlabelled_by_declaration = dict(kwargs), {}, {}
     for kind, key, where, step, reads, call in _procedure_plan(analysis, list(kwargs)):
+        _refuse_unlabelled_beside_labelled(where, sorted(reads), env, unlabelled_by_declaration)
         if call is None:
             equation = _slot(step, "equation")
-            produced = render_tvboptim(
-                _Overlay(analysis, name=f"{name}.{key}", procedure=None, equation=equation), {n: env[n] for n in reads}
+            produced, told = _render_equation(
+                _Overlay(analysis, name=f"{name}.{key}", procedure=None, equation=equation, dims=_slot(step, "dims")),
+                {n: env[n] for n in reads},
             )
         else:
-            produced = driver.call(call, env)
+            produced, told = driver.call(call, env), True
         if kind == "steps":
             env[key] = produced
+            given = set(() if told else as_list(_slot(step, "dims"))).union(
+                *(unlabelled_by_declaration.get(n, ()) for n in reads)
+            )
+            unlabelled_by_declaration[key] = {
+                d for d in getattr(produced, "dims", ()) if d in given and d not in produced.coords
+            }
         else:
             outputs[key] = produced if call is None else _call_output(where, step, driver.output(key, produced))
     return outputs
+
+
+def _refuse_unlabelled_beside_labelled(where: str, reads: list, env: Mapping, unlabelled_by_declaration: Mapping) -> None:
+    """Refuse, naming them, an earlier step's result read among *reads* whose axis was given by declaration (*unlabelled_by_declaration*: each step's axes its declared ``dims`` named where its expression did not tell them, or that it kept unlabelled from a step whose axes were so given), beside an operand that labels that axis: its entries were given that axis by declaration, not by the labels of what they were computed from, so they would be paired by position. An axis a step's expression left unlabelled itself (``sort(x, a) - x``) is paired by position as the expression says."""
+    for bare in reads:
+        for dim in sorted(unlabelled_by_declaration.get(bare, ())):
+            labelled = next((n for n in reads if dim in getattr(env[n], "coords", {})), None)
+            if labelled is not None:
+                raise ValueError(
+                    f"{where}: `{bare}` carries no labels along `{dim}`, which `{labelled}` labels, so the two would be paired by position; combine it with operands that leave `{dim}` unlabelled too, or compute it by an expression that keeps the labels."
+                )
 
 
 def _procedure_steps(analysis):
@@ -1182,7 +1250,7 @@ def _procedure_steps(analysis):
 def _procedure_plan(analysis, names: list) -> list[tuple]:
     """``(kind, key, where, step, reads, call)`` for each step and then each output of the analysis's ``procedure``, in order, *names* being its arguments and swept axes: what the step reads among them and the earlier steps, and the library call a ``call`` step makes (:func:`_step_call`), ``None`` for an equation step.
 
-    Refused, naming it: a step of another type than ``equation`` or ``call``, a ``call`` step without a ``callable`` or with an ``equation``, an equation step with a ``callable`` or ``arguments``, ``dims`` on any but a ``call`` output, a step named like an argument or an earlier step or output, and a step no later step or output reads.
+    Refused, naming it: a step of another type than ``equation`` or ``call``, a ``call`` step without a ``callable`` or with an ``equation``, an equation step with a ``callable`` or ``arguments``, ``dims`` on a ``call`` step that is no output, a step named like an argument or an earlier step or output, and a step no later step or output reads.
     """
     name = analysis_name(analysis)
     procedure, env, taken, plan, read = _slot(analysis, "procedure"), list(names), set(names), [], set()
@@ -1203,9 +1271,9 @@ def _procedure_plan(analysis, names: list) -> list[tuple]:
             raise ValueError(
                 f"{where}: is {'a `call` step' if calls else 'an equation step'} and declares {', '.join(wrong) or 'no `callable`'}; a `call` step calls its `callable` with its `arguments`, an `equation` step evaluates its `equation`."
             )
-        if _slot(step, "dims") and not (calls and kind == "output"):
+        if _slot(step, "dims") and calls and kind != "output":
             raise ValueError(
-                f"{where}: declares `dims`, which state what a `call` output returns; a step that is no output is never stored, and an equation derives its dims from what it reads."
+                f"{where}: declares `dims`, which state what a `call` output returns; a `call` step that is no output is never stored, and the steps after it read its result as the call returns it."
             )
         if key in taken:
             raise ValueError(
@@ -1509,8 +1577,11 @@ def argument_value(arg, where: str, **refs):
         )
     if stack is not None:
         return _stacked(stack, where, **refs)
-    if used is None:
-        return value
+    return value if used is None else _resolved(used, where, **refs)
+
+
+def _resolved(used, where: str, **refs):
+    """The labelled array the DataRef *used* names (:func:`tvbo.data.dataref.resolve_dataref`, given *refs*), a missing or ambiguous container refused naming *where*."""
     try:
         return _dref.resolve_dataref(used, **refs)
     except (FileNotFoundError, _dref.AmbiguousContainerError) as e:
@@ -1648,14 +1719,18 @@ def _joined(analysis, kwargs: dict) -> dict:
     return out
 
 
-def _kwargs_of(analysis, results_root, datasets=None, source_dir=None) -> dict:
-    """The analysis's arguments as kwargs — literals as written, ``used:`` refs resolved (:func:`argument_value`).
+def reference_context(results_root=None, datasets=None, source_dir=None) -> dict:
+    """What an analysis reads its references against (:func:`tvbo.data.dataref.resolve_dataref`): the results under *results_root*, the study's *datasets*, where a ``cohort`` reference finds its members, and its folder *source_dir*, which a relative ``bids_root`` resolves against; each reference is read in its source's node order, since the analysis lays its ``by_label`` arguments out on one itself (:func:`_on_one_node_order`)."""
+    return {"results_root": results_root, "datasets": datasets, "source_dir": source_dir, "reconcile": False}
 
-    A sourced argument arrives as a labelled ``xarray.DataArray`` (sliced by :func:`tvbo.data.dataref.resolve_dataref`), never a bare positional array, so the callable selects by name, and one that declares a ``join`` on the labels of the argument it names (:func:`_joined`). It arrives in its source's node order, a ``reconcile: by_label`` one included, which :func:`_on_one_node_order` lays out with the analysis's other ``by_label`` arguments. An argument a command takes as a path arrives as that path (:func:`command_paths`). Timing records of different machine classes are refused across arguments (:func:`one_machine`); a ``stack`` labels its entries with theirs. *datasets* are the study's, where a ``cohort`` reference finds its members, and *source_dir* resolves a relative ``bids_root``.
+
+def _kwargs_of(analysis, refs: dict) -> dict:
+    """The analysis's arguments as kwargs — literals as written, ``used:`` refs resolved against *refs* (:func:`argument_value`, :func:`reference_context`).
+
+    A sourced argument arrives as a labelled ``xarray.DataArray`` (sliced by :func:`tvbo.data.dataref.resolve_dataref`), never a bare positional array, so the callable selects by name, and one that declares a ``join`` on the labels of the argument it names (:func:`_joined`). It arrives in its source's node order, a ``reconcile: by_label`` one included, which :func:`_on_one_node_order` lays out with the analysis's other ``by_label`` arguments. An argument a command takes as a path arrives as that path (:func:`command_paths`). Timing records of different machine classes are refused across arguments (:func:`one_machine`); a ``stack`` labels its entries with theirs.
     """
     name = analysis_name(analysis)
-    refs = {"results_root": results_root, "datasets": datasets, "source_dir": source_dir, "reconcile": False}
-    paths = command_paths(analysis, source_dir)
+    paths = command_paths(analysis, refs["source_dir"])
     kwargs = {
         key: paths[key] if key in paths else argument_value(arg, f"analysis {name!r}, argument {key!r}", **refs)
         for key, arg in _arg_items(_slot(analysis, "arguments"))
@@ -2173,10 +2248,11 @@ def run_analysis(
     if parts is not None:
         ds = _gathered(analysis, axes, parts)
     else:
-        kwargs, node_coords = _on_one_node_order(analysis, _kwargs_of(analysis, results_root, datasets, source_dir))
+        refs = reference_context(results_root, datasets, source_dir)
+        kwargs, node_coords = _on_one_node_order(analysis, _kwargs_of(analysis, refs))
         view = analysis if located is None else _Overlay(analysis, environment=located)
         if table is not None:
-            ds = _as_dataset(name, convert_table(analysis, source_dir, sha256), _slot(analysis, "dims"), node_coords)
+            ds = _as_dataset(name, convert_table(analysis, source_dir, sha256, refs), _slot(analysis, "dims"), node_coords)
         elif axes:
             ds = _sweep(view, axes, kwargs, node_coords)
         else:

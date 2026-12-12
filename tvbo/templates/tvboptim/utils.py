@@ -4507,27 +4507,32 @@ def _unvalued_arguments(step: Any) -> list[str]:
     return unvalued
 
 
+def _handed_series(obs: Any, index: int) -> bool:
+    """Whether step *index* of the observation *obs*'s pipeline is handed a series: a later step the output of the step before, the first step the observation's source where it has one."""
+    return index > 0 or bool(getattr(obs, "source", None) or getattr(obs, "source_observation", None))
+
+
 def obs_has_all_args(obs: Any) -> bool:
-    """Whether every argument of the observation's pipeline steps has a value, reads data through ``used:``, which the generated code embeds (:func:`collect_used_argument_arrays`), or is the series the step is handed: a data-named argument (:data:`SOURCE_ARG_NAMES`) of the first step when the observation has a source, and of a later step, which :func:`refuse_unbound_stage_arguments` holds to its one input."""
+    """Whether every argument of the observation's pipeline steps has a value, reads data through ``used:``, which the generated code embeds (:func:`collect_used_argument_arrays`), or is the series the step is handed: a data-named argument (:data:`SOURCE_ARG_NAMES`) of the first step when the observation has a source, and of a later step, each of which :func:`refuse_unbound_stage_arguments` holds to its one input."""
     if getattr(obs, "class_reference", None):
         return True
-    has_source = getattr(obs, "source", None) or getattr(obs, "source_observation", None)
     return all(
-        name in SOURCE_ARG_NAMES and (has_source or index > 0)
+        name in SOURCE_ARG_NAMES and _handed_series(obs, index)
         for index, step in enumerate(getattr(obs, "pipeline", None) or [])
         for name in _unvalued_arguments(step)
     )
 
 
 def refuse_unbound_stage_arguments(name: str, obs: Any) -> None:
-    """Refuse an ``equation`` step after the first of the observation *name*'s pipeline that leaves an argument without a value besides its input.
+    """Refuse an ``equation`` step of the observation *name*'s pipeline that leaves an argument without a value besides its input.
 
-    A later step is handed one series, the output of the step before, and its input names it: a data-named symbol (:data:`SOURCE_ARG_NAMES`) its equation reads without declaring it as an argument, else its one data-named argument without a value. The equation would bind any other data-named argument without a value to the same series and leave any other unresolved, so each is refused by name. A step that calls a function binds an argument without a value to the function's default, and an observation a class realises (``class_reference``) binds its own.
+    A step is handed one series, the observation's source for the first step and the output of the step before for a later one, and its input names it: a data-named symbol (:data:`SOURCE_ARG_NAMES`) its equation reads without declaring it as an argument, else its one data-named argument without a value. The equation would bind any other data-named argument without a value to the same series and leave any other unresolved, so each is refused by name. The refusal names a step before the one before it to bind, where one is named, since the step before is the series the input already takes. A first step without a source is handed nothing, a step that calls a function binds an argument without a value to the function's default, and an observation a class realises (``class_reference``) binds its own.
     """
     if getattr(obs, "class_reference", None):
         return
-    for index, step in enumerate((getattr(obs, "pipeline", None) or [])[1:], start=1):
-        if get_attr(step, "equation") is None:
+    pipeline = list(getattr(obs, "pipeline", None) or [])
+    for index, step in enumerate(pipeline):
+        if get_attr(step, "equation") is None or not _handed_series(obs, index):
             continue
         unvalued = _unvalued_arguments(step)
         args = getattr(step, "arguments", None) or {}
@@ -4536,10 +4541,22 @@ def refuse_unbound_stage_arguments(name: str, obs: Any) -> None:
         implicit = read & set(SOURCE_ARG_NAMES) - declared
         inputs = [arg for arg in unvalued if arg in SOURCE_ARG_NAMES]
         refused = unvalued if implicit or len(inputs) != 1 else [arg for arg in unvalued if arg != inputs[0]]
-        if refused:
-            raise ValueError(
-                f"Observation {name!r}, step {getattr(step, 'name', None) or index!r}: {refused} declare no value, but a step after the first is handed one series, the output of the step before, which its one input names. Give each of them a value."
-            )
+        if not refused:
+            continue
+        handed = (
+            "a step after the first is handed one series, the output of the step before"
+            if index
+            else "the first step is handed one series, the observation's source"
+        )
+        earlier = [n for before in pipeline[: max(index - 1, 0)] if (n := getattr(before, "name", None))]
+        hint = (
+            f"; an earlier step's output is bound by naming it, as in `{refused[-1]}: {{value: {earlier[-1]}}}`"
+            if earlier
+            else ""
+        )
+        raise ValueError(
+            f"Observation {name!r}, step {getattr(step, 'name', None) or index!r}: {refused} declare no value, but {handed}, which its one input takes, and every other argument needs a value of its own{hint}. Give each of them a value."
+        )
 
 
 def get_observation_refs(observations_dict: dict[str, Any]) -> tuple[set[str], list[str]]:

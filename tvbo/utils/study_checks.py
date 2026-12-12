@@ -88,46 +88,89 @@ def unreferenced_fragments(recipe: Path, root: Path) -> list[str]:
     ]
 
 
-def undeclared_source(study, used) -> str | None:
-    """Why the reference *used* names nothing the study declares: an analysis or an experiment it does not declare; None where it names a declared one, an ``iri`` or a cohort."""
+def declared_sources(study) -> tuple[set, set]:
+    """The analysis names and experiment ids the study declares, which a reference reading a run must name one of (:func:`undeclared_source`)."""
     from tvbo.data.analysis_io import analysis_name, study_analyses
     from tvbo.data.dataref import experiment_id
 
-    if used.analysis is not None and str(used.analysis) not in {analysis_name(a) for a in study_analyses(study)}:
+    return {analysis_name(a) for a in study_analyses(study)}, {experiment_id(e.id) for e in as_list(study.experiments)}
+
+
+def undeclared_source(study, used, declared: tuple[set, set] | None = None) -> str | None:
+    """Why the reference *used* names nothing the study declares: an analysis or an experiment it does not declare; None where it names a declared one, an ``iri`` or a cohort. *declared* is the study's :func:`declared_sources`, where the caller holds them already."""
+    from tvbo.data.dataref import experiment_id
+
+    analyses, experiments = declared_sources(study) if declared is None else declared
+    if used.analysis is not None and str(used.analysis) not in analyses:
         return f"reads analysis {str(used.analysis)!r}, which the study does not declare"
-    if used.experiment is not None and experiment_id(used.experiment) not in {
-        experiment_id(e.id) for e in as_list(study.experiments)
-    }:
+    if used.experiment is not None and experiment_id(used.experiment) not in experiments:
         return f"reads experiment {used.experiment!r}, which the study does not declare"
     return None
+
+
+def names_a_run(ref) -> bool:
+    """Whether the reference *ref* reads a run or an analysis, whose container the study's results hold, and not an ``iri`` or a cohort."""
+    return ref.experiment is not None or ref.analysis is not None
 
 
 def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
     """Every container ``used:`` of an analysis argument, checked against the study and the containers present.
 
-    Every DataRef an argument reads is checked: its ``used``, and the ``used`` of each entry of a ``stack`` where the grammar has one (:func:`tvbo.data.analysis_io.argument_refs`). A reference must name an experiment or an analysis the study declares. Where its container is on disk, the output it names must be one :func:`tvbo.data.dataref.output_array` finds there and its ``sel`` one the array takes, each container opened lazily and once, so nothing is loaded; where it is not, the reference waits for its run. Returns ``(problems, checked, waiting)``.
+    Every DataRef an argument reads is checked: its ``used``, and the ``used`` of each entry of a ``stack`` where the grammar has one (:func:`tvbo.data.analysis_io.argument_refs`). A reference, and each reference a ``sel`` of it reads a label from (:func:`tvbo.data.dataref.with_label_references`), must name an experiment or an analysis the study declares (:func:`undeclared_source`), and waits for its run while its container, or a label's, is not on disk, each located once. Once they are, the output it names must be one :func:`tvbo.data.dataref.output_array` finds there and its ``sel`` one the array takes, its labels read first (:func:`tvbo.data.dataref.with_referenced_labels`), each container opened lazily and once, so nothing is loaded but the labels; a label that names no run or analysis, such as a cohort's, is read as an analysis reads it (:func:`tvbo.data.analysis_io.reference_context`). Whatever stops a reference from being read is listed as its problem. Returns ``(problems, checked, waiting)``.
     """
     import xarray as xr
 
-    from tvbo.data.analysis_io import _arg_items, analysis_name, argument_refs, study_analyses
-    from tvbo.data.dataref import locate_container, network_trial, output_array, sel_dict, select_labeled
+    from tvbo.data.analysis_io import _arg_items, analysis_name, argument_refs, reference_context, study_analyses
+    from tvbo.data.dataref import (
+        locate_container,
+        network_trial,
+        output_array,
+        resolve_dataref,
+        sel_dict,
+        select_labeled,
+        with_label_references,
+        with_referenced_labels,
+    )
 
-    analyses = study_analyses(study)
-    datasets: dict[Path, Any] = {}
+    source = getattr(study, "_source_file", None)
+    context = reference_context(results_root, getattr(study, "datasets", None), Path(source).parent if source else None)
+    declared = declared_sources(study)
+    located: dict[str, Path] = {}
+    containers: dict[Path, Any] = {}
     problems, checked, waiting = [], 0, 0
     with ExitStack() as opened:
-        for analysis in analyses:
+
+        def locate(ref) -> Path:
+            """The container *ref* names, located once per reference."""
+            key = ref.model_dump_json()
+            if key not in located:
+                located[key] = locate_container(ref, results_root=results_root)
+            return located[key]
+
+        def lazily(ref):
+            """The array *ref* reads, its labels read first: lazily from its container, opened once, where it names a run or an analysis, else as an analysis reads it."""
+            if not names_a_run(ref):
+                return resolve_dataref(ref, **context)
+            path = locate(ref)
+            if path not in containers:
+                containers[path] = opened.enter_context(xr.open_dataset(path, engine="h5netcdf"))
+            ref = with_referenced_labels(ref, lazily)
+            trial, sel = network_trial(ref.output, sel_dict(ref))
+            return select_labeled(output_array(containers[path], path, ref.output, trial), sel)
+
+        for analysis in study_analyses(study):
             for argument, value in _arg_items(analysis.arguments):
                 for used in argument_refs(value):
-                    if used is None or (used.experiment is None and used.analysis is None):
+                    if used is None or not names_a_run(used):
                         continue
                     label = f"analysis {analysis_name(analysis)}, argument {argument}"
-                    undeclared = undeclared_source(study, used)
+                    refs = [ref for ref in with_label_references([used]) if names_a_run(ref)]
+                    undeclared = next(filter(None, (undeclared_source(study, ref, declared) for ref in refs)), None)
                     if undeclared is not None:
                         problems.append(f"{label}: {undeclared}")
                         continue
                     try:
-                        path = locate_container(used, results_root=results_root)
+                        path = [locate(ref) for ref in refs][0]
                     except FileNotFoundError:
                         waiting += 1
                         continue
@@ -138,10 +181,7 @@ def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
                     if used.output is None:
                         continue
                     try:
-                        if path not in datasets:
-                            datasets[path] = opened.enter_context(xr.open_dataset(path, engine="h5netcdf"))
-                        trial, sel = network_trial(used.output, sel_dict(used))
-                        select_labeled(output_array(datasets[path], path, used.output, trial), sel)
+                        lazily(used)
                     except Exception as error:  # noqa: BLE001 — a reference that cannot be read is this check's finding, whatever raised
                         problems.append(
                             f"{label}: {Path(path).name} does not give {used.output!r} ({type(error).__name__}: {error})"

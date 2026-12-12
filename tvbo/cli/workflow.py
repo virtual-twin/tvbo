@@ -724,6 +724,7 @@ def _kit_analyses(
     analyses = study_analyses(study)
     by_name = {analysis_name(a): a for a in analyses}
     deps_of = {name: dependencies(a, source_dir) for name, a in by_name.items()}
+    outside = {name: reads_outside_study(a) for name, a in by_name.items()}
     readable = {
         ep["key"] for ep in exp_plans if _wf.gathers(ep) or all(a["parameter"] == _wf.SUBJECT_AXIS for a in ep["axes"])
     }
@@ -733,7 +734,7 @@ def _kit_analyses(
         if not is_persisted(analysis):
             continue
         closure = analysis_closure(analyses, [name], exists=lambda n: is_persisted(by_name[n]), source_dir=source_dir)
-        if any(reads_outside_study(by_name[n]) for n in closure):
+        if any(outside[n] for n in closure):
             continue
         keys = {key_of.get(e) for n in closure for e in deps_of[n]["experiments"]}
         upstream = {a for n in closure for a in deps_of[n]["analyses"]} - closure

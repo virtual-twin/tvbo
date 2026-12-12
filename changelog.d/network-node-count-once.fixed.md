@@ -1,1 +1,0 @@
-- `Network.from_matrix` and `Network.from_bids` no longer warn that they got both `number_of_regions` and `number_of_nodes`: they state the node count once.

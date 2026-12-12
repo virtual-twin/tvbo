@@ -153,6 +153,18 @@ def test_soft_peak_frequency_takes_one_per_column_of_a_frequency_by_anything_arr
 
 
 @pytest.mark.parametrize("fmt", FORMATS)
+def test_soft_peak_frequency_adds_eps_to_the_maximum(fmt, rng):
+    """`eps` is added to the maximum the power is normalised by: 0 by default, which gives the value without it exactly, and otherwise `softmax(beta * psd / (max(psd) + eps))`, as a workflow guarding against an all-zero spectrum writes it with 1e-12."""
+    freqs = np.fft.rfftfreq(256, 1 / 100.0)
+    psd = rng.random(freqs.size) + 0.1
+    soft_peak = _curated("SoftPeakFrequency", fmt)
+    assert float(soft_peak(psd, freqs, 150.0, 3)) == float(soft_peak(psd, freqs, 150.0, 3, 0.0))
+    for eps in (1e-12, 0.5):
+        want = float(scipy.special.softmax(150.0 * psd[3:] / (psd[3:].max() + eps)) @ freqs[3:])
+        assert abs(float(soft_peak(psd, freqs, 150.0, 3, eps)) - want) < 1e-10
+
+
+@pytest.mark.parametrize("fmt", FORMATS)
 def test_set_mean_is_numpys_weighted_average(fmt, rng):
     values = rng.standard_normal(30)
     for membership in (rng.integers(0, 2, 30).astype(float), rng.random(30)):
