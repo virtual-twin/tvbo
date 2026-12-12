@@ -150,6 +150,11 @@ slots:
         slot_uri: tvbo:Equation
         range: Equation
         inlined: true
+    output_dims:
+        range: OutputDims
+        inlined: true
+        description: >-
+            The axes this function's output lies on, stated from the axes of what it is called with, for a function computed by a callable whose output's axes tvbo cannot follow through an equation. A pipeline step that calls it leaves these axes, which label its observation in the result container; a callable that states none leaves them unknown.
     unit:
         slot_uri: qudt:unit
         any_of:
@@ -2853,6 +2858,7 @@ classes:
             - definition
             - description
             - environment
+            - output_dims
         attributes:
             # Input specification (within pipeline context)
             input:
@@ -2900,6 +2906,26 @@ classes:
                 range: Range
                 inlined: true
 
+    OutputDims:
+        class_uri: tvbo:OutputDims
+        description: >-
+            The axes a function's output lies on, built from the axes of one of its arguments: those of the argument ``of`` names (none without one), less each axis ``drop`` names, each kept axis twice where ``pairwise`` is set, followed by each axis ``add`` names. An entry naming an argument whose value is text stands for that text, so ``drop: [dim]`` with ``dim: time`` drops ``time``. The phase locking value is ``{of: phase, drop: [dim], pairwise: true}``, on ``(node_i, node_j)`` for a ``(time, node)`` phase and on ``(region_i, region_j)`` for a ``(time, region)`` one; an FCD matrix is ``{add: [window_i, window_j]}``. A ``drop`` of an axis the argument does not carry, an ``of`` naming no argument and an axis named twice are refused.
+        attributes:
+            of:
+                range: string
+                description: "The argument whose axes the output starts from; without it the output starts from none."
+            drop:
+                range: string
+                multivalued: true
+                description: "The axes of the argument the function reduces away, each an axis name or an argument whose text names one."
+            pairwise:
+                range: boolean
+                description: "Whether the output holds one entry for every two entries of what it keeps, as a correlation or a phase locking matrix does: each kept axis with ``_i`` appended to its name, then each with ``_j``, as ``corrcoef`` names the rows it correlates."
+            add:
+                range: string
+                multivalued: true
+                description: "The axes the function adds after the ones it keeps, in order."
+
     Aggregation:
         class_uri: tvbo:Aggregation
         description: >-
@@ -2937,6 +2963,7 @@ classes:
             - equation
             - description
             - iri
+            - output_dims
         attributes:
             name:
                 slot_uri: schema:name

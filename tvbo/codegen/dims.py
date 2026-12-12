@@ -8,6 +8,7 @@ It is also the one reader of a declared ``shape``: :func:`shape_terms` parses it
 from __future__ import annotations
 
 import ast
+import itertools
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import cache
@@ -52,6 +53,9 @@ SEGMENT = "segment"
 
 BIN = "bin"
 """The axis a histogram's bins lie along."""
+
+SAMPLE = "sample"
+"""The axis a window function's samples lie along, the samples of one segment it tapers."""
 
 
 def resolve_axis(axis, operand_dims: Dims | None, signature: str, name: str = "axis") -> int:
@@ -346,8 +350,9 @@ def _matmul(d, args):
 
 
 def _outer(d, args):
+    """``outer(x, y)`` lies on ``x``'s axes, then ``y``'s. A scalar operand is unknown: numpy ravels it into a length-one axis that no name describes and that pairs with whatever it later meets by position."""
     a, b = d(args[0]), d(args[1])
-    return None if a is None or b is None else a + b
+    return None if not a or not b else a + b
 
 
 def _frequencies(n, fs, d=sp.Integer(1)):
@@ -392,14 +397,14 @@ def _percentile(d, args):
 
 
 def _corrcoef(d, args):
-    """One axis per row of the operand, twice, named as a network's edge matrix is (``node_i``, ``node_j``) and labelled by the rows."""
+    """One axis per row of the operand, twice, named as a network's edge matrix is (:func:`pair_dims`) and labelled by the rows."""
     operand = d(args[0])
     if operand is None or len(operand) > 2:
         return None
     if len(operand) < 2:
         return ()
     (row, labels), _ = operand
-    return ((f"{row}_i", labels), (f"{row}_j", labels))
+    return tuple((axis, labels) for axis in pair_dims(row))
 
 
 def _slice_from(d, args):
@@ -498,7 +503,7 @@ _RULES: dict[str, Callable] = {
     "sort": _sort,
     "window_mean": _relabelled(0),
     "complete_window_mean": _relabelled(0),
-    "take": _relabelled(0),
+    "take": lambda d, args: d(args[1]),
     "global_mean": _relabelled(-2),
     "node_mean": _relabelled(2),
     "mode_sum": _relabelled(-1),
@@ -508,6 +513,9 @@ _RULES: dict[str, Callable] = {
     "matmul": _matmul,
     "outer": _outer,
     "convolve": _convolve,
+    "sampled_convolve": _relabelled(0),
+    "strided_convolve": _relabelled(0),
+    **dict.fromkeys(("hann", "tukey", "get_window"), lambda d, args: ((SAMPLE, None),)),
     "welch": _spectral(),
     "spectrogram": _spectral(SEGMENT),
     "rfftfreq": _rfftfreq,
@@ -529,7 +537,7 @@ _RULES: dict[str, Callable] = {
     "ravel": _raveled,
     "broadcast_axes": _broadcast_axes,
 }
-"""How each array primitive's axes, and the labels along them, follow from its operands'. A reduction drops its axis (``argmax``, ``median``, ``sum``, ``mean`` and the rest with no axis reduce every axis, as numpy's do); ``ravel(x, name)`` lays every entry along one axis of that name; a slice keeps the labels it takes (:func:`_sliced`); ``diff`` keeps the later sample of each difference and ``sort`` leaves its axis :class:`Unlabelled`; a gather, window or contraction keeps its axis with labels unknown (:func:`_relabelled`). A primitive of the vocabulary with no rule (``upper_triangle``, ``off_diagonal``, ``diag``, ``eigvals``, the windows ``hann``, ``tukey`` and ``get_window``, ``scatter_sum``, the samplers, the graph constructors) has axes no name describes, so its value is unknown here and an observation built on it declares its ``dims:``. ``squeeze`` without an axis is unknown too, since which axes have length 1 is not in their names."""
+"""How each array primitive's axes, and the labels along them, follow from its operands'. A reduction drops its axis (``argmax``, ``median``, ``sum``, ``mean`` and the rest with no axis reduce every axis, as numpy's do); ``ravel(x, name)`` lays every entry along one axis of that name; a slice keeps the labels it takes (:func:`_sliced`); ``diff`` keeps the later sample of each difference and ``sort`` leaves its axis :class:`Unlabelled`; a gather, window or contraction keeps its axis with labels unknown (:func:`_relabelled`); ``take(x, idx)``, which the printers emit without an axis, lies on ``idx``'s axes and labels; a window function (``hann``, ``tukey``, ``get_window``) lies on one :data:`SAMPLE` axis. A primitive of the vocabulary with no rule (``upper_triangle``, ``off_diagonal``, ``diag``, ``eigvals``, ``scatter_sum``, the samplers, the graph constructors) has axes no name describes, so its value is unknown here and an observation built on it declares its ``dims:``. ``squeeze`` without an axis is unknown too, since which axes have length 1 is not in their names."""
 
 _ELEMENTWISE = frozenset({"abs", "clip", "round", "isclose", "isfinite", "log10"})
 """The array primitives that act entry by entry, so their axes are those of an elementwise combination of their operands."""
@@ -680,6 +688,18 @@ NODE = "node"
 N_NODES = "n_nodes"
 """The shape term for the owning network's node count."""
 
+
+def pair_dims(axis: str) -> tuple[str, str]:
+    """The two axes of a matrix with one entry for every two entries along *axis*: *axis* with ``_i`` appended, then with ``_j``, as a correlation names the rows it correlates."""
+    return (f"{axis}_i", f"{axis}_j")
+
+
+EDGE_DIMS = pair_dims(NODE)
+"""The axes of a node-by-node array, the network's edge axes: the target node, then the source node, each labelled by the node labels."""
+
+NODE_AXES = (NODE, *EDGE_DIMS)
+"""The axes node labels belong on: ``node`` and the network's edge axes, :data:`EDGE_DIMS`."""
+
 REDUCTIONS = frozenset(MODULE_REDUCTIONS) - {"any", "all"}
 """The one-argument array functions that a per-node equation reads as a reduction over the element axis."""
 
@@ -748,9 +768,50 @@ def resolve_shape(
     return tuple(extents)
 
 
+def terms_dims(terms) -> Dims:
+    """The axis names shape *terms* (:func:`shape_terms`) give an array: ``node`` for ``n_nodes`` and ``element_<term>`` for an integer or a size. Terms that name ``n_nodes`` twice are node by node and lie on the network's edge axes, ``node_i`` then ``node_j``, as an edge layer does."""
+    terms = terms or ()
+    nodes = iter(EDGE_DIMS) if terms.count(N_NODES) == 2 else itertools.repeat(NODE)
+    return tuple(next(nodes) if term == N_NODES else f"element_{term}" for term in terms)
+
+
 def shape_dims(shape) -> Dims:
-    """The axis names a declared shape gives its array: ``node`` for ``n_nodes`` and ``element_<term>`` for an integer or a size."""
-    return tuple(NODE if term == N_NODES else f"element_{term}" for term in shape_terms(shape) or ())
+    """The axis names a declared shape gives its array (:func:`terms_dims`)."""
+    return terms_dims(shape_terms(shape))
+
+
+def declared_output_dims(
+    declared, arguments: Mapping[str, Dims | None], texts: Mapping[str, str] | None = None
+) -> Dims | None:
+    """The axes a function's ``output_dims`` (*declared*, an ``OutputDims`` record) gives its output, called with *arguments*, each argument's axes (``None`` where unknown), and *texts*, the arguments whose value is text.
+
+    The axes of the argument ``of`` names, none without one, less each axis ``drop`` names, each kept axis twice where ``pairwise`` is set (:func:`pair_dims`, every first axis of a pair before every second), followed by each axis ``add`` names. An entry that names one of *texts* stands for its text. ``None`` where the ``of`` argument's axes are unknown.
+
+    Raises:
+        ValueError: ``of`` names no argument, ``drop`` names an axis the argument does not carry, or the output would name an axis twice, each naming the axis and the axes.
+    """
+    texts = texts or {}
+
+    def axis(entry) -> str:
+        return str(texts.get(str(entry), entry))
+
+    of = declared.of
+    if of is not None and str(of) not in arguments:
+        raise ValueError(f"output_dims: `of: {of}` names no argument with axes; the arguments are {sorted(arguments)}")
+    held = () if of is None else arguments[str(of)]
+    if held is None:
+        return None
+    drop = {axis(e) for e in declared.drop or ()}
+    if missing := sorted(drop - set(held)):
+        raise ValueError(f"output_dims: axis {missing[0]!r} is not among the axes {tuple(held)} of `{of}`")
+    kept = [a for a in held if a not in drop]
+    if declared.pairwise:
+        pairs = [pair_dims(a) for a in kept]
+        kept = [i for i, _ in pairs] + [j for _, j in pairs]
+    out = kept + [axis(a) for a in declared.add or ()]
+    if len(set(out)) != len(out):
+        raise ValueError(f"output_dims: the output would name an axis twice, {tuple(out)}")
+    return tuple(out)
 
 
 def dynamics_sizes(dynamics, experiment=None) -> dict[str, int]:

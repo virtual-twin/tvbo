@@ -470,7 +470,7 @@ def test_the_fcd_losses_relate_as_their_records_state(rng):
 
 
 def test_an_analysis_names_the_difference_and_the_median_selection_by_iri(tmp_path, rng):
-    ours = xr.DataArray(rng.normal(size=(5, 5)), dims=["node", "node_j"])
+    ours = xr.DataArray(rng.normal(size=(5, 5)), dims=["node_i", "node_j"])
     _seed(tmp_path, "ours", ours)
     _seed(tmp_path, "theirs", ours + 0.25)
     arguments = {

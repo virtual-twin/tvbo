@@ -364,6 +364,8 @@ def test_a_window_name_is_a_literal_on_every_route():
         ("corrcoef(c)", ()),
         ("histogram(x, 10, 0.0, 1.0, 1)", ("bin",)),
         ("spectrogram(x, hann(8), 1.0, 4, 8, 1)", ("frequency", "segment", "variable", "node")),
+        ("tukey(8, 0.25)", ("sample",)),
+        ("get_window('hann', 8)", ("sample",)),
     ],
 )
 def test_the_axes_of_each_primitive_follow_its_operands(rhs, expected):
@@ -371,7 +373,7 @@ def test_the_axes_of_each_primitive_follow_its_operands(rhs, expected):
     assert expression_dims(parse_eq(rhs, parameters=["x", "c", "q"]), env) == expected
 
 
-@pytest.mark.parametrize("rhs", ["squeeze(x)", "off_diagonal(x)", "tukey(8, 0.25)", "get_window('hann', 8)", "corrcoef(x)"])
+@pytest.mark.parametrize("rhs", ["squeeze(x)", "off_diagonal(x)", "corrcoef(x)"])
 def test_axes_these_primitives_leave_unnamed_are_unknown(rhs):
     assert expression_dims(parse_eq(rhs, parameters=["x"]), {"x": TVN}) is None
 

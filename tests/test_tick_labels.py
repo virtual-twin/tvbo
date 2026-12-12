@@ -26,13 +26,13 @@ def study(tmp_path):
         {
             "ratio": (("condition", "model"), np.array([[40.0, 60.0, 90.0, 45.0, 52.0], [8.0, 12.0, 20.0, 11.0, 9.0]])),
             "time": ("n", [500.0, 120.0, 30.0]),
-            "fc": (("node", "node_j"), np.arange(16.0).reshape(4, 4)),
+            "fc": (("node_i", "node_j"), np.arange(16.0).reshape(4, 4)),
         },
         coords={
             "condition": ["without_delay", "with_delay"],
             "model": list("ABCDE"),
             "n": [1.0, 10.0, 100.0],
-            "node": NODES,
+            "node_i": NODES,
             "node_j": NODES,
         },
     )
@@ -54,7 +54,7 @@ def _boxes():
 
 
 def _matrix():
-    return P.Layer(used=P.DataRef(analysis="speedup", output="fc"), encoding={"x": "node_j", "y": "node"})
+    return P.Layer(used=P.DataRef(analysis="speedup", output="fc"), encoding={"x": "node_j", "y": "node_i"})
 
 
 def _series():

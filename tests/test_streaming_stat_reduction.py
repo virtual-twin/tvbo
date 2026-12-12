@@ -244,7 +244,7 @@ def test_a_reshaping_pipeline_declares_its_own_axes_not_its_sources(tmp_path):
         pipeline=[{"callable": {"name": "compute_fc", "module": "tvboptim.observations.observation"}}],
     )
     dims = observation_dims(_Exp(observations={"obs": bold, "fc": fc}))
-    assert dims["fc"] == ("node", "node_j")
+    assert dims["fc"] == ("node_i", "node_j")
 
 
 def test_an_unrecognised_pipeline_step_leaves_the_observation_unlabelled():

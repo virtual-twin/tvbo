@@ -31,8 +31,8 @@
 <%
 import importlib.util as _importlib_util
 from tvbo.codegen import render_expression
-from tvbo.classes.optimization import fitted_parameters as _fitted_parameters, optax_optimizer, seed_name
-from tvbo.codegen.dims import dynamics_sizes as _dynamics_sizes, shape_code as _shape_code
+from tvbo.classes.optimization import fitted_dims as _fitted_dims, fitted_parameters as _fitted_parameters, layout as _layout, optax_optimizer, seed_name
+from tvbo.codegen.dims import dynamics_sizes as _dynamics_sizes, shape_code as _shape_code, terms_dims as _terms_dims
 from tvbo.templates.base.utils import docstring_text
 from tvbo.templates.tvboptim.utils import (
     step_identity, equation_stage_bindings,
@@ -45,7 +45,7 @@ from tvbo.templates.tvboptim.utils import (
     get_all_observations_from_algo, get_transitive_observations_from_algo, get_include_info, get_all_hyperparams, network_axis_leaf, network_leaf_is_matrix,
     classify_network_obs_inputs, coupling_param_keys,
     initial_conditions_axis_sv, noise_axis_param,
-    graph_selection, observation_dims, parameter_keypath,
+    graph_selection, observation_axes, parameter_keypath,
     has_host_pipeline, pipeline_stage_is_host, observation_closure, data_source_arrays, selection_settings, stage_clock_settings, stage_definitions, monitor_class_name,
     analysis_settings, set_literal, forward_traced_observations, functions_by_name,
     resolve_distribution, distribution_family, draw_expression, initial_condition_draw, initial_state_distribution,
@@ -158,6 +158,8 @@ external_input_keys = {str(ev.name) for ev in _active_stimulus_events(experiment
 ci_coupling_map, _to_ci_key = coupling_input_wiring(model, all_couplings)
 # The shared dotted-reference resolver, bound to this experiment's couplings and external inputs.
 _parameter_keypath = lambda ref: parameter_keypath(ref, couplings=all_couplings, coupling_key=_to_ci_key, external=external_input_keys)
+# Each fitted parameter's state keypath to the axes it is fitted on, which label what the result container stores of it.
+_parameter_dims = lambda entries: {_parameter_keypath(free_parameter_ref(fp)): _fitted_dims(fp) for fp in entries}
 
 # Check if any coupling has delays
 has_delay = any(c.delayed for c in all_couplings.values() if c)
@@ -470,6 +472,7 @@ for opt in optim_list:
         }
 
         stage_info['free_parameters'] = _fitted_parameters(stage, experiment, all_couplings)
+        stage_info['parameter_dims'] = _parameter_dims(stage_info['free_parameters'])
 
         # Filter out non-optax hyperparameters (has_aux is determined automatically)
         for hp in (stage.hyperparameters or []):
@@ -1225,6 +1228,7 @@ for _opt in optim_list:
     refine_infos[safe_name(_opt.name)] = {
         'name': safe_name(_opt.name), 'exploration': _expl['name'],
         'seed_axes': _seed_axes, 'free_params': _fps, 'objectives': list(_expl['objectives']),
+        'parameter_dims': _parameter_dims(_fitted_parameters(_opt, experiment, all_couplings)),
         'optimizer': optimization_stages[0]['algorithm'] if optimization_stages else 'adam',
         'optimizer_kwargs': optimization_stages[0]['optimizer_kwargs'] if optimization_stages else {},
         'learning_rate': optimization_stages[0]['learning_rate'] if optimization_stages else 0.001,
@@ -2113,8 +2117,9 @@ def _realign_state_auxiliaries(sol, params):
     _base_bs = _base_plan['period_in_steps'] or streaming_block_size([])
     # `_stream_axes` exists whenever one observation streams, and stamps whichever of them reach the result as bare arrays, whether or not the whole base run streamed.
     _stream_stamps = any(_r is not None for _r in _reductions.values())
-    # Axis names for EVERY observation, from the reduction each one declares — independent of which reducers stream, so a materialised observer is labelled too.
-    _obs_dims = observation_dims(experiment, _reductions) or {}
+    # Axis names for EVERY observation, declared or followed through what it computes, and the axes each pipeline step reads, independent of which reducers stream, so a materialised observer is labelled too; the included observation module reads the same.
+    _obs_axes = observation_axes(experiment, _reductions)
+    _obs_dims = dict(_obs_axes[0])
     # A tuned target an algorithm-wired exploration records per cell is per node or per edge as its parameter declares, which names its axes the way an observation's are named.
     for _xi in explorations:
         for _xa in _xi.get('algorithms', []):
@@ -2124,11 +2129,11 @@ def _realign_state_auxiliaries(sol, params):
                     _tpo = ((getattr(_tco, 'parameters', None) or {}).get(_tn)) if _tco is not None else None
                 else:
                     _tpo = (getattr(model, 'parameters', None) or {}).get(_tn)
-                _trank = str(getattr(_tpo, 'shape', '') or '').strip('()').count('n_nodes')
-                if _trank in (1, 2):
-                    _obs_dims.setdefault(f"algorithm_{_xa['name']}_{_tn}", ['node', 'node_j'][:_trank])
+                _tdims = _terms_dims(_layout(_tpo))
+                if _tdims:
+                    _obs_dims.setdefault(f"algorithm_{_xa['name']}_{_tn}", list(_tdims))
 %>
-# observation name -> the axis names its reduction declares (utils.reduction_dims).
+# observation name -> its axis names, declared or followed through what it computes (utils.observation_axes).
 _OBSERVATION_DIMS = ${repr(_obs_dims)}
 # Steps of settle at the head of the scan, the last of them at t=0 — the cut index on the trajectory, and what a caller needs to read the window this module integrated.
 _N_TRANSIENT = ${n_transient}
@@ -2325,7 +2330,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
     )
 
 <% _memory_monitors = set() %>\
-<%include file="tvbo-tvboptim-observation.py.mako" args="reductions=_reductions, memory_monitors=_memory_monitors"/>
+<%include file="tvbo-tvboptim-observation.py.mako" args="reductions=_reductions, memory_monitors=_memory_monitors, axes=_obs_axes"/>
 
 % if network_observation_names and _edge_bound_obs:
 # A connectome-matrix network observation aliases the constant the observation module just embedded, under its own name — emitted after the include, where that constant comes into existence.
@@ -5188,6 +5193,7 @@ stage_lr = stage['learning_rate']
                 simulation=SimulationResult(result=_post_${stage_name}, observations=_post_${stage_name}_obs, state_names=${state_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS),
                 n_steps=kwargs.get('max_steps_${stage_name}', kwargs.get('max_steps', ${stage_max_iter})),
                 hyperparameters=_stage_hyperparams,
+                parameter_dims=${repr(stage['parameter_dims'])},
             )
             current_state = _fitted_${stage_name}  # Chain to next stage
 
@@ -5255,6 +5261,7 @@ stage_lr = stage['learning_rate']
                 n_steps=_max_steps,
                 hyperparameters=Bunch(learning_rate=_learning_rate, optimizer=_optimizer, max_steps=_max_steps),
                 starts=_starts,
+                parameter_dims=${repr(_s0['parameter_dims'])},
             )
             results['optimizations'] = Bunch(**{_opt_name: _opt_result})
             results[_opt_name] = _opt_result
@@ -5304,6 +5311,7 @@ stage_lr = stage['learning_rate']
                 simulation=SimulationResult(result=post_optimization, observations=post_optimization_observations, state_names=${state_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS),
                 n_steps=kwargs.get('max_steps', ${max_steps}),
                 hyperparameters=_opt_hyperparams,
+                parameter_dims=${repr(optimization_stages[0]['parameter_dims'] if optimization_stages else {})},
             )
 
 % if trajectory_observations:
