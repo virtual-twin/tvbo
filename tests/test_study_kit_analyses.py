@@ -71,15 +71,24 @@ def twice(m):
 '''
 
 
-def _emit_kit(root: Path, key: str, study: str, stats: str) -> Path:
-    """The Snakemake kit of *study*, saved as ``<key>.yaml`` beside its ``code/stats.py``, emitted into ``root/kit``."""
-    (root / "code").mkdir()
+def _write_study(root: Path, key: str, study: str, stats: str) -> Path:
+    """*study* saved as ``root/<key>.yaml`` beside its ``code/stats.py``; the recipe's path."""
+    (root / "code").mkdir(parents=True)
     (root / "code" / "stats.py").write_text(stats, encoding="utf-8")
     (root / f"{key}.yaml").write_text(study, encoding="utf-8")
-    out = root / "kit"
-    made = CliRunner().invoke(app, ["workflow", "snakemake", str(root / f"{key}.yaml"), "--backend", "jax", "-o", str(out)])
+    return root / f"{key}.yaml"
+
+
+def _emit(recipe: Path, out: Path):
+    """The emission of the Snakemake kit of the study *recipe* into *out*."""
+    return CliRunner().invoke(app, ["workflow", "snakemake", str(recipe), "--backend", "jax", "-o", str(out)])
+
+
+def _emit_kit(root: Path, key: str, study: str, stats: str) -> Path:
+    """The Snakemake kit of *study*, saved as ``<key>.yaml`` beside its ``code/stats.py``, emitted into ``root/kit``."""
+    made = _emit(_write_study(root, key, study, stats), root / "kit")
     assert made.exit_code == 0, made.output
-    return out
+    return root / "kit"
 
 
 @pytest.fixture(scope="module")
@@ -230,3 +239,93 @@ def test_an_analysis_sweep_is_one_rule_writing_one_container_its_readers_wait_fo
     scaled, report = _rule(fanned_snakefile, "KitFan_ana_scaled"), _rule(fanned_snakefile, "KitFan_ana_report")
     assert "{wildcards" not in scaled
     assert 'f"{OUT_DIR}/ana-scaled_result.h5",' in report
+
+
+def _table_study(key: str, analyses: str) -> str:
+    """A study *key* of one decay experiment, which none of its *analyses*, the items of its ``analyses:`` list, reads."""
+    return f"""tvbo_class: tvbo:SimulationStudy
+key: {key}
+title: Tables a kit converts
+experiments:
+  - id: 1
+    dynamics:
+      name: Decay
+      state_variables:
+        x:
+          equation:
+            rhs: "-k * x"
+      parameters:
+        k:
+          value: 2.0
+    integration:
+      duration: 10.0
+      step_size: 0.1
+analyses:
+{analyses}"""
+
+
+def _table_analysis(name: str, source: str, persist: bool = True) -> str:
+    """The ``analyses:`` item of an analysis *name* that converts the table at *source* into its variable `loss`, persisted unless *persist* is false."""
+    return f"""  - name: {name}
+    persist: {str(persist).lower()}
+    table:
+      source: {source}
+      variables:
+        - name: loss
+          column: loss
+          dims: [G, w]
+"""
+
+
+GRID_CSV = "G,w,loss\n1,0.1,10\n1,0.2,20\n2,0.1,30\n2,0.2,40\n"
+"""The table the `grid` analyses convert."""
+
+
+def test_the_table_an_analysis_converts_travels_where_the_frozen_study_reads_it(tmp_path):
+    """The kit carries the file a `table:` converts beside its frozen study, which resolves the `source` the study declares against its own folder, so the kit lists nothing to stage and the analysis converts the table with the authoring copy gone."""
+    root = tmp_path / "study"
+    (root / "sourcedata").mkdir(parents=True)
+    table = root / "sourcedata" / "grid.csv"
+    table.write_text(GRID_CSV, encoding="utf-8")
+    kit = _emit_kit(root, "KitTable", _table_study("KitTable", _table_analysis("grid", "sourcedata/grid.csv")), STATS)
+    assert yaml.safe_load((kit / STUDY_SPEC).read_text())["analyses"][0]["table"]["source"] == "sourcedata/grid.csv"
+    assert (kit / STUDY_SPEC).parent.joinpath("sourcedata", "grid.csv").read_bytes() == table.read_bytes()
+    assert not (kit / "external_inputs.tsv").exists()
+    table.unlink()
+    ran = CliRunner().invoke(app, ["run", str(kit / STUDY_SPEC), "--analysis", "grid", "-o", str(tmp_path / "out")])
+    assert ran.exit_code == 0, ran.output
+
+
+CLOSURE_STUDY = _table_study(
+    "KitClosure",
+    _table_analysis("grid", "sourcedata/grid.csv", persist=False)
+    + """  - name: best
+    callable: {module: stats, name: twice}
+    arguments:
+      m: {used: {analysis: grid, output: loss}}
+"""
+    + _table_analysis("unread", "sourcedata/unread.csv", persist=False),
+)
+"""A rule `best` that recomputes the transient table analysis `grid`, and a transient table analysis `unread` that no rule recomputes, whose file is absent."""
+
+
+def test_a_kit_carries_only_the_tables_of_the_analyses_it_runs(tmp_path):
+    """The table of the transient analysis a rule recomputes travels, and the table of one no rule runs neither travels nor stops the kit by its absence."""
+    root = tmp_path / "study"
+    (root / "sourcedata").mkdir(parents=True)
+    (root / "sourcedata" / "grid.csv").write_text(GRID_CSV, encoding="utf-8")
+    kit = _emit_kit(root, "KitClosure", CLOSURE_STUDY, STATS)
+    carried = (kit / STUDY_SPEC).parent / "sourcedata"
+    assert sorted(p.name for p in carried.iterdir()) == ["grid.csv"]
+
+
+def test_a_table_the_frozen_study_would_read_from_outside_the_kit_is_refused(tmp_path):
+    """A `source` that leads out of the kit from the frozen study's folder names no place the kit can hold, so the emission stops, naming the analysis, and writes nothing there."""
+    root = tmp_path / "a" / "b" / "study"
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "grid.csv").write_text(GRID_CSV, encoding="utf-8")
+    recipe = _write_study(root, "KitTable", _table_study("KitTable", _table_analysis("grid", "../../grid.csv")), STATS)
+    made = _emit(recipe, root / "kit")
+    assert made.exit_code != 0
+    assert "'grid'" in made.output and "outside the kit" in made.output
+    assert not (root / "grid.csv").exists()
