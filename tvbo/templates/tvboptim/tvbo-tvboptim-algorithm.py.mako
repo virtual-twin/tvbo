@@ -391,8 +391,8 @@ from tvbo.templates.tvboptim.utils import first_full_window
         step_callable = first_step.callable
         step_name = pipeline_step_name(first_step, 0)
         if not step_callable and first_step.equation is not None:
-            rhs, params, names = equation_stage_bindings(obs, first_step, [src_obs], lambda value: str(_canonical_observation_ref(value, _all_observations)))
-            refuse_unbound_equation_names(rhs, {src_obs, *names, *params}, _user_functions)
+            rhs, expr, params, names = equation_stage_bindings(obs, first_step, [src_obs], lambda value: str(_canonical_observation_ref(value, _all_observations)), user_functions=_user_functions)
+            refuse_unbound_equation_names(expr, {src_obs, *names, *params})
             code = jaxcode(rhs, params)
             if names:
                 code = f"(lambda {', '.join(names)}: {code})({', '.join(names.values())})"

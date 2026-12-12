@@ -17,6 +17,9 @@ import sympy as sp
 
 Dims = tuple[str, ...]
 
+MODULE_REDUCTIONS = ("sum", "mean", "std", "var", "max", "min", "prod", "any", "all")
+"""The numpy reductions an equation calls by their module names, ``name(x[, axis])``: a name given as the axis is an axis where it names one of the operand's axes (:func:`named_axis`), and a variable otherwise, whose value numpy reads as the axis."""
+
 AXIS_ARGUMENTS: dict[str, int] = {
     "sum_axis": 1,
     "rankdata": 1,
@@ -34,10 +37,11 @@ AXIS_ARGUMENTS: dict[str, int] = {
     "squeeze": 1,
     "diff": 2,
     "positions": 1,
+    **dict.fromkeys(MODULE_REDUCTIONS, 1),
 }
 """For each primitive that takes an axis, the position of that argument. The axis is an integer literal or the name of one of its operand's axes."""
 
-NAME_ARGUMENTS: dict[str, int] = {"get_window": 0}
+NAME_ARGUMENTS: dict[str, int] = {"get_window": 0, "ravel": 1, "welch": 6, "spectrogram": 6}
 """For each primitive that takes a literal name, the position of that argument: a name fixed when the code is generated, not a variable."""
 
 FREQUENCY = "frequency"
@@ -57,9 +61,9 @@ def resolve_axis(axis, operand_dims: Dims | None, signature: str, name: str = "a
     """
     if getattr(axis, "is_Integer", False):
         return int(axis)
+    if (at := _axis_named(axis, operand_dims)) is not None:
+        return at
     if isinstance(axis, sp.Symbol):
-        if operand_dims is not None and str(axis) in operand_dims:
-            return operand_dims.index(str(axis))
         where = (
             "; its axes are not known here, so give the axis as a position or declare `dims:` on the source"
             if operand_dims is None
@@ -69,15 +73,52 @@ def resolve_axis(axis, operand_dims: Dims | None, signature: str, name: str = "a
     raise ValueError(f"{signature}: {name} must be an integer literal or an axis name, got {axis!r}.")
 
 
-def axis_symbols(expr) -> set[str]:
-    """The names standing in an axis position (:data:`AXIS_ARGUMENTS`) or a name position (:data:`NAME_ARGUMENTS`) anywhere in *expr*, which are literals rather than free variables."""
-    names: set[str] = set()
-    for node in sp.preorder_traversal(expr):
-        name = getattr(getattr(node, "func", None), "__name__", "")
-        at = AXIS_ARGUMENTS.get(name, NAME_ARGUMENTS.get(name))
-        if at is not None and len(node.args) > at and isinstance(node.args[at], sp.Symbol):
-            names.add(str(node.args[at]))
-    return names
+def _axis_named(axis, operand_dims: Dims | None) -> int | None:
+    """The position among *operand_dims* of the axis the symbol *axis* names, else ``None``."""
+    return operand_dims.index(str(axis)) if isinstance(axis, sp.Symbol) and str(axis) in (operand_dims or ()) else None
+
+
+def _literal_at(node) -> int | None:
+    """The position of *node*'s axis (:data:`AXIS_ARGUMENTS`) or name (:data:`NAME_ARGUMENTS`) argument where a symbol stands in it, else ``None``."""
+    name = getattr(getattr(node, "func", None), "__name__", "")
+    at = AXIS_ARGUMENTS.get(name, NAME_ARGUMENTS.get(name))
+    return at if at is not None and len(node.args) > at and isinstance(node.args[at], sp.Symbol) else None
+
+
+def named_axis(node, dims_of: Callable) -> int | None:
+    """The position among its operand's axes, read by *dims_of* (:func:`dims_reader`), of the axis the module reduction *node* (:data:`MODULE_REDUCTIONS`) is given by name, else ``None``: no axis, an integer, or a name that is no axis of the operand and so a variable."""
+    at = _literal_at(node)
+    return None if at is None else _axis_named(node.args[at], dims_of(node.args[0]))
+
+
+def axis_symbols(expr, env: Mapping[str, Dims | None] | None = None) -> set[str]:
+    """The names standing in an axis position (:data:`AXIS_ARGUMENTS`) or a name position (:data:`NAME_ARGUMENTS`) anywhere in *expr*, which are literals rather than free variables; in a module reduction's only a name of one of its operand's axes, followed through *env* (:func:`named_axis`), any other name there being a variable."""
+    dims_of = dims_reader(env or {})
+    return {
+        str(node.args[at])
+        for node in sp.preorder_traversal(expr)
+        if (at := _literal_at(node)) is not None
+        and (node.func.__name__ not in MODULE_REDUCTIONS or named_axis(node, dims_of) is not None)
+    }
+
+
+def text_arguments(expr, values: Mapping) -> tuple[dict[str, sp.Symbol], set[str]]:
+    """The arguments among *values* (a name to its value) that are text and stand only in an axis or a name position of *expr* (:data:`AXIS_ARGUMENTS`, :data:`NAME_ARGUMENTS`), each to the literal it binds there, as if its text were written there quoted; and the text arguments that stand anywhere else.
+
+    Where an argument stands tells text from a name, never what the text says: ``spectrogram(x, w, fs, o, n, 1, scaling)`` with ``scaling: spectrum`` reads the scaling ``spectrum``, whatever else is called so.
+    """
+    texts = {str(n) for n, v in values.items() if isinstance(v, str)}
+    if not texts:
+        return {}, set()
+    elsewhere = {
+        str(arg)
+        for node in sp.preorder_traversal(expr)
+        for at in [_literal_at(node)]
+        for i, arg in enumerate(getattr(node, "args", ()))
+        if isinstance(arg, sp.Symbol) and str(arg) in texts and i != at
+    } | ({str(expr)} & texts if isinstance(expr, sp.Symbol) else set())
+    bound = {n: sp.Symbol(str(values[n])) for n in texts & {str(f) for f in expr.free_symbols} - elsewhere}
+    return bound, elsewhere
 
 
 def _broadcast(parts: list[Dims | None]) -> Dims | None:
@@ -281,11 +322,17 @@ def _reduce(signature: str):
     return lambda d, args: _without(d(args[0]), args[1], signature) if len(args) > 1 else ()
 
 
-def _whole_or_literal_reduce(d, args):
-    """The rule of a module reduction (``sum``, ``mean``, …): every axis without an axis argument, and the axis an integer literal gives, which it drops; any other axis argument is printed as it is, so its axes are unknown."""
-    if len(args) == 1:
-        return ()
-    return _without(d(args[0]), args[1], "reduction(x, axis)") if getattr(args[1], "is_Integer", False) else None
+def _module_reduction(name: str):
+    """The rule of the module reduction *name* (:data:`MODULE_REDUCTIONS`), that of :func:`_reduce`, except that a scalar given as the axis by a name that is no axis of the operand is a variable, read as the axis only when the code runs, so the axes it leaves are unknown."""
+    reduce = _reduce(f"{name}(x[, axis])")
+
+    def rule(d, args):
+        variable = len(args) > 1 and isinstance(args[1], sp.Symbol) and d(args[1]) == ()
+        if variable and _axis_named(args[1], _names(d(args[0]) or ())) is None:
+            return None
+        return reduce(d, args)
+
+    return rule
 
 
 def _reversed(d, args):
@@ -404,6 +451,15 @@ def _scalar(d, args):
     return ()
 
 
+def _raveled(d, args):
+    """``ravel(x, name)`` lays every entry of *x* along one axis of that name, unlabelled; without a name its axis is unknown."""
+    x = d(args[0])
+    if x is None or len(args) < 2:
+        return None
+    sizes = [_size(labels) for _, labels in x]
+    return ((str(args[1]), None if None in sizes else Unlabelled(int(np.prod(sizes)))),)
+
+
 def _positions(d, args):
     """``positions(x, axis)`` lies along that one axis of *x*, with *x*'s labels on it. A scalar operand and an axis out of its range are refused by name."""
     signature = "positions(x, axis)"
@@ -469,10 +525,11 @@ _RULES: dict[str, Callable] = {
     "percentile": _percentile,
     "corrcoef": _corrcoef,
     "positions": _positions,
-    **dict.fromkeys(("sum", "mean", "std", "var", "max", "min", "prod", "any", "all"), _whole_or_literal_reduce),
+    **{name: _module_reduction(name) for name in MODULE_REDUCTIONS},
+    "ravel": _raveled,
     "broadcast_axes": _broadcast_axes,
 }
-"""How each array primitive's axes, and the labels along them, follow from its operands'. A reduction drops its axis (``argmax``, ``median`` and the rest with no axis reduce every axis, as numpy's do, and ``sum``, ``mean``, … reduce every axis without an axis and the one an integer literal names with one); a slice keeps the labels it takes (:func:`_sliced`); ``diff`` keeps the later sample of each difference and ``sort`` leaves its axis :class:`Unlabelled`; a gather, window or contraction keeps its axis with labels unknown (:func:`_relabelled`). A primitive of the vocabulary with no rule (``upper_triangle``, ``off_diagonal``, ``diag``, ``eigvals``, the windows ``hann``, ``tukey`` and ``get_window``, ``scatter_sum``, the samplers, the graph constructors) has axes no name describes, so its value is unknown here and an observation built on it declares its ``dims:``. ``squeeze`` without an axis is unknown too, since which axes have length 1 is not in their names."""
+"""How each array primitive's axes, and the labels along them, follow from its operands'. A reduction drops its axis (``argmax``, ``median``, ``sum``, ``mean`` and the rest with no axis reduce every axis, as numpy's do); ``ravel(x, name)`` lays every entry along one axis of that name; a slice keeps the labels it takes (:func:`_sliced`); ``diff`` keeps the later sample of each difference and ``sort`` leaves its axis :class:`Unlabelled`; a gather, window or contraction keeps its axis with labels unknown (:func:`_relabelled`). A primitive of the vocabulary with no rule (``upper_triangle``, ``off_diagonal``, ``diag``, ``eigvals``, the windows ``hann``, ``tukey`` and ``get_window``, ``scatter_sum``, the samplers, the graph constructors) has axes no name describes, so its value is unknown here and an observation built on it declares its ``dims:``. ``squeeze`` without an axis is unknown too, since which axes have length 1 is not in their names."""
 
 _ELEMENTWISE = frozenset({"abs", "clip", "round", "isclose", "isfinite", "log10"})
 """The array primitives that act entry by entry, so their axes are those of an elementwise combination of their operands."""
@@ -510,6 +567,11 @@ def expression_axes(expr, env: Mapping[str, Axes | None]) -> Axes | None:
 
     Numbers are scalars; indexing drops one leading axis per index; the array primitives follow :data:`_RULES`; a symbol or an array primitive the table does not know is unknown, as is any operand that is; any other operation, and an :data:`_ELEMENTWISE` primitive, combines its operands elementwise (:func:`_merge`, :func:`_combines`). Every sub-expression is followed, each once and before the expression it is part of, also one whose enclosing call does not need its axes (a whole reduction, a function with no rule), so operands that label an axis differently are refused wherever they are combined elementwise (:func:`_merge_labels`).
     """
+    return _axes_reader(env)(expr)
+
+
+def _axes_reader(env: Mapping[str, Axes | None]) -> Callable:
+    """The reader :func:`expression_axes` follows *expr* with: a sub-expression to its axes given *env*, each followed once however often it is asked."""
 
     @cache
     def d(node):
@@ -530,7 +592,7 @@ def expression_axes(expr, env: Mapping[str, Axes | None]) -> Axes | None:
             return _RULES[node.func.__name__](d, node.args)
         return _merge([d(a) for a in node.args]) if _combines(node) else None
 
-    return d(expr)
+    return d
 
 
 def _combines(node) -> bool:
@@ -603,8 +665,13 @@ def broadcast_by_name(expr, env: Mapping[str, Dims | None]):
 
 def expression_dims(expr, env: Mapping[str, Dims | None]) -> Dims | None:
     """The axes *expr*'s value carries, given *env*, the axes of each symbol it reads (``()`` for a scalar), or ``None`` where they cannot be followed: the names of :func:`expression_axes` over unknown labels."""
-    axes = expression_axes(expr, {k: None if v is None else tuple((name, None) for name in v) for k, v in env.items()})
-    return None if axes is None else _names(axes)
+    return dims_reader(env)(expr)
+
+
+def dims_reader(env: Mapping[str, Dims | None]) -> Callable:
+    """:func:`expression_dims` over *env* as a reader of any sub-expression, each followed once however often it is asked, as a printer asks of every operand it resolves an axis on."""
+    d = _axes_reader({k: None if v is None else tuple((name, None) for name in v) for k, v in env.items()})
+    return lambda node: None if (axes := d(node)) is None else _names(axes)
 
 
 NODE = "node"
@@ -613,7 +680,7 @@ NODE = "node"
 N_NODES = "n_nodes"
 """The shape term for the owning network's node count."""
 
-REDUCTIONS = frozenset({"sum", "mean", "max", "min", "std", "var", "prod"})
+REDUCTIONS = frozenset(MODULE_REDUCTIONS) - {"any", "all"}
 """The one-argument array functions that a per-node equation reads as a reduction over the element axis."""
 
 

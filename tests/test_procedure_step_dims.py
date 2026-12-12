@@ -102,3 +102,19 @@ def test_declared_dims_are_honoured_where_the_axes_followed_are_not_the_results(
     out = analysis_io._render(analysis, {"x": X, "y": Y})
     assert out["o"].dims == ("cell", "c")
     np.testing.assert_array_equal(out["o"].values, 2 * np.outer(X.values, Y.values))
+
+
+def test_a_step_that_reduces_one_named_axis_keeps_the_others_without_declaring_dims():
+    """D1: `median(ratio, model)` on (model, delay_condition) leaves `delay_condition`, with its labels, as the expression's axes say."""
+    ratio = xr.DataArray(
+        [[1.0, 4.0], [2.0, 5.0], [3.0, 9.0]],
+        dims=["model", "delay_condition"],
+        coords={"model": MODELS, "delay_condition": ["none", "delayed"]},
+    )
+    out = analysis_io._render(
+        _procedure({"m": {"equation": {"rhs": "median(ratio, model)"}}}, {"o": {"equation": {"rhs": "m * 1"}}}),
+        {"ratio": ratio},
+    )
+    assert out["o"].dims == ("delay_condition",)
+    np.testing.assert_array_equal(out["o"]["delay_condition"].values, ["none", "delayed"])
+    np.testing.assert_allclose(out["o"].values, [2.0, 5.0])

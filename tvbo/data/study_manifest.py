@@ -12,11 +12,12 @@ The number resolution is shared: a manifest emit and a ``verify`` coverage pass 
 from __future__ import annotations
 
 from collections.abc import Iterable
+from numbers import Number
 from pathlib import Path
 from typing import Any
 
 from tvbo.data.dataref import resolve_dataref
-from tvbo.utils import as_list
+from tvbo.utils import as_list, is_unset
 from tvbo.utils.study_layout import file_relpath
 
 MANIFEST_NAME = file_relpath("results_manifest")
@@ -200,6 +201,8 @@ def emit_manifest(inv: Any, results_root: Path | None, out_path: Path) -> tuple[
 def _analysis_fingerprint(analysis: Any, cohorts: Any = None, sources: Any = None) -> str:
     """A stable digest of the one analysis, over the fields that change its numbers.
 
+    A slot that is empty (``None``, an empty list or mapping) or at its default is left out, at every depth, so a slot added to the datamodel leaves the digest of every declaration that does not set it unchanged (:func:`_set_slots`).
+
     *cohorts* (:func:`tvbo.data.analysis_io.used_cohorts`) are the cohorts it reads with their members, and *sources* (:func:`tvbo.data.analysis_io.source_digests`) what it reads from outside the study's containers, each by a digest: a network it reads a layer of, over its declaration and its arrays, the file its ``table`` converts, over its bytes, and a file or folder its command takes as a path, over what it holds. Both change its numbers as surely as its own declaration does. An analysis that reads neither digests exactly as its declaration alone.
     """
     import hashlib
@@ -212,8 +215,7 @@ def _analysis_fingerprint(analysis: Any, cohorts: Any = None, sources: Any = Non
             return [plain(o, depth + 1) for o in obj]
         if hasattr(obj, "items"):
             return {str(k): plain(v, depth + 1) for k, v in sorted(obj.items())}
-        fields = getattr(obj, "model_fields", None) or getattr(obj, "__dict__", {})
-        return {str(k): plain(getattr(obj, k, None), depth + 1) for k in sorted(fields) if not str(k).startswith("_")}
+        return {k: plain(v, depth + 1) for k, v in sorted(_set_slots(obj).items())}
 
     blob = json.dumps(plain(analysis), sort_keys=True, default=str)
     if cohorts:
@@ -221,6 +223,21 @@ def _analysis_fingerprint(analysis: Any, cohorts: Any = None, sources: Any = Non
     if sources:
         blob += json.dumps(plain(sources), sort_keys=True, default=str)
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
+
+def _set_slots(obj: Any) -> dict:
+    """The slots of *obj*, a datamodel record or a plain object, that it sets: neither unset (:func:`tvbo.utils.is_unset`) nor a scalar at the slot's default. Every default is a scalar or empty, so a value of any other type, an array among them, is set and never compared."""
+    fields = getattr(type(obj), "model_fields", None)
+    names = fields or getattr(obj, "__dict__", {})
+    out = {}
+    for name in names:
+        value = getattr(obj, name, None)
+        if str(name).startswith("_") or is_unset(value):
+            continue
+        if fields and isinstance(value, (str, Number)) and value == fields[name].get_default(call_default_factory=True):
+            continue
+        out[str(name)] = value
+    return out
 
 
 def stale_or_missing_analyses(inv: Any, results_root: Path, source_file: Path | None, *, missing: bool = True) -> list[str]:

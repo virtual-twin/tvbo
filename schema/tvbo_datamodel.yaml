@@ -1770,6 +1770,12 @@ classes:
                 multivalued: true
                 description: >-
                     The dims of the step's result, in order. On a `call` output, those of the array the call returns, never inferred from its shape, none for a scalar; on an `equation` step or output, the axes of a result whose axes its expression does not tell, such as `diag(pairs)` on `[model]`, by which the later steps combine it, a result of another rank being refused; an equation without them takes the axes its expression leaves, and one whose expression tells its axes keeps them, a declaration naming others being refused. Such a step is combined beside an operand that labels one of these axes only where it carries labels along it too, and refused otherwise, since the two would be paired by position. A `call` step that is no output takes none, since it is never stored.
+            coords:
+                range: AxisCoordinate
+                multivalued: true
+                inlined: true
+                description: >-
+                    The labels of an axis of the step's result that its inputs do not label, keyed by the axis's name, each an `equation` over the analysis's arguments, the earlier steps and literals, evaluated once; the steps after it read the result with them. Taken by an `equation` step and by an output.
 
     File:
         class_uri: tvbo:File
@@ -2060,6 +2066,12 @@ classes:
                 multivalued: true
                 description: >-
                     Axis names of this observation's output, outermost first, e.g. ``[node]`` for a per-region value or ``[time, node]`` for a trajectory. Declare it when the shape cannot be derived: a standard reduction states its own axes and needs nothing here, but a ``pipeline`` of user functions has an output shape only its author knows. Without it the container falls back to positional names built from the CONTAINER VARIABLE, not from the observation — ``integration__target_peak_frequencies_d0``, not ``target_peak_frequencies_d0`` — because inferring an axis from a length is how a four-sample trace in a four-node network comes to be labelled by region. A declaration that does not match the value it describes is refused by name rather than ignored.
+            coords:
+                range: AxisCoordinate
+                multivalued: true
+                inlined: true
+                description: >-
+                    The labels of an axis of this observation's output that nothing else labels, keyed by the axis's name, each an `equation` over literals evaluated once, e.g. ``{rate_sample: {equation: {rhs: "arange(250) * (1000 / 249)"}}}`` for the sample times of a recorded tail; the container holds the output with them.
 
             # Monitor attributes (for BOLD, EEG, etc.)
             period:
@@ -2216,6 +2228,10 @@ classes:
                 range: AnalysisArgument
             explorations:
                 range: AnalysisExploration
+            apply_on_dimension:
+                multivalued: true
+                description: >-
+                    The axes of the containers the analysis reads to apply it over, one cell at a time: one axis (``apply_on_dimension: subject``) or several (``apply_on_dimension: [c_glob.G, ReducedWongWang.w]``), whose every combination of entries is one call, the results laid out along those axes in the order named, ahead of the axes each call leaves. They are named as the containers name them, so a free string rather than the ``DimensionType`` vocabulary of an observation pipeline. An argument that carries some of them is handed each cell's entry along those, and one that carries none whole. Refused, naming the axes the arguments carry: an axis no argument carries, and an axis two arguments carry with different labels or lengths.
             environment:
                 inlined: true
                 description: >-
@@ -2241,6 +2257,12 @@ classes:
                 multivalued: true
                 description: >-
                     Axis names of this analysis's output, in order — declared, never inferred from the result's shape, which cannot tell a frequency-by-node spectrum from a node-by-node matrix. Needed only where the expression RESHAPES: for the ordinary map-then-aggregate form the axes follow from ``apply_on_dimension`` plus the inputs' own axes minus ``aggregate.over``, and a renderer derives them and cross-checks the result's rank against that derivation. Declare it when the expression builds an axis none of its inputs carried (an outer product, a correlation matrix) or the derivation raises. An `equation` whose expression tells the axes of its result keeps them: a declaration naming other axes, or the same in another order, is refused, since `dims` never renames or reorders an axis.
+            coords:
+                range: AxisCoordinate
+                multivalued: true
+                inlined: true
+                description: >-
+                    The labels of an axis of this analysis's output that its inputs do not label, keyed by the axis's name, each an `equation` over the analysis's arguments and literals, evaluated once, e.g. ``{frequency: {equation: {rhs: "rfftfreq(nperseg, 1 / rate)"}}}``. A coordinate of another length than the axis, on an axis no output carries or that its inputs label already, is refused.
             type:
                 range: string
                 description: >-
@@ -2707,6 +2729,25 @@ classes:
                     - range: UnitEnum
                     - range: string
 
+    AxisCoordinate:
+        class_uri: tvbo:AxisCoordinate
+        description: >-
+            The labels along one axis of a result, keyed by the axis's name: an `equation` evaluated once to one label per entry of that axis, for an axis whose labels no input carries, such as the frequencies of a spectrum or the times of its segments. With `dim`, a coordinate of its own name that is no dimension, along that labelled axis, joined on its labels: the count of state variables per model beside a per-model ratio.
+        slots:
+            - name
+            - description
+        attributes:
+            equation:
+                range: Equation
+                inlined: true
+                required: true
+                description: >-
+                    The expression whose value, one-dimensional and as long as the axis, labels it.
+            dim:
+                range: string
+                description: >-
+                    The labelled axis of the result a coordinate that is no dimension lies along. The `equation` reads an argument labelled along that axis, whose labels give the value's, and the value is joined to the result's labels, a label of the result the value lacks refused.
+
     StepArgument:
         class_uri: tvbo:StepArgument
         is_a: Argument
@@ -2995,7 +3036,7 @@ classes:
     CommandOutput:
         class_uri: tvbo:CommandOutput
         description: >-
-            One array a command writes, read with :func:`tvbo.data.array_formats.read_array` in the format the suffix of its file names (``.npy``, ``.npz``, ``.txt``, ``.csv``, ``.h5``, ``.mat``), under the dims it declares.
+            One array a command writes, read with :func:`tvbo.data.array_formats.read_array` in the format the suffix of its file names (``.npy``, ``.npz``, ``.txt``, ``.csv``, ``.h5``, ``.mat``), under the dims it declares, or one number it prints on its standard output, read by a declared pattern (``stdout``). It declares one of ``file`` and ``stdout``.
         attributes:
             name:
                 range: string
@@ -3006,9 +3047,12 @@ classes:
                 description: "The name the array is stored under, the key of the enclosing ``outputs``."
             file:
                 range: string
-                required: true
                 description: >-
                     The file the program writes, a template relative to the pass's working directory, which it may not leave.
+            stdout:
+                range: string
+                description: >-
+                    A regular expression over the standard output of the last pass, standard error not read: the number its one group captures in its last match, or the whole match where it has none, is the output, a scalar (``stdout: 'loss ([0-9.eE+-]+)'``). It takes no ``dims``.
             key:
                 range: string
                 description: >-

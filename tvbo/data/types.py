@@ -166,6 +166,16 @@ def _declared_observation_dims(source) -> dict:
         return {}
 
 
+def declared_observation_coords(source) -> dict:
+    """The coordinates each of *source*'s observations declares, keyed by observation name, each evaluated once over literals as :func:`tvbo.data.analysis_io.declared_coordinates` gives them, and refused there by name where one cannot be. An experiment evaluates them at its execution boundary (``SimulationExperiment.configure``), before any simulation, and its result labels each observation's own array with them when it is written."""
+    from tvbo.data.analysis_io import declared_coordinates
+
+    return {
+        str(n): declared_coordinates(f"observation {str(n)!r}", getattr(o, "coords", None), {})
+        for n, o in keyed_items(getattr(source, "observations", None), "observations")
+    }
+
+
 _NODE_AXES = ("node", "node_i", "node_j")
 """Dim names that denote a spatial (per-node) axis, so node labels belong on them.
 
@@ -2758,13 +2768,23 @@ class ExperimentResult:
             """How many node labels :func:`_node_labels` resolves, for a size-checked :func:`_node_array_dims`."""
             return len(_node_labels() or ())
 
+        _coords_cache: list = []
+
+        def _observed(obs_name, da):
+            """*da*, the array observation *obs_name* returned, with the coordinates the observation declares (:func:`declared_observation_coords`), resolved once."""
+            if not _coords_cache:
+                _coords_cache.append(declared_observation_coords(self.source))
+            from tvbo.data.analysis_io import with_coordinates
+
+            return with_coordinates(f"observation {str(obs_name)!r}", da, _coords_cache[0].get(str(obs_name), {}))
+
         # ── collect every output as a data-variable ──────────────────────────
         by_output: dict[tuple, xr.DataArray] = {}
         for expl_name, expl in (self.explorations or {}).items():
             # ExplorationResult labels every observation as a DataArray at construction (grid and warm-start alike), so this stays uniform.
             for obs_name, da in (getattr(expl, "observations", None) or {}).items():
                 if da is not None and hasattr(da, "dims"):
-                    by_output[(_san(expl_name), _san(obs_name))] = da
+                    by_output[(_san(expl_name), _san(obs_name))] = _observed(obs_name, da)
             # An array-valued axis's materialised points ride along as ``axis_points__<axis>``, aligned with the grid dim of the same name and labelled on their node axes. Written for every run, shards included — the gather pass recognises the reserved prefix and carries the sidecar past its point-concat — so the reassembled artifact is as self-describing as a local one.
             _shard = _is_partial_shard(expl)
             for ax_label, da in (getattr(expl, "axis_points", None) or {}).items():
@@ -2902,7 +2922,7 @@ class ExperimentResult:
             # Flatten via _numeric_leaves, not _numeric_da: an observation may return a nested pytree (e.g. a per-hemisphere wave metric {lh:{...}, rh:{...}}), which _numeric_da drops whole (np.asarray(dict) raises → None → silently unsaved). For an array value _numeric_leaves yields the single leaf unchanged, so this is a superset — the same flattening already used for optimization fitted params.
             for var, da in _numeric_leaves(key, _unwrap_observation(obs)):
                 if var not in data_vars:
-                    data_vars[var] = da
+                    data_vars[var] = _observed(obs_name, da) if var == key else da
         _dims_cache: list = []
 
         def _declared_dims():
@@ -2921,6 +2941,7 @@ class ExperimentResult:
                     prefix_for(obs_name), _unwrap_observation(obs), dims=_declared_dims().get(str(obs_name))
                 ):
                     if var not in data_vars:
+                        da = _observed(obs_name, da) if var == prefix_for(obs_name) else da
                         data_vars[var] = da.assign_attrs(attrs) if attrs else da
 
         for opt_name, opt in (self.optimizations or {}).items():
@@ -2956,7 +2977,7 @@ class ExperimentResult:
                     _san(obs_name), stacked, dims=("step",) + tuple(_declared_dims().get(str(obs_name)) or ())
                 )
                 if followed is not None:
-                    data_vars[f"{opt_prefix}__trajectory__{_san(obs_name)}"] = followed
+                    data_vars[f"{opt_prefix}__trajectory__{_san(obs_name)}"] = _observed(obs_name, followed)
             for key in set(data_vars) - others:
                 data_vars[key] = _numbered(data_vars[key], "step", getattr(opt, "steps", None))
             # The `__observation__` infix keeps these clear of the sibling `optimization__<name>__final_loss` / `__fitted__*` keys, which share the prefix.

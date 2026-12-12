@@ -2613,11 +2613,11 @@ def equation_dims(rhs, src_dims: tuple | None, sources: Iterable[str] = ()) -> t
 
     if src_dims is None:
         return None
-    carriers = list(SOURCE_ARG_NAMES) + [str(s) for s in sources]
-    expr = parse_eq(str(rhs), parameters=carriers)
-    axes = axis_symbols(expr)
+    carriers = {str(s): tuple(src_dims) for s in [*SOURCE_ARG_NAMES, *sources]}
+    expr = parse_eq(str(rhs), parameters=list(carriers))
+    axes = axis_symbols(expr, carriers)
     env: dict = {str(s): () for s in expr.free_symbols if str(s) not in axes}
-    env.update({n: tuple(src_dims) for n in carriers})
+    env.update(carriers)
     return expression_dims(expr, env)
 
 
@@ -4205,15 +4205,17 @@ def derived_equation_sample_period(dobs: Any, all_observations: Any, step_size: 
     return periods.pop() if periods else float(step_size)
 
 
-def derived_equation_arguments(obs_name: str, rhs: Any, arguments: Any, params: dict, sources: list, canonical: Any) -> dict:
-    """The names a derived observation's ``equation`` stage reads beyond its sources' own names, each mapped to the source observation that holds it.
+def derived_equation_arguments(obs_name: str, expr: Any, values: Mapping, params: dict, sources: list, canonical: Any) -> dict:
+    """The names a derived observation's ``equation`` stage, parsed as *expr* (:func:`stage_expression`), reads beyond its sources' own names, each mapped to the source observation that holds it; *values* are the stage's arguments by name (:func:`argument_values`).
 
-    A curated function named by ``iri`` merges its equation and its argument declarations into the stage, so the equation speaks of its own parameters (``x``, ``psd``, ``beta``, ``skip``) and the stage gives them as argument values. A literal argument value is added to *params* as a constant, an equation parameter of the same name taking precedence; an argument naming a source observation, through *canonical*, maps to that source; and the conventional input names of :data:`SOURCE_ARG_NAMES` the equation uses map to the sole source. An argument naming anything else, and an input name over several sources, is refused by name, since either would otherwise reach the generated monitor undefined.
+    A curated function named by ``iri`` merges its equation and its argument declarations into the stage, so the equation speaks of its own parameters (``x``, ``psd``, ``beta``, ``skip``) and the stage gives them as argument values. A literal argument value is added to *params* as a constant, an equation parameter of the same name taking precedence, and so is a text value whose argument stands only in an axis or a name position of the equation, as that literal (:func:`tvbo.codegen.dims.text_arguments`: ``scaling: spectrum`` in ``welch(x, w, fs, o, n, 1, scaling)``); any other text names a source observation, through *canonical*, and maps to that source, whatever the text says; and the conventional input names of :data:`SOURCE_ARG_NAMES` the equation uses map to the sole source. An argument naming anything else, and an input name over several sources, is refused by name, since either would otherwise reach the generated monitor undefined.
     """
+    from tvbo.codegen.dims import text_arguments
+
     where = f"Observation {obs_name!r}"
     names = {}
-    values = argument_values(arguments)
-    literals = literal_arguments(values)
+    texts, _ = text_arguments(expr, values)
+    literals = {**literal_arguments(values), **texts}
     for arg_name, value in literals.items():
         params.setdefault(arg_name, value)
     for arg_name, value in values.items():
@@ -4226,7 +4228,7 @@ def derived_equation_arguments(obs_name: str, rhs: Any, arguments: Any, params: 
             )
         if str(arg_name) != ref:
             names[str(arg_name)] = ref
-    used = set(re.findall(r"[A-Za-z_][A-Za-z_0-9]*", str(rhs)))
+    used = {str(s) for s in expr.free_symbols}
     for alias in SOURCE_ARG_NAMES:
         if alias not in used or alias in params or alias in names or alias in sources:
             continue
@@ -4238,19 +4240,36 @@ def derived_equation_arguments(obs_name: str, rhs: Any, arguments: Any, params: 
     return names
 
 
-def equation_stage_bindings(
-    obs_name: str, stage: Any, sources: list, canonical: Any, defaults: Mapping | None = None
-) -> tuple[Any, dict, dict]:
-    """A derived observation's ``equation`` stage as it is rendered: its ``rhs``, the constants it is rendered with and the names it reads beyond its sources' own, each bound to the source holding it.
+def stage_expression(rhs: Any, names: Iterable[str], user_functions: Iterable[str] = ()) -> Any:
+    """*rhs* parsed as its renderer reads it (`tvbo.codegen.code.render_expression`): each of *names* a symbol, even one SymPy knows as a function, and a call to one of the experiment's *user_functions* or to a JAX array function a call, not the product of an unbound name such as ``cumsum``."""
+    from tvbo.codegen.code import ARRAY_FUNCTION_MAPPINGS
+    from tvbo.parse.expression import parse_eq
 
-    The constants are the equation's own parameters, then each of *defaults* the equation does not set, such as the sampling period ``dt``, then the stage's literal arguments (:func:`derived_equation_arguments`, which also binds the names, *canonical* resolving an argument value to an observation).
+    functions = [*user_functions, *ARRAY_FUNCTION_MAPPINGS["jax"]]
+    return parse_eq(str(rhs), parameters=sorted(map(str, names)), functions=functions, evaluate=False)
+
+
+def equation_stage_bindings(
+    obs_name: str,
+    stage: Any,
+    sources: list,
+    canonical: Any,
+    defaults: Mapping | None = None,
+    user_functions: Iterable[str] = (),
+    node_arrays: Iterable[str] = (),
+) -> tuple[Any, Any, dict, dict]:
+    """A derived observation's ``equation`` stage as it is rendered: its ``rhs``, that parsed once (:func:`stage_expression`, with the experiment's *user_functions*, every name the stage may bind a symbol), the constants it is rendered with and the names it reads beyond its sources' own, each bound to the source holding it.
+
+    The constants are the equation's own parameters, then each of *defaults* the equation does not set, such as the sampling period ``dt``, then the stage's literal arguments (:func:`derived_equation_arguments`, which also binds the names, *canonical* resolving an argument value to an observation). *node_arrays* are the per-node network arrays the stage reads by name beside its *sources*.
     """
     equation = get_attr(stage, "equation")
     rhs = get_attr(equation, "rhs")
     params = dict(iter_parameter_values(get_attr(equation, "parameters")))
     for name, value in (defaults or {}).items():
         params.setdefault(name, value)
-    return rhs, params, derived_equation_arguments(obs_name, rhs, get_attr(stage, "arguments"), params, sources, canonical)
+    values = argument_values(get_attr(stage, "arguments"))
+    expr = stage_expression(rhs, {*values, *params, *sources, *node_arrays, *SOURCE_ARG_NAMES}, user_functions)
+    return rhs, expr, params, derived_equation_arguments(obs_name, expr, values, params, sources, canonical)
 
 
 def per_node_equation_stage(obs_name: str, stage: Any, node_arrays: Any, call: str | None = None) -> bool:
@@ -4275,22 +4294,17 @@ def per_node_equation_stage(obs_name: str, stage: Any, node_arrays: Any, call: s
     return True
 
 
-def refuse_unbound_equation_names(rhs: Any, bound: Any, user_functions: Iterable[str] = ()) -> None:
+def refuse_unbound_equation_names(expr: Any, bound: Any, dims: Any = None) -> None:
     """Refuse an equation that reads a name nothing binds, naming it, rather than emitting a monitor that raises ``NameError`` on its first call.
 
-    The equation is parsed with the function vocabulary its renderer has (`tvbo.codegen.code.render_expression`), the experiment's *user_functions* and the JAX array functions, so a call such as ``cumsum(x)`` is a call and not the product of an unbound ``cumsum``.
+    *expr* is the equation as its renderer reads it (:func:`stage_expression`), so a call such as ``cumsum(x)`` is a call and not the product of an unbound ``cumsum``. A name in an axis or a name position is no variable (:func:`tvbo.codegen.dims.axis_symbols`), in a module reduction's only where it names one of the operand's axes, as *dims* tells them: the axes of each name as the renderer sees it, ``()`` for a scalar, a name it lacks having axes not known.
     """
-    from tvbo.codegen.code import ARRAY_FUNCTION_MAPPINGS
     from tvbo.codegen.dims import axis_symbols
-    from tvbo.parse.expression import parse_eq
 
-    bound = {str(b) for b in bound}
-    functions = [*user_functions, *ARRAY_FUNCTION_MAPPINGS["jax"]]
-    expr = parse_eq(str(rhs), parameters=sorted(bound), functions=functions, evaluate=False)
-    free = {str(s) for s in expr.free_symbols} - bound - {str(a) for a in axis_symbols(expr)}
+    free = {str(s) for s in expr.free_symbols} - {str(b) for b in bound} - axis_symbols(expr, dims)
     if free:
         raise ValueError(
-            f"{sorted(free)} left unresolved in {str(rhs)!r}. Give each a `value` among the stage's arguments or as an equation parameter, or name a source observation."
+            f"{sorted(free)} left unresolved in {str(expr)!r}. Give each a `value` among the stage's arguments or as an equation parameter, or name a source observation."
         )
 
 
@@ -4383,13 +4397,21 @@ def equation_constants(equation: Any) -> tuple[dict[str, Any], dict[str, str]]:
 
 
 def resolve_step_expression(
-    rhs, input_var, literals=None, derived=None, scope=None, where="a pipeline step", bound=None, preserve_order=False
+    rhs,
+    input_var,
+    literals=None,
+    derived=None,
+    scope=None,
+    where="a pipeline step",
+    bound=None,
+    preserve_order=False,
+    dims=None,
 ):
     """A pipeline step's declared equation, bound to the locals the monitor emits around it.
 
     A monitor states what it computes as an equation over its input, and this is what makes that statement generatable instead of decorative. The source binds to whichever local holds the previous step's output; the experiment's own scalars bind to their values; a constant declared with a ``value`` binds to it; and a constant declared as an EXPRESSION -- ``window_size = period / dt`` -- is evaluated here against the experiment's own scalars. That last case is the one that matters: without it the relationship can only be written as a number, correct for one integration grid and silently wrong on every other, or as a ``description`` no code reads, which is how these monitors came to need a Python class to stand in for their own declaration.
 
-    ``bound`` maps further symbols to the locals the monitor emits for them, as a time equation's ``t`` binds to the measured window's time stamps. An *input_var* of None binds no generic input name, for an equation over several sources each named on its own.
+    ``bound`` maps further symbols to the locals the monitor emits for them, as a time equation's ``t`` binds to the measured window's time stamps. An *input_var* of None binds no generic input name, for an equation over several sources each named on its own. *dims* are the input's axes, which tell a module reduction's axis name (``mean(x, node)``) from a variable there (:func:`tvbo.codegen.dims.axis_symbols`).
 
     Returns a backend-independent sympy expression. How ``window_mean`` is spelled is the printer's decision, not this one, which is what lets the same declaration emit for tvboptim, TVB or anything else. With ``preserve_order`` it is instead the equation's own Python-syntax text with every binding in place, for :func:`~tvbo.codegen.code.render_verbatim` to print in the authored operation order; the derived constants are still folded to numbers. An equation that is not plain Python arithmetic falls back to the sympy expression, parsed and bound unevaluated, as does one that names an axis (``sum_axis(X, node)``), since only the sympy expression carries an axis name to the printer.
     """
@@ -4442,7 +4464,10 @@ def resolve_step_expression(
 
     known = sorted({*scope, *literals, *derived, *SOURCE_ARG_NAMES, *bound})
     expr = parse_eq(str(rhs), parameters=known, functions={"iround": _IRound}, evaluate=not preserve_order)
-    axes = axis_symbols(expr)  # a named axis is the printer's to resolve, which only the sympy path carries
+    scalars = dict.fromkeys(map(str, (*scope, *literals, *derived)), ())
+    axes = axis_symbols(
+        expr, {**scalars, **dict.fromkeys(generic, tuple(dims))} if dims else scalars
+    )  # a named axis is the printer's to resolve, which only the sympy path carries
     if preserve_order and not axes:
         from tvbo.codegen.code import bind_names
 
@@ -4481,7 +4506,9 @@ def equation_step_code(rhs, input_var, constants, derived, scalars, where, user_
     from tvbo.codegen import render_expression
     from tvbo.codegen.code import render_verbatim
 
-    expr = resolve_step_expression(rhs, input_var, constants, derived, scalars, where, bound=bound, preserve_order=True)
+    expr = resolve_step_expression(
+        rhs, input_var, constants, derived, scalars, where, bound=bound, preserve_order=True, dims=dims
+    )
     try:
         return (
             isinstance(expr, str) and render_verbatim(expr, format="jax", user_functions=user_functions)

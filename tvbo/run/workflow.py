@@ -24,6 +24,7 @@ from typing import Any
 import numpy as np
 
 from tvbo.run.backends import BackendSpec, axis_kind_of, effective_backend, resolve_backend
+from tvbo.utils import is_unset
 
 logger = logging.getLogger(__name__)
 
@@ -1302,22 +1303,14 @@ def _as_plain_dict(obj) -> dict[str, Any]:
     return plain if isinstance(plain, dict) else {}
 
 
-def _unset(v) -> bool:
-    """True when *v* carries no declaration — ``None``, or an empty container.
-
-    See :func:`_as_plain_dict`: an override must not overwrite an inherited value with a slot its author never filled in, and LinkML gives an unfilled multivalued slot an empty list rather than ``None``.
-    """
-    return v is None or (isinstance(v, (list, tuple, dict)) and not v)
-
-
 def _plainify(obj):
     """Recursively turn LinkML objects / containers into plain Python values."""
     if obj is None or isinstance(obj, (str, int, float, bool)):
         return obj
     if isinstance(obj, dict):
-        return {k: _plainify(v) for k, v in obj.items() if not _unset(v)}
+        return {k: _plainify(v) for k, v in obj.items() if not is_unset(v)}
     if isinstance(obj, (list, tuple)):
         return [_plainify(v) for v in obj]
     if hasattr(obj, "__dict__"):
-        return {k: _plainify(v) for k, v in vars(obj).items() if not k.startswith("_") and not _unset(v)}
+        return {k: _plainify(v) for k, v in vars(obj).items() if not k.startswith("_") and not is_unset(v)}
     return obj
