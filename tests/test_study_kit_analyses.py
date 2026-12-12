@@ -71,15 +71,21 @@ def twice(m):
 '''
 
 
-def _emit_kit(root: Path, key: str, study: str, stats: str) -> Path:
-    """The Snakemake kit of *study*, saved as ``<key>.yaml`` beside its ``code/stats.py``, emitted into ``root/kit``."""
+def _snakemake(root: Path, key: str, study: str, stats: str):
+    """The result of ``tvbo workflow snakemake`` on *study*, saved as ``<key>.yaml`` beside its ``code/stats.py``, emitting into ``root/kit``."""
     (root / "code").mkdir()
     (root / "code" / "stats.py").write_text(stats, encoding="utf-8")
     (root / f"{key}.yaml").write_text(study, encoding="utf-8")
-    out = root / "kit"
-    made = CliRunner().invoke(app, ["workflow", "snakemake", str(root / f"{key}.yaml"), "--backend", "jax", "-o", str(out)])
+    return CliRunner().invoke(
+        app, ["workflow", "snakemake", str(root / f"{key}.yaml"), "--backend", "jax", "-o", str(root / "kit")]
+    )
+
+
+def _emit_kit(root: Path, key: str, study: str, stats: str) -> Path:
+    """The Snakemake kit of *study* (:func:`_snakemake`), emitted into ``root/kit``."""
+    made = _snakemake(root, key, study, stats)
     assert made.exit_code == 0, made.output
-    return out
+    return root / "kit"
 
 
 @pytest.fixture(scope="module")
@@ -110,7 +116,7 @@ def test_an_analysis_rule_waits_for_what_it_reads_through_a_transient_analysis(k
     assert "rules.KitLines_exp_1.output" in mean
     assert 'f"{OUT_DIR}/ana-mean_result.h5",' in report
     assert "doubled" not in report
-    assert "tvbo run spec/study.yaml --analysis=report --results-root derivatives/tvbo -o derivatives/tvbo" in report
+    assert "tvbo run spec/study.yaml --analysis=report --results-root derivatives/tvbo -o $(dirname {output})" in report
 
 
 def test_an_analysis_naming_its_experiment_by_label_waits_for_that_experiment(kit):
@@ -147,7 +153,15 @@ def test_an_analysis_the_kit_runs_is_not_staged(tmp_path):
     assert _stage_reference_containers(reader, tmp_path, made={"mean": "ana-mean_result.h5"}) == []
 
 
-KIT_MEAN = {"mean": {"rule_name": "KitLines_ana_mean", "iri": "tvbo:ana/KitLines/mean", "output": "ana-mean_result.h5"}}
+KIT_MEAN = {
+    "mean": {
+        "rule_name": "KitLines_ana_mean",
+        "iri": "tvbo:ana/KitLines/mean",
+        "output": "ana-mean_result.h5",
+        "axes": [],
+        "gathers": False,
+    }
+}
 
 
 def _figure_over(**used) -> P.Figure:
@@ -209,11 +223,13 @@ analyses:
 """
 
 
+SCALE = '\n\ndef scale(m, factor, offset=0.0):\n    return {"s": np.asarray(m) * factor + offset}\n'
+
+
 @pytest.fixture(scope="module")
 def fanned_snakefile(tmp_path_factory) -> str:
     """The Snakefile of a study whose experiment is fanned over one of its two axes and whose analysis sweeps an argument."""
-    stats = STATS + '\n\ndef scale(m, factor):\n    return {"s": np.asarray(m) * factor}\n'
-    return (_emit_kit(tmp_path_factory.mktemp("fanned"), "KitFan", FANNED_STUDY, stats) / "Snakefile").read_text()
+    return (_emit_kit(tmp_path_factory.mktemp("fanned"), "KitFan", FANNED_STUDY, STATS + SCALE) / "Snakefile").read_text()
 
 
 def test_an_analysis_of_a_fanned_experiment_waits_for_its_gathered_result(fanned_snakefile):
@@ -230,3 +246,209 @@ def test_an_analysis_sweep_is_one_rule_writing_one_container_its_readers_wait_fo
     scaled, report = _rule(fanned_snakefile, "KitFan_ana_scaled"), _rule(fanned_snakefile, "KitFan_ana_report")
     assert "{wildcards" not in scaled
     assert 'f"{OUT_DIR}/ana-scaled_result.h5",' in report
+
+
+RESOURCED_STUDY = """tvbo_class: tvbo:SimulationStudy
+key: KitTiers
+title: Analysis rules under the study's workflow block
+workflow:
+  slurm: {partition: cpu, mem: 4G}
+experiments:
+  - id: 1
+    dynamics:
+      name: Decay
+      state_variables:
+        x: {equation: {rhs: "-k * x"}}
+      parameters:
+        k: {value: 2.0}
+    integration: {duration: 10.0, step_size: 0.1}
+    workflow:
+      slurm: {partition: gpu, gres: "gpu:1"}
+analyses:
+  - name: mean
+    callable: {module: stats, name: mean}
+    arguments:
+      x: {used: {experiment: 1, output: integration}}
+  - name: scaled
+    callable: {module: stats, name: scale}
+    arguments:
+      m: {used: {analysis: mean, output: m}}
+      factor: {value: 1.0}
+      offset: {value: 0.0}
+    explorations:
+      grid:
+        space:
+          - {parameter: arguments.factor, explored_values: [0.5, 2.0]}
+          - {parameter: arguments.offset, explored_values: [0.0, 1.0, 3.0]}
+    workflow:
+      distribute: {workflow: [arguments.factor]}
+      slurm: {mem: 16G, gres: "gpu:1"}
+  - name: report
+    callable: {module: stats, name: twice}
+    arguments:
+      m: {used: {analysis: scaled, output: s}}
+"""
+
+
+@pytest.fixture(scope="module")
+def tiered_snakefile(tmp_path_factory) -> str:
+    """The Snakefile of a study whose experiment asks for a GPU partition and whose analysis fans one axis of its sweep with resources of its own."""
+    return (_emit_kit(tmp_path_factory.mktemp("tiers"), "KitTiers", RESOURCED_STUDY, STATS + SCALE) / "Snakefile").read_text()
+
+
+def test_an_analysis_fanning_an_axis_runs_a_rule_per_cell_and_a_gather_its_readers_wait_for(tiered_snakefile):
+    """Each cell rule pins the fanned axis and sweeps the rest into its own directory; the gather writes the one container a run of the whole sweep writes, which the default target and every reader name."""
+    assert "KITTIERS_ANA_SCALED_FACTOR = [0.5, 2.0]" in tiered_snakefile
+    cell, gather = _rule(tiered_snakefile, "KitTiers_ana_scaled"), _rule(tiered_snakefile, "KitTiers_ana_scaled_gather")
+    assert 'f"{OUT_DIR}/ana-scaled_cells/factor={{factor}}/ana-scaled_result.h5"' in cell
+    assert (
+        "--analysis=scaled --pin=arguments.factor={wildcards.factor} --results-root derivatives/tvbo -o $(dirname {output})"
+        in cell
+    )
+    assert "arguments.offset" not in cell
+    assert (
+        'expand(f"{OUT_DIR}/ana-scaled_cells/factor={{factor}}/ana-scaled_result.h5", factor=KITTIERS_ANA_SCALED_FACTOR)'
+        in gather
+    )
+    assert 'f"{OUT_DIR}/ana-scaled_result.h5"' in gather
+    assert "--analysis=scaled --parts-from {_parts:q}" in gather
+    assert 'f"{OUT_DIR}/ana-scaled_result.h5",' in _rule(tiered_snakefile, "KitTiers_ana_report")
+    assert 'f"{OUT_DIR}/ana-scaled_result.h5",' in _rule(tiered_snakefile, "all")
+
+
+def test_an_analysis_rule_takes_the_study_block_and_holds_no_gpu_it_does_not_ask_for(tiered_snakefile):
+    """The experiment's own GPU partition is that experiment's, not the study's: an analysis rule inherits the study's block, as an experiment does."""
+    mean = _rule(tiered_snakefile, "KitTiers_ana_mean")
+    assert 'slurm_partition="cpu"' in mean
+    assert "mem_mb=4096" in mean
+    assert "gres" not in mean
+    assert 'slurm_partition="gpu"' in _rule(tiered_snakefile, "KitTiers_exp_1")
+
+
+def test_an_analysis_workflow_block_sets_the_resources_of_its_rules(tiered_snakefile):
+    """What an analysis's own block declares refines the study's for its cell rules; its gather computes nothing, so it holds no GPU, leaves the GPU rule's partition and sizes its memory by the cells on disk, as an experiment's gather does."""
+    cell, gather = _rule(tiered_snakefile, "KitTiers_ana_scaled"), _rule(tiered_snakefile, "KitTiers_ana_scaled_gather")
+    assert "mem_mb=16384" in cell and 'gres="gpu:1"' in cell and 'slurm_partition="cpu"' in cell
+    assert "gres" not in gather and 'slurm_partition=""' in gather
+    assert "mem_mb=lambda wildcards, input, attempt: max(0, 2048 + 12 * int(input.size_mb)) * attempt" in gather
+
+
+def test_an_analysis_workflow_block_adds_its_requirements_to_the_kit_environment(tmp_path):
+    """A kit runs every rule in one environment, so the requirements an analysis's own block sets are installed beside the experiments'."""
+    study = RESOURCED_STUDY.replace(
+        '      slurm: {mem: 16G, gres: "gpu:1"}\n',
+        '      slurm: {mem: 16G, gres: "gpu:1"}\n      requirements:\n        - {name: lapy, version_spec: ">=1.6"}\n',
+    )
+    kit = _emit_kit(tmp_path, "KitTiers", study, STATS + SCALE)
+    assert "lapy>=1.6" in (kit / "requirements.txt").read_text()
+
+
+def test_the_study_distribute_fans_no_analysis(tmp_path):
+    """The study's ``distribute`` places its experiments; an analysis that declares no fan of its own keeps its whole sweep in one rule, so a study fanning every experiment axis does not split its analyses into cell rules."""
+    study = RESOURCED_STUDY.replace(
+        "  slurm: {partition: cpu, mem: 4G}\n", "  slurm: {partition: cpu, mem: 4G}\n  distribute: {by: workflow}\n", 1
+    ).replace("      distribute: {workflow: [arguments.factor]}\n", "")
+    snakefile = (_emit_kit(tmp_path, "KitTiers", study, STATS + SCALE) / "Snakefile").read_text()
+    assert "KitTiers_ana_scaled_gather" not in snakefile
+    assert "--pin=arguments" not in _rule(snakefile, "KitTiers_ana_scaled")
+
+
+CURATED_FAN = """  - name: curated
+    arguments:
+      x: {used: {analysis: mean, output: m}}
+    explorations:
+      grid:
+        space:
+          - {parameter: iri, explored_values: ["tvbo:Mean", "tvbo:Median"]}
+    workflow:
+      distribute: {workflow: [iri]}
+"""
+
+
+@pytest.mark.parametrize(
+    ("study", "refusal"),
+    [
+        (
+            RESOURCED_STUDY.replace("workflow: [arguments.factor]", "workflow: [gain]"),
+            "fans gain through distribute.workflow, which its sweep does not hold",
+        ),
+        (RESOURCED_STUDY + CURATED_FAN, "invokes a curated function in each cell"),
+        (
+            RESOURCED_STUDY.replace("grid:\n        space:", "grid:\n        mode: zip\n        space:").replace(
+                "[0.0, 1.0, 3.0]", "[0.0, 1.0]"
+            ),
+            "pairs its values with the other axes of a zip",
+        ),
+    ],
+    ids=["unknown", "curated", "zip"],
+)
+def test_an_analysis_fan_no_pin_can_hold_is_refused(tmp_path, study, refusal):
+    """A name in an analysis's own `distribute.workflow` that neither names nor parameterises an axis of its sweep would leave the whole sweep in one rule without a word. A cell rule holds its point with `--pin`, which sets one argument; the function a curated axis invokes is no argument, and a zip's values are paired, so neither axis is fanned on its own."""
+    made = _snakemake(tmp_path, "KitTiers", study, STATS + SCALE)
+    assert made.exit_code != 0
+    assert refusal in made.output
+
+
+def test_an_analysis_fans_an_axis_named_by_its_name(tmp_path):
+    """An analysis's `distribute.workflow` names an axis by its name or by its parameter, as an experiment's does."""
+    study = RESOURCED_STUDY.replace("workflow: [arguments.factor]", "workflow: [factor]")
+    snakefile = (_emit_kit(tmp_path, "KitTiers", study, STATS + SCALE) / "Snakefile").read_text()
+    assert "--pin=arguments.factor={wildcards.factor}" in _rule(snakefile, "KitTiers_ana_scaled")
+
+
+def test_an_analysis_under_a_gpu_study_block_runs_on_the_host(tmp_path):
+    """The study's GPU allocation is the experiments'; an analysis that asks for no GPU holds neither its `gres`, the GPU partition nor the options declared with them, and takes the cluster's default partition over the profile's."""
+    study = RESOURCED_STUDY.replace(
+        "slurm: {partition: cpu, mem: 4G}",
+        'slurm: {partition: gpu, gres: "gpu:1", mem: 4G}\n  snakemake: {options: [{name: constraint, value: a100}]}',
+    )
+    snakefile = (_emit_kit(tmp_path, "KitTiers", study, STATS + SCALE) / "Snakefile").read_text()
+    mean = _rule(snakefile, "KitTiers_ana_mean")
+    assert "gres" not in mean and 'slurm_partition=""' in mean and "mem_mb=4096" in mean
+    assert 'constraint="a100"' in _rule(snakefile, "KitTiers_exp_1") and "constraint" not in mean
+
+
+def test_an_analysis_stays_off_the_gpu_partition_the_kit_profile_defaults_to(tmp_path):
+    """Where only an experiment asks for a GPU, the kit profile's default partition is its GPU one; an analysis that names no partition would land there, so it takes the cluster's default and keeps the study's options."""
+    study = RESOURCED_STUDY.replace(
+        "  slurm: {partition: cpu, mem: 4G}\n", "  slurm: {mem: 4G}\n  snakemake: {options: [{name: qos, value: long}]}\n", 1
+    )
+    kit = _emit_kit(tmp_path, "KitTiers", study, STATS + SCALE)
+    mean = _rule((kit / "Snakefile").read_text(), "KitTiers_ana_mean")
+    assert 'slurm_partition=""' in mean and "gres" not in mean
+    assert 'qos="long"' in mean
+
+
+def test_an_analysis_running_in_its_own_venv_is_not_shadowed_by_the_kit_requirements(tmp_path):
+    """A venv is the environment it names, so the kit's requirements layer, a CPU ``jaxlib`` say, is not put ahead of it on ``PYTHONPATH``; an analysis without one still gets the layer."""
+    study = RESOURCED_STUDY.replace(
+        '      slurm: {mem: 16G, gres: "gpu:1"}\n',
+        '      slurm: {mem: 16G, gres: "gpu:1", venv: /opt/gpu-venv}\n      requirements:\n        - {name: lapy, version_spec: ">=1.6"}\n',
+    )
+    snakefile = (_emit_kit(tmp_path, "KitTiers", study, STATS + SCALE) / "Snakefile").read_text()
+    assert "/opt/gpu-venv" in _rule(snakefile, "KitTiers_ana_scaled")
+    assert ".tvbo-extras-venv" not in _rule(snakefile, "KitTiers_ana_scaled")
+    assert ".tvbo-extras-venv" in _rule(snakefile, "KitTiers_ana_mean")
+
+
+def test_a_rule_keeps_the_profile_account_and_only_an_experiment_caps_its_batch_on_retry():
+    """An empty account leaves the profile's; a GPU experiment keeps its host memory and caps the on-device batch it reads from ``TVBO_NVMAP_MAX``, while a GPU analysis, which reads no cap, raises its memory instead."""
+    from tvbo.run.workflow import rule_resources
+
+    assert "slurm_account" not in rule_resources({"account": ""})
+    gpu = {"gres": "gpu:1", "mem": "8G"}
+    experiment, analysis = rule_resources(gpu, 2, caps_batch=True), rule_resources(gpu, 2)
+    assert "nvmap_max" in experiment and experiment["mem_mb"] == 8192
+    assert "nvmap_max" not in analysis and "attempt" in analysis["mem_mb"]
+
+
+def test_a_gather_of_cells_holding_any_gres_runs_on_the_host():
+    """The gather reads cells back and computes nothing, so it holds none of a ``gres`` rule's allocation, a GPU's or any other, beyond its time and account."""
+    from tvbo.run.workflow import gather_block
+
+    block = {"gres": "tmpspace:100G", "partition": "big", "cpus_per_task": 8, "time": "01:00:00", "account": "lab"}
+    assert gather_block({**block, "options": [{"name": "constraint", "value": "x"}]}) == {
+        "time": "01:00:00",
+        "account": "lab",
+        "partition": "",
+    }

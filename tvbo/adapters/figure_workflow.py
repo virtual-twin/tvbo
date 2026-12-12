@@ -134,11 +134,9 @@ def _figure_inputs(figure, base_dir: Path, exp_plans_by_key: dict, made: dict) -
         for used in _panel_bindings(panel):
             iri = bsplot._used_ref(used)
             key = _exp_key_of(iri, exp_plans_by_key)
-            analysis = _kit_analysis(used, made)
-            if key is not None:
-                item = {"value": _wf.rule_output_expr(exp_plans_by_key[key]), "raw": True}
-            elif analysis is not None:
-                item = {"value": f"rules.{analysis['rule_name']}.output", "raw": True}
+            rule = exp_plans_by_key[key] if key is not None else _kit_analysis(used, made)
+            if rule is not None:
+                item = {"value": _wf.rule_output_expr(rule), "raw": True}
             else:
                 container = bsplot._container_path(iri, Path(base_dir), planned=True)
                 if not container:

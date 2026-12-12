@@ -63,7 +63,14 @@ def run(
     analysis: str = typer.Option(
         None,
         "--analysis",
-        help="When SPEC is a Study, run only these named `analyses:` (comma-separated) and no experiments — for re-deriving a container after editing its callable, which no cache invalidates on its own, and the command a workflow rule runs per analysis. An input analysis is re-run only when it has no container yet; existing ones are read as they are. --pin holds an axis of the one analysis named (`--pin arguments.<name>=<value>`), and --results-root is where its inputs are read. Figures are not redrawn — follow with `tvbo figure render`. Local engine only, and not combinable with any other flag that selects or reshapes simulation work.",
+        help="When SPEC is a Study, run only these named `analyses:` (comma-separated) and no experiments — for re-deriving a container after editing its callable, which no cache invalidates on its own, and the command a workflow rule runs per analysis. An input analysis is re-run only when it has no container yet; existing ones are read as they are. --pin holds an axis of the one analysis named (`--pin arguments.<name>=<value>`), --parts-from gathers the cells its pins wrote into its sweep, and --results-root is where its inputs are read. Figures are not redrawn — follow with `tvbo figure render`. Local engine only, and not combinable with any other flag that selects or reshapes simulation work.",
+    ),
+    parts_from: Path = typer.Option(
+        None,
+        "--parts-from",
+        exists=True,
+        dir_okay=False,
+        help="With --analysis naming one analysis, a file naming one container per line, each written by one cell of its sweep (`--pin`): the cells are laid out into the container a run of the whole sweep writes, placed by the pins each holds, and nothing is computed. The gather rule of a workflow kit that fans the analysis runs this.",
     ),
     targets: bool = typer.Option(
         False,
@@ -260,6 +267,9 @@ def run(
         if v is not None
     ]
 
+    if parts_from is not None and analysis is None:
+        _common.die("--parts-from gathers the cells of an analysis's sweep; name the analysis with --analysis.")
+
     if targets:
         if kind != "study" or analysis is not None or _sim_flags:
             _common.die(
@@ -318,9 +328,10 @@ def run(
                 f"declares no `analyses:`. Point it at the study that does."
             )
         pins = _assignments(pin, "--pin", "parameter=value")
+        parts = _common.listed_parts(parts_from)
         _study_run.import_code_modules(code_module)
         with _common.fatal():
-            _study_run.run_named_analyses(obj, spec, analysis, out_dir, reads=results_root, pins=pins)
+            _study_run.run_named_analyses(obj, spec, analysis, out_dir, reads=results_root, pins=pins, parts=parts)
         return
 
     options = _run_options(

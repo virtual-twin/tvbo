@@ -88,6 +88,19 @@ def parse_assignment(raw: str, flag: str, form: str = "key=value") -> tuple[str,
     return key.strip(), value
 
 
+def listed_parts(listing: Path | None) -> list[Path]:
+    """The parts the ``--parts-from`` file *listing* names, one per non-blank line; empty without a listing.
+
+    A listing that names no part is a usage error, since a gather of nothing would write an empty result.
+    """
+    if listing is None:
+        return []
+    parts = [Path(line.strip()) for line in listing.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if not parts:
+        raise typer.BadParameter(f"{listing} names no part.", param_hint="--parts-from")
+    return parts
+
+
 def coerce_value(raw: str) -> Any:
     """A command-line value as the type it spells: a JSON list or object, a bool, an int, a float, else the string unchanged."""
     text = raw.strip()

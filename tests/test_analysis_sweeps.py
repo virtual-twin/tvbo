@@ -5,6 +5,7 @@ The axes address an argument's literal value as ``arguments.<name>``. The whole 
 
 from __future__ import annotations
 
+import itertools
 import sys
 import types
 from pathlib import Path
@@ -12,10 +13,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 import xarray as xr
+import yaml
 from typer.testing import CliRunner
 
 from tvbo.cli import app
-from tvbo.data import analysis_io
+from tvbo.data import analysis_io, dataref
 from tvbo.datamodel import Analysis
 from tvbo.run.study import StudyRunError, pin_analysis_cell
 
@@ -218,7 +220,7 @@ def test_a_pin_names_one_analysis(tmp_path):
     spec.write_text(STUDY, encoding="utf-8")
     ran = CliRunner().invoke(app, ["run", str(spec), "--analysis", "base,lines", "--pin", "arguments.scale=0.5"])
     assert ran.exit_code != 0
-    assert "--pin holds an axis of one analysis" in ran.output
+    assert "--pin acts on one analysis" in ran.output
 
 
 def test_a_rule_refuses_an_upstream_its_results_root_does_not_hold(tmp_path):
@@ -251,3 +253,124 @@ def test_a_pin_holds_an_axis_the_analysis_sweeps(calls):
     analysis = _swept(scale=[2.0, 0.5])
     with pytest.raises(StudyRunError, match=r"sweeps arguments\.scale"):
         pin_analysis_cell(analysis, [("arguments.offset", 3.0)])
+
+
+def _gathered(tmp_path: Path, analysis, fanned: list[str], values: dict) -> Path:
+    """The container a gather writes from the cells of *analysis* (a factory) pinned on each axis in *fanned*, every cell written into its own directory, as the rules of a kit fanning those axes write them."""
+    parts = []
+    for point in itertools.product(*(values[a] for a in fanned)):
+        cell = analysis()
+        pin_analysis_cell(cell, [(f"arguments.{a}", v) for a, v in zip(fanned, point, strict=True)])
+        parts.append(analysis_io.run_analysis(cell, tmp_path, write_root=tmp_path / "cells" / "-".join(map(str, point))))
+    return analysis_io.run_analysis(analysis(), tmp_path, write_root=tmp_path / "gathered", parts=parts)
+
+
+def _digest(path: Path) -> str:
+    return yaml.safe_load(dataref.sidecar_path(path).read_text())["declaration_digest"]
+
+
+@pytest.mark.parametrize("fanned", [["scale"], ["offset"], ["scale", "offset"]], ids=["scale", "offset", "both"])
+def test_a_gather_of_the_cells_writes_the_container_of_the_whole_sweep(tmp_path, calls, fanned):
+    """A kit that fans some axes of a sweep runs one cell per rule and gathers them: the gathered container is the one a run of the whole sweep writes, whichever axes were fanned and whichever swept inside each cell, and its sidecar digests the same declaration, so neither reads as stale."""
+    values = {"scale": [2.0, 0.5], "offset": [0.0, 10.0, 5.0]}
+    whole = analysis_io.run_analysis(_swept(**values), tmp_path / "whole")
+    gathered = _gathered(tmp_path, lambda: _swept(**values), fanned, values)
+
+    xr.testing.assert_identical(_read(gathered), _read(whole))
+    assert _digest(gathered) == _digest(whole)
+
+
+def test_a_gather_lays_out_cells_of_differing_labels_and_lengths_as_the_whole_sweep_does(tmp_path, monkeypatch):
+    """Where a cell's labels or length follow its arguments, a part sweeping the rest lays its cells out by position and pads them; the gather reads each cell back on its own labels, so the cells are laid out together exactly as one process lays them out."""
+    mod = types.ModuleType("_test_gather_bins")
+
+    def bins(n=3, width=1.0):
+        return {"power": xr.DataArray(np.arange(n) * width, dims=["freq"], coords={"freq": np.arange(n) / width})}
+
+    mod.bins = bins
+    monkeypatch.setitem(sys.modules, "_test_gather_bins", mod)
+    values = {"width": [1.0, 4.0], "n": [3, 5]}
+
+    def analysis():
+        return Analysis(
+            name="bins",
+            callable={"name": "bins", "module": "_test_gather_bins"},
+            arguments={"n": {"value": 3}, "width": {"value": 1.0}},
+            explorations={
+                "grid": {
+                    "space": {
+                        f"arguments.{a}": {"parameter": f"arguments.{a}", "explored_values": v} for a, v in values.items()
+                    }
+                }
+            },
+        )
+
+    whole = _read(analysis_io.run_analysis(analysis(), tmp_path / "whole"))
+    assert "freq_index" in whole.dims
+    xr.testing.assert_identical(_read(_gathered(tmp_path, analysis, ["width"], values)), whole)
+
+
+def test_a_gather_from_the_command_line_writes_the_sweep_its_readers_open(tmp_path):
+    """The gather rule of a kit runs `tvbo run --analysis <name> --parts-from <listing>` over the cells its cell rules wrote with `--pin`."""
+    (tmp_path / "code").mkdir()
+    (tmp_path / "code" / "lines.py").write_text(LINES, encoding="utf-8")
+    spec = tmp_path / "Lines.yaml"
+    spec.write_text(STUDY, encoding="utf-8")
+    results, whole = tmp_path / "results", tmp_path / "whole"
+    runner = CliRunner()
+
+    def run(*args):
+        ran = runner.invoke(app, ["run", str(spec), "--analysis", *args])
+        assert ran.exit_code == 0, ran.output
+
+    run("base,lines", "-o", str(whole))
+    run("base", "-o", str(results))
+    for scale in (2.0, 0.5):
+        run(
+            "lines",
+            "--pin",
+            f"arguments.scale={scale}",
+            "--results-root",
+            str(results),
+            "-o",
+            str(results / "cells" / f"scale={scale}"),
+        )
+    listing = tmp_path / "parts"
+    listing.write_text("\n".join(str(p) for p in sorted((results / "cells").rglob("ana-lines_result.h5"))) + "\n")
+    run("lines", "--parts-from", str(listing), "--results-root", str(results), "-o", str(results))
+
+    xr.testing.assert_identical(_read(results / "ana-lines_result.h5"), _read(whole / "ana-lines_result.h5"))
+
+
+def test_a_gather_refuses_parts_that_are_not_one_whole_sweep(tmp_path, calls):
+    """A missing cell or a part holding no pin would leave a grid point empty or misplace a cell, so each is refused by name."""
+    values = {"scale": [2.0, 0.5]}
+    cell = _swept(**values)
+    pin_analysis_cell(cell, [("arguments.scale", 2.0)])
+    pinned = analysis_io.run_analysis(cell, tmp_path, write_root=tmp_path / "cell")
+    unpinned = analysis_io.run_analysis(_swept(**values), tmp_path, write_root=tmp_path / "whole")
+
+    for parts, refusal in (([pinned], r"1 of 2 cells are missing"), ([unpinned], r"is pinned on none of the swept axes")):
+        with pytest.raises(ValueError, match=refusal):
+            analysis_io.run_analysis(_swept(**values), tmp_path, write_root=tmp_path / "gathered", parts=parts)
+
+
+@pytest.mark.parametrize(
+    ("flags", "refusal"),
+    [
+        (["--analysis", "lines", "--pin", "arguments.scale=0.5"], "a run does one of the two"),
+        (["--analysis", "base,lines"], "--parts-from acts on one analysis"),
+        ([], "name the analysis with --analysis"),
+    ],
+    ids=["with-pin", "two-analyses", "no-analysis"],
+)
+def test_parts_gather_the_cells_of_one_named_analysis(tmp_path, flags, refusal):
+    (tmp_path / "code").mkdir()
+    (tmp_path / "code" / "lines.py").write_text(LINES, encoding="utf-8")
+    spec = tmp_path / "Lines.yaml"
+    spec.write_text(STUDY, encoding="utf-8")
+    listing = tmp_path / "parts"
+    listing.write_text("cell/ana-lines_result.h5\n")
+    ran = CliRunner().invoke(app, ["run", str(spec), *flags, "--parts-from", str(listing), "-o", str(tmp_path / "out")])
+    assert ran.exit_code != 0
+    assert refusal in ran.output

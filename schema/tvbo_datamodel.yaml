@@ -2226,6 +2226,11 @@ classes:
                 inlined: true
                 description: >-
                     Which backend renders this analysis, and at what precision / accelerator / worker count — the same declaration a ``SimulationExperiment`` carries, so an analysis is not tied to one engine. Unset means the study's default.
+            workflow:
+                range: WorkflowConfig
+                inlined: true
+                description: >-
+                    Orchestration of this analysis's rule in a study's workflow kit, refining the study's ``workflow`` block as an experiment's ``workflow`` does: only the fields it sets take precedence. Its engine block gives the rule's resources, and a GPU only where it or ``execution.accelerator`` asks for one. ``distribute.workflow`` names the axes of the analysis's own sweep, each by its parameter ``arguments.<name>``, that fan out into one rule per cell, each running ``tvbo run --analysis <name> --pin …``, and a gather rule then writes the one container a run of the whole sweep writes; the other axes are swept inside each rule. ``by: workflow`` fans every axis that can be pinned. Unset, the whole sweep runs in one rule. The axis over curated functions (``iri``) and the axes of a ``zip`` exploration cannot be pinned one by one, so they are swept inside the rule and naming one in ``distribute.workflow`` is refused.
             table:
                 range: TableImport
                 inlined: true
@@ -4679,7 +4684,7 @@ classes:
     WorkflowConfig:
         class_uri: tvbo:WorkflowConfig
         description: >-
-            Declarative orchestration for rendering a parameter sweep into a distributed, reproducible workflow (Slurm array, Snakemake, Nextflow). Backend- and engine-independent: it names *what* to distribute, *where* results go, and the per-engine resources, while each engine emitter renders the concrete artefact. Declared on a study as ``workflow`` and refined per experiment via ``workflow_overrides``; unset fields fall back to the emitter's defaults so an override sets only what it names.
+            Declarative orchestration for rendering a parameter sweep into a distributed, reproducible workflow (Slurm array, Snakemake, Nextflow). Backend- and engine-independent: it names *what* to distribute, *where* results go, and the per-engine resources, while each engine emitter renders the concrete artefact. Declared on a study as ``workflow`` and refined per experiment and per analysis by their own ``workflow``; unset fields fall back to the emitter's defaults so an override sets only what it names.
         attributes:
             out_dir:
                 range: string
@@ -4891,7 +4896,7 @@ classes:
                 range: WorkflowConfig
                 inlined: true
                 description: >-
-                    Study-wide default orchestration for rendering its experiments' sweeps into distributed workflows (Slurm/Snakemake/Nextflow). Individual experiments refine it via ``workflow_overrides``.
+                    Study-wide default orchestration for rendering its experiments' sweeps into distributed workflows (Slurm/Snakemake/Nextflow). Each experiment and each analysis refines it through its own ``workflow``.
             simulation_experiments:
                 alias: experiments
                 multivalued: true

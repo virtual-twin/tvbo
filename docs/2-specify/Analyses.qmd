@@ -161,6 +161,19 @@ analyses:
 
 One cell runs on its own with `tvbo run study.yaml --analysis smoothed_fc --pin arguments.width=4.0 -o cell`, as an experiment's workflow cell runs with `--pin`; its container takes the name the whole sweep's does, so the cell needs an `-o` of its own. With `--results-root` it reads the containers it consumes from one directory and writes its own to `-o`, which is what a workflow rule per analysis runs; a persisted upstream that directory does not hold is refused there rather than produced on the side.
 
+A study kit runs the whole sweep in the analysis's one rule. To spread a heavy sweep over the cluster, the analysis declares its own `workflow`, which refines the study's `workflow` block as an experiment's does. Its own `distribute.workflow` names the axes that fan out into one rule per cell, each by its name or by its parameter as an experiment's does; the study's `distribute` places the experiments and fans no analysis. Each cell rule pins its point with `--pin`, sweeps the other axes inside, and writes its container into a directory of its own, holding each pin as a scalar coordinate named by the axis's parameter. A gather rule then runs `tvbo run study.yaml --analysis <name> --parts-from <listing>`, which places every cell by the pins it holds and writes the container a run of the whole sweep writes, with the same sidecar, so a reader and the staleness check see no difference. The engine block gives the rules their resources (`slurm: {mem: 16G}`). A rule holds a GPU only where the analysis's own block or its `execution.accelerator` asks for one; any other, and the gather always, drops the `gres`, the partition and the options a GPU study block or a `--set` override sets and runs on the cluster's default partition.
+
+```yaml
+analyses:
+  - name: smoothed_fc
+    # … callable, arguments and explorations as above
+    workflow:
+      distribute: {workflow: [arguments.width]}
+      slurm: {mem: 16G, time: "02:00:00"}
+```
+
+The `iri` axis and the axes of a `zip` exploration cannot be pinned one at a time, so naming one in `distribute.workflow` is refused; `by: workflow` fans every other axis. The `workflow` of an analysis places its rules and changes none of its numbers, so it does not enter the digest that marks its container stale.
+
 ## Ordering
 
 There is no ordering field, and there should not be. An analysis runs once the containers it `used:` exist, so the reference graph *is* the schedule. An analysis that reads only experiments runs after those experiments; one that reads another analysis runs after it; one that reads only empirical data can run before anything is simulated at all.

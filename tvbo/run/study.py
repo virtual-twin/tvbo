@@ -529,12 +529,17 @@ def apply_axis_pins(experiment, pins: Iterable[tuple[str, Any]]) -> None:
         else:
             _set_axis_parameter(experiment, parameter, value)
             if _drop_exploration_axis(experiment, parameter):
-                experiment._pinned_axes = {**(getattr(experiment, "_pinned_axes", None) or {}), str(parameter): value}
+                _record_pin(experiment, str(parameter), value)
         logger.info(f"--pin {parameter} = {value!r}")
 
 
+def _record_pin(owner, parameter: str, value) -> None:
+    """Keep *value* as the pin of *parameter* in *owner*'s ``_pinned_axes``, which its container records as a scalar coordinate."""
+    owner._pinned_axes = {**(getattr(owner, "_pinned_axes", None) or {}), parameter: value}
+
+
 def pin_analysis_cell(analysis, pins: Iterable[tuple[str, Any]]) -> None:
-    """Hold each axis *pins* names at its value for THIS run, so *analysis* computes one cell of its sweep: the swept argument's literal ``value`` is set, in the type it declares (:func:`tvbo.data.analysis_io.cell_value`), and the axis dropped (:func:`_drop_exploration_axis`), as :func:`apply_axis_pins` does for an experiment's cell.
+    """Hold each axis *pins* names at its value for THIS run, so *analysis* computes one cell of its sweep: the swept argument's literal ``value`` is set, in the type it declares (:func:`tvbo.data.analysis_io.cell_value`), and the axis dropped (:func:`_drop_exploration_axis`), as :func:`apply_axis_pins` does for an experiment's cell. Each pin is kept in the analysis's ``_pinned_axes`` (:func:`_record_pin`), by parameter, which its container holds as a scalar coordinate (:func:`tvbo.data.analysis_io.run_analysis`), so a gather of the cells places each by what it holds.
 
     Raises:
         StudyRunError: A pin names no argument the analysis sweeps (:func:`tvbo.data.analysis_io.swept_axes`); its axis over curated functions is no argument and is not pinned.
@@ -552,6 +557,7 @@ def pin_analysis_cell(analysis, pins: Iterable[tuple[str, Any]]) -> None:
         argument = arguments[parameter.partition(".")[2]]
         argument.value = cell_value(argument.value, value)
         _drop_exploration_axis(analysis, parameter)
+        _record_pin(analysis, parameter, argument.value)
         logger.info(f"--pin {parameter} = {value!r}")
 
 
@@ -1027,8 +1033,9 @@ def _run_study_analyses(
     out_dir: Path | None = None,
     base: Path | None = None,
     write_root: Path | None = None,
+    parts: dict[str, list[Path]] | None = None,
 ) -> bool:
-    """Execute one stage of *study*'s declarative ``analyses:``, reading the results directory *root* and writing into *write_root* (default *root*); True when the stage held.
+    """Execute one stage of *study*'s declarative ``analyses:``, reading the results directory *root* and writing into *write_root* (default *root*); True when the stage held. An analysis named in *parts* gathers the containers listed for it (:func:`tvbo.data.analysis_io.run_analyses`).
 
     Each writes ``<write_root>/ana-<name>_result.h5`` — the container a figure layer or a later analysis binds with ``used: {analysis: <name>}``. Each container's provenance record names *study* as the one it belongs to, rooted by `provenance_root` from *out_dir* (``-o`` as the caller gave it) exactly as the experiments' records are. *base* is the study root the run writes into, which the progress lines name each container relative to.
 
@@ -1065,6 +1072,7 @@ def _run_study_analyses(
             on_done=_done,
             datasets=getattr(study, "datasets", None),
             source_dir=spec_base(spec),
+            parts=parts,
         )
     except Exception as e:
         if stage in ("before", "named"):
@@ -1101,16 +1109,17 @@ def run_named_analyses(
     *,
     reads: Path | None = None,
     pins: Iterable[tuple[str, Any]] = (),
+    parts: Iterable[Path] = (),
 ) -> None:
     """Run only the named ``analyses:`` (comma-separated *wanted*), plus whatever they read, in dependency order.
 
     The counterpart to ``--experiment`` on the derivation side. It exists because an analysis container is content-addressed on its INPUTS: editing the callable that produces it changes nothing a cache can see, so the only way to refresh one is to ask for it by name.
     Its own upstream analyses are pulled in — a container that has never been produced cannot be read — while the experiments are left alone, which is the point. The study's ``targets:`` are scored again afterwards, since they read what was refreshed, except by a run that reads from a *reads* apart from where it writes or runs one pinned cell, whose directory holds neither everything the targets read nor the whole sweep.
 
-    *reads* (``--results-root``) is where the containers it reads are, when that is not where it writes: a workflow rule reads what the rules before it wrote. There a persisted upstream is never produced on the side, since it would land where nothing reads it; a transient one is recomputed in this process as always. *pins* (``--pin``) hold axes of the one analysis named (:func:`pin_analysis_cell`), so a rule runs one cell of its sweep.
+    *reads* (``--results-root``) is where the containers it reads are, when that is not where it writes: a workflow rule reads what the rules before it wrote. There a persisted upstream is never produced on the side, since it would land where nothing reads it; a transient one is recomputed in this process as always. *pins* (``--pin``) hold axes of the one analysis named (:func:`pin_analysis_cell`), so a rule runs one cell of its sweep; *parts* (``--parts-from``) are the containers its fanned cells wrote, which the one analysis named lays out into its sweep instead of computing it (:func:`tvbo.data.analysis_io.run_analysis`), as the gather rule of a kit does; it reads none of its inputs, so no upstream analysis is produced or recomputed for it.
 
     Raises:
-        StudyRunError: *wanted* names nothing, names an analysis the study does not declare, is pinned while naming more than one, reads a persisted upstream *reads* does not hold, or, with *reads* apart from where it writes, names an analysis together with one it reads.
+        StudyRunError: *wanted* names nothing, names an analysis the study does not declare, is pinned or given parts while naming more than one, is both pinned and given parts, reads a persisted upstream *reads* does not hold, or, with *reads* apart from where it writes, names an analysis together with one it reads.
     """
     from tvbo.data.analysis_io import analysis_closure, analysis_name, container_path, is_persisted
 
@@ -1128,12 +1137,16 @@ def run_named_analyses(
             f"No analysis named {', '.join(missing)} in {spec}. Declared: {', '.join(sorted(by_name)) or '(none)'}"
         )
 
-    pins = list(pins)
+    pins, parts = list(pins), list(parts)
+    if pins and parts:
+        raise StudyRunError(
+            f"--pin runs one cell of {names[0]!r} and --parts-from gathers its cells into the sweep; a run does one of the two."
+        )
+    if (pins or parts) and len(names) != 1:
+        raise StudyRunError(
+            f"{'--pin' if pins else '--parts-from'} acts on one analysis, and --analysis names {len(names)}; run each by its own name."
+        )
     if pins:
-        if len(names) != 1:
-            raise StudyRunError(
-                f"--pin holds an axis of one analysis, and --analysis names {len(names)}; run each cell by its own name."
-            )
         if out_dir is None:
             raise StudyRunError(
                 f"--pin runs one cell of {names[0]!r}, whose container takes the name the whole sweep's does; give the cell its own -o, so the sweep's container is not replaced by one cell."
@@ -1152,7 +1165,11 @@ def run_named_analyses(
             raise StudyRunError(
                 f"--analysis {', '.join(chained)} reads another analysis this run names, which it writes under -o {write} while reading from --results-root {read}, so it would read an older container or none. Run the upstream first, in a command of its own, or point both at one directory."
             )
-    needed = analysis_closure(analyses, names, exists=lambda n: container_path(n, read).exists(), source_dir=spec_base(spec))
+    needed = (
+        set(names)
+        if parts
+        else analysis_closure(analyses, names, exists=lambda n: container_path(n, read).exists(), source_dir=spec_base(spec))
+    )
     absent = sorted(n for n in needed if n not in names and is_persisted(by_name[n]))
     if reads is not None and absent:
         raise StudyRunError(
@@ -1161,7 +1178,16 @@ def run_named_analyses(
     ordered = [a for a in analyses if analysis_name(a) in needed]
     if len(ordered) > len(names):
         logger.info(f"also producing {len(ordered) - len(names)} upstream analysis container(s) that do not exist yet")
-    _run_study_analyses(study, ordered, spec, read, stage="named", out_dir=out_dir, write_root=write)
+    _run_study_analyses(
+        study,
+        ordered,
+        spec,
+        read,
+        stage="named",
+        out_dir=out_dir,
+        write_root=write,
+        parts={names[0]: parts} if parts else None,
+    )
     if read == write and not pins:
         _rescore(study, spec, out_dir)
     warn_stale_analyses(analyses, spec, write, recomputed=needed, records=select_experiments(study))

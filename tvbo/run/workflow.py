@@ -620,9 +620,9 @@ def unmet_requirements(*owners) -> list[tuple[str, str]]:
     return unmet
 
 
-def kit_requirements(plans) -> list[dict[str, Any]]:
-    """What the one environment of a kit running every rule of *plans* needs: each plan's requirements (its workflow block's where it sets them, else the declared ones), listed once."""
-    return _normalised(r for p in plans for r in p.requirements)
+def kit_requirements(plans, extra: Iterable[dict[str, Any]] = ()) -> list[dict[str, Any]]:
+    """What the one environment of a kit running every rule of *plans* needs: each plan's requirements (its workflow block's where it sets them, else the declared ones) and the *extra* its other rules' blocks set, such as an analysis's, listed once."""
+    return _normalised([*(r for p in plans for r in p.requirements), *extra])
 
 
 def _normalize_env(raw) -> list[dict[str, str]]:
@@ -743,6 +743,62 @@ def _requests_gpu(gres) -> bool:
     return any(entry.split(":", 1)[0].strip() == "gpu" for entry in str(gres or "").split(","))
 
 
+def _accelerator(owner) -> str:
+    """The ``execution.accelerator`` *owner*, an experiment or an analysis, declares, lower-cased; empty when it declares none."""
+    return str(getattr(getattr(owner, "execution", None), "accelerator", "") or "").lower()
+
+
+def host_block(block: dict[str, Any]) -> dict[str, Any]:
+    """*block* without its ``gres`` allocation, for a job that computes on the host: the ``gres`` and the ``options`` declared with it are dropped, and its partition is emptied, which a Snakemake rule renders as ``slurm_partition=""`` so the job runs on the cluster's default partition and not on the profile's, which a GPU study sets to its GPU one."""
+    return {**{k: v for k, v in block.items() if k not in ("gres", "options")}, "partition": ""}
+
+
+def rule_resources(block: dict[str, Any], retries: int = 0, caps_batch: bool = False) -> dict[str, Any]:
+    """The Snakemake ``resources:`` of a rule allocated *block*, each ``{key: python literal}`` as the rule renders it.
+
+    The SLURM executor reads ``cpus_per_task``, ``mem_mb`` and ``runtime`` (:func:`mem_mb`, :func:`runtime_minutes`) plus ``slurm_partition`` and ``slurm_account``, which are per rule since an experiment or an analysis declares its own; the profile carries the study-wide default for a rule that declares none, and an empty partition (:func:`host_block`) overrides it with the cluster's default. A ``gres`` is the executor's own resource, since it builds ``--gres`` itself and rejects the flag in ``slurm_extra``, and ``options`` pass through verbatim: a number bare, any other value quoted. With *retries*, each attempt raises the rule's time and its memory, except that a rule holding a ``gres`` whose code *caps_batch* (an experiment's, which reads ``TVBO_NVMAP_MAX``) keeps its host memory and caps its on-device batch instead (``nvmap_max``, a resource, since Snakemake hands ``attempt`` to resource callables only).
+    """
+    out: dict[str, Any] = {}
+    if block.get("cpus_per_task"):
+        out["cpus_per_task"] = int(block["cpus_per_task"])
+    for key, value in (("mem_mb", mem_mb(block.get("mem"))), ("runtime", runtime_minutes(block.get("time")))):
+        if value is not None:
+            out[key] = value
+    if block.get("partition") is not None:
+        out["slurm_partition"] = f'"{block["partition"]}"'
+    if block.get("account"):
+        out["slurm_account"] = f'"{block["account"]}"'
+    if block.get("gres"):
+        out["gres"] = f'"{block["gres"]}"'
+    for opt in block.get("options") or []:
+        value = str(opt["value"])
+        out[opt["name"]] = int(value) if value.lstrip("-").isdigit() else (f'"{value}"' if '"' not in value else repr(value))
+    if retries:
+        capped = caps_batch and bool(block.get("gres"))
+        for key in [k for k in out if k == "runtime" or (k == "mem_mb" and not capped)]:
+            out[key] = f"lambda wildcards, attempt: {out[key]} * attempt"
+        if capped:
+            out["nvmap_max"] = "lambda wildcards, attempt: 0 if attempt <= 1 else max(1, 8 // (attempt - 1))"
+    return out
+
+
+def gather_block(block: dict[str, Any]) -> dict[str, Any]:
+    """The allocation of the gather over the cells of a rule allocated *block*: the gather reads the cells back from disk and computes nothing, so the gather of a rule holding a ``gres``, a GPU's or any other, runs on the host (:func:`host_block`) with the rule's time and account and none of its cores, memory or options."""
+    if not block.get("gres"):
+        return block
+    host = host_block(block)
+    return {k: host[k] for k in ("time", "account", "partition") if k in host}
+
+
+def gather_resources(block: dict[str, Any], retries: int = 0) -> dict[str, Any]:
+    """The Snakemake resources of a gather allocated *block* (:func:`gather_block`): those of a rule (:func:`rule_resources`), its memory sized by the parts on disk, 2 GB for the interpreter plus 12 x the parts and at least what *block* declares, raised with each retry. A gather peaks at about three times the decompressed grid for an experiment's pinned cells (measured: 451 MB of cells, a 1.44 GB grid, a 4.6 GB peak) and about twice it for an analysis's, both within the budget."""
+    floor = mem_mb(block.get("mem")) or 0
+    return {
+        **rule_resources(block, retries),
+        "mem_mb": f"lambda wildcards, input, attempt: max({floor}, 2048 + 12 * int(input.size_mb)) * attempt",
+    }
+
+
 SUBJECT_AXIS = "dataset.active_subject"
 """The parameter a dataset fan-out's axis names: one cell per subject."""
 
@@ -788,7 +844,9 @@ def shard_label(index: int) -> str:
 
 
 def gathers(ep: dict) -> bool:
-    """Whether the experiment's jobs each write a part of one result, which a gather job then assembles: a sweep fanned over some of its axes or cut into shards, each job sweeping the rest, or the cells of an exploration whose every cell is a whole run (``ep["whole_run"]``). A per-subject fan-out writes one result per subject and gathers nothing, and any other fan over every axis leaves each job its base run alone, which holds none of the exploration's output a run of the whole sweep writes, so its cells stay as they are."""
+    """Whether the experiment's jobs each write a part of one result, which a gather job then assembles: a sweep fanned over some of its axes or cut into shards, each job sweeping the rest, or the cells of an exploration whose every cell is a whole run (``ep["whole_run"]``). A per-subject fan-out writes one result per subject and gathers nothing, and any other fan over every axis leaves each job its base run alone, which holds none of the exploration's output a run of the whole sweep writes, so its cells stay as they are. An analysis rule states it as ``gathers`` (:func:`tvbo.cli.workflow._kit_analyses`)."""
+    if "gathers" in ep:
+        return ep["gathers"]
     return (
         bool(ep["axes"])
         and bool(ep.get("vectorized") or ep.get("whole_run"))
@@ -850,7 +908,7 @@ def fan_expand_kwargs(ep: dict) -> str:
 def rule_output_expr(ep: dict) -> str:
     """A Snakemake input expression naming ALL of *ep*'s output files through its rule, so a reading rule plugs into the experiment's rule instead of restating where it writes.
 
-    A group run and a cohort are ``rules.<rule>.output``; a sweep whose jobs are gathered (:func:`gathers`) is its gather rule's output, the one container a reader opens; a per-subject fan-out is the ``expand()`` of that rule's output pattern over its wildcard-value lists, so the reader waits for every subject. Snakemake resolves ``rules.<rule>`` when the reading rule is parsed, so the experiment's rule must be defined first, as it is for the figure rules ``rules/figures.smk`` adds at the end of the Snakefile.
+    A group run, a cohort and an analysis are ``rules.<rule>.output``; a sweep whose jobs are gathered (:func:`gathers`), an analysis's fanned cells included, is its gather rule's output, the one container a reader opens; a per-subject fan-out is the ``expand()`` of that rule's output pattern over its wildcard-value lists, so the reader waits for every subject. Snakemake resolves ``rules.<rule>`` when the reading rule is parsed, so the experiment's rule must be defined first, as it is for the figure rules ``rules/figures.smk`` adds at the end of the Snakefile.
     """
     if gathers(ep):
         return f"rules.{ep['rule_name']}_gather.output"
@@ -1037,6 +1095,91 @@ def _refuse_whole_run_placement(
         )
 
 
+def place_axes(axes: list[SweepAxis], distribute: dict[str, Any], backend=None) -> tuple[list[SweepAxis], list[SweepAxis]]:
+    """The *axes* a run keeps inside one job and those it fans out into jobs, ``(vectorize, workflow)``, as *distribute* places them.
+
+    An axis ``distribute.vectorize`` or ``distribute.workflow`` names, by its parameter or by its name, goes there; any other goes where ``by`` puts it, ``workflow`` fanning it out and ``auto`` keeping it inside a job wherever *backend* can vectorize its kind, which without a backend is every kind. An axis built with its placement, such as the subject fan-out, keeps it.
+
+    Raises:
+        ValueError: An axis both lists name, or one ``distribute.vectorize`` names whose kind *backend* cannot vectorize.
+    """
+    explicit_vec = set(distribute.get("vectorize") or [])
+    explicit_wf = set(distribute.get("workflow") or [])
+    by = (distribute.get("by") or "auto").lower()
+
+    def _can_vectorize(ax) -> bool:
+        return backend is None or backend.can_vectorize(ax.kind)
+
+    vectorize: list[SweepAxis] = []
+    workflow: list[SweepAxis] = []
+    for ax in axes:
+        if ax.placement in ("workflow", "vectorize"):
+            (workflow if ax.placement == "workflow" else vectorize).append(ax)
+            continue
+        forced_vec = ax.parameter in explicit_vec or ax.name in explicit_vec
+        forced_wf = ax.parameter in explicit_wf or ax.name in explicit_wf
+        if forced_vec and forced_wf:
+            raise ValueError(f"Axis {ax.parameter!r} is in both distribute.vectorize and distribute.workflow.")
+        if forced_vec and not _can_vectorize(ax):
+            raise ValueError(
+                f"Backend {backend.name!r} cannot vectorize axis kind {ax.kind!r} (parameter {ax.parameter!r}). Drop it from distribute.vectorize or pick a different backend."
+            )
+        fanned = forced_wf or (not forced_vec and (by == "workflow" or not _can_vectorize(ax)))
+        placement = "workflow" if fanned else "vectorize"
+        (workflow if fanned else vectorize).append(SweepAxis(**{**ax.__dict__, "placement": placement}))
+    return vectorize, workflow
+
+
+def analysis_plan(
+    study, analysis, overrides: dict[str, Any] | None = None, profile: dict[str, Any] | None = None
+) -> tuple[dict[str, Any], dict[str, Any], list[SweepAxis]]:
+    """The workflow of *analysis*'s kit rule, ``(spec, block, fanned)``: its spec, the study's ``workflow`` block refined by the analysis's own and then by the ``--set`` *overrides*, as an experiment's is; its Snakemake block (:func:`engine_resources`); and the axes of its sweep (:func:`tvbo.data.analysis_io.swept_axes`) the kit fans into one rule per cell (:func:`place_axes`).
+
+    What the analysis's own block alone decides is decided here. Its ``distribute`` places its axes, each named by its name or its parameter as an experiment's are, while the study's places the experiments and fans no analysis; ``by: workflow`` fans every axis a ``--pin`` can hold, which the axis over curated functions and an axis of a ``zip`` exploration are not. The rule holds a GPU only where the analysis asks for one, by its own block's ``gres`` or its ``execution.accelerator``; any other runs on the host (:func:`host_block`), on the partition and with the options its own block names, if any. Where only the kit's *profile*, the block its default partition comes from, asks for a GPU, a rule that names no partition, or the profile's, would land on the profile's GPU partition, so its partition alone is emptied, and its options are kept. A GPU the study's block or a ``--set`` override asks for is the experiments', so it places no analysis on a GPU.
+
+    Raises:
+        ValueError: The analysis's ``distribute.workflow`` names an axis its sweep does not hold or one no ``--pin`` holds alone, or :func:`place_axes` refuses its placement.
+    """
+    from tvbo.data.analysis_io import CURATED_AXIS, analysis_name, sweep_mode, swept_axes
+    from tvbo.utils import deep_merge
+
+    own = merge_workflow_spec(None, analysis)
+    spec = deep_merge(merge_workflow_spec(study, analysis), overrides or {})
+    block, own_block = engine_resources(spec, "snakemake", analysis), engine_resources(own, "snakemake", analysis)
+    profile = profile or {}
+    if not own_block.get("gres"):
+        if block.get("gres"):
+            block = host_block(block) | {k: own_block[k] for k in ("partition", "options") if k in own_block}
+        elif profile.get("gres") and block.get("partition") in (None, profile.get("partition")):
+            block = {**block, "partition": own_block.get("partition", "")}
+    distribute = own.get("distribute") or {}
+    named = {str(a) for a in distribute.get("workflow") or []}
+    if not named and str(distribute.get("by") or "auto").lower() != "workflow":
+        return spec, block, []
+    name, axes = analysis_name(analysis), swept_axes(analysis)
+    unknown = sorted(named - {ax.parameter for ax in axes} - {ax.name for ax in axes})
+    if unknown:
+        raise ValueError(
+            f"analysis {name!r} fans {', '.join(unknown)} through distribute.workflow, which its sweep does not hold; name its axes by name or by parameter: {', '.join(ax.parameter for ax in axes) or 'it sweeps none'}."
+        )
+    zipped = sweep_mode(analysis) != "product"
+    held = []
+    for ax in axes:
+        if ax.parameter == CURATED_AXIS or zipped:
+            if named & {ax.name, ax.parameter}:
+                why = (
+                    "invokes a curated function in each cell"
+                    if ax.parameter == CURATED_AXIS
+                    else "pairs its values with the other axes of a zip exploration"
+                )
+                raise ValueError(
+                    f"analysis {name!r} fans {ax.parameter} through distribute.workflow, an axis that {why}, so no --pin holds it alone; leave it out of distribute.workflow and the rule sweeps it."
+                )
+            ax = SweepAxis(**{**ax.__dict__, "placement": "vectorize"})
+        held.append(ax)
+    return spec, block, place_axes(held, distribute)[1]
+
+
 def plan(
     *,
     study_key: str,
@@ -1059,9 +1202,6 @@ def plan(
     bk = resolve_backend(effective_backend(experiment, backend))
 
     distribute = dict(spec.get("distribute") or {})
-    explicit_vec = set(distribute.get("vectorize") or [])
-    explicit_wf = set(distribute.get("workflow") or [])
-    by = (distribute.get("by") or "auto").lower()
 
     axes = extract_axes(experiment)
 
@@ -1089,41 +1229,14 @@ def plan(
             axes = [subject_axis, *axes]
     subject_selection = _subject_selection(experiment) if cohort_subjects or subject_axis is not None else {}
 
-    vectorize: list[SweepAxis] = []
-    workflow: list[SweepAxis] = []
-    for ax in axes:
-        # An axis constructed with an explicit placement (e.g. the subject fan-out) is honoured as-is rather than re-decided by the auto rule.
-        if ax.placement in ("workflow", "vectorize"):
-            (workflow if ax.placement == "workflow" else vectorize).append(ax)
-            continue
-        forced_vec = ax.parameter in explicit_vec or ax.name in explicit_vec
-        forced_wf = ax.parameter in explicit_wf or ax.name in explicit_wf
-        if forced_vec and forced_wf:
-            raise ValueError(f"Axis {ax.parameter!r} is in both distribute.vectorize and distribute.workflow.")
-        if forced_vec:
-            if not bk.can_vectorize(ax.kind):
-                raise ValueError(
-                    f"Backend {bk.name!r} cannot vectorize axis kind {ax.kind!r} "
-                    f"(parameter {ax.parameter!r}). Drop it from distribute.vectorize "
-                    f"or pick a different backend."
-                )
-            vectorize.append(SweepAxis(**{**ax.__dict__, "placement": "vectorize"}))
-            continue
-        if forced_wf:
-            workflow.append(SweepAxis(**{**ax.__dict__, "placement": "workflow"}))
-            continue
-        # auto / default
-        if by == "workflow" or not bk.can_vectorize(ax.kind):
-            workflow.append(SweepAxis(**{**ax.__dict__, "placement": "workflow"}))
-        else:
-            vectorize.append(SweepAxis(**{**ax.__dict__, "placement": "vectorize"}))
+    vectorize, workflow = place_axes(axes, distribute, bk)
 
     whole_run = [ax for ax in axes if ax.whole_run]
     if whole_run:
         from tvbo.run.cells import refuse_run_cell_slots
 
         refuse_run_cell_slots(experiment)
-        _refuse_whole_run_placement(experiment, whole_run, workflow, engine, explicit_vec)
+        _refuse_whole_run_placement(experiment, whole_run, workflow, engine, set(distribute.get("vectorize") or []))
 
     unsized = sorted(ax.parameter for ax in workflow if ax.runtime_sized)
     if unsized:
@@ -1141,33 +1254,9 @@ def plan(
         )
 
     chunk = int(distribute.get("chunk") or spec.get("chunk") or 1)
-    engine_block = dict(spec.get(engine) or {})
-    # Resource requirements (cpus_per_task, mem, time, env, setup, …) map across engines (WorkflowEngineConfig doc): a Snakemake run on a cluster orchestrates Slurm via its executor, so it needs the same partition/time/mem/cpus. When the engine's own block omits them, inherit from the Slurm block (the de-facto resource spec); the engine block still wins where it sets a key.
-    if engine != "slurm":
-        # Engine-agnostic resources map across engines (WorkflowEngineConfig doc).
-        _shared = ["cpus_per_task", "mem", "time", "modules", "venv", "env", "setup"]
-        # Snakemake orchestrates Slurm through its executor, so it also needs the Slurm scheduler identity; Nextflow inherits only `env`, the one shared slot its emitter writes, and refuses the rest when its own block states them.
-        if engine == "snakemake":
-            _shared += ["partition", "account", "gres"]
-        elif engine == "nextflow":
-            _shared = ["env"]
-        _slurm = spec.get("slurm") or {}
-        for _k in _shared:
-            if _k not in engine_block and _k in _slurm:
-                engine_block[_k] = _slurm[_k]
+    engine_block = engine_resources(spec, engine, experiment)
     if "array_chunk" in engine_block:
         chunk = int(engine_block["array_chunk"])
-    if "env" in engine_block:
-        engine_block["env"] = _normalize_env(engine_block["env"])
-    if "options" in engine_block:
-        engine_block["options"] = _normalize_directives(engine_block["options"])
-    if "setup" in engine_block:
-        engine_block["setup"] = _as_lines(engine_block["setup"])
-
-    # A 'gpu' accelerator ⇒ the scheduler must actually allocate a GPU (Slurm gres), unless the workflow block already pins one; the site-specific partition stays explicit.
-    _accel = str(getattr(getattr(experiment, "execution", None), "accelerator", "") or "").lower()
-    if _accel == "gpu" and engine in ("slurm", "snakemake"):
-        engine_block.setdefault("gres", "gpu:1")
 
     _reqs = required(study if study is not None else experiment, spec)
 
@@ -1176,20 +1265,13 @@ def plan(
     out_dir = str(spec.get("out_dir") or "derivatives/tvbo")
     out_dir = out_dir.replace("{study}", study_key).replace("{experiment}", exp_key)
 
-    # An explicit run venv wins over a declared container, with a notice.
-    _container = resolve_container_ref(spec.get("container"))
-    _run_venv = str(engine_block.get("venv") or "").strip()
-    if _container and _run_venv:
-        logger.info(f"slurm.venv set ({_run_venv}) → running in the venv; ignoring the declared container ({_container})")
-        _container = None
-
     return WorkflowPlan(
         study_key=study_key,
         experiment_key=exp_key,
         backend=bk,
         engine=engine,
         out_dir=out_dir,
-        container=_container,
+        container=run_container(spec, engine_block),
         container_binds=[str(b) for b in as_list(spec.get("container_binds") or [])],
         container_args=(spec.get("container_args") or None),
         retries=int(spec.get("retries") or 0),
@@ -1201,7 +1283,7 @@ def plan(
         subject_selection=subject_selection,
         chunk=max(1, chunk),
         engine_block=engine_block,
-        gpu=_accel == "gpu" or _requests_gpu(engine_block.get("gres")),
+        gpu=_accelerator(experiment) == "gpu" or _requests_gpu(engine_block.get("gres")),
         overrides=list(overrides or []),
         requirements=_reqs,
         source_spec=source_spec or "",
@@ -1209,6 +1291,41 @@ def plan(
         workflow_spec=spec,
         depends_on=depends_on,
     )
+
+
+def run_container(spec: dict[str, Any], block: dict[str, Any]) -> str | None:
+    """The image a job runs in under the workflow *spec*: its declared ``container`` (:func:`resolve_container_ref`), unless the job's engine *block* names a run ``venv``, which wins with a notice."""
+    container = resolve_container_ref(spec.get("container"))
+    venv = str(block.get("venv") or "").strip()
+    if container and venv:
+        logger.info(f"slurm.venv set ({venv}) → running in the venv; ignoring the declared container ({container})")
+        return None
+    return container
+
+
+def engine_resources(spec: dict[str, Any], engine: str, owner) -> dict[str, Any]:
+    """The block of *engine* under the merged workflow *spec*: its own, filled with what maps across engines from the Slurm block, ``env``, ``options`` and ``setup`` normalised, and a GPU (``gres``) where *owner*, an experiment or an analysis, declares a ``gpu`` accelerator and the block pins none.
+
+    Resources (``cpus_per_task``, ``mem``, ``time``, ``env``, ``setup``, …) map across engines (``WorkflowEngineConfig``): Snakemake orchestrates Slurm through its executor, so it also takes the Slurm scheduler identity; Nextflow takes only ``env``, the one shared slot its emitter writes, and refuses the rest when its own block states them. The engine's own block wins where it sets a key.
+    """
+    block = dict(spec.get(engine) or {})
+    if engine != "slurm":
+        shared = ["cpus_per_task", "mem", "time", "modules", "venv", "env", "setup"]
+        if engine == "snakemake":
+            shared += ["partition", "account", "gres"]
+        elif engine == "nextflow":
+            shared = ["env"]
+        slurm = spec.get("slurm") or {}
+        block.update({k: slurm[k] for k in shared if k not in block and k in slurm})
+    if "env" in block:
+        block["env"] = _normalize_env(block["env"])
+    if "options" in block:
+        block["options"] = _normalize_directives(block["options"])
+    if "setup" in block:
+        block["setup"] = _as_lines(block["setup"])
+    if _accelerator(owner) == "gpu" and engine in ("slurm", "snakemake"):
+        block.setdefault("gres", "gpu:1")
+    return block
 
 
 def workflow_config_from_spec(spec: dict) -> Any:

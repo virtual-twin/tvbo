@@ -703,10 +703,12 @@ def _kit_imports(names, bundled: list[str]) -> list[str]:
     return imports
 
 
-def _kit_analyses(study, exp_plans: list[dict], key_of: dict, source_dir, rule_prefix: str, owner: str) -> dict[str, dict]:
+def _kit_analyses(
+    study, exp_plans: list[dict], key_of: dict, source_dir, rule_prefix: str, owner: str, overrides: dict, profile: dict
+) -> dict[str, dict]:
     """The rule of each persisted analysis this kit can run, keyed by name in dependency order: one whose ``used:`` edges (:func:`~tvbo.data.analysis_io.dependencies`), through every transient analysis it recomputes in its own process (:func:`~tvbo.data.analysis_io.analysis_closure`), read only analyses the kit runs and experiments it runs whole or per subject.
 
-    An analysis that reads anything else (:func:`~tvbo.data.analysis_io.reads_outside_study`, an experiment the kit leaves out, or one whose fanned cells the kit does not gather, :func:`tvbo.run.workflow.gathers`) stays out, and an experiment of the kit that reads it is staged its container as before. *key_of* maps each spelling an experiment answers to (:func:`tvbo.run.study.experiment_ids`) to its kit key. Each rule is ``{rule_name, iri, output, experiments, analyses, reads_transform}``: its rule name under *rule_prefix*, as the experiments' are, the IRI its container is recorded under (:func:`tvbo.run.study.analysis_iri` of *owner*, :func:`tvbo.run.study.study_id`), its container's file name, the kit keys of the experiments it waits for, the file names of the analysis containers it reads, and whether it or a transient analysis it recomputes may read a ``used:`` transform, through a network it names too (:func:`_reads_transform`).
+    An analysis that reads anything else (:func:`~tvbo.data.analysis_io.reads_outside_study`, an experiment the kit leaves out, or one whose fanned cells the kit does not gather, :func:`tvbo.run.workflow.gathers`) stays out, and an experiment of the kit that reads it is staged its container as before. *key_of* maps each spelling an experiment answers to (:func:`tvbo.run.study.experiment_ids`) to its kit key. Each rule is ``{rule_name, iri, output, experiments, analyses, reads_transform, block, retries, container, requirements, axes, gathers, cell_output}``: its rule name under *rule_prefix*, as the experiments' are, the IRI its container is recorded under (:func:`tvbo.run.study.analysis_iri` of *owner*, :func:`tvbo.run.study.study_id`), its container's file name, the kit keys of the experiments it waits for, the file names of the analysis containers it reads, whether it or a transient analysis it recomputes may read a ``used:`` transform, through a network it names too (:func:`_reads_transform`), its Snakemake resources under its workflow block, the ``--set`` *overrides* and the block the kit's *profile* takes its defaults from (:func:`tvbo.run.workflow.analysis_plan`), the retries and the image (:func:`tvbo.run.workflow.run_container`) that workflow sets, the ``requirements`` it sets, which the kit's one environment then holds (:func:`tvbo.run.workflow.kit_requirements`), the axes of its sweep it fans into one rule per cell, whether a gather rule then lays the cells out into the container (:func:`tvbo.run.workflow.gathers`), and the path under the kit's results its rule writes: the container, or, when it fans any axis, each cell's.
     """
     from tvbo.data.analysis_io import (
         analysis_closure,
@@ -737,13 +739,27 @@ def _kit_analyses(study, exp_plans: list[dict], key_of: dict, source_dir, rule_p
         upstream = {a for n in closure for a in deps_of[n]["analyses"]} - closure
         if not keys <= readable or not upstream <= rules.keys():
             continue
+        try:
+            spec, block, fanned = _wf.analysis_plan(study, analysis, overrides, profile)
+        except ValueError as exc:
+            _common.die(str(exc))
+        output = container_path(name).name
+        axes = [{"name": ax.name, "parameter": ax.parameter, "values": list(ax.values)} for ax in fanned]
+        cells = {"axes": axes, "result_stem": output.removesuffix(".h5")}
         rules[name] = {
             "rule_name": f"{rule_prefix}ana_{_rule_key(name)}",
             "iri": _study_run.analysis_iri(owner, name),
-            "output": container_path(name).name,
+            "output": output,
             "experiments": sorted(keys),
             "analyses": sorted(rules[a]["output"] for a in upstream),
             "reads_transform": any(_reads_transform(by_name[n], source_dir=source_dir) for n in closure),
+            "block": block,
+            "retries": int(spec.get("retries") or 0),
+            "container": _wf.run_container(spec, block),
+            "requirements": _wf.required(study, spec, declared=[]),
+            "axes": axes,
+            "gathers": bool(axes),
+            "cell_output": f"{output.removesuffix('_result.h5')}_cells/{_wf.cell_out_relpath(cells)}" if axes else output,
         }
     return rules
 
@@ -1456,6 +1472,8 @@ def _emit_snakemake_study(
             _study_run.spec_base(spec),
             rule_prefix=f"{study_rule}_",
             owner=_study_run.study_id(study, spec),
+            overrides=parsed["merged"],
+            profile=block,
         )
     )
     for ep, exp in zip(exp_plans, experiments, strict=True):
@@ -1507,14 +1525,24 @@ def _emit_snakemake_study(
                 f"live): {', '.join(stranded)}"
             )
 
+    # The kit's environment files hold what every rule needs (kit_requirements); the first plan's container — the Snakefile's global `container:` — is the one the profile enables Apptainer for.
+    head = (
+        replace(
+            plans[0], requirements=_wf.kit_requirements(plans, [r for a in kit_analyses.values() for r in a["requirements"]])
+        )
+        if plans
+        else None
+    )
+    # An analysis rule prepends the kit's requirements venv unless its own block runs it in a venv of its own (needs_env_layer).
+    for rule in kit_analyses.values():
+        rule["needs_env_layer"] = head is not None and replace(head, engine_block=rule["block"]).needs_env_layer
+        rule["extras_venv"] = head.container_extras_venv if head else ""
     text = _render_template(
         "snakemake/study.smk.mako",
         exp_plans=exp_plans,
         kit_analyses=kit_analyses,
         study_spec=STUDY_SPEC,
         block=block,
-        # An analysis reduces saved containers on the host, so it holds no accelerator an experiment declares.
-        analysis_block={k: v for k, v in block.items() if k != "gres"},
         bundled_code=bundled_code,
         code_modules=_kit_imports(fig_mods, fig_bundled)
         if any(r["reads_transform"] for r in [*exp_plans, *kit_analyses.values()])
@@ -1539,8 +1567,6 @@ def _emit_snakemake_study(
         return None
     (out_dir / "Snakefile").write_text(text, encoding="utf-8")
     _common.info(f"wrote Snakefile ({len(exp_plans)} experiment rule(s))")
-    # The kit's environment files hold what every rule needs (kit_requirements); the first plan's container — the Snakefile's global `container:` — is the one the profile enables Apptainer for.
-    head = replace(plans[0], requirements=_wf.kit_requirements(plans)) if plans else None
     if head is not None:
         _write_env_files(out_dir, head, setup=head.needs_env_layer)
         # A differing per-experiment image becomes that rule's own `container:` directive, but binds reach Apptainer through Snakemake's single `--apptainer-args`, which is per-run and cannot vary per rule, so say so rather than drop them silently.
@@ -2197,11 +2223,7 @@ def finalize(
         return declared.freeze_yaml(out_dir, network_stem=f"{stem.rsplit('_', 1)[0]}_network")
 
     has_spec = sidecar is not None
-    listed = (
-        [line.strip() for line in parts_from.read_text(encoding="utf-8").splitlines() if line.strip()] if parts_from else []
-    )
-    if parts_from and not listed:
-        raise typer.BadParameter(f"{parts_from} names no part.", param_hint="--parts-from")
+    listed = _common.listed_parts(parts_from)
     try:
         written = reassemble_experiment_results(
             [*(parts or []), *listed] if parts or parts_from else "results",

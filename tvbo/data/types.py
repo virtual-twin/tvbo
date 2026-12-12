@@ -545,7 +545,7 @@ def point_grid(cells, grid_dims, grid_coords, what: str):
             grid = cells.set_index(point=list(grid_dims)).unstack("point")
         else:
             grid = cells.swap_dims({"point": grid_dims[0]})
-        grid = grid.reindex({n: grid_coords[n] for n in grid_dims})
+        grid = grid.reindex({n: grid_coords[n] for n in grid_dims}, copy=False)
     except ValueError as e:
         raise ValueError(
             f"the cells of {what} map {cells.sizes['point']} cells onto fewer distinct grid cells — the per-cell values do not identify every cell uniquely."
@@ -646,30 +646,39 @@ def _is_shard(path: str) -> bool:
         return bool(h5.attrs.get("is_shard", 0))
 
 
-def _stack_pinned_cells(paths: list[str], axes: dict[str, tuple], whole_run: frozenset[str] = frozenset()):
-    """The cells at *paths*, each one point of the axes it was pinned on (:func:`_pinned_cell`), joined on those axes into one grid.
+def open_pinned_cells(paths: list[str], axes: dict[str, tuple]):
+    """The parts at *paths*, each opened lazily without its pins, the value each was pinned at on each axis (:func:`_pinned_cell`), and the parameters of *axes* any of them is pinned on, in the order of *axes*."""
+    opened = [_pinned_cell(path, axes) for path in paths]
+    pins = [pinned for _, pinned in opened]
+    return [ds for ds, _ in opened], pins, [parameter for parameter in axes if any(parameter in pinned for pinned in pins)]
 
-    The cells of an exploration whose every cell is a whole run (*whole_run*, the parameters of its axes) are pinned on exactly those axes, each holding the whole run, and are joined by :func:`_pad_whole_runs`; any other cells must agree on every axis they hold.
 
-    *axes* gives each exploration axis's declared values by parameter, in the order a run of the whole sweep lays them out. A pinned axis is a dimension named by its parameter, as a run of the whole sweep names it, and every point of the grid must be there exactly once. The exploration's outputs and its axis tables are those a run of the whole sweep writes. The base run's variables differ: each cell ran its own base run at its pinned values, so they carry the pinned axes too, one base run per cell, where a run of the whole sweep holds one at the declared values. Each cell's data is read once and joined, so the gather holds the cells and the grid joined from them, about three times the decompressed grid at its peak.
+def place_pinned_cells(paths: list[str], pins: list[dict], fanned: list[str], axes: dict[str, tuple]) -> dict[tuple, int]:
+    """``{point: i}``, the part ``paths[i]`` at the point of the grid its pins ``pins[i]`` (:func:`open_pinned_cells`) name, a point being the position of the pinned value among the declared values *axes* gives each *fanned* axis.
+
+    A pin and declared values that all read as numbers, a declared value spelled as text such as ``1e-3`` included, match within a relative 1e-9, since a pin that round-tripped through a file need not compare equal to its declared value; any other pin matches by its text.
 
     Raises:
-        ValueError: The cells are pinned on every swept axis, or are not pinned on exactly the *whole_run* axes when those are given; a cell holds no pinned axis and records no pin, is pinned on other axes than its siblings, on a parameter no axis sweeps or at a value its axis does not hold; cells disagree on an axis table; two cells hold the same point; or a point has no cell. Each names the file or the point.
+        ValueError: A part holds no pin and records none, is pinned on other axes than *fanned* or at a value its axis does not declare, two parts hold one point, or a point of the grid has no part. Each names the part or the point.
     """
     import itertools
 
-    opened = [_pinned_cell(path, axes) for path in paths]
-    fanned = [parameter for parameter in axes if any(parameter in pinned for _, pinned in opened)]
-    if whole_run and set(fanned) != whole_run:
-        raise ValueError(
-            f"the cells under {os.path.dirname(paths[0])!r} are pinned on {sorted(fanned)}, and the axes whose every cell is a whole run are {sorted(whole_run)}; only cells pinned on exactly those are gathered as whole runs."
-        )
-    if fanned and set(fanned) == set(axes) and not whole_run:
-        raise ValueError(
-            f"the cells under {os.path.dirname(paths[0])!r} are pinned on every swept axis {sorted(axes)}, so each ran its base run alone and holds no exploration output; a run of the whole sweep writes the exploration's, so these cells are not gathered into its container."
-        )
+    declared = {p: np.asarray(axes[p]) for p in fanned}
+
+    def _position(path, parameter, value) -> int:
+        values = declared[parameter]
+        try:
+            hits = np.flatnonzero(np.isclose(values.astype(float), float(value), rtol=1e-9, atol=0.0))
+        except (TypeError, ValueError):
+            hits = np.flatnonzero(values.astype(str) == str(value))
+        if hits.size != 1:
+            raise ValueError(
+                f"cell {path!r} is pinned at {parameter} = {value!r}, which is not one of the axis's declared values {list(axes[parameter])}."
+            )
+        return int(hits[0])
+
     cells: dict[tuple, int] = {}
-    for at, (path, (_, pinned)) in enumerate(zip(paths, opened, strict=True)):
+    for at, (path, pinned) in enumerate(zip(paths, pins, strict=True)):
         if not pinned:
             raise ValueError(
                 f"{path!r} is pinned on none of the swept axes {sorted(axes)} and its sidecar records no --pin, so it is not a cell of this sweep; gather one sweep's cells at a time."
@@ -678,34 +687,44 @@ def _stack_pinned_cells(paths: list[str], axes: dict[str, tuple], whole_run: fro
             raise ValueError(
                 f"cell {path!r} is pinned on {sorted(pinned)}, where the cells together are pinned on {sorted(fanned)} of the swept axes {sorted(axes)}; the cells are not one sweep's."
             )
-        point = []
-        for parameter in fanned:
-            # Within a relative 1e-9, since a pin that round-tripped through a file need not compare equal to its declared value.
-            hits = np.flatnonzero(
-                np.isclose(np.asarray(axes[parameter], dtype=float), float(pinned[parameter]), rtol=1e-9, atol=0.0)
-            )
-            if hits.size != 1:
-                raise ValueError(
-                    f"cell {path!r} is pinned at {parameter} = {pinned[parameter]!r}, which is not one of the axis's declared values {list(axes[parameter])}."
-                )
-            point.append(int(hits[0]))
-        if tuple(point) in cells:
+        point = tuple(_position(path, parameter, pinned[parameter]) for parameter in fanned)
+        if point in cells:
             raise ValueError(
-                f"cells {paths[cells[tuple(point)]]!r} and {path!r} both hold the point {pinned}; a grid has one cell per point."
+                f"cells {paths[cells[point]]!r} and {path!r} both hold the point {pinned}; a grid has one cell per point."
             )
-        cells[tuple(point)] = at
+        cells[point] = at
     grid_points = list(itertools.product(*(range(len(axes[parameter])) for parameter in fanned)))
-    missing = [
-        dict(zip(fanned, (axes[p][i] for p, i in zip(fanned, point, strict=True)), strict=True))
-        for point in grid_points
-        if point not in cells
-    ]
+    missing = [point for point in grid_points if point not in cells]
     if missing:
+        first = {p: axes[p][i] for p, i in zip(fanned, missing[0], strict=True)}
         raise ValueError(
-            f"{len(missing)} of {len(grid_points)} cells are missing, the first at {missing[0]}; run them before gathering."
+            f"{len(missing)} of {len(grid_points)} cells are missing, the first at {first}; run them before gathering."
         )
+    return cells
 
-    datasets, tables = _lift_axis_tables(paths, [ds for ds, _ in opened], "cell")
+
+def _stack_pinned_cells(paths: list[str], axes: dict[str, tuple], whole_run: frozenset[str] = frozenset()):
+    """The cells at *paths*, each one point of the axes it was pinned on (:func:`open_pinned_cells`, :func:`place_pinned_cells`), joined on those axes into one grid.
+
+    The cells of an exploration whose every cell is a whole run (*whole_run*, the parameters of its axes) are pinned on exactly those axes, each holding the whole run, and are joined by :func:`_pad_whole_runs`; any other cells must agree on every axis they hold.
+
+    *axes* gives each exploration axis's declared values by parameter, in the order a run of the whole sweep lays them out. A pinned axis is a dimension named by its parameter, as a run of the whole sweep names it, and every point of the grid must be there exactly once. The exploration's outputs and its axis tables are those a run of the whole sweep writes. The base run's variables differ: each cell ran its own base run at its pinned values, so they carry the pinned axes too, one base run per cell, where a run of the whole sweep holds one at the declared values. Each cell's data is read once and joined, so the gather holds the cells and the grid joined from them, about three times the decompressed grid at its peak.
+
+    Raises:
+        ValueError: The cells are pinned on every swept axis, or are not pinned on exactly the *whole_run* axes when those are given; a cell is not placed (:func:`place_pinned_cells`); or cells disagree on an axis table. Each names the file or the point.
+    """
+    datasets, pins, fanned = open_pinned_cells(paths, axes)
+    if whole_run and set(fanned) != whole_run:
+        raise ValueError(
+            f"the cells under {os.path.dirname(paths[0])!r} are pinned on {sorted(fanned)}, and the axes whose every cell is a whole run are {sorted(whole_run)}; only cells pinned on exactly those are gathered as whole runs."
+        )
+    if fanned and set(fanned) == set(axes) and not whole_run:
+        raise ValueError(
+            f"the cells under {os.path.dirname(paths[0])!r} are pinned on every swept axis {sorted(axes)}, so each ran its base run alone and holds no exploration output; a run of the whole sweep writes the exploration's, so these cells are not gathered into its container."
+        )
+    cells = place_pinned_cells(paths, pins, fanned, axes)
+
+    datasets, tables = _lift_axis_tables(paths, datasets, "cell")
     _timed_on_one_machine(paths, datasets, "cell")
     if whole_run:
         return _pad_whole_runs(paths, datasets, cells, fanned, axes).assign(tables)

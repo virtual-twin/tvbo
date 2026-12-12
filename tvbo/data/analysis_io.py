@@ -688,10 +688,14 @@ def _stacked_results(analysis, results: list, axes: Mapping):
     return stacked.rename({key: str(key)[len("observation__") :] for key in stacked.data_vars})
 
 
+BY_POSITION = "by_position_on"
+"""The attribute :func:`_padded` gives the labels of an axis it lays out by position, naming the dim (``<axis>_index``) they lie along, by which :func:`_on_own_labels` puts a cell back on its labels."""
+
+
 def _padded(objs: list, dims: list, points: list[tuple], where: str, cells: bool = False) -> list:
     """*objs*, labelled arrays or datasets each laid out at its entry of *points*, its values on *dims*, with every axis none of them carries a coordinate for padded at its end to the longest it is in any of them, NaN filling the gap and an integer or boolean variable that is padded becoming floating point.
 
-    With *cells*, *objs* are the cells of one computation at different settings, and an axis they all label with floating-point numbers that differ as sets from cell to cell is a grid each cell samples at its own setting, such as the frequencies of spectra swept over their sampling rate. It is laid out by position on the axis ``<axis>_index``, padded the same way, and its labels stay the coordinate ``<axis>`` along it, so the cells take the room of their own values and never of the union of their labels, and a selection on ``<axis>`` reads the labels of the cell it is made in. Any other labelled axis keeps its coordinate, for the caller to join by label. An axis some of them carry a coordinate for and others do not is refused, naming the entries that do not, since their values could be matched neither by label nor by position.
+    With *cells*, *objs* are the cells of one computation at different settings, and an axis they all label with floating-point numbers that differ as sets from cell to cell is a grid each cell samples at its own setting, such as the frequencies of spectra swept over their sampling rate. It is laid out by position on the axis ``<axis>_index``, padded the same way, and its labels stay the coordinate ``<axis>`` along it, marked :data:`BY_POSITION`, so the cells take the room of their own values and never of the union of their labels, and a selection on ``<axis>`` reads the labels of the cell it is made in. Any other labelled axis keeps its coordinate, for the caller to join by label. An axis some of them carry a coordinate for and others do not is refused, naming the entries that do not, since their values could be matched neither by label nor by position.
     """
     import numpy as np
 
@@ -716,9 +720,23 @@ def _padded(objs: list, dims: list, points: list[tuple], where: str, cells: bool
                 f"{where}: lays its cells' {', '.join(repr(c.removesuffix('_index')) for c in clash)} out by position on {', '.join(map(repr, clash))}, a name a cell already holds; rename it."
             )
         objs = [o.swap_dims({d: f"{d}_index" for d in unlike if d in o.dims}) for o in objs]
+        objs = [
+            o.assign_coords({d: o[d].assign_attrs({BY_POSITION: f"{d}_index"}) for d in unlike if d in o.coords}) for o in objs
+        ]
     bare = {d for o in objs for d in o.dims if not any(d in p.coords for p in objs)}
     longest = {d: max(o.sizes.get(d, 0) for o in objs) for d in bare}
     return [_pad_end(o, {d: longest[d] - o.sizes[d] for d in bare if o.sizes.get(d, longest[d]) < longest[d]}) for o in objs]
+
+
+def _on_own_labels(cell):
+    """*cell*, read out of a grid :func:`_padded` laid out, with each axis it laid out by position (the labels it marked :data:`BY_POSITION`) back on its labels and the padding at its end dropped, as the cell was computed."""
+    import numpy as np
+
+    for labels in [str(c) for c in cell.coords if BY_POSITION in cell[c].attrs]:
+        index = cell[labels].attrs[BY_POSITION]
+        cell = cell.isel({index: ~np.isnan(cell[labels].values)}).swap_dims({index: labels})
+        del cell[labels].attrs[BY_POSITION]
+    return cell
 
 
 def _pad_end(obj, short: dict):
@@ -2027,12 +2045,24 @@ def _sweep(analysis, axes, kwargs, node_coords):
 
     The exploration's ``mode`` makes the cells: ``product`` the full grid, its dims the axes in declaration order, each holding its values in the order declared (:func:`tvbo.data.types.point_grid`, the layout of an experiment's grid); ``zip`` the paired values on one ``point`` dim with each axis's value as a coordinate on it. An axis the cells label alike keeps its coordinate. An axis they label with floating-point numbers that differ between cells, the frequencies of spectra swept over their FFT length or sampling rate (:func:`tvbo.codegen.dims._frequencies`), is laid out by position on ``<axis>_index`` and padded with NaN at its end to the longest cell, its labels kept as the coordinate ``<axis>`` on the swept axes and that axis, so the sweep holds the cells' bins and not the union of their frequencies, and a selection on ``<axis>`` in one cell reads that cell's frequencies; any other labelled axis is joined by label. An axis without a coordinate is padded the same way, so an output whose length follows a swept value, a window, is kept whole in every cell, and an axis some cells label and others do not is refused (:func:`_padded`).
     """
-    import xarray as xr
+    curated = _curated_cells(analysis, axes, kwargs)
+    points = _points(analysis, axes)
+    cells = [_evaluate(*_cell(analysis, axes, point, kwargs, curated), node_coords) for point in points]
+    return _laid_out(analysis, axes, points, cells)
 
-    from tvbo.data.types import point_grid
 
-    name = analysis_name(analysis)
-    mode = str(_slot(as_list(_slot(analysis, "explorations"))[0], "mode", "product"))
+def sweep_mode(analysis) -> str:
+    """How the exploration of *analysis* makes its cells from its axes: ``product`` (the default) or ``zip``."""
+    return str(_slot(as_list(_slot(analysis, "explorations"))[0], "mode", "product"))
+
+
+def _points(analysis, axes) -> list[tuple]:
+    """The cells of the sweep *axes* of *analysis*, each the tuple of its values in axis order, as its exploration's mode makes them (:func:`_sweep`).
+
+    Raises:
+        ValueError: A zip of axes of different lengths, a value listed twice on an axis of a grid, or a mode that is neither.
+    """
+    name, mode = analysis_name(analysis), sweep_mode(analysis)
     dims = [axis.name for axis in axes]
     values = [list(axis.values) for axis in axes]
     if mode == "zip":
@@ -2040,33 +2070,76 @@ def _sweep(analysis, axes, kwargs, node_coords):
             raise ValueError(
                 f"analysis {name!r} zips axes of different lengths ({', '.join(f'{d}: {len(v)}' for d, v in zip(dims, values, strict=True))}); a zip pairs one value of each."
             )
-        points = list(zip(*values, strict=True))
-    elif mode == "product":
+        return list(zip(*values, strict=True))
+    if mode == "product":
         repeated = [d for d, v in zip(dims, values, strict=True) if len(set(v)) < len(v)]
         if repeated:
             raise ValueError(
                 f"analysis {name!r} lists a value twice on axis {', '.join(map(repr, repeated))}; a grid keyed by value holds each value once."
             )
-        points = list(itertools.product(*values))
-    else:
-        raise ValueError(f"analysis {name!r}: exploration mode {mode!r} is neither 'product' nor 'zip'.")
-    curated = _curated_cells(analysis, axes, kwargs)
-    cells = []
-    for point in points:
-        cell = _evaluate(*_cell(analysis, axes, point, kwargs, curated), node_coords)
+        return list(itertools.product(*values))
+    raise ValueError(f"analysis {name!r}: exploration mode {mode!r} is neither 'product' nor 'zip'.")
+
+
+def _laid_out(analysis, axes, points, cells):
+    """The *cells* of the sweep *axes* of *analysis*, one at each of its *points* (:func:`_points`), laid out by value as :func:`_sweep` describes.
+
+    *cells* is emptied once they are joined, so the sweep holds each cell only until it is joined, at its peak about twice the grid.
+    """
+    import xarray as xr
+
+    from tvbo.data.types import point_grid
+
+    name = analysis_name(analysis)
+    dims = [axis.name for axis in axes]
+    for cell in cells:
         clash = sorted({*dims, "point"} & set(map(str, cell.dims)))
         if clash:
             raise ValueError(
                 f"analysis {name!r} returns an axis named {', '.join(map(repr, clash))}, a name its sweep lays the cells on; rename it."
             )
-        cells.append(cell)
+    padded = _padded(cells, dims, points, f"analysis {name!r}", cells=True)
+    cells.clear()
     # On the point dim even where every cell holds one value, which concat would otherwise keep as a scalar.
-    swept = xr.concat(_padded(cells, dims, points, f"analysis {name!r}", cells=True), dim="point", join="outer").assign_coords(
+    swept = xr.concat(padded, dim="point", join="outer").assign_coords(
         {d: ("point", list(column)) for d, column in zip(dims, zip(*points, strict=True), strict=True)}
     )
-    if mode == "zip":
+    del padded
+    if sweep_mode(analysis) == "zip":
         return swept
-    return point_grid(swept, dims, dict(zip(dims, values, strict=True)), f"analysis {name!r}")
+    return point_grid(swept, dims, {axis.name: list(axis.values) for axis in axes}, f"analysis {name!r}")
+
+
+def _gathered(analysis, axes, parts):
+    """The sweep *axes* of *analysis* laid out from the containers *parts* its fanned cells wrote (``tvbo run --analysis <name> --pin …``), as a run of the whole sweep lays it out (:func:`_laid_out`).
+
+    A part is placed by the pins it holds, each a scalar coordinate named by the axis's parameter (:func:`run_analysis`), never by where its file sits (:func:`tvbo.data.types.place_pinned_cells`). Where the part still sweeps the axes it was not pinned on, each of its cells is read back out of its grid, with an axis it laid out by position (:func:`_padded`) back on its own labels, so the cells are laid out together as if every one had been computed in this process. The parts are read lazily, so each is held in memory only while it is joined.
+
+    Raises:
+        ValueError: An analysis that sweeps nothing, or a ``zip`` exploration, whose pinned cells are no grid; or a part that is not placed (:func:`tvbo.data.types.place_pinned_cells`).
+    """
+    from tvbo.data.types import open_pinned_cells, place_pinned_cells
+
+    name = analysis_name(analysis)
+    if not axes:
+        raise ValueError(f"analysis {name!r} sweeps no axis, so it has no cells to gather.")
+    if sweep_mode(analysis) != "product":
+        raise ValueError(f"analysis {name!r} zips its axes, so its cells are pinned all at once and gathered by no grid.")
+    paths = list(map(str, parts))
+    declared = {axis.parameter: tuple(axis.values) for axis in axes}
+    datasets, pins, fanned = open_pinned_cells(paths, declared)
+    placed = place_pinned_cells(paths, pins, fanned, declared)
+    swept = [axis for axis in axes if axis.parameter not in fanned]
+    cells = {}
+    for at_pins, at in placed.items():
+        part = datasets[at].drop_encoding().drop_attrs(deep=False)
+        pinned = dict(zip(fanned, at_pins, strict=True))
+        for inner in itertools.product(*(range(len(axis.values)) for axis in swept)):
+            within = dict(zip((axis.name for axis in swept), inner, strict=True))
+            point = tuple(pinned[axis.parameter] if axis.parameter in pinned else within[axis.name] for axis in axes)
+            cells[point] = _on_own_labels(part.isel(within).drop_vars(list(within))) if swept else part
+    grid = itertools.product(*(range(len(axis.values)) for axis in axes))
+    return _laid_out(analysis, axes, _points(analysis, axes), [cells.pop(point) for point in grid])
 
 
 def is_persisted(analysis) -> bool:
@@ -2075,11 +2148,13 @@ def is_persisted(analysis) -> bool:
 
 
 def run_analysis(
-    analysis, results_root=None, *, write_root=None, compress: bool = True, datasets=None, source_dir=None
+    analysis, results_root=None, *, write_root=None, compress: bool = True, datasets=None, source_dir=None, parts=None
 ) -> Path:
     """Execute one declared analysis and persist its result. Returns the container path.
 
     Its ``used:`` arguments are read from *results_root* and its container is written to *write_root*, which defaults to *results_root*: a workflow rule reads what the rules before it wrote and writes where its own output is expected. A swept analysis (:func:`swept_axes`) evaluates every cell and writes one container laid out by value (:func:`_sweep`); a ``table`` is converted by its importer (:func:`convert_table`); an analysis whose ``environment`` names an interpreter makes its calls there, located (:func:`environment_location`). *datasets* are the study's (``SimulationStudy.datasets``), needed by an analysis that reads a ``cohort``; *source_dir* is the study root a relative ``bids_root`` resolves against.
+
+    A cell of a fanned sweep (:func:`tvbo.run.study.pin_analysis_cell`) keeps each of its ``_pinned_axes`` as a scalar coordinate named by the axis's parameter, and its sidecar records the provenance and the pins but no digest, since the gather that reads the cell is what a study checks for staleness. Given the *parts* those cells wrote (:func:`tvbo.run.study.run_named_analyses`), the analysis lays them out into the sweep instead of computing it (:func:`_gathered`), reading none of its inputs.
 
     An analysis declared ``persist: false`` is written to this process's transient root for its study instead (:func:`tvbo.data.dataref.transient_root`, deleted at exit) and registered under that study, so the analyses and experiments that read it in the same run resolve it, a figure, report or kit is refused it, and nothing of it is left under the study. A persisted write drops any such registration, so what reads the analysis next reads the container under the study.
     """
@@ -2093,15 +2168,20 @@ def run_analysis(
     sha256 = table_digest(table, source_dir) if table is not None else None
     cohorts = used_cohorts(analysis, datasets, source_dir)
     axes = swept_axes(analysis)
-    kwargs, node_coords = _on_one_node_order(analysis, _kwargs_of(analysis, results_root, datasets, source_dir))
     located = environment_location(analysis, source_dir)
-    view = analysis if located is None else _Overlay(analysis, environment=located)
-    if table is not None:
-        ds = _as_dataset(name, convert_table(analysis, source_dir, sha256), _slot(analysis, "dims"), node_coords)
-    elif axes:
-        ds = _sweep(view, axes, kwargs, node_coords)
+    pins = getattr(analysis, "_pinned_axes", None) or {}
+    if parts is not None:
+        ds = _gathered(analysis, axes, parts)
     else:
-        ds = _evaluate(view, kwargs, node_coords)
+        kwargs, node_coords = _on_one_node_order(analysis, _kwargs_of(analysis, results_root, datasets, source_dir))
+        view = analysis if located is None else _Overlay(analysis, environment=located)
+        if table is not None:
+            ds = _as_dataset(name, convert_table(analysis, source_dir, sha256), _slot(analysis, "dims"), node_coords)
+        elif axes:
+            ds = _sweep(view, axes, kwargs, node_coords)
+        else:
+            ds = _evaluate(view, kwargs, node_coords)
+        ds = ds.assign_coords(pins)
 
     persisted = is_persisted(analysis)
     out = results_root if write_root is None else write_root
@@ -2110,13 +2190,16 @@ def run_analysis(
     write_container(ds, path, compress)
     _dref.register_transient(results_root, name, None if persisted else path)
     record = _provenance(analysis, (str(v)[len("observation__") :] for v in ds.data_vars), cohorts, axes)
-    # The declaration's own digest travels in the sidecar, so staleness is per analysis rather than "the spec file was touched" (see study_manifest.stale_or_missing_analyses) and the container has one companion rather than three.
-    from tvbo.data.study_manifest import _analysis_fingerprint
+    if pins:
+        record["pins"] = {parameter: _plain(value) for parameter, value in pins.items()}
+    else:
+        # The declaration's own digest travels in the sidecar, so staleness is per analysis rather than "the spec file was touched" (see study_manifest.stale_or_missing_analyses) and the container has one companion rather than three.
+        from tvbo.data.study_manifest import _analysis_fingerprint
 
-    sources = source_digests(analysis, source_dir, sha256)
-    record["declaration_digest"] = _analysis_fingerprint(analysis, cohorts, sources)
-    if sources:
-        record["source_digests"] = sources
+        sources = source_digests(analysis, source_dir, sha256)
+        record["declaration_digest"] = _analysis_fingerprint(analysis, cohorts, sources)
+        if sources:
+            record["source_digests"] = sources
     if table is not None:
         record["table"] = {"source": str(_slot(table, "source")), "digest": {"SHA-256": sha256}}
     if located is not None:
@@ -2135,10 +2218,11 @@ def run_analyses(
     on_done=None,
     datasets=None,
     source_dir=None,
+    parts=None,
 ) -> list[Path]:
     """Execute ``analyses`` in the given order, returning the containers written.
 
-    *write_root*, *datasets* and *source_dir* are handed to each :func:`run_analysis`.
+    *write_root*, *datasets* and *source_dir* are handed to each :func:`run_analysis`, and to an analysis named in *parts*, ``{name: containers}``, the containers its fanned cells wrote, which it gathers.
 
     ``on_start(name)`` / ``on_done(name, path)`` report progress to a caller's logger without this module choosing an output style.
 
@@ -2152,7 +2236,13 @@ def run_analyses(
         if on_start:
             on_start(name)
         path = run_analysis(
-            analysis, results_root, write_root=write_root, compress=compress, datasets=datasets, source_dir=source_dir
+            analysis,
+            results_root,
+            write_root=write_root,
+            compress=compress,
+            datasets=datasets,
+            source_dir=source_dir,
+            parts=(parts or {}).get(name),
         )
         written.append(path)
         if on_done:
