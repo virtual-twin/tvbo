@@ -470,7 +470,7 @@ nml:electricalProjection a owl:Class ;
     skos:exactMatch neuroml2:electricalProjection .
 
 nml:eventPort a owl:AnnotationProperty ;
-    rdfs:label "event port"@en ;
+    rdfs:label "event port (NeuroML)"@en ;
     rdfs:comment "An event port declared by this NeuroML ComponentType."@en .
 
 nml:expCondSynapse a owl:Class ;
@@ -509,7 +509,7 @@ nml:explicitInput a owl:Class ;
     skos:exactMatch neuroml2:explicitInput .
 
 nml:exposes a owl:AnnotationProperty ;
-    rdfs:label "exposes"@en ;
+    rdfs:label "exposes (NeuroML)"@en ;
     rdfs:comment "A quantity this NeuroML ComponentType exposes."@en .
 
 nml:fitzHughNagumo1969Cell a owl:Class ;
@@ -705,7 +705,7 @@ nml:gradedSynapse a owl:Class ;
     nml:requires "v" .
 
 nml:hasParameter a owl:AnnotationProperty ;
-    rdfs:label "has parameter"@en ;
+    rdfs:label "has parameter (NeuroML)"@en ;
     rdfs:comment "A parameter declared by this NeuroML ComponentType."@en .
 
 nml:hindmarshRose1984Cell a owl:Class ;
@@ -1090,7 +1090,7 @@ nml:region a owl:Class ;
     skos:exactMatch neuroml2:region .
 
 nml:requires a owl:AnnotationProperty ;
-    rdfs:label "requires"@en ;
+    rdfs:label "requires (NeuroML)"@en ;
     rdfs:comment "A quantity this NeuroML ComponentType requires from its context."@en .
 
 nml:resistivity a owl:Class ;

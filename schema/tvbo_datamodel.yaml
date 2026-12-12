@@ -2353,10 +2353,6 @@ classes:
         title: DynamicalSystem
         description: "A dynamical system: state variables whose evolution in time is given by equations in those variables, in parameters and in inputs, such as a neural mass model, a spiking neuron model or a phase oscillator. A network runs one at each of its nodes."
         class_uri: tvbo:Dynamics
-        comments:
-            - Successor class replacing deprecated NeuralMassModel.
-        aliases:
-            - NeuralMassModel
         slots:
             - has_reference
             - name

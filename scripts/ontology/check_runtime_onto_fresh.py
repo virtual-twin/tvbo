@@ -21,6 +21,7 @@ SOURCES = [
     "scripts/ontology/canonical_ttl.py",
     "scripts/ontology/gen_abox.py",  # writes the derived A-box
     "scripts/ontology/_bib.py",
+    "scripts/ontology/_schema.py",  # the labels and enum IRIs both writers share
     "scripts/ontology/gen_modules.py",  # writes the derived module descriptions
     "ontology/tvb-o-axioms.ttl",  # hand-authored OWL axioms
     "ontology/tvb-o-bifurcation.ttl",
@@ -29,7 +30,6 @@ SOURCES = [
     "ontology/tvb-o-neuroml-mappings.ttl",
     "ontology/tvb-o-units.ttl",
     "ontology/tvb-o-clinical.ttl",  # clinical addon
-    "ontology/tvb-o-clinical-nmm.ttl",
     "ontology/tvbo-header.ttl",  # the header gen-merged stamps on the merge
     "ontology/clinical-postmerge.ru",  # SPARQL updates applied on merge
     "ontology/is-defined-by.ru",

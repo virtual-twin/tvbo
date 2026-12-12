@@ -85,10 +85,9 @@ NEUROML_MAPPINGS = ontology/tvb-o-neuroml-mappings.ttl
 NEUROML_CONTRACTS = tvbo/data/ontology/neuroml_contracts.json
 UNITS_TTL = ontology/tvb-o-units.ttl
 CLINICAL_TTL = ontology/tvb-o-clinical.ttl
-CLINICAL_NMM = ontology/tvb-o-clinical-nmm.ttl
 HEADER_TTL = ontology/tvbo-header.ttl
 # The ontology files gen-merged merges; MODULES_TTL keeps what their headers say, which the merge drops, and goes first because ROBOT turns the first input's statements about itself into header annotations.
-MODULES = $(OWL_OUT) $(AXIOMS_TTL) $(BIFURCATION_TTL) $(COUPLING_TTL) $(NEUROML_TTL) $(NEUROML_MAPPINGS) $(UNITS_TTL) $(ABOX_OUT) $(BIOLOGY_OUT) $(CLINICAL_TTL) $(CLINICAL_NMM)
+MODULES = $(OWL_OUT) $(AXIOMS_TTL) $(BIFURCATION_TTL) $(COUPLING_TTL) $(NEUROML_TTL) $(NEUROML_MAPPINGS) $(UNITS_TTL) $(ABOX_OUT) $(BIOLOGY_OUT) $(CLINICAL_TTL)
 MODULES_TTL = ontology/tvb-o-modules.ttl
 MERGED_OUT = ontology/tvbo.owl
 # ROBOT writes here and the merge replaces MERGED_OUT only once ROBOT reported no error; `.owl` because ROBOT reads the output syntax from the extension.
@@ -175,9 +174,11 @@ gen-merged: gen-owl gen-abox
 		--annotation owl:versionInfo "$(PKG_VERSION)" \
 		--annotation pav:version "$(PKG_VERSION)" \
 		--typed-annotation dcterms:modified "$(ONTOLOGY_DATE)" xsd:date \
-		reason --reasoner ELK \
+		reason --reasoner ELK --axiom-generators "SubClass ClassAssertion" --exclude-owl-thing true \
 		--output $(MERGED_PARTIAL) 2>&1); status=$$?; printf '%s\n' "$$log"; \
 	if [ $$status -ne 0 ] || printf '%s\n' "$$log" | grep -q ' ERROR '; then rm -f $(MERGED_PARTIAL); echo "ROBOT reported an error, so the merged ontology does not say what its modules say." >&2; exit 1; fi; \
+	report=$$(mktemp); if ! $(ROBOT) validate-profile --profile DL --input $(MERGED_PARTIAL) --output $$report > /dev/null 2>&1; then head -21 $$report >&2; rm -f $$report $(MERGED_PARTIAL); echo "The merged ontology is not in OWL 2 DL: above are the first of the violations ROBOT's validate-profile found." >&2; exit 1; fi; \
+	if ! $(ROBOT) report --input $(MERGED_PARTIAL) --fail-on ERROR --format tsv --output $$report > /dev/null 2>&1; then grep '^ERROR' $$report >&2; rm -f $$report $(MERGED_PARTIAL); echo "ROBOT's report found the errors above, such as a label two terms share or a term with two labels or none." >&2; exit 1; fi; rm -f $$report; \
 	mv $(MERGED_PARTIAL) $(MERGED_OUT)
 	@cp $(MERGED_OUT) $(RUNTIME_GEN)
 	@echo "✓ Merged ontology written to $(MERGED_OUT) and packaged to $(RUNTIME_GEN)"
@@ -188,7 +189,6 @@ gen-runtime-onto:
 	@$(ROBOT) query --input $(RUNTIME_ONTO) --update ontology/clinical-premerge.ru \
 		merge \
 		--input $(CLINICAL_TTL) \
-		--input $(CLINICAL_NMM) \
 		query --update ontology/clinical-postmerge.ru \
 		--output $(RUNTIME_ONTO)
 	@echo "✓ Runtime ontology updated: $(RUNTIME_ONTO)"
