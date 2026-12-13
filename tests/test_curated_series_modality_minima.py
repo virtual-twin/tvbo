@@ -1,6 +1,6 @@
 """``SharedGridMedian``, ``DipTest`` and ``GridLocalMinima``, reached through their records in ``tvbo/database/functions/``.
 
-The median of ragged series is taken on the one grid of times every series covers, each series read at its own length; the dip is exact where it is known in closed form, small with a large p value on a uniform sample and large with a small one on two separated modes; the local minima of a grid are found by its face neighbours, or its corner ones too, with NaN cells never minima and never compared.
+The median of ragged series is taken on the one grid of times every series covers, each series read at its own length; the dip is exact where it is known in closed form, small with a large p value on a uniform sample and large with a small one on two separated modes, and equal to R's diptest, its p value within sampling error; the local minima of a grid are found by its face neighbours, or its corner ones too, with NaN cells never minima and never compared.
 """
 
 import numpy as np
@@ -97,6 +97,36 @@ def test_a_uniform_sample_has_a_small_dip_and_two_separated_modes_a_large_one():
     assert out["dip"].sel(kind="bimodal") > 0.08 and out["p_value"].sel(kind="bimodal") < 0.05
     again = _curated("DipTest")(samples, "draw", n_draws=500, seed=3)
     xr.testing.assert_identical(out["p_value"], again["p_value"])
+
+
+GOLDEN_RATIO_CONJUGATE = 0.6180339887498949
+N_DRAWS, R_DRAWS = 2000, 100_000
+R_DIPTEST = {
+    "four": ([0.0, 0.1, 0.9, 1.0], 0.22222222222222221, 0.02152),
+    "seven": ([0.0, 0.05, 0.1, 0.5, 0.9, 0.95, 1.0], 0.18253968253968253, 0.0119),
+    "golden_12": ((np.arange(12) + 1) * GOLDEN_RATIO_CONJUGATE % 1, 0.053824836145801837, 0.99686),
+    "sine_40": (np.sin(np.arange(40) * 1.7), 0.062782261106367282, 0.24807),
+    "ties_50": (np.round(np.sin(np.arange(50) * 0.9) * 4), 0.096666666666666665, 0.00063),
+    "two_modes_60": (np.r_[np.sqrt(np.arange(30)), 7 + np.sqrt(np.arange(30))], 0.095865589417797589, 9e-05),
+    "three_modes_99": (
+        np.r_[np.cos(np.arange(33)), 4 + np.cos(np.arange(33)), 8 + np.cos(np.arange(33))],
+        0.083334965566875002,
+        1e-05,
+    ),
+    "skewed_101": (np.exp(2 * np.sin(np.arange(101) * 2.3)), 0.032688498670789663, 0.64282),
+    "heavy_tails_500": (np.tan(((np.arange(500) + 1) * GOLDEN_RATIO_CONJUGATE % 1 - 0.5) * 3.0), 0.0021208675194157702, 1.0),
+}
+"""Each sample, its dip and its p value by R's diptest 0.77.2, as ``tests/reference_data/diptest_references.R`` prints them: the sample rounded to 12 decimals, so that no platform's last bit of ``sin`` or ``tan`` reaches the dip, then ``dip(x)`` and ``dip.test(x, simulate.p.value = TRUE, B = 100000)$p.value``, the share of R_DRAWS uniform samples whose dip is at least the sample's, as ``DipTest`` counts it."""
+
+
+@pytest.mark.parametrize("name", list(R_DIPTEST))
+def test_the_dip_and_its_p_value_match_r_diptest(name):
+    """The dip to rounding, and the p value of N_DRAWS draws within four standard errors of the two shares' difference, plus one draw's share, of R's from R_DRAWS."""
+    sample, dip, p_value = R_DIPTEST[name]
+    out = _curated("DipTest")(np.round(sample, 12), "draw", n_draws=N_DRAWS)
+    assert float(out["dip"]) == pytest.approx(dip, rel=1e-12)
+    spread = 4 * np.sqrt(p_value * (1 - p_value) * (1 / N_DRAWS + 1 / R_DRAWS)) + 1 / N_DRAWS
+    assert float(out["p_value"]) == pytest.approx(p_value, abs=spread)
 
 
 def test_a_sample_without_a_finite_value_is_refused_naming_it():
