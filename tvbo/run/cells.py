@@ -28,7 +28,7 @@ _SWEEP_SLOTS = (
 _DEFAULTS = {"strategy": "grid", "mode": "product", "sweep_seeding": "independent", "n_trials": 1, "n_parallel": "auto"}
 """Slots a run cell takes only at their default: a search, a zipped grid, a branch-following scan, a trial ensemble and a vectorised batch are all shapes of one program."""
 
-_AXIS_SLOTS = ("builder", "values", "element_domains", "reduce")
+_AXIS_SLOTS = ("builder", "element_domains", "reduce")
 """Axis slots that size or reduce an axis inside the backend's program."""
 
 
@@ -61,6 +61,30 @@ def run_cells(experiment) -> list[dict]:
     return [dict(zip((a.parameter for a in axes), combo, strict=True)) for combo in product(*(a.values for a in axes))]
 
 
+def referenced_pins(experiment, results_root) -> list[tuple[str, Any]]:
+    """``(parameter, value)`` for each axis of *experiment*'s run explorations that reads its point from a reference (``values``, :func:`tvbo.behaviour.experiment.axis_values`), the value the reference holds when read against *results_root*, in the type of its slot (:func:`slot_type`): such an axis is one point, counted before the run, which every cell runs at.
+
+    Raises:
+        ValueError: A reference holds more than one value, or one its slot cannot take (:func:`_unpinnable`), naming the axis.
+    """
+    from tvbo.behaviour.experiment import _axis_points, _axis_references
+
+    pins = []
+    for name, expl in run_explorations(experiment):
+        for parameter, ref in _axis_references([expl])[0]:
+            points = _axis_points(parameter, experiment._resolve_ref(ref, results_root))
+            if points.shape != (1,):
+                raise ValueError(
+                    f"exploration axis {parameter!r}: its `values` reference holds {points.shape[0]} point(s) of shape {points.shape[1:]}, and an axis of an exploration whose every cell is a whole run reads one value from a reference, since its cells are counted before the reference is read. Select one value in the reference's `sel`, or list the points under `explored_values`."
+                )
+            if why := _unpinnable(experiment, parameter, [points.item()]):
+                raise ValueError(
+                    f"exploration {name!r} runs each cell as a whole run (`each_cell: run`) pinned at what its `values` references hold, so it cannot read {why}."
+                )
+            pins.append((parameter, slot_type(experiment, parameter)(points.item())))
+    return pins
+
+
 def slot_type(experiment, parameter: str) -> type:
     """The type a pin of *parameter* sets on *experiment*: ``int`` where the dotted path ends on an integer slot of the datamodel (``execution.random_seed``), ``float`` otherwise, as for a model parameter."""
     slot = type(experiment)
@@ -72,16 +96,30 @@ def slot_type(experiment, parameter: str) -> type:
     return int if slot is int else float
 
 
+def _unpinnable(experiment, parameter: str, values) -> str | None:
+    """Why the axis *parameter* of *experiment* cannot be pinned at *values*: some are not finite, or fractional where its slot takes integers (:func:`slot_type`); ``None`` where it can at every one."""
+    cells = [float(v) for v in values]
+    if not_finite := [v for v in cells if not math.isfinite(v)]:
+        return f"axis {parameter!r} at values that are not finite ({not_finite})"
+    if slot_type(experiment, parameter) is int and (fractional := [v for v in cells if not v.is_integer()]):
+        return f"axis {parameter!r}, whose slot takes integers, at {fractional}"
+    return None
+
+
 def refuse_run_cell_slots(experiment) -> None:
     """Raise where a run exploration of *experiment* declares what only a sweep evaluated in one program reads, since each cell is the whole run and nothing else.
 
-    Refused are :data:`_SWEEP_SLOTS`, a slot of :data:`_DEFAULTS` off its default, an axis slot of :data:`_AXIS_SLOTS` or a ``transform``, an axis whose cells exist only at run time, which repeats a value, holds a value that is not finite or one its slot cannot take (:func:`slot_type`), an exploration with no axis, and an optimization that starts from the exploration.
+    Refused are :data:`_SWEEP_SLOTS`, a slot of :data:`_DEFAULTS` off its default, an axis slot of :data:`_AXIS_SLOTS` or a ``transform``, an axis whose cells exist only at run time, which repeats a value, holds a value it cannot be pinned at (:func:`_unpinnable`), or has no ``domain``, ``explored_values`` or ``values`` reference, an exploration with no axis, and an optimization that starts from the exploration.
     """
+    from tvbo.behaviour.experiment import axis_values
     from tvbo.classes.optimization import seed_name
     from tvbo.utils import keyed_items
 
+    explorations = run_explorations(experiment)
+    if not explorations:
+        return
     cell_axes = {axis.parameter: axis for axis in run_cell_axes(experiment)}
-    for name, expl in run_explorations(experiment):
+    for name, expl in explorations:
         declared = [slot for slot in _SWEEP_SLOTS if getattr(expl, slot, None) not in (None, [], {})]
         set_off_default = {slot: getattr(getattr(expl, slot, None), "value", getattr(expl, slot, None)) for slot in _DEFAULTS}
         declared += [f"{slot}: {value}" for slot, value in set_off_default.items() if value not in (None, _DEFAULTS[slot])]
@@ -96,16 +134,13 @@ def refuse_run_cell_slots(experiment) -> None:
             values = list(getattr(axis, "explored_values", None) or [])
             if len(set(values)) != len(values):
                 declared.append(f"axis {parameter!r} repeating a value of {values}, which would run one cell twice")
-            cells = [float(v) for v in getattr(cell_axes.get(parameter), "values", ())]
-            if not_finite := [v for v in cells if not math.isfinite(v)]:
-                declared.append(f"axis {parameter!r} at values that are not finite ({not_finite})")
-            elif slot_type(experiment, parameter) is int and (fractional := [v for v in cells if not v.is_integer()]):
-                declared.append(f"axis {parameter!r}, whose slot takes integers, at {fractional}")
+            if why := _unpinnable(experiment, parameter, getattr(cell_axes.get(parameter), "values", ())):
+                declared.append(why)
             if getattr(cell_axes.get(parameter), "runtime_sized", False):
                 declared.append(
                     f"axis {parameter!r}, whose cells exist only at run time (a per-node parameter or a branch restart), so they cannot be counted as runs of their own: give it `explored_values` or a `domain`"
                 )
-            elif getattr(axis, "domain", None) is None and not values:
+            elif getattr(axis, "domain", None) is None and not values and axis_values(axis) is None:
                 declared.append(f"axis {parameter!r} without `domain` or `explored_values`")
         if not axes:
             declared.append("no axis")

@@ -22,6 +22,7 @@ xr = pytest.importorskip("xarray")
 _EXP = "tvbo/database/experiments/RWW_BOLD_FC_Optimization.yaml"
 _SEED = "execution.random_seed"
 _W = "ReducedWongWang.w"
+_THREADS = "execution.n_threads"
 _STEM = "exp-2_model-ReducedWongWang_result"
 runner = CliRunner()
 
@@ -46,8 +47,8 @@ def _rww(*seeds, **slots):
     return exp
 
 
-def _cell_container(path: Path, n_steps: int, stopped: bool, seed: int) -> Path:
-    """A result container as a budgeted fit pinned at *seed* writes it: *n_steps* saved steps, an integer history on an axis without labels, a stop where *stopped*, the seed's own loss, and the pin as a scalar coordinate."""
+def _cell_container(path: Path, n_steps: int, stopped: bool, seed: int, pins=None) -> Path:
+    """A result container as a budgeted fit pinned at *seed* writes it: *n_steps* saved steps, an integer history on an axis without labels, a history on an axis the writer prefixed with its variable's name, a stop where *stopped*, the seed's own loss, and the pin and any further *pins* as scalar coordinates."""
     path.parent.mkdir(parents=True, exist_ok=True)
     data = {
         "optimization__fit__loss_trajectory": ("step", np.linspace(1.0, 0.5, n_steps) + seed),
@@ -55,10 +56,11 @@ def _cell_container(path: Path, n_steps: int, stopped: bool, seed: int) -> Path:
         "algorithm__tune__selected_iteration": ((), float(seed)),
         "estimate__w": ("node", np.full(3, float(seed))),
         "algorithm__tune__history__count": ("iteration", np.arange(n_steps) + seed),
+        "algorithm__tune__history__loss": ("algorithm__tune__history__loss__iteration", np.arange(n_steps) + 0.5 + seed),
     }
     if stopped:
         data["optimization__fit__stopped_at"] = ((), float(n_steps - 1))
-    coords = {"step": np.arange(n_steps), "node": ["a", "b", "c"], _SEED: seed}
+    coords = {"step": np.arange(n_steps), "node": ["a", "b", "c"], _SEED: seed, **(pins or {})}
     xr.Dataset(data, coords=coords, attrs={"sidecar_file": "r.yaml"}).to_netcdf(path, engine="h5netcdf")
     return path
 
@@ -156,6 +158,122 @@ def test_an_axis_without_static_values_is_refused(tmp_path):
     exp.explorations["seeds"].space[_SEED].explored_values = []
     with pytest.raises(ValueError, match=r"axis 'execution.random_seed' without `domain` or `explored_values`"):
         study_run.run_experiment(exp, "x.yaml", tmp_path)
+
+
+_SELECTED = {"experiment": 1, "output": "optimization__guided__selected__w"}
+
+
+def _stored(tmp_path, held):
+    """Exp 1's container in the results under *tmp_path*, holding ``optimization__guided__selected__w`` as *held*."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    xr.Dataset({"optimization__guided__selected__w": held}).to_netcdf(
+        tmp_path / "exp-1_model-Source_result.h5", engine="h5netcdf"
+    )
+
+
+def _referencing(tmp_path, held, parameter=_W):
+    """``_rww(0, 3)`` whose run exploration also reads *parameter* from Exp 1's ``optimization__guided__selected__w``, stored as *held* in the results under *tmp_path*."""
+    exp = _rww(0, 3)
+    exp.explorations["seeds"].space[parameter] = ExplorationAxis(parameter=parameter, values=_SELECTED)
+    _stored(tmp_path, held)
+    return exp
+
+
+def _again(tmp_path, axis=None, **slots):
+    """``_rww()`` whose one run exploration ``again``, declaring *slots*, holds one axis, ``ReducedWongWang.w`` read from Exp 1's stored 0.42 and declaring *axis*."""
+    exp = _rww()
+    space = {_W: {"parameter": _W, "values": _SELECTED, **(axis or {})}}
+    exp.explorations = {"again": Exploration(name="again", each_cell="run", space=space, **slots)}
+    _stored(tmp_path, ((), 0.42))
+    return exp
+
+
+def test_an_axis_reading_one_value_from_a_reference_is_one_point_beside_the_static_axes(tmp_path):
+    exp = _referencing(tmp_path, ((), 0.42))
+    assert run_cells(exp) == [{_SEED: 0}, {_SEED: 3}]
+    assert gathered_axes(exp) == ({_SEED: (0, 3)}, {_SEED})
+    planned = plan(study_key="s", experiment=exp, backend="tvboptim", engine="snakemake")
+    assert [ax.parameter for ax in planned.workflow_axes] == [_SEED] and planned.n_workflow_cells == 2
+
+
+def test_each_cell_runs_at_the_value_its_referenced_axis_reads_and_records_it(tmp_path, monkeypatch):
+    ran = []
+
+    def _cell(run, backend, out_dir, options, prov_ctx, **_):
+        ran.append((run.execution.random_seed, run.dynamics.parameters["w"].value))
+        _cell_container(Path(out_dir) / f"{run.get_result_stem()}.h5", 2, False, run.execution.random_seed, pins={_W: 0.42})
+
+    monkeypatch.setattr(study_run, "_exec_one", _cell)
+    study_run.run_experiment(_referencing(tmp_path, ((), 0.42)), "x.yaml", tmp_path)
+    assert ran == [(0, 0.42), (3, 0.42)]
+    with xr.open_dataset(tmp_path / f"{_STEM}.h5", engine="h5netcdf") as ds:
+        assert ds[_SEED].values.tolist() == [0, 3] and ds[_W].ndim == 0 and float(ds[_W]) == 0.42
+
+
+def test_an_axis_whose_reference_holds_several_values_is_refused_when_its_cells_run(tmp_path):
+    with pytest.raises(
+        ValueError, match=r"axis 'ReducedWongWang.w': its `values` reference holds 2 point\(s\).*reads one value"
+    ):
+        study_run.run_experiment(_referencing(tmp_path, (("start",), [0.4, 0.5])), "x.yaml", tmp_path)
+
+
+_REFUSED_ON_THE_AXIS = [
+    ({"transform": "log10"}, r"transform on axis 'ReducedWongWang.w'"),
+    ({"reduce": {}}, r"reduce on axis 'ReducedWongWang.w'"),
+]
+
+
+@pytest.mark.parametrize(
+    "axis, slots, said",
+    [(None, slots, said) for slots, said in _REFUSED] + [(axis, {}, said) for axis, said in _REFUSED_ON_THE_AXIS],
+)
+def test_what_only_a_sweep_in_one_program_reads_is_refused_where_every_axis_reads_a_reference(
+    axis, slots, said, tmp_path, monkeypatch
+):
+    """Held at the one value its reference reads, the axis empties the exploration, which a run then drops; the plan and the run refuse what it declares first, as they do beside a static axis."""
+    monkeypatch.setattr(study_run, "_exec_one", lambda *_, **__: pytest.fail("a refused exploration ran"))
+    match = rf"exploration 'again' runs each cell as a whole run.*{said}"
+    with pytest.raises(ValueError, match=match):
+        plan(study_key="s", experiment=_again(tmp_path, axis, **slots), backend="tvboptim", engine="snakemake")
+    with pytest.raises(ValueError, match=match):
+        study_run.run_experiment(_again(tmp_path, axis, **slots), "x.yaml", tmp_path)
+
+
+def test_a_reference_beside_listed_points_is_refused_when_the_run_is_planned(tmp_path):
+    """The plan reads an axis's `values` through the accessor that refuses a second source of points, so the clash surfaces before any cell is counted."""
+    with pytest.raises(ValueError, match=r"exploration axis 'ReducedWongWang.w' declares `values` beside `explored_values`"):
+        plan(
+            study_key="s",
+            experiment=_again(tmp_path, {"explored_values": [0.1, 0.2]}),
+            backend="tvboptim",
+            engine="snakemake",
+        )
+
+
+@pytest.mark.parametrize(
+    "parameter, held, said",
+    [
+        (_W, np.nan, r"axis 'ReducedWongWang.w' at values that are not finite \(\[nan\]\)"),
+        (_THREADS, 2.5, r"axis 'execution.n_threads', whose slot takes integers, at \[2.5\]"),
+    ],
+)
+def test_a_referenced_value_its_slot_cannot_take_is_refused_naming_the_axis(parameter, held, said, tmp_path, monkeypatch):
+    monkeypatch.setattr(study_run, "_exec_one", lambda *_, **__: pytest.fail("a refused cell ran"))
+    with pytest.raises(ValueError, match=rf"exploration 'seeds' runs each cell as a whole run.*{said}"):
+        study_run.run_experiment(_referencing(tmp_path, ((), held), parameter), "x.yaml", tmp_path)
+
+
+def test_a_referenced_value_is_pinned_in_the_type_of_its_slot(tmp_path, monkeypatch):
+    """A whole number stored as a float pins an integer slot as an integer, as a static axis's values are."""
+    pinned = []
+
+    def _cell(run, backend, out_dir, options, prov_ctx, **_):
+        pinned.append(run._pinned_axes[_THREADS])
+        _cell_container(Path(out_dir) / f"{run.get_result_stem()}.h5", 2, False, run.execution.random_seed, pins={_THREADS: 2})
+
+    monkeypatch.setattr(study_run, "_exec_one", _cell)
+    study_run.run_experiment(_referencing(tmp_path, ((), 2.0), _THREADS), "x.yaml", tmp_path)
+    assert pinned == [2, 2] and all(type(value) is int for value in pinned)
 
 
 def test_an_axis_repeating_a_value_is_refused():
@@ -287,6 +405,21 @@ def test_a_reference_to_one_cell_reads_back_what_the_cell_wrote(tmp_path):
     )
     assert shared.dims == (_SEED,) and shared.values.tolist() == [1, 4] and shared.dtype.kind == "i"
     assert "cell_dtype" not in shared.attrs and not [name for name in shared.coords if name.startswith("cell_holds__")]
+
+
+def test_a_reference_to_one_cell_reads_a_history_on_a_prefixed_axis_at_its_own_length(tmp_path):
+    """A history the writer stored on `<variable>__iteration` is read back on `iteration`, and the gather's padding mask for that axis is renamed with it, so the cell keeps the iterations it holds."""
+    from tvbo.data.dataref import resolve_dataref
+    from tvbo.datamodel import DataRef
+
+    _gather(tmp_path, (0, 4, True), (3, 2, False))
+    for seed, n in ((0, 4), (3, 2)):
+        read = resolve_dataref(
+            DataRef(experiment=2, output="algorithm__tune__history__loss", sel={_SEED: seed}), results_root=tmp_path / "out"
+        )
+        assert read.dims == ("iteration",)
+        np.testing.assert_array_equal(read.values, np.arange(n) + 0.5 + seed)
+        assert not [name for name in read.coords if name.startswith("cell_holds__")]
 
 
 def test_a_whole_read_along_an_axis_the_cells_hold_at_different_extents_is_refused(tmp_path):

@@ -1,0 +1,8 @@
+name: GridLocalMinima
+label: Strict local minima of a grid
+description: The strict local minima of a grid of values over its labelled axes, two or more, each with numbers as coordinates, such as a loss landscape over a parameter exploration, to ask whether it has a minimum besides its lowest cell. A cell is a minimum where it is lower than each of its neighbours, the cells one step away along one axis, sharing a face with it, and, with corners, every other cell within one step along each axis. A NaN cell is never a minimum and is never compared with, and a cell on the edge of the grid has the neighbours it has, so a plateau of equal cells holds none. The minima are ordered by value, the lowest first, ties by their coordinates axis by axis in the grid's order. It returns count, the number of minima, coordinates, the coordinate of each minimum on each axis on the axes minimum and axis, the second labelled by the grid's axis names, and value, the value at each minimum on the axis minimum.
+outputs: [count, coordinates, value]
+arguments:
+  values: {description: 'The grid, labelled over two or more axes with numbers as coordinates.'}
+  corners: {value: false, description: 'Whether the cells that share only an edge or a corner with a cell are its neighbours too.'}
+callable: {name: grid_local_minima, module: tvbo.analysis.statistics}

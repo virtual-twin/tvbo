@@ -257,6 +257,30 @@ def test_grid_agreement_counts_no_steps_along_an_axis_the_reference_does_not_spa
     assert _curated("GridAgreement")(grid, row.transpose("q", "p"))["argmin_steps"] == 4.0
 
 
+def test_grid_agreement_counts_the_steps_of_a_uniform_grid_as_an_integer():
+    """Two minima two cells apart on a 32 x 32 grid built with `linspace`, where the distance over the mean spacing is 2.0000000000000004: the step count is the difference of their positions, 2 exactly; on a grid whose spacing is not uniform it stays the distance over the mean spacing."""
+    g, w = np.linspace(0.0, 1.0, 32), np.linspace(0.3, 0.9, 32)
+    assert abs(g[9] - g[7]) / np.diff(g).mean() != 2
+    grid = xr.DataArray(np.add.outer((g - g[7]) ** 2, (w - w[4]) ** 2), dims=["G", "w"], coords={"G": g, "w": w})
+    reference = grid.copy(data=np.add.outer((g - g[9]) ** 2, (w - w[4]) ** 2))
+    steps = _curated("GridAgreement")(grid, reference)["argmin_steps"]
+    assert steps == 2.0 and type(steps) is float
+    uneven = np.array([0.0, 1.0, 3.0, 6.0])
+    grid = xr.DataArray(np.add.outer((uneven - 0.0) ** 2, np.zeros(2)), dims=["G", "w"], coords={"G": uneven, "w": [0.0, 1.0]})
+    reference = grid.copy(data=np.add.outer((uneven - 3.0) ** 2, np.zeros(2)))
+    assert _curated("GridAgreement")(grid, reference)["argmin_steps"] == pytest.approx(3.0 / 2.0)
+
+
+def test_grid_agreement_counts_the_steps_of_a_float32_grid_as_a_whole_number():
+    """A grid stored in float32 on `linspace` axes, whose spacings differ by float32 roundoff and where the distance over the mean spacing is 1.9999999403953552: the axes are evenly spaced to float32's tolerance, so the step count is 2.0 exactly."""
+    g, w = np.linspace(0.0, 1.0, 32, dtype=np.float32), np.linspace(0.3, 0.9, 32, dtype=np.float32)
+    assert abs(float(g[9]) - float(g[7])) / np.diff(g.astype(float)).mean() != 2
+    grid = xr.DataArray(np.add.outer((g - g[7]) ** 2, (w - w[4]) ** 2), dims=["G", "w"], coords={"G": g, "w": w})
+    reference = grid.copy(data=np.add.outer((g - g[9]) ** 2, (w - w[4]) ** 2))
+    steps = _curated("GridAgreement")(grid, reference)["argmin_steps"]
+    assert steps == 2.0 and type(steps) is float
+
+
 def test_grid_agreement_refuses_a_reference_without_a_cell():
     grid = _squared_grid()
     with pytest.raises(ValueError, match="no finite cell"):

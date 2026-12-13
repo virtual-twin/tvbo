@@ -307,7 +307,7 @@ class SimulationStudyBehaviour(Catalogued):
 
         Args:
             format: ``markdown`` / ``md`` (``\\tag`` numbering), ``qmd`` (Quarto ``{#eq-…}`` / ``{#tbl-…}`` anchors), or ``pdf``.
-            part: ``main``, ``supplementary`` or ``all`` — which experiments carry their full paragraph, read from each experiment's declared ``part``. Every experiment appears in the comparison table regardless, so a demoted one is still visible; ``part`` never changes what runs.
+            part: ``main``, ``supplementary`` or ``all`` — which experiments carry their full paragraph and their row in the comparison tables, read from each experiment's declared ``part``. ``supplementary`` renders in full only the models no main experiment uses and refers to the main section for the others, so a document printing both parts carries each model and anchor once, and it is printed in the document that prints the main part, whose anchors its references name; ``part`` never changes what runs.
             level: Heading depth of the model sections, so the block nests under the section that hosts it; experiments sit one level deeper.
             equations: ``semantic`` anchors on model and variable (stable when an experiment is inserted), ``sequential`` anchors on the number, ``none`` leaves equations unnumbered.
             orient: ``auto`` keeps the experiment table narrow, or pin it with ``rows`` / ``columns`` (where the *experiments* go) so the Methods keeps its shape.

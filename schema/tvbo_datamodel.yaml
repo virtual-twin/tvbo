@@ -162,6 +162,12 @@ slots:
             - range: string
         description: >-
             Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open.
+    sheet:
+        range: string
+        description: "The workbook sheet a table is read from, by its name; a delimited text file holds one table and takes none."
+    range:
+        range: string
+        description: "The block of a sheet holding a table, as an A1 range whose first row is its header, e.g. ``C3:I34`` for a panel stacked below others; absent, the table starts in cell A1 and runs to the sheet's last cell."
     derived_from:
         slot_uri: prov:wasDerivedFrom
     provenance:
@@ -2327,17 +2333,17 @@ classes:
             - name
             - description
             - unit
+            - sheet
+            - range
         slot_usage:
             name:
                 required: true
                 description: "The name the array is written under, ``observation__<name>`` in the container; unique among the table's variables."
-        attributes:
             sheet:
-                range: string
                 description: "The workbook sheet the array is on; a delimited text file holds one table and takes none."
             range:
-                range: string
                 description: "The block of the sheet holding the array's table, as an A1 range whose first row is its header, e.g. ``C3:I34`` for a panel stacked below others; read as pandas reads it with ``skiprows``, ``nrows`` and ``usecols``, a blank row inside it included, and refusals name the sheet's own rows. Within a range, a whole block whose columns are labelled by position may leave the headers after its first column blank, as long as each such column holds a cell. Absent, the table starts in cell A1 and runs to the sheet's last cell."
+        attributes:
             column:
                 range: string
                 description: "The column the array is, by its header; absent for the whole sheet."
@@ -2363,9 +2369,16 @@ classes:
         description: "What labels one dim of a ``TableVariable`` (``TableVariable.index``)."
         slots:
             - unit
+            - sheet
+            - range
         slot_usage:
             unit:
                 description: "Unit of the labels, written on the coordinate."
+            sheet:
+                description: >-
+                    The workbook sheet whose `column` labels the dim by position, one label per entry along it in the order the column lists them (`index: {frequency: {sheet: "Figure 5a_freq_Hz", column: value}}`), for an array whose labels the source keeps apart from it, as a bare matrix whose frequencies and times lie on sheets of their own. It lets a one-column variable lie on its own values, which a `column` of its own table, an index of its rows, cannot give it. Refused: a sheet or range without `column`, one beside `positional` or `labels`, a column the table does not hold, a blank cell, a column mixing numbers with text, holding numbers as text or repeating a value, and a column of another length than the table holds along the dim.
+            range:
+                description: "The block holding the table whose `column` labels the dim by position, an A1 range whose first row is its header, as `TableVariable.range` reads it: of `sheet`, or of the variable's own sheet where no `sheet` is given."
         attributes:
             dim:
                 range: string
@@ -2376,7 +2389,7 @@ classes:
                 description: "The dim labelled; also the key of the enclosing ``index``."
             column:
                 range: string
-                description: "Header of the column whose values label the dim, when it differs from the dim's name."
+                description: "Header of the column whose values label the dim, when it differs from the dim's name; with `sheet` or `range`, the column of that table whose values label the dim by position."
             positional:
                 range: boolean
                 description: "Label the dim by position, the integers 0 to n - 1, in place of a column's values or the headers."
@@ -2649,6 +2662,11 @@ classes:
                 range: string
                 description: >-
                     The shape of the parameter's array, as ``(n_nodes,)`` or ``(100, 3)``. A CSV save writes it for each array it links, since a file of rows does not say whether one column is a 1-D array.
+            dims:
+                range: string
+                multivalued: true
+                description: >-
+                    The axis names of the array a network parameter declares by its ``measure``, outermost first, beside its ``shape``. A reference to the array (``output: fcd_hist``, ``network.fcd_hist``) reads it on these axes, by which an equation names them, so ``fcd_hist`` on ``[bin]`` lies on the axis a density of ``tvbo:functions/FCDDistribution`` lies on. Without them it is read on placeholder axes, ``<name>_d<i>``, which a saved result warns of. A declaration of another rank than the array is refused when the array is read.
             dtype:
                 range: string
                 required: false
@@ -3584,7 +3602,7 @@ classes:
                 range: ExplorationCell
                 ifabsent: string(simulation)
                 description: >-
-                    What one cell of the exploration computes. 'simulation' (the default): one simulation at the cell's point, which the backend evaluates together with the other cells and may vectorise. 'run': the whole experiment at the cell's point, every algorithm, optimization and observation, as its own run, exactly what a run pinned there (`tvbo run --pin <axis>=<value>`) computes. Each cell then keeps its own wall-time budgets, histories, timing record and stopping records; `tvbo run` runs the cells one after another and a Snakemake kit fans them out as separate jobs, and either way the cells' containers are gathered into the experiment's one container, every output stacked on the swept axes, which are named by their parameter. An output whose length differs between cells (a fit that stops early) is padded with NaN to the longest, and a reference or figure layer selecting one cell (`sel`) reads back the length that cell wrote, matching the swept value exactly; a reference or figure layer across the cells that would reach the padding, along an axis they hold at different extents or of an output some cells never wrote, is refused, and so is a start from the gathered container (`initial_state.from_experiment`). Each cell is labelled and pinned in the type of its slot. Repeating a fit or a tuning under each seed of an `execution.random_seed` axis is the typical use. The axes take static, distinct, finite values (`domain` or `explored_values`) that their slot can take (integers on `execution.random_seed`) and are fanned by Snakemake only, never vectorised and never beside another fanned axis; `--shard`, `--limit` and `--rendered` do not apply, no optimization may start from the exploration (`depends_on`), and the slots that shape an in-process sweep (`observable`, `record`, `algorithms`, `objectives`, `parameters`, `execution`, a non-grid `strategy`, `mode: zip`, `sweep_seeding: from_previous`, `n_trials` above 1, `average`, `n_parallel`, `parallel_mode`, `parallel_batch_size`, `block_size`, and an axis's `builder`, `element_domains`, `reduce` or `transform`) are refused, since the whole run is what each cell computes.
+                    What one cell of the exploration computes. 'simulation' (the default): one simulation at the cell's point, which the backend evaluates together with the other cells and may vectorise. 'run': the whole experiment at the cell's point, every algorithm, optimization and observation, as its own run, exactly what a run pinned there (`tvbo run --pin <axis>=<value>`) computes. Each cell then keeps its own wall-time budgets, histories, timing record and stopping records; `tvbo run` runs the cells one after another and a Snakemake kit fans them out as separate jobs, and either way the cells' containers are gathered into the experiment's one container, every output stacked on the swept axes, which are named by their parameter. An output whose length differs between cells (a fit that stops early) is padded with NaN to the longest, and a reference or figure layer selecting one cell (`sel`) reads back the length that cell wrote, matching the swept value exactly; a reference or figure layer across the cells that would reach the padding, along an axis they hold at different extents or of an output some cells never wrote, is refused, and so is a start from the gathered container (`initial_state.from_experiment`). Each cell is labelled and pinned in the type of its slot. Repeating a fit or a tuning under each seed of an `execution.random_seed` axis is the typical use. The axes take static, distinct, finite values (`domain` or `explored_values`) that their slot can take (integers on `execution.random_seed`), or the one value a `values` reference holds, an axis of one point that fans nothing out, read when the experiment runs and recorded by every cell as a scalar coordinate, and are fanned by Snakemake only, never vectorised and never beside another fanned axis; `--shard`, `--limit` and `--rendered` do not apply, no optimization may start from the exploration (`depends_on`), and the slots that shape an in-process sweep (`observable`, `record`, `algorithms`, `objectives`, `parameters`, `execution`, a non-grid `strategy`, `mode: zip`, `sweep_seeding: from_previous`, `n_trials` above 1, `average`, `n_parallel`, `parallel_mode`, `parallel_batch_size`, `block_size`, and an axis's `builder`, `element_domains`, `reduce` or `transform`) are refused, since the whole run is what each cell computes.
 
     AnalysisExploration:
         class_uri: tvbo:AnalysisExploration
@@ -3640,7 +3658,7 @@ classes:
                 inlined: true
                 slot_uri: prov:used
                 description: >-
-                    The axis's points read from another run's or an analysis's array (`values: {experiment: 2, output: <name>, sel: {...}}`), whose leading axis gives the points: a fit's per-node vectors, one per repetition, with `sel` dropping any other axis. The reference is read on the Python side when the experiment runs, as a builder's arguments are, so the script never carries the array, and its source is a dependency of the experiment. It stands alone on its axis, never beside `explored_values`, `domain`, `element_domains` or a `builder`, and a reference whose leading axis is labelled by node while other axes follow it is refused, since it would sweep the nodes.
+                    The axis's points read from another run's or an analysis's array (`values: {experiment: 2, output: <name>, sel: {...}}`), whose leading axis gives the points: a fit's per-node vectors, one per repetition, with `sel` dropping any other axis. An array of one value is an axis of one point, such as a fit's selected value run again under several seeds. The reference is read on the Python side when the experiment runs, as a builder's arguments are, so the script never carries the array, and its source is a dependency of the experiment. It stands alone on its axis, never beside `explored_values`, `domain`, `element_domains` or a `builder`, and a reference whose leading axis is labelled by node while other axes follow it is refused, since it would sweep the nodes.
             element_domains:
                 multivalued: true
                 range: Range

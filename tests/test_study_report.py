@@ -208,13 +208,52 @@ def test_every_anchor_is_unique(study):
     assert len(anchors) == len(set(anchors)), f"duplicate anchors: {anchors}"
 
 
-def test_part_selects_which_experiments_get_a_paragraph(study):
-    """`part` moves an experiment's prose, and never hides it from the comparison table."""
+def test_part_selects_which_experiments_get_a_paragraph_and_a_row(study):
+    """`part` moves an experiment's prose and its row in the comparison table; `all` keeps every row."""
     main, supplementary = study.report("qmd"), study.report("qmd", part="supplementary")
     assert "Adds a constant drive." not in main
     assert "Adds a constant drive." in supplementary
     assert "Establishes the resting decay." in main
-    assert "| 3 |" in main, "a demoted experiment still has its row in the table"
+    assert "| 3 |" not in main and "| 1 |" not in supplementary
+    assert "| 1 |" in main and "| 3 |" in study.report("qmd", part="all")
+
+
+_SUPPLEMENTARY_ONLY = """
+  - id: 6
+    label: logistic
+    description: A growth model only a supplementary experiment uses.
+    part: supplementary
+    dynamics:
+      name: Logistic
+      label: Logistic growth
+      state_variables:
+        y:
+          equation: {rhs: "r * y * (1 - y)"}
+          description: population
+      parameters:
+        r: {value: 0.5, unit: 1/s, description: growth rate}
+    integration:
+      method: RungeKutta4thOrder
+      duration: 1.0
+      step_size: 0.001
+      unit: s
+"""
+
+
+def test_the_two_parts_of_one_document_carry_each_model_and_anchor_once(tmp_path):
+    """The supplementary part renders in full only the model no main experiment uses, refers to the main section for the shared one, and no identifier appears in both parts."""
+    path = tmp_path / "Mini.yaml"
+    path.write_text(RECIPE + _SUPPLEMENTARY_ONLY)
+    study = SimulationStudy.from_file(str(path))
+    main, supplementary = study.report("qmd"), study.report("qmd", part="supplementary")
+    identifiers = re.findall(r"\{#([A-Za-z0-9_-]+)\}", main + supplementary)
+    assert identifiers and len(identifiers) == len(set(identifiers)), sorted(
+        i for i in identifiers if identifiers.count(i) > 1
+    )
+    assert "{#sec-model-decay}" in main and "{#sec-model-decay}" not in supplementary
+    assert "described with the main experiments, in @sec-model-decay" in supplementary
+    assert "{#sec-model-logistic}" in supplementary and "{#eq-logistic-y}" in supplementary
+    assert "Logistic growth" not in main
 
 
 def test_the_comparison_table_carries_only_what_varies(study):

@@ -367,8 +367,9 @@ def _expands_per_node(experiment, path: str) -> bool:
 def extract_axes(experiment) -> list[SweepAxis]:
     """Collect every ExplorationAxis declared on *experiment*.
 
-    The axis kind is inferred from the parameter path (see :func:`tvbo.run.backends.axis_kind_of`); placement defaults to ``"auto"`` and is resolved by :func:`plan`. The axes of an exploration whose every cell is a whole run (:func:`tvbo.run.cells.runs_each_cell`) come last, sorted by parameter, and are placed on the workflow.
+    The axis kind is inferred from the parameter path (see :func:`tvbo.run.backends.axis_kind_of`); placement defaults to ``"auto"`` and is resolved by :func:`plan`. The axes of an exploration whose every cell is a whole run (:func:`tvbo.run.cells.runs_each_cell`) come last, sorted by parameter, and are placed on the workflow, except one that reads its point from a reference (``values``), which is one point every cell runs at (:func:`tvbo.run.cells.referenced_pins`) and fans nothing out; such ``values`` beside another source of points, or on the seed axis, is refused here (:func:`tvbo.behaviour.experiment.axis_values`).
     """
+    from tvbo.behaviour.experiment import axis_values
     from tvbo.run.cells import runs_each_cell
     from tvbo.utils import as_list
 
@@ -377,7 +378,13 @@ def extract_axes(experiment) -> list[SweepAxis]:
         (ax, False) for expl in explorations if not runs_each_cell(expl) for ax in as_list(getattr(expl, "space", None))
     ]
     declared += sorted(
-        ((ax, True) for expl in explorations if runs_each_cell(expl) for ax in as_list(getattr(expl, "space", None))),
+        (
+            (ax, True)
+            for expl in explorations
+            if runs_each_cell(expl)
+            for ax in as_list(getattr(expl, "space", None))
+            if axis_values(ax) is None
+        ),
         key=lambda item: str(getattr(item[0], "parameter", "") or ""),
     )
 
@@ -1242,11 +1249,11 @@ def plan(
 
     vectorize, workflow = place_axes(axes, distribute, bk)
 
+    from tvbo.run.cells import refuse_run_cell_slots
+
+    refuse_run_cell_slots(experiment)
     whole_run = [ax for ax in axes if ax.whole_run]
     if whole_run:
-        from tvbo.run.cells import refuse_run_cell_slots
-
-        refuse_run_cell_slots(experiment)
         _refuse_whole_run_placement(experiment, whole_run, workflow, engine, set(distribute.get("vectorize") or []))
 
     unsized = sorted(ax.parameter for ax in workflow if ax.runtime_sized)

@@ -113,12 +113,14 @@ def curated_entry(cls_name: str, name: str) -> dict | None:
 
     Cached because a recipe naming the same entity twice — every node of a homogeneous network — would otherwise re-read and re-parse the same file per object. Callers must not mutate the result: :func:`expand_iri` only feeds it to :func:`tvbo.utils.deep_merge`, which mutates neither side, and :meth:`IriEnrichable._from_database` only reads it into a constructor.
 
+    A relative file reference the entry holds (:data:`tvbo.utils.yaml_loader._PATH_KEYS`) is made absolute against the entry's own folder, since it is written relative to the file that declares it and a recipe inheriting the entry may sit anywhere.
+
     The entry's own ``iri`` is dropped: keeping it would make the expanded record ask to be expanded again on every later construction, and a self-referential entry would not terminate. So is its envelope: :func:`normalize` strips the recipe's own ``tvbo_class`` before expanding, and a curated record that carries one would put it back. Every network sidecar in the database opens with ``tvbo_class: tvbo:Network``, so a recipe naming a curated network by ``iri`` would otherwise carry the curated file's envelope into the object built from the recipe.
     """
     import yaml
 
     from tvbo.data.registry import _CATEGORIES, resolve
-    from tvbo.utils.yaml_loader import ENVELOPE_KEYS
+    from tvbo.utils.yaml_loader import ENVELOPE_KEYS, _anchor_paths
 
     if cls_name not in _CATEGORIES:
         return None
@@ -129,6 +131,7 @@ def curated_entry(cls_name: str, name: str) -> dict | None:
     entry = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(entry, dict):
         return None
+    _anchor_paths(entry, path.parent)
     entry.pop("iri", None)
     for envelope_key in ENVELOPE_KEYS:
         entry.pop(envelope_key, None)

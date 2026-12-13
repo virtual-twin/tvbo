@@ -196,10 +196,10 @@ def test_a_reference_to_a_network_needs_the_array_it_takes(root):
         dataref.resolve_dataref(DataRef(iri=str(_member_file(root)), output="tracts"))
 
 
-def _with_network_array(tmp_path, held: bool):
-    """A network on disk whose network parameter ``hist`` declares the array at ``fcd/hist``, held in its companion or not."""
+def _with_network_array(tmp_path, held: bool, dims=None):
+    """A network on disk whose network parameter ``hist`` declares the array at ``fcd/hist``, on the axes *dims* where given, held in its companion or not."""
     net = Network.from_matrix(weights=_raw("01")[0], lengths=_raw("01")[1], labels=LABELS)
-    net.parameters["hist"] = Parameter(name="hist", measure="fcd/hist")
+    net.parameters["hist"] = Parameter(name="hist", measure="fcd/hist", dims=dims)
     if held:
         net.set_array("fcd/hist", np.arange(5.0))
     path = tmp_path / "declared.yaml"
@@ -207,9 +207,25 @@ def _with_network_array(tmp_path, held: bool):
     return path
 
 
-def test_a_reference_reads_a_network_array_as_stored(tmp_path):
+def test_a_reference_reads_a_network_array_as_stored_on_placeholder_axes_where_its_parameter_names_none(tmp_path):
     da = dataref.resolve_dataref(DataRef(iri=str(_with_network_array(tmp_path, held=True)), output="hist"))
     np.testing.assert_array_equal(da.values, np.arange(5.0))
+    assert da.dims == ("hist_d0",)
+
+
+def test_a_network_array_lies_on_the_axes_its_parameter_declares_after_a_save(tmp_path):
+    da = dataref.resolve_dataref(DataRef(iri=str(_with_network_array(tmp_path, held=True, dims=["bin"])), output="hist"))
+    assert da.dims == ("bin",)
+    np.testing.assert_array_equal(da.values, np.arange(5.0))
+
+
+def test_a_network_array_declared_on_another_number_of_axes_is_refused_naming_both(tmp_path):
+    ref = DataRef(iri=str(_with_network_array(tmp_path, held=True, dims=["bin", "window"])), output="hist")
+    with pytest.raises(
+        ValueError,
+        match=r"network parameter `hist` declares its array at fcd/hist on 2 axes \['bin', 'window'\], and the companion holds it on 1, shape \(5,\)",
+    ):
+        dataref.resolve_dataref(ref)
 
 
 def test_a_network_array_the_companion_does_not_hold_is_refused_naming_where_it_is_declared(tmp_path):

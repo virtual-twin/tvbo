@@ -181,6 +181,13 @@ def test_the_merged_ontology_defines_every_class_the_schema_names_in_its_namespa
     assert not undefined
 
 
+@pytest.mark.parametrize("slot", ["sheet", "range"])
+def test_a_slot_classes_word_in_their_own_way_is_defined_by_its_one_schema_description(merged, schema, slot):
+    """`TableVariable` and `TableIndex` share `sheet` and `range`, each wording them for itself in its `slot_usage`; the ontology defines the slot by the description the schema gives it once, in the TVB-O scheme."""
+    assert set(merged.objects(TVBO[slot], SKOS.definition)) == {Literal(schema.schema.slots[slot].description)}
+    assert (TVBO[slot], SKOS.inScheme, URIRef(str(TVBO).rstrip("/"))) in merged
+
+
 def test_the_merged_ontology_labels_a_class_with_a_title_by_the_title_alone(merged, schema):
     titled = {
         URIRef(schema.get_uri(cls, expand=True)): Literal(cls.title) for cls in schema.all_classes().values() if cls.title
