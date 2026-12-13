@@ -20,7 +20,7 @@ from sympy.printing.codeprinter import CodePrinter
 from sympy.printing.precedence import PRECEDENCE
 from sympy.printing.pycode import PythonCodePrinter as _PythonCodePrinter
 
-from tvbo.codegen.dims import MODULE_REDUCTIONS, NAME_ARGUMENTS, dims_reader, is_static, named_axis
+from tvbo.codegen.dims import MODULE_REDUCTIONS, NAME_ARGUMENTS, broadcast_by_name, dims_reader, is_static, named_axis
 from tvbo.datamodel import Equation
 from tvbo.parse.expression import parse_eq
 
@@ -2054,6 +2054,7 @@ def render_expression(
     infer_broadcasting=False,
     preserve_order=False,
     dims=None,
+    laid_axes=None,
 ):
     """Render a SymPy expression or string to target format code.
 
@@ -2075,6 +2076,8 @@ def render_expression(
         If True, keep the source term order (no SymPy Add/Mul canonicalization) so generated code matches reference code operation-for-operation.
     dims : dict, optional
         The axis names each symbol carries (:func:`tvbo.codegen.dims.expression_dims`), so an axis argument may be a name (``sum_axis(x, node)``) and is resolved to its position here.
+    laid_axes : dict, optional
+        The axes each symbol the expression reads carries, on which the operands of each elementwise combination are laid on one set of axes by name (:func:`tvbo.codegen.dims.broadcast_by_name`); given, they stand for *dims*.
     """
     if user_functions is None:
         user_functions = {}
@@ -2085,6 +2088,8 @@ def render_expression(
         # preserve_order: parse unevaluated + print order='none' so SymPy keeps the authored term order (float +/* are non-associative).
         _po = {"evaluate": False} if preserve_order else {}
         expression = parse_eq(expression, parameters=parameters, functions=func_names, **_po)
+    if laid_axes is not None:
+        expression, dims = broadcast_by_name(expression, laid_axes), laid_axes
 
     printer = get_printer(format, parameters=parameters, order="none" if preserve_order else None)
     printer.dims_env = dict(dims or {})
