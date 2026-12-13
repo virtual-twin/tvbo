@@ -291,13 +291,14 @@ class WorkflowPlan:
 # Sweep extraction
 
 
-def _axis_values(ax) -> tuple[float | str, ...]:
-    """Materialise an ExplorationAxis into a tuple of values, its point count from :func:`tvbo.utils.range_point_count` as the generated grid counts it: each number as a float, and a string, the ``iri`` an analysis's axis over curated functions takes, as written."""
-    from tvbo.utils import range_point_count
+def _axis_values(ax) -> tuple[float | int | str, ...]:
+    """Materialise an ExplorationAxis into a tuple of values, its point count from :func:`tvbo.utils.range_point_count` as the generated grid counts it. The values an axis lists are kept as written where every one is an integer (:func:`tvbo.utils.is_int`), so a sweep over integers is laid out on integer coordinates; otherwise each number is a float and each string, the ``iri`` an analysis's axis over curated functions takes, is kept as written. An experiment's axis is never integer, since the datamodel reads its ``explored_values`` as floats."""
+    from tvbo.utils import is_int, range_point_count
 
     vals = list(getattr(ax, "explored_values", None) or [])
     if vals:
-        return tuple(v if isinstance(v, str) else float(v) for v in vals)
+        integer = all(map(is_int, vals))
+        return tuple(v if integer or isinstance(v, str) else float(v) for v in vals)
     dom = getattr(ax, "domain", None)
     if dom is None:
         return ()

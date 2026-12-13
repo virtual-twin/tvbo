@@ -2,7 +2,7 @@
 
 JAX fixes its platform the first time it initialises, so a generated script has exactly one chance to honour the declaration: an ``os.environ.setdefault("JAX_PLATFORMS", ...)`` emitted above ``import jax``. That makes the line load-bearing rather than cosmetic — if it is missing, or names the wrong platform, the run silently lands on whatever device JAX picked and nothing downstream can move it.
 
-The mapping itself lives in one helper (:func:`tvbo.templates.tvboptim.utils.jax_platform`) because three call sites need it — both codegen templates and the in-process analysis renderer — and a fourth spelling of ``gpu -> cuda`` is how they drift apart.
+The mapping itself lives in one helper (:func:`tvbo.templates.tvboptim.utils.jax_platform`) because three call sites need it — both codegen templates and the in-process analysis renderer — and a fourth spelling of ``gpu -> cuda,cpu`` is how they drift apart.
 """
 
 import pytest
@@ -66,7 +66,7 @@ def _render(tmp_path, execution_block):
     return exp.render_code("tvboptim")
 
 
-@pytest.mark.parametrize("accelerator,platform", [("cpu", "cpu"), ("gpu", "cuda"), ("tpu", "tpu")])
+@pytest.mark.parametrize("accelerator,platform", [("cpu", "cpu"), ("gpu", "cuda,cpu"), ("tpu", "tpu,cpu")])
 def test_declared_accelerator_pins_the_platform_before_import(tmp_path, accelerator, platform):
     """Assert the contract, not the spelling: the emitted source is formatter-wrapped."""
     code = _render(tmp_path, f"execution:\n  accelerator: {accelerator}\n")
@@ -83,6 +83,7 @@ def test_auto_leaves_detection_to_jax(tmp_path, execution_block):
 
 
 def test_helper_is_the_single_source_of_the_mapping():
-    assert jax_platform("gpu") == "cuda"
+    """An accelerator is listed first, where JAX computes, and the CPU after it: tvboptim reports a batched exploration's progress through `jax.debug.callback`, which places its inputs on a CPU device, so a pin naming the accelerator alone fails every such run."""
+    assert jax_platform("gpu") == "cuda,cpu"
     assert jax_platform("auto") is None and jax_platform(None) is None
-    assert jax_platform("cpu") == "cpu" and jax_platform("TPU") == "tpu"
+    assert jax_platform("cpu") == "cpu" and jax_platform("TPU") == "tpu,cpu"

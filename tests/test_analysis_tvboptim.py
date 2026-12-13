@@ -729,9 +729,9 @@ def test_a_missing_device_list_still_resolves(monkeypatch):
     [
         ("auto", None),
         ("cpu", "cpu"),
-        ("gpu", "cuda"),
-        ("tpu", "tpu"),
-        ("GPU", "cuda"),
+        ("gpu", "cuda,cpu"),
+        ("tpu", "tpu,cpu"),
+        ("GPU", "cuda,cpu"),
         (None, None),
         ("", None),
     ],
@@ -748,7 +748,7 @@ def test_accelerator_that_cannot_be_applied_is_reported(caplog):
 
     with caplog.at_level("WARNING", logger="tvbo.run"):
         render_tvboptim(_Analysis(rhs="a * 2", execution=_Execution(accelerator="tpu")), {"a": _da([1.0], ["mode"])})
-    assert "cannot be applied" in caplog.text and "JAX_PLATFORMS=tpu" in caplog.text
+    assert "cannot be applied" in caplog.text and "JAX_PLATFORMS=tpu,cpu " in caplog.text
 
 
 # -------------------------- what an observer's chain prints, the host analysis prints too

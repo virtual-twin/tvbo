@@ -121,7 +121,7 @@ def study_code(analysis, root: Path) -> list[str]:
     for axis in swept_axes(analysis):
         key = axis.parameter.partition(".")[2]
         declared = _slot(arguments[key], "value")
-        choices[key] = [str(cell_value(declared, v)) for v in axis.values]
+        choices[key] = [str(cell_value(declared, v, axis)) for v in axis.values]
     templates = _templates(command)
     argv, null_argv = ([str(t) for t in as_list(_slot(command, slot))] for slot in ("argv", "null_argv"))
     fields = sorted({field for template in templates for _, field, _, _ in _parse(template) if field is not None})

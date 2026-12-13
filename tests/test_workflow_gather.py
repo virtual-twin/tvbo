@@ -628,6 +628,22 @@ def test_cells_of_an_axis_declaring_one_value_gather_into_the_container_the_whol
     xr.testing.assert_allclose(_results(tmp_path / "cells" / f"{STEM}.h5"), _results(tmp_path / "whole" / f"{STEM}.h5"))
 
 
+@pytest.mark.backend_tvboptim
+def test_a_float_parameter_swept_over_values_written_as_integers_is_fanned_and_gathered_at_floats(tmp_path):
+    """The experiment's axis reads `explored_values: [1, 2, 3]` of the float parameter `gain` as floats: its kit names the parts `gain=1.0`, `gain=2.0` and `gain=3.0`, and the cells pinned there gather into the float coordinates a run of the whole sweep writes."""
+    smk = _snakefile(tmp_path, FANNED_ON_GAIN.replace("explored_values: [0.5, 1.0]", "explored_values: [1, 2, 3]"))
+    assert "SWEEP_EXP_200_GAIN = [1.0, 2.0, 3.0]\n" in smk and 'f"{OUT_DIR}/200/gain={{gain}}/' in smk
+    recipe = tmp_path / "sweep.yaml"
+    _tvbo("run", recipe, "-o", tmp_path / "whole")
+    for gain in ("1.0", "2.0", "3.0"):
+        _tvbo("run", recipe, f"--pin=Kuramoto.gain={gain}", "-o", tmp_path / "cells" / f"gain={gain}")
+    _tvbo("workflow", "finalize", tmp_path / "cells", "-o", tmp_path / "cells", "--stem", STEM, "--spec", recipe)
+    gathered, whole = (_results(root / f"{STEM}.h5") for root in (tmp_path / "cells", tmp_path / "whole"))
+    assert gathered["Kuramoto.gain"].dtype.kind == whole["Kuramoto.gain"].dtype.kind == "f"
+    assert gathered["Kuramoto.gain"].values.tolist() == [1.0, 2.0, 3.0]
+    xr.testing.assert_allclose(gathered, whole)
+
+
 def test_a_recorded_command_that_does_not_parse_is_refused_naming_its_cell(sweep, tmp_path):
     cells = _cells_copy(sweep, tmp_path)
     _without_pinned_axis(cells, "tvbo run 'spec.yaml --pin=Kuramoto.omega={omega}")
