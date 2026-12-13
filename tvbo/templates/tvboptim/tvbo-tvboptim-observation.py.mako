@@ -14,7 +14,7 @@ from tvbo.templates.tvboptim.utils import (
     used_const as _used_const, collect_used_argument_arrays,
     functions_by_name as _functions_by_name, reduction_has_memory, pipeline_step_name, kernel_support_steps as _kernel_support_steps, kernel_sample_count as _kernel_sample_count,
     _assert_transient_on_sample_grid, assert_measured_window_is_stable, streaming_time_periods,
-    monitor_class_name, kernel_arguments, render_jax_default, obs_sources, obs_equation,
+    monitor_class_name, kernel_arguments, render_jax_default, obs_sources, obs_equation, called_name,
 )
 
 model = experiment.dynamics
@@ -1093,7 +1093,7 @@ from ${module} import ${class_name} as _Ext${class_name}
 % endfor
 % endfor
 
-<% _all_obs_dims, _all_step_dims = axes if axes is not None else _observation_axes(experiment, reductions) %>\
+<% _all_obs_dims, _all_step_dims, _all_step_laid = axes if axes is not None else _observation_axes(experiment, reductions) %>\
 <% _kernel_reach = [] %>\
 <% memory_monitors = set() if memory_monitors is None else memory_monitors %>\
 % for obs in obs_list:
@@ -1676,8 +1676,8 @@ class ${class_name}(AbstractMonitor):
     # The output this step reads (utils.step_input), the window it is given, the settle its head, where it reads the pipeline's own input.
     _read = step_input(step.get('input'), [st['name'] for st in pipeline[:step_idx]], [step_output_names(st.get('output'), st['name']) for st in pipeline[:step_idx]])
     input_var = '_data' if _read is None else f'_{_read}'
-    # The axes this step reads, as utils.observation_axes follows them, so an equation step may name one (`sum_axis(x, node)`).
-    _step_dims = _all_step_dims[obs_name][step_idx] if obs_name in _all_step_dims else None
+    # The axes this step reads, as utils.observation_axes follows them, so an equation step may name one (`sum_axis(x, node)`), and its equation where that lays its operands by name (utils.LaidEquation).
+    _step_dims, _step_laid = (_all_step_dims[obs_name][step_idx], _all_step_laid[obs_name][step_idx]) if obs_name in _all_step_dims else (None, None)
 %>
 % if is_static:
 % if not (_segmented and step_idx < _join_idx):
@@ -1817,7 +1817,7 @@ class ${class_name}(AbstractMonitor):
     if not call_parts:
         call_parts.append(input_var)
 %>
-        ${prefixed_output} = ${step_name}(${', '.join(call_parts)})
+        ${prefixed_output} = ${called_name(_step_laid, step_name, obs_name, step_idx)}(${', '.join(call_parts)})
 % elif step.get('source_code'):
         ${prefixed_output} = ${step['source_code'].replace('_input', input_var)}
 % elif step.get('equation'):
@@ -1826,6 +1826,7 @@ class ${class_name}(AbstractMonitor):
         step['equation'], input_var, {**obs['agg_params'], **literal_arguments(step['arguments']), **(step.get('equation_params') or {})}, step.get('equation_derived'),
         observation_scalars(obs), f"Observation {obs_name!r} step {step_name!r}", user_functions, _step_dims,
         bound={**{_a: f"_{_v}" for _a, _v in (step.get('arguments') or {}).items() if isinstance(_v, str) and _v in step_names}, **step['used']},
+        laid_axes=getattr(_step_laid, 'env', None),
     )
 %>\
         ${prefixed_output} = ${_emitted}

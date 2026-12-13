@@ -661,53 +661,72 @@ def _same_parts(parts, held) -> bool:
     return all(a is b for a, b in zip(parts, held, strict=True))
 
 
+_BROADCAST_AXES = sp.Function("broadcast_axes", commutative=True)
+"""``broadcast_axes(x, held, to)``, the call :func:`broadcast_by_name` wraps an operand in to lay its axes *held* on *to*, commutative like its array, so arithmetic prints as written."""
+
+
+class PositionalPairing(ValueError):
+    """An operand whose axes cannot be followed combined with one whose axes are known, which numpy would pair by position (:func:`broadcast_by_name`)."""
+
+
 def broadcast_by_name(expr, env: Mapping[str, Dims | None]):
     """*expr* with the operands of each elementwise combination laid on one set of axes by name, as xarray combines labelled arrays, given *env*, the axes of each symbol it reads.
 
-    Where the operands' axes differ, each array among them is wrapped in ``broadcast_axes(x, held, to)``, which moves its axes *held* into the order *to* and adds a length-one axis for each it lacks, so a value from which a reduction removed an axis meets another by name rather than by position. The combination's axes are its operands' together, in the order *env* first names them and any other after them in the order the operands do. A combination whose operands agree, or whose operands' axes cannot be followed and are beside scalars only, is left as it is, as is the whole expression where nothing is laid.
+    Where numpy would pair the operands' axes by position otherwise than by name, each array among them is wrapped in ``broadcast_axes(x, held, to)``, which moves its axes *held* into the order *to* and adds a length-one axis for each it lacks, so a value from which a reduction removed an axis meets another by name rather than by position. The combination's axes are then its operands' together, in the order *env* first names them and any other after them in the order the operands do, and an array whose axes are the trailing axes of those, in their order, is left as it is. A combination whose operands numpy already pairs by name, each operand's axes the trailing axes of the longest's (:func:`_broadcast`), is left as it is, so a positional operation after it sees the axes in numpy's order, as is one whose operands' axes cannot be followed and are beside scalars only, and the whole expression where nothing is laid; what laying rebuilds keeps its form, unevaluated.
 
     Raises:
-        ValueError: An operand whose axes cannot be followed (a primitive with no axis rule, such as ``diag`` or ``squeeze`` without an axis) is combined with one whose axes are known, which numpy would pair by position, naming the two.
+        PositionalPairing: An operand whose axes cannot be followed (a primitive with no axis rule, such as ``diag`` or ``squeeze`` without an axis) is combined with one whose axes are known, which numpy would pair by position, naming the two.
+        ValueError: An operand that carries one axis name more than once, as a matrix declared on ``(node, node)`` does, is combined with operands it would be laid beside, since no name tells its axes apart, naming the operand.
     """
     order = list(dict.fromkeys(name for axes in env.values() if axes for name in axes))
-    names = {key: None if axes is None else tuple((name, None) for name in axes) for key, axes in env.items()}
+    axes_of = _axes_reader({key: None if axes is None else tuple((name, None) for name in axes) for key, axes in env.items()})
 
     def laid(parts):
-        held = [expression_axes(part, names) for part in parts]
+        held = [axes_of(part) for part in parts]
         unknown = [part for part, axes in zip(parts, held, strict=True) if axes is None]
         known = next(((part, axes) for part, axes in zip(parts, held, strict=True) if axes), None)
         if unknown and known:
-            raise ValueError(
+            raise PositionalPairing(
                 f"`{unknown[0]}` has axes no name describes, beside `{known[0]}` on {list(_names(known[1]))}, so the two would be paired by position. Name the axis the primitive acts on where it takes one, or combine the operand with scalars only."
             )
         if unknown:
             return parts
         held = [_names(axes) for axes in held]
-        if len({axes for axes in held if axes}) < 2:
+        if _broadcast(held) is not None:
             return parts
+        for part, axes in zip(parts, held, strict=True):
+            if repeated := next((name for name in axes if axes.count(name) > 1), None):
+                raise ValueError(
+                    f"`{part}` carries the axis name {repeated!r} more than once, {list(axes)}, so laying it by name beside the operands it is combined with cannot tell those axes apart. Give each axis its own name, as `node_i` and `node_j`."
+                )
         seen = list(dict.fromkeys(name for axes in held for name in axes))
         to = tuple(sorted(seen, key=lambda name: order.index(name) if name in order else len(order) + seen.index(name)))
         return [lay(part, axes, to) for part, axes in zip(parts, held, strict=True)]
 
     def lay(part, held, to):
-        """*part*, which carries the axes *held*, on the axes *to*; a truth value other than a symbol (which SymPy also counts as one) through its operands, since a condition takes no array in its place."""
-        if not held or held == to:
+        """*part*, which carries the axes *held*, on the axes *to*: as it is where *held* are the trailing axes of *to*, and a truth value other than a symbol (which SymPy also counts as one) through its operands, since a condition takes no array in its place."""
+        if held == to[len(to) - len(held) :]:
             return part
         if isinstance(part, sp.logic.boolalg.Boolean) and not isinstance(part, sp.Symbol):
-            return part.func(*(lay(arg, _names(expression_axes(arg, names) or ()), to) for arg in part.args))
-        return sp.Function("broadcast_axes")(part, sp.Tuple(*map(sp.Symbol, held)), sp.Tuple(*map(sp.Symbol, to)))
+            return built(part.func, [lay(arg, _names(axes_of(arg) or ()), to) for arg in part.args])
+        return _BROADCAST_AXES(part, sp.Tuple(*map(sp.Symbol, held)), sp.Tuple(*map(sp.Symbol, to)))
+
+    def built(func, args):
+        """``func(*args)`` as it stands, so laying wraps operands and keeps the expression's own form."""
+        with sp.evaluate(False):
+            return func(*args)
 
     def rewrite(node):
         if isinstance(node, sp.Piecewise):
             held = [part for pair in node.args for part in (pair.expr, pair.cond)]
             parts = laid([rewrite(part) for part in held])
-            return node if _same_parts(parts, held) else sp.Piecewise(*zip(parts[::2], parts[1::2], strict=True))
+            return node if _same_parts(parts, held) else built(sp.Piecewise, zip(parts[::2], parts[1::2], strict=True))
         if not node.args or isinstance(node, (sp.Symbol, sp.Indexed)):
             return node
         args = [rewrite(arg) for arg in node.args]
         if _combines(node):
             args = laid(args)
-        return node if _same_parts(args, node.args) else node.func(*args)
+        return node if _same_parts(args, node.args) else built(node.func, args)
 
     return rewrite(sp.sympify(expr))
 

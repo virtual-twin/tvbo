@@ -305,15 +305,20 @@ SCALINGS = {
     "inline": "_samples = (_conv - 1.0) * 5.6 * 0.02",
     "function": "_samples = volterra_transform(data=_conv)",
     "none": "_samples = _conv",
+    "centred": "_samples = _conv + jnp.expand_dims(-jnp.mean(_conv, 1), (1,))",
 }
 """How the strided BOLD pipeline closes, and the line its streamed reducer emits for that close."""
 
 
 def _strided(scaling):
-    """The curated strided BOLD pipeline closing on its own inline `volterra_transform` step, on a call to the declared Function, or on no scaling, with the functions it calls."""
+    """The curated strided BOLD pipeline closing on its own inline `volterra_transform` step, on that step centring the convolution over the nodes, on a call to the declared Function, or on no scaling, with the functions it calls."""
     pipeline = list(Observation.from_db("BOLD_HRF_strided").pipeline)
     if scaling == "inline":
         return {"pipeline": pipeline}
+    if scaling == "centred":
+        step = pipeline[-1]
+        centred = step.model_copy(update={"equation": step.equation.model_copy(update={"rhs": "X - mean(X, node)"})})
+        return {"pipeline": [*pipeline[:-1], centred]}
     if scaling == "none":
         return {"pipeline": pipeline[:-1]}
     call = FunctionCall(
@@ -328,6 +333,18 @@ def test_a_streamed_bold_emits_its_pipelines_own_scaling_step(scaling):
     dt, period, streamed = CARRYING["BOLD_HRF_strided"]
     code = _experiment("BOLD_HRF_strided", dt, 30 * period, **_strided(scaling), **streamed).render_code("tvboptim")
     assert [line.strip() for line in code.splitlines() if line.strip().startswith("_samples =")] == [SCALINGS[scaling]]
+
+
+def test_a_streamed_bold_refuses_a_scaling_function_whose_equation_the_convolution_would_lay():
+    """The streamed reducer calls a declared Function on the `(time, node)` convolution, where a function centring its argument over the nodes would need a copy laid on those axes, which only the materialised monitor's `(time, variable, node)` input is given."""
+    dt, period, streamed = CARRYING["BOLD_HRF_strided"]
+    strided = _strided("function")
+    centring = VOLTERRA_FUNCTION.model_copy(update={"equation": Equation(rhs="data - mean(data, node)")})
+    experiment = _experiment(
+        "BOLD_HRF_strided", dt, 30 * period, {"volterra_transform": centring}, pipeline=strided["pipeline"], **streamed
+    )
+    with pytest.raises(ValueError, match="'volterra_transform'.*write the scaling as the step's own equation"):
+        experiment.render_code("tvboptim")
 
 
 @pytest.mark.parametrize("scaling", list(SCALINGS))
