@@ -1,0 +1,12 @@
+name: SharedGridMedian
+label: Median of ragged series on one shared grid
+description: The median over several series, such as the loss of each repetition of a fit against its own wall time, taken on one grid of times every series covers. A series is its finite records along `dim`, the entries where both its value and its time are finite, so a repetition that recorded fewer points, NaN behind its last record as a gather of whole-run cells pads it, is read at its own length. The grid holds n_points equally spaced times from the latest first time to the earliest last time over the series, where every series has a value; each series is interpolated linearly onto it, as numpy's interp does, and the median is taken across the series. Every axis besides `dim` and `across`, such as a fitting method, is kept with its labels, with a grid of its own for each of its entries. A series of fewer than two finite records, one whose times do not increase, and series that share no stretch of time are refused. It returns median and times, its grid, on the other axes and a last axis point.
+outputs: [median, times]
+output_dims: {of: values, drop: [dim, across], add: [point]}
+arguments:
+  values: {description: 'The series, labelled along `dim` and `across`, NaN behind the last record of a shorter one.'}
+  times: {description: 'The time of each record, on the axes of `values`.'}
+  dim: {description: 'Name of the dimension a series runs along, such as `step`.'}
+  across: {description: 'Name of the dimension the series lie along, such as `execution.random_seed`.'}
+  n_points: {description: 'Number of times on the shared grid.'}
+callable: {name: shared_grid_median, module: tvbo.analysis.statistics}

@@ -58,13 +58,15 @@ NETWORK_ARRAYS = {
     "fcd_edges": {
         "measure": "fcd/edges",
         "description": f"Edges of the bins of the empirical FCD-value histogram `fcd_hist`, from -1 to 1: tvboptim's `fcd_edges` in `src/tvboptim/data/{FCD_SOURCE}`.",
+        "dims": ["fcd_edge"],
     },
     "fcd_hist": {
         "measure": "fcd/hist",
         "description": f"The empirical FCD-value histogram tvboptim ships with dk_average, one value per bin of `fcd_edges`: tvboptim's `fcd_hist` in `src/tvboptim/data/{FCD_SOURCE}`. `tvboptim.data.load_fcd_distribution` divides it by its sum and the bin width to give the density on the bin midpoints that Pille et al. (2026) fit the FCD to. {FCD_PROVENANCE}",
+        "dims": ["bin"],
     },
 }
-"""The network arrays imported from tvboptim's FCD data, keyed by the network parameter that declares each and by the NPZ key it is read from: its path in the companion and its description."""
+"""The network arrays imported from tvboptim's FCD data, keyed by the network parameter that declares each and by the NPZ key it is read from: its path in the companion, its description and the axes it lies on, ``bin`` the axis a density of ``tvbo:functions/FCDDistribution`` lies on."""
 
 ABBREV_TO_FREESURFER = {
     # Left cortical

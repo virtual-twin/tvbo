@@ -9,7 +9,7 @@ the table compares only what actually differs.
 
 Context Variables:
 - experiments: the SimulationExperiment list to describe, in declared order
-- part: 'main' | 'supplementary' | 'all' — which experiments carry their full paragraph
+- part: 'main' | 'supplementary' | 'all' — which experiments carry their full paragraph and a row in the tables; 'supplementary' renders in full only the models no main experiment uses and refers to the main section for the others, so the two parts share no anchor
 - level: heading depth the block is inserted at, so it nests under its host section
 - fmt: 'qmd' (Quarto anchors) or 'markdown' (\tag numbering)
 - eqs: a report.Equations carrying the numbering across the whole render
@@ -19,9 +19,11 @@ Context Variables:
 from tvbo.utils import report
 
 families = report.model_families(experiments)
-in_part = lambda e: part == 'all' or str(report.slot(e, 'part', 'main')) == part
+part_of = lambda e: str(report.slot(e, 'part', 'main'))
+in_part = lambda e: part == 'all' or part_of(e) == part
 part_experiments = [e for e in experiments if in_part(e)]
 heading = '#' * max(1, int(level))
+own = '-supplementary' if part == 'supplementary' else ''
 %>\
 <%def name="equations(model, keys=None)">\
 % for name, ltx in report.model_equations(model, 'state', derivative_notation, mul_symbol):
@@ -50,10 +52,22 @@ ${eqs.block(ltx, model, name)}
 % endfor
 </%def>\
 % for family in families:
-<% members = [e for e in family.experiments if in_part(e)] %>\
+<%
+members = [e for e in family.experiments if in_part(e)]
+name = report.slot(family.base.model, 'name', family.label)
+section = 'sec-model-' + report.section_slug(name)
+%>\
 % if members:
+% if part == 'supplementary' and any(part_of(e) == 'main' for e in family.experiments):
+<% caption = f"Supplementary experiments using the {family.label}. Quantities identical across its experiments are stated with the model and omitted here." %>\
 
-${heading} ${family.label}${eqs.heading_anchor('sec-model-' + report.section_slug(report.slot(family.base.model, 'name', family.label)))}
+${heading} ${family.label}${eqs.heading_anchor(section + own)}
+
+The ${family.label} and its variants are described with the main experiments, in ${f"@{section}" if fmt == 'qmd' else "the main Methods"}.
+% else:
+<% caption = f"Experiments using the {family.label}. Quantities identical across them are stated above and omitted here." %>\
+
+${heading} ${family.label}${eqs.heading_anchor(section)}
 
 % if report.slot(family.base.model, 'description', None):
 ${report.slot(family.base.model, 'description').strip()}
@@ -66,13 +80,13 @@ ${functions(family.base.model)}\
 
 ${report.captioned(report.event_table(report.slot(family.base.model, 'events'), derivative_notation, report.symbol_scope(family.base.model)),
                    f"Events of the {family.label}: stimuli, resets and the conditions that fire them.",
-                   f"events-{report.slot(family.base.model, 'name', family.label)}", fmt, eqs)}\
+                   f"events-{name}", fmt, eqs)}\
 % endif
 
 ${report.captioned(report.symbol_table(family.base.model, report.study_sweeps(family.experiments),
                                        report.coupling_of(family.experiments), report.node_parameters(family.experiments)),
                    f"Symbols of the {family.label}, including those its coupling introduces.",
-                   f"model-{report.slot(family.base.model, 'name', family.label)}", fmt, eqs)}\
+                   f"model-{name}", fmt, eqs)}\
 % for variant in family.variants:
 <% changed = variant.delta.eq_svars | variant.delta.dvars %>\
 
@@ -86,15 +100,14 @@ ${derived(variant.model, changed)}\
 
 ${report.captioned(report.variant_parameter_table(family),
                    f"Parameters the variants of the {family.label} change; everything else is as above.",
-                   f"variants-{report.slot(family.base.model, 'name', family.label)}", fmt, eqs)}\
+                   f"variants-{name}", fmt, eqs)}\
 % if report.coupling_of(family.experiments):
 
 ${report.coupling_prose(family.experiments, eqs)}
 % endif
+% endif
 
-${report.captioned(report.experiment_table(family.experiments, family.shared_parameters, orient),
-                   f"Experiments using the {family.label}. Quantities identical across them are stated above and omitted here.",
-                   f"experiments-{report.slot(family.base.model, 'name', family.label)}", fmt, eqs)}\
+${report.captioned(report.experiment_table(members, family.shared_parameters, orient), caption, f"experiments-{name}{own}", fmt, eqs)}\
 % endif
 % endfor
 ## Each experiment's paragraph prints once, after all family cards — a heterogeneous experiment belongs to several families, and printing per family duplicated it per component card. Sibling depth of the family cards, not one below: an experiment is no longer filed under a single model.
@@ -115,7 +128,7 @@ ${heading} Recorded output
 
 ${report.captioned(obs.table, "What each experiment records, and how it is reduced."
                               + (f" Throughout, {obs.shared}." if obs.shared else ""),
-                   "observations", fmt, eqs)}\
+                   f"observations{own}", fmt, eqs)}\
 % if obs.notes:
 
 ${obs.notes}

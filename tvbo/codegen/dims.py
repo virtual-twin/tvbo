@@ -45,6 +45,32 @@ AXIS_ARGUMENTS: dict[str, int] = {
 NAME_ARGUMENTS: dict[str, int] = {"get_window": 0, "ravel": 1, "welch": 6, "spectrogram": 6}
 """For each primitive that takes a literal name, the position of that argument: a name fixed when the code is generated, not a variable."""
 
+FIXED_ARGUMENTS: dict[str, dict[int, type]] = {
+    name: {AXIS_ARGUMENTS[name]: int} | extra if name in AXIS_ARGUMENTS else extra
+    for name, extra in {
+        **dict.fromkeys(AXIS_ARGUMENTS, {}),
+        "hann": {0: int},
+        "tukey": {0: int, 1: float},
+        "get_window": {1: int, 2: float},
+        "rfftfreq": {0: int},
+        "welch": {3: int, 4: int, 5: int},
+        "spectrogram": {3: int, 4: int, 5: int},
+        "histogram": {1: int, 4: int},
+        "scatter_sum": {2: int},
+        "upper_triangle": {1: int},
+        "slice_axis": {2: int, 3: int, 4: int},
+        "slice_from": {2: int},
+        "subsample": {1: int, 2: int},
+        "diff": {1: int},
+        "window_mean": {1: int},
+        "complete_window_mean": {1: int},
+        "strided_convolve": {2: int},
+        "sampled_convolve": {2: int},
+        "grid_positions": {0: int, 1: int},
+    }.items()
+}
+"""For each primitive whose generated code needs some of its arguments as numbers when it is compiled, the position of each and the type it takes there: its axis (:data:`AXIS_ARGUMENTS`), a length, a count, a stride, a slice bound or a flag an integer, and a value that decides which formula runs, as ``tukey``'s ``alpha``, a float."""
+
 FREQUENCY = "frequency"
 """The axis a spectrum lies along."""
 
@@ -125,6 +151,21 @@ def text_arguments(expr, values: Mapping) -> tuple[dict[str, sp.Symbol], set[str
     return bound, elsewhere
 
 
+def fixed_arguments(expr, names) -> dict[str, tuple[type, str]]:
+    """The arguments among *names* that stand in a position of *expr* whose value the generated code needs fixed (:data:`FIXED_ARGUMENTS`), each to the type it takes there and the primitive it stands in, read at its first such position that takes an integer, or at its first such position where none does."""
+    found: dict[str, tuple[type, str]] = {}
+    for node in sp.preorder_traversal(expr):
+        primitive = getattr(getattr(node, "func", None), "__name__", "")
+        for at, kind in FIXED_ARGUMENTS.get(primitive, {}).items():
+            arg = node.args[at] if len(node.args) > at else None
+            name = str(arg)
+            if not isinstance(arg, sp.Symbol) or name not in names:
+                continue
+            if name not in found or (kind is int and found[name][0] is float):
+                found[name] = (kind, primitive)
+    return found
+
+
 def _broadcast(parts: list[Dims | None]) -> Dims | None:
     """The axes an elementwise combination of operands carrying *parts* has: a scalar takes the other's, equal axes stay, and a trailing subset (numpy's alignment, by name) takes the longer; anything else is unknown."""
     if any(p is None for p in parts):
@@ -177,7 +218,7 @@ LABEL_EPSILONS = 16
 """How many machine epsilons of the coarser float labels two labels may differ by, where that is more than :data:`LABEL_RTOL`, and name the same entry: a stamp stored in float32 lies within a few of its epsilons of the same stamp in float64."""
 
 
-def _same(a, b) -> bool:
+def same_labels(a, b) -> bool:
     """Whether *a* and *b* are the same labels: float labels within :data:`LABEL_RTOL` or :data:`LABEL_EPSILONS` epsilons of the coarser float dtype, whichever is wider, any other exactly."""
     if a is b:
         return True
@@ -196,7 +237,7 @@ def _same(a, b) -> bool:
 
 def _neighbours(a, b) -> bool:
     """Whether labels *a* and *b* are one axis' labels offset by one entry, as the two slices of a difference of neighbours are."""
-    return len(a) == len(b) > 1 and (_same(a[1:], b[:-1]) or _same(b[1:], a[:-1]))
+    return len(a) == len(b) > 1 and (same_labels(a[1:], b[:-1]) or same_labels(b[1:], a[:-1]))
 
 
 def _merge_labels(name: str, seen: list):
@@ -205,7 +246,7 @@ def _merge_labels(name: str, seen: list):
         return None
     real = [labels for labels in seen if labels is not STAND_IN] or [STAND_IN]
     labelled = [labels for labels in real if not isinstance(labels, (Unlabelled, _StandIn))]
-    clash = next((labels for labels in labelled[1:] if not _same(labelled[0], labels)), None)
+    clash = next((labels for labels in labelled[1:] if not same_labels(labelled[0], labels)), None)
     if clash is not None:
         way_out = (
             f"; a difference of neighbouring entries is `diff(x, 1, {name})`, later minus earlier, which keeps the later labels"

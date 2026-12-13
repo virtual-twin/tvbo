@@ -222,17 +222,15 @@ def _axis_references(explorations) -> tuple[list, list]:
 
 
 def _axis_points(name: str, da) -> np.ndarray:
-    """The points of the exploration axis *name* in *da*, the array its ``values`` reference reads: one per entry along the leading axis.
+    """The points of the exploration axis *name* in *da*, the array its ``values`` reference reads: one per entry along the leading axis, or one point where the array holds one value.
 
-    Refused: an array of one value, which has no leading axis, and an array whose leading axis carries node labels (:func:`tvbo.data.dataref.node_axes`) while other axes follow it, which would sweep the nodes.
+    Refused: an array whose leading axis carries node labels (:func:`tvbo.data.dataref.node_axes`) while other axes follow it, which would sweep the nodes.
     """
     from tvbo.data.dataref import node_axes
 
     where = f"exploration axis {name!r}: its `values` reference"
     if da.ndim == 0:
-        raise ValueError(
-            f"{where} leaves one value, and an axis takes one point per entry along the array's leading axis. Keep an axis of points in the reference's `sel`, or list the value under `explored_values`."
-        )
+        return np.asarray(da.values).reshape(1)
     if da.ndim > 1 and da.dims[0] in node_axes(da):
         raise ValueError(
             f"{where} reads an array on {list(da.dims)} whose leading axis {da.dims[0]!r} is labelled by node, and the leading axis gives the points, so the sweep would run over the nodes. Store the points on the leading axis."

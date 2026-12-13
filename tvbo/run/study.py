@@ -776,10 +776,15 @@ def run_experiment(
 def _run_one(experiment, backend: str, out_dir: Path, options: RunOptions, prov_ctx: dict | None) -> None:
     """Run *experiment* whole, or the slice of its sweep that ``options.shard`` or ``options.limit`` selects.
 
-    The backend that builds the sweep slices it (:func:`tvbo.templates.tvboptim.callbacks.sweep_slice`) and counts its cells, so an axis expanded per element or sized by a builder at run time is counted as what it runs; the counts are logged from the result. A shard past the last cell of a sweep sized at run time runs none of it and writes no container, so every array task of a kit succeeds whatever the sweep's size and the gather job reassembles the shards that hold cells. A backend that does not vectorise a swept axis refuses the slice by name: it runs a sweep only through a workflow kit, whose tasks run one cell each. An experiment with an exploration whose every cell is a whole run runs its cells through :func:`_run_cells`.
-    """
-    from tvbo.run.cells import run_explorations
+    The backend that builds the sweep slices it (:func:`tvbo.templates.tvboptim.callbacks.sweep_slice`) and counts its cells, so an axis expanded per element or sized by a builder at run time is counted as what it runs; the counts are logged from the result. A shard past the last cell of a sweep sized at run time runs none of it and writes no container, so every array task of a kit succeeds whatever the sweep's size and the gather job reassembles the shards that hold cells. A backend that does not vectorise a swept axis refuses the slice by name: it runs a sweep only through a workflow kit, whose tasks run one cell each. An experiment with an exploration whose every cell is a whole run first holds each of its axes that reads its one point from a reference at that point (:func:`tvbo.run.cells.referenced_pins`), then runs its cells through :func:`_run_cells`.
 
+    Raises:
+        ValueError: An exploration whose every cell is a whole run declares what only a sweep evaluated in one program reads (:func:`tvbo.run.cells.refuse_run_cell_slots`), whether its axes are static or read a reference.
+    """
+    from tvbo.run.cells import referenced_pins, refuse_run_cell_slots, run_explorations
+
+    refuse_run_cell_slots(experiment)
+    apply_axis_pins(experiment, referenced_pins(experiment, _source_root(options, out_dir)))
     if run_explorations(experiment):
         _run_cells(experiment, backend, out_dir, options, prov_ctx)
         return
@@ -821,17 +826,15 @@ def _run_cells(experiment, backend: str, out_dir: Path, options: RunOptions, pro
     The cells' own containers are written to a temporary directory and removed once gathered, so the results directory holds the one container a reference to the experiment reads.
 
     Raises:
-        ValueError: An exploration declares what only a sweep evaluated in one program reads (:func:`tvbo.run.cells.refuse_run_cell_slots`).
         StudyRunError: ``--shard`` or ``--limit`` asks for a slice of a sweep a backend vectorises, or ``--rendered`` for one script, which every cell would run in place of its own.
     """
     import copy
     import tempfile
 
     from tvbo.data.types import reassemble_experiment_results, write_dataset_description
-    from tvbo.run.cells import refuse_run_cell_slots, run_cells
+    from tvbo.run.cells import run_cells
     from tvbo.run.workflow import gathered_axes
 
-    refuse_run_cell_slots(experiment)
     asked = {"--shard": options.shard, "--limit": options.limit, "--rendered": options.rendered_code}
     refused = [flag for flag, value in asked.items() if value is not None]
     if refused:
@@ -862,6 +865,11 @@ def _run_cells(experiment, backend: str, out_dir: Path, options: RunOptions, pro
     _record_run(prov_ctx, experiment, written[:1])
 
 
+def _source_root(options: RunOptions, out_dir: Path):
+    """Where a run reads the results of other experiments from: ``options.results_root``, else *out_dir*, the directory it writes to."""
+    return str(options.results_root) if options.results_root is not None else out_dir
+
+
 def _empty_share(result, shard) -> bool:
     """Whether the shard task that produced *result* holds none of its sweep, its share lying past the last cell of a sweep sized at run time: the backend names each exploration with no cell in the share (``outside_share``) and leaves it out of the result."""
     return shard is not None and bool(getattr(result, "outside_share", None)) and not result.explorations
@@ -887,8 +895,7 @@ def _exec_one(
         kwargs["shard"] = shard
     if limit is not None:
         kwargs["limit"] = limit
-    source_root = str(options.results_root) if options.results_root is not None else out_dir
-    result = experiment.run(format=backend, results_root=source_root, **kwargs)
+    result = experiment.run(format=backend, results_root=_source_root(options, out_dir), **kwargs)
     logger.info(f"done: {type(result).__name__}")
     if shard is not None or limit is not None:
         if _empty_share(result, shard):

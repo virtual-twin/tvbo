@@ -99,7 +99,9 @@ def test_labels_beside_a_column_or_a_position_are_refused(study):
         "dims": ["node"],
         "index": {"node": {"labels": {"analysis": "labeller", "output": "frequency"}, "positional": True}},
     }
-    with pytest.raises(ValueError, match="labelled by one of a column, its position or a reference's labels"):
+    with pytest.raises(
+        ValueError, match="labelled by one of a column, a column of another table, its position or a reference's labels"
+    ):
         analysis_io.run_analysis(
             Analysis(name="sheet", table={"source": "sheet.csv", "variables": [variable]}), results, source_dir=root
         )

@@ -115,3 +115,13 @@ def test_an_equation_over_one_axis_refuses_arguments_that_label_it_differently()
     other = PDF.assign_coords(w=[3.0, 2.0, 1.0])
     with pytest.raises(ValueError, match=r"carry `apply_on_dimension: w` with different labels or lengths"):
         _value(_equation("w", rhs="sum(pdf - other)"), pdf=PDF, other=other)
+
+
+def test_a_callable_mapped_over_an_axis_named_like_one_of_its_outputs_keeps_both():
+    """`TwoSampleKS` returns `statistic` and is mapped over the `statistic` a `Reduce` exploration stacks its candidates on: the output is stored as `observation__statistic` beside the axis `statistic`, as the container keeps them apart."""
+    reductions = xr.DataArray(RNG.random((2, 5)), dims=["statistic", "repetition"], coords={"statistic": ["mean", "median"]})
+    analysis = Analysis(name="search", iri="tvbo:functions/TwoSampleKS", apply_on_dimension="statistic")
+    ds = analysis_io._evaluate(analysis, {"x": reductions, "y": xr.DataArray(RNG.random(4), dims=["sample"])}, None)
+    assert ds["observation__statistic"].dims == ("statistic",)
+    assert ds["statistic"].values.tolist() == ["mean", "median"]
+    assert ds["observation__n"].values.tolist() == [5, 5]

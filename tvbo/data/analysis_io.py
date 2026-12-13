@@ -359,7 +359,7 @@ def source_digests(analysis, source_dir=None, sha256: str | None = None) -> dict
 TABLE_VARIABLE_SLOTS = ("name", "sheet", "range", "column", "dims", "dtype", "unit", "description", "locus")
 """The slots of a ``TableVariable`` the importer reads beside its ``index``."""
 
-TABLE_INDEX_SLOTS = ("column", "positional", "unit")
+TABLE_INDEX_SLOTS = ("column", "sheet", "range", "positional", "unit")
 """The slots of a ``TableIndex`` the importer reads."""
 
 
@@ -686,7 +686,8 @@ def _per_entry(analysis, invoke, kwargs: dict, mapped: list):
     sizes = [range(firsts[d].sizes[d]) for d in mapped]
     results = [invoke(**at(dict(zip(mapped, cell, strict=True)))) for cell in itertools.product(*sizes)]
     labels = {d: firsts[d][d].values if d in firsts[d].coords else size for d, size in zip(mapped, sizes, strict=True)}
-    return _stacked_results(analysis, results, labels).drop_vars([d for d in mapped if d not in firsts[d].coords])
+    unlabelled = [d for d in mapped if d not in firsts[d].coords]
+    return {key: value.drop_vars(unlabelled) for key, value in _stacked_results(analysis, results, labels).items()}
 
 
 def _mapped_axes(analysis) -> list[str]:
@@ -713,11 +714,11 @@ def _carriers(analysis, kwargs: dict, dims: list) -> dict:
 
 
 def _labels_agree(arrays, dim: str) -> bool:
-    """Whether the labelled *arrays* label *dim* alike (:func:`tvbo.codegen.dims._same`, which tolerates roundoff), or hold as many entries along it where none of them labels it; one that labels it beside one that does not is no match."""
-    from tvbo.codegen.dims import _same
+    """Whether the labelled *arrays* label *dim* alike (:func:`tvbo.codegen.dims.same_labels`, which tolerates roundoff), or hold as many entries along it where none of them labels it; one that labels it beside one that does not is no match."""
+    from tvbo.codegen.dims import same_labels
 
     labels = [v[dim].values if dim in v.coords else v.sizes[dim] for v in arrays]
-    return all(_same(labels[0], other) for other in labels[1:])
+    return all(same_labels(labels[0], other) for other in labels[1:])
 
 
 class _Overlay:
@@ -731,9 +732,9 @@ class _Overlay:
 
 
 def _stacked_results(analysis, results: list, axes: Mapping):
-    """One renderer result per cell of the product of *axes* (``{dim: labels}``, the last axis varying fastest), as one ``Dataset`` whose outputs lead with those axes, each labelled by its labels.
+    """One renderer result per cell of the product of *axes* (``{dim: labels}``, the last axis varying fastest), as a mapping of each output to its array, which leads with those axes, each labelled by its labels.
 
-    Each result is first read as the container would store it (:func:`_as_dataset`, with the analysis's declared ``dims`` minus *axes*), so a mapping, a table, a labelled array and a bare one are stacked alike, keyed as they would be stored.
+    Each result is first read as the container would store it (:func:`_as_dataset`, with the analysis's declared ``dims`` minus *axes*), so a mapping, a table, a labelled array and a bare one are stacked alike, keyed as they would be stored. The outputs are handed back by name rather than as one ``Dataset``, which could not hold an output beside an axis of its name, such as a test's ``statistic`` mapped over the ``statistic`` a sweep of reductions lies on; the container keeps the two apart as ``observation__statistic`` and ``statistic``.
     """
     import xarray as xr
 
@@ -750,7 +751,7 @@ def _stacked_results(analysis, results: list, axes: Mapping):
         index = xr.DataArray(list(labels), dims=dim, name=dim)
         cells = [xr.concat(cells[i : i + len(index)], dim=index) for i in range(0, len(cells), len(index))]
     (stacked,) = cells
-    return stacked.rename({key: str(key)[len("observation__") :] for key in stacked.data_vars})
+    return {str(key)[len("observation__") :]: stacked[key] for key in stacked.data_vars}
 
 
 BY_POSITION = "by_position_on"
@@ -859,10 +860,10 @@ def _lowered(
     rhs: str,
     names: tuple[str, ...],
     fmt: str,
-    constants: tuple[tuple[str, int | str], ...],
+    constants: tuple[tuple[str, int | float | str], ...],
     dims: tuple[tuple[str, tuple[str, ...]], ...] = (),
 ):
-    """``(function, source, expression)`` of the expression *rhs* over *names*, printed for *fmt*, with each ``(name, value)`` of *constants* bound in as its integer, as an observation step binds a literal argument, or as its text where it stands in an axis or a name position (:func:`tvbo.codegen.dims.text_arguments`), text anywhere else being refused by name, and each ``(name, axes)`` of *dims* the axes that argument carries, so the printer resolves an axis named in the expression.
+    """``(function, source, expression)`` of the expression *rhs* over *names*, printed for *fmt*, with each ``(name, value)`` of *constants* bound in as its integer, as an observation step binds a literal argument, as its float, printed to the 17 digits that give it back exactly, or as its text where it stands in an axis or a name position (:func:`tvbo.codegen.dims.text_arguments`), text anywhere else being refused by name, and each ``(name, axes)`` of *dims* the axes that argument carries, so the printer resolves an axis named in the expression.
 
     One function object per expression, constants and axes, so ``jax.jit``, whose trace and compile cache is keyed on it, compiles an analysis on one device once however many cells of a sweep call it with new values of its traced arguments (:func:`_jitted`); a new value of a constant is a new program.
     """
@@ -870,17 +871,11 @@ def _lowered(
 
     from tvbo.codegen.code import get_printer
     from tvbo.codegen.dims import broadcast_by_name, text_arguments
-    from tvbo.parse.expression import ARRAY_FUNCTIONS, array_syntax
 
     axis_names = {a for _, axes in dims for a in axes}
     texts = {n: v for n, v in constants if isinstance(v, str)}
-    vocab = {
-        **ARRAY_FUNCTIONS,
-        "pi": sp.pi,
-        **{n: sp.Symbol(n) for n in (*axis_names, *names, *texts)},
-        **{n: sp.Integer(v) for n, v in constants if n not in texts},
-    }
-    expr = sp.sympify(array_syntax(rhs), locals=vocab)
+    literals = {n: sp.Integer(v) if isinstance(v, int) else sp.Float(v, 17) for n, v in constants if n not in texts}
+    expr = _parse(rhs, (*axis_names, *names, *texts), literals)
     bound, elsewhere = text_arguments(expr, texts)
     if elsewhere:
         n = sorted(elsewhere)[0]
@@ -896,6 +891,46 @@ def _lowered(
     ns: dict = {}
     exec(f"def _analysis({', '.join(names)}):\n    return {src}\n", _EXPRESSION_NAMESPACES[fmt](), ns)
     return ns["_analysis"], src, expr
+
+
+def _parse(rhs: str, symbols, literals=None):
+    """The expression *rhs* parsed against tvbo's array functions, ``pi`` and one symbol per name of *symbols*, each name of *literals* standing for its value."""
+    import sympy as sp
+
+    from tvbo.parse.expression import ARRAY_FUNCTIONS, array_syntax
+
+    return sp.sympify(
+        array_syntax(rhs), locals={**ARRAY_FUNCTIONS, "pi": sp.pi, **{n: sp.Symbol(n) for n in symbols}, **(literals or {})}
+    )
+
+
+@functools.lru_cache(maxsize=256)
+def _fixed_positions(rhs: str, symbols: tuple[str, ...], floats: frozenset[str]) -> dict:
+    """Each of the arguments *floats* that stands where the generated code of *rhs* needs a fixed value, to the type it takes there and the primitive it stands in (:func:`tvbo.codegen.dims.fixed_arguments`), *rhs* parsed over *symbols*."""
+    from tvbo.codegen.dims import fixed_arguments
+
+    return fixed_arguments(_parse(rhs, symbols), floats)
+
+
+def _fixed_floats(analysis, kwargs, floats: dict) -> dict:
+    """Each 0-d float argument of *floats* (name to value) that stands where the generated code of the equation of *analysis* needs a fixed value (:func:`_fixed_positions`), as the integer that position takes, its value being whole, or as its float.
+
+    Raises:
+        ValueError: An argument stands where an integer is needed and its value is no whole number, naming it and the primitive.
+    """
+    if not floats:
+        return {}
+    symbols = tuple(sorted({*kwargs, *(str(d) for v in kwargs.values() for d in _labelled(v)[0])}))
+    fixed = _fixed_positions(str(_slot(_slot(analysis, "equation"), "rhs")), symbols, frozenset(floats))
+    bound = {}
+    for key, (kind, primitive) in fixed.items():
+        value = float(floats[key])
+        if kind is int and not value.is_integer():
+            raise ValueError(
+                f"analysis {analysis_name(analysis)!r}: argument {key!r} is {value!r}, and it stands where `{primitive}` takes an integer fixed when the code is generated, a length, count, position or flag; give a whole number."
+            )
+        bound[key] = int(value) if kind is int else value
+    return bound
 
 
 @functools.lru_cache(maxsize=256)
@@ -1109,7 +1144,7 @@ def render_tvboptim(analysis, kwargs):
 
     Output axes are followed by name and label through the expression (:func:`tvbo.codegen.dims.expression_axes`): ``apply_on_dimension`` first, then the axes the expression leaves, minus ``aggregate.over``, so a primitive that names what it keeps, as ``welch`` puts ``frequency`` in place of the leading axis, needs no help, and a slice keeps the coordinates of the entries it keeps (:func:`_coordinates`). An expression whose axes cannot be followed is read as ELEMENTWISE over the inputs' axes. Either is cross-checked against the result's rank, never read off its shape, and an expression that reshapes or reduces on its own (an outer product, a correlation) fails that check and must declare ``dims:``, which name the axes its expression does not tell; declared ``dims`` that name the axes it does tell otherwise, renamed or reordered, are refused.
 
-    An integer argument, a literal or a 0-d integer array a ``used:`` reads, is a compile-time constant, bound into the expression as its number as an observation step binds a literal, since it may set the shape of the result (``WelchPSD``'s segment and FFT lengths), which a traced value cannot. Every other argument is traced, so the cells of a sweep over a float share one compiled kernel. A 0-d float's exact value is still read where the result's axes are followed, as the frequencies a spectrum lies on (:func:`tvbo.codegen.dims._frequencies`), without being bound into the kernel.
+    An integer argument, a literal or a 0-d integer array a ``used:`` reads, is a compile-time constant, bound into the expression as its number as an observation step binds a literal, since it may set the shape of the result (``WelchPSD``'s segment and FFT lengths), which a traced value cannot. So is a 0-d float that stands where the generated code needs a fixed value (:data:`tvbo.codegen.dims.FIXED_ARGUMENTS`): as the integer a length, count, position or flag takes, a float that is no whole number there being refused by name, and as its float where it decides which formula runs, as ``tukey``'s ``alpha``; a sweep over one compiles one kernel per value. Every other argument is traced, so the cells of a sweep over a gain share one compiled kernel. A 0-d float's exact value is still read where the result's axes are followed, as the frequencies a spectrum lies on (:func:`tvbo.codegen.dims._frequencies`), without being bound into the kernel.
 
     How that map is spread is declared too. By default it is one ``jit``-ed vmap on one device; ``execution.n_workers`` shards the first mapped axis across devices and ``execution.batch_size`` bounds how many lanes are live per device, both through the same tvboptim machinery an experiment's grid uses (see :func:`_map_over`).
     ``execution.accelerator`` pins the platform when JAX has not yet initialised.
@@ -1140,9 +1175,11 @@ def _render_equation(analysis, kwargs) -> tuple:
         )
 
     scalars = {key: np.asarray(v) for key, v in kwargs.items() if np.ndim(v) == 0}
-    constants = {k: int(a) for k, a in scalars.items() if a.dtype.kind in "iu"} | {
-        k: v for k, v in kwargs.items() if isinstance(v, str)
-    }
+    constants = (
+        {k: int(a) for k, a in scalars.items() if a.dtype.kind in "iu"}
+        | {k: v for k, v in kwargs.items() if isinstance(v, str)}
+        | _fixed_floats(analysis, kwargs, {k: a for k, a in scalars.items() if a.dtype.kind == "f"})
+    )
     names = [key for key in kwargs if key not in constants]
     _pin_accelerator(_slot(analysis, "execution"))
     mapped = _mapped_axes(analysis)
@@ -1512,14 +1549,9 @@ def _refuse_unread(analysis, views: list, names: list) -> None:
 
 @functools.lru_cache(maxsize=1024)
 def _names_read(rhs, names: tuple) -> tuple:
-    """The entries of *names* the expression *rhs* reads, in the order of *names*, parsed against the vocabulary :func:`_expression_fn` lowers it with, once per expression and names."""
-    import sympy as sp
-
-    from tvbo.parse.expression import ARRAY_FUNCTIONS, array_syntax
-
-    symbols = {n: sp.Symbol(n) for n in names}
-    free = sp.sympify(array_syntax(str(rhs)), locals={**ARRAY_FUNCTIONS, "pi": sp.pi, **symbols}).free_symbols
-    return tuple(n for n in names if symbols[n] in free)
+    """The entries of *names* the expression *rhs* reads, in the order of *names*, *rhs* parsed over them as an equation is parsed to be lowered (:func:`_parse`), once per expression and names."""
+    free = {str(symbol) for symbol in _parse(str(rhs), names).free_symbols}
+    return tuple(n for n in names if n in free)
 
 
 def render_command(analysis, kwargs):

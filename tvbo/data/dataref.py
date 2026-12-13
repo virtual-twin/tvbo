@@ -691,11 +691,12 @@ def output_array(ds, container, output, trial=None):
 def declared_axes(da, key: str):
     """*da*, read from the container variable *key*, with the axes and coordinates the writer prefixed ``<key>__`` back under their declared names.
 
-    A saved ``ExperimentResult`` renames an axis to ``<variable>__<axis>`` whenever two of its variables carry same-named axes at different sizes, and the axis's coordinate with it. The prefix is a storage detail of the file, so the array a reader is handed says ``time`` where its observation declared ``time``, with the sample times on it. A name whose declared spelling the array already holds is left as stored.
+    A saved ``ExperimentResult`` renames an axis to ``<variable>__<axis>`` whenever two of its variables carry same-named axes at different sizes, and the axis's coordinate with it. The prefix is a storage detail of the file, so the array a reader is handed says ``time`` where its observation declared ``time``, with the sample times on it. The padding mask a gather of whole-run cells keeps for such an axis, ``cell_holds__<variable>__<axis>`` (:data:`HOLDS`), is renamed with it, so :func:`trim_to_cell` finds the axis it masks. A name whose declared spelling the array already holds is left as stored.
     """
     prefix = f"{key}__"
     held = {str(n) for n in (*da.dims, *da.coords)}
     stored = {n: n.removeprefix(prefix) for n in held if n.startswith(prefix) and n.removeprefix(prefix) not in held}
+    stored |= {HOLDS + n: HOLDS + name for n, name in stored.items() if HOLDS + n in held}
     return da.rename(stored) if stored else da
 
 

@@ -7,19 +7,23 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+import xarray as xr
 
 pytest.importorskip("tvboptim")
 
+import importlib.util  # noqa: E402
 from importlib.resources import files  # noqa: E402
+from pathlib import Path  # noqa: E402
 
 from tvboptim.data import load_fcd_distribution  # noqa: E402
 
 from tvbo import Network  # noqa: E402
-from tvbo.data import dataref  # noqa: E402
-from tvbo.datamodel import DataRef  # noqa: E402
+from tvbo.data import analysis_io, dataref  # noqa: E402
+from tvbo.datamodel import Analysis, DataRef, Parameter  # noqa: E402
 
 IRI = "tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat"
 BIDS = "tvbo/database/networks/bids/dk_average"
+SCRIPT = Path(__file__).parents[1] / "scripts" / "import_tvboptim_networks.py"
 DATA = files("tvboptim.data")
 STRUCTURAL = np.load(DATA / "connectivity" / "dk_average" / "data.npz")
 FUNCTIONAL = np.load(DATA / "functional" / "dk_average" / "data.npz")
@@ -54,6 +58,36 @@ def test_the_fcd_histogram_is_a_network_array_a_reference_reads_by_iri(name):
     da = dataref.resolve_dataref(DataRef(iri=IRI, output=name))
     assert da.dtype == np.float64 and da.ndim == 1
     np.testing.assert_array_equal(da.values, FUNCTIONAL[name])
+
+
+def test_the_fcd_arrays_lie_on_their_declared_axes_which_an_equation_names(tmp_path):
+    """``fcd_hist`` lies on ``bin``, the axis a ``tvbo:functions/FCDDistribution`` density lies on, and ``fcd_edges`` on ``fcd_edge``, so an equation reads the bin widths by naming it."""
+    edges, hist = (dataref.resolve_dataref(DataRef(iri=IRI, output=name)) for name in ("fcd_edges", "fcd_hist"))
+    assert (edges.dims, hist.dims) == (("fcd_edge",), ("bin",))
+    widths = Analysis(
+        name="widths",
+        execution={"backend": "tvboptim", "precision": "float64"},
+        arguments={"edges": {"used": {"iri": IRI, "output": "fcd_edges"}}},
+        equation={"rhs": "slice_from(edges, fcd_edge, 1) - slice_axis(edges, fcd_edge, 0, shape(edges, fcd_edge) - 1)"},
+    )
+    with xr.open_dataset(analysis_io.run_analysis(widths, tmp_path), engine="h5netcdf") as ds:
+        assert ds["observation__widths"].dims == ("fcd_edge",)
+        np.testing.assert_allclose(ds["observation__widths"].values, np.diff(FUNCTIONAL["fcd_edges"]))
+
+
+def test_the_import_script_declares_each_network_array_as_the_curated_record_does():
+    """``scripts/import_tvboptim_networks.py`` writes the record's network parameters from ``NETWORK_ARRAYS``, so running it again keeps the path, description and axes of each array."""
+    spec = importlib.util.spec_from_file_location("import_tvboptim_networks", SCRIPT)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    record = Network.from_db(IRI.rsplit("/", 1)[1]).parameters
+    for name, declared in script.NETWORK_ARRAYS.items():
+        written = Parameter(name=name, **declared)
+        assert (written.measure, written.description, written.dims) == (
+            record[name].measure,
+            record[name].description,
+            record[name].dims,
+        )
 
 
 def test_the_fcd_histogram_gives_tvboptims_fcd_target(jax_float64):
