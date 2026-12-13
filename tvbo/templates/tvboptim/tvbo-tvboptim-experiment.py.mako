@@ -51,7 +51,7 @@ from tvbo.templates.tvboptim.utils import (
     resolve_distribution, distribution_family, draw_expression, initial_condition_draw, initial_state_distribution,
     stochastic_moments, resolve_parameter_starts, refuse_axis_on_parameter_start, refuse_initial_value_on_parameter_start, free_parameter_ref,
     refuse_seed_outside_key_range, refuse_trial_starts_under_algorithms, resolve_optimization_starts, is_simple_callable,
-    kwargs_code, literal_code, spells_literal,
+    kwargs_code, literal_code, spells_literal, called_name, laid_functions,
 )
 from tvbo.templates.base.utils import samples_over_time
 import numpy as np
@@ -74,7 +74,7 @@ else:
     user_functions = {}
 
 # JAX code generation helpers
-jaxcode = lambda expr, params=None, dims=None: render_expression(expr, format='jax', user_functions=user_functions, parameters=params, dims=dims)
+jaxcode = lambda expr, params=None, dims=None, laid_axes=None: render_expression(expr, format='jax', user_functions=user_functions, parameters=params, dims=dims, laid_axes=laid_axes)
 jaxcode_obj = lambda obj: model.render_equation(obj, format='jax')
 # Functions inlined so the post-solve aux recompute is self-contained.
 realign_render = lambda obj: model.render_equation(obj, format='jax', inline_functions=True)
@@ -2119,7 +2119,7 @@ def _realign_state_auxiliaries(sol, params):
     _stream_stamps = any(_r is not None for _r in _reductions.values())
     # Axis names for EVERY observation, declared or followed through what it computes, and the axes each pipeline step reads, independent of which reducers stream, so a materialised observer is labelled too; the included observation module reads the same.
     _obs_axes = observation_axes(experiment, _reductions)
-    _obs_dims = dict(_obs_axes[0])
+    _obs_dims = dict(_obs_axes.dims)
     # A tuned target an algorithm-wired exploration records per cell is per node or per edge as its parameter declares, which names its axes the way an observation's are named.
     for _xi in explorations:
         for _xa in _xi.get('algorithms', []):
@@ -2394,6 +2394,10 @@ from ${module} import ${cname} as ${local_name}
 # User-defined functions (generated via base function-def.mako)
 % for fname, fdef in funcs_needing_def:
 ${fn.function_def(fdef, format='jax', user_functions=all_func_names)}
+% endfor
+## A function a pipeline step calls on arguments of other axes, its equation laid on them by name as utils.observation_axes follows it there.
+% for fdef, fdef_axes in laid_functions(_obs_axes.laid, exp_funcs):
+${fn.function_def(fdef, format='jax', user_functions=all_func_names, laid_axes=fdef_axes)}
 % endfor
 
 <%
@@ -2762,6 +2766,8 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
         refuse_argument_expression(f"Observation {dobs_name!r}", arg_name, val_str, _known())
         return f"{arg_name}='{val_str}'"
 
+    # Each stage's equation where its operands are laid by name (utils.LaidEquation), None for any other.
+    _laid_stages = _obs_axes.laid.get(dobs_name) or [None] * len(dobs.pipeline or [])
     for _si, stage in enumerate(dobs.pipeline or []):
         _first = _si == 0
         call = None
@@ -2797,6 +2803,7 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
                 pipeline_equation_per_node = _per_node
                 pipeline_equation_windowed = is_windowed_reducer(step_identity(stage))
             break
+        call = called_name(_laid_stages[_si], call, dobs_name, _si)
 
         _args_list = []
         if getattr(stage, 'arguments', None):
@@ -2859,7 +2866,9 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
             {*src_obs_list, *src_node_arrays, *pipeline_equation_params, *pipeline_equation_locals},
             {**dict.fromkeys(pipeline_equation_params, ()), **_eq_dims},
         )
-        _derived_code = jaxcode(pipeline_equation, pipeline_equation_params, dims=_eq_dims)
+        # A stage mapped per node computes on each cell's slice, whose axes the mapping already pairs.
+        _laid = None if pipeline_equation_per_node else _laid_stages[0]  # the equation stage is the pipeline's first
+        _derived_code = jaxcode(pipeline_equation, pipeline_equation_params, dims=_eq_dims, laid_axes=getattr(_laid, 'env', None))
     except ValueError as _error:
         raise ValueError(f"Observation {dobs_name!r}: {_error}") from None
     _eq_names = sorted({*src_obs_list, *pipeline_equation_locals})

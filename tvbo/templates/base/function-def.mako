@@ -161,7 +161,7 @@ def render_body(func, format='jax', user_functions=None, render_func=None):
 def ${func.name}(${signature}):\
 </%def>
 
-<%def name="function_def(func, format='jax', user_functions=None, render_func=None, render_func_cse=None, docstring=None)">
+<%def name="function_def(func, format='jax', user_functions=None, render_func=None, render_func_cse=None, docstring=None, laid_axes=None)">
 <%
     """Generate a complete function definition.
 
@@ -170,6 +170,8 @@ def ${func.name}(${signature}):\
     - time_range: Kernel generators with time array
     - callable: External function wrappers with apply_on_dimension support
     - equation: Symbolic expression
+
+    *laid_axes*, the axes each symbol of an equation body carries, lays the operands of each elementwise combination in the body on one set of axes by name (:func:`tvbo.codegen.dims.broadcast_by_name`).
     """
     # Determine function type and generate body
     source = get_source_code(func)
@@ -230,7 +232,7 @@ def ${func.name}(${signature}):\
         elif is_slicing:
             body = rhs  # raw Python slicing - use as-is
         else:
-            body = render_expression(rhs, format=format, user_functions=user_functions or {}, parameters=all_param_names)
+            body = render_expression(rhs, format=format, user_functions=user_functions or {}, parameters=all_param_names, laid_axes=laid_axes)
 %>\
 % if source:
 ## Source code function - use raw code
