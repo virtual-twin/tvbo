@@ -83,7 +83,7 @@ end
 
 local function thumb(src, icon, entry)
   if src then
-    return string.format('<span class="tvbo-card__thumb"><img src="%s" alt=""></span>', escape(src))
+    return string.format('<span class="tvbo-card__thumb"><img src="%s" alt="" loading="lazy"></span>', escape(src))
   end
   return string.format('<span class="tvbo-card__thumb tvbo-card__thumb--tile"><i class="%s" aria-hidden="true"></i></span>',
     escape(icon or (entry and entry.icon) or "fa-solid fa-file-lines"))

@@ -171,8 +171,9 @@ website:
                   - text: "HL7 FHIR"
                     href: Interoperability/FHIR.qmd
               - text: "EXAMPLES & USE-CASES"
-              - section: "Quick examples"
+              - text: "All examples"
                 href: examples/index.qmd
+              - section: "Quick examples"
                 contents:
                   - text: "Create a network"
                     href: examples/create_network.qmd
