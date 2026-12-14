@@ -421,7 +421,7 @@ def cohort_members(dataset, cohort, source_dir=None) -> list[str]:
 
 
 def pinned_members(ref) -> tuple[list[str] | None, bool] | None:
-    """The members a cohort reference's ``sel`` on ``subject`` pins it to, as ``(members, several)``, or ``None`` for a reference that follows the run. *several* tells a list, read stacked in the order it gives, from one named member, read as that member's own array. A member read from another result (``subject: {used: ...}``) is one member, which only that result names: ``(None, False)`` until the reference is resolved (:func:`tvbo.data.dataref.with_referenced_labels`), so planning reads the pin without reading the result."""
+    """The members a cohort reference's ``sel`` on ``subject`` pins it to, as ``(members, several)``, or ``None`` for a reference that follows the run. *several* tells a list, read stacked in the order it gives, from one named member, read as that member's own array. A member read from another result (``subject: {used: ...}``) is the one or several members only that result names: ``(None, False)`` until the reference is resolved (:func:`tvbo.data.dataref.with_referenced_labels`), so planning reads the pin without reading the result."""
     entry = sel_entry(ref, SUBJECT_DIM)
     if getattr(entry, "used", None) is not None:
         return None, False

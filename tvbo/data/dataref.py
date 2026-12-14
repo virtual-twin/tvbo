@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -821,21 +821,22 @@ def index_bare_axes(da, sel: Mapping[str, object] | None):
     return da.assign_coords(bare) if bare else da
 
 
-def select_labeled(da, sel: Mapping[str, object] | None):
+def select_labeled(da, sel: Mapping[str, object] | None, cells: Collection[str] = ()):
     """Apply a label-keyed ``.sel`` to ``da``, never positional.
 
     Each entry selects along a dimension by coordinate label (``method="nearest"`` for a numeric selection, e.g. the sampled K on a continuous sweep; exact for a label, and for the cells of an exploration whose every cell is a whole run, whose axis is marked ``each_cell: run`` (:data:`WHOLE_RUN_AXIS`), so a cell that was never run is refused rather than answered with its neighbour, and for a :class:`Label` read from a reference, on an axis or coordinate that holds labels, :func:`_select_label`).
-    A selection key that is a *non-dimension* coordinate defined along a single dimension is honoured too (the operating-point-out-of-a-branch case: the container is dimmed by ``branch_point`` with ``K`` a coordinate along it) — the nearest index along that coordinate is taken. An array read from a container gathered from whole-run cells comes back with the gather's padding taken off (:func:`trim_to_cell`); any other array comes back unchanged for an empty sel.
+    A selection key that is a *non-dimension* coordinate defined along a single dimension is honoured too (the operating-point-out-of-a-branch case: the container is dimmed by ``branch_point`` with ``K`` a coordinate along it) — the nearest index along that coordinate is taken. An array read from a container whose cells were padded onto one grid comes back with the padding taken off, its marks kept along *cells* for a reader that takes those cells one at a time (:func:`trim_to_cell`); any other array comes back unchanged for an empty sel.
     """
     if not sel:
-        return trim_to_cell(da)
+        return trim_to_cell(da, cells)
     import numpy as np
 
     da = index_bare_axes(da, {dim: value for dim, value in sel.items() if not isinstance(value, Label)})
+    laid = {}
     for dim, value in sel.items():
         dim = resolve_dim(da, dim)
         if isinstance(value, Label):
-            da = _select_label(da, dim, value.label)
+            da = _select_label(da, dim, value, laid)
         elif dim in da.dims and da[dim].attrs.get(WHOLE_RUN_AXIS) == "run":
             missing = [v for v in (value if isinstance(value, (list, tuple)) else [value]) if v not in da.indexes[dim]]
             if missing:
@@ -870,20 +871,20 @@ def select_labeled(da, sel: Mapping[str, object] | None):
                 f"dimension nor a coordinate of the sourced array (dims {tuple(da.dims)}, "
                 f"coords {tuple(da.coords)})."
             )
-    return trim_to_cell(da)
+    return trim_to_cell(da, cells)
 
 
 WHOLE_RUN_AXIS = "each_cell"
 """Attribute, set to ``run``, of each axis of a container gathered from the cells of an exploration whose every cell is a whole run (:func:`tvbo.data.types.reassemble_experiment_results`), whose cells a selection matches by exact value."""
 
 HOLDS = "cell_holds__"
-"""Prefix of the coordinate such a container keeps for an axis its cells hold at different labels: ``cell_holds__<axis>``, over the gathered axes and that axis, true where the cell holds the label."""
+"""Prefix of the coordinate a container whose cells were padded onto one grid, a gather of whole-run cells or an analysis sweep (:func:`tvbo.data.types.recorded_extents`), keeps for an axis its cells hold at different extents: ``cell_holds__<axis>``, over the gathered axes and that axis, true where the cell holds the label."""
 
 CELL_DTYPE = "cell_dtype"
-"""Attribute naming the integer or boolean type the cells stored a variable in, which the gather's NaN padding widened to float."""
+"""Attribute naming the integer or boolean type the cells stored a variable in, which the NaN padding of a container whose cells were padded onto one grid widened to float."""
 
 CELLS_WITHOUT = "cells_without"
-"""Attribute of a variable some cells never wrote: the points of those cells on the gathered axes, as a JSON list of ``{axis: value}``."""
+"""Attribute of a variable some cells of a container padded onto one grid never wrote: the labels of each of those cells on the axes they were joined along, as a JSON list of ``{coordinate: label}``."""
 
 
 def _cell_label(point: Mapping[str, object]) -> str:
@@ -894,31 +895,38 @@ def _span(labels) -> str:
     return f"{len(labels)} labels ({labels[0]} to {labels[-1]})" if len(labels) else "no label"
 
 
-def trim_to_cell(da):
-    """*da*, read from a container gathered from whole-run cells, with the gather's padding taken off, or a refusal where the read would reach that padding.
+def carries_padding(da) -> bool:
+    """Whether *da* still carries the marks of cells padded onto one grid (:func:`trim_to_cell`)."""
+    return CELLS_WITHOUT in da.attrs or any(str(name).startswith(HOLDS) for name in da.coords)
+
+
+def trim_to_cell(da, cells: Collection[str] = ()):
+    """*da*, read from a container whose cells were padded onto one grid (:func:`tvbo.data.types.recorded_extents`), with the padding taken off, or a refusal where the read would reach that padding.
 
     Along an axis the cells hold at different labels, an array of one cell (every gathered axis selected) keeps only the labels its cell holds, so it reads back label by label what the cell wrote, and a variable the padding widened to float is returned in its stored integer or boolean type once it holds no NaN. An array across several cells passes only where every cell holds every label it reads; one that reaches labels some cells do not hold is refused, naming each cell's extent and the extent all of them share, since the padding there would pass for data and shrink every statistic over the cells without saying so. So is a read of a variable some of the cells it reads never wrote. The ``cell_holds__`` coordinates and the ``cell_dtype`` and ``cells_without`` attributes are dropped, so none reaches what is derived from the array; an array from any other container comes back unchanged.
+
+    *cells* names axes along which the reader takes the cells one at a time and trims each itself, as an analysis mapped over them does (:func:`tvbo.data.analysis_io.argument_value`): a mark over cells the array still holds along those axes alone is neither applied nor refused here, and every mark is kept for that reader.
 
     Raises:
         ValueError: The read reaches padding: labels some of its cells do not hold, or a variable some of its cells never wrote.
     """
-    import json
     from itertools import product
 
     import numpy as np
 
-    without = [
-        point
-        for point in json.loads(da.attrs.get(CELLS_WITHOUT, "[]"))
-        if all(axis in da.coords and value in np.atleast_1d(da[axis].values) for axis, value in point.items())
-    ]
-    if without:
+    reached = never_written(da)
+    refused = [point for point, axes in reached if not deferred(axes, cells)]
+    if refused:
         raise ValueError(
-            f"cross-experiment sourcing: {da.name!r} was never written by the cell at {'; '.join(map(_cell_label, without))}, so the read would return padding for it. Read the cells that wrote it with `sel`."
+            f"cross-experiment sourcing: {da.name!r} was never written by the cell at {'; '.join(map(_cell_label, refused))}, so the read would return padding for it. Read the cells that wrote it with `sel`."
         )
+    kept = bool(reached)
     for name in [name for name in da.coords if str(name).startswith(HOLDS)]:
         mask, dim = da.coords[name], str(name)[len(HOLDS) :]
         gathered = [d for d in mask.dims if d != dim]
+        if deferred(gathered, cells):
+            kept = True
+            continue
         if not gathered and dim in da.dims:
             da = da.isel({dim: mask.values.astype(bool)})
             if mask.attrs.get("positional"):
@@ -937,6 +945,8 @@ def trim_to_cell(da):
                 f"cross-experiment sourcing: the cells read hold {dim!r} at different extents ({extents}), and every cell holds {_span(shared)}, so a read across them would return padding beyond that. Select within the shared extent (`sel` on {dim}), or read one cell with `sel` on {', '.join(gathered)}."
             )
         da = da.drop_vars(name)
+    if kept:
+        return da
     dtype = da.attrs.get(CELL_DTYPE)
     if dtype is None and CELLS_WITHOUT not in da.attrs:
         return da
@@ -946,9 +956,40 @@ def trim_to_cell(da):
     return da if dtype is None or np.isnan(da.values).any() else da.astype(dtype)
 
 
+def never_written(da) -> list[tuple[dict, set]]:
+    """``(point, axes)`` for each cell *da* reaches that never wrote it: its labels on the axes its cells were joined along (:data:`CELLS_WITHOUT`), and the axes *da* still holds it along, none where *da* holds that cell alone (:func:`deferred`).
+
+    The labels of one cell are matched together: those of coordinates along one axis at one entry of it, as a zip sweep labels each entry of ``point`` with a value of each of its axes, and an axis without labels at its positions, its labels as a selection reads them (:func:`index_bare_axes`). Each coordinate is read once for every recorded cell.
+    """
+    import json
+
+    import numpy as np
+
+    points = json.loads(da.attrs.get(CELLS_WITHOUT, "[]"))
+    names = {name for point in points for name in point}
+    labelled = index_bare_axes(da, dict.fromkeys(names))
+    coords = {name: (labelled[name].dims, np.asarray(labelled[name].values)) for name in names if name in labelled.coords}
+    reached = []
+    for point in points:
+        if any(name not in coords for name in point):
+            continue
+        along: dict[tuple, np.ndarray] = {}
+        for name, label in point.items():
+            dims, values = coords[name]
+            along[dims] = along.get(dims, True) & (values == label)
+        if all(np.any(hit) for hit in along.values()):
+            reached.append((point, {d for dims in along for d in dims}))
+    return reached
+
+
+def deferred(axes, cells: Collection[str]) -> bool:
+    """Whether a mark over cells along *axes* is left to a reader that takes the cells along *cells* one at a time, as an analysis mapped over them does (:func:`trim_to_cell`)."""
+    return bool(axes) and set(axes) <= set(cells)
+
+
 def refuse_padding(da, sel: Mapping[str, object] | None) -> None:
-    """Raise where *da*, narrowed by the entries of *sel* it can take, reaches the padding of a container gathered from whole-run cells (:func:`trim_to_cell`): the check a reader runs before a transform reads the array whole, since what the transform derives no longer carries the marks of the padding it read."""
-    if CELLS_WITHOUT in da.attrs or any(str(name).startswith(HOLDS) for name in da.coords):
+    """Raise where *da*, narrowed by the entries of *sel* it can take, reaches the padding of a container whose cells were padded onto one grid (:func:`trim_to_cell`): the check a reader runs before a transform reads the array whole, since what the transform derives no longer carries the marks of the padding it read."""
+    if carries_padding(da):
         held = {key: value for key, value in (sel or {}).items() if resolve_dim(da, key) in {*da.dims, *da.coords}}
         select_labeled(da, held)
 
@@ -1029,9 +1070,10 @@ def reconcile_by_label(
 
 @dataclass(frozen=True)
 class Label:
-    """A ``sel`` label read from a reference (``sel: {dim: {used: ...}}``) once that reference is resolved (:func:`with_referenced_labels`), which :func:`select_labeled` matches exactly."""
+    """A ``sel`` label read from a reference (``sel: {dim: {used: ...}}``) once that reference is resolved (:func:`with_referenced_labels`), one label or a labelled array of them, which :func:`select_labeled` matches exactly, a float label within roundoff (:func:`_select_label`); *source* names the reference."""
 
     label: Any
+    source: str = "a reference"
 
 
 def sel_dict(ref) -> dict:
@@ -1061,8 +1103,13 @@ def label_references(ref) -> list:
 
 
 def plain_label(value):
-    """A ``sel`` label as a value: what a :class:`Label` read from a reference holds, any other label as it is."""
-    return value.label if isinstance(value, Label) else value
+    """A ``sel`` label as a value, for a reader that takes one label or a list of them (a trial, a cohort's members, a network's nodes): what a :class:`Label` read from a reference holds, its one value where it holds one, along an axis or not, and a list where it holds several; any other label as it is."""
+    import numpy as np
+
+    if not isinstance(value, Label):
+        return value
+    labels = np.ravel(value.label).tolist()
+    return labels[0] if len(labels) == 1 else labels
 
 
 def _sel_label(ref, name, arg):
@@ -1081,7 +1128,7 @@ def with_label_references(refs: list) -> list:
 
 
 def with_referenced_labels(ref, read):
-    """*ref* with each ``sel`` entry that reads its label from a reference replaced by that label (:class:`Label`), the one value *read* gives for the reference; *ref* itself where no entry reads one. Refused, naming the dim: a reference holding another number of values than one, read no further than its size."""
+    """*ref* with each ``sel`` entry that reads its label from a reference replaced by that label (:class:`Label`), the one value *read* gives for the reference where it gives a scalar, or the array of them, its axes kept however many it holds; *ref* itself where no entry reads one. Refused, naming the dim: a reference holding no value."""
     import numpy as np
 
     if not label_references(ref):
@@ -1093,35 +1140,73 @@ def with_referenced_labels(ref, read):
             sel[dim] = arg
             continue
         value = read(used)
-        if np.size(value) != 1:
+        if np.size(value) == 0:
             raise ValueError(
-                f"`sel` of {reference_text(ref)}: {dim!r} takes its label from {reference_text(used)}, which holds {np.size(value)} values of shape {np.shape(value)}; a label is one value. Select one with that reference's own `sel`."
+                f"`sel` of {reference_text(ref)}: {dim!r} takes its label from {reference_text(used)}, which holds no value; select one or more with that reference's own `sel`."
             )
-        sel[dim] = Label(np.asarray(value).item())
+        sel[dim] = Label(np.asarray(value).item() if np.ndim(value) == 0 else value, reference_text(used))
     return ref.model_copy(update={"sel": sel})
 
 
-def _select_label(da, dim: str, label):
-    """*da* at *label* along *dim*, a dimension or a one-dimensional coordinate, matched exactly. Refused, naming the labels held (:func:`tvbo.utils.labels_offered`): an axis that holds none, which would match the label against positions, a label it does not hold, and one a coordinate holds more than once."""
-    import numpy as np
+def _select_label(da, dim: str, label: Label, laid: dict):
+    """*da* at *label* along *dim*, a dimension or a one-dimensional coordinate, matched exactly, a float label within the roundoff by which two float labels name the same entry (:func:`tvbo.codegen.dims.matching_labels`). *label* holds one label, or a labelled array of them, read from a reference of several values, which selects at each of its entries and lays the result along that array's own axes in place of *dim*: labels along one axis read from two references pick one point each, as the cells one container lists pick those cells of another's grid. *laid* maps each axis a label of several values laid out before to the reference it came from, and gains this one's.
 
+    Refused, naming the labels held (:func:`tvbo.utils.labels_offered`): an axis that holds none, which would match a label against positions; several labels that carry no axis of their own; a label array laid along an axis *da* already holds other than the one it selects, from an earlier label or of its own, with other labels or another length, naming both, since the two would be paired by position; a label the axis does not hold, and one it holds more than once, each named with its reason.
+    """
+    import numpy as np
+    import xarray as xr
+
+    from tvbo.codegen.dims import labels_agree, matching_labels
     from tvbo.utils import labels_offered
 
+    values, source = label.label, label.source
+    many = np.ndim(values) > 0
+    if many and not isinstance(values, xr.DataArray):
+        raise ValueError(
+            f"`sel`: {dim!r} takes {np.size(values)} labels from {source}, which carry no axis of their own to lay the selection along; read the labels as a labelled array, one output of a run or an analysis."
+        )
+    values = values if many else xr.DataArray(values)
+    wanted = np.ravel(values.values)
+    told = f"the label{'s' if many else ''} {', '.join(map(repr, wanted[:5].tolist()))}"
     if dim in da.dims and dim not in da.coords:
         raise ValueError(
-            f"`sel`: {dim!r} takes the label {label!r} from a reference, and the array holds no labels along it, so the label would be matched against positions."
+            f"`sel`: {dim!r} takes {told} from {source}, and the array holds no labels along it, so the label would be matched against positions."
         )
     if dim not in da.coords or da.coords[dim].ndim != 1:
         raise ValueError(
-            f"`sel`: {dim!r} takes the label {label!r} from a reference, and is no axis or one-dimensional coordinate of the array (dims {list(da.dims)}, coords {list(da.coords)})."
+            f"`sel`: {dim!r} takes {told} from {source}, and is no axis or one-dimensional coordinate of the array (dims {list(da.dims)}, coords {list(da.coords)})."
         )
     coord = da.coords[dim]
-    at = np.flatnonzero(coord.values == label)
-    if len(at) != 1:
+    for axis in values.dims:
+        if axis != coord.dims[0] and axis in da.dims and not labels_agree([values, da], axis):
+            raise ValueError(
+                f"`sel`: {dim!r} takes labels from {source} along {axis!r}, on which they hold {_axis_text(values, axis)} where {laid.get(axis, 'the array itself')} holds {_axis_text(da, axis)}, so the two would be paired by position; lay both on the same labels of {axis!r} first."
+            )
+    held = np.asarray(coord.values)
+    counts, at = matching_labels(held, wanted)
+    missing, twice = wanted[counts == 0].tolist(), wanted[counts > 1].tolist()
+    if missing or twice:
+        reasons = [
+            f"{', '.join(map(repr, wrong[:5]))} {'are' if len(wrong) > 1 else 'is'} {why}"
+            for wrong, why in ((missing, "not among"), (twice, "held more than once among"))
+            if wrong
+        ]
         raise ValueError(
-            f"`sel`: {dim!r} takes the label {label!r} from a reference, which is {'held more than once among' if len(at) else 'not among'} the labels {labels_offered([label], coord.values.tolist())} the array holds along it."
+            f"`sel`: {dim!r} takes {told} from {source}, of which {' and '.join(reasons)} the labels {labels_offered(missing + twice, held.tolist()) or '(none)'} the array holds along it."
         )
-    return da.isel({coord.dims[0]: at[0]})
+    index = xr.DataArray(
+        at.reshape(values.shape), dims=values.dims, coords={k: v for k, v in values.coords.items() if k not in da.coords}
+    )
+    for axis in values.dims:
+        laid.setdefault(axis, source)
+    return da.isel({coord.dims[0]: index})
+
+
+def _axis_text(da, axis: str) -> str:
+    """How many entries *da* holds along *axis*, and their labels, for a refusal."""
+    return f"{da.sizes[axis]} entries " + (
+        f"labelled {da.coords[axis].values.tolist()[:5]}" if axis in da.coords else "unlabelled"
+    )
 
 
 def reconcile_mode(ref) -> str:
@@ -1146,11 +1231,12 @@ def resolve_dataref(
     source_dir=None,
     transient: bool = True,
     reconcile: bool = True,
+    cells: Collection[str] = (),
     targets=None,
 ):
     """Resolve a container-backed ``DataRef`` to a labelled :class:`xarray.DataArray`.
 
-    Runs the four steps in order — WHERE (:func:`locate_container`), WHICH (:func:`match_output`), SLICE (:func:`select_labeled`), RECONCILE (:func:`reconcile_by_label`, only when the reference asks for ``by_label``) — and returns the array detached from the source file. A ``sel`` entry that reads its label from a reference (``sel: {repetition: {used: {analysis: drawn, output: seed}}}``) is resolved first, against the same context, and selects by that one label exactly in the SLICE step, as a label written there does (:func:`with_referenced_labels`). ``alias_map`` / ``model_labels`` are the consuming network's ``region_alias_map()`` and node order, injected so this stays network-agnostic. A ``by_label`` reference resolved without them raises, naming it, since returning it in its source's order would pass for an alignment that never happened; *reconcile* False leaves the step to a caller that lays several references out on one node order itself, as a study analysis does with its ``by_label`` arguments (:mod:`tvbo.data.analysis_io`).
+    Runs the four steps in order — WHERE (:func:`locate_container`), WHICH (:func:`match_output`), SLICE (:func:`select_labeled`), RECONCILE (:func:`reconcile_by_label`, only when the reference asks for ``by_label``) — and returns the array detached from the source file. A ``sel`` entry that reads its label from a reference (``sel: {repetition: {used: {analysis: drawn, output: seed}}}``) is resolved first, against the same context, and selects by that label exactly in the SLICE step, as a label written there does, a reference of several values at each of them along its own axes (:func:`with_referenced_labels`). ``alias_map`` / ``model_labels`` are the consuming network's ``region_alias_map()`` and node order, injected so this stays network-agnostic. A ``by_label`` reference resolved without them raises, naming it, since returning it in its source's order would pass for an alignment that never happened; *reconcile* False leaves the step to a caller that lays several references out on one node order itself, as a study analysis does with its ``by_label`` arguments (:mod:`tvbo.data.analysis_io`).
 
     An ``output`` naming a DataFrame-backed container as a whole returns the frame instead (:func:`as_table`). SLICE and RECONCILE do not apply to a table, so a reference that declares one of them against that shape raises rather than returning something the directive was never applied to.
 
@@ -1163,6 +1249,8 @@ def resolve_dataref(
     An ``output`` under ``network.`` or ``dynamics.`` reads what the run of an experiment used, from what it wrote beside its container (:func:`output_array`), and a per-subject cohort's from beside each shard.
 
     An analysis reference reads a transient analysis this process computed (:func:`locate_analysis_container`) unless *transient* is False, which a reader of kept results (a report's number) passes to be refused it by name.
+
+    *cells* names the axes an analysis maps over: a container whose cells were padded onto one grid keeps its marks along them for the analysis to trim cell by cell (:func:`trim_to_cell`), unless the reference declares a ``transform`` or a ``coordinate``, which read the array whole.
 
     A reference to a target ``quantity`` reads its published side among *targets*, the study's ``targets:``, as a 0-d array (:func:`tvbo.analysis.targets.published`), and is refused by name where *targets* is None, a reader not handed them.
 
@@ -1227,7 +1315,10 @@ def resolve_dataref(
         da = da.assign_coords({SUBJECT_DIM: list(shards)})
         return _finish(da, ref, alias_map, model_labels, reconcile)
 
-    out = _read_one(xr, _container_at(where, subject, candidates, session=session, transient=transient), ref)
+    whole = getattr(ref, "transform", None) or getattr(ref, "coordinate", None)
+    out = _read_one(
+        xr, _container_at(where, subject, candidates, session=session, transient=transient), ref, cells=() if whole else cells
+    )
     if not isinstance(out, xr.DataArray):
         return out
     return _finish(out, ref, alias_map, model_labels, reconcile)
@@ -1259,8 +1350,8 @@ def _coordinate(da, ref):
     return da[found].reset_coords(drop=True)
 
 
-def _read_one(xr, path, ref, *, stacking=False):
-    """WHICH and SLICE on one container: the selected array loaded and detached, or a whole table.
+def _read_one(xr, path, ref, *, stacking=False, cells: Collection[str] = ()):
+    """WHICH and SLICE on one container: the selected array loaded and detached, its padding marks kept along *cells* (:func:`select_labeled`), or a whole table.
 
     A table cannot be stacked into a cohort, so a cohort read that meets one raises rather than returning one subject's table. The `trial` a reference's `sel` names for a ``network.`` output goes to the per-trial check (:func:`output_array`) rather than to the selection, since the network a run froze has no trial axis.
     """
@@ -1290,7 +1381,7 @@ def _read_one(xr, path, ref, *, stacking=False):
                     "consuming callable."
                 ) from None
             return table
-        da = select_labeled(da, sel)
+        da = select_labeled(da, sel, cells)
         return da.load()
     finally:
         ds.close()
