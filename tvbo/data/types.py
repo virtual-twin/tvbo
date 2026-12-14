@@ -775,14 +775,12 @@ def _join_cells(datasets: list, cells: dict[tuple, int], fanned: list[str], axes
 def _pad_whole_runs(paths: list[str], datasets: list, cells: dict[tuple, int], fanned: list[str], axes: dict[str, tuple]):
     """The cells of an exploration whose every cell is a whole run, *datasets* at the points *cells* gives on the *fanned* axes, joined into one grid (:func:`_join_cells`).
 
-    Whole runs differ where a run decides its own length: a history a wall-time budget cut short, a stop only some fits reached. An axis the cells hold at different labels is joined on its labels, or on its positions where no cell labels it, and padded with NaN, and the labels each cell holds are kept as the coordinate ``cell_holds__<axis>`` (:data:`tvbo.data.dataref.HOLDS`) over the fanned axes and that axis. An output some cells never wrote is NaN in those cells and names them in ``cells_without`` (:data:`tvbo.data.dataref.CELLS_WITHOUT`). A reference that selects one cell then reads back, label by label, what the cell wrote, and a reference that reaches padding, labels some of its cells do not hold or an output some of them never wrote, is refused (:func:`tvbo.data.dataref.trim_to_cell`). An integer or boolean variable the padding widened to float records its stored type as ``cell_dtype`` (:data:`tvbo.data.dataref.CELL_DTYPE`), and each fanned axis is marked ``each_cell: run`` (:data:`tvbo.data.dataref.WHOLE_RUN_AXIS`), so a reference selects its cells by exact value.
+    Whole runs differ where a run decides its own length: a history a wall-time budget cut short, a stop only some fits reached. An axis the cells hold at different labels is joined on its labels, or on its positions where no cell labels it, and padded with NaN, and what each cell holds is recorded on the grid (:func:`recorded_extents`), so a reference that selects one cell reads back, label by label, what the cell wrote, and a reference that reaches padding, labels some of its cells do not hold or an output some of them never wrote, is refused (:func:`tvbo.data.dataref.trim_to_cell`). Each fanned axis is marked ``each_cell: run`` (:data:`tvbo.data.dataref.WHOLE_RUN_AXIS`), so a reference selects its cells by exact value.
 
     Raises:
         ValueError: A variable is stored on different axes in different cells, or one cell labels an axis that another holds by position; each names the two cells.
     """
-    import json
-
-    from tvbo.data.dataref import CELL_DTYPE, CELLS_WITHOUT, HOLDS, WHOLE_RUN_AXIS
+    from tvbo.data.dataref import WHOLE_RUN_AXIS
 
     for name in sorted({str(n) for ds in datasets for n in ds.data_vars}):
         held = [i for i, ds in enumerate(datasets) if name in ds]
@@ -791,8 +789,6 @@ def _pad_whole_runs(paths: list[str], datasets: list, cells: dict[tuple, int], f
             raise ValueError(
                 f"cells {paths[held[0]]!r} and {paths[other]!r} store {name!r} on the axes {datasets[held[0]][name].dims} and {datasets[other][name].dims}, so it cannot be gathered into one container."
             )
-    labels: dict[str, list] = {}
-    positional: set[str] = set()
     for dim in sorted({str(d) for ds in datasets for d in ds.dims}):
         holders = [i for i, ds in enumerate(datasets) if dim in ds.dims]
         indexed = [i for i in holders if dim in datasets[i].indexes]
@@ -801,35 +797,129 @@ def _pad_whole_runs(paths: list[str], datasets: list, cells: dict[tuple, int], f
             raise ValueError(
                 f"cell {paths[indexed[0]]!r} labels {dim!r} and cell {paths[bare]!r} holds it by position, so the two cannot be aligned on it."
             )
-        each = [np.asarray(ds.indexes[dim]) if dim in ds.indexes else np.arange(ds.sizes.get(dim, 0)) for ds in datasets]
-        if any(len(e) != len(each[0]) or not np.array_equal(e, each[0]) for e in each):
-            labels[dim] = each
-            if not indexed:
-                positional.add(dim)
+    datasets, extents = cell_extents(datasets)
     # A cell's integer encoding would cast the NaN padding back.
     padded = [
-        ds.drop_encoding().assign_coords({dim: np.arange(ds.sizes[dim]) for dim in positional if dim in ds.dims})
+        ds.drop_encoding().assign_coords({dim: np.arange(ds.sizes[dim]) for dim in extents.positional if dim in ds.dims})
         for ds in datasets
     ]
     grid = _join_cells(padded, cells, fanned, axes, join="outer", fill_value=np.nan)
-    for dim, each in labels.items():
-        mask = np.zeros((*(len(axes[p]) for p in fanned), grid.sizes[dim]), dtype=bool)
-        for point, at in cells.items():
-            mask[point] = np.isin(grid[dim].values, each[at])
-        holds = xr.DataArray(mask, dims=(*fanned, dim), attrs={"positional": int(dim in positional)})
-        grid = grid.assign_coords({f"{HOLDS}{dim}": holds})
-    for name in grid.data_vars:
-        stored = {ds[name].dtype for ds in datasets if name in ds}
-        dtype = stored.pop() if len(stored) == 1 else None
-        if dtype is not None and dtype.kind in "iub" and dtype != grid[name].dtype:
-            grid[name].attrs[CELL_DTYPE] = str(dtype)
-        without = [point for point, at in cells.items() if name not in datasets[at]]
-        if without:
-            points = [{p: axes[p][i] for p, i in zip(fanned, point, strict=True)} for point in sorted(without)]
-            grid[name].attrs[CELLS_WITHOUT] = json.dumps(points)
+    placed = {at: dict(zip(fanned, point, strict=True)) for point, at in cells.items()}
+    grid = recorded_extents(grid, extents, [placed[at] for at in range(len(datasets))])
     for parameter in fanned:
         grid[parameter].attrs[WHOLE_RUN_AXIS] = "run"
     return grid
+
+
+@dataclasses.dataclass(frozen=True)
+class CellExtents:
+    """What each of several cells holds, read off them before they are padded onto one grid (:func:`cell_extents`), for the grid to record (:func:`recorded_extents`), with what a cell that is itself a grid of padded cells records of its own cells."""
+
+    labels: dict
+    """``{axis: [labels]}``, for each axis the cells do not all hold alike, the labels of each cell along it, its positions where no cell labels it, none where it lacks the axis."""
+    positional: frozenset
+    """The axes among those that no cell labels."""
+    written: list
+    """The names of the variables each cell holds."""
+    dtypes: dict
+    """``{variable: dtype}``, the one type every cell holding the variable stored it in, the one its ``cell_dtype`` names where its own padding widened it."""
+    holds: list
+    """Each cell's own ``cell_holds__<axis>`` records, ``{axis: mask}``."""
+    without: list
+    """Each cell's own ``cells_without`` records, ``{variable: [cell labels]}``."""
+
+
+def cell_extents(cells: list) -> tuple[list, CellExtents]:
+    """*cells*, datasets about to be padded onto one grid, with the records of their own padding taken off, so that the join neither pads nor drops them, and what each holds (:class:`CellExtents`), those records included."""
+    from tvbo.data.dataref import CELL_DTYPE, CELLS_WITHOUT, HOLDS
+
+    holds = [
+        {str(n)[len(HOLDS) :]: cell.coords[n].reset_coords(drop=True) for n in cell.coords if str(n).startswith(HOLDS)}
+        for cell in cells
+    ]
+    without = [
+        {str(n): json.loads(v.attrs[CELLS_WITHOUT]) for n, v in cell.data_vars.items() if CELLS_WITHOUT in v.attrs}
+        for cell in cells
+    ]
+    stored: dict[str, set] = {}
+    for cell in cells:
+        for name, variable in cell.data_vars.items():
+            stored.setdefault(str(name), set()).add(np.dtype(variable.attrs.get(CELL_DTYPE, variable.dtype)))
+    cells = [cell.drop_vars([f"{HOLDS}{axis}" for axis in own]).copy() for cell, own in zip(cells, holds, strict=True)]
+    for cell in cells:
+        for variable in cell.data_vars.values():
+            variable.attrs.pop(CELL_DTYPE, None)
+            variable.attrs.pop(CELLS_WITHOUT, None)
+    labels = {}
+    for dim in sorted({str(d) for cell in cells for d in cell.dims}):
+        each = [np.asarray(cell.indexes[dim]) if dim in cell.indexes else np.arange(cell.sizes.get(dim, 0)) for cell in cells]
+        if any(len(e) != len(each[0]) or not np.array_equal(e, each[0]) for e in each):
+            labels[dim] = each
+    return cells, CellExtents(
+        labels=labels,
+        positional=frozenset(dim for dim in labels if not any(dim in cell.indexes for cell in cells)),
+        written=[frozenset(map(str, cell.data_vars)) for cell in cells],
+        dtypes={name: dtypes.pop() for name, dtypes in stored.items() if len(dtypes) == 1},
+        holds=holds,
+        without=without,
+    )
+
+
+def recorded_extents(grid, extents: CellExtents, at: list[dict]):
+    """*grid*, the cells *extents* was read from (:func:`cell_extents`) padded and joined into one, each at its position *at* (``{axis: index}``) on the axes they were joined along, with what each cell holds recorded where the join padded it or the cell recorded its own padding.
+
+    For each axis some cell holds only part of, the coordinate ``cell_holds__<axis>`` (:data:`tvbo.data.dataref.HOLDS`) over the joined axes and that axis is true where the cell holds the label, its ``positional`` attribute 1 where the join labelled the axis by its positions; a cell that records what its own cells hold carries that record over the axes it lies on into the grid's, which then lies over the joined axes and those too. An integer or boolean variable the padding widened to float records its stored type as ``cell_dtype`` (:data:`tvbo.data.dataref.CELL_DTYPE`); a variable some cells never wrote names them by their labels on the joined axes in ``cells_without`` (:data:`tvbo.data.dataref.CELLS_WITHOUT`), and a cell's own cells that never wrote it by those labels and their own. :func:`tvbo.data.dataref.trim_to_cell` reads them.
+    """
+    from tvbo.data.dataref import CELL_DTYPE, CELLS_WITHOUT, HOLDS
+
+    joined = list(at[0])
+    for dim in sorted({*extents.labels, *(d for own in extents.holds for d in own)}):
+        held = grid[dim].values if dim in grid.coords else np.arange(grid.sizes[dim])
+        inner = list(dict.fromkeys(d for own in extents.holds if dim in own for d in own[dim].dims if d != dim))
+        mask = np.zeros((*(grid.sizes[d] for d in (*joined, *inner)), held.size), dtype=bool)
+        for i, (where, own) in enumerate(zip(at, extents.holds, strict=True)):
+            row = np.isin(held, extents.labels[dim][i]) if dim in extents.labels else True
+            if dim in own:
+                nested = _on_grid(own[dim], grid) & xr.DataArray(np.broadcast_to(row, held.shape), dims=dim)
+                row = (
+                    nested.expand_dims({d: grid.sizes[d] for d in inner if d not in nested.dims}).transpose(*inner, dim).values
+                )
+            mask[tuple(where[d] for d in joined)] = row
+        if not mask.all():
+            attrs = {"positional": int(dim in extents.positional and dim in grid.coords)}
+            grid = grid.assign_coords({f"{HOLDS}{dim}": xr.DataArray(mask, dims=(*joined, *inner, dim), attrs=attrs)})
+    cells = sorted(zip(at, extents.written, extents.without, strict=True), key=lambda cell: [cell[0][d] for d in joined])
+    for name in grid.data_vars:
+        dtype = extents.dtypes.get(str(name))
+        if dtype is not None and dtype.kind in "iub" and dtype != grid[name].dtype:
+            grid[name].attrs[CELL_DTYPE] = str(dtype)
+        without = [
+            _cell_labels(grid, where) | point
+            for where, written, own in cells
+            for point in ([{}] if name not in written else own.get(str(name), []))
+        ]
+        if without:
+            grid[name].attrs[CELLS_WITHOUT] = json.dumps(without)
+    return grid
+
+
+def _on_grid(mask, grid):
+    """*mask*, a cell's own record of what its cells hold, on the axes of *grid* the cell was joined into: by label along an axis both label, by position along any other, false where the join padded the cell."""
+    for d in mask.dims:
+        if d in mask.indexes and d in grid.indexes:
+            mask = mask.reindex({d: grid.indexes[d]}, fill_value=False)
+        else:
+            mask = mask.pad({d: (0, grid.sizes[d] - mask.sizes[d])}, constant_values=False)
+    return mask
+
+
+def _cell_labels(grid, where: dict) -> dict:
+    """The labels of the cell at *where* (``{axis: index}``) on *grid*: each axis's own label, or the labels its one-dimensional coordinates give that entry where the axis has none, as a zip of an analysis's axes lays them on ``point``."""
+    labels = {}
+    for dim, i in where.items():
+        coords = [dim] if dim in grid.indexes else [str(n) for n, c in grid.coords.items() if c.dims == (dim,)]
+        labels.update({name: grid[name].values[i].item() for name in coords})
+    return labels
 
 
 def _timed_on_one_machine(paths: list[str], datasets: list, part: str) -> None:

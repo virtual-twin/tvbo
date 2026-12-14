@@ -1,6 +1,6 @@
 """A `sel` entry that takes its label from another result: `sel: {repetition: {used: {analysis: drawn, output: seed}}}`.
 
-A label known only after a run, such as the repetition an analysis drew, selects a field of another run in one reference, where it took one analysis per field. The label's reference is resolved first and is a dependency of whatever reads the outer reference; a label of several values, and one the outer array does not hold, are refused by name instead of the nearest label being taken.
+A label known only after a run, such as the repetition an analysis drew, selects a field of another run in one reference, where it took one analysis per field. The label's reference is resolved first and is a dependency of whatever reads the outer reference. A reference of several values selects at each of them, the result lying along that reference's own axes, so the cells one container lists select those cells of another's grid. A label the outer array does not hold, a float one beyond roundoff included, is refused by name instead of the nearest label being taken.
 """
 
 import numpy as np
@@ -50,9 +50,116 @@ def test_a_label_is_read_from_the_shard_of_the_running_session(results):
     np.testing.assert_array_equal(da.values, RATE[2])
 
 
-def test_a_label_of_several_values_is_refused(results):
-    with pytest.raises(ValueError, match=r"'repetition' takes its label from .*'seeds'.*2 values"):
-        dataref.resolve_dataref(_rate("seeds"), results_root=results)
+def test_labels_of_several_values_select_each_along_their_own_axis(results):
+    da = dataref.resolve_dataref(_rate("seeds"), results_root=results)
+    assert da.dims == ("pick", "time")
+    np.testing.assert_array_equal(da.values, RATE[[0, 1]])
+    np.testing.assert_array_equal(da["repetition"].values, [10, 20])
+
+
+GRID = np.arange(12.0).reshape(3, 4)
+"""Exp 6's loss on a (G, w) grid, G at 0.1, 0.2 and 0.3 and w at 0.5 to 2.0, as linspace computes them."""
+
+
+@pytest.fixture
+def cells(tmp_path):
+    """Exp 6's grid; the analysis `listed` that lists three of its cells, G and w along `cell`, each a few epsilons off the grid's labels, `off`, a cell between its points, and `one`, a listing of one cell; `relabelled`, the same w on cells labelled otherwise, and `short`, the first two of them."""
+    xr.Dataset(
+        {"observation__loss": (("G", "w"), GRID)}, coords={"G": np.linspace(0.1, 0.3, 3), "w": np.linspace(0.5, 2.0, 4)}
+    ).to_netcdf(tmp_path / "exp-6_model-Toy_result.h5", engine="h5netcdf")
+    g, w = np.array([0.1 * 3, 0.1, 0.2]), np.array([2.0, 0.5 * 3 / 3, 1.0 + 1e-15])
+    xr.Dataset(
+        {
+            "observation__g": ("cell", g),
+            "observation__w": ("cell", w),
+            "observation__off": ("cell", [0.1, 0.15, 0.3]),
+            "observation__one": ("single", [0.3]),
+        },
+        coords={"cell": [7, 8, 9], "single": [7]},
+    ).to_netcdf(analysis_io.container_path("listed", tmp_path), engine="h5netcdf")
+    for name, labels in (("relabelled", [1, 2, 3]), ("short", [7, 8])):
+        xr.Dataset({"observation__w": ("cell", w[: len(labels)])}, coords={"cell": labels}).to_netcdf(
+            analysis_io.container_path(name, tmp_path), engine="h5netcdf"
+        )
+    return tmp_path
+
+
+def _at_cells(g="g", w_from="listed"):
+    sel = {"G": {"used": {"analysis": "listed", "output": g}}, "w": {"used": {"analysis": w_from, "output": "w"}}}
+    return DataRef(experiment=6, output="observation__loss", sel=sel)
+
+
+def test_the_cells_one_container_lists_select_those_of_another_grid_pointwise(cells):
+    """Labels read from two references along one axis pick one grid point each, as xarray's pointwise selection does, the float labels matched within roundoff; the cells keep the listing's own labels."""
+    da = dataref.resolve_dataref(_at_cells(), results_root=cells)
+    assert da.dims == ("cell",) and da["cell"].values.tolist() == [7, 8, 9]
+    np.testing.assert_array_equal(da.values, [GRID[2, 3], GRID[0, 0], GRID[1, 1]])
+
+
+def test_a_listing_of_one_cell_keeps_its_axis(cells):
+    """A reference holding one value along an axis of its own selects as one of several does, along that axis, so a listing of one cell reads as a listing of two."""
+    ref = DataRef(experiment=6, output="observation__loss", sel={"G": {"used": {"analysis": "listed", "output": "one"}}})
+    da = dataref.resolve_dataref(ref, results_root=cells)
+    assert da.dims == ("single", "w") and da["single"].values.tolist() == [7]
+    np.testing.assert_array_equal(da.values, GRID[[2]])
+
+
+@pytest.mark.parametrize("other", ["relabelled", "short"])
+def test_two_listings_along_one_axis_that_label_it_otherwise_are_refused(cells, other):
+    """Labels read from two references along one axis are paired by that axis's labels, never by position: listings on cells 7 to 9 and 1 to 3, or of three cells and two, are refused, naming both references."""
+    with pytest.raises(ValueError, match=rf"'w' takes .*'{other}'.*'cell'.*'listed'.*paired by position"):
+        dataref.resolve_dataref(_at_cells(w_from=other), results_root=cells)
+
+
+def _grid(g):
+    return xr.DataArray(np.arange(len(g) * 2.0).reshape(len(g), 2), dims=["G", "w"], coords={"G": np.asarray(g, dtype=float)})
+
+
+@pytest.mark.parametrize("label", [np.array([0.1, 0.3]), [0.1, 0.3]], ids=["array", "list"])
+def test_a_label_of_several_values_without_axes_of_its_own_is_refused(label):
+    """Several labels that carry no axis would select along none; they are refused rather than read at the first."""
+    with pytest.raises(ValueError, match=r"'G' takes 2 labels .*labelled array"):
+        dataref.select_labeled(_grid([0.1, 0.2, 0.3]), {"G": dataref.Label(label)})
+
+
+def test_a_float_label_within_roundoff_of_two_held_labels_is_refused_as_held_twice():
+    """0.3000000000000001 lies within roundoff of both 0.3 and 0.1 + 0.2; it names two entries, so it is refused rather than read at the nearer."""
+    with pytest.raises(ValueError, match=r"0\.3000000000000001.*held more than once"):
+        dataref.select_labeled(_grid([0.1, 0.3, 0.1 + 0.2]), {"G": dataref.Label(0.3000000000000001)})
+
+
+def test_labels_along_the_axis_they_select_take_its_place():
+    """Labels read along the axis they select, such as a `coordinate:` of a result sliced along it, pair with nothing: the selection replaces that axis by theirs, rows 0.1 and 0.3 of three."""
+    picked = xr.DataArray([0.1, 0.3], dims=["G"], coords={"G": [0.1, 0.3]})
+    da = dataref.select_labeled(_grid([0.1, 0.2, 0.3]), {"G": dataref.Label(picked)})
+    assert da.dims == ("G", "w") and da["G"].values.tolist() == [0.1, 0.3]
+    np.testing.assert_array_equal(da.values, [[0.0, 1.0], [4.0, 5.0]])
+
+
+def test_a_label_matches_an_axis_label_within_roundoff_of_the_axis_scale():
+    """`arange(-0.3, 0.31, 0.1)` holds 2.8e-17 where 0 is meant; the label 0.0 names it, as two axes within roundoff of the axis' largest label are the same labels."""
+    axis = np.arange(-0.3, 0.31, 0.1)
+    assert axis[3] != 0.0
+    da = dataref.select_labeled(_grid(axis), {"G": dataref.Label(0.0)})
+    np.testing.assert_array_equal(da.values, [6.0, 7.0])
+
+
+def test_a_label_on_an_empty_float_axis_is_refused_by_name():
+    with pytest.raises(ValueError, match=r"'G' takes the label 0\.1 .*not among"):
+        dataref.select_labeled(_grid([]), {"G": dataref.Label(0.1)})
+
+
+def test_labels_missing_and_labels_held_twice_are_named_apart():
+    """Of the labels 0.15 and 0.3, the first is not held and the second held twice; the refusal names each with its own reason."""
+    label = xr.DataArray([0.15, 0.3], dims=["cell"])
+    with pytest.raises(ValueError, match=r"0\.15 .*not among.*0\.3 .*held more than once"):
+        dataref.select_labeled(_grid([0.1, 0.3, 0.3]), {"G": dataref.Label(label)})
+
+
+def test_a_listed_cell_the_grid_does_not_hold_is_refused(cells):
+    """G = 0.15 lies between the grid's 0.1 and 0.2; it is refused rather than read at the nearest of them."""
+    with pytest.raises(ValueError, match=r"'G' takes the labels .*0\.15.*not among the labels 0\.1, 0\.2"):
+        dataref.resolve_dataref(_at_cells("off"), results_root=cells)
 
 
 def test_a_label_the_array_does_not_hold_is_refused(results):
@@ -138,7 +245,8 @@ def test_a_label_of_a_coordinate_that_is_no_dimension_is_selected_exactly(gather
 def test_a_label_on_an_axis_without_labels_is_refused(gathered):
     """`seedpos` holds no labels, so a label read from another result would be matched against positions."""
     with pytest.raises(
-        ValueError, match=r"'seedpos' takes the label 1 from a reference, and the array holds no labels along it"
+        ValueError,
+        match=r"'seedpos' takes the label 1 from the reference to analysis 'picked', output 'one', and the array holds no labels along it",
     ):
         dataref.resolve_dataref(_picked(9, "observation__bare", "seedpos", "one"), results_root=gathered)
 
@@ -203,5 +311,30 @@ def test_a_local_network_reference_reads_its_label_from_a_reference(tmp_path):
     xr.testing.assert_equal(got, dataref.network_reference_array(written, network, "probe", results_root=tmp_path))
 
 
-def test_a_trial_read_from_a_reference_goes_to_the_trial_check_as_its_value():
-    assert dataref.network_trial("network.weight", {"trial": dataref.Label(2), "node": "A"}) == (2, {"node": "A"})
+def test_a_local_network_reference_reads_several_labels_from_a_reference(tmp_path):
+    """A reference of several node labels selects the run's network at each of them, along the reference's own axis, as it selects any array."""
+    from tvbo import Network
+
+    xr.Dataset({"observation__node": ("hub", ["C", "A"])}).to_netcdf(
+        analysis_io.container_path("hub", tmp_path), engine="h5netcdf"
+    )
+    weights = np.arange(9.0).reshape(3, 3)
+    network = Network.from_matrix(weights=weights, labels=["A", "B", "C"])
+    referenced = DataRef(output="network.weight", sel={"node_i": {"used": {"analysis": "hub", "output": "node"}}})
+    got = dataref.network_reference_array(referenced, network, "probe", results_root=tmp_path)
+    assert got.dims[0] == "hub"
+    np.testing.assert_array_equal(got.values, weights[[2, 0]])
+
+
+@pytest.mark.parametrize("held", [2, xr.DataArray([2], dims="pick")], ids=["scalar", "one-along-an-axis"])
+def test_a_trial_read_from_a_reference_goes_to_the_trial_check_as_its_value(held):
+    """A trial read from a reference holding one value, a scalar or one entry along an axis of its own, is that value for the trial check, which takes one trial."""
+    assert dataref.network_trial("network.weight", {"trial": dataref.Label(held), "node": "A"}) == (2, {"node": "A"})
+
+
+def test_a_subject_read_from_a_reference_of_one_value_pins_that_member_read_as_its_own():
+    """A `subject` read from a reference holding one member along an axis of its own pins that member, read as its own array as a written one is, not as a list of one stacked on `subject`."""
+    from tvbo.data.cohort import pinned_members
+
+    resolved = dataref.with_referenced_labels(REFERENCED_MEMBER, lambda used: xr.DataArray(["01"], dims="pick"))
+    assert pinned_members(resolved) == (["01"], False)
