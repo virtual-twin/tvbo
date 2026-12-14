@@ -770,10 +770,10 @@ def _kit_analyses(
         study_analyses,
     )
 
-    analyses = study_analyses(study)
+    analyses, targets = study_analyses(study), study.targets
     by_name = {analysis_name(a): a for a in analyses}
-    deps_of = {name: dependencies(a, source_dir) for name, a in by_name.items()}
-    outside = {name: reads_outside_study(a) for name, a in by_name.items()}
+    deps_of = {name: dependencies(a, source_dir, targets) for name, a in by_name.items()}
+    outside = {name: reads_outside_study(a, targets) for name, a in by_name.items()}
     foreign = {name: foreign_files(a) for name, a in by_name.items()}
 
     def entry(name: str, rule_name: str | None = None) -> dict:
@@ -790,11 +790,11 @@ def _kit_analyses(
     rules: dict[str, dict] = {}
     staged = tables & (read | analyses_read(_study_figures(study), conversions))
     left_out: dict[str, set[str]] = {}  # an analysis left out for the foreign files it reads -> the analyses that read them
-    for analysis in (a for stage in schedule(analyses, source_dir) for a in stage):
+    for analysis in (a for stage in schedule(analyses, source_dir, targets) for a in stage):
         name = analysis_name(analysis)
         if not is_persisted(analysis) or name in tables:
             continue
-        closure = analysis_closure(analyses, [name], exists=held, source_dir=source_dir)
+        closure = analysis_closure(analyses, [name], exists=held, source_dir=source_dir, targets=targets)
         upstream = {a for n in closure for a in deps_of[n]["analyses"]} - closure
         readers = {n for n in closure if foreign[n]} | {r for a in upstream for r in left_out.get(a, ())}
         if readers:
@@ -908,7 +908,9 @@ def _stage_table_conversions(study, spec: str, names, results_dir: Path, written
         analysis = by_name[name]
         cohorts = used_cohorts(analysis, getattr(study, "datasets", None), source_dir)
         recorded = (yaml.safe_load(sidecar.read_text(encoding="utf-8")) or {}).get("declaration_digest")
-        return recorded == _analysis_fingerprint(analysis, cohorts, source_digests(analysis, source_dir))
+        return recorded == _analysis_fingerprint(
+            analysis, cohorts, source_digests(analysis, source_dir, targets=study.targets)
+        )
 
     stale = [name for name in names if not current(name)]
     if stale:

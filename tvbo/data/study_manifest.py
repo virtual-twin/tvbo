@@ -281,7 +281,7 @@ def stale_or_missing_analyses(inv: Any, results_root: Path, source_file: Path | 
             continue
         try:
             cohorts = used_cohorts(analysis, datasets, source_dir)
-            sources = source_digests(analysis, source_dir)
+            sources = source_digests(analysis, source_dir, targets=getattr(inv, "targets", None))
         except (LookupError, ValueError, OSError) as error:
             problems.append(f"{name}: {error}")
             continue

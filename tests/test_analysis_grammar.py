@@ -82,12 +82,12 @@ def _explored(**axes):
     return {"sweep": {"space": space}}
 
 
-def _evaluated(analysis, kwargs):
-    """*analysis* evaluated on *kwargs* as a run evaluates it, every cell of its sweep where it declares one."""
+def _evaluated(analysis, kwargs, labelled=False):
+    """*analysis* evaluated on *kwargs* as a run evaluates it, every cell of its sweep where it declares one; *labelled*, as its container holds it, with the coordinates it declares."""
     axes = analysis_io.swept_axes(analysis)
     if axes:
         return analysis_io._sweep(analysis, axes, kwargs, {})
-    return analysis_io._render(analysis, kwargs)
+    return analysis_io._evaluate(analysis, kwargs, {}) if labelled else analysis_io._render(analysis, kwargs)
 
 
 def _seed_analysis(root, name, array):
@@ -454,6 +454,47 @@ def test_a_procedure_that_is_not_a_plain_sequence_of_equations_is_refused(extra,
         analysis_io._render(analysis, {"x": xr.DataArray([1.0, 2.0], dims=["node"])})
 
 
+@pytest.mark.parametrize(
+    "operands, procedure, message",
+    [
+        (
+            ("each", "seed", "centre"),
+            {
+                "output": {
+                    "max": {"equation": {"rhs": "max(each, seed)"}},
+                    "all_negative": {"equation": {"rhs": "max(centre) < 0"}},
+                }
+            },
+            "procedure output 'max': is named like the function `max`",
+        ),
+        (
+            ("x",),
+            {"steps": {"mean": {"equation": {"rhs": "2*x"}}}, "output": {"y": {"equation": {"rhs": "mean(mean)"}}}},
+            "procedure steps 'mean': is named like the function `mean`",
+        ),
+        (
+            ("x", "mean"),
+            {"output": {"y": {"equation": {"rhs": "mean(x)"}}, "z": {"equation": {"rhs": "2 * mean"}}}},
+            "argument 'mean': is named like the function `mean`",
+        ),
+    ],
+    ids=["output", "step", "argument"],
+)
+def test_a_name_a_procedure_expression_calls_as_a_function_is_refused_as_an_argument_step_or_output(
+    operands, procedure, message
+):
+    """`max(each, seed)` calls the function `max`, so an output, a step or an argument named `max` would be read where the call is meant; each is refused by name, as one named like an argument or an earlier step is."""
+    analysis = Analysis(name="p", execution={"backend": "tvboptim"}, procedure=procedure)
+    with pytest.raises(ValueError, match=message):
+        analysis_io._render(analysis, {n: xr.DataArray([1.0, -2.0], dims=["node"]) for n in operands})
+
+
+def test_an_argument_named_like_a_method_an_expression_calls_is_no_clash():
+    """`x.mean(axis=0)` calls a method of `x`, not a function `mean`, so an argument `mean` beside it names nothing the procedure calls."""
+    analysis = Analysis(name="p", procedure={"output": {"y": {"equation": {"rhs": "x.mean(axis=0) * mean"}}}})
+    assert analysis_io._named_like_a_call(analysis, ["x", "mean"]) == []
+
+
 def test_a_procedure_is_refused_by_the_inprocess_renderer():
     analysis = Analysis(name="p", procedure={"output": {"y": {"equation": {"rhs": "x"}}}})
     with pytest.raises(ValueError, match="only `procedure:`"):
@@ -649,6 +690,65 @@ def test_an_argument_no_cell_of_an_iri_sweep_reads_is_refused():
     search = Analysis(name="loss", explorations=_explored(iri=iris), execution={"backend": "tvboptim"})
     with pytest.raises(ValueError, match="reads no argument named `dx`"):
         _evaluated(search, {**DENSITIES, "dx": 0.04})
+
+
+BAND = {
+    "values": xr.DataArray(np.arange(15.0).reshape(3, 5), dims=["node", "trial"], coords={"node": NODES[:3]}),
+    "dim": "trial",
+    "statistic": "mean_sd",
+    "ddof": 1,
+    "fitted_a": xr.DataArray(np.arange(12.0).reshape(3, 4), dims=["node", "repetition"], coords={"node": NODES[:3]}),
+}
+BAND["fitted_b"] = 2 * BAND["fitted_a"]
+
+
+def _band(**kw):
+    """`tvbo:functions/SpreadBand` beside two fitted arrays the function does not declare, each read only by a coordinate on `node`."""
+    return Analysis(
+        name="band",
+        arguments={key: {"value": 0} for key in BAND},
+        coords={key[-1]: {"dim": "node", "equation": {"rhs": f"mean({key}, repetition)"}} for key in ("fitted_a", "fitted_b")},
+        **kw,
+    )
+
+
+@pytest.mark.parametrize(
+    "analysis",
+    [
+        _band(iri="tvbo:functions/SpreadBand"),
+        _band(iri="tvbo:functions/SpreadBand", apply_on_dimension="node"),
+        _band(iri="tvbo:functions/SpreadBand", explorations=_explored(ddof=[0, 1])),
+        _band(explorations=_explored(iri=["tvbo:functions/SpreadBand"])),
+    ],
+    ids=["plain", "apply_on_dimension", "sweep", "iri-sweep"],
+)
+def test_a_curated_function_is_called_with_the_arguments_it_declares_and_one_only_a_coordinate_reads_labels_it(
+    analysis,
+):
+    """`spread_band` takes the arguments `SpreadBand` declares; `fitted_a` and `fitted_b`, read only by the coordinates `a` and `b`, label the result along `node` and never reach the call."""
+    out = _evaluated(analysis, dict(BAND), labelled=True)
+    np.testing.assert_allclose(out["observation__center"].transpose(..., "node").values[..., 0], 2.0)
+    np.testing.assert_allclose(out["a"].values, BAND["fitted_a"].mean("repetition").values)
+    np.testing.assert_allclose(out["b"].values, BAND["fitted_b"].mean("repetition").values)
+    assert out["a"].dims == ("node",)
+
+
+def test_an_argument_a_curated_function_does_not_declare_and_no_coordinate_reads_is_refused():
+    analysis = _band(iri="tvbo:functions/SpreadBand")
+    with pytest.raises(ValueError, match="reads no argument named `fitted_c`"):
+        _evaluated(analysis, {**BAND, "fitted_c": BAND["fitted_a"]}, labelled=True)
+
+
+def test_a_callable_of_the_analysiss_own_beside_a_curated_iri_takes_its_own_arguments():
+    """`numpy.average` stated beside `iri: tvbo:functions/SpreadBand` is the call, so its `a` and `weights` are not held to what `SpreadBand` declares."""
+    analysis = Analysis(
+        name="weighted",
+        iri="tvbo:functions/SpreadBand",
+        callable={"module": "numpy", "name": "average"},
+        arguments={"a": {"value": 0}, "weights": {"value": 0}},
+    )
+    out = _evaluated(analysis, {"a": xr.DataArray([1.0, 2.0, 3.0]), "weights": xr.DataArray([3.0, 1.0, 0.0])}, labelled=True)
+    np.testing.assert_allclose(out["observation__weighted"].values, 1.25)
 
 
 @pytest.mark.parametrize(

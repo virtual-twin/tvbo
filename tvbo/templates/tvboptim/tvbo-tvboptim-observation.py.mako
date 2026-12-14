@@ -14,7 +14,7 @@ from tvbo.templates.tvboptim.utils import (
     used_const as _used_const, collect_used_argument_arrays,
     functions_by_name as _functions_by_name, reduction_has_memory, pipeline_step_name, kernel_support_steps as _kernel_support_steps, kernel_sample_count as _kernel_sample_count,
     _assert_transient_on_sample_grid, assert_measured_window_is_stable, streaming_time_periods,
-    monitor_class_name, kernel_arguments, render_jax_default, obs_sources, obs_equation, called_name,
+    monitor_class_name, kernel_arguments, render_jax_default, obs_sources, obs_equation, called_name, observations_read,
 )
 
 model = experiment.dynamics
@@ -198,7 +198,7 @@ def observation_equation_code(equation, input_var, obs, obs_name, what, bound):
     literals, derived = equation_constants(equation)
     return equation_step_code(
         get_attr(equation, 'rhs'), input_var, {**obs['agg_params'], **literals}, derived, observation_scalars(obs),
-        f"Observation {obs_name!r} {what}", user_functions, bound=bound,
+        f"Observation {obs_name!r} {what}", functions_by_name, bound=bound,
     )
 
 def time_stamps_code(obs, obs_name):
@@ -341,6 +341,9 @@ for obs_name, obs in observations.items():
             callable_imports.setdefault(c['module'], set())
 
     obs_list.append(info)
+
+
+observation_reads = observations_read(obs_list, observations, var_names)
 for fname, fdef in functions_by_name.items():
     c = get_attr(fdef, 'callable')
     if c:
@@ -1432,15 +1435,7 @@ class ${class_name}(AbstractMonitor):
                 step_names.add(out_name)
                 named_outputs.append(out_name)
 
-    # Collect all observation references in pipeline (for cross-observation access)
-    # e.g., when a pipeline step needs another observation's output
-    referenced_observations = set()
-    for s in pipeline:
-        for arg_val in s.get('arguments', {}).values():
-            if isinstance(arg_val, str) and '.' in arg_val:
-                prefix = arg_val.split('.')[0]
-                if prefix in observations:
-                    referenced_observations.add(prefix)
+    referenced_observations = observation_reads[obs_name]
 
     # Joined per segment, the steps before the kernel's consumer run on the history and on the window separately and meet at its input, as tvboptim's HRFBold joins its `history`.
     _kernel_outputs = {step_output_var(st)[1:] for st in static_steps} | {st['name'] for st in static_steps}
@@ -1708,8 +1703,8 @@ class ${class_name}(AbstractMonitor):
                 # Reference to simulation data
                 call_parts.append(f"{arg_name}=_data")
             elif arg_val in observations:
-                # Reference to another observation's data
-                call_parts.append(f"{arg_name}=_data")
+                # Another observation's value, as its own monitor computes it.
+                call_parts.append(f"{arg_name}=_obs_data(_{arg_val}_result)")
             elif _node_label(arg_val):
                 # Resolves to the embedded per-node vector, without which the ref falls through below and the callable receives the raw reference string.
                 call_parts.append(f"{arg_name}={_node_const(_node_label(arg_val))}")
@@ -1787,8 +1782,8 @@ class ${class_name}(AbstractMonitor):
                 # Generic data reference - use input_var (previous step output)
                 call_parts.append(f"{arg_name}={input_var}")
             elif arg_val in observations:
-                # Reference to another observation's data
-                call_parts.append(f"{arg_name}=_data")
+                # Another observation's value, as its own monitor computes it.
+                call_parts.append(f"{arg_name}=_obs_data(_{arg_val}_result)")
             elif '.' in arg_val and not arg_val.replace('.', '').replace('-', '').replace('_', '').isdigit():
                 # Dotted reference: check for observation.attribute pattern (e.g., simulated_psd.psd)
                 prefix, attr = arg_val.split('.', 1)
@@ -1824,7 +1819,7 @@ class ${class_name}(AbstractMonitor):
 <%
     _emitted = equation_step_code(
         step['equation'], input_var, {**obs['agg_params'], **literal_arguments(step['arguments']), **(step.get('equation_params') or {})}, step.get('equation_derived'),
-        observation_scalars(obs), f"Observation {obs_name!r} step {step_name!r}", user_functions, _step_dims,
+        observation_scalars(obs), f"Observation {obs_name!r} step {step_name!r}", functions_by_name, _step_dims,
         bound={**{_a: f"_{_v}" for _a, _v in (step.get('arguments') or {}).items() if isinstance(_v, str) and _v in step_names}, **step['used']},
         laid_axes=getattr(_step_laid, 'env', None),
     )

@@ -1014,7 +1014,7 @@ def _study_names(inside: str) -> frozenset[str] | None:
 def refuse_circular_bindings(study) -> None:
     """Raise where an experiment's value reads, through any chain of analyses and experiments, that experiment's own result, naming the chain.
 
-    The walk starts at every experiment, since any reference it declares can close such a chain, a parameter's producer as much as a bound argument. An experiment reads the experiments :func:`result_dependencies` names and the analyses its declared references name (:meth:`SimulationExperiment.declared_references`); an analysis reads the experiments and analyses its own arguments' references name (:func:`tvbo.data.analysis_io.analysis_refs`), and a network such an argument reads is not loaded to look further. An ``iri`` scoped to another study reads none of this study's experiments.
+    The walk starts at every experiment, since any reference it declares can close such a chain, a parameter's producer as much as a bound argument. An experiment reads the experiments :func:`result_dependencies` names and the analyses its declared references name (:meth:`SimulationExperiment.declared_references`); an analysis reads the experiments and analyses its own arguments' references name, a target quantity's by what its published side reads (:func:`tvbo.data.analysis_io.analysis_refs`), and a network such an argument reads is not loaded to look further. An ``iri`` scoped to another study reads none of this study's experiments.
     """
     from tvbo.data import analysis_io
     from tvbo.run.study import experiment_owner
@@ -1033,7 +1033,7 @@ def refuse_circular_bindings(study) -> None:
                 refs = records[key].declared_references()
                 experiments = result_dependencies(records[key], source_file, refs)
             else:
-                refs = analysis_io.analysis_refs(analyses[key])
+                refs = analysis_io.analysis_refs(analyses[key], getattr(study, "targets", None))
                 experiments = [reference_experiment(ref, source_file) for ref in refs]
             names = [str(ref.analysis) for ref in refs if getattr(ref, "analysis", None) is not None]
             found = [("experiment", owners(e)) for e in experiments if owners(e) is not None]
