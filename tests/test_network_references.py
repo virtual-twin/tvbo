@@ -295,7 +295,7 @@ def test_a_kit_refuses_an_experiment_that_reads_a_network_file_through_a_referen
     from tvbo.cli import workflow as kit
 
     plain = SimulationStudy.from_file(str(_study_file(root, tmp_path))).get_experiment(1)
-    kit._refuse_network_references(plain)
+    kit._refuse_network_references(plain, [])
     through = {
         "name": "scaledByOther",
         "output": "weight",
@@ -307,7 +307,7 @@ def test_a_kit_refuses_an_experiment_that_reads_a_network_file_through_a_referen
         str(_study_file(root, tmp_path, transforms=[*spec["transforms"], through]))
     ).get_experiment(1)
     with pytest.raises(typer.Exit):
-        kit._refuse_network_references(reading)
+        kit._refuse_network_references(reading, [])
 
 
 def test_a_kit_accepts_an_experiment_that_reads_a_curated_network_through_a_reference(root, tmp_path):
@@ -326,7 +326,7 @@ def test_a_kit_accepts_an_experiment_that_reads_a_curated_network_through_a_refe
     reading = SimulationStudy.from_file(
         str(_study_file(root, tmp_path, transforms=[*spec["transforms"], through]))
     ).get_experiment(1)
-    kit._refuse_network_references(reading)
+    kit._refuse_network_references(reading, [])
 
 
 def test_a_function_fragment_is_a_spec_file_the_validator_knows(tmp_path):

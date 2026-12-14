@@ -337,6 +337,18 @@ def command_paths(analysis, source_dir=None) -> dict:
     return out
 
 
+def foreign_files(analysis) -> list[str]:
+    """The files of a foreign format (:func:`tvbo.export.is_foreign`) the arguments of *analysis* name, as written, whether or not this machine holds them: each string of an argument's ``value``, an item of a list included, which its call is handed to read itself, and the ``iri`` of each reference an argument reads (:func:`argument_refs`), a ``stack``'s entries included. Such a file is read in one place, an analysis's ``table`` (:func:`convert_table`), so an analysis naming one in its arguments needs a reader of its own wherever it runs."""
+    from tvbo.export import is_foreign
+
+    named = [
+        v
+        for _, arg in _arg_items(_slot(analysis, "arguments"))
+        for v in [*as_list(_slot(arg, "value")), *(_slot(ref, "iri") for ref in argument_refs(arg))]
+    ]
+    return [v for v in named if isinstance(v, str) and is_foreign(v)]
+
+
 def source_digests(analysis, source_dir=None, sha256: str | None = None) -> dict:
     """What the analysis reads from outside the study's containers, each by a digest that changes when it does: the networks it reads a layer of (:func:`network_digests`), the file its ``table`` converts, by its bytes, *sha256* when the caller has hashed it already, and each file or folder its command takes as a path (:func:`command_paths`), by what it holds (:func:`_update_with_path`), or for the interpreter of a venv or conda environment by what that environment runs (:func:`_update_with_prefix`), under the ``iri`` that names it, and under ``environment`` the environment it runs in (:func:`_environment_digest`), ``None`` for an image named by a tag alone. An analysis that reads none of them has none."""
     import hashlib
