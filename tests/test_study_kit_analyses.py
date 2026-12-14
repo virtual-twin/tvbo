@@ -142,6 +142,25 @@ def test_an_analysis_naming_its_experiment_by_label_waits_for_that_experiment(ki
     assert "rules.KitLines_exp_1.output" in _rule((kit / "Snakefile").read_text(), "KitLines_ana_by_label")
 
 
+QUANTITY_READER = """  - name: scored
+    callable: {module: stats, name: twice}
+    arguments:
+      m: {used: {quantity: q}}
+targets:
+  - id: T
+    label: The number the kit's analysis reads
+    tier: core
+    quantities:
+      - {name: q, published: {used: {experiment: 1, output: integration}, provenance: released_array, locus: Source Data}}
+"""
+"""An analysis `scored` reading the quantity `q`, whose published side reads experiment 1, appended to the study's analyses."""
+
+
+def test_an_analysis_reading_a_quantity_waits_for_what_its_published_side_reads(tmp_path):
+    snakefile = (_emit_kit(tmp_path, "KitLines", STUDY + QUANTITY_READER, STATS) / "Snakefile").read_text()
+    assert "rules.KitLines_exp_1.output" in _rule(snakefile, "KitLines_ana_scored")
+
+
 def test_the_frozen_study_holds_the_declared_analyses_and_their_code(kit):
     frozen = yaml.safe_load((kit / STUDY_SPEC).read_text())
     assert [a["name"] for a in frozen["analyses"]] == ["mean", "doubled", "report", "external", "by_label"]

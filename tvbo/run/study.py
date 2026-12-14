@@ -340,8 +340,8 @@ def _emit_provenance(ctx: dict | None, container: Path, produced_by: str, output
         logger.warning(f"provenance for {Path(container).name} not written ({type(e).__name__}: {e})")
 
 
-def _analysis_inputs(analysis, root, ctx: dict | None):
-    """The containers an analysis's ``used:`` arguments read, so its activity records what it consumed and not only what it produced.
+def _analysis_inputs(analysis, root, ctx: dict | None, targets=None):
+    """The containers an analysis's ``used:`` arguments read, a quantity's reading among *targets*, the study's, included (:func:`tvbo.data.analysis_io.analysis_refs`), so its activity records what it consumed and not only what it produced.
 
     Without these the records describe each run in isolation; with them a study's provenance is the derivation graph its analyses actually form.
     """
@@ -350,7 +350,7 @@ def _analysis_inputs(analysis, root, ctx: dict | None):
     from tvbo.data.analysis_io import analysis_refs
     from tvbo.data.provenance import input_containers
 
-    return input_containers(analysis_refs(analysis), results_root=root, study_root=ctx["study_root"])
+    return input_containers(analysis_refs(analysis, targets), results_root=root, study_root=ctx["study_root"])
 
 
 def _container_vars(path: Path) -> list[str]:
@@ -936,7 +936,7 @@ def _study_analysis_stages(study, source_dir=None) -> tuple[list, list]:
     from tvbo.data.analysis_io import schedule, study_analyses
 
     analyses = study_analyses(study)
-    return schedule(analyses, source_dir) if analyses else ([], [])
+    return schedule(analyses, source_dir, getattr(study, "targets", None)) if analyses else ([], [])
 
 
 def import_code_modules(names: Iterable[str]) -> None:
@@ -981,7 +981,13 @@ def warn_stale_analyses(
     stale = (
         [
             n
-            for n in dependents_of(analyses, experiments=experiments, changed_analyses=changed, source_dir=spec_base(spec))
+            for n in dependents_of(
+                analyses,
+                experiments=experiments,
+                changed_analyses=changed,
+                source_dir=spec_base(spec),
+                targets=getattr(study, "targets", None),
+            )
             if n not in produced and container_path(n, root).exists()
         ]
         if analyses
@@ -1054,6 +1060,7 @@ def _run_study_analyses(
         return True
     shown_from = Path(base).resolve() if base is not None else spec_base(spec)
     ctx = provenance_ctx(spec, study, out_dir, base=base)
+    targets = getattr(study, "targets", None)
 
     by_name = {str(getattr(a, "name", "")): a for a in analyses}
 
@@ -1067,7 +1074,7 @@ def _run_study_analyses(
             path,
             analysis_iri(ctx["study"], name),
             _container_vars(path),
-            _analysis_inputs(by_name.get(name), root, ctx),
+            _analysis_inputs(by_name.get(name), root, ctx, targets),
         )
 
     try:
@@ -1079,6 +1086,7 @@ def _run_study_analyses(
             on_done=_done,
             datasets=getattr(study, "datasets", None),
             source_dir=spec_base(spec),
+            targets=targets,
             parts=parts,
         )
     except Exception as e:
@@ -1104,7 +1112,7 @@ def _transient_reads(study, before, records, source_dir) -> list:
     if not transient:
         return []
     read = {n for record in records for n in runtime_experiment(study, record).referenced_analyses() if n in transient}
-    needed = analysis_closure(before, read, exists=lambda n: n not in transient, source_dir=source_dir)
+    needed = analysis_closure(before, read, exists=lambda n: n not in transient, source_dir=source_dir, targets=study.targets)
     return [a for a in before if analysis_name(a) in needed]
 
 
@@ -1166,7 +1174,11 @@ def run_named_analyses(
         chained = sorted(
             n
             for n in names
-            if (analysis_closure(analyses, [n], exists=lambda _: False, source_dir=spec_base(spec)) - {n}) & set(names)
+            if (
+                analysis_closure(analyses, [n], exists=lambda _: False, source_dir=spec_base(spec), targets=study.targets)
+                - {n}
+            )
+            & set(names)
         )
         if chained:
             raise StudyRunError(
@@ -1175,7 +1187,13 @@ def run_named_analyses(
     needed = (
         set(names)
         if parts
-        else analysis_closure(analyses, names, exists=lambda n: container_path(n, read).exists(), source_dir=spec_base(spec))
+        else analysis_closure(
+            analyses,
+            names,
+            exists=lambda n: container_path(n, read).exists(),
+            source_dir=spec_base(spec),
+            targets=study.targets,
+        )
     )
     absent = sorted(n for n in needed if n not in names and is_persisted(by_name[n]))
     if reads is not None and absent:

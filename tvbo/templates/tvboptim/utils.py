@@ -1954,7 +1954,14 @@ def _streamed_step_code(step: Any, obs: Any, name: str, fns: dict[str, Any], dt:
     dims = _REDUCTION_DIMS["convolution"]
     try:
         laid = _step_axes(
-            step, _step_holder(step, fns), [dims], dict.fromkeys(feeds, dims), obs_by_name={}, read_as_input=(), carriers={}
+            step,
+            _step_holder(step, fns),
+            [dims],
+            dict.fromkeys(feeds, dims),
+            obs_by_name={},
+            read_as_input=(),
+            carriers={},
+            functions=fns,
         )[1]
     except ValueError as error:
         raise ValueError(f"{where}: {error}") from None
@@ -1999,7 +2006,7 @@ def _streamed_step_code(step: Any, obs: Any, name: str, fns: dict[str, Any], dt:
         derived,
         observation_scalars(dt, get_attr(obs, "period"), get_attr(obs, "downsample_period")),
         where,
-        user_functions={n: n for n in fns},
+        functions=fns,
         dims=dims,
         laid_axes=getattr(laid, "env", None),
     )
@@ -2052,6 +2059,35 @@ def parse_reference(
 def step_output_names(output: Any, name: str) -> list[str]:
     """The names a pipeline step's outputs go by, in order: those its declared *output* lists, comma-separated, else *name*, the name the step goes by (:func:`pipeline_step_name`)."""
     return [o.strip() for o in str(output or name).split(",")]
+
+
+def observations_read(obs_list: Sequence[Mapping], observations: Any, var_names: Sequence[str]) -> dict[str, set[str]]:
+    """The observations each of *obs_list*'s pipeline steps read through their arguments (:func:`parse_reference`), by bare name or by a named output (``psd.frequencies``), keyed by the reading observation's name; a monitor builds the monitors of those it reads.
+
+    Raises:
+        ValueError: Observations read one another in a ring, one reading itself included, so none of them can be computed first; naming the ring.
+    """
+    from graphlib import CycleError, TopologicalSorter
+
+    reads = {}
+    for info in obs_list:
+        pipeline = info["pipeline"]
+        steps = {s["name"] for s in pipeline} | {o for s in pipeline for o in step_output_names(s.get("output"), s["name"])}
+        refs = [
+            parse_reference(v, observations, var_names, steps, info["name"])
+            for s in pipeline
+            for v in (s.get("arguments") or {}).values()
+        ]
+        reads[info["name"]] = {
+            ref if kind == "source_data" else ref[0] for kind, ref in refs if kind in ("observation", "source_data")
+        }
+    try:
+        TopologicalSorter(reads).prepare()
+    except CycleError as exc:
+        raise ValueError(
+            f"Observations {' -> '.join(map(repr, exc.args[1]))} read one another's values through their step arguments, so none of them can be computed first; read the source or an earlier step instead."
+        ) from exc
+    return reads
 
 
 def step_input(declared: Any, names: Sequence[str], outputs: Sequence[Sequence[str]]) -> str | None:
@@ -2689,10 +2725,67 @@ def laid_functions(laid: Mapping[str, list], functions: Mapping[str, Any]) -> li
     return out
 
 
+def _signature(function: Any) -> tuple[list[str], dict[str, Any]]:
+    """The arguments of an experiment *function* in the order its printed signature takes them, those without a value first, and the value each declares."""
+    values = argument_values(get_attr(function, "arguments"))
+    return sorted(values, key=lambda k: values[k] is not None), values
+
+
+def _call_axes(functions: Mapping[str, Any]) -> dict[str, Callable]:
+    """The axes a call to each of *functions*, the experiment's by name, leaves where it stays a call (:func:`_followed_calls`), given the axes of what it passes (:data:`tvbo.codegen.dims.Calls`): those its ``output_dims`` declares (:func:`tvbo.codegen.dims.declared_output_dims`) on its arguments bound as its printed signature binds them (:func:`_signature`), an argument it leaves out unknown, and unknown where it declares none or is passed more arguments than it takes."""
+
+    def axes(function):
+        declared, formals = get_attr(function, "output_dims"), _signature(function)[0]
+
+        def called(passed):
+            if declared is None or len(passed) > len(formals):
+                return None
+            return declared_output_dims(declared, {**dict.fromkeys(formals), **dict(zip(formals, passed, strict=False))})
+
+        return called
+
+    return {name: axes(function) for name, function in functions.items()}
+
+
+def _followed_calls(expr, functions: Mapping[str, Any], seen: frozenset = frozenset()):
+    """*expr* with each call to one of *functions* whose body prints from its equation (:func:`renders_equation`) replaced by that body on the call's arguments, so the call computes, and its axes are followed, by name on what it is passed.
+
+    The call's arguments bind as the printed signature binds them (:func:`_signature`), each it does not pass taking the value it declares. A call to any other function stays a call, with the axes its function declares (:func:`_call_axes`), and so does one that passes more arguments than its function declares, one that leaves out an argument whose declared value is not a number, and one met again inside its own body.
+    """
+    from sympy import Symbol, sympify
+    from sympy.core.function import AppliedUndef
+
+    from tvbo.parse.expression import parse_eq
+
+    def inlined(call):
+        name = call.func.__name__
+        formals, values = _signature(functions[name])
+        unpassed = formals[len(call.args) :]
+        if len(call.args) > len(formals) or not all(_bound_axes(values[k], {}, {}) == () for k in unpassed):
+            return call
+        rhs = get_attr(get_attr(functions[name], "equation"), "rhs")
+        body = parse_eq(str(rhs), parameters=formals, functions=list(functions))
+        given = zip(formals, [*call.args, *(sympify(values[k]) for k in unpassed)], strict=True)
+        return _followed_calls(body.xreplace({Symbol(k): v for k, v in given}), functions, seen | {name})
+
+    def followed(node) -> bool:
+        name = getattr(node.func, "__name__", None) if isinstance(node, AppliedUndef) else None
+        return name in functions and name not in seen and renders_equation(functions[name])
+
+    return expr.replace(followed, inlined)
+
+
 def laid_equation(
-    rhs, src_dims: tuple | None, sources: Iterable[str] = (), bound: Mapping | None = None, texts: Mapping | None = None
+    rhs,
+    src_dims: tuple | None,
+    sources: Iterable[str] = (),
+    bound: Mapping | None = None,
+    texts: Mapping | None = None,
+    functions: Mapping[str, Any] | None = None,
 ) -> tuple[Any, dict, bool, dict[str, str]]:
-    """An ``equation`` as tvbo follows and renders it: ``(expression, axes, laid, texts)``, the parsed expression with the operands of each elementwise combination laid on one set of axes by name (:func:`tvbo.codegen.dims.broadcast_by_name`), the axes each symbol it reads carries, whether laying changed it, and the text each of *texts* binds where it stands in an axis or a name position.
+    """An ``equation`` as tvbo follows and renders it: ``(expression, axes, laid, texts)``, the parsed expression with each call to an experiment function it makes followed into that function's body (:func:`_followed_calls`) and the operands of each elementwise combination laid on one set of axes by name (:func:`tvbo.codegen.dims.broadcast_by_name`), the axes each symbol it reads carries, whether laying changed it, and the text each of *texts* binds where it stands in an axis or a name position.
+
+    *functions* are the experiment's functions by name, which the equation calls as functions; a call to one whose body is an equation computes that body on what it is passed, laid by name like the rest of the expression, and a call that stays a call has the axes its function declares (:func:`_call_axes`), unknown where it declares none.
 
     The input carries *src_dims* under a generic source name (:data:`SOURCE_ARG_NAMES`) and under each of its *sources*' own names, and *bound* gives other names their own axes, ``None`` where unknown. Each of *texts*, an argument whose value is text, stands as that text where it is in an axis or a name position (:func:`tvbo.codegen.dims.text_arguments`) and reads as unknown anywhere else. Every other free symbol is a scalar constant, and a name standing in an axis position is an axis, not a variable. An expression that combines an operand whose axes cannot be followed with one whose axes are known is left as written, numpy pairing the two by position, since no name says how they meet; one that combines an operand carrying an axis name more than once with others it would be laid beside raises.
 
@@ -2703,27 +2796,34 @@ def laid_equation(
     carriers = {str(s): src_dims for s in [*SOURCE_ARG_NAMES, *sources]}
     carriers.update({str(k): v for k, v in (bound or {}).items()})
     texts = {str(k): v for k, v in (texts or {}).items() if str(k) not in carriers}
-    expr = parse_eq(str(rhs), parameters=[*carriers, *texts])
+    functions = functions or {}
+    calls = _call_axes(functions)
+    expr = _followed_calls(parse_eq(str(rhs), parameters=[*carriers, *texts], functions=list(functions)), functions)
     named, elsewhere = text_arguments(expr, texts)
     expr = expr.xreplace({s: named[str(s)] for s in expr.free_symbols if str(s) in named})
     env = {**{k: None if v is None else tuple(v) for k, v in carriers.items()}, **dict.fromkeys(elsewhere)}
-    axes = axis_symbols(expr, env)
+    axes = axis_symbols(expr, env, calls)
     env.update({str(s): () for s in expr.free_symbols if str(s) not in axes and str(s) not in env})
     named_at = {name: i for i, name in enumerate(dict.fromkeys(_IDENTIFIER.findall(str(rhs))))}
     env = dict(sorted(env.items(), key=lambda item: named_at.get(item[0], len(named_at))))
     written = {k: str(v) for k, v in named.items()}
     try:
-        laid = broadcast_by_name(expr, env)
+        laid = broadcast_by_name(expr, env, calls)
     except PositionalPairing:
         return expr, env, False, written
     return laid, env, laid is not expr, written
 
 
 def equation_dims(
-    rhs, src_dims: tuple | None, sources: Iterable[str] = (), bound: Mapping | None = None, texts: Mapping | None = None
+    rhs,
+    src_dims: tuple | None,
+    sources: Iterable[str] = (),
+    bound: Mapping | None = None,
+    texts: Mapping | None = None,
+    functions: Mapping[str, Any] | None = None,
 ) -> tuple | None:
-    """The axes an ``equation`` leaves, followed by name (:func:`tvbo.codegen.dims.expression_dims`) through the expression :func:`laid_equation` lays on the same arguments; ``None`` where it reads an operand whose axes are unknown, or leaves them unknowable."""
-    return expression_dims(*laid_equation(rhs, src_dims, sources, bound, texts)[:2])
+    """The axes an ``equation`` leaves, followed by name (:func:`tvbo.codegen.dims.expression_dims`) through the expression :func:`laid_equation` lays on the same arguments, a call that stays a call on the axes its function declares (:func:`_call_axes`); ``None`` where it reads an operand whose axes are unknown, or leaves them unknowable."""
+    return expression_dims(*laid_equation(rhs, src_dims, sources, bound, texts, functions)[:2], _call_axes(functions or {}))
 
 
 def _step_holder(step: Any, functions: Mapping[str, Any]) -> Any:
@@ -2764,10 +2864,11 @@ def _step_axes(
     obs_by_name: Mapping[str, Any],
     read_as_input: Iterable[str],
     carriers: Mapping[str, Any],
+    functions: Mapping[str, Any],
 ) -> tuple[tuple | None, LaidEquation | None]:
     """The axes pipeline *step* leaves, computed by *holder* (:func:`_step_holder`), with *inputs* the axes of what it is handed: its one input, or each source in order at the first step of an observation over several; and its equation where :func:`laid_equation` lays its operands by name and the code prints it from that equation (:func:`renders_equation`), else ``None``.
 
-    A step whose reduction kind :func:`step_kind` finds has that kind's axes. Otherwise each argument carries the axes of what its value binds (:func:`_bound_axes`) in *env*, the step's own value over its function's default and a ``used:`` array unknown, and each argument with no value takes the next of *inputs*. An equation is followed by name (:func:`laid_equation`) on the input *env* holds as ``data``, also read under each of *read_as_input*, with *carriers* giving other names their own axes and each parameter its equation declares, unless an argument goes by its name, a scalar under that name, as the rendered code reads it, not the SymPy constant of the name (``I``, ``E``); a callable has the axes its ``output_dims`` declares (:func:`tvbo.codegen.dims.declared_output_dims`), an argument with no value left over being unknown there. A kernel (``time_range``), a callable that declares no ``output_dims`` and a step with no definition are unknown.
+    A step whose reduction kind :func:`step_kind` finds has that kind's axes. Otherwise each argument carries the axes of what its value binds (:func:`_bound_axes`) in *env*, the step's own value over its function's default and a ``used:`` array unknown, and each argument with no value takes the next of *inputs*. An equation is followed by name (:func:`laid_equation`) on the input *env* holds as ``data``, also read under each of *read_as_input*, with *carriers* giving other names their own axes and each parameter its equation declares, unless an argument goes by its name, a scalar under that name, as the rendered code reads it, not the SymPy constant of the name (``I``, ``E``), each call it makes to one of *functions*, the experiment's by name, followed through that function's body; a callable has the axes its ``output_dims`` declares (:func:`tvbo.codegen.dims.declared_output_dims`), an argument with no value left over being unknown there. A kernel (``time_range``), a callable that declares no ``output_dims`` and a step with no definition are unknown.
     """
     kind = step_kind(step)
     if kind:
@@ -2800,9 +2901,12 @@ def _step_axes(
         parameters = (str(k) for k, _ in keyed_items(get_attr(equation, "parameters"), "parameters"))
         constants = {k: () for k in parameters if k not in texts}
         rhs = get_attr(equation, "rhs")
-        expr, axes, laid, named = laid_equation(rhs, env["data"], read_as_input, {**carriers, **constants, **bound}, texts)
+        expr, axes, laid, named = laid_equation(
+            rhs, env["data"], read_as_input, {**carriers, **constants, **bound}, texts, functions
+        )
         function = None if holder is step else _step_reducer_name(step)
-        return expression_dims(expr, axes), LaidEquation(axes, named, function) if laid and renders_equation(holder) else None
+        printed = LaidEquation(axes, named, function) if laid and renders_equation(holder) else None
+        return expression_dims(expr, axes, _call_axes(functions)), printed
     declared = get_attr(holder, "output_dims")
     return None if declared is None else declared_output_dims(declared, {**dict.fromkeys(leftover), **bound}, texts), None
 
@@ -2841,6 +2945,7 @@ def pipeline_axes(
                 obs_by_name,
                 read_as_input,
                 carriers,
+                functions,
             )
         except ValueError as error:
             raise ValueError(
@@ -2883,7 +2988,7 @@ def _followed_axes(
         env.update({f"{name}.{k}": v for k, v in outputs.items()})
     elif rhs:
         try:
-            axes = equation_dims(rhs, _input_axes(inputs), read_as_input, carriers)
+            axes = equation_dims(rhs, _input_axes(inputs), read_as_input, carriers, functions=functions)
         except ValueError as error:
             raise ValueError(f"Observation {name!r}: {error}") from None
     else:
@@ -4741,12 +4846,13 @@ def resolve_step_expression(
     preserve_order=False,
     dims=None,
     laid_axes=None,
+    functions=None,
 ):
     """A pipeline step's declared equation, bound to the locals the monitor emits around it.
 
     A monitor states what it computes as an equation over its input, and this is what makes that statement generatable instead of decorative. The source binds to whichever local holds the previous step's output; the experiment's own scalars bind to their values; a constant declared with a ``value`` binds to it; and a constant declared as an EXPRESSION -- ``window_size = period / dt`` -- is evaluated here against the experiment's own scalars. That last case is the one that matters: without it the relationship can only be written as a number, correct for one integration grid and silently wrong on every other, or as a ``description`` no code reads, which is how these monitors came to need a Python class to stand in for their own declaration.
 
-    ``bound`` maps further symbols to the locals the monitor emits for them, as a time equation's ``t`` binds to the measured window's time stamps. An *input_var* of None binds no generic input name, for an equation over several sources each named on its own. *dims* are the input's axes, which tell a module reduction's axis name (``mean(x, node)``) from a variable there (:func:`tvbo.codegen.dims.axis_symbols`). *laid_axes* gives the axes each symbol of an equation whose operands are laid by name carries (:class:`LaidEquation`), and its operands are laid on them (:func:`tvbo.codegen.dims.broadcast_by_name`) once its names are bound.
+    ``bound`` maps further symbols to the locals the monitor emits for them, as a time equation's ``t`` binds to the measured window's time stamps. An *input_var* of None binds no generic input name, for an equation over several sources each named on its own. *dims* are the input's axes, which tell a module reduction's axis name (``mean(x, node)``) from a variable there (:func:`tvbo.codegen.dims.axis_symbols`). *laid_axes* gives the axes each symbol of an equation whose operands are laid by name carries (:class:`LaidEquation`), and its operands are laid on them (:func:`tvbo.codegen.dims.broadcast_by_name`) once its names are bound. *functions* are the experiment's functions by name, which the equation calls as functions: a call to one whose body is an equation computes that body on what it is passed (:func:`_followed_calls`), as :func:`laid_equation` follows it, so an axis named around the call is one of the axes the call leaves, and a call that stays a call has the axes its function declares (:func:`_call_axes`).
 
     Returns a backend-independent sympy expression. How ``window_mean`` is spelled is the printer's decision, not this one, which is what lets the same declaration emit for tvboptim, TVB or anything else. With ``preserve_order`` it is instead the equation's own Python-syntax text with every binding in place, for :func:`~tvbo.codegen.code.render_verbatim` to print in the authored operation order; the derived constants are still folded to numbers. An equation that is not plain Python arithmetic falls back to the sympy expression, parsed and bound unevaluated, as does one that names an axis (``sum_axis(X, node)``), since only the sympy expression carries an axis name to the printer.
     """
@@ -4799,10 +4905,15 @@ def resolve_step_expression(
 
     known = sorted({*scope, *literals, *derived, *SOURCE_ARG_NAMES, *bound})
     renames = {**dict.fromkeys(generic, str(input_var)), **bound}
-    expr = parse_eq(str(rhs), parameters=known, functions={"iround": _IRound}, evaluate=not preserve_order)
+    functions = functions or {}
+    called = {"iround": _IRound, **{name: sp.Function(name) for name in functions}}
+    expr = parse_eq(str(rhs), parameters=known, functions=called, evaluate=not preserve_order)
+    with sp.evaluate(not preserve_order):
+        expr = _followed_calls(expr, functions)
+    calls = _call_axes(functions)
     scalars = dict.fromkeys(map(str, (*scope, *literals, *derived)), ())
     axes = axis_symbols(
-        expr, {**scalars, **dict.fromkeys(generic, tuple(dims))} if dims else scalars
+        expr, {**scalars, **dict.fromkeys(generic, tuple(dims))} if dims else scalars, calls
     )  # a named axis is the printer's to resolve, which only the sympy path carries
     if preserve_order and not axes and laid_axes is None:
         from tvbo.codegen.code import bind_names
@@ -4823,7 +4934,7 @@ def resolve_step_expression(
     if unresolved:
         raise unresolved_error(unresolved)
     if laid_axes is not None:
-        expr = broadcast_by_name(expr, {renames.get(k, k): v for k, v in laid_axes.items()})
+        expr = broadcast_by_name(expr, {renames.get(k, k): v for k, v in laid_axes.items()}, calls)
     return expr
 
 
@@ -4836,23 +4947,38 @@ def observation_scalars(dt: Any, period: Any = None, downsample_period: Any = No
 
 
 def equation_step_code(
-    rhs, input_var, constants, derived, scalars, where, user_functions=None, dims=None, bound=None, laid_axes=None
+    rhs, input_var, constants, derived, scalars, where, functions=None, dims=None, bound=None, laid_axes=None
 ) -> str:
     """The code an ``equation`` pipeline step emits over *input_var*: the equation in its authored operation order over the observation's *scalars* and *constants* (its declared parameters, the step's own taking precedence), via :func:`resolve_step_expression`.
 
-    The one rendering of such a step, which the materialised monitor and a streaming reducer that folds the same step both emit, so the two compute the same bits. *dims* are the input's axes, for an equation that names one, *bound* maps a symbol to the local that holds it, as an argument naming an earlier step's output does, and *laid_axes* the axes each symbol carries where the step's operands are laid by name (:class:`LaidEquation`).
+    The one rendering of such a step, which the materialised monitor and a streaming reducer that folds the same step both emit, so the two compute the same bits. *functions* are the experiment's functions by name, which the equation calls by name, *dims* are the input's axes, for an equation that names one, *bound* maps a symbol to the local that holds it, as an argument naming an earlier step's output does, and *laid_axes* the axes each symbol carries where the step's operands are laid by name (:class:`LaidEquation`).
     """
     from tvbo.codegen import render_expression
     from tvbo.codegen.code import render_verbatim
 
+    functions = functions or {}
     expr = resolve_step_expression(
-        rhs, input_var, constants, derived, scalars, where, bound=bound, preserve_order=True, dims=dims, laid_axes=laid_axes
+        rhs,
+        input_var,
+        constants,
+        derived,
+        scalars,
+        where,
+        bound=bound,
+        preserve_order=True,
+        dims=dims,
+        laid_axes=laid_axes,
+        functions=functions,
     )
+    printed = {name: name for name in functions}
     try:
-        return (
-            isinstance(expr, str) and render_verbatim(expr, format="jax", user_functions=user_functions)
-        ) or render_expression(
-            expr, format="jax", user_functions=user_functions, preserve_order=True, dims={input_var: dims} if dims else None
+        return (isinstance(expr, str) and render_verbatim(expr, format="jax", user_functions=printed)) or render_expression(
+            expr,
+            format="jax",
+            user_functions=printed,
+            preserve_order=True,
+            dims={input_var: dims} if dims else None,
+            calls=_call_axes(functions),
         )
     except ValueError as error:
         raise ValueError(f"{where}: {error}") from None

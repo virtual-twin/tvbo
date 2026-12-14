@@ -651,10 +651,13 @@ class _ArrayFunctionPrinterMixin:
     dims_env: dict = {}
     """The axis names of each symbol an expression reads, set by :func:`render_expression` so a primitive may name the axis it acts on (``sum_axis(x, node)``); empty, only a position names an axis."""
 
+    dims_calls: dict = {}
+    """The axes a call to each function the expression names leaves (:data:`tvbo.codegen.dims.Calls`), set by :func:`render_expression` beside :attr:`dims_env`."""
+
     def _operand_dims(self, node):
-        """The axis names *node*'s value carries, followed through :attr:`dims_env` in one pass per printer (:func:`tvbo.codegen.dims.dims_reader`), or ``None`` where they cannot be followed."""
+        """The axis names *node*'s value carries, followed through :attr:`dims_env` and :attr:`dims_calls` in one pass per printer (:func:`tvbo.codegen.dims.dims_reader`), or ``None`` where they cannot be followed."""
         if "_dims_of" not in vars(self):
-            self._dims_of = dims_reader(self.dims_env)
+            self._dims_of = dims_reader(self.dims_env, self.dims_calls)
         return self._dims_of(node)
 
     def _print_Float(self, expr):
@@ -2055,6 +2058,7 @@ def render_expression(
     preserve_order=False,
     dims=None,
     laid_axes=None,
+    calls=None,
 ):
     """Render a SymPy expression or string to target format code.
 
@@ -2078,6 +2082,8 @@ def render_expression(
         The axis names each symbol carries (:func:`tvbo.codegen.dims.expression_dims`), so an axis argument may be a name (``sum_axis(x, node)``) and is resolved to its position here.
     laid_axes : dict, optional
         The axes each symbol the expression reads carries, on which the operands of each elementwise combination are laid on one set of axes by name (:func:`tvbo.codegen.dims.broadcast_by_name`); given, they stand for *dims*.
+    calls : dict, optional
+        The axes a call to each function it names leaves (:data:`tvbo.codegen.dims.Calls`), read with *dims* and *laid_axes*, so a call to a function no rule of the dims module follows is neither read as an elementwise combination of its arguments nor has its arguments laid as one.
     """
     if user_functions is None:
         user_functions = {}
@@ -2089,10 +2095,10 @@ def render_expression(
         _po = {"evaluate": False} if preserve_order else {}
         expression = parse_eq(expression, parameters=parameters, functions=func_names, **_po)
     if laid_axes is not None:
-        expression, dims = broadcast_by_name(expression, laid_axes), laid_axes
+        expression, dims = broadcast_by_name(expression, laid_axes, calls), laid_axes
 
     printer = get_printer(format, parameters=parameters, order="none" if preserve_order else None)
-    printer.dims_env = dict(dims or {})
+    printer.dims_env, printer.dims_calls = dict(dims or {}), dict(calls or {})
     # User functions extend built-in mappings (don't override if already mapped)
     if user_functions:
         for name, target in user_functions.items():

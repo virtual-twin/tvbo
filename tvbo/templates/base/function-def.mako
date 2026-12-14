@@ -24,7 +24,6 @@ Standalone usage (no model context):
 <%!
 from tvbo.codegen import render_expression, parse_eq
 from tvbo.codegen.code import get_printer, render_verbatim
-from tvbo.parse.expression import functions_in_scope
 from tvbo.templates.base.utils import array_literal, docstring_text, renders_equation
 
 # =============================================================================
@@ -81,6 +80,11 @@ def get_func_params_with_defaults(func):
     return params
 
 
+def argument_names(func):
+    """The names *func*'s signature binds: its positional arguments, then those with defaults (:func:`get_func_args`, :func:`get_func_params_with_defaults`), each of which its body reads as the value passed rather than as a function of the same name."""
+    return get_func_args(func) + [name for name, _ in get_func_params_with_defaults(func)]
+
+
 def array_defaults(params, format):
     """*params* with each default :func:`array_literal` prints as an array of *format*'s array module printed so, since an equation computes on its arguments as arrays; any other default as given."""
     module = getattr(get_printer(format), '_module', '')
@@ -108,38 +112,6 @@ def get_enum_text(enum_val):
     if hasattr(enum_val, 'text'):
         return enum_val.text
     return str(enum_val).split('.')[-1]  # Handle 'DimensionType.node' -> 'node'
-
-
-def render_body(func, format='jax', user_functions=None, render_func=None):
-    """Render the function body expression.
-
-    Parameters
-    ----------
-    func : Function
-        The function object
-    format : str
-        Output format ('jax', 'numpy', 'python')
-    user_functions : dict, optional
-        Custom function mappings for the printer
-    render_func : callable, optional
-        Custom render function (e.g., model.render_equation)
-    """
-    # Use custom render function if provided (for model context)
-    if render_func is not None:
-        return render_func(func)
-
-    # Get equation RHS
-    rhs = get_equation_rhs(func)
-    if rhs is None:
-        raise ValueError(f"Function {func.name} has no equation.rhs")
-
-    # Check for raw Python code patterns (array slicing, etc.)
-    if '[' in rhs and ('::' in rhs or ':' in rhs):
-        # Likely raw Python slicing - use as-is
-        return rhs
-
-    # Parse and render symbolic expression
-    return render_expression(rhs, format=format, user_functions=user_functions or {})
 %>
 
 ## =============================================================================
@@ -233,7 +205,7 @@ def ${func.name}(${signature}):\
         elif is_slicing:
             body = rhs  # raw Python slicing - use as-is
         else:
-            body = render_expression(rhs, format=format, user_functions=functions_in_scope(rhs, user_functions, all_param_names), parameters=all_param_names, laid_axes=laid_axes)
+            body = render_expression(rhs, format=format, user_functions=user_functions, parameters=all_param_names, laid_axes=laid_axes)
 %>\
 % if source:
 ## Source code function - use raw code
@@ -472,7 +444,7 @@ def ${func.name}(${signature}):
     from tvbo.parse.expression import parse_eq, Mean
     from sympy import Sum, Product, Symbol
 
-    parsed = parse_eq(rhs, functions=list(uf.keys()))
+    parsed = parse_eq(rhs, parameters=argument_names(func), functions=list(uf.keys()))
 
     # Collect arguments - prefer explicit args, fallback to equation free symbols
     args = get_func_args(func)
@@ -573,7 +545,7 @@ def ${func.name}(${signature}):
     signature = ', '.join(all_args)
 
     rhs = get_equation_rhs(func)
-    body = render_expression(rhs, format=format, user_functions=user_functions or {})
+    body = render_expression(rhs, format=format, user_functions=user_functions or {}, parameters=argument_names(func))
 %>\
 def ${func.name}(${signature}):
 % if hasattr(func, 'description') and func.description:
@@ -595,7 +567,7 @@ def ${func.name}(${signature}):
     elif rhs and '[' in rhs and ('::' in rhs or ':' in rhs):
         body = rhs
     elif rhs:
-        body = render_expression(rhs, format=format, user_functions=user_functions or {})
+        body = render_expression(rhs, format=format, user_functions=user_functions or {}, parameters=argument_names(func))
     else:
         body = 'None'
 %>\
@@ -610,7 +582,7 @@ ${body}\
     if rhs and '[' in rhs and ('::' in rhs or ':' in rhs):
         body = rhs
     elif rhs:
-        body = render_expression(rhs, format=format, user_functions=user_functions or {})
+        body = render_expression(rhs, format=format, user_functions=user_functions or {}, parameters=args)
     else:
         body = 'None'
     arg_str = ', '.join(args)

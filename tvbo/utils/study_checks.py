@@ -134,7 +134,12 @@ def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
     )
 
     source = getattr(study, "_source_file", None)
-    context = reference_context(results_root, getattr(study, "datasets", None), Path(source).parent if source else None)
+    context = reference_context(
+        results_root,
+        getattr(study, "datasets", None),
+        Path(source).parent if source else None,
+        getattr(study, "targets", None),
+    )
     declared = declared_sources(study)
     located: dict[str, Path] = {}
     containers: dict[Path, Any] = {}

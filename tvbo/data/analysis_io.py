@@ -86,12 +86,13 @@ def argument_refs(arg) -> list:
     ]
 
 
-def analysis_refs(analysis) -> list:
-    """Every DataRef the analysis reads, its arguments' (:func:`argument_refs`) in argument order, then those labelling its table's axes (``TableIndex.labels``), each followed by those a ``sel`` of it reads its labels from (:func:`tvbo.data.dataref.with_label_references`): what its dependencies, its cohorts, the networks it reads and its provenance are taken from."""
+def analysis_refs(analysis, targets=None) -> list:
+    """Every DataRef the analysis reads, its arguments' (:func:`argument_refs`) in argument order, each reading a target quantity among *targets*, the study's ``targets:``, followed by the reference that quantity's published side reads (:func:`tvbo.analysis.targets.quantity_readings`), then those labelling its table's axes (``TableIndex.labels``), each followed by those a ``sel`` of it reads its labels from (:func:`tvbo.data.dataref.with_label_references`): what its dependencies, its cohorts, the networks it reads and its provenance are taken from."""
+    from tvbo.analysis.targets import quantity_readings
+
     labels = [ref for _, _, by in _table_indexes(_slot(analysis, "table")) if (ref := _slot(by, "labels")) is not None]
-    return _dref.with_label_references(
-        [ref for _, arg in _arg_items(_slot(analysis, "arguments")) for ref in argument_refs(arg)] + labels
-    )
+    refs = [ref for _, arg in _arg_items(_slot(analysis, "arguments")) for ref in argument_refs(arg)]
+    return _dref.with_label_references(quantity_readings(refs, targets) + labels)
 
 
 # --------------------------------------------------------------------------- WHERE
@@ -108,15 +109,15 @@ def container_path(name: str, results_root=None) -> Path:
 # ---------------------------------------------------------------------------- order
 
 
-def networks_read(analysis, source_dir=None) -> dict:
-    """The networks this analysis reads a layer of through an ``iri`` (:func:`tvbo.data.dataref.names_a_network`), as ``{iri: (sidecar path, the network it declares)}`` in argument order.
+def networks_read(analysis, source_dir=None, targets=None) -> dict:
+    """The networks this analysis reads a layer of through an ``iri`` (:func:`tvbo.data.dataref.names_a_network`), as ``{iri: (sidecar path, the network it declares)}`` in argument order, a quantity's reading among *targets* included (:func:`analysis_refs`).
 
     What such a network reads is what the analysis reads, so its dependencies, its cohorts and its staleness digest all go through here. *source_dir* is the study a relative ``iri`` is written against.
     """
     from tvbo.data.network_io import load_declared_network
 
     out: dict = {}
-    for used in analysis_refs(analysis):
+    for used in analysis_refs(analysis, targets):
         iri = _slot(used, "iri")
         if iri is None or str(iri) in out:
             continue
@@ -126,8 +127,8 @@ def networks_read(analysis, source_dir=None) -> dict:
     return out
 
 
-def network_digests(analysis, source_dir=None) -> dict:
-    """A digest per network this analysis reads (:func:`networks_read`), over what changes the array it delivers: its declaration with every include expanded, and the bytes of the companion it holds its own arrays in.
+def network_digests(analysis, source_dir=None, targets=None) -> dict:
+    """A digest per network this analysis reads (:func:`networks_read`), a quantity's reading among *targets* included, over what changes the array it delivers: its declaration with every include expanded, and the bytes of the companion it holds its own arrays in.
 
     The cohorts and analyses the network reads are digested where an analysis's own are, through :func:`used_cohorts` and the dependency walk.
     """
@@ -137,7 +138,7 @@ def network_digests(analysis, source_dir=None) -> dict:
     from tvbo.utils import yaml_loader
 
     out: dict = {}
-    for iri, (path, net) in networks_read(analysis, source_dir).items():
+    for iri, (path, net) in networks_read(analysis, source_dir, targets).items():
         digest = hashlib.sha256(json.dumps(yaml_loader.load_as_dict(str(path)), sort_keys=True, default=str).encode())
         companion = getattr(getattr(net, "_store", None), "_path", None)
         if companion is not None and Path(companion).is_file():
@@ -349,12 +350,18 @@ def foreign_files(analysis) -> list[str]:
     return [v for v in named if isinstance(v, str) and is_foreign(v)]
 
 
-def source_digests(analysis, source_dir=None, sha256: str | None = None) -> dict:
-    """What the analysis reads from outside the study's containers, each by a digest that changes when it does: the networks it reads a layer of (:func:`network_digests`), the file its ``table`` converts, by its bytes, *sha256* when the caller has hashed it already, and each file or folder its command takes as a path (:func:`command_paths`), by what it holds (:func:`_update_with_path`), or for the interpreter of a venv or conda environment by what that environment runs (:func:`_update_with_prefix`), under the ``iri`` that names it, and under ``environment`` the environment it runs in (:func:`_environment_digest`), ``None`` for an image named by a tag alone. An analysis that reads none of them has none."""
+def source_digests(analysis, source_dir=None, sha256: str | None = None, targets=None) -> dict:
+    """What the analysis reads from outside the study's containers, each by a digest that changes when it does: the networks it reads a layer of (:func:`network_digests`), each target quantity it reads among *targets*, the study's, by the declaration of its published side under ``quantity <name>`` (:func:`tvbo.analysis.targets.published_quantity`), the file its ``table`` converts, by its bytes, *sha256* when the caller has hashed it already, and each file or folder its command takes as a path (:func:`command_paths`), by what it holds (:func:`_update_with_path`), or for the interpreter of a venv or conda environment by what that environment runs (:func:`_update_with_prefix`), under the ``iri`` that names it, and under ``environment`` the environment it runs in (:func:`_environment_digest`), ``None`` for an image named by a tag alone. An analysis that reads none of them has none."""
     import hashlib
 
+    from tvbo.analysis.targets import published_quantity
+    from tvbo.data.study_manifest import _analysis_fingerprint
+
     table = _slot(analysis, "table")
-    out = network_digests(analysis, source_dir)
+    out = network_digests(analysis, source_dir, targets)
+    for ref in analysis_refs(analysis):
+        if _slot(ref, "quantity") is not None:
+            out[f"quantity {ref.quantity}"] = _analysis_fingerprint(published_quantity(ref, targets).published)
     if table is not None:
         out[str(_slot(table, "source"))] = (sha256 or table_digest(table, source_dir))[:16]
     arguments = dict(_arg_items(_slot(analysis, "arguments")))
@@ -446,16 +453,16 @@ def _index_labels(ref, dim: str, where: str, refs: dict, read: dict):
     return labels[0]
 
 
-def dependencies(analysis, source_dir=None) -> dict:
+def dependencies(analysis, source_dir=None, targets=None) -> dict:
     """What this analysis consumes, read off its arguments' ``used:`` edges.
 
-    Returns ``{"experiments": {...}, "analyses": {...}}`` — the ids/names that must have run before it. A literal argument contributes nothing, and a stacked one every entry it stacks (:func:`analysis_refs`).
+    Returns ``{"experiments": {...}, "analyses": {...}}`` — the ids/names that must have run before it. A literal argument contributes nothing, a stacked one every entry it stacks, and one reading a target quantity among *targets*, the study's ``targets:``, what that quantity's published side reads (:func:`analysis_refs`).
 
     An ``experiment:`` edge contributes BOTH the spelling the recipe used and its bare numeric id, because a recipe may write ``exp-3``, ``exp3`` or ``3`` for the same experiment while the runtime identifies it by ``{key, name, label, id}``. Keeping only the literal string makes every dotted spelling silently match nothing — an empty stale set reads exactly like a clean one.
     """
     exps: set[str] = set()
     anas: set[str] = set()
-    for used in analysis_refs(analysis):
+    for used in analysis_refs(analysis, targets):
         exp = _slot(used, "experiment")
         if exp is not None:
             exps.add(str(exp))
@@ -470,16 +477,16 @@ def dependencies(analysis, source_dir=None) -> dict:
             eid = _dref.experiment_id(iri)
             if eid is not None:
                 exps.add(str(eid))
-    for _, net in networks_read(analysis, source_dir).values():
+    for _, net in networks_read(analysis, source_dir, targets).values():
         anas.update(net.referenced_analyses())
         for exp in net._referenced("experiment"):
             exps.update({exp, _dref.experiment_id(exp) or exp})
     return {"experiments": exps, "analyses": anas}
 
 
-def reads_outside_study(analysis) -> bool:
-    """Whether a reference of *analysis* (:func:`analysis_refs`) reads what no experiment or analysis of its study makes: a cohort, a query, or an ``iri`` that names no experiment (a network layer, a curated entity, another tree's container); the edges :func:`dependencies` reads are the others."""
-    for used in analysis_refs(analysis):
+def reads_outside_study(analysis, targets=None) -> bool:
+    """Whether a reference of *analysis* (:func:`analysis_refs`), a quantity's reading among *targets* included, reads what no experiment or analysis of its study makes: a cohort, a query, or an ``iri`` that names no experiment (a network layer, a curated entity, another tree's container); the edges :func:`dependencies` reads are the others."""
+    for used in analysis_refs(analysis, targets):
         if _slot(used, "cohort") is not None or _slot(used, "query") is not None:
             return True
         iri = _slot(used, "iri")
@@ -516,17 +523,17 @@ def used_cohorts(analysis, datasets, source_dir=None) -> dict:
     return out
 
 
-def dependents_of(analyses, *, experiments=(), changed_analyses=(), source_dir=None) -> list[str]:
+def dependents_of(analyses, *, experiments=(), changed_analyses=(), source_dir=None, targets=None) -> list[str]:
     """Every analysis downstream of the given experiments or analyses, in declaration order.
 
     An analysis container records no link back to the run it was derived from, so re-running part of a study leaves each downstream container holding the PREVIOUS run's numbers with nothing to raise. This names the set to invalidate, and it must be transitive: the second-order analyses (a landscape built from a per-cell reduction, a correlation built from that) are exactly the ones a hand-written list forgets.
 
-    The seed is either kind of node, because both partial-run modes exist: ``--experiment`` re-runs a simulation, ``--analysis`` re-runs a derivation, and what goes stale downstream is found by the same walk over the study's own ``used:`` edges. Analyses named in ``changed_analyses`` come back in the result — a caller that just ran them drops them.
+    The seed is either kind of node, because both partial-run modes exist: ``--experiment`` re-runs a simulation, ``--analysis`` re-runs a derivation, and what goes stale downstream is found by the same walk over the study's own ``used:`` edges, those the readings of its *targets* make among them (:func:`dependencies`). Analyses named in ``changed_analyses`` come back in the result — a caller that just ran them drops them.
     """
     wanted = {str(e) for e in experiments}
     stale = {str(a) for a in changed_analyses}
     names = [analysis_name(a) for a in as_list(analyses)]
-    deps = {n: dependencies(a, source_dir) for n, a in zip(names, as_list(analyses), strict=True)}
+    deps = {n: dependencies(a, source_dir, targets) for n, a in zip(names, as_list(analyses), strict=True)}
     changed = True
     while changed:
         changed = False
@@ -539,7 +546,7 @@ def dependents_of(analyses, *, experiments=(), changed_analyses=(), source_dir=N
     return [n for n in names if n in stale]
 
 
-def analysis_closure(analyses, names, exists, source_dir=None) -> set[str]:
+def analysis_closure(analyses, names, exists, source_dir=None, targets=None) -> set[str]:
     """The named analyses plus the upstream ones that have no container yet.
 
     The upstream counterpart of :func:`dependents_of`, and it belongs beside it: both walk the study's ``used:`` edges, and a caller that needs one usually needs the other.
@@ -551,18 +558,19 @@ def analysis_closure(analyses, names, exists, source_dir=None) -> set[str]:
         names: The names asked for.
         exists: Predicate saying whether an analysis's container is already on disk.
         source_dir: The study's directory, against which a network file an analysis reads through is found.
+        targets: The study's ``targets:``, whose quantities' readings are edges too (:func:`dependencies`).
     """
     by_name = {analysis_name(a): a for a in as_list(analyses)}
     needed, queue = set(names), list(names)
     while queue:
-        for dep in dependencies(by_name[queue.pop()], source_dir)["analyses"]:
+        for dep in dependencies(by_name[queue.pop()], source_dir, targets)["analyses"]:
             if dep in by_name and dep not in needed and not exists(dep):
                 needed.add(dep)
                 queue.append(dep)
     return needed
 
 
-def _toposort(analyses, source_dir=None) -> list:
+def _toposort(analyses, source_dir=None, targets=None) -> list:
     """Analyses in dependency order, declaration order breaking every tie.
 
     Also enforces the two things a name-keyed container makes structural: names are unique (two analyses sharing one would overwrite each other's result), and every ``used: {analysis: …}`` names one that exists. Raises on a cycle, listing the analyses left unresolved.
@@ -576,7 +584,7 @@ def _toposort(analyses, source_dir=None) -> list:
             "analysis's result container, so duplicates would overwrite each other."
         )
     known = set(names)
-    reads = {analysis_name(a): dependencies(a, source_dir)["analyses"] for a in items}
+    reads = {analysis_name(a): dependencies(a, source_dir, targets)["analyses"] for a in items}
     for a in items:
         missing = sorted(reads[analysis_name(a)] - known)
         if missing:
@@ -603,15 +611,15 @@ def _toposort(analyses, source_dir=None) -> list:
     return ordered
 
 
-def schedule(analyses, source_dir=None) -> tuple[list, list]:
+def schedule(analyses, source_dir=None, targets=None) -> tuple[list, list]:
     """Split the analyses into ``(before_experiments, after_experiments)``.
 
-    An analysis that reads an experiment result runs after the experiments, and so does everything downstream of it. The rest run first, so an experiment's own parameter can source one through a ``used:``. Each list is topologically ordered.
+    An analysis that reads an experiment result runs after the experiments, and so does everything downstream of it, the readings of the study's *targets* its quantity references read among its edges (:func:`dependencies`). The rest run first, so an experiment's own parameter can source one through a ``used:``. Each list is topologically ordered.
     """
-    ordered = _toposort(analyses, source_dir)
+    ordered = _toposort(analyses, source_dir, targets)
     deferred: set[str] = set()
     for a in ordered:
-        deps = dependencies(a, source_dir)
+        deps = dependencies(a, source_dir, targets)
         if deps["experiments"] or (deps["analyses"] & deferred):
             deferred.add(analysis_name(a))
     before = [a for a in ordered if analysis_name(a) not in deferred]
@@ -1387,13 +1395,33 @@ def _procedure_steps(analysis):
             yield kind, key, step
 
 
+def _named_like_a_call(analysis, names: list) -> list[tuple[str, str]]:
+    """``(what, key)`` for each of *names*, the analysis's arguments and swept axes, and each step and output of its ``procedure``, named like a function an expression of the procedure applies (:func:`tvbo.parse.expression.called_names`), a step's, an output's or one of their coordinates'."""
+    from tvbo.parse.expression import called_names
+
+    rhs = [
+        _slot(_slot(holder, "equation"), "rhs")
+        for _, _, step in _procedure_steps(analysis)
+        for holder in (step, *(c for _, c in _arg_items(_slot(step, "coords"), "coords")))
+    ]
+    called = set().union(*(called_names(str(r)) for r in rhs if r is not None))
+    named = [("argument", key) for key in names] + [(f"procedure {k}", key) for k, key, _ in _procedure_steps(analysis)]
+    return [(what, key) for what, key in named if key in called]
+
+
 def _procedure_plan(analysis, names: list) -> list[tuple]:
     """``(kind, key, where, step, reads, call)`` for each step and then each output of the analysis's ``procedure``, in order, *names* being its arguments and swept axes: what the step reads among them and the earlier steps, and the library call a ``call`` step makes (:func:`_step_call`), ``None`` for an equation step.
 
-    Refused, naming it: a step of another type than ``equation`` or ``call``, a ``call`` step without a ``callable`` or with an ``equation``, an equation step with a ``callable`` or ``arguments``, ``dims`` or ``coords`` on a ``call`` step that is no output, a step named like an argument or an earlier step or output, and a step no later step or output reads.
+    Refused, naming it: an argument, step or output named like a function an expression of the procedure calls (:func:`_named_like_a_call`), a step of another type than ``equation`` or ``call``, a ``call`` step without a ``callable`` or with an ``equation``, an equation step with a ``callable`` or ``arguments``, ``dims`` or ``coords`` on a ``call`` step that is no output, a step named like an argument or an earlier step or output, and a step no later step or output reads.
     """
     name = analysis_name(analysis)
     procedure, env, taken, plan, read = _slot(analysis, "procedure"), list(names), set(names), [], set()
+    clashing = _named_like_a_call(analysis, names)
+    if clashing:
+        what, key = clashing[0]
+        raise ValueError(
+            f"analysis {name!r}, {what} {key!r}: is named like the function `{key}`, which an expression of the procedure calls, so its expressions' names would be ambiguous; rename it."
+        )
     for kind, key, step in _procedure_steps(analysis):
         where = f"analysis {name!r}, procedure {kind} {key!r}"
         operation = str(_slot(step, "type") or "equation")
@@ -1581,14 +1609,34 @@ def _reads(analysis, names: list):
     return None if reads is None else reads | _coordinate_reads(analysis, names)
 
 
+def _invoked(form):
+    """What an invocation form calls: a ``function`` by its name, a ``callable`` or ``class_call`` by its module and name."""
+    return form if isinstance(form, str) else (_slot(form, "module"), _slot(form, "name"))
+
+
+def _curated_arguments(analysis) -> set[str] | None:
+    """The arguments the curated function the analysis's ``iri`` names declares, where the analysis makes that function's own call, ``None`` where it does not: its ``iri`` names no curated function, or the analysis states a ``callable``, ``class_call`` or ``function`` of its own, which takes its own arguments, or the function declares none."""
+    from tvbo.data.registry import curated_key
+    from tvbo.datamodel.dialect import INVOCATION_FORMS, curated_entry
+
+    iri = _slot(analysis, "iri")
+    key = curated_key(str(iri), "Function") if iri is not None else None
+    entry = curated_entry("Function", key) if key is not None else None
+    own = entry is not None and all(_invoked(_slot(analysis, f)) == _invoked(entry.get(f)) for f in INVOCATION_FORMS)
+    arguments = entry.get("arguments") if own else None
+    return {name for name, _ in _arg_items(arguments)} if arguments else None
+
+
 def _invocation_reads(analysis, names: list):
-    """The entries of *names* the analysis's ``equation``, any step or output of its ``procedure`` (its ``coords`` included) or a placeholder of its ``callable.command`` read, or ``None`` for an invocation whose reads cannot be told from its declaration (a ``callable:`` naming a function, a ``class_call:``, a procedure with an equation step that has no expression or a call step reading a name not in scope, which :func:`_procedure_plan` refuses by name)."""
+    """The entries of *names* the analysis's ``equation``, any step or output of its ``procedure`` (its ``coords`` included), a placeholder of its ``callable.command`` or the curated function its ``iri`` names (:func:`_curated_arguments`) read, or ``None`` for an invocation whose reads cannot be told from its declaration (a ``callable:`` or ``class_call:`` of its own, a procedure with an equation step that has no expression, a call step reading a name not in scope, or an argument, step or output named like a function its expressions call, which :func:`_procedure_plan` refuses by name)."""
     command = _slot(_slot(analysis, "callable"), "command")
     if command is not None:
         from tvbo.run.command import placeholders
 
         return placeholders(command) & set(names)
     if _slot(analysis, "procedure") is not None:
+        if _named_like_a_call(analysis, names):
+            return None
         env, read = list(names), set()
         for _, key, step in _procedure_steps(analysis):
             calls = str(_slot(step, "type") or "equation") == "call"
@@ -1602,7 +1650,10 @@ def _invocation_reads(analysis, names: list):
             env.append(key)
         return read & set(names)
     rhs = _slot(_slot(analysis, "equation"), "rhs")
-    return None if rhs is None else set(_names_read(rhs, tuple(names)))
+    if rhs is not None:
+        return set(_names_read(rhs, tuple(names)))
+    declared = _curated_arguments(analysis)
+    return None if declared is None else declared & set(names)
 
 
 def _refuse_unread(analysis, views: list, names: list) -> None:
@@ -1613,7 +1664,7 @@ def _refuse_unread(analysis, views: list, names: list) -> None:
     unread = sorted(set(names).difference(*reads))
     if unread:
         raise ValueError(
-            f"analysis {analysis_name(analysis)!r}: reads no argument named {', '.join(f'`{k}`' for k in unread)}; every declared argument and swept axis is read by its equation, by a step or output of its procedure, by a placeholder of its command, or by one of the functions its `iri` sweep invokes."
+            f"analysis {analysis_name(analysis)!r}: reads no argument named {', '.join(f'`{k}`' for k in unread)}; every declared argument and swept axis is read by its equation, by a step or output of its procedure, by a placeholder of its command, by the curated function its `iri` names, which declares the arguments it takes, by one of the functions its `iri` sweep invokes, or by one of its `coords`."
         )
 
 
@@ -1943,9 +1994,15 @@ def _joined(analysis, kwargs: dict) -> dict:
     return out
 
 
-def reference_context(results_root=None, datasets=None, source_dir=None) -> dict:
-    """What an analysis reads its references against (:func:`tvbo.data.dataref.resolve_dataref`): the results under *results_root*, the study's *datasets*, where a ``cohort`` reference finds its members, and its folder *source_dir*, which a relative ``bids_root`` resolves against; each reference is read in its source's node order, since the analysis lays its ``by_label`` arguments out on one itself (:func:`_on_one_node_order`)."""
-    return {"results_root": results_root, "datasets": datasets, "source_dir": source_dir, "reconcile": False}
+def reference_context(results_root=None, datasets=None, source_dir=None, targets=None) -> dict:
+    """What an analysis reads its references against (:func:`tvbo.data.dataref.resolve_dataref`): the results under *results_root*, the study's *datasets*, where a ``cohort`` reference finds its members, its folder *source_dir*, which a relative ``bids_root`` resolves against, and its *targets*, whose quantities a ``quantity`` reference reads; each reference is read in its source's node order, since the analysis lays its ``by_label`` arguments out on one itself (:func:`_on_one_node_order`)."""
+    return {
+        "results_root": results_root,
+        "datasets": datasets,
+        "source_dir": source_dir,
+        "targets": targets,
+        "reconcile": False,
+    }
 
 
 def _kwargs_of(analysis, refs: dict) -> dict:
@@ -2203,7 +2260,7 @@ def _invocation_record(analysis, call, cls_ref, invoked) -> dict:
 
 def _ref_record(used) -> dict:
     """A ``used:`` reference as a sidecar records it: where, which output, and the cohort query, each only when declared."""
-    ref = {k: _slot(used, k) for k in ("experiment", "analysis", "cohort", "iri", "output", "transform")}
+    ref = {k: _slot(used, k) for k in ("experiment", "analysis", "cohort", "quantity", "iri", "output", "transform")}
     query = _slot(used, "query")
     if query is not None:
         from tvbo.data.cohort import query_entities
@@ -2320,7 +2377,7 @@ def _curated_cells(analysis, axes, names) -> dict:
         entry = expand_iri("Analysis", {"iri": str(iri)})
         defaults = {str(k): _slot(a, "value") for k, a in keyed_items(entry.get("arguments"), "arguments")}
         curated[iri] = (
-            _Overlay(analysis, **{k: entry.get(k) for k in INVOCATION_FORMS}),
+            _Overlay(analysis, iri=iri, **{k: entry.get(k) for k in INVOCATION_FORMS}),
             {k: v for k, v in defaults.items() if v is not None},
         )
     if curated:
@@ -2463,11 +2520,19 @@ def is_persisted(analysis) -> bool:
 
 
 def run_analysis(
-    analysis, results_root=None, *, write_root=None, compress: bool = True, datasets=None, source_dir=None, parts=None
+    analysis,
+    results_root=None,
+    *,
+    write_root=None,
+    compress: bool = True,
+    datasets=None,
+    source_dir=None,
+    targets=None,
+    parts=None,
 ) -> Path:
     """Execute one declared analysis and persist its result. Returns the container path.
 
-    Its ``used:`` arguments are read from *results_root* and its container is written to *write_root*, which defaults to *results_root*: a workflow rule reads what the rules before it wrote and writes where its own output is expected. A swept analysis (:func:`swept_axes`) evaluates every cell and writes one container laid out by value (:func:`_sweep`); a ``table`` is converted by its importer (:func:`convert_table`); an analysis whose ``environment`` names an interpreter makes its calls there, located (:func:`environment_location`). *datasets* are the study's (``SimulationStudy.datasets``), needed by an analysis that reads a ``cohort``; *source_dir* is the study root a relative ``bids_root`` resolves against.
+    Its ``used:`` arguments are read from *results_root* and its container is written to *write_root*, which defaults to *results_root*: a workflow rule reads what the rules before it wrote and writes where its own output is expected. A swept analysis (:func:`swept_axes`) evaluates every cell and writes one container laid out by value (:func:`_sweep`); a ``table`` is converted by its importer (:func:`convert_table`); an analysis whose ``environment`` names an interpreter makes its calls there, located (:func:`environment_location`). *datasets* are the study's (``SimulationStudy.datasets``), needed by an analysis that reads a ``cohort``; *source_dir* is the study root a relative ``bids_root`` resolves against; *targets* are the study's ``targets:``, whose quantities a ``quantity`` reference reads.
 
     A cell of a fanned sweep (:func:`tvbo.run.study.pin_analysis_cell`) keeps each of its ``_pinned_axes`` as a scalar coordinate named by the axis's parameter, and its sidecar records the provenance and the pins but no digest, since the gather that reads the cell is what a study checks for staleness. Given the *parts* those cells wrote (:func:`tvbo.run.study.run_named_analyses`), the analysis lays them out into the sweep instead of computing it (:func:`_gathered`), reading none of its inputs.
 
@@ -2488,7 +2553,7 @@ def run_analysis(
     if parts is not None:
         ds = _gathered(analysis, axes, parts)
     else:
-        refs = reference_context(results_root, datasets, source_dir)
+        refs = reference_context(results_root, datasets, source_dir, targets)
         kwargs, node_coords = _on_one_node_order(analysis, _kwargs_of(analysis, refs))
         view = analysis if located is None else _Overlay(analysis, environment=located)
         if table is not None:
@@ -2512,7 +2577,7 @@ def run_analysis(
         # The declaration's own digest travels in the sidecar, so staleness is per analysis rather than "the spec file was touched" (see study_manifest.stale_or_missing_analyses) and the container has one companion rather than three.
         from tvbo.data.study_manifest import _analysis_fingerprint
 
-        sources = source_digests(analysis, source_dir, sha256)
+        sources = source_digests(analysis, source_dir, sha256, targets)
         record["declaration_digest"] = _analysis_fingerprint(analysis, cohorts, sources)
         if sources:
             record["source_digests"] = sources
@@ -2534,11 +2599,12 @@ def run_analyses(
     on_done=None,
     datasets=None,
     source_dir=None,
+    targets=None,
     parts=None,
 ) -> list[Path]:
     """Execute ``analyses`` in the given order, returning the containers written.
 
-    *write_root*, *datasets* and *source_dir* are handed to each :func:`run_analysis`, and to an analysis named in *parts*, ``{name: containers}``, the containers its fanned cells wrote, which it gathers.
+    *write_root*, *datasets*, *source_dir* and *targets* are handed to each :func:`run_analysis`, and to an analysis named in *parts*, ``{name: containers}``, the containers its fanned cells wrote, which it gathers.
 
     ``on_start(name)`` / ``on_done(name, path)`` report progress to a caller's logger without this module choosing an output style.
 
@@ -2558,6 +2624,7 @@ def run_analyses(
             compress=compress,
             datasets=datasets,
             source_dir=source_dir,
+            targets=targets,
             parts=(parts or {}).get(name),
         )
         written.append(path)

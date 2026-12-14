@@ -443,12 +443,12 @@ def locate_analysis_container(results_root, name, *, transient: bool = False) ->
 
 
 def is_local_ref(ref) -> bool:
-    """A ``DataRef`` with no WHERE (no ``experiment``, ``analysis``, ``cohort`` or ``iri``).
+    """A ``DataRef`` with no WHERE (no ``experiment``, ``analysis``, ``cohort``, ``quantity`` or ``iri``).
 
     Such a reference names one of *this* experiment's own outputs (the local end of the reference spectrum, subsuming an ``Argument.value: "observations.x"``); it is resolved by the in-run observation machinery, not by opening a sibling container.
     Consumers test this to route a local reference to the right resolver.
     """
-    return all(getattr(ref, w, None) is None for w in ("experiment", "analysis", "cohort", "iri"))
+    return all(getattr(ref, w, None) is None for w in ("experiment", "analysis", "cohort", "quantity", "iri"))
 
 
 def _where(ref, results_root=None, fallback_experiment=None) -> tuple:
@@ -1232,6 +1232,7 @@ def resolve_dataref(
     transient: bool = True,
     reconcile: bool = True,
     cells: Collection[str] = (),
+    targets=None,
 ):
     """Resolve a container-backed ``DataRef`` to a labelled :class:`xarray.DataArray`.
 
@@ -1251,9 +1252,16 @@ def resolve_dataref(
 
     *cells* names the axes an analysis maps over: a container whose cells were padded onto one grid keeps its marks along them for the analysis to trim cell by cell (:func:`trim_to_cell`), unless the reference declares a ``transform`` or a ``coordinate``, which read the array whole.
 
+    A reference to a target ``quantity`` reads its published side among *targets*, the study's ``targets:``, as a 0-d array (:func:`tvbo.analysis.targets.published`), and is refused by name where *targets* is None, a reader not handed them.
+
     A *local* reference (no WHERE) raises, as it does in :func:`locate_container`; callers test :func:`is_local_ref` first and route those to the in-run resolver.
     """
     import xarray as xr
+
+    if getattr(ref, "quantity", None) is not None:
+        from tvbo.analysis.targets import published
+
+        return published(ref, targets, results_root, source_dir)
 
     context = dict(
         results_root=results_root,
@@ -1266,6 +1274,7 @@ def resolve_dataref(
         source_dir=source_dir,
         transient=transient,
         reconcile=reconcile,
+        targets=targets,
     )
     ref = with_referenced_labels(ref, lambda used: resolve_dataref(used, **context))
 
