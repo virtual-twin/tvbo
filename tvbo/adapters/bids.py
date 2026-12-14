@@ -57,6 +57,9 @@ def entity_label(key: str, value) -> str:
     return entity_value(str(value).removeprefix(f"{key}-"))
 
 
+OWN_DATASET = "bids::"
+"""The prefix of a BIDS URI that addresses a file of the same dataset by its path from the dataset root."""
+
 BIDS_URI = re.compile(r"bids:(?P<dataset>[0-9A-Za-z]*):(?P<path>\S+)")
 """A whole string that is a BIDS URI: `bids::<path>` for a file of the dataset that states it, `bids:<dataset>:<path>` for one of a linked dataset."""
 

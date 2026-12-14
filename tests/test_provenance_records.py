@@ -10,6 +10,9 @@ import numpy as np
 import pytest
 import xarray as xr
 import yaml
+from rdflib import Graph, URIRef
+from rdflib.compare import isomorphic
+from rdflib.namespace import PROV, RDF, RDFS
 
 from tvbo.data import provenance
 from tvbo.utils.study_layout import is_tracked, load_layout, relpath, study_path
@@ -320,6 +323,24 @@ def test_the_activity_is_attributed_to_the_packages_that_carried_it_out(study):
     assert "tvbo" in agents and agents["tvbo"]
 
 
+def test_runs_on_different_releases_are_different_agents(study, monkeypatch):
+    """One agent per package at the version that ran, so a run is never credited to a release it did not use."""
+    import importlib.metadata
+
+    root, container = study
+    other = container.parent / "exp-4_model-Kuramoto_result.h5"
+    other.write_bytes(container.read_bytes())
+    _record(study)
+    installed = importlib.metadata.version
+    monkeypatch.setattr(importlib.metadata, "version", lambda name: "0.0.1" if name == "tvbo" else installed(name))
+    provenance.emit(container=other, produced_by="tvbo:exp/Demo/exp-4")
+    graph = provenance.provenance_graph(root)
+    versions = {n["id"]: n["version"] for n in graph["nodes"] if n["label"] == "tvbo"}
+    assert versions == {"agent:tvbo@0.0.1": "0.0.1", f"agent:tvbo@{installed('tvbo')}": installed("tvbo")}
+    plans = {e["target"]: e["plan"] for e in graph["edges"] if "plan" in e}
+    assert plans["agent:tvbo@0.0.1"] == "tvbo:exp/Demo/exp-4"
+
+
 def test_a_used_reference_becomes_a_derivation_edge(study):
     """What makes a set of runs one derivation rather than a pile of independent ones."""
     root, _ = _record(study, used=["derivatives/tvbo/exp-1_model-X_result.h5"])
@@ -353,3 +374,63 @@ def test_an_unresolvable_used_binding_is_a_missing_edge_not_a_failed_run(tmp_pat
     """Provenance describes a run that already succeeded; a binding it never had to read is not a reason to fail it."""
     refs = [SimpleNamespace(experiment="404", analysis=None, iri=None)]
     assert provenance.input_containers(refs, results_root=tmp_path, study_root=tmp_path) == []
+
+
+# -------------------------------------------------------------------------- rdf
+
+
+def test_the_graph_exports_as_prov_o_rdf(study):
+    """The same graph as W3C PROV-O triples, so a NIDM or BIDS-Prov consumer reads it without a tvbo reader."""
+    root, _ = _record(study)
+    rdf = provenance.provenance_rdf(root)
+    assert {PROV.Activity, PROV.Entity, PROV.Agent, PROV.SoftwareAgent, PROV.Plan} <= set(rdf.objects(None, RDF.type))
+    ((entity, activity),) = rdf.subject_objects(PROV.wasGeneratedBy)
+    assert (activity, RDF.type, PROV.Activity) in rdf
+
+
+def test_each_activity_names_the_plan_it_carried_out(study):
+    """The one edge that says which recipe a result followed: tvbo ran the experiment's own IRI as its plan."""
+    root, _ = _record(study)
+    rdf = provenance.provenance_rdf(root)
+    (association,) = rdf.objects(None, PROV.qualifiedAssociation)
+    assert rdf.value(association, PROV.hadPlan) == URIRef("https://w3id.org/tvbo/exp/Demo/exp-3")
+    assert str(rdf.value(rdf.value(association, PROV.agent), RDFS.label)) == "tvbo"
+
+
+def test_a_plan_recorded_without_a_scheme_is_named_inside_the_dataset(study):
+    """A relative IRI would resolve against each reader's own base, so the plan read back would not be the plan written."""
+    root, container = study
+    provenance.emit(container=container, produced_by="exp-3")
+    assert set(provenance.provenance_rdf(root).objects(None, PROV.hadPlan)) == {URIRef("bids::prov#plan-exp-3")}
+
+
+def test_files_are_named_by_their_bids_uri(study):
+    """``bids::<path>`` as BEP028 names a file, so the graph still holds once the dataset has moved."""
+    root, _ = _record(study, used=["sourcedata/empirical fc.h5"])
+    rdf = provenance.provenance_rdf(root)
+    files = set(rdf.subjects(RDF.type, PROV.Entity)) - set(rdf.subjects(RDF.type, PROV.Plan))
+    assert {str(e) for e in files} == {
+        "bids::derivatives/tvbo/exp-3_model-Kuramoto_result.h5",
+        "bids::sourcedata/empirical%20fc.h5",
+    }
+
+
+@pytest.mark.parametrize("produced_by", ["tvbo:exp/Demo/exp-3", "exp-3"])
+@pytest.mark.parametrize("fmt", ["turtle", "json-ld"])
+def test_the_graph_read_back_is_the_graph_written(study, produced_by, fmt):
+    root, container = study
+    provenance.emit(container=container, produced_by=produced_by)
+    rdf = provenance.provenance_rdf(root)
+    assert isomorphic(Graph().parse(data=rdf.serialize(format=fmt), format=fmt), rdf)
+
+
+def test_the_cli_prints_the_graph_and_refuses_an_unknown_format(study):
+    from typer.testing import CliRunner
+
+    from tvbo.cli import app
+
+    root, _ = _record(study)
+    printed = CliRunner().invoke(app, ["study", "prov", str(root)])
+    assert printed.exit_code == 0, printed.output
+    assert isomorphic(Graph().parse(data=printed.output, format="turtle"), provenance.provenance_rdf(root))
+    assert CliRunner().invoke(app, ["study", "prov", str(root), "--format", "nope"]).exit_code != 0

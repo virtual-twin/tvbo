@@ -221,6 +221,28 @@ Every field is either a pointer or read off the artifact when it is written; not
 
 The record is written on every run, with no flag to set: the sidecar is a product of the run and never tracked, so a study cannot end up with results whose origin it did not record. It is untracked for the same reason it is truthful — it describes one machine at one moment, and committing it would assert a fact the next person's run contradicts.
 
+### The study as one PROV graph
+
+`tvbo study prov` reads every result's `provenance:` block back as one W3C PROV graph [@Moreau2013], the model NIDM [@Keator2013; @Maumet2016] and BEP028 both build on, and prints it as Turtle, or as JSON-LD with `--format json-ld`. Nothing is written to the study: the sidecars stay the one record, and the graph is derived from them when asked for.
+
+```bash
+tvbo study prov . > prov.ttl
+```
+
+```turtle
+<bids::derivatives/tvbo/exp-3_model-Kuramoto_result.h5> a prov:Entity ;
+    prov:wasGeneratedBy <bids::prov#activity-exp3> .
+
+<bids::prov#activity-exp3> a prov:Activity ;
+    prov:used <bids::derivatives/tvbo/exp-1_model-Kuramoto_result.h5> ;
+    prov:wasAssociatedWith <bids::prov#agent-tvbo@0.9.2> ;
+    prov:qualifiedAssociation [ a prov:Association ;
+        prov:agent <bids::prov#agent-tvbo@0.9.2> ;
+        prov:hadPlan <https://w3id.org/tvbo/exp/Demo/exp-3> ] .
+```
+
+Files are named by BIDS URI, as BEP028 names them, so the graph holds wherever the dataset moves. A run that used another run's result is linked to it through `prov:used`, so a chain of runs reads as one derivation. Each package is one agent at the version that ran, so runs made under different releases are not credited to one. The qualified association names the plan each run followed: the IRI of the experiment or analysis, whose frozen spec is the sidecar its record came from.
+
 ## Checking a study
 
 ```bash

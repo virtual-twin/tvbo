@@ -17,7 +17,7 @@ from typing import NamedTuple
 import xarray as xr
 import yaml
 
-from tvbo.adapters.bids import level_path, map_scalars
+from tvbo.adapters.bids import OWN_DATASET, level_path, map_scalars
 from tvbo.data.dataref import experiment_id, sidecar_path
 from tvbo.data.matrix_io import file_slots
 from tvbo.data.network_io import CONNECTIVITY_SLOTS, load_network
@@ -28,9 +28,6 @@ from tvbo.utils.units import time_unit_of, unit_to_symbol
 
 MODEL_FORMAT = "TVBO"
 """The value of `ModelFormat` for descriptions that are TVB-O records serialized as JSON."""
-
-OWN_DATASET = "bids::"
-"""The prefix of a BIDS URI that addresses a file of the same dataset by its path from the dataset root."""
 
 MAPPED_ENTITIES = frozenset({"sub", "ses", "exp", "model"})
 """The entities of a native result name the layout has a place for: `exp-` becomes `sim-`, and `model-` is dropped because the description states the model."""

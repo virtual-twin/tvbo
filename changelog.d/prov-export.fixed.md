@@ -1,0 +1,1 @@
+- **Runs made under different releases are no longer credited to one.** `tvbo.data.provenance.provenance_graph` keeps one agent per package and version; it kept one per package, versioned by whichever record was read last, so a study whose runs spanned tvbo 0.9.0rc1 to 0.9.1 reported them all as one release.
