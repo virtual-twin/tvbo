@@ -17,6 +17,8 @@ pytest.importorskip("tvboptim")
 
 from tvbo import SimulationExperiment
 
+from .test_codegen_style_contract import _lint, _ruff
+
 N = 6
 WEIGHTS = sparse.csr_matrix(0.5 * np.roll(np.eye(N), 1, axis=1) + 0.3 * np.roll(np.eye(N), -1, axis=1))
 """A ring with unequal weights each way, stored csr, so the run path hands a graph without delays a BCOO."""
@@ -62,8 +64,8 @@ SPEC = {
 """Koller2024's zero-delay control in miniature: a Kuramoto coupling declared delayed on a network whose conduction speed is infinite."""
 
 
-def _experiment(speed=float("inf")):
-    spec = copy.deepcopy(SPEC)
+def _experiment(speed=float("inf"), **fields):
+    spec = copy.deepcopy(SPEC) | fields
     spec["network"]["parameters"]["conduction_speed"]["value"] = speed
     exp = SimulationExperiment(**spec)
     exp.network.set_matrix("weight", WEIGHTS)
@@ -89,3 +91,11 @@ def test_a_frozen_script_runs_on_a_network_whose_delays_vanish():
     assert data.shape == expected.shape
     assert np.ptp(expected[-1]) > 1e-3, "the phases must differ for the comparison to mean anything"
     np.testing.assert_allclose(data, expected, rtol=0, atol=1e-9)
+
+
+def test_a_script_spells_an_infinite_speed_it_integrates():
+    """A script whose couplings stay delayed at an infinite conduction speed, as where a sweep writes the tract lengths, names the speed `jnp.inf`; Python prints it `inf`, a name the script does not define."""
+    sweep = {"sweep": {"space": {"network.edges.length": {"domain": {"lo": 1.0, "hi": 2.0, "n": 2}}}}}
+    code = _experiment(explorations=sweep).render("tvboptim")
+    assert "_speed = jnp.inf" in code
+    assert "F821" not in _lint(code, _ruff())
