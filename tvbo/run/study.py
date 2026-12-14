@@ -540,7 +540,7 @@ def _record_pin(owner, parameter: str, value) -> None:
 
 
 def pin_analysis_cell(analysis, pins: Iterable[tuple[str, Any]]) -> None:
-    """Hold each axis *pins* names at its value for THIS run, so *analysis* computes one cell of its sweep: the swept argument's literal ``value`` is set, in the type it declares (:func:`tvbo.data.analysis_io.cell_value`), and the axis dropped (:func:`_drop_exploration_axis`), as :func:`apply_axis_pins` does for an experiment's cell. Each pin is kept in the analysis's ``_pinned_axes`` (:func:`_record_pin`), by parameter, which its container holds as a scalar coordinate (:func:`tvbo.data.analysis_io.run_analysis`), so a gather of the cells places each by what it holds.
+    """Hold each axis *pins* names at its value for THIS run, so *analysis* computes one cell of its sweep: the swept argument's literal ``value`` is set, in the type a run of the whole sweep hands that cell (:func:`tvbo.data.analysis_io.cell_value`), and the axis dropped (:func:`_drop_exploration_axis`), as :func:`apply_axis_pins` does for an experiment's cell. Each pin is kept in the analysis's ``_pinned_axes`` (:func:`_record_pin`), by parameter, which its container holds as a scalar coordinate (:func:`tvbo.data.analysis_io.run_analysis`), so a gather of the cells places each by what it holds.
 
     Raises:
         StudyRunError: A pin names no argument the analysis sweeps (:func:`tvbo.data.analysis_io.swept_axes`); its axis over curated functions is no argument and is not pinned.
@@ -548,7 +548,7 @@ def pin_analysis_cell(analysis, pins: Iterable[tuple[str, Any]]) -> None:
     from tvbo.data.analysis_io import CURATED_AXIS, analysis_name, cell_value, swept_axes
     from tvbo.utils import keyed_items
 
-    swept = {axis.parameter for axis in swept_axes(analysis)} - {CURATED_AXIS}
+    swept = {axis.parameter: axis for axis in swept_axes(analysis) if axis.parameter != CURATED_AXIS}
     arguments = dict(keyed_items(analysis.arguments))
     for parameter, value in pins:
         if parameter not in swept:
@@ -556,7 +556,7 @@ def pin_analysis_cell(analysis, pins: Iterable[tuple[str, Any]]) -> None:
                 f"--pin {parameter}: analysis {analysis_name(analysis)!r} sweeps {', '.join(sorted(swept)) or 'no argument'}, and a pin holds one of its swept arguments."
             )
         argument = arguments[parameter.partition(".")[2]]
-        argument.value = cell_value(argument.value, value)
+        argument.value = cell_value(argument.value, value, swept[parameter])
         _drop_exploration_axis(analysis, parameter)
         _record_pin(analysis, parameter, argument.value)
         logger.info(f"--pin {parameter} = {value!r}")

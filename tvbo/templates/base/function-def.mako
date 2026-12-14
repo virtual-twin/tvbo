@@ -24,6 +24,7 @@ Standalone usage (no model context):
 <%!
 from tvbo.codegen import render_expression, parse_eq
 from tvbo.codegen.code import get_printer, render_verbatim
+from tvbo.parse.expression import functions_in_scope
 from tvbo.templates.base.utils import array_literal, docstring_text, renders_equation
 
 # =============================================================================
@@ -232,7 +233,7 @@ def ${func.name}(${signature}):\
         elif is_slicing:
             body = rhs  # raw Python slicing - use as-is
         else:
-            body = render_expression(rhs, format=format, user_functions=user_functions or {}, parameters=all_param_names, laid_axes=laid_axes)
+            body = render_expression(rhs, format=format, user_functions=functions_in_scope(rhs, user_functions, all_param_names), parameters=all_param_names, laid_axes=laid_axes)
 %>\
 % if source:
 ## Source code function - use raw code

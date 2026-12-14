@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from tvbo.data import dataref as _dref
-from tvbo.utils import as_list, keyed_items
+from tvbo.utils import as_list, is_int, keyed_items
 
 logger = logging.getLogger("tvbo.run")
 
@@ -982,16 +982,15 @@ def _aligned(value, arg_dims, dims):
     return np.asarray(value.transpose(*(d for d in dims if d in arg_dims)).values)
 
 
-def _is_integer(value) -> bool:
-    """Whether *value* is an integer literal, a ``bool`` not counting as one."""
-    return isinstance(value, numbers.Integral) and not isinstance(value, bool)
-
-
-def cell_value(declared, value):
-    """*value*, a cell's value as an exploration axis or a ``--pin`` gives it, as the argument declared with the literal *declared* takes it: a whole number as an integer where *declared* is one, since an axis reads every value as a float and an integer argument is bound into the program (:func:`render_tvboptim`), and anything else unchanged."""
-    if _is_integer(declared) and isinstance(value, numbers.Real) and float(value).is_integer():
-        return int(value)
-    return value
+def cell_value(declared, value, axis):
+    """*value*, a cell of the sweep *axis* as the axis lists it or a ``--pin`` gives it, as the argument declared with the literal *declared* takes it: a whole number as an int where the axis is an integer one for the argument, since an integer argument is bound into the program (:func:`render_tvboptim`), any other number as a float, so that every cell of an axis takes one type however its pin is spelled, and a string unchanged. The declaration decides where it is a number: an integer *declared* makes the axis an integer one where every value it lists is whole, a float one never; where *declared* is no number, the axis is an integer one where every value it lists is an integer (:func:`tvbo.utils.is_int`, :func:`tvbo.run.workflow._axis_values`)."""
+    if not isinstance(value, numbers.Real):
+        return value
+    if is_int(declared):
+        integer = all(float(v).is_integer() for v in axis.values)
+    else:
+        integer = not isinstance(declared, numbers.Real) and all(map(is_int, axis.values))
+    return int(value) if integer and float(value).is_integer() else float(value)
 
 
 def _elementwise_dims(kwargs, mapped: list) -> tuple:
@@ -2258,7 +2257,7 @@ def _curated_cells(analysis, axes, names) -> dict:
 
 
 def _cell(analysis, axes, point, kwargs, curated):
-    """``(view, kwargs)`` of one cell at *point* of the sweep *axes*: each swept argument set to its value in the type it declares (:func:`cell_value`), and on the :data:`CURATED_AXIS` the analysis read with the function its value names (*curated*, :func:`_curated_cells`), handed that function's argument defaults beneath the analysis's own arguments and only the arguments it reads."""
+    """``(view, kwargs)`` of one cell at *point* of the sweep *axes*: each swept argument set to its value in the type its axis and declaration give it (:func:`cell_value`), and on the :data:`CURATED_AXIS` the analysis read with the function its value names (*curated*, :func:`_curated_cells`), handed that function's argument defaults beneath the analysis's own arguments and only the arguments it reads."""
     view, cell_kwargs = analysis, dict(kwargs)
     for axis, value in zip(axes, point, strict=True):
         if axis.parameter == CURATED_AXIS:
@@ -2266,7 +2265,7 @@ def _cell(analysis, axes, point, kwargs, curated):
             cell_kwargs = {**defaults, **cell_kwargs}
         else:
             argument = axis.parameter.partition(".")[2]
-            cell_kwargs[argument] = cell_value(kwargs[argument], value)
+            cell_kwargs[argument] = cell_value(kwargs[argument], value, axis)
     reads = _reads(view, list(cell_kwargs)) if view is not analysis else None
     return view, cell_kwargs if reads is None else {k: v for k, v in cell_kwargs.items() if k in reads}
 

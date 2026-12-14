@@ -10,6 +10,7 @@ Plotting utilities (colors, colormaps, ``multiview``) have moved to ``tvbo.plot.
 Analysis functions (``per_window_fc``, ``ttest_correlation_strength``) have moved to ``tvbo.analysis``.
 """
 
+import numbers
 from os.path import abspath, dirname, join
 
 import numpy as np
@@ -494,6 +495,11 @@ def is_array_valued(value) -> bool:
     Array-valued parameters (e.g. mode-coupling matrices, Gaussian-quadrature vectors) are stored as nested lists/tuples in YAML or as ``np.ndarray`` when set programmatically. Scalar-only call sites (``float(p.value)`` substitution, sympy ``subs``) must skip them. Single source of truth so list/tuple *and* ndarray are treated consistently everywhere.
     """
     return isinstance(value, (list, tuple, np.ndarray))
+
+
+def is_int(value) -> bool:
+    """Whether *value* is an int, a ``bool`` not counting as one."""
+    return isinstance(value, numbers.Integral) and not isinstance(value, bool)
 
 
 def deep_merge(base: dict, override: dict, *, drop_null: bool = False) -> dict:

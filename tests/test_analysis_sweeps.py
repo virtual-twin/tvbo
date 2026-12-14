@@ -33,6 +33,7 @@ def calls(monkeypatch):
         return {"y": np.asarray(base) * scale + offset}
 
     mod.affine = affine
+    mod.kinds = lambda scale=1.0: {"kind": np.asarray(type(scale).__name__)}
     monkeypatch.setitem(sys.modules, "_test_sweep_calls", mod)
     return mod
 
@@ -270,13 +271,15 @@ def _digest(path: Path) -> str:
 
 
 @pytest.mark.parametrize("fanned", [["scale"], ["offset"], ["scale", "offset"]], ids=["scale", "offset", "both"])
-def test_a_gather_of_the_cells_writes_the_container_of_the_whole_sweep(tmp_path, calls, fanned):
-    """A kit that fans some axes of a sweep runs one cell per rule and gathers them: the gathered container is the one a run of the whole sweep writes, whichever axes were fanned and whichever swept inside each cell, and its sidecar digests the same declaration, so neither reads as stale."""
-    values = {"scale": [2.0, 0.5], "offset": [0.0, 10.0, 5.0]}
+@pytest.mark.parametrize(("offsets", "kind"), [([0.0, 10.0, 5.0], "f"), ([0, 10, 5], "i")], ids=["float", "integer"])
+def test_a_gather_of_the_cells_writes_the_container_of_the_whole_sweep(tmp_path, calls, fanned, offsets, kind):
+    """A kit that fans some axes of a sweep runs one cell per rule and gathers them: the gathered container is the one a run of the whole sweep writes, an axis over integers laid out on integer coordinates in both, whichever axes were fanned and whichever swept inside each cell, and its sidecar digests the same declaration, so neither reads as stale."""
+    values = {"scale": [2.0, 0.5], "offset": offsets}
     whole = analysis_io.run_analysis(_swept(**values), tmp_path / "whole")
     gathered = _gathered(tmp_path, lambda: _swept(**values), fanned, values)
 
     xr.testing.assert_identical(_read(gathered), _read(whole))
+    assert _read(whole)["offset"].dtype.kind == _read(gathered)["offset"].dtype.kind == kind
     assert _digest(gathered) == _digest(whole)
 
 
@@ -374,3 +377,108 @@ def test_parts_gather_the_cells_of_one_named_analysis(tmp_path, flags, refusal):
     ran = CliRunner().invoke(app, ["run", str(spec), *flags, "--parts-from", str(listing), "-o", str(tmp_path / "out")])
     assert ran.exit_code != 0
     assert refusal in ran.output
+
+
+WINDOWS = '''"""The callables of the integer sweep."""
+
+import numpy as np
+
+
+def candidates(length, step):
+    window = length - 2 * step
+    return {"window": np.asarray(window), "misfit": np.asarray(abs(window - 5))}
+
+
+def strided(step):
+    return {"samples": np.arange(10)[:: np.asarray(step).item()]}
+'''
+
+WINDOW_STUDY = """tvbo_class: tvbo:SimulationStudy
+key: Windows
+title: "An integer sweep and the readers of its optimum"
+analyses:
+  - name: candidates
+    callable: {module: windows, name: candidates}
+    arguments: {length: {value: 10}, step: {value: 1}}
+    explorations:
+      grid:
+        space:
+          arguments.length: {parameter: arguments.length, explored_values: [10, 9]}
+          arguments.step: {parameter: arguments.step, explored_values: [1, 2, 3]}
+  - name: optimum
+    iri: tvbo:functions/AtOptimum
+    arguments:
+      score: {used: {analysis: candidates, output: misfit}}
+      value: {used: {analysis: candidates, output: window}}
+      direction: {value: min}
+  - name: strided
+    callable: {module: windows, name: strided}
+    arguments:
+      step: {used: {analysis: optimum, output: step}}
+"""
+
+
+@pytest.mark.parametrize(
+    "runs",
+    [["candidates,optimum,strided"], ["candidates", "optimum", "strided"]],
+    ids=["one-run", "one-run-per-analysis"],
+)
+def test_an_integer_axis_is_integer_in_its_container_at_its_optimum_and_where_that_is_read(tmp_path, runs):
+    """A step swept over integers is an integer coordinate, `AtOptimum` returns the step of least misfit as that integer, and an analysis reading it strides with it, whether the three run together or each reads the containers the one before it wrote."""
+    (tmp_path / "code").mkdir()
+    (tmp_path / "code" / "windows.py").write_text(WINDOWS, encoding="utf-8")
+    spec = tmp_path / "Windows.yaml"
+    spec.write_text(WINDOW_STUDY, encoding="utf-8")
+    results = tmp_path / "results"
+    for names in runs:
+        ran = CliRunner().invoke(app, ["run", str(spec), "--analysis", names, "-o", str(results)])
+        assert ran.exit_code == 0, ran.output
+
+    window = _read(results / "ana-candidates_result.h5")["observation__window"]
+    assert [window[d].dtype.kind for d in ("length", "step")] == ["i", "i"]
+    step = _read(results / "ana-optimum_result.h5")["observation__step"]
+    assert step.dtype.kind == "i" and int(step) == 2
+    np.testing.assert_array_equal(_read(results / "ana-strided_result.h5")["observation__samples"], [0, 2, 4, 6, 8])
+
+
+def _kinds(declared, values):
+    """An analysis returning the type its argument `scale`, declared as *declared*, takes in each cell of a sweep over *values*."""
+    return Analysis(
+        name="kinds",
+        callable={"name": "kinds", "module": "_test_sweep_calls"},
+        arguments={"scale": declared},
+        explorations={"grid": {"space": {"arguments.scale": {"parameter": "arguments.scale", "explored_values": values}}}},
+    )
+
+
+@pytest.mark.parametrize(
+    ("declared", "values", "coordinate", "cells"),
+    [
+        ({"value": 1.0}, [1, 2], "i", "float"),
+        ({}, [1, 2], "i", "int"),
+        ({}, [1, 1.5, 2], "f", "float"),
+        ({"value": 1}, [1, 1.5, 2], "f", "float"),
+        ({"value": 1}, [128.0, 256.0], "f", "int"),
+        ({}, [True, False], "f", "float"),
+    ],
+    ids=["float-argument", "no-literal", "mixed", "integer-argument-mixed", "integer-argument-whole-floats", "booleans"],
+)
+def test_an_axis_is_integer_where_every_value_is_and_its_cells_take_an_int_where_no_float_is_declared(
+    calls, declared, values, coordinate, cells
+):
+    """An axis listing integers only, a bool not counting as one, keeps them as integer coordinates, and any other axis is a float one; each cell hands an argument declared as an integer an int where every value is whole, one declared as a float a float, and one declaring no number an int on an integer axis and a float otherwise."""
+    analysis = _kinds(declared, values)
+    kind = analysis_io._sweep(analysis, analysis_io.swept_axes(analysis), {"scale": declared.get("value")}, {})
+
+    assert kind["scale"].dtype.kind == coordinate
+    assert set(kind["observation__kind"].values) == {cells}
+
+
+@pytest.mark.parametrize(("values", "pin", "held"), [([1, 2], 2.0, 2), ([1, 1.5, 2], 2, 2.0)], ids=["integer", "float"])
+def test_a_pin_holds_its_argument_as_the_cell_of_its_axis_does(calls, values, pin, held):
+    """A pin spelled `2.0` on an integer axis holds the argument at the int 2, and one spelled `2` on a float axis at the float 2.0, as a run of the whole sweep hands them."""
+    analysis = _kinds({}, values)
+    pin_analysis_cell(analysis, [("arguments.scale", pin)])
+    value = analysis.arguments["scale"].value
+
+    assert value == held and type(value) is type(held)
