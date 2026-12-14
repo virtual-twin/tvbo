@@ -343,7 +343,7 @@ def test_each_step_reads_what_it_binds_and_a_transform_after_the_pipeline_leaves
     experiment = _experiment(extra=READINGS)
     from tvbo.templates.tvboptim.utils import observation_axes
 
-    dims, reads = observation_axes(experiment)
+    dims, reads, _ = observation_axes(experiment)
     assert dims["sync_x"] == EDGE_DIMS
     assert dims["sync_rows"] == ("node_i",)
     assert reads["sync_rows"] == [("time", "variable", "node"), ("time", "node"), EDGE_DIMS]

@@ -19,6 +19,7 @@ import ast
 import builtins
 import re
 import types
+from collections.abc import Iterable, Mapping
 
 from sympy import Function, IndexedBase, Piecewise, Product, Sum, Symbol, parse_expr, sqrt, true
 from sympy.core.basic import Basic
@@ -376,6 +377,17 @@ def array_syntax(expression: str) -> str:
     rewriter = _ArraySyntax()
     tree = rewriter.visit(tree)
     return ast.unparse(tree) if rewriter.changed else expression
+
+
+def functions_in_scope(expression: str, functions: Mapping | None, arguments: Iterable[str]) -> dict:
+    """The *functions* a body *expression* over *arguments* calls as functions: an argument the body reads shadows the function of its name, and one it calls stays a call, of that argument. The calls are read from *expression* as Python syntax (``kernel`` in ``kernel(x) + 1``), none where it is not Python syntax (implicit multiplication, ``2x``)."""
+    try:
+        tree = ast.parse(expression, mode="eval")
+    except SyntaxError:
+        tree = None
+    calls = {n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)} if tree else set()
+    arguments = set(arguments)
+    return {k: v for k, v in (functions or {}).items() if k in calls or k not in arguments}
 
 
 def parse_eq(
