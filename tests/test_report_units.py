@@ -143,7 +143,15 @@ def test_a_unit_is_typeset_upright(jansen):
     assert r"$\mathrm{ms}^{-1}$" in table
 
 
-@pytest.mark.parametrize(("base", "dotted"), [("y_{0}", r"\dot{y}_{0}"), (r"\nu_{max}", r"\dot{\nu}_{max}"), ("V", r"\dot{V}"), (r"\left(x + y\right)", r"\dot{\left(x + y\right)}")])
+@pytest.mark.parametrize(
+    ("base", "dotted"),
+    [
+        ("y_{0}", r"\dot{y}_{0}"),
+        (r"\nu_{max}", r"\dot{\nu}_{max}"),
+        ("V", r"\dot{V}"),
+        (r"\left(x + y\right)", r"\dot{\left(x + y\right)}"),
+    ],
+)
 def test_the_dot_sits_on_the_symbol_not_on_its_subscript(base, dotted):
     assert report.derivative_latex(base, 1) == dotted
 

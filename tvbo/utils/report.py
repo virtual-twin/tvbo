@@ -1115,7 +1115,8 @@ def equation_latex(eq, derivative_notation="dot", symbol_names=None, mul_symbol=
     from sympy import Derivative, Eq, Float, Integer, latex
 
     symbol_names = symbol_names or {}
-    eq = eq.xreplace({number: Integer(int(number)) for number in eq.atoms(Float) if float(number).is_integer()})  # 2.0 prints as 2, as a paper writes it
+    # 2.0 prints as 2, as a paper writes it
+    eq = eq.xreplace({number: Integer(int(number)) for number in eq.atoms(Float) if float(number).is_integer()})
     if derivative_notation == "dot" and isinstance(eq, Eq) and isinstance(eq.lhs, Derivative):
         deriv = eq.lhs
         base = latex(deriv.expr, mul_symbol=mul_symbol, symbol_names=symbol_names)
@@ -1133,7 +1134,7 @@ def time_order(derivative):
 
 
 def derivative_latex(base, order):
-    """``base`` under ``order`` time derivatives, dotted where dots exist, the dot on the symbol and not on its subscript (``\\dot{y}_{0}``)."""
+    r"""``base`` under ``order`` time derivatives, dotted where dots exist, the dot on the symbol and not on its subscript (``\dot{y}_{0}``)."""
     dots = {1: "dot", 2: "ddot", 3: "dddot"}.get(order)
     if not dots:
         return f"\\frac{{d^{order}}}{{d t^{order}}} {base}"
@@ -2590,7 +2591,8 @@ def get_citation(citation_key) -> str:
     entry = db.load_bibliography().entries.get(citation_key)
     if entry is None:
         return f"Citation key '{citation_key}' not found."
-    fields = {name: str(Text.from_latex(value)) for name, value in entry.fields.items()}  # plain text, without BibTeX's braces and accent commands
+    # plain text, without BibTeX's braces and accent commands
+    fields = {name: str(Text.from_latex(value)) for name, value in entry.fields.items()}
     citation = f"{_format_authors(entry.persons.get('author', []))} ({fields.get('year', 'n.d.')}). {fields.get('title', '').rstrip('.')}."
     source = fields.get("journal") or fields.get("booktitle")
     if source:
