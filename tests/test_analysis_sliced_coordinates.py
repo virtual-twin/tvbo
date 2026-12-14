@@ -117,7 +117,14 @@ def test_a_length_one_time_axis_keeps_its_own_stamp_against_a_node_vector(bold, 
 
 
 @pytest.mark.parametrize("rhs", ["bold - b1", "b1 - bold"])
-def test_a_length_one_time_axis_broadcasts_onto_the_full_series_stamps(bold, rhs):
+def test_a_length_one_labelled_time_axis_beside_the_full_series_is_refused(bold, rhs):
+    """The one stamp labels one sample, which xarray would pair it with; broadcasting it over every stamp would pair it by position."""
+    with pytest.raises(ValueError, match=r"the operands label `time` differently"):
+        _render(rhs, {"bold": bold, "b1": bold.isel(time=[3])})
+
+
+@pytest.mark.parametrize("rhs", ["bold - squeeze(b1, time)", "squeeze(b1, time) - bold"])
+def test_a_sample_squeezed_off_its_time_axis_broadcasts_onto_the_full_series_stamps(bold, rhs):
     b1 = bold.isel(time=[3])
     sign = 1.0 if rhs.startswith("bold") else -1.0
     want = sign * (bold - b1.isel(time=0, drop=True)).transpose("time", "node")
@@ -212,3 +219,71 @@ def test_a_stand_in_axis_takes_the_other_operands_labels():
     (_, time), (_, node) = expression_axes(sp.Symbol("a") * sp.Symbol("b"), env)
     np.testing.assert_array_equal(time, t)
     np.testing.assert_array_equal(node, n)
+
+
+NEIGHBOURS = "slice_from(bold, 0, 1) - slice_axis(bold, 0, 0, 11)"
+"""Each sample less the one before it, two slices of one time axis whose labels are offset by one sample."""
+
+
+@pytest.mark.parametrize(
+    "rhs",
+    [
+        NEIGHBOURS,
+        f"sum({NEIGHBOURS})",
+        f"min({NEIGHBOURS})",
+        f"mean({NEIGHBOURS}, node)",
+        f"shape({NEIGHBOURS}, 0)",
+        f"diag({NEIGHBOURS})",
+        f"sum(abs({NEIGHBOURS}))",
+    ],
+    ids=["bare", "sum", "min", "named-axis", "scalar-rule", "no-rule", "nested"],
+)
+def test_differently_labelled_operands_are_refused_whatever_call_encloses_them(bold, rhs):
+    """The labels are checked in every sub-expression, so a reduction or a function without an axis rule around the combination does not hide it; offset by one sample, the refusal names the neighbour difference."""
+    with pytest.raises(ValueError, match=r"the operands label `time` differently.*`diff\(x, 1, time\)`, later minus earlier"):
+        _render(rhs, {"bold": bold})
+
+
+def test_differently_labelled_operands_that_are_no_neighbours_are_refused_without_the_neighbour_hint(bold):
+    with pytest.raises(ValueError, match=r"the operands label `time` differently") as refused:
+        _render("sum(slice_from(bold, 0, 2) - slice_axis(bold, 0, 0, 10))", {"bold": bold})
+    assert "diff(" not in str(refused.value)
+
+
+def test_float_labels_that_differ_by_roundoff_are_the_same_labels(bold):
+    """Stamps computed two ways (1.44 and 1.4400000000000002) name the same samples; the result keeps the first operand's."""
+    other = bold.assign_coords(time=bold["time"].values * (1 + 4e-16))
+    assert not np.array_equal(other["time"].values, bold["time"].values)
+    _assert_labelled_like(_render("bold - other", {"bold": bold, "other": other}), bold - bold)
+
+
+def test_float_labels_that_differ_beyond_roundoff_are_refused(bold):
+    other = bold.assign_coords(time=bold["time"].values + 1e-6)
+    with pytest.raises(ValueError, match=r"the operands label `time` differently"):
+        _render("bold - other", {"bold": bold, "other": other})
+
+
+def test_single_precision_stamps_beside_the_same_double_precision_stamps_are_the_same_labels(bold):
+    """A stamp stored in float32 lies within a few of its epsilons of the same stamp in float64, so the two name the same samples."""
+    single = bold.assign_coords(time=bold["time"].values.astype(np.float32))
+    assert not np.allclose(single["time"].values, bold["time"].values, rtol=1e-12, atol=0.0)
+    _assert_labelled_like(_render("bold - other", {"bold": bold, "other": single}), bold - bold)
+
+
+def test_single_precision_stamps_that_differ_beyond_their_precision_are_refused(bold):
+    single = bold.assign_coords(time=(bold["time"].values + 1e-4).astype(np.float32))
+    with pytest.raises(ValueError, match=r"the operands label `time` differently"):
+        _render("bold - other", {"bold": bold, "other": single})
+
+
+def test_labels_that_are_no_floats_are_compared_exactly(bold):
+    other = bold.assign_coords(node=["L.V1", "R.V1", "L.FG "])
+    with pytest.raises(ValueError, match=r"the operands label `node` differently"):
+        _render("bold - other", {"bold": bold, "other": other})
+
+
+def test_date_stamps_beside_float_stamps_are_refused_by_name(bold):
+    """Stamps of two kinds share no roundoff, so they are compared as labels and refused by the named refusal, not by numpy's type promotion."""
+    other = bold.assign_coords(time=np.datetime64("2026-01-01") + np.arange(bold.sizes["time"]).astype("timedelta64[s]"))
+    with pytest.raises(ValueError, match=r"the operands label `time` differently"):
+        _render("bold - other", {"bold": bold, "other": other})

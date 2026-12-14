@@ -13,6 +13,7 @@ from typing import Any
 import numpy as np
 import xarray as xr
 
+from tvbo.codegen.dims import NODE_AXES
 from tvbo.utils import keyed_items
 
 NODE_DIMS = ("node", "nodes", "region", "regions")
@@ -148,7 +149,7 @@ def settle(experiment, namespace, network):
 def _observation_dims(declared: dict, name: str, shape: tuple[int, ...], n_nodes: int) -> tuple[str, ...]:
     """The dims observation `name` declares, checked against one lane's value of `shape`, with any node-axis spelling as `node`.
 
-    *declared* is the generated module's `_OBSERVATION_DIMS`, the table the base run's container binds: an observation's own `dims:`, else the axes its reduction declares. A value whose rank contradicts it, a declaration with more than one node-axis spelling, or a node axis that is not the network's length raises. An observation that declares nothing keeps the positional fallback, `node` for a value of the network's length.
+    *declared* is the generated module's `_OBSERVATION_DIMS`, the table the base run's container binds: an observation's own `dims:`, else the axes tvbo follows for it. A value whose rank contradicts it, a declaration with more than one node-axis spelling, or a node axis or an edge axis (:data:`tvbo.codegen.dims.NODE_AXES`) that is not the network's length raises. An observation that declares nothing keeps the positional fallback, `node` for a value of the network's length.
     """
     dims = tuple(str(d) for d in (declared.get(name) or ()))
     if not dims:
@@ -159,13 +160,14 @@ def _observation_dims(declared: dict, name: str, shape: tuple[int, ...], n_nodes
     if len(spelled) > 1:
         raise ValueError(
             f"observation {name!r} declares dims {dims}, where {spelled} all name the node axis; "
-            "name the second axis of a node-by-node value apart, as `node_j`"
+            "name the two axes of a node-by-node value as the network's edge axes, `(node_i, node_j)`"
         )
     named = tuple("node" if d.lower() in NODE_DIMS else d for d in dims)
-    if "node" in named and shape[named.index("node")] != n_nodes:
-        raise ValueError(
-            f"observation {name!r} declares a node axis of length {shape[named.index('node')]} on a network of {n_nodes} nodes"
-        )
+    for axis, length in zip(named, shape, strict=True):
+        if axis in NODE_AXES and length != n_nodes:
+            raise ValueError(
+                f"observation {name!r} declares a node axis of length {length} on a network of {n_nodes} nodes, as {axis!r}"
+            )
     return named
 
 
@@ -231,7 +233,8 @@ def run_lanes(
         variables[AXIS_POINTS + param.key] = xr.DataArray(
             np.asarray(param.values.values, dtype=np.float64), dims=(lane_dim, "node")
         )
-    ds = xr.Dataset(variables, coords={**lane_coords, "node": labels})
+    labelled = {d: labels for d in NODE_AXES if any(d in v.dims for v in variables.values())}
+    ds = xr.Dataset(variables, coords={**lane_coords, **labelled})
     ds.attrs.update(
         lane_dim=lane_dim,
         n_lanes=int(n_lanes),

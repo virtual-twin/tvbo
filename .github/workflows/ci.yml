@@ -157,6 +157,42 @@ jobs:
                   uv pip install pytest pytest-xdist
                   pytest -v --tb=short tests/test_study_layout.py tests/test_workflow_kit_paths.py
 
+    # The built wheel alone in an empty venv, so an import no dependency declares fails at the PR rather than at a user's install; no `needs: lint`, so a lint failure cannot hide it — see "CI notes" in CONTRIBUTING.md.
+    wheel-smoke:
+        name: Wheel smoke (core install)
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@v6
+            - uses: astral-sh/setup-uv@v8.1.0
+              with:
+                  python-version: "3.12"
+                  activate-environment: true
+                  enable-cache: true
+                  cache-dependency-glob: |
+                      pyproject.toml
+                      .github/workflows/ci.yml
+            - name: Build the wheel
+              run: uv build --wheel -o dist
+            - name: Install it, without extras, into the empty venv
+              run: uv pip install dist/*.whl
+            - name: Import, the CLI, and one run on the core JAX backend
+              # Outside the checkout, so nothing but the installed wheel is importable.
+              working-directory: /tmp
+              run: |
+                  python -c "import tvbo; print(tvbo.__version__)"
+                  tvbo --help
+                  cat > smoke.yaml <<'SPEC'
+                  tvbo_class: tvbo:SimulationExperiment
+                  id: 1
+                  label: Wheel smoke
+                  dynamics:
+                    iri: tvbo:Generic2dOscillator
+                  integration: {method: Heun, duration: 10.0, step_size: 0.1}
+                  SPEC
+                  tvbo run smoke.yaml --backend jax -o smoke-out
+                  test -s smoke-out/exp-1_model-Generic2dOscillator_result.h5
+
     # The schema and every tvbo/database/ YAML as the newest LinkML's own tools read them, the release the build generates with; no `needs: lint`, so a lint failure cannot hide it — see "CI notes" in CONTRIBUTING.md.
     schema-validate:
         name: Schema validation (native LinkML)

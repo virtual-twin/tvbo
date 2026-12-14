@@ -628,6 +628,22 @@ def test_cells_of_an_axis_declaring_one_value_gather_into_the_container_the_whol
     xr.testing.assert_allclose(_results(tmp_path / "cells" / f"{STEM}.h5"), _results(tmp_path / "whole" / f"{STEM}.h5"))
 
 
+@pytest.mark.backend_tvboptim
+def test_a_float_parameter_swept_over_values_written_as_integers_is_fanned_and_gathered_at_floats(tmp_path):
+    """The experiment's axis reads `explored_values: [1, 2, 3]` of the float parameter `gain` as floats: its kit names the parts `gain=1.0`, `gain=2.0` and `gain=3.0`, and the cells pinned there gather into the float coordinates a run of the whole sweep writes."""
+    smk = _snakefile(tmp_path, FANNED_ON_GAIN.replace("explored_values: [0.5, 1.0]", "explored_values: [1, 2, 3]"))
+    assert "SWEEP_EXP_200_GAIN = [1.0, 2.0, 3.0]\n" in smk and 'f"{OUT_DIR}/200/gain={{gain}}/' in smk
+    recipe = tmp_path / "sweep.yaml"
+    _tvbo("run", recipe, "-o", tmp_path / "whole")
+    for gain in ("1.0", "2.0", "3.0"):
+        _tvbo("run", recipe, f"--pin=Kuramoto.gain={gain}", "-o", tmp_path / "cells" / f"gain={gain}")
+    _tvbo("workflow", "finalize", tmp_path / "cells", "-o", tmp_path / "cells", "--stem", STEM, "--spec", recipe)
+    gathered, whole = (_results(root / f"{STEM}.h5") for root in (tmp_path / "cells", tmp_path / "whole"))
+    assert gathered["Kuramoto.gain"].dtype.kind == whole["Kuramoto.gain"].dtype.kind == "f"
+    assert gathered["Kuramoto.gain"].values.tolist() == [1.0, 2.0, 3.0]
+    xr.testing.assert_allclose(gathered, whole)
+
+
 def test_a_recorded_command_that_does_not_parse_is_refused_naming_its_cell(sweep, tmp_path):
     cells = _cells_copy(sweep, tmp_path)
     _without_pinned_axis(cells, "tvbo run 'spec.yaml --pin=Kuramoto.omega={omega}")
@@ -766,3 +782,16 @@ def test_the_kit_targets_one_gathered_result(tmp_path, recipe_text):
         f"tvbo workflow finalize --parts-from {{_parts:q}} -o $(dirname {{output}}) --stem {STEM} --spec spec/200/experiment.yaml --results-root "
         in gather
     )
+
+
+@pytest.mark.parametrize(
+    ("declared", "pins"),
+    [(("1e-3", "1e-2"), (0.001, 0.01)), ((0, 1), (False, True)), ((0.1, 0.2), (0.1 + 1e-12, 0.2)), (("a", "b"), ("a", "b"))],
+    ids=["text-spelled-numbers", "bool-pins", "round-tripped-float", "text"],
+)
+def test_a_cell_is_placed_by_its_pin_read_as_a_number_where_it_is_one(declared, pins):
+    """A pin matches its declared value as a number wherever both read as one, a value YAML kept as the text ``1e-3`` and a bool pin included, and by its text otherwise."""
+    from tvbo.data.types import place_pinned_cells
+
+    cells = place_pinned_cells(["a.h5", "b.h5"], [{"x": pin} for pin in pins], ["x"], {"x": declared})
+    assert cells == {(0,): 0, (1,): 1}

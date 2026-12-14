@@ -241,6 +241,24 @@ def test_a_binding_inside_a_stacked_argument_is_checked(toy, monkeypatch):
     assert sum("'stacked_absent'" in p for p in problems) == 6
 
 
+def test_a_label_reference_is_checked_as_the_reference_it_labels(toy, monkeypatch):
+    """A `sel` label read from a reference must name what the study declares, and waits for a container not on disk, as the reference it labels does; a label that cannot be read is one listed problem, not a crash."""
+    from tvbo.datamodel.pydantic import DataRef
+
+    results = toy / "derivatives" / "tvbo"
+    container_path("replication_pairs", results).write_bytes(b"no container")
+
+    def labelled(analysis):
+        return DataRef(analysis="source", output="present", sel={"x": {"used": {"analysis": analysis, "output": "pick"}}})
+
+    refs = [labelled("nowhere"), labelled("reads_unrun"), labelled("replication_pairs")]
+    monkeypatch.setattr(analysis_io, "argument_refs", lambda arg: refs, raising=False)
+    problems, read, waiting = checks.binding_problems(_load(toy), results)
+    undeclared = [p for p in problems if "reads analysis 'nowhere', which the study does not declare" in p]
+    unreadable = [p for p in problems if "does not give 'present'" in p]
+    assert (len(undeclared), len(unreadable), len(problems), waiting, read) == (6, 6, 12, 6, 6)
+
+
 IRI_STUDY = """\
 tvbo_class: tvbo:SimulationStudy
 citekey: Iri2000

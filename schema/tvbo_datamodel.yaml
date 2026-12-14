@@ -1,12 +1,12 @@
 ---
 id: https://w3id.org/tvbo
 name: tvb-datamodel
-version: "0.9.2"
+version: "0.10.0"
 description: Metadata schema for simulation studies using The Virtual Brain neuroinformatics platform or other dynamic network models of large-scale brain activity.
 title: The Virtual Brain Ontology
 license: https://creativecommons.org/licenses/by/4.0/
 created_on: '2024-01-01T00:00:00Z'
-last_updated_on: '2026-12-03T00:00:00Z'
+last_updated_on: '2026-12-11T00:00:00Z'
 prefixes:
     tvbo: https://w3id.org/tvbo/
     rdf: http://www.w3.org/1999/02/22-rdf-syntax-ns#
@@ -150,6 +150,11 @@ slots:
         slot_uri: tvbo:Equation
         range: Equation
         inlined: true
+    output_dims:
+        range: OutputDims
+        inlined: true
+        description: >-
+            The axes this function's output lies on, stated from the axes of what it is called with, for a function computed by a callable whose output's axes tvbo cannot follow through an equation. A pipeline step that calls it leaves these axes, which label its observation in the result container; a callable that states none leaves them unknown.
     unit:
         slot_uri: qudt:unit
         any_of:
@@ -157,6 +162,12 @@ slots:
             - range: string
         description: >-
             Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open.
+    sheet:
+        range: string
+        description: "The workbook sheet a table is read from, by its name; a delimited text file holds one table and takes none."
+    range:
+        range: string
+        description: "The block of a sheet holding a table, as an A1 range whose first row is its header, e.g. ``C3:I34`` for a panel stacked below others; absent, the table starts in cell A1 and runs to the sheet's last cell."
     derived_from:
         slot_uri: prov:wasDerivedFrom
     provenance:
@@ -1769,7 +1780,13 @@ classes:
                 range: string
                 multivalued: true
                 description: >-
-                    The dims of the array a `call` output returns, in order, never inferred from its shape, none for a scalar; taken by a `call` output only, an equation deriving its own and a step that is no output never being stored.
+                    The dims of the step's result, in order. On a `call` output, those of the array the call returns, never inferred from its shape, none for a scalar; on an `equation` step or output, the axes of a result whose axes its expression does not tell, such as `diag(pairs)` on `[model]`, by which the later steps combine it, a result of another rank being refused; an equation without them takes the axes its expression leaves, and one whose expression tells its axes keeps them, a declaration naming others being refused. Such a step is combined beside an operand that labels one of these axes only where it carries labels along it too, and refused otherwise, since the two would be paired by position. A `call` step that is no output takes none, since it is never stored.
+            coords:
+                range: AxisCoordinate
+                multivalued: true
+                inlined: true
+                description: >-
+                    The labels of an axis of the step's result that its inputs do not label, keyed by the axis's name, each an `equation` over the analysis's arguments, the earlier steps and literals, evaluated once; the steps after it read the result with them. Taken by an `equation` step and by an output.
 
     File:
         class_uri: tvbo:File
@@ -2060,6 +2077,12 @@ classes:
                 multivalued: true
                 description: >-
                     Axis names of this observation's output, outermost first, e.g. ``[node]`` for a per-region value or ``[time, node]`` for a trajectory. Declare it when the shape cannot be derived: a standard reduction states its own axes and needs nothing here, but a ``pipeline`` of user functions has an output shape only its author knows. Without it the container falls back to positional names built from the CONTAINER VARIABLE, not from the observation — ``integration__target_peak_frequencies_d0``, not ``target_peak_frequencies_d0`` — because inferring an axis from a length is how a four-sample trace in a four-node network comes to be labelled by region. A declaration that does not match the value it describes is refused by name rather than ignored.
+            coords:
+                range: AxisCoordinate
+                multivalued: true
+                inlined: true
+                description: >-
+                    The labels of an axis of this observation's output that nothing else labels, keyed by the axis's name, each an `equation` over literals evaluated once, e.g. ``{rate_sample: {equation: {rhs: "arange(250) * (1000 / 249)"}}}`` for the sample times of a recorded tail; the container holds the output with them.
 
             # Monitor attributes (for BOLD, EEG, etc.)
             period:
@@ -2216,6 +2239,10 @@ classes:
                 range: AnalysisArgument
             explorations:
                 range: AnalysisExploration
+            apply_on_dimension:
+                multivalued: true
+                description: >-
+                    The axes of the containers the analysis reads to apply it over, one cell at a time: one axis (``apply_on_dimension: subject``) or several (``apply_on_dimension: [c_glob.G, ReducedWongWang.w]``), whose every combination of entries is one call, the results laid out along those axes in the order named, ahead of the axes each call leaves. They are named as the containers name them, so a free string rather than the ``DimensionType`` vocabulary of an observation pipeline. An argument that carries some of them is handed each cell's entry along those, and one that carries none whole. Refused, naming the axes the arguments carry: an axis no argument carries, and an axis two arguments carry with different labels or lengths.
             environment:
                 inlined: true
                 description: >-
@@ -2226,6 +2253,11 @@ classes:
                 inlined: true
                 description: >-
                     Which backend renders this analysis, and at what precision / accelerator / worker count — the same declaration a ``SimulationExperiment`` carries, so an analysis is not tied to one engine. Unset means the study's default.
+            workflow:
+                range: WorkflowConfig
+                inlined: true
+                description: >-
+                    Orchestration of this analysis's rule in a study's workflow kit, refining the study's ``workflow`` block as an experiment's ``workflow`` does: only the fields it sets take precedence. Its engine block gives the rule's resources, and a GPU only where it or ``execution.accelerator`` asks for one. ``distribute.workflow`` names the axes of the analysis's own sweep, each by its parameter ``arguments.<name>``, that fan out into one rule per cell, each running ``tvbo run --analysis <name> --pin …``, and a gather rule then writes the one container a run of the whole sweep writes; the other axes are swept inside each rule. ``by: workflow`` fans every axis that can be pinned. Unset, the whole sweep runs in one rule. The axis over curated functions (``iri``) and the axes of a ``zip`` exploration cannot be pinned one by one, so they are swept inside the rule and naming one in ``distribute.workflow`` is refused.
             table:
                 range: TableImport
                 inlined: true
@@ -2240,7 +2272,13 @@ classes:
                 range: string
                 multivalued: true
                 description: >-
-                    Axis names of this analysis's output, in order — declared, never inferred from the result's shape, which cannot tell a frequency-by-node spectrum from a node-by-node matrix. Needed only where the expression RESHAPES: for the ordinary map-then-aggregate form the axes follow from ``apply_on_dimension`` plus the inputs' own axes minus ``aggregate.over``, and a renderer derives them and cross-checks the result's rank against that derivation. Declare it when the expression builds an axis none of its inputs carried (an outer product, a correlation matrix) or the derivation raises.
+                    Axis names of this analysis's output, in order — declared, never inferred from the result's shape, which cannot tell a frequency-by-node spectrum from a node-by-node matrix. Needed only where the expression RESHAPES: for the ordinary map-then-aggregate form the axes follow from ``apply_on_dimension`` plus the inputs' own axes minus ``aggregate.over``, and a renderer derives them and cross-checks the result's rank against that derivation. Declare it when the expression builds an axis none of its inputs carried (an outer product, a correlation matrix) or the derivation raises. An `equation` whose expression tells the axes of its result keeps them: a declaration naming other axes, or the same in another order, is refused, since `dims` never renames or reorders an axis.
+            coords:
+                range: AxisCoordinate
+                multivalued: true
+                inlined: true
+                description: >-
+                    The labels of an axis of this analysis's output that its inputs do not label, keyed by the axis's name, each an `equation` over the analysis's arguments and literals, evaluated once, e.g. ``{frequency: {equation: {rhs: "rfftfreq(nperseg, 1 / rate)"}}}``. A coordinate of another length than the axis, on an axis no output carries or that its inputs label already, is refused.
             type:
                 range: string
                 description: >-
@@ -2295,17 +2333,17 @@ classes:
             - name
             - description
             - unit
+            - sheet
+            - range
         slot_usage:
             name:
                 required: true
                 description: "The name the array is written under, ``observation__<name>`` in the container; unique among the table's variables."
-        attributes:
             sheet:
-                range: string
                 description: "The workbook sheet the array is on; a delimited text file holds one table and takes none."
             range:
-                range: string
                 description: "The block of the sheet holding the array's table, as an A1 range whose first row is its header, e.g. ``C3:I34`` for a panel stacked below others; read as pandas reads it with ``skiprows``, ``nrows`` and ``usecols``, a blank row inside it included, and refusals name the sheet's own rows. Within a range, a whole block whose columns are labelled by position may leave the headers after its first column blank, as long as each such column holds a cell. Absent, the table starts in cell A1 and runs to the sheet's last cell."
+        attributes:
             column:
                 range: string
                 description: "The column the array is, by its header; absent for the whole sheet."
@@ -2331,9 +2369,16 @@ classes:
         description: "What labels one dim of a ``TableVariable`` (``TableVariable.index``)."
         slots:
             - unit
+            - sheet
+            - range
         slot_usage:
             unit:
                 description: "Unit of the labels, written on the coordinate."
+            sheet:
+                description: >-
+                    The workbook sheet whose `column` labels the dim by position, one label per entry along it in the order the column lists them (`index: {frequency: {sheet: "Figure 5a_freq_Hz", column: value}}`), for an array whose labels the source keeps apart from it, as a bare matrix whose frequencies and times lie on sheets of their own. It lets a one-column variable lie on its own values, which a `column` of its own table, an index of its rows, cannot give it. Refused: a sheet or range without `column`, one beside `positional` or `labels`, a column the table does not hold, a blank cell, a column mixing numbers with text, holding numbers as text or repeating a value, and a column of another length than the table holds along the dim.
+            range:
+                description: "The block holding the table whose `column` labels the dim by position, an A1 range whose first row is its header, as `TableVariable.range` reads it: of `sheet`, or of the variable's own sheet where no `sheet` is given."
         attributes:
             dim:
                 range: string
@@ -2344,10 +2389,16 @@ classes:
                 description: "The dim labelled; also the key of the enclosing ``index``."
             column:
                 range: string
-                description: "Header of the column whose values label the dim, when it differs from the dim's name."
+                description: "Header of the column whose values label the dim, when it differs from the dim's name; with `sheet` or `range`, the column of that table whose values label the dim by position."
             positional:
                 range: boolean
                 description: "Label the dim by position, the integers 0 to n - 1, in place of a column's values or the headers."
+            labels:
+                range: DataRef
+                inlined: true
+                slot_uri: prov:used
+                description: >-
+                    Label the dim by position with the labels of a referenced array (`labels: {iri: tvbo:networks/<network>, output: weight}`): its coordinate along the dim, or, where it has no such axis, its coordinate along `<dim>_i` and `<dim>_j` where the two agree, as a network layer's do. A sheet that names none of its rows takes the labels of the array it was published for, so a comparison pairs it by label. The reference is a dependency of the conversion. Refused: a reference with none of these axes, one whose axis carries no coordinate, whose two axes are labelled differently, or that holds another number of labels than the table holds along the dim, since the sheet would otherwise be labelled by position or by values that are no labels.
 
     Dynamics:
         title: DynamicalSystem
@@ -2607,6 +2658,11 @@ classes:
                 range: string
                 description: >-
                     The shape of the parameter's array, as ``(n_nodes,)`` or ``(100, 3)``. A CSV save writes it for each array it links, since a file of rows does not say whether one column is a 1-D array.
+            dims:
+                range: string
+                multivalued: true
+                description: >-
+                    The axis names of the array a network parameter declares by its ``measure``, outermost first, beside its ``shape``. A reference to the array (``output: fcd_hist``, ``network.fcd_hist``) reads it on these axes, by which an equation names them, so ``fcd_hist`` on ``[bin]`` lies on the axis a density of ``tvbo:functions/FCDDistribution`` lies on. Without them it is read on placeholder axes, ``<name>_d<i>``, which a saved result warns of. A declaration of another rank than the array is refused when the array is read.
             dtype:
                 range: string
                 required: false
@@ -2696,6 +2752,25 @@ classes:
                 any_of:
                     - range: UnitEnum
                     - range: string
+
+    AxisCoordinate:
+        class_uri: tvbo:AxisCoordinate
+        description: >-
+            The labels along one axis of a result, keyed by the axis's name: an `equation` evaluated once to one label per entry of that axis, for an axis whose labels no input carries, such as the frequencies of a spectrum or the times of its segments. With `dim`, a coordinate of its own name that is no dimension, along that labelled axis, joined on its labels: the count of state variables per model beside a per-model ratio.
+        slots:
+            - name
+            - description
+        attributes:
+            equation:
+                range: Equation
+                inlined: true
+                required: true
+                description: >-
+                    The expression whose value, one-dimensional and as long as the axis, labels it.
+            dim:
+                range: string
+                description: >-
+                    The labelled axis of the result a coordinate that is no dimension lies along. The `equation` reads an argument labelled along that axis, whose labels give the value's, and the value is joined to the result's labels, a label of the result the value lacks refused.
 
     StepArgument:
         class_uri: tvbo:StepArgument
@@ -2797,6 +2872,7 @@ classes:
             - definition
             - description
             - environment
+            - output_dims
         attributes:
             # Input specification (within pipeline context)
             input:
@@ -2844,6 +2920,26 @@ classes:
                 range: Range
                 inlined: true
 
+    OutputDims:
+        class_uri: tvbo:OutputDims
+        description: >-
+            The axes a function's output lies on, built from the axes of one of its arguments: those of the argument ``of`` names (none without one), less each axis ``drop`` names, each kept axis twice where ``pairwise`` is set, followed by each axis ``add`` names. An entry naming an argument whose value is text stands for that text, so ``drop: [dim]`` with ``dim: time`` drops ``time``. The phase locking value is ``{of: phase, drop: [dim], pairwise: true}``, on ``(node_i, node_j)`` for a ``(time, node)`` phase and on ``(region_i, region_j)`` for a ``(time, region)`` one; an FCD matrix is ``{add: [window_i, window_j]}``. A ``drop`` of an axis the argument does not carry, an ``of`` naming no argument and an axis named twice are refused.
+        attributes:
+            of:
+                range: string
+                description: "The argument whose axes the output starts from; without it the output starts from none."
+            drop:
+                range: string
+                multivalued: true
+                description: "The axes of the argument the function reduces away, each an axis name or an argument whose text names one."
+            pairwise:
+                range: boolean
+                description: "Whether the output holds one entry for every two entries of what it keeps, as a correlation or a phase locking matrix does: each kept axis with ``_i`` appended to its name, then each with ``_j``, as ``corrcoef`` names the rows it correlates."
+            add:
+                range: string
+                multivalued: true
+                description: "The axes the function adds after the ones it keeps, in order."
+
     Aggregation:
         class_uri: tvbo:Aggregation
         description: >-
@@ -2881,6 +2977,7 @@ classes:
             - equation
             - description
             - iri
+            - output_dims
         attributes:
             name:
                 slot_uri: schema:name
@@ -2985,7 +3082,7 @@ classes:
     CommandOutput:
         class_uri: tvbo:CommandOutput
         description: >-
-            One array a command writes, read with :func:`tvbo.data.array_formats.read_array` in the format the suffix of its file names (``.npy``, ``.npz``, ``.txt``, ``.csv``, ``.h5``, ``.mat``), under the dims it declares.
+            One array a command writes, read with :func:`tvbo.data.array_formats.read_array` in the format the suffix of its file names (``.npy``, ``.npz``, ``.txt``, ``.csv``, ``.h5``, ``.mat``), under the dims it declares, or one number it prints on its standard output, read by a declared pattern (``stdout``). It declares one of ``file`` and ``stdout``.
         attributes:
             name:
                 range: string
@@ -2996,9 +3093,12 @@ classes:
                 description: "The name the array is stored under, the key of the enclosing ``outputs``."
             file:
                 range: string
-                required: true
                 description: >-
                     The file the program writes, a template relative to the pass's working directory, which it may not leave.
+            stdout:
+                range: string
+                description: >-
+                    A regular expression over the standard output of the last pass, standard error not read: the number its one group captures in its last match, or the whole match where it has none, is the output, a scalar (``stdout: 'loss ([0-9.eE+-]+)'``). It takes no ``dims``.
             key:
                 range: string
                 description: >-
@@ -3498,7 +3598,7 @@ classes:
                 range: ExplorationCell
                 ifabsent: string(simulation)
                 description: >-
-                    What one cell of the exploration computes. 'simulation' (the default): one simulation at the cell's point, which the backend evaluates together with the other cells and may vectorise. 'run': the whole experiment at the cell's point, every algorithm, optimization and observation, as its own run, exactly what a run pinned there (`tvbo run --pin <axis>=<value>`) computes. Each cell then keeps its own wall-time budgets, histories, timing record and stopping records; `tvbo run` runs the cells one after another and a Snakemake kit fans them out as separate jobs, and either way the cells' containers are gathered into the experiment's one container, every output stacked on the swept axes, which are named by their parameter. An output whose length differs between cells (a fit that stops early) is padded with NaN to the longest, and a reference or figure layer selecting one cell (`sel`) reads back the length that cell wrote, matching the swept value exactly; a reference or figure layer across the cells that would reach the padding, along an axis they hold at different extents or of an output some cells never wrote, is refused, and so is a start from the gathered container (`initial_state.from_experiment`). Each cell is labelled and pinned in the type of its slot. Repeating a fit or a tuning under each seed of an `execution.random_seed` axis is the typical use. The axes take static, distinct, finite values (`domain` or `explored_values`) that their slot can take (integers on `execution.random_seed`) and are fanned by Snakemake only, never vectorised and never beside another fanned axis; `--shard`, `--limit` and `--rendered` do not apply, no optimization may start from the exploration (`depends_on`), and the slots that shape an in-process sweep (`observable`, `record`, `algorithms`, `objectives`, `parameters`, `execution`, a non-grid `strategy`, `mode: zip`, `sweep_seeding: from_previous`, `n_trials` above 1, `average`, `n_parallel`, `parallel_mode`, `parallel_batch_size`, `block_size`, and an axis's `builder`, `element_domains`, `reduce` or `transform`) are refused, since the whole run is what each cell computes.
+                    What one cell of the exploration computes. 'simulation' (the default): one simulation at the cell's point, which the backend evaluates together with the other cells and may vectorise. 'run': the whole experiment at the cell's point, every algorithm, optimization and observation, as its own run, exactly what a run pinned there (`tvbo run --pin <axis>=<value>`) computes. Each cell then keeps its own wall-time budgets, histories, timing record and stopping records; `tvbo run` runs the cells one after another and a Snakemake kit fans them out as separate jobs, and either way the cells' containers are gathered into the experiment's one container, every output stacked on the swept axes, which are named by their parameter. An output whose length differs between cells (a fit that stops early) is padded with NaN to the longest, and a reference or figure layer selecting one cell (`sel`) reads back the length that cell wrote, matching the swept value exactly; a reference or figure layer across the cells that would reach the padding, along an axis they hold at different extents or of an output some cells never wrote, is refused, and so is a start from the gathered container (`initial_state.from_experiment`). Each cell is labelled and pinned in the type of its slot. Repeating a fit or a tuning under each seed of an `execution.random_seed` axis is the typical use. The axes take static, distinct, finite values (`domain` or `explored_values`) that their slot can take (integers on `execution.random_seed`), or the one value a `values` reference holds, an axis of one point that fans nothing out, read when the experiment runs and recorded by every cell as a scalar coordinate, and are fanned by Snakemake only, never vectorised and never beside another fanned axis; `--shard`, `--limit` and `--rendered` do not apply, no optimization may start from the exploration (`depends_on`), and the slots that shape an in-process sweep (`observable`, `record`, `algorithms`, `objectives`, `parameters`, `execution`, a non-grid `strategy`, `mode: zip`, `sweep_seeding: from_previous`, `n_trials` above 1, `average`, `n_parallel`, `parallel_mode`, `parallel_batch_size`, `block_size`, and an axis's `builder`, `element_domains`, `reduce` or `transform`) are refused, since the whole run is what each cell computes.
 
     AnalysisExploration:
         class_uri: tvbo:AnalysisExploration
@@ -3554,7 +3654,7 @@ classes:
                 inlined: true
                 slot_uri: prov:used
                 description: >-
-                    The axis's points read from another run's or an analysis's array (`values: {experiment: 2, output: <name>, sel: {...}}`), whose leading axis gives the points: a fit's per-node vectors, one per repetition, with `sel` dropping any other axis. The reference is read on the Python side when the experiment runs, as a builder's arguments are, so the script never carries the array, and its source is a dependency of the experiment. It stands alone on its axis, never beside `explored_values`, `domain`, `element_domains` or a `builder`, and a reference whose leading axis is labelled by node while other axes follow it is refused, since it would sweep the nodes.
+                    The axis's points read from another run's or an analysis's array (`values: {experiment: 2, output: <name>, sel: {...}}`), whose leading axis gives the points: a fit's per-node vectors, one per repetition, with `sel` dropping any other axis. An array of one value is an axis of one point, such as a fit's selected value run again under several seeds. The reference is read on the Python side when the experiment runs, as a builder's arguments are, so the script never carries the array, and its source is a dependency of the experiment. It stands alone on its axis, never beside `explored_values`, `domain`, `element_domains` or a `builder`, and a reference whose leading axis is labelled by node while other axes follow it is refused, since it would sweep the nodes.
             element_domains:
                 multivalued: true
                 range: Range
@@ -4675,7 +4775,7 @@ classes:
     WorkflowConfig:
         class_uri: tvbo:WorkflowConfig
         description: >-
-            Declarative orchestration for rendering a parameter sweep into a distributed, reproducible workflow (Slurm array, Snakemake, Nextflow). Backend- and engine-independent: it names *what* to distribute, *where* results go, and the per-engine resources, while each engine emitter renders the concrete artefact. Declared on a study as ``workflow`` and refined per experiment via ``workflow_overrides``; unset fields fall back to the emitter's defaults so an override sets only what it names.
+            Declarative orchestration for rendering a parameter sweep into a distributed, reproducible workflow (Slurm array, Snakemake, Nextflow). Backend- and engine-independent: it names *what* to distribute, *where* results go, and the per-engine resources, while each engine emitter renders the concrete artefact. Declared on a study as ``workflow`` and refined per experiment and per analysis by their own ``workflow``; unset fields fall back to the emitter's defaults so an override sets only what it names.
         attributes:
             out_dir:
                 range: string
@@ -4887,7 +4987,7 @@ classes:
                 range: WorkflowConfig
                 inlined: true
                 description: >-
-                    Study-wide default orchestration for rendering its experiments' sweeps into distributed workflows (Slurm/Snakemake/Nextflow). Individual experiments refine it via ``workflow_overrides``.
+                    Study-wide default orchestration for rendering its experiments' sweeps into distributed workflows (Slurm/Snakemake/Nextflow). Each experiment and each analysis refines it through its own ``workflow``.
             simulation_experiments:
                 alias: experiments
                 multivalued: true

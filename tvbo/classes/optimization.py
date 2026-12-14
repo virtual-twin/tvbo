@@ -211,6 +211,13 @@ def loss_callee(loss: Any) -> tuple[str, str | None]:
     return "loss", None
 
 
+def fitted_dims(entry: dict) -> tuple:
+    """The axes a parameter is fitted on, from its parsed entry as :func:`fitted_parameters` resolves it: those its layout gives (:func:`tvbo.codegen.dims.terms_dims`)."""
+    from tvbo.codegen.dims import terms_dims
+
+    return terms_dims(_written_layout(entry))
+
+
 def layout(parameter: Any) -> tuple:
     """The layout *parameter* declares, as shape terms: its ``shape``, else ``(n_nodes,)`` when it is heterogeneous, else a scalar."""
     from tvbo.codegen.dims import N_NODES, shape_terms

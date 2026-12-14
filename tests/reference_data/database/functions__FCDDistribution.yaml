@@ -12,6 +12,9 @@ description: The density of the values of an FCD matrix that lie n_diag or more 
   result and of the values. It is tvboptim's fcd_distribution (tvboptim.observations.observation)
   with its defaults, whose grid is 100 points on [-0.99, 0.99] and whose n_diag is
   1.
+output_dims:
+  add:
+  - bin
 arguments:
   fcd:
     name: fcd

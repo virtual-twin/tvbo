@@ -143,8 +143,8 @@ def test_declared_dims_name_a_swept_observation():
 
 
 def test_declared_dims_win_over_a_matching_time_vector():
-    da = _stacked((len(C_VALS), 4, 4), dims=("node", "node_j"), ts=np.arange(4.0))
-    assert da.dims == ("model.c", "node", "node_j")
+    da = _stacked((len(C_VALS), 4, 4), dims=("node_i", "node_j"), ts=np.arange(4.0))
+    assert da.dims == ("model.c", "node_i", "node_j")
     assert "time" not in da.coords
 
 

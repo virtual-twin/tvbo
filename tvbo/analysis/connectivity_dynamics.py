@@ -10,11 +10,12 @@ import jax.numpy as jnp
 import numpy as np
 
 
-def fcd_matrix(bold, window: int, step: int):
+def fcd_matrix(bold, window: int, step: int, skip_t: int = 0):
     """The FCD matrix of *bold*, a ``[time, regions]`` series: the Pearson correlation between the FC of every pair of windows.
 
-    Windows of *window* samples start at sample 0 and every *step* samples after it while a whole window fits, so a trailing remainder is dropped. Each window's FC is the Pearson correlation matrix of its regions, and is compared through its off-diagonal upper triangle, row by row. The result is ``[n_windows, n_windows]`` with a unit diagonal. A region constant within a window gives that window NaN correlations, which make its whole row and column of the result NaN, and with them a density, a distance and a gradient computed from it; nothing is masked. A series that holds fewer than three windows, which leave no distribution of FCD values to estimate, is refused from its shape, so the check holds under ``jax.jit`` and ``jax.grad``.
+    The leading *skip_t* samples are left out, as tvboptim's ``compute_fcd`` and the curated ``FCMatrix`` leave them out. Windows of *window* samples start at the first sample kept and every *step* samples after it while a whole window fits, so a trailing remainder is dropped. Each window's FC is the Pearson correlation matrix of its regions, and is compared through its off-diagonal upper triangle, row by row. The result is ``[n_windows, n_windows]`` with a unit diagonal. A region constant within a window gives that window NaN correlations, which make its whole row and column of the result NaN, and with them a density, a distance and a gradient computed from it; nothing is masked. A series that holds fewer than three windows, which leave no distribution of FCD values to estimate, is refused from its shape, so the check holds under ``jax.jit`` and ``jax.grad``.
     """
+    bold = bold[skip_t:]
     n_samples, n_regions = bold.shape
     starts = jnp.arange(0, n_samples - window + 1, step)
     if starts.shape[0] < 3:

@@ -110,44 +110,58 @@ def _panel_bindings(panel) -> list:
     return [ref for ref in refs if ref is not None] + [ref for part in drawn for ref in _panel_bindings(part)]
 
 
-def _kit_analysis(used, made: dict) -> dict | None:
-    """The rule of the kit analysis a ``used`` edge names, among *made* (name to rule, :func:`tvbo.cli.workflow._kit_analyses`), or ``None``: by its short ``analysis:`` form, or by the IRI its container is recorded under (``tvbo:ana/<study>/<name>``), compared as :func:`tvbo.data.dataref.iri_scope` reads it, so an analysis of the same name in another study is not taken for it."""
+def _figure_bindings(figure):
+    """Every ``DataRef`` the panels of *figure* open (:func:`_panel_bindings`)."""
+    for panel in as_list(getattr(figure, "panels", None)):
+        yield from _panel_bindings(panel)
+
+
+def _kit_analysis_name(used, made: dict) -> str | None:
+    """The name of the kit analysis a ``used`` edge names, among *made* (name to rule, :func:`tvbo.cli.workflow._kit_analyses`), or ``None``: by its short ``analysis:`` form, or by the IRI its container is recorded under (``tvbo:ana/<study>/<name>``), compared as :func:`tvbo.data.dataref.iri_scope` reads it, so an analysis of the same name in another study is not taken for it."""
     from tvbo.data.dataref import iri_scope
 
     name = getattr(used, "analysis", None)
     if name is not None:
-        return made.get(str(name))
+        return str(name) if str(name) in made else None
     scope = iri_scope(getattr(used, "iri", None))
     rule = made.get(str(scope[2]))
-    return rule if rule is not None and iri_scope(rule["iri"]) == scope else None
+    return str(scope[2]) if rule is not None and iri_scope(rule["iri"]) == scope else None
+
+
+def _kit_analysis(used, made: dict) -> dict | None:
+    """The rule of the kit analysis a ``used`` edge names (:func:`_kit_analysis_name`), or ``None``."""
+    name = _kit_analysis_name(used, made)
+    return None if name is None else made[name]
+
+
+def analyses_read(figures, made: dict) -> set[str]:
+    """The names of the analyses among *made* (name to rule) a binding of *figures* names (:func:`_kit_analysis_name`)."""
+    return {name for figure in figures for used in _figure_bindings(figure) if (name := _kit_analysis_name(used, made))}
 
 
 def _figure_inputs(figure, base_dir: Path, exp_plans_by_key: dict, made: dict) -> list[dict]:
     """This figure's ``used`` result dependencies, deduped, as ``{value, raw}`` items.
 
-    A ``used`` edge to a KIT experiment resolves to that experiment's rule output (:func:`~tvbo.run.workflow.rule_output_expr`): a gathered sweep's one container, or the ``expand()`` over the files of a fan-out nothing gathers so the figure waits for every one, emitted RAW so Snakemake evaluates it, and one to an analysis the kit runs (*made*) to that analysis rule's output. A ``used`` edge to something the kit does not produce (an external/author-time container, or an analysis's own container) falls back to the single container path the ``plot.py`` reads, from the same ``bsplot._container_path`` with ``planned``, emitted as a quoted string: an analysis's container is that path whether or not the analysis has written it yet, so the rule names the file it waits for, and an experiment edge whose container does not resolve is dropped.
+    A ``used`` edge to a KIT experiment resolves to that experiment's rule output (:func:`~tvbo.run.workflow.rule_output_expr`): a gathered sweep's one container, or the ``expand()`` over the files of a fan-out nothing gathers so the figure waits for every one, emitted RAW so Snakemake evaluates it, and one to an analysis the kit runs (*made*) to that analysis rule's output, or to the file the kit stages for a conversion no rule runs. A ``used`` edge to something the kit does not produce (an external/author-time container, or an analysis's own container) falls back to the single container path the ``plot.py`` reads, from the same ``bsplot._container_path`` with ``planned``, emitted as a quoted string: an analysis's container is that path whether or not the analysis has written it yet, so the rule names the file it waits for, and an experiment edge whose container does not resolve is dropped.
 
     The reference is read through ``bsplot._used_ref``, so the short ``experiment:`` and ``analysis:`` forms register their dependency exactly as a full ``iri`` does. Every binding :func:`_panel_bindings` lists carries the same PROV edge, a layer's plotted result as much as an annotation's printed statistic, its significance or its arrow tail, so all are walked: a figure whose only binding to an experiment is a computed annotation still waits for that run.
     """
     inputs, seen = [], set()
-    for panel in as_list(getattr(figure, "panels", None)):
-        for used in _panel_bindings(panel):
-            iri = bsplot._used_ref(used)
-            key = _exp_key_of(iri, exp_plans_by_key)
-            analysis = _kit_analysis(used, made)
-            if key is not None:
-                item = {"value": _wf.rule_output_expr(exp_plans_by_key[key]), "raw": True}
-            elif analysis is not None:
-                item = {"value": f"rules.{analysis['rule_name']}.output", "raw": True}
-            else:
-                container = bsplot._container_path(iri, Path(base_dir), planned=True)
-                if not container:
-                    continue
-                item = {"value": container, "raw": False}
-            dedup = (item["raw"], item["value"])
-            if dedup not in seen:
-                seen.add(dedup)
-                inputs.append(item)
+    for used in _figure_bindings(figure):
+        iri = bsplot._used_ref(used)
+        key = _exp_key_of(iri, exp_plans_by_key)
+        rule = exp_plans_by_key[key] if key is not None else _kit_analysis(used, made)
+        if rule is not None:
+            item = {"value": _wf.rule_output_expr(rule), "raw": True}
+        else:
+            container = bsplot._container_path(iri, Path(base_dir), planned=True)
+            if not container:
+                continue
+            item = {"value": container, "raw": False}
+        dedup = (item["raw"], item["value"])
+        if dedup not in seen:
+            seen.add(dedup)
+            inputs.append(item)
     return inputs
 
 
@@ -158,18 +172,17 @@ def _has_unresolved_used(figure, base_dir: Path, exp_plans_by_key: dict, made: d
     """
     from tvbo.data.dataref import names_a_network
 
-    for panel in as_list(getattr(figure, "panels", None)):
-        for used in _panel_bindings(panel):
-            iri = bsplot._used_ref(used)
-            if (
-                not iri
-                or _exp_key_of(iri, exp_plans_by_key) is not None
-                or _kit_analysis(used, made) is not None
-                or names_a_network(used, base_dir)
-            ):
-                continue
-            if not bsplot._container_path(iri, Path(base_dir)):
-                return True
+    for used in _figure_bindings(figure):
+        iri = bsplot._used_ref(used)
+        if (
+            not iri
+            or _exp_key_of(iri, exp_plans_by_key) is not None
+            or _kit_analysis(used, made) is not None
+            or names_a_network(used, base_dir)
+        ):
+            continue
+        if not bsplot._container_path(iri, Path(base_dir)):
+            return True
     return False
 
 
@@ -210,7 +223,7 @@ def _figure_context(
 ) -> dict:
     """Resolve one ``Figure`` into the template context for its render rule; a figure among *records* has a frozen declaration, which its rule renders and depends on.
 
-    ``kit_satisfiable`` decides whether the figure joins the kit's default target. A ``raw`` input is an ``expand()`` over a kit experiment's own outputs or the output of an analysis the kit runs (*made*, name to rule); anything else is a container resolved against the AUTHOR's tree, which the kit neither produces nor ships, an analysis's included whether or not it has been written yet — as is an experiment edge that resolved to nothing and was dropped from ``input:``. Either way the figure keeps its rule but leaves every default target, because a target that cannot be satisfied on the target host reads as a broken kit.
+    ``kit_satisfiable`` decides whether the figure joins the kit's default target. A ``raw`` input is an ``expand()`` over a kit experiment's own outputs or the output of an analysis the kit runs or stages (*made*, name to rule); anything else is a container resolved against the AUTHOR's tree, which the kit neither produces nor ships, an analysis's included whether or not it has been written yet — as is an experiment edge that resolved to nothing and was dropped from ``input:``. Either way the figure keeps its rule but leaves every default target, because a target that cannot be satisfied on the target host reads as a broken kit.
 
     ``pythonpath_code`` puts the kit's bundled ``code/`` on ``PYTHONPATH`` for the figure's custom-panel ``code_modules``, exactly as the experiment rules do.
     """
@@ -256,7 +269,7 @@ def _activation_lines(block: dict) -> list[str]:
 def figure_contexts(
     figures, base_dir=".", workflow=None, exp_plans=None, bundled_code=False, records=None, kit_analyses=None
 ) -> list[dict]:
-    """Per-figure template contexts (fan-aware inputs). ``exp_plans`` are the emitter's per-experiment dicts and ``kit_analyses`` the rule of each analysis it runs by name (:func:`tvbo.cli.workflow._kit_analyses`); without them (author-time render) inputs fall back to the author's own result containers. ``records`` (:func:`figure_records`) names the figures whose declaration the kit freezes, so their rule runs ``tvbo figure render``. Public so the study emitter can read the figure outputs it must add to the default target before it renders the Snakefile."""
+    """Per-figure template contexts (fan-aware inputs). ``exp_plans`` are the emitter's per-experiment dicts and ``kit_analyses`` the rule of each analysis it runs or stages by name (:func:`tvbo.cli.workflow._kit_analyses`); without them (author-time render) inputs fall back to the author's own result containers. ``records`` (:func:`figure_records`) names the figures whose declaration the kit freezes, so their rule runs ``tvbo figure render``. Public so the study emitter can read the figure outputs it must add to the default target before it renders the Snakefile."""
     keys = {ep["key"]: ep for ep in (exp_plans or [])}
     made = kit_analyses or {}
     return [_figure_context(f, base_dir, workflow, keys, bundled_code, records, _kit_out(exp_plans), made) for f in figures]
@@ -303,25 +316,24 @@ def emit_figure_rules(
 
 
 def _kit_containers(figure, exp_plans_by_key: dict, out_dir: str, made: dict) -> dict[str, str]:
-    """The KIT path of every container *figure* reads from a kit experiment or from an analysis the kit runs (*made*), keyed by its ``used`` reference: ``<out_dir>/<key>/<stem>`` or ``<out_dir>/ana-<name>_result.h5``, the paths ``_figure_inputs`` puts in the render rule's ``input:``.
+    """The KIT path of every container *figure* reads from a kit experiment or from an analysis the kit runs or stages (*made*), keyed by its ``used`` reference: ``<out_dir>/<key>/<stem>`` or ``<out_dir>/ana-<name>_result.h5``, the paths ``_figure_inputs`` puts in the render rule's ``input:``.
 
     Bound with :func:`bsplot.reading_containers` while the frozen ``plot.py`` is generated, so the script reads the result where the kit's own rule writes it, whether or not the study has run where the kit was emitted. A single-file experiment is bound: a group run, an on-device grid, and a fanned sweep through the container its gather writes. A fan-out nothing gathers and an on-device cohort both resolve to several files with no single container a plot could point at, so they are left to the author-time resolution.
     """
     paths = {}
-    for panel in as_list(getattr(figure, "panels", None)):
-        for used in _panel_bindings(panel):
-            iri = bsplot._used_ref(used)
-            key = _exp_key_of(iri, exp_plans_by_key)
-            analysis = _kit_analysis(used, made)
-            if analysis is not None:
-                paths[str(iri)] = f"{out_dir}/{analysis['output']}"
-                continue
-            if key is None:
-                continue
-            plan = exp_plans_by_key[key]
-            if _wf.cohort_out_relpaths(plan) or (plan.get("axes") and not _wf.gathers(plan)):
-                continue
-            paths[str(iri)] = f"{out_dir}/{key}/{_wf.result_relpath(plan)}"
+    for used in _figure_bindings(figure):
+        iri = bsplot._used_ref(used)
+        key = _exp_key_of(iri, exp_plans_by_key)
+        analysis = _kit_analysis(used, made)
+        if analysis is not None:
+            paths[str(iri)] = f"{out_dir}/{analysis['output']}"
+            continue
+        if key is None:
+            continue
+        plan = exp_plans_by_key[key]
+        if _wf.cohort_out_relpaths(plan) or (plan.get("axes") and not _wf.gathers(plan)):
+            continue
+        paths[str(iri)] = f"{out_dir}/{key}/{_wf.result_relpath(plan)}"
     return paths
 
 
@@ -341,7 +353,7 @@ def write_figure_kit(
     contexts: list[dict] | None = None,
     kit_analyses=None,
 ) -> Path:
-    """Freeze a figure workflow kit to disk: per-figure declaration, the ``plot.py`` of each figure whose rule runs one, and the ``.smk`` snippet; *contexts* are the rule contexts :func:`figure_contexts` gives for these arguments, when the caller has already built them, and *kit_analyses* the rule of each analysis the kit runs by name.
+    """Freeze a figure workflow kit to disk: per-figure declaration, the ``plot.py`` of each figure whose rule runs one, and the ``.smk`` snippet; *contexts* are the rule contexts :func:`figure_contexts` gives for these arguments, when the caller has already built them, and *kit_analyses* the rule of each analysis the kit runs or stages by name.
 
     Layout::
 

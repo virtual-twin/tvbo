@@ -22,7 +22,7 @@
      xmlns:oboInOwl="http://www.geneontology.org/formats/oboInOwl#"
      xmlns:readable="http://uri.interlex.org/tgbugs/uris/readable/">
     <owl:Ontology rdf:about="https://w3id.org/tvbo/tvbo.owl">
-        <owl:versionIRI rdf:resource="https://w3id.org/tvbo/0.9.2/tvbo.owl"/>
+        <owl:versionIRI rdf:resource="https://w3id.org/tvbo/0.10.0/tvbo.owl"/>
         <terms:bibliographicCitation>https://doi.org/10.1101/2025.11.19.689211</terms:bibliographicCitation>
         <terms:creator rdf:resource="https://orcid.org/0000-0001-5266-7235"/>
         <terms:creator rdf:resource="https://orcid.org/0000-0001-8227-8476"/>
@@ -32,17 +32,17 @@
         <terms:description xml:lang="en">TVB-O, The Virtual Brain Ontology, describes large-scale brain network models and their simulation: neural mass and neural field models with their parameters, state variables and equations, coupling functions, connectomes and brain atlases, integrators and noise, observation models, and the simulation experiments and studies that combine them. Every model, network and experiment curated in the TVB-O database is an individual of the ontology at https://w3id.org/tvbo/&lt;collection&gt;/&lt;name&gt;.</terms:description>
         <terms:issued rdf:datatype="http://www.w3.org/2001/XMLSchema#date">2025-11-20</terms:issued>
         <terms:license rdf:resource="https://creativecommons.org/licenses/by/4.0/"/>
-        <terms:modified rdf:datatype="http://www.w3.org/2001/XMLSchema#date">2026-12-11</terms:modified>
+        <terms:modified rdf:datatype="http://www.w3.org/2001/XMLSchema#date">2026-12-14</terms:modified>
         <terms:rights xml:lang="en">TVB-O&apos;s original ontology content, LinkML schema and original curated records are licensed under CC BY 4.0. Third-party material is subject to its applicable licence and attribution requirements, as documented file by file in REUSE.toml of the repository https://github.com/virtual-twin/tvbo. The TVB-O software is licensed under the EUPL v1.2 or later, as described in the repository&apos;s LICENSE and README.</terms:rights>
         <terms:title xml:lang="en">The Virtual Brain Ontology</terms:title>
-        <pav:version>0.9.2</pav:version>
+        <pav:version>0.10.0</pav:version>
         <vann:preferredNamespacePrefix>tvbo</vann:preferredNamespacePrefix>
         <vann:preferredNamespaceUri>https://w3id.org/tvbo/</vann:preferredNamespaceUri>
         <schema:maintainer rdf:resource="https://orcid.org/0000-0002-2599-0165"/>
         <rdfs:label xml:lang="en">The Virtual Brain Ontology (TVB-O)</rdfs:label>
         <rdfs:seeAlso rdf:resource="https://w3id.org/tvbo/tvb-o-axioms.ttl"/>
         <rdfs:seeAlso rdf:resource="https://w3id.org/tvbo/tvb-o.shacl.ttl"/>
-        <owl:versionInfo>0.9.2</owl:versionInfo>
+        <owl:versionInfo>0.10.0</owl:versionInfo>
     </owl:Ontology>
     
 
@@ -652,8 +652,6 @@
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/add">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>add</rdfs:label>
-        <skos:definition>Recurrence folding one arriving sample `v` into the state.</skos:definition>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>add</skos:notation>
     </owl:ObjectProperty>
     
@@ -1166,7 +1164,7 @@
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/colormaps">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>colormaps</rdfs:label>
-        <skos:definition>The continuous scales, so both kinds of colour move together and no figure names a colormap of its own.</skos:definition>
+        <skos:definition>The continuous scales, by key, so both kinds of colour move together and no figure names a colormap of its own. Written `{key: value}`: `sequential: viridis`, `meg: plasma`, `bold: [&apos;#000000&apos;, &apos;#ffffff&apos;]`.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/figure"/>
         <skos:notation>colormaps</skos:notation>
     </owl:ObjectProperty>
@@ -1315,6 +1313,16 @@
         <skos:definition>Node coordinates (x,y,z) in the given coordinate space.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>coordinates</skos:notation>
+    </owl:ObjectProperty>
+    
+
+
+    <!-- https://w3id.org/tvbo/coords -->
+
+    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/coords">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>coords</rdfs:label>
+        <skos:notation>coords</skos:notation>
     </owl:ObjectProperty>
     
 
@@ -1630,7 +1638,7 @@
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/each_cell">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>each cell</rdfs:label>
-        <skos:definition>What one cell of the exploration computes. &apos;simulation&apos; (the default): one simulation at the cell&apos;s point, which the backend evaluates together with the other cells and may vectorise. &apos;run&apos;: the whole experiment at the cell&apos;s point, every algorithm, optimization and observation, as its own run, exactly what a run pinned there (`tvbo run --pin &lt;axis&gt;=&lt;value&gt;`) computes. Each cell then keeps its own wall-time budgets, histories, timing record and stopping records; `tvbo run` runs the cells one after another and a Snakemake kit fans them out as separate jobs, and either way the cells&apos; containers are gathered into the experiment&apos;s one container, every output stacked on the swept axes, which are named by their parameter. An output whose length differs between cells (a fit that stops early) is padded with NaN to the longest, and a reference or figure layer selecting one cell (`sel`) reads back the length that cell wrote, matching the swept value exactly; a reference or figure layer across the cells that would reach the padding, along an axis they hold at different extents or of an output some cells never wrote, is refused, and so is a start from the gathered container (`initial_state.from_experiment`). Each cell is labelled and pinned in the type of its slot. Repeating a fit or a tuning under each seed of an `execution.random_seed` axis is the typical use. The axes take static, distinct, finite values (`domain` or `explored_values`) that their slot can take (integers on `execution.random_seed`) and are fanned by Snakemake only, never vectorised and never beside another fanned axis; `--shard`, `--limit` and `--rendered` do not apply, no optimization may start from the exploration (`depends_on`), and the slots that shape an in-process sweep (`observable`, `record`, `algorithms`, `objectives`, `parameters`, `execution`, a non-grid `strategy`, `mode: zip`, `sweep_seeding: from_previous`, `n_trials` above 1, `average`, `n_parallel`, `parallel_mode`, `parallel_batch_size`, `block_size`, and an axis&apos;s `builder`, `element_domains`, `reduce` or `transform`) are refused, since the whole run is what each cell computes.</skos:definition>
+        <skos:definition>What one cell of the exploration computes. &apos;simulation&apos; (the default): one simulation at the cell&apos;s point, which the backend evaluates together with the other cells and may vectorise. &apos;run&apos;: the whole experiment at the cell&apos;s point, every algorithm, optimization and observation, as its own run, exactly what a run pinned there (`tvbo run --pin &lt;axis&gt;=&lt;value&gt;`) computes. Each cell then keeps its own wall-time budgets, histories, timing record and stopping records; `tvbo run` runs the cells one after another and a Snakemake kit fans them out as separate jobs, and either way the cells&apos; containers are gathered into the experiment&apos;s one container, every output stacked on the swept axes, which are named by their parameter. An output whose length differs between cells (a fit that stops early) is padded with NaN to the longest, and a reference or figure layer selecting one cell (`sel`) reads back the length that cell wrote, matching the swept value exactly; a reference or figure layer across the cells that would reach the padding, along an axis they hold at different extents or of an output some cells never wrote, is refused, and so is a start from the gathered container (`initial_state.from_experiment`). Each cell is labelled and pinned in the type of its slot. Repeating a fit or a tuning under each seed of an `execution.random_seed` axis is the typical use. The axes take static, distinct, finite values (`domain` or `explored_values`) that their slot can take (integers on `execution.random_seed`), or the one value a `values` reference holds, an axis of one point that fans nothing out, read when the experiment runs and recorded by every cell as a scalar coordinate, and are fanned by Snakemake only, never vectorised and never beside another fanned axis; `--shard`, `--limit` and `--rendered` do not apply, no optimization may start from the exploration (`depends_on`), and the slots that shape an in-process sweep (`observable`, `record`, `algorithms`, `objectives`, `parameters`, `execution`, a non-grid `strategy`, `mode: zip`, `sweep_seeding: from_previous`, `n_trials` above 1, `average`, `n_parallel`, `parallel_mode`, `parallel_batch_size`, `block_size`, and an axis&apos;s `builder`, `element_domains`, `reduce` or `transform`) are refused, since the whole run is what each cell computes.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>each_cell</skos:notation>
     </owl:ObjectProperty>
@@ -3047,6 +3055,19 @@
     
 
 
+    <!-- https://w3id.org/tvbo/output_dims -->
+
+    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/output_dims">
+        <rdfs:range rdf:resource="https://w3id.org/tvbo/OutputDims"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>output dims</rdfs:label>
+        <skos:definition>The axes this function&apos;s output lies on, stated from the axes of what it is called with, for a function computed by a callable whose output&apos;s axes tvbo cannot follow through an equation. A pipeline step that calls it leaves these axes, which label its observation in the result container; a callable that states none leaves them unknown.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
+        <skos:notation>output_dims</skos:notation>
+    </owl:ObjectProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/output_equation -->
 
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/output_equation">
@@ -3609,7 +3630,7 @@
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/sel">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>sel</rdfs:label>
-        <skos:definition>SLICE: label-based selector (xarray ``.sel``), keyed by dimension (reuses ``Argument``; name = dim, value = coordinate label), taking the nearest coordinate for a numeric selection. Never positional — picks e.g. one operating point out of a swept branch by its parameter value.</skos:definition>
+        <skos:definition>SLICE: label-based selector (xarray ``.sel``), keyed by dimension (reuses ``Argument``; name = dim, value = coordinate label), taking the nearest coordinate for a numeric selection. Never positional: it picks e.g. one operating point out of a swept branch by its parameter value. An entry may read its label from another result instead (``sel: {repetition: {used: {analysis: drawn, output: seed}}}``): that reference is resolved first, is a dependency of whatever reads this one, must hold one value, and selects that label exactly, a label the array does not hold being refused.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/common"/>
         <skos:notation>sel</skos:notation>
     </owl:ObjectProperty>
@@ -4639,7 +4660,7 @@
 
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/dbs/coordinate">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>coordinate</rdfs:label>
+        <rdfs:label>coordinate (dbs)</rdfs:label>
         <skos:definition>3D coordinate of the contact center in the defined coordinate space</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/dbs"/>
         <skos:notation>coordinate</skos:notation>
@@ -5158,6 +5179,7 @@
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/sw/role">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>role (sw)</rdfs:label>
+        <skos:definition>What the package is for, which decides whether a run refuses to start without it and whether a workflow kit installs it.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/sw"/>
         <skos:notation>role</skos:notation>
     </owl:ObjectProperty>
@@ -6265,6 +6287,18 @@
     
 
 
+    <!-- https://w3id.org/tvbo/coordinate -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/coordinate">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>coordinate</rdfs:label>
+        <skos:definition>The coordinate of the resolved array to hand over instead of its values: ``coordinate: n_params`` reads the abscissae a scan&apos;s values lie at, as a labelled array along the dimensions the coordinate runs along, after ``sel``, ``transform`` and ``reconcile``. A dimension&apos;s coordinate and a coordinate that is no dimension (``n_state_vars`` along ``model``) are read alike; a name the array carries no coordinate of is refused.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/common"/>
+        <skos:notation>coordinate</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/cores -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/cores">
@@ -6770,18 +6804,6 @@
     
 
 
-    <!-- https://w3id.org/tvbo/diverging -->
-
-    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/diverging">
-        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>diverging</rdfs:label>
-        <skos:definition>Signed quantities read against a midpoint, where the two directions must be told apart at a glance. The scale a mark whose limits are centred takes, so a map of signed deviations is not drawn on a one-directional ramp.</skos:definition>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/figure"/>
-        <skos:notation>diverging</skos:notation>
-    </owl:DatatypeProperty>
-    
-
-
     <!-- https://w3id.org/tvbo/doi -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/doi">
@@ -6820,8 +6842,6 @@
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/drop">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>drop</rdfs:label>
-        <skos:definition>Labels of the nodes that are dropped; every other node stays.</skos:definition>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>drop</skos:notation>
     </owl:DatatypeProperty>
     
@@ -9207,6 +9227,18 @@
     
 
 
+    <!-- https://w3id.org/tvbo/pairwise -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/pairwise">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>pairwise</rdfs:label>
+        <skos:definition>Whether the output holds one entry for every two entries of what it keeps, as a correlation or a phase locking matrix does: each kept axis with ``_i`` appended to its name, then each with ``_j``, as ``corrcoef`` names the rows it correlates.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
+        <skos:notation>pairwise</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/palette -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/palette">
@@ -9531,6 +9563,18 @@
     
 
 
+    <!-- https://w3id.org/tvbo/quantity -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/quantity">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>quantity</rdfs:label>
+        <skos:definition>WHERE (target form): the name of one of the study&apos;s target quantities (``TargetQuantity.name``, unique across the study), read from its published side as one number, a 0-d array in the quantity&apos;s ``unit``: its literal ``value``, or what its ``used`` reading reads, reduced by its ``reduce`` (``tvbo.analysis.targets.read``). So the numbers a paper prints are declared once, in ``targets:``, and an analysis scoring runs against them reads them from there, a ``stack`` of such references building a labelled table of them. The quantity names its number by itself, so the reference takes no other WHERE and no ``output``, ``sel``, ``transform``, ``coordinate``, ``query`` or ``reconcile: by_label``. What a ``used`` reading of its published side reads is what the reference reads: its experiment or analysis runs first, and a rerun of it, or an edit of the published side, marks what reads the quantity for a rerun; a literal ``value`` reads nothing. The arguments of a study&apos;s analyses read it, a ``stack`` entry&apos;s and a ``sel`` label&apos;s included, against the study&apos;s targets: such a reference that names no quantity of the study or one with no published side, and one a target&apos;s own reading holds, are refused when the study loads, and any other reader, not handed the study&apos;s targets, refuses it by name when it reads it.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo/common"/>
+        <skos:notation>quantity</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/quantity_kind -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/quantity_kind">
@@ -9582,9 +9626,10 @@
     <!-- https://w3id.org/tvbo/range -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/range">
+        <rdfs:range rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>range</rdfs:label>
-        <skos:definition>The block of the sheet holding the array&apos;s table, as an A1 range whose first row is its header, e.g. ``C3:I34`` for a panel stacked below others; read as pandas reads it with ``skiprows``, ``nrows`` and ``usecols``, a blank row inside it included, and refusals name the sheet&apos;s own rows. Within a range, a whole block whose columns are labelled by position may leave the headers after its first column blank, as long as each such column holds a cell. Absent, the table starts in cell A1 and runs to the sheet&apos;s last cell.</skos:definition>
+        <skos:definition>The block of a sheet holding a table, as an A1 range whose first row is its header, e.g. ``C3:I34`` for a panel stacked below others; absent, the table starts in cell A1 and runs to the sheet&apos;s last cell.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>range</skos:notation>
     </owl:DatatypeProperty>
@@ -10028,18 +10073,6 @@
     
 
 
-    <!-- https://w3id.org/tvbo/sequential -->
-
-    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/sequential">
-        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>sequential</rdfs:label>
-        <skos:definition>Ordered magnitudes with no meaningful zero. The scale an undeclared continuous mark takes, and what `image.cmap` is set to.</skos:definition>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/figure"/>
-        <skos:notation>sequential</skos:notation>
-    </owl:DatatypeProperty>
-    
-
-
     <!-- https://w3id.org/tvbo/session -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/session">
@@ -10103,7 +10136,7 @@
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/share_color">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>share color</rdfs:label>
-        <skos:definition>Panel groups that share one colour scale, each entry a comma-separated list of mosaic keys (&apos;b,2&apos;). Every heatmap layer in a group&apos;s panels, their grid cells and insets included, is drawn at limits read from the pooled values of all of them and of the layers bound to the group&apos;s colour bars, and every colour bar in the group keys those limits. The limits follow the rule a single map follows: an end a member declares, as a colour bar&apos;s `vmin` or `vmax` or in a heatmap layer&apos;s `style.opts`, is honoured, a colour bar&apos;s `symmetric` centres the scale on zero and its `percentile` clips it, and an end left open spans the pooled values. Two members declaring one of these differently are refused, as are a panel in two groups, a panel that draws no heatmap and holds no colour bar, and a surface, volume or network panel, which states its scale on its own object. Declare it wherever a figure prints one colour bar for several maps, rather than typing in limits read off the results.</skos:definition>
+        <skos:definition>Panel groups that share one colour scale, each entry a comma-separated list of mosaic keys (&apos;b,2&apos;). Every heatmap layer in a group&apos;s panels, their grid cells and insets included, is drawn at limits read from the pooled values those layers paint, a `triangle` its half without the diagonal unless `color_range: whole`, and from the layers bound to the group&apos;s colour bars, and every colour bar in the group keys that scale. The limits follow the rule a single map follows: an end a member declares, as a colour bar&apos;s `vmin` or `vmax` or in a heatmap layer&apos;s `style.opts`, is honoured, a colour bar&apos;s `symmetric` centres the scale on zero and its `percentile` clips it, and an end left open spans the pooled values. A `colormap` or `center` one member declares is every member&apos;s. A layer whose result is not on disk yet adds nothing, so a panel with a `placeholder` falls back to it alone. Two members declaring one of these differently are refused, as are a panel in two groups, a panel that draws no heatmap and holds no colour bar, and a panel a drawer paints (surface, volume, network, custom, spring, table or line3d), whose drawing takes no limits from a group. Declare it wherever a figure prints one colour bar for several maps, rather than typing in limits read off the results.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/figure"/>
         <skos:notation>share_color</skos:notation>
     </owl:DatatypeProperty>
@@ -10137,9 +10170,10 @@
     <!-- https://w3id.org/tvbo/sheet -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/sheet">
+        <rdfs:range rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>sheet</rdfs:label>
-        <skos:definition>The workbook sheet the array is on; a delimited text file holds one table and takes none.</skos:definition>
+        <skos:definition>The workbook sheet a table is read from, by its name; a delimited text file holds one table and takes none.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>sheet</skos:notation>
     </owl:DatatypeProperty>
@@ -10353,6 +10387,18 @@
         <rdfs:label>statistic</rdfs:label>
         <rdfs:seeAlso rdf:resource="https://w3id.org/tvbo/AxisReductionStatistic"/>
         <skos:notation>statistic</skos:notation>
+    </owl:DatatypeProperty>
+    
+
+
+    <!-- https://w3id.org/tvbo/stdout -->
+
+    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/stdout">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>stdout</rdfs:label>
+        <skos:definition>A regular expression over the standard output of the last pass, standard error not read: the number its one group captures in its last match, or the whole match where it has none, is the output, a scalar (``stdout: &apos;loss ([0-9.eE+-]+)&apos;``). It takes no ``dims``.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
+        <skos:notation>stdout</skos:notation>
     </owl:DatatypeProperty>
     
 
@@ -12668,17 +12714,6 @@
         <skos:definition>Supported operating systems (e.g., Linux, macOS, Windows).</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/sw"/>
         <skos:notation>operating_system</skos:notation>
-    </owl:DatatypeProperty>
-    
-
-
-    <!-- https://w3id.org/tvbo/sw/optional -->
-
-    <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/sw/optional">
-        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>optional</rdfs:label>
-        <skos:inScheme rdf:resource="https://w3id.org/tvbo/sw"/>
-        <skos:notation>optional</skos:notation>
     </owl:DatatypeProperty>
     
 
@@ -15509,6 +15544,12 @@
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/coords"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/AxisCoordinate"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/environment"/>
                 <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/sw/SoftwareEnvironment"/>
             </owl:Restriction>
@@ -15545,7 +15586,19 @@
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/workflow"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/WorkflowConfig"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/arguments"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/coords"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -15587,6 +15640,12 @@
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/workflow"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/arguments"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
@@ -15613,6 +15672,18 @@
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/table"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/workflow"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/apply_on_dimension"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
@@ -15649,6 +15720,12 @@
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/wrt"/>
                 <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/apply_on_dimension"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
@@ -16758,6 +16835,91 @@ Like a ``SimulationExperiment``, an Analysis declares its own ``execution``: whi
         <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/DynamicalProperty"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label xml:lang="en">Attractor</rdfs:label>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/AxisCoordinate -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/AxisCoordinate">
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/equation"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/Equation"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/equation"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/equation"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/description"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/dim"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/name"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/description"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/dim"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/name"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/description"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/dim"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/name"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>Axis coordinate</rdfs:label>
+        <skos:definition>The labels along one axis of a result, keyed by the axis&apos;s name: an `equation` evaluated once to one label per entry of that axis, for an axis whose labels no input carries, such as the frequencies of a spectrum or the times of its segments. With `dim`, a coordinate of its own name that is no dimension, along that labelled axis, joined on its labels: the count of state variables per model beside a per-model ratio.</skos:definition>
+        <skos:exactMatch rdf:resource="https://w3id.org/tvbo/AxisCoordinate"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
+        <skos:notation>AxisCoordinate</skos:notation>
     </owl:Class>
     
 
@@ -18696,50 +18858,50 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
     
 
 
-    <!-- https://w3id.org/tvbo/Colormaps -->
+    <!-- https://w3id.org/tvbo/Colormap -->
 
-    <owl:Class rdf:about="https://w3id.org/tvbo/Colormaps">
+    <owl:Class rdf:about="https://w3id.org/tvbo/Colormap">
         <rdfs:subClassOf>
             <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/diverging"/>
-                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/value"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/ScalarValue"/>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/sequential"/>
-                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/value"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/diverging"/>
-                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
-            </owl:Restriction>
-        </rdfs:subClassOf>
-        <rdfs:subClassOf>
-            <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/sequential"/>
-                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
-            </owl:Restriction>
-        </rdfs:subClassOf>
-        <rdfs:subClassOf>
-            <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/diverging"/>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/value"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/sequential"/>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/name"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/name"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/name"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
-        <rdfs:label>Colormaps</rdfs:label>
-        <skos:definition>Continuous colour scales, by key: anything ordinal or continuous draws from one of these, anything categorical draws from `Palette.palette`, and an ordinal scale drawn as discrete swatches samples one rather than picking hues that imply no order. A value is either a registered colormap name (`viridis`) or the list of colours to ramp between (`[&apos;#000000&apos;, &apos;#ffffff&apos;]`). The namespace is open — a project adds its own keys for the scales it distinguishes (`bold: viridis, meg: plasma, eeg: cividis`) and names them anywhere a colormap is named. `sequential` and `diverging` are the two the renderer reaches for on its own, so they are typed here and always present: a project that declares neither still has both. An open namespace cannot catch a misspelt key — `sequentiel` is read as a project key, not as a typo — which is the price of letting a project name its own scales. A key that shadows a registered colormap name is refused, so a name cannot mean two things at once.</skos:definition>
+        <rdfs:label>Colormap</rdfs:label>
+        <skos:definition>One continuous scale, under the key a figure names it by: anything ordinal or continuous draws from one of these, anything categorical draws from `Palette.palette`, and an ordinal scale drawn as discrete swatches samples one rather than picking hues that imply no order. The keys are open: a project adds its own for the scales it distinguishes (`bold: viridis, meg: plasma, eeg: cividis`) and names them anywhere a colormap is named. `sequential` and `diverging` are the two the renderer reaches for on its own, and are always present: a project that declares neither still has both, `sequential` for ordered magnitudes with no meaningful zero (an undeclared continuous mark, and `image.cmap`), `diverging` for signed quantities read against a midpoint (a mark whose limits are centred). An open set of keys cannot catch a misspelt one, so `sequentiel` is read as a project key, not as a typo; a key that shadows a registered colormap name is refused, so a name cannot mean two things at once.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/figure"/>
-        <skos:notation>Colormaps</skos:notation>
+        <skos:notation>Colormap</skos:notation>
     </owl:Class>
     
 
@@ -18852,6 +19014,12 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/stdout"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/dims"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
@@ -18859,7 +19027,7 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/file"/>
-                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
@@ -18872,6 +19040,12 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/name"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/stdout"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
@@ -18892,9 +19066,15 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/stdout"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Command output</rdfs:label>
-        <skos:definition>One array a command writes, read with :func:`tvbo.data.array_formats.read_array` in the format the suffix of its file names (``.npy``, ``.npz``, ``.txt``, ``.csv``, ``.h5``, ``.mat``), under the dims it declares.</skos:definition>
+        <skos:definition>One array a command writes, read with :func:`tvbo.data.array_formats.read_array` in the format the suffix of its file names (``.npy``, ``.npz``, ``.txt``, ``.csv``, ``.h5``, ``.mat``), under the dims it declares, or one number it prints on its standard output, read by a declared pattern (``stdout``). It declares one of ``file`` and ``stdout``.</skos:definition>
         <skos:exactMatch rdf:resource="https://w3id.org/tvbo/CommandOutput"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>CommandOutput</skos:notation>
@@ -20040,8 +20220,20 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/coordinate"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/iri"/>
                 <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#anyURI"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/quantity"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
@@ -20058,7 +20250,19 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/coordinate"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/iri"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/quantity"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -20076,7 +20280,19 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/coordinate"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/iri"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/quantity"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -20088,7 +20304,7 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
         </rdfs:subClassOf>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Data ref</rdfs:label>
-        <skos:definition>A pointer to one labelled array in a result container, dataset, or curated entity — the single cross-container reference primitive (a PROV entity a consumer ``prov:used``). WHERE is ``experiment`` (an in-study experiment id, resolved like ``initial_state.source_experiment``), ``analysis`` (an in-study analysis name), ``cohort`` (a named subset of a study dataset, read from each member&apos;s own file chosen by ``query``), or the full ``iri`` (a curated / result / external pointer); at most one. An ``iri`` that names a network, by the path of its sidecar file or by a curated network&apos;s exact id, reads ``output`` as a layer of that network (an edge layer or a per-node quantity) as the network delivers it, its own sources read and its transforms applied. WHICH is ``output`` (a recorded variable, ``observation__&lt;name&gt;``, ``estimate__&lt;param&gt;``, an external variable, the measure a cohort member&apos;s file holds, or what an experiment&apos;s run used, ``network.&lt;name&gt;`` and ``dynamics.&lt;parameter&gt;``). SLICE is ``sel`` (label-keyed ``.sel``, never positional). ``reconcile`` optionally aligns the sourced array to the consuming network&apos;s node order by label. One model reused by figure layers (``Layer.used``), sourced arguments (``Argument.used``), sourced parameters (``Parameter.used``) and sourced network layers (``Edge.used``), so data binding, cross-experiment sourcing and PROV provenance are the same edge. A sourced array is resolved lazily and never inlined into generated code.</skos:definition>
+        <skos:definition>A pointer to one labelled array in a result container, dataset, or curated entity — the single cross-container reference primitive (a PROV entity a consumer ``prov:used``). WHERE is ``experiment`` (an in-study experiment id, resolved like ``initial_state.source_experiment``), ``analysis`` (an in-study analysis name), ``cohort`` (a named subset of a study dataset, read from each member&apos;s own file chosen by ``query``), ``quantity`` (a target quantity of the study, read from its published side), or the full ``iri`` (a curated / result / external pointer); at most one. An ``iri`` that names a network, by the path of its sidecar file or by a curated network&apos;s exact id, reads ``output`` as a layer of that network (an edge layer or a per-node quantity) as the network delivers it, its own sources read and its transforms applied. WHICH is ``output`` (a recorded variable, ``observation__&lt;name&gt;``, ``estimate__&lt;param&gt;``, an external variable, the measure a cohort member&apos;s file holds, or what an experiment&apos;s run used, ``network.&lt;name&gt;`` and ``dynamics.&lt;parameter&gt;``). SLICE is ``sel`` (label-keyed ``.sel``, never positional). ``reconcile`` optionally aligns the sourced array to the consuming network&apos;s node order by label. One model reused by figure layers (``Layer.used``), sourced arguments (``Argument.used``), sourced parameters (``Parameter.used``) and sourced network layers (``Edge.used``), so data binding, cross-experiment sourcing and PROV provenance are the same edge. A sourced array is resolved lazily and never inlined into generated code.</skos:definition>
         <skos:exactMatch rdf:resource="http://www.w3.org/ns/prov#Entity"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/common"/>
         <skos:notation>DataRef</skos:notation>
@@ -25636,6 +25852,12 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/output_dims"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/OutputDims"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/output_equation"/>
                 <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/Equation"/>
             </owl:Restriction>
@@ -25690,6 +25912,12 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/output_dims"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/output_equation"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
@@ -25739,6 +25967,12 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/output"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/output_dims"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -26013,6 +26247,12 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/output_dims"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/OutputDims"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/time_range"/>
                 <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/Range"/>
             </owl:Restriction>
@@ -26067,6 +26307,12 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/output_dims"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/outputs"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
@@ -26116,6 +26362,12 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/output"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/output_dims"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -32684,6 +32936,12 @@ Refused, naming what is wrong: a label the network does not carry, ``keep`` besi
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/coords"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/AxisCoordinate"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/data_source"/>
                 <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/DataSource"/>
             </owl:Restriction>
@@ -32799,6 +33057,12 @@ Refused, naming what is wrong: a label the network does not carry, ``keep`` besi
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/class_reference"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/coords"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -34059,6 +34323,73 @@ Refused, naming what is wrong: a label the network does not carry, ``keep`` besi
     
 
 
+    <!-- https://w3id.org/tvbo/OutputDims -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/OutputDims">
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/add"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/drop"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/of"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/pairwise"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#boolean"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/drop"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/of"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/pairwise"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/of"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/pairwise"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>Output dims</rdfs:label>
+        <skos:definition>The axes a function&apos;s output lies on, built from the axes of one of its arguments: those of the argument ``of`` names (none without one), less each axis ``drop`` names, each kept axis twice where ``pairwise`` is set, followed by each axis ``add`` names. An entry naming an argument whose value is text stands for that text, so ``drop: [dim]`` with ``dim: time`` drops ``time``. The phase locking value is ``{of: phase, drop: [dim], pairwise: true}``, on ``(node_i, node_j)`` for a ``(time, node)`` phase and on ``(region_i, region_j)`` for a ``(time, region)`` one; an FCD matrix is ``{add: [window_i, window_j]}``. A ``drop`` of an axis the argument does not carry, an ``of`` naming no argument and an axis named twice are refused.</skos:definition>
+        <skos:exactMatch rdf:resource="https://w3id.org/tvbo/OutputDims"/>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
+        <skos:notation>OutputDims</skos:notation>
+    </owl:Class>
+    
+
+
     <!-- https://w3id.org/tvbo/PDE -->
 
     <owl:Class rdf:about="https://w3id.org/tvbo/PDE">
@@ -34386,7 +34717,7 @@ Refused, naming what is wrong: a label the network does not carry, ``keep`` besi
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/colormaps"/>
-                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/Colormaps"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/Colormap"/>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
@@ -34399,12 +34730,6 @@ Refused, naming what is wrong: a label the network does not carry, ``keep`` besi
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/surface"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
-            </owl:Restriction>
-        </rdfs:subClassOf>
-        <rdfs:subClassOf>
-            <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/colormaps"/>
-                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
@@ -36061,6 +36386,12 @@ Refused, naming what is wrong: a label the network does not carry, ``keep`` besi
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/dims"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/dtype"/>
                 <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
             </owl:Restriction>
@@ -36182,6 +36513,12 @@ Refused, naming what is wrong: a label the network does not carry, ``keep`` besi
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/description"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/dims"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -36976,6 +37313,12 @@ Aligns with the BIDS phenotype standard (https://bids-specification.readthedocs.
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/coords"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/AxisCoordinate"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/diagonal"/>
                 <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/ScalarValue"/>
             </owl:Restriction>
@@ -37013,6 +37356,12 @@ Aligns with the BIDS phenotype standard (https://bids-specification.readthedocs.
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/comparison"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/coords"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -43277,6 +43626,24 @@ Named for the entity rather than for the experiment because an analysis containe
     <owl:Class rdf:about="https://w3id.org/tvbo/TableIndex">
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/labels"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/DataRef"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/labels"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/labels"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/column"/>
                 <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
             </owl:Restriction>
@@ -43291,6 +43658,18 @@ Named for the entity rather than for the experiment because an analysis containe
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/positional"/>
                 <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#boolean"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/range"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/sheet"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
             </owl:Restriction>
         </rdfs:subClassOf>
         <rdfs:subClassOf>
@@ -43319,6 +43698,18 @@ Named for the entity rather than for the experiment because an analysis containe
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/range"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/sheet"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/unit"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
@@ -43338,6 +43729,18 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/positional"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/range"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/sheet"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -47068,7 +47471,7 @@ Named for the entity rather than for the experiment because an analysis containe
         </rdfs:subClassOf>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Workflow config</rdfs:label>
-        <skos:definition>Declarative orchestration for rendering a parameter sweep into a distributed, reproducible workflow (Slurm array, Snakemake, Nextflow). Backend- and engine-independent: it names *what* to distribute, *where* results go, and the per-engine resources, while each engine emitter renders the concrete artefact. Declared on a study as ``workflow`` and refined per experiment via ``workflow_overrides``; unset fields fall back to the emitter&apos;s defaults so an override sets only what it names.</skos:definition>
+        <skos:definition>Declarative orchestration for rendering a parameter sweep into a distributed, reproducible workflow (Slurm array, Snakemake, Nextflow). Backend- and engine-independent: it names *what* to distribute, *where* results go, and the per-engine resources, while each engine emitter renders the concrete artefact. Declared on a study as ``workflow`` and refined per experiment and per analysis by their own ``workflow``; unset fields fall back to the emitter&apos;s defaults so an override sets only what it names.</skos:definition>
         <skos:exactMatch rdf:resource="https://w3id.org/tvbo/WorkflowConfig"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>WorkflowConfig</skos:notation>
@@ -51070,7 +51473,7 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/RequirementRole"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>dev (requirement role)</rdfs:label>
-        <skos:definition>Development / build dependency.</skos:definition>
+        <skos:definition>Needed to build or develop, never to run: a run does not ask for it and a workflow kit does not install it.</skos:definition>
         <skos:notation>dev</skos:notation>
     </owl:Class>
     
@@ -51094,7 +51497,7 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/RequirementRole"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>optional (requirement role)</rdfs:label>
-        <skos:definition>Optional or extra feature dependency.</skos:definition>
+        <skos:definition>An extra feature the code uses where it is installed: a workflow kit installs it, and a run starts without it.</skos:definition>
         <skos:notation>optional</skos:notation>
     </owl:Class>
     
@@ -59305,12 +59708,6 @@ Named for the entity rather than for the experiment because an analysis containe
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/sw/optional"/>
-                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#boolean"/>
-            </owl:Restriction>
-        </rdfs:subClassOf>
-        <rdfs:subClassOf>
-            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/sw/source_url"/>
                 <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
             </owl:Restriction>
@@ -59371,12 +59768,6 @@ Named for the entity rather than for the experiment because an analysis containe
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/sw/optional"/>
-                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
-            </owl:Restriction>
-        </rdfs:subClassOf>
-        <rdfs:subClassOf>
-            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/sw/source_url"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
@@ -59426,12 +59817,6 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/sw/license"/>
-                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
-            </owl:Restriction>
-        </rdfs:subClassOf>
-        <rdfs:subClassOf>
-            <owl:Restriction>
-                <owl:onProperty rdf:resource="https://w3id.org/tvbo/sw/optional"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -61112,10 +61497,10 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
         <terms:description>Metadata schema for simulation studies using The Virtual Brain neuroinformatics platform or other dynamic network models of large-scale brain activity.</terms:description>
         <terms:isPartOf rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <terms:license rdf:resource="https://creativecommons.org/licenses/by/4.0/"/>
-        <terms:modified rdf:datatype="http://www.w3.org/2001/XMLSchema#date">2026-12-03</terms:modified>
+        <terms:modified rdf:datatype="http://www.w3.org/2001/XMLSchema#date">2026-12-11</terms:modified>
         <terms:publisher rdf:resource="https://www.thevirtualbrain.org/"/>
         <terms:title>The Virtual Brain Ontology</terms:title>
-        <pav:version>0.9.2</pav:version>
+        <pav:version>0.10.0</pav:version>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>tvb-datamodel</rdfs:label>
         <rdfs:seeAlso rdf:resource="https://w3id.org/tvbo/abox"/>
@@ -63501,6 +63886,18 @@ The model has 2 state variables (E, I), 6 derived variables and coupling inputs.
     
 
 
+    <!-- https://w3id.org/tvbo/functions/DipTest -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/functions/DipTest">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Function"/>
+        <terms:description>Hartigan&apos;s dip test of whether the finite values along one dimension, such as the final losses of repeated fits from random starts, are drawn from a unimodal distribution (Hartigan and Hartigan 1985, The Annals of Statistics 13, 70-84), one test per entry of every other dimension. The dip is the largest distance between the empirical distribution function of a sample and the unimodal distribution function closest to it, computed as Hartigan and Hartigan define it, and is at least 1 / (2 n) for a sample of n values. The p value is that of the uniform distribution, the least favourable unimodal one, simulated as the share of n_draws samples of n values drawn uniformly on [0, 1) by numpy&apos;s default generator seeded by seed, the same draws for every sample of n values, whose dip is at least the sample&apos;s. A sample without a finite value is refused. It returns dip and p_value on the other dimensions.</terms:description>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>DipTest</rdfs:label>
+        <skos:prefLabel>Hartigan&apos;s dip test of unimodality</skos:prefLabel>
+    </owl:NamedIndividual>
+    
+
+
     <!-- https://w3id.org/tvbo/functions/FCCorrelation -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/functions/FCCorrelation">
@@ -63529,7 +63926,7 @@ The model has 2 state variables (E, I), 6 derived variables and coupling inputs.
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/functions/FCDMatrix">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Function"/>
-        <terms:description>The Pearson correlation between the functional connectivity of every pair of sliding windows over a BOLD series, the matrix whose off-diagonal values a fit to functional connectivity dynamics compares. Windows of window samples start at sample 0 and every step samples after it while a whole window fits, so a trailing remainder is dropped; each window&apos;s FC is the Pearson correlation matrix of its regions, compared through its off-diagonal upper triangle read row by row. It returns the n_windows by n_windows matrix, with a unit diagonal. A region constant within a window gives that window NaN correlations, which make its whole row and column NaN, and with them every density, distance and gradient computed from the matrix; nothing is masked. A series that holds fewer than three windows leaves no distribution of FCD values to estimate and is refused. window and step are integers fixed when the code is generated, because they set the shape of the result and the number of windows, which is checked before anything is computed. It is tvboptim&apos;s compute_fcd (tvboptim.observations.observation) on a two-dimensional series, which also returns the per-window FC matrices.</terms:description>
+        <terms:description>The Pearson correlation between the functional connectivity of every pair of sliding windows over a BOLD series, the matrix whose off-diagonal values a fit to functional connectivity dynamics compares. The leading skip_t samples are left out; windows of window samples start at the first sample kept and every step samples after it while a whole window fits, so a trailing remainder is dropped; each window&apos;s FC is the Pearson correlation matrix of its regions, compared through its off-diagonal upper triangle read row by row. It returns the n_windows by n_windows matrix, with a unit diagonal. A region constant within a window gives that window NaN correlations, which make its whole row and column NaN, and with them every density, distance and gradient computed from the matrix; nothing is masked. A series that holds fewer than three windows leaves no distribution of FCD values to estimate and is refused. window, step and skip_t are integers fixed when the code is generated, because they set the shape of the result and the number of windows, which is checked before anything is computed. It is tvboptim&apos;s compute_fcd (tvboptim.observations.observation) on a two-dimensional series, which also returns the per-window FC matrices.</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>FCDMatrix</rdfs:label>
         <skos:prefLabel>Functional connectivity dynamics matrix</skos:prefLabel>
@@ -63577,10 +63974,22 @@ The model has 2 state variables (E, I), 6 derived variables and coupling inputs.
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/functions/GridAgreement">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Function"/>
-        <terms:description>How well a grid of values over two or more axes, such as the loss of a parameter exploration, follows a reference grid over the same axes, read at the reference&apos;s cells, as the Spearman and Pearson correlations, the root mean square difference, and how far apart the two minima lie. Both are labelled over the same dimensions, each axis carrying its coordinates, and the reference&apos;s cells are its finite entries, so a long table pivoted onto the grid of its axis columns, NaN where it lists no cell, is a reference. The values are interpolated linearly along every axis to the reference&apos;s coordinates, as xarray&apos;s interp does, and a cell outside their grid drops out and is counted. argmin_steps is the larger over the axes of the distance between the cell where the interpolated values are smallest and the cell where the reference is, in the axis&apos;s mean spacing over the cells that enter, 0 along an axis where both cells share the coordinate; of tied minima the one with the smallest coordinates counts, compared as `tvbo:functions/AtOptimum` compares them, so neither the order of the axes nor that of the coordinates along them changes it. A reference without a finite cell, and one none of whose cells the values reach, is refused. It returns spearman, pearson, rms and argmin_steps over the cells that enter, n, their number, and n_outside, the reference&apos;s cells the values do not reach.</terms:description>
+        <terms:description>How well a grid of values over two or more axes, such as the loss of a parameter exploration, follows a reference grid over the same axes, read at the reference&apos;s cells, as the Spearman and Pearson correlations, the root mean square difference, and how far apart the two minima lie. Both are labelled over the same dimensions, each axis carrying its coordinates, and the reference&apos;s cells are its finite entries, so a long table pivoted onto the grid of its axis columns, NaN where it lists no cell, is a reference. The values are interpolated linearly along every axis to the reference&apos;s coordinates, as xarray&apos;s interp does, and a cell outside their grid drops out and is counted. argmin_steps is the larger over the axes of how many steps apart the cell where the interpolated values are smallest and the cell where the reference is lie. Along an axis whose coordinates over the cells that enter are evenly spaced, to floating-point tolerance, it is the integer difference of the two cells&apos; positions among them, so two cells two apart on a linspace grid are 2 steps apart exactly; along any other it is the distance between the two in the axis&apos;s mean spacing, and it is 0 along an axis where both cells share the coordinate; of tied minima the one with the smallest coordinates counts, compared as `tvbo:functions/AtOptimum` compares them, so neither the order of the axes nor that of the coordinates along them changes it. A reference without a finite cell, and one none of whose cells the values reach, is refused. It returns spearman, pearson, rms and argmin_steps over the cells that enter, n, their number, and n_outside, the reference&apos;s cells the values do not reach.</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>GridAgreement</rdfs:label>
         <skos:prefLabel>Agreement of a grid with a reference grid</skos:prefLabel>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/functions/GridLocalMinima -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/functions/GridLocalMinima">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Function"/>
+        <terms:description>The strict local minima of a grid of values over its labelled axes, two or more, each with numbers as coordinates, such as a loss landscape over a parameter exploration, to ask whether it has a minimum besides its lowest cell. A cell is a minimum where it is lower than each of its neighbours, the cells one step away along one axis, sharing a face with it, and, with corners, every other cell within one step along each axis. A NaN cell is never a minimum and is never compared with, and a cell on the edge of the grid has the neighbours it has, so a plateau of equal cells holds none. The minima are ordered by value, the lowest first, ties by their coordinates axis by axis in the grid&apos;s order. It returns count, the number of minima, coordinates, the coordinate of each minimum on each axis on the axes minimum and axis, the second labelled by the grid&apos;s axis names, and value, the value at each minimum on the axis minimum.</terms:description>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>GridLocalMinima</rdfs:label>
+        <skos:prefLabel>Strict local minima of a grid</skos:prefLabel>
     </owl:NamedIndividual>
     
 
@@ -63805,7 +64214,7 @@ The model has 2 state variables (E, I), 6 derived variables and coupling inputs.
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/functions/PhaseLagIndex">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Function"/>
-        <terms:description>The phase lag index of every two nodes, the modulus of the mean over the samples of sign(sin(phase_j - phase_k)), for a phase in radians (Stam et al. 2007). It is 1 for two nodes whose phase difference stays strictly inside (0, pi) or strictly inside (-pi, 0), 0 for a zero difference and on the diagonal, and near 0 for a difference spread evenly over the circle. It returns the node-by-node matrix on the phase&apos;s node dimension and the same name with _j appended, labelled as the phase is. A grid streams the same quantity through the reducer recipe phase_lag_index, which replaces this function in an observation marked reduce streaming.</terms:description>
+        <terms:description>The phase lag index of every two nodes, the modulus of the mean over the samples of sign(sin(phase_j - phase_k)), for a phase in radians (Stam et al. 2007). It is 1 for two nodes whose phase difference stays strictly inside (0, pi) or strictly inside (-pi, 0), 0 for a zero difference and on the diagonal, and near 0 for a difference spread evenly over the circle. It returns the node-by-node matrix on the phase&apos;s node dimension&apos;s name with _i and with _j appended, (node_i, node_j) for a phase along node, both labelled as the phase is. A grid streams the same quantity through the reducer recipe phase_lag_index, which replaces this function in an observation marked reduce streaming.</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>PhaseLagIndex</rdfs:label>
         <skos:prefLabel>Phase lag index</skos:prefLabel>
@@ -63817,7 +64226,7 @@ The model has 2 state variables (E, I), 6 derived variables and coupling inputs.
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/functions/PhaseLockingValue">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Function"/>
-        <terms:description>The phase locking value of every two nodes, the modulus of the mean over the samples of exp(i (phase_j - phase_k)), for a phase in radians (Lachaux et al. 1999). It is 1 for two nodes whose phase difference stays constant and near 0 for one spread evenly over the circle, and 1 on the diagonal. It returns the node-by-node matrix on the phase&apos;s node dimension and the same name with _j appended, labelled as the phase is. A grid streams the same quantity through the reducer recipe phase_locking_value, which replaces this function in an observation marked reduce streaming.</terms:description>
+        <terms:description>The phase locking value of every two nodes, the modulus of the mean over the samples of exp(i (phase_j - phase_k)), for a phase in radians (Lachaux et al. 1999). It is 1 for two nodes whose phase difference stays constant and near 0 for one spread evenly over the circle, and 1 on the diagonal. It returns the node-by-node matrix on the phase&apos;s node dimension&apos;s name with _i and with _j appended, (node_i, node_j) for a phase along node, both labelled as the phase is. A grid streams the same quantity through the reducer recipe phase_locking_value, which replaces this function in an observation marked reduce streaming.</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>PhaseLockingValue</rdfs:label>
         <skos:prefLabel>Phase locking value</skos:prefLabel>
@@ -63833,6 +64242,18 @@ The model has 2 state variables (E, I), 6 derived variables and coupling inputs.
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Rank</rdfs:label>
         <skos:prefLabel>Rank of every entry of a score</skos:prefLabel>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/functions/Reduce -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/functions/Reduce">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Function"/>
+        <terms:description>Values reduced along one dimension by a statistic named as text, so that a categorical sweep over the statistic is one axis of an exploration. mean, median and min leave out NaN entries, as numpy&apos;s nanmean, nanmedian and nanmin do, and a slice of nothing but NaN gives NaN; first is the first entry along the dimension in its stored order; none keeps every entry. The dimension stays as one unlabelled axis, of one entry for a reduction and of every entry for none, so the results of all statistics have the same dimensions and an exploration over the statistic stacks them, padding the shorter with NaN. Every other dimension keeps its labels.</terms:description>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>Reduce</rdfs:label>
+        <skos:prefLabel>Reduce along a dimension by a named statistic</skos:prefLabel>
     </owl:NamedIndividual>
     
 
@@ -63885,11 +64306,23 @@ The model has 2 state variables (E, I), 6 derived variables and coupling inputs.
     
 
 
+    <!-- https://w3id.org/tvbo/functions/SharedGridMedian -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/functions/SharedGridMedian">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Function"/>
+        <terms:description>The median over several series, such as the loss of each repetition of a fit against its own wall time, taken on one grid of times every series covers. A series is its finite records along `dim`, the entries where both its value and its time are finite, so a repetition that recorded fewer points, NaN behind its last record as a gather of whole-run cells pads it, is read at its own length. The grid holds n_points equally spaced times from the latest first time to the earliest last time over the series, where every series has a value; each series is interpolated linearly onto it, as numpy&apos;s interp does, and the median is taken across the series. Every axis besides `dim` and `across`, such as a fitting method, is kept with its labels, with a grid of its own for each of its entries. A series of fewer than two finite records, one whose times do not increase, and series that share no stretch of time are refused. It returns median and times, its grid, on the other axes and a last axis point.</terms:description>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>SharedGridMedian</rdfs:label>
+        <skos:prefLabel>Median of ragged series on one shared grid</skos:prefLabel>
+    </owl:NamedIndividual>
+    
+
+
     <!-- https://w3id.org/tvbo/functions/SoftPeakFrequency -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/functions/SoftPeakFrequency">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Function"/>
-        <terms:description>A differentiable peak frequency of each spectrum an array holds. The frequencies are averaged with softmax weights over the power, normalised to its maximum and sharpened by beta, so the result approaches the frequency of the largest peak as beta grows while keeping a gradient with respect to the spectrum. The leading skip bins are left out, which drops the DC bin and the slow drift a finite record leaves at the lowest frequencies. The normalised power peaks at exactly 1, so the weights are written as exp(beta * (power / max(power) - 1)), the max-shifted softmax, which cannot overflow. The spectra lie along the leading axis, one per column, so a frequency-by-node array gives one frequency per node, as PeakFrequency gives each column&apos;s hard peak, and one spectrum gives one frequency.</terms:description>
+        <terms:description>A differentiable peak frequency of each spectrum an array holds. The frequencies are averaged with softmax weights over the power, normalised to its maximum plus eps and sharpened by beta, so the result approaches the frequency of the largest peak as beta grows while keeping a gradient with respect to the spectrum. The leading skip bins are left out, which drops the DC bin and the slow drift a finite record leaves at the lowest frequencies. The normalised power peaks at most at 1, so the weights are written as exp(beta * (power / (max(power) + eps) - 1)), the max-shifted softmax, which cannot overflow. The spectra lie along the leading axis, one per column, so a frequency-by-node array gives one frequency per node, as PeakFrequency gives each column&apos;s hard peak, and one spectrum gives one frequency.</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>SoftPeakFrequency</rdfs:label>
         <skos:prefLabel>Soft peak frequency</skos:prefLabel>
@@ -64649,7 +65082,7 @@ is the dyadic map with symbolic dynamics given by binary shift.</terms:descripti
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CakanObermayer">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5949"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6003"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -64697,7 +65130,7 @@ Defaults are taken verbatim from ``neurolib/models/aln/loadDefaultParams.py``. N
         <rdfs:label>CakanObermayer</rdfs:label>
         <skos:prefLabel xml:lang="en">Cakan-Obermayer ALN</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5949">
+    <rdf:Description rdf:nodeID="genid6003">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -64821,7 +65254,7 @@ bifurcation route to chaos. [^Chua2007]</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CoombesByrne">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5950"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6004"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -64850,7 +65283,7 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
         <rdfs:label>CoombesByrne</rdfs:label>
         <skos:prefLabel xml:lang="en">Coombes-Byrne</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5950">
+    <rdf:Description rdf:nodeID="genid6004">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -64862,7 +65295,7 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CoombesByrne2D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5951"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6005"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -64882,7 +65315,7 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
         <rdfs:label>CoombesByrne2D</rdfs:label>
         <skos:prefLabel xml:lang="en">Coombes-Byrne 2D</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5951">
+    <rdf:Description rdf:nodeID="genid6005">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -65036,7 +65469,7 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/DumontGutkin">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5952"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6006"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -65073,7 +65506,7 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
         <rdfs:label>DumontGutkin</rdfs:label>
         <skos:prefLabel xml:lang="en">Dumont-Gutkin</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5952">
+    <rdf:Description rdf:nodeID="genid6006">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -65085,8 +65518,8 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5953"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5954"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6007"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6008"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -65133,11 +65566,11 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
         <rdfs:label>Epileptor</rdfs:label>
         <skos:prefLabel xml:lang="en">Epileptor</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5953">
+    <rdf:Description rdf:nodeID="genid6007">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
-    <rdf:Description rdf:nodeID="genid5954">
+    <rdf:Description rdf:nodeID="genid6008">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/HomoclinicBifurcation"/>
     </rdf:Description>
@@ -65149,7 +65582,7 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor2D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/PhenomenologicalModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5955"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6009"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -65188,7 +65621,7 @@ Note:
         <rdfs:label>Epileptor2D</rdfs:label>
         <skos:prefLabel xml:lang="en">Epileptor 2D</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5955">
+    <rdf:Description rdf:nodeID="genid6009">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -65229,7 +65662,7 @@ Note:
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor5D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/PhenomenologicalModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5956"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6010"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -65289,7 +65722,7 @@ Note:
         <rdfs:label>Epileptor5D</rdfs:label>
         <skos:prefLabel xml:lang="en">Epileptor 5D</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5956">
+    <rdf:Description rdf:nodeID="genid6010">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -65405,7 +65838,7 @@ Note:
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/EpileptorRestingState">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/PhenomenologicalModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5957"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6011"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -65469,7 +65902,7 @@ This model, its motivation and derivation can be found in the published article 
         <rdfs:label>EpileptorRestingState</rdfs:label>
         <skos:prefLabel xml:lang="en">Epileptor (resting-state)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5957">
+    <rdf:Description rdf:nodeID="genid6011">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -65540,7 +65973,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/GastSchmidtKnosche_SD">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5958"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6012"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -65585,7 +66018,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <rdfs:label>GastSchmidtKnosche_SD</rdfs:label>
         <skos:prefLabel xml:lang="en">Gast-Schmidt-Knosche (synaptic depression)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5958">
+    <rdf:Description rdf:nodeID="genid6012">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -65597,7 +66030,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/GastSchmidtKnosche_SF">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5959"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6013"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -65625,7 +66058,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <rdfs:label>GastSchmidtKnosche_SF</rdfs:label>
         <skos:prefLabel xml:lang="en">Gast-Schmidt-Knosche (synaptic facilitation)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5959">
+    <rdf:Description rdf:nodeID="genid6013">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -65637,8 +66070,8 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Generic2dOscillator">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/GenericDynamicalSystem"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5960"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5961"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6014"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6015"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Excitable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -65669,11 +66102,11 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <rdfs:label>Generic2dOscillator</rdfs:label>
         <skos:prefLabel xml:lang="en">Generic 2-D oscillator</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5960">
+    <rdf:Description rdf:nodeID="genid6014">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
-    <rdf:Description rdf:nodeID="genid5961">
+    <rdf:Description rdf:nodeID="genid6015">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -66201,7 +66634,7 @@ rich strange attractors.</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Jansen1995">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5962"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6016"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -66237,7 +66670,7 @@ rich strange attractors.</terms:description>
         <rdfs:label>ModelJansen1995</rdfs:label>
         <skos:prefLabel>Jansen-Rit Neural Mass Model (single column)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5962">
+    <rdf:Description rdf:nodeID="genid6016">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -66249,7 +66682,7 @@ rich strange attractors.</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/JansenRit">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5963"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6017"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -66294,7 +66727,7 @@ rich strange attractors.</terms:description>
         <rdfs:label>JansenRit</rdfs:label>
         <skos:prefLabel xml:lang="en">Jansen-Rit</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5963">
+    <rdf:Description rdf:nodeID="genid6017">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -66306,7 +66739,7 @@ rich strange attractors.</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/JansenRit1995">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5964"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6018"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -66338,7 +66771,7 @@ This is the single-column model of Jansen &amp; Rit (1995), Biol. Cybern. 73, 35
         <rdfs:label>JansenRit1995</rdfs:label>
         <skos:prefLabel>Jansen-Rit Neural Mass Model (1995)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5964">
+    <rdf:Description rdf:nodeID="genid6018">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -66350,7 +66783,7 @@ This is the single-column model of Jansen &amp; Rit (1995), Biol. Cybern. 73, 35
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/KIonEx">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5965"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6019"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -66439,7 +66872,7 @@ The model is derived as the mathematical limit of an infinite number of all-to-a
         <rdfs:label>KIonEx</rdfs:label>
         <skos:prefLabel xml:lang="en">K-ion exchange</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5965">
+    <rdf:Description rdf:nodeID="genid6019">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -66520,7 +66953,7 @@ vector field.</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/LarterBreakspear">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5966"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6020"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Chaotic"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -66597,7 +67030,7 @@ Note:
         <rdfs:label>LarterBreakspear</rdfs:label>
         <skos:prefLabel xml:lang="en">Larter-Breakspear</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5966">
+    <rdf:Description rdf:nodeID="genid6020">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -66868,8 +67301,8 @@ bursts separated by quiescent phases.</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/MontbrioPazoRoxin">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5967"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5968"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6021"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6022"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -66893,11 +67326,11 @@ bursts separated by quiescent phases.</terms:description>
         <rdfs:label>MontbrioPazoRoxin</rdfs:label>
         <skos:prefLabel xml:lang="en">Montbrio-Pazo-Roxin</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5967">
+    <rdf:Description rdf:nodeID="genid6021">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
-    <rdf:Description rdf:nodeID="genid5968">
+    <rdf:Description rdf:nodeID="genid6022">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -67655,7 +68088,7 @@ dynamics decouple giving stable limit cycle of radius sqrt(mu) for mu &gt; 0.</t
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/SupHopf">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/GenericDynamicalSystem"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5969"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6023"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -67676,7 +68109,7 @@ This normal form has a supercritical bifurcation at &apos;a=0&apos; with &apos;a
         <rdfs:label>SupHopf</rdfs:label>
         <skos:prefLabel xml:lang="en">Supercritical Hopf</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5969">
+    <rdf:Description rdf:nodeID="genid6023">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SupercriticalHopf"/>
     </rdf:Description>
@@ -67910,8 +68343,8 @@ forcing it displays entrainment, quasi-periodicity or chaos depending on paramet
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/WilsonCowan">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5970"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5971"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6024"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6025"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -67978,13 +68411,13 @@ Note:
         <rdfs:label>WilsonCowan</rdfs:label>
         <skos:prefLabel xml:lang="en">Wilson-Cowan</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5970">
-        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
-    </rdf:Description>
-    <rdf:Description rdf:nodeID="genid5971">
+    <rdf:Description rdf:nodeID="genid6024">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
+    </rdf:Description>
+    <rdf:Description rdf:nodeID="genid6025">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
     
 
@@ -68015,7 +68448,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/ZerlautAdaptationFirstOrder">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5972"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6026"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -68135,7 +68568,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
         <rdfs:label>ZerlautAdaptationFirstOrder</rdfs:label>
         <skos:prefLabel xml:lang="en">Zerlaut (first-order adaptation)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5972">
+    <rdf:Description rdf:nodeID="genid6026">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -68239,7 +68672,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/ZetterbergJansen">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid5973"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6027"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/LimitCycle"/>
@@ -68287,7 +68720,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
         <rdfs:label>ZetterbergJansen</rdfs:label>
         <skos:prefLabel xml:lang="en">Zetterberg-Jansen</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid5973">
+    <rdf:Description rdf:nodeID="genid6027">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -98992,14 +99425,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E-1L0I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/NanoA"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/HZ"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/HZ"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/NanoA"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>Hz.nA-1</qudt:ucumCode>
@@ -99028,14 +99461,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T3D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>S.cm-2</qudt:ucumCode>
@@ -99085,14 +99518,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E0L0I0M1H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/KiloGM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/KiloGM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>kg.s-1</qudt:ucumCode>
@@ -99232,14 +99665,8 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A1E-1L-1I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
-            </rdf:Description>
-        </qudt:hasFactorUnit>
-        <qudt:hasFactorUnit>
-            <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/A"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
@@ -99250,8 +99677,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
+            </rdf:Description>
+        </qudt:hasFactorUnit>
+        <qudt:hasFactorUnit>
+            <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/A"/>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mol.m-1.A-1.s-1</qudt:ucumCode>
@@ -99265,14 +99698,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E3L-4I0M-2H0T6D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/NanoS"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/NanoS"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>nS.mV-1</qudt:ucumCode>
@@ -99374,14 +99807,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E1L-2I0M0H0T0D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MicroA"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MicroA"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>uA.cm-2</qudt:ucumCode>
@@ -99395,14 +99828,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T4D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MicroFARAD"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MicroFARAD"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>uF.cm-2</qudt:ucumCode>

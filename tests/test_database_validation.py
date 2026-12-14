@@ -109,3 +109,29 @@ def test_a_model_binds_each_name_once():
                     clashes.append(f"{path.relative_to(REPO)}: {name} in {seen[name]} and {group}")
                 seen.setdefault(name, group)
     assert not clashes, "one name, two declarations:\n  " + "\n  ".join(clashes)
+
+
+def _descriptions(node, path=""):
+    """``(path, text)`` for every ``description`` under *node*, a loaded record, at any depth."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            where = f"{path}.{key}" if path else str(key)
+            if key == "description" and isinstance(value, str):
+                yield where, value
+            else:
+                yield from _descriptions(value, where)
+    elif isinstance(node, list):
+        for i, item in enumerate(node):
+            yield from _descriptions(item, f"{path}[{i}]")
+
+
+def test_no_description_carries_a_source_comment():
+    """No curated ``description`` holds a line that starts with ``#``: such a line indented into a block scalar is text, not a comment, so YAML keeps it in the ``description``, every report prints it, and Quarto reads it as a heading in the middle of the Methods."""
+    found = [
+        f"{path.relative_to(REPO)}: {where}: {line.strip()!r}"
+        for path, _ in CASES
+        for where, text in _descriptions(yaml.safe_load(path.read_text()))
+        for line in text.splitlines()
+        if line.lstrip().startswith("#")
+    ]
+    assert not found, "descriptions holding a line that starts with `#`:\n  " + "\n  ".join(found)

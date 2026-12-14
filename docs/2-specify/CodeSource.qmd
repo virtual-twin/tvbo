@@ -76,7 +76,7 @@ callable: {name: my_step, module: mystudy_obs, traceable: true}
 
 ## Requirements the code brings with it
 
-If the callable needs a package tvbo does not install, say so, with the version it was reproduced against, because matching a published method often means matching the tool that method used. Declare it in the `environment` of whatever runs the callable: the analysis, the experiment or the study as a whole. The workflow kit's `requirements.txt` and every provenance record take the union of all three, and `tvbo run` refuses to start while one of them is missing. A curated `Function` declares the packages its own code needs in its own `environment`, and they join the same union wherever it is used.
+If the callable needs a package tvbo does not install, say so, with the version it was reproduced against, because matching a published method often means matching the tool that method used. Declare it in the `environment` of whatever runs the callable: the analysis, the experiment or the study as a whole. The workflow kit's `requirements.txt` and every provenance record take the union of all three, and a run, from `tvbo run` or `SimulationStudy.run()`, refuses to start while a package of what it runs is missing. A curated `Function` declares the packages its own code needs in its own `environment`, and they join the same union wherever it is used.
 
 ```yaml
 analyses:

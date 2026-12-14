@@ -1,2 +1,0 @@
-- `CITATION.cff` gives the ORCID iDs of Michael Schirner and Petra Ritter, and is valid against the Citation File Format 1.2.0 schema: the publisher of the preferred citation is an entity and the empty `references` list is gone.
-- The Charité contact addresses in `CITATION.cff`, `CODE_OF_CONDUCT.md`, `SECURITY.md` and `tvbo.__contact__` are the ones at bih-charite.de.

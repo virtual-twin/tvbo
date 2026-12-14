@@ -10,6 +10,7 @@ Plotting utilities (colors, colormaps, ``multiview``) have moved to ``tvbo.plot.
 Analysis functions (``per_window_fc``, ``ttest_correlation_strength``) have moved to ``tvbo.analysis``.
 """
 
+import numbers
 from os.path import abspath, dirname, join
 
 import numpy as np
@@ -496,6 +497,11 @@ def is_array_valued(value) -> bool:
     return isinstance(value, (list, tuple, np.ndarray))
 
 
+def is_int(value) -> bool:
+    """Whether *value* is an int, a ``bool`` not counting as one."""
+    return isinstance(value, numbers.Integral) and not isinstance(value, bool)
+
+
 def deep_merge(base: dict, override: dict, *, drop_null: bool = False) -> dict:
     """Recursively merge ``override`` onto ``base``, returning a new dict.
 
@@ -781,6 +787,11 @@ def pretty_print_pytree(
 
 
 # ---- YAML utilities ----
+def is_unset(value) -> bool:
+    """Whether *value* carries no declaration: ``None``, or an empty list, tuple or mapping, which LinkML leaves a multivalued slot nobody filled in; checked by type, since an array cannot be compared with ``[]``."""
+    return value is None or (isinstance(value, (list, tuple, dict)) and not value)
+
+
 def record_dict(model) -> dict:
     """A generated Pydantic model as the mapping a record states it by.
 

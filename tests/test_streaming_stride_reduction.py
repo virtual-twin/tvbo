@@ -134,7 +134,7 @@ def test_a_raw_source_comoment_observation_stays_a_fold():
     [
         ("convolution", ("time", "node")),  # HRF-Volterra BOLD: one kept sample per TR, per node
         ("stride", ("time", "node")),  # decimation: every k-th sample, per node
-        ("comoment", ("node", "node_j")),  # cumulative co-moment FC: a node-by-node matrix
+        ("comoment", ("node_i", "node_j")),  # cumulative co-moment FC: a node-by-node matrix
         ("recurrence", ("node",)),  # a folded statistic: one value per node
     ],
 )

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import dataclasses
 from contextlib import contextmanager
-from functools import cached_property
+from functools import cache, cached_property
 from pathlib import Path
 
 import numpy as np
@@ -442,38 +442,58 @@ def _cells(series, dtype, what: str):
     return series if text or series.dtype != object else series.astype(float)
 
 
-def _indexed(frame, keys: dict, what: str):
-    """*frame* indexed by the columns *keys* names, ``{dim: column}``, its index levels named by the dims and sorted. Refused, naming the column: a blank indexing cell, a column mixing numbers with text, one holding numbers as text, which would sort as text (``'10'`` before ``'9'``), and rows repeating a combination."""
+def _label_column(series, dim: str, what: str):
+    """Refuse the column *series* as the labels of *dim*, naming it, where it has a blank cell, mixes numbers with text, or holds numbers as text, which would sort as text (``'10'`` before ``'9'``) and never equal a number."""
     import pandas as pd
 
+    column = series.name
+    blank = series.isna()
+    if blank.any():
+        raise ValueError(f"{what}: column {column!r} is blank at row {blank.idxmax()}, so it cannot index {dim!r}.")
+    text = series.map(lambda v: isinstance(v, str))
+    if text.any() and not text.all():
+        raise ValueError(
+            f"{what}: column {column!r} mixes numbers with text (row {(~text).idxmax()} holds {series[(~text).idxmax()]!r}), so its values cannot label {dim!r} in one order."
+        )
+    numeric = pd.to_numeric(series, errors="coerce").notna()
+    if text.all() and numeric.any():
+        raise ValueError(
+            f"{what}: column {column!r} holds numbers as text (row {numeric.idxmax()} holds {series[numeric.idxmax()]!r}), which would sort as text, so it cannot index {dim!r}."
+        )
+
+
+def _refuse_repeats(frame, columns: list, what: str) -> None:
+    """Refuse rows of *frame* that repeat a combination of the values of *columns*, which cannot then tell them apart, naming the columns, the combination and the first row that repeats it."""
+    repeated = frame.duplicated(subset=columns)
+    if repeated.any():
+        row = repeated.idxmax()
+        raise ValueError(
+            f"{what}: rows repeat a value of {columns}, {frame.loc[row, columns].tolist()} again at row {row}, so it cannot index them."
+        )
+
+
+def _indexed(frame, keys: dict, what: str):
+    """*frame* indexed by the columns *keys* names, ``{dim: column}``, its index levels named by the dims and sorted. Refused, naming the column: one that cannot label its dim (`_label_column`), and rows repeating a combination (`_refuse_repeats`)."""
     for dim, column in keys.items():
-        series = frame[column]
-        blank = series.isna()
-        if blank.any():
-            raise ValueError(f"{what}: column {column!r} is blank at row {blank.idxmax()}, so it cannot index {dim!r}.")
-        text = series.map(lambda v: isinstance(v, str))
-        if text.any() and not text.all():
-            raise ValueError(
-                f"{what}: column {column!r} mixes numbers with text (row {(~text).idxmax()} holds {series[(~text).idxmax()]!r}), so its values cannot label {dim!r} in one order."
-            )
-        numeric = pd.to_numeric(series, errors="coerce").notna()
-        if text.all() and numeric.any():
-            raise ValueError(
-                f"{what}: column {column!r} holds numbers as text (row {numeric.idxmax()} holds {series[numeric.idxmax()]!r}), which would sort as text, so it cannot index {dim!r}."
-            )
+        _label_column(frame[column], dim, what)
+    _refuse_repeats(frame, list(keys.values()), what)
     table = frame.set_index(list(keys.values())).sort_index()
     table.index = table.index.set_names(list(keys))
-    if table.index.has_duplicates:
-        raise ValueError(f"{what}: rows repeat a value of {list(keys.values())}, so it cannot index them.")
     return table
 
 
-def table_array(frame, variable, what: str) -> xr.DataArray:
-    """One array of the table *frame*, as the mapping *variable* (`TableVariable`) declares it, never under dims taken from its shape; *what* names the table in a refusal.
+def _where(sheet: str | None, cell_range: str | None) -> str:
+    """The table a ``sheet`` and ``range`` pick, in words, such as ``sheet 'Figure 3', range 'C3:E6'``; empty for a text file's one table."""
+    return ", ".join(f"{slot} {value!r}" for slot, value in (("sheet", sheet), ("range", cell_range)) if value is not None)
 
-    Each dim is labelled as its ``index`` entry says: by the values of a ``column`` under another header, or ``positional``, by the integers 0 to n - 1, with the ``unit`` of its labels; a dim without an entry is indexed by the column whose header it spells, where there is one, and unlabelled otherwise. A dim indexed by a column takes that column's distinct values, sorted (`_indexed`). With ``column``, that column is the array: indexed by the columns every dim is indexed by, laid out on the grid of their values with NaN where a combination is absent, or, with one dim indexed by no column, row by row. Without it the whole table is the array, two dims: the rows, indexed by a column when the first dim is, then the remaining columns, labelled by their headers or by position. A column whose header is blank is refused, except within a ``range`` whose columns are labelled by position, where only the first column needs a header and every column holds a cell, as a panel with one header over many columns has. Its cells are numbers, or text with ``dtype: str`` (`_cells`).
+
+def table_array(read, variable, what: str) -> xr.DataArray:
+    """One array of a table file, as the mapping *variable* (`TableVariable`) declares it, never under dims taken from its shape; *read* gives the table a ``sheet`` and ``range`` pick (`SpreadsheetStore.table`), and *what* names the variable in a refusal.
+
+    Each dim is labelled as its ``index`` entry says: by the values of a ``column`` under another header, ``positional``, by the integers 0 to n - 1, by ``labels`` given by position, the labels a reference carries (:func:`tvbo.data.analysis_io.convert_table`), or, where the entry names a ``sheet`` or ``range``, by position with the values of that table's ``column``, the variable's own sheet where it names a range alone, each value once (`_label_column`, `_refuse_repeats`), with the ``unit`` of its labels; a dim without an entry is indexed by the column whose header it spells, where there is one, and unlabelled otherwise. A dim indexed by a column takes that column's distinct values, sorted (`_indexed`). With ``column``, that column is the array: indexed by the columns every dim is indexed by, laid out on the grid of their values with NaN where a combination is absent, or, with one dim indexed by no column, row by row. Without it the whole table is the array, two dims: the rows, indexed by a column when the first dim is, then the remaining columns, labelled by their headers or by position. A column whose header is blank is refused, except within a ``range`` whose columns are labelled by position, where only the first column needs a header and every column holds a cell, as a panel with one header over many columns has. Its cells are numbers, or text with ``dtype: str`` (`_cells`).
     """
     column, dtype = variable.get("column"), variable.get("dtype")
+    frame = read(variable.get("sheet"), variable.get("range"))
     dims = [str(d) for d in variable.get("dims") or ()]
     index = {str(dim): dict(spec or {}) for dim, spec in (variable.get("index") or {}).items()}
     stray = next((dim for dim in index if dim not in dims), None)
@@ -482,11 +502,39 @@ def table_array(frame, variable, what: str) -> xr.DataArray:
     if dtype not in (None, "str"):
         raise ValueError(f"{what}: `dtype` takes `str` or nothing, for an array of text or of numbers; got {dtype!r}.")
     keys, positional = {}, set()
+    labelled = {dim: np.asarray(by["labels"]) for dim, by in index.items() if by.get("labels") is not None}
+    origin = dict.fromkeys(labelled, "a reference")
     for dim in dims:
         by = index.get(dim, {})
-        if by.get("positional") and by.get("column") is not None:
-            raise ValueError(f"{what}: dim {dim!r} is labelled by either a column or its position, not both.")
-        if by.get("positional"):
+        elsewhere = by.get("sheet") is not None or by.get("range") is not None
+        ways = [
+            way
+            for way, given in (
+                ("a column", by.get("column") is not None and not elsewhere),
+                ("a column of another table", elsewhere),
+                ("its position", by.get("positional")),
+                ("a reference's labels", dim in labelled),
+            )
+            if given
+        ]
+        if len(ways) > 1:
+            raise ValueError(
+                f"{what}: dim {dim!r} is labelled by {' and '.join(ways)}; it is labelled by one of a column, a column of another table, its position or a reference's labels."
+            )
+        if elsewhere:
+            picked = (by.get("sheet") or variable.get("sheet"), by.get("range"))
+            where = _where(*picked)
+            if by.get("column") is None:
+                raise ValueError(f"{what}: `index` of {dim!r} names {where} and no `column` of it whose values label {dim!r}.")
+            labels, label_column = read(*picked), _text(by["column"])
+            if label_column not in labels.columns:
+                raise KeyError(
+                    f"{what}: {where} holds no column {label_column!r} to label {dim!r}; its columns are {list(labels.columns)}."
+                )
+            _label_column(labels[label_column], dim, f"{what}, `index` of {dim!r} on {where}")
+            _refuse_repeats(labels, [label_column], f"{what}, `index` of {dim!r} on {where}")
+            labelled[dim], origin[dim] = labels[label_column].to_numpy(), f"column {label_column!r} of {where}"
+        if by.get("positional") or dim in labelled:
             positional.add(dim)
         elif by.get("column") is not None:
             keys[dim] = _text(by["column"])
@@ -530,6 +578,12 @@ def table_array(frame, variable, what: str) -> xr.DataArray:
         if dims[0] in keys:
             da = da.assign_coords({dims[0]: table.index.to_numpy()})
     da = da.assign_coords({dim: np.arange(da.sizes[dim]) for dim in positional if dim not in da.coords})
+    for dim, labels in labelled.items():
+        if len(labels) != da.sizes[dim]:
+            raise ValueError(
+                f"{what}: `index` labels {dim!r} with the {len(labels)} labels of {origin[dim]}, and the table holds {da.sizes[dim]} along it."
+            )
+    da = da.assign_coords(labelled)
     for dim, by in index.items():
         if by.get("unit") is not None:
             if dim not in da.coords:
@@ -543,7 +597,7 @@ def table_array(frame, variable, what: str) -> xr.DataArray:
 def import_table(path, variables) -> xr.Dataset:
     """The arrays *variables* declare in the table file *path*, as one Dataset: the importer the ``table`` format registers (`tvbo.export.formats`), and what an analysis's ``table`` converts.
 
-    Each variable is a mapping (`TableVariable`): its ``name``, unique among them, the ``sheet`` it is on (a workbook's; a text file has none) and the ``range`` of it holding its table, if the table does not start in cell A1, the ``column`` it is (absent for the whole sheet), its ``dims``, ``index`` and ``dtype`` (`table_array`) and, as the array's attributes, its ``unit``, ``description`` and ``locus``. A text array carries ``_FillValue: ""``, so a blank cell is written to the container as the empty string and read back missing. Variables that share a dim name must agree on its length, its labels, an unlabelled one included, and their unit: one container holds one axis per name, so anything else is refused rather than padded or relabelled. A workbook is opened once and each sheet or range read once, however many variables are on it.
+    Each variable is a mapping (`TableVariable`): its ``name``, unique among them, the ``sheet`` it is on (a workbook's; a text file has none) and the ``range`` of it holding its table, if the table does not start in cell A1, the ``column`` it is (absent for the whole sheet), its ``dims``, ``index`` and ``dtype`` (`table_array`) and, as the array's attributes, its ``unit``, ``description`` and ``locus``. A text array carries ``_FillValue: ""``, so a blank cell is written to the container as the empty string and read back missing. Variables that share a dim name must agree on its length, its labels, an unlabelled one included, and their unit: one container holds one axis per name, so anything else is refused rather than padded or relabelled. A workbook is opened once and each sheet or range read once, however many variables and labels are on it.
     """
     if not variables:
         raise ValueError(
@@ -553,22 +607,15 @@ def import_table(path, variables) -> xr.Dataset:
     repeated = next((name for i, name in enumerate(names) if name in names[:i]), None)
     if repeated is not None:
         raise ValueError(f"{path}: the mapping declares {repeated!r} twice, and each name is one array of the container.")
-    store, frames, arrays = SpreadsheetStore(path), {}, {}
+    store, arrays = SpreadsheetStore(path), {}
+    read = cache(store.table)
     with store:
         for name, var in zip(names, variables, strict=True):
-            sheet, cell_range = var.get("sheet"), var.get("range")
-            if (sheet, cell_range) not in frames:
-                frames[sheet, cell_range] = store.table(sheet, cell_range)
-            what = (
-                f"{Path(path).name}"
-                + (f", sheet {sheet!r}" if sheet is not None else "")
-                + (f", range {cell_range!r}" if cell_range is not None else "")
-                + f", variable {name!r}"
+            what = ", ".join(
+                part for part in (Path(path).name, _where(var.get("sheet"), var.get("range")), f"variable {name!r}") if part
             )
             attrs = {key: var.get(key) for key in ("unit", "description", "locus")}
-            arrays[name] = table_array(frames[sheet, cell_range], var, what).assign_attrs(
-                {k: _text(v) for k, v in attrs.items() if v is not None}
-            )
+            arrays[name] = table_array(read, var, what).assign_attrs({k: _text(v) for k, v in attrs.items() if v is not None})
     axes: dict = {}
     for name, da in arrays.items():
         for dim in da.dims:

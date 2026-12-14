@@ -139,3 +139,20 @@ def test_a_network_iri_scoped_to_another_folder_resolves_no_network():
     assert Network._resolve_network_iri("tvbo:networks/none") is None
     assert Network._resolve_network_iri("tvbo:atlases/DesikanKilliany") is None, "an atlas is not a network"
     assert Network._resolve_network_iri("tvbo:DesikanKilliany") is not None
+
+
+@pytest.mark.backend_core
+def test_a_relative_path_in_a_curated_record_resolves_against_the_record_wherever_it_is_inherited(tmp_path, monkeypatch):
+    """A curated experiment writes its ``bids_dir`` relative to its own file, so a recipe in any other folder that names it by ``iri`` reads the network the record names."""
+    from tvbo import SimulationExperiment
+    from tvbo.data.registry import resolve
+
+    record = resolve("SimulationExperiment", "JR_MEG_FrequencyGradient_Optimization")
+    named = (record.parent / "../networks/bids/dk_average").resolve()
+    (tmp_path / "spec").mkdir()
+    spec = tmp_path / "spec" / "exp-2.yaml"
+    spec.write_text("iri: tvbo:experiments/JR_MEG_FrequencyGradient_Optimization\n")
+    monkeypatch.chdir(tmp_path)
+
+    assert dm.SimulationExperiment(iri="tvbo:experiments/JR_MEG_FrequencyGradient_Optimization").network.bids_dir == str(named)
+    assert SimulationExperiment.from_file(spec).network.bids_dir == str(named)

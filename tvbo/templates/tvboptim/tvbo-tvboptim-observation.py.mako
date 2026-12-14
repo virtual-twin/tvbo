@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-<%doc>TVB-Optim Observation Template. Context: experiment (SimulationExperiment); `reductions` is the experiment's resolve_reductions when the including template already holds it.</%doc>
-<%page args="reductions=None, memory_monitors=None"/>\
+<%doc>TVB-Optim Observation Template. Context: experiment (SimulationExperiment); `reductions` is the experiment's resolve_reductions and `axes` its observation_axes when the including template already holds them.</%doc>
+<%page args="reductions=None, memory_monitors=None, axes=None"/>\
 <%
 from tvbo.codegen import render_expression
 from tvbo.adapters.observation_sampling import last_sampling_kind, tvb_iround as _tvb_iround
@@ -8,14 +8,13 @@ from tvbo.templates.tvboptim.utils import (
     get_attr, to_numeric, get_recorded_variable_names,
     adapt_class_reference_for_tvboptim, resolve_reduction, iter_parameter_values, resolve_tail_samples,
     equation_constants, equation_step_code, literal_arguments, observation_scalars as _observation_scalars,
-    equation_dims as _equation_dims, observation_dims as _observation_dims,
-    reduction_dims as _reduction_dims, step_kind as _step_kind,
+    observation_axes as _observation_axes, parse_reference, step_input, step_output_names,
     edge_label as _edge_label, edge_const as _edge_const, collect_network_edge_arrays,
     node_label as _node_label, node_const as _node_const, collect_network_node_arrays,
     used_const as _used_const, collect_used_argument_arrays,
     functions_by_name as _functions_by_name, reduction_has_memory, pipeline_step_name, kernel_support_steps as _kernel_support_steps, kernel_sample_count as _kernel_sample_count,
     _assert_transient_on_sample_grid, assert_measured_window_is_stable, streaming_time_periods,
-    monitor_class_name, kernel_arguments, render_jax_default, obs_sources, obs_equation,
+    monitor_class_name, kernel_arguments, render_jax_default, obs_sources, obs_equation, called_name, observations_read,
 )
 
 model = experiment.dynamics
@@ -43,69 +42,6 @@ def resolve_source_columns(sources, label: str) -> tuple:
     if missing:
         raise ValueError(f"Observation '{label}' source {missing} not in recorded variables {var_names}. Add it to model.output or reference it from an observation so the solver records it.")
     return tuple(var_names.index(s) for s in sources)
-
-def is_numeric_string(s):
-    """Check if string represents a number."""
-    return s.replace('.', '').replace('-', '').replace('_', '').isdigit()
-
-# =============================================================================
-
-# =============================================================================
-def parse_reference(val, step_names=None, current_obs_name=None):
-    """Parse argument value into (ref_type, ref_value).
-
-    Reference types:
-    - 'step'        : pipeline step output (_outputs[step_name])
-    - 'input'       : pipeline local (_outputs[key])
-    - 'integration' : simulation result (transient/result)
-    - 'observation' : another observation's output
-    - 'network'     : network property (e.g., network.observations.BoldCorrelation)
-    - 'source_data' : data from source_observation (used when value matches source_observation name)
-    - 'data_source' : an array the observation declares through `data_source` (e.g. an EEG
-                      gain matrix), bound once at run time so a traced pipeline never opens
-                      a file
-    - 'literal'     : direct value
-    """
-    if not isinstance(val, str):
-        return ('literal', val)
-
-    # Check for prefix.key syntax
-    if '.' in val and not is_numeric_string(val):
-        prefix, key = val.split('.', 1)
-
-        if prefix == 'input':
-            return ('input', key)
-        if prefix == 'integration':
-            return ('integration', key)
-        if prefix == 'network':
-            # network.observations.BoldCorrelation → ('network', 'observations.BoldCorrelation')
-            return ('network', key)
-        if prefix == 'data_source':
-            return ('data_source', key)
-        # Self-referential: bold.hrf_kernel within bold observation
-        if current_obs_name and prefix == current_obs_name:
-            return ('step', key)
-        if prefix in observations:
-            return ('observation', (prefix, key))
-
-    # Check for direct step name reference (e.g., hrf_kernel)
-    if step_names and val in step_names:
-        return ('step', val)
-
-    # Check for source observation reference (e.g., 'bold' when source_observation: bold)
-    # This happens when an observation references its source observation's data
-    if val in observations:
-        return ('source_data', val)
-
-    # A bare recorded-variable name resolves to its column, which stops it leaking into the callable as a string.
-    if val in var_names:
-        return ('statevar', var_names.index(val))
-
-    # Try numeric conversion
-    try:
-        return ('literal', float(val) if '.' in val else int(val))
-    except ValueError:
-        return ('literal', val)
 
 # =============================================================================
 
@@ -146,7 +82,6 @@ def parse_step(func, step_name):
         'used': {},  # argument name -> the module constant holding the array its `used:` reads
         'arg_names': [],
         'apply_on_dimension': None,
-        'kind': _step_kind(func),  # the reduction kind a named step declares, which sets its axes
     }
 
     # Parse apply_on_dimension (for vmap generation)
@@ -221,9 +156,9 @@ def analyze_pipeline(pipeline):
 
     for step in pipeline:
         # Check step input field
-        step_input = step.get('input')
-        if step_input:
-            ref_type, ref_val = parse_reference(step_input)
+        declared_input = step.get('input')
+        if declared_input:
+            ref_type, ref_val = parse_reference(declared_input, observations, var_names)
             if ref_type == 'integration':
                 if 'transient' in str(ref_val):
                     refs_settle = True
@@ -232,7 +167,7 @@ def analyze_pipeline(pipeline):
 
         # Check arguments
         for val in step.get('arguments', {}).values():
-            ref_type, ref_val = parse_reference(val)
+            ref_type, ref_val = parse_reference(val, observations, var_names)
             if ref_type == 'integration':
                 if 'transient' in str(ref_val):
                     refs_settle = True
@@ -263,7 +198,7 @@ def observation_equation_code(equation, input_var, obs, obs_name, what, bound):
     literals, derived = equation_constants(equation)
     return equation_step_code(
         get_attr(equation, 'rhs'), input_var, {**obs['agg_params'], **literals}, derived, observation_scalars(obs),
-        f"Observation {obs_name!r} {what}", user_functions, bound=bound,
+        f"Observation {obs_name!r} {what}", functions_by_name, bound=bound,
     )
 
 def time_stamps_code(obs, obs_name):
@@ -275,7 +210,7 @@ def time_stamps_code(obs, obs_name):
 
 def step_output_var(step):
     """The local an emitted step assigns its (last) output to."""
-    return '_' + [o.strip() for o in (step.get('output') or step['name']).split(',')][-1]
+    return '_' + step_output_names(step.get('output'), step['name'])[-1]
 
 # =============================================================================
 
@@ -406,6 +341,9 @@ for obs_name, obs in observations.items():
             callable_imports.setdefault(c['module'], set())
 
     obs_list.append(info)
+
+
+observation_reads = observations_read(obs_list, observations, var_names)
 for fname, fdef in functions_by_name.items():
     c = get_attr(fdef, 'callable')
     if c:
@@ -1158,7 +1096,7 @@ from ${module} import ${class_name} as _Ext${class_name}
 % endfor
 % endfor
 
-<% _all_obs_dims = _observation_dims(experiment, reductions) %>\
+<% _all_obs_dims, _all_step_dims, _all_step_laid = axes if axes is not None else _observation_axes(experiment, reductions) %>\
 <% _kernel_reach = [] %>\
 <% memory_monitors = set() if memory_monitors is None else memory_monitors %>\
 % for obs in obs_list:
@@ -1175,15 +1113,12 @@ from ${module} import ${class_name} as _Ext${class_name}
     network_obs_key = str(obs_source).split('network.observations.')[1] if is_network_observation else None
 
     # A connectome source short-circuits to the embedded constant only without a pipeline; with one it falls through so the matrix reaches the callable as an argument.
-    _src_type, _src_val = parse_reference(obs_source) if obs_source else (None, None)
+    _src_type, _src_val = parse_reference(obs_source, observations, var_names) if obs_source else (None, None)
     network_edge_label = _edge_label(_src_val) if _src_type == 'network' else None
     is_network_edge = network_edge_label is not None and not pipeline
 
     # Bound at run_experiment time by _bind_network_observations, so this template emits no monitor for it.
     is_dataset_target = obs_source and str(obs_source).startswith('dataset.subject.')
-
-    # The axes the first pipeline step reads, so an equation step may name one (`sum_axis(x, node)`): a sourced observation's own, the (time, variable, node) trajectory otherwise, unknown for an embedded constant.
-    _pipeline_input_dims = None if (network_edge_label or is_network_observation or is_dataset_target) else (_all_obs_dims.get(str(obs_source)) or ('time', 'variable', 'node'))
 
     # A monitor's `voi`: the one source column, or every source column in the listed order.
     source_cols = resolve_source_columns(obs['sources'], obs_name)
@@ -1489,14 +1424,6 @@ class ${class_name}(AbstractMonitor):
         _kernel_reach.append(_warmup_steps)
         memory_monitors.add(obs_name)
 
-    # Determine final output key - must match the actual variable name generated
-    if pipeline:
-        last_step = pipeline[-1]
-        # Use the step's output if set, otherwise the step name (matches the variable generation)
-        final_key = last_step.get('output') or last_step['name']
-    else:
-        final_key = 'data'
-
     # Collect step names and named outputs for reference resolution
     step_names = set()
     named_outputs = []  # All named outputs to expose on result
@@ -1508,15 +1435,7 @@ class ${class_name}(AbstractMonitor):
                 step_names.add(out_name)
                 named_outputs.append(out_name)
 
-    # Collect all observation references in pipeline (for cross-observation access)
-    # e.g., when a pipeline step needs another observation's output
-    referenced_observations = set()
-    for s in pipeline:
-        for arg_val in s.get('arguments', {}).values():
-            if isinstance(arg_val, str) and '.' in arg_val:
-                prefix = arg_val.split('.')[0]
-                if prefix in observations:
-                    referenced_observations.add(prefix)
+    referenced_observations = observation_reads[obs_name]
 
     # Joined per segment, the steps before the kernel's consumer run on the history and on the window separately and meet at its input, as tvboptim's HRFBold joins its `history`.
     _kernel_outputs = {step_output_var(st)[1:] for st in static_steps} | {st['name'] for st in static_steps}
@@ -1525,7 +1444,7 @@ class ${class_name}(AbstractMonitor):
     _pre_steps = [st for st in pipeline[:_join_idx] if st not in static_steps] if _segmented else []
     _segment_out = step_output_var(_pre_steps[-1]) if _pre_steps else '_data'
     # A step before the join runs inside `_segment`, so its output reaches the result only as the joined segment output.
-    _segment_only = {o.strip() for st in _pre_steps for o in (st.get('output') or st['name']).split(',')} - {_segment_out[1:]}
+    _segment_only = {o for st in _pre_steps for o in step_output_names(st.get('output'), st['name'])} - {_segment_out[1:]}
     named_outputs = [o for o in named_outputs if o not in _segment_only]
     _kernel_rows = _kernel_sample_count(_kernel_step['name'], _kernel_step.get('arguments'), functions_by_name, observation_scalars(obs)) if _segmented else 0
     for _st in _pre_steps:
@@ -1742,41 +1661,18 @@ class ${class_name}(AbstractMonitor):
 % endif
 <%
     step_name = step['name']
-    step_output = step.get('output') or step_name
     step_callable = step['callable']
     apply_dim = step.get('apply_on_dimension')
     is_static = step in static_steps
 
     # Handle multi-output steps: "frequencies, psd" -> "_frequencies, _psd"
-    def prefix_outputs(out_str):
-        """Prefix all output names with underscore."""
-        parts = [o.strip() for o in out_str.split(',')]
-        return ', '.join(f'_{p}' for p in parts)
+    prefixed_output = ', '.join(f'_{o}' for o in step_output_names(step.get('output'), step_name))
 
-    prefixed_output = prefix_outputs(step_output)
-
-    # A declared `input` names the source (`integration.result`) or an earlier step; otherwise the first step reads the window it is given, the settle its head, and every later one the step before it.
-    _declared_input = step.get('input')
-    _input_step = next((st for st in pipeline[:step_idx] if st['name'] == str(_declared_input)), None) if _declared_input else None
-    if _input_step is not None:
-        input_var = step_output_var(_input_step)
-    elif _declared_input and parse_reference(_declared_input)[0] == 'integration':
-        input_var = '_data'
-    elif _declared_input:
-        input_var = f"_{str(_declared_input).strip()}"
-    elif step_idx == 0:
-        input_var = '_data'
-        _step_dims = _pipeline_input_dims
-    else:
-        prev_step = pipeline[step_idx - 1]
-        prev_output = prev_step.get('output') or prev_step['name']
-        # For multi-output, use last output as input to next step
-        prev_parts = [o.strip() for o in prev_output.split(',')]
-        input_var = f"_{prev_parts[-1]}"
-    if not step.get('equation'):
-        # A named step's axes are those of its reduction kind, if it declares one; an equation step sets its own below, once rendered.
-        _kind = step['kind']
-        _step_dims = (_reduction_dims({'kind': _kind}) or None) if _kind else None
+    # The output this step reads (utils.step_input), the window it is given, the settle its head, where it reads the pipeline's own input.
+    _read = step_input(step.get('input'), [st['name'] for st in pipeline[:step_idx]], [step_output_names(st.get('output'), st['name']) for st in pipeline[:step_idx]])
+    input_var = '_data' if _read is None else f'_{_read}'
+    # The axes this step reads, as utils.observation_axes follows them, so an equation step may name one (`sum_axis(x, node)`), and its equation where that lays its operands by name (utils.LaidEquation).
+    _step_dims, _step_laid = (_all_step_dims[obs_name][step_idx], _all_step_laid[obs_name][step_idx]) if obs_name in _all_step_dims else (None, None)
 %>
 % if is_static:
 % if not (_segmented and step_idx < _join_idx):
@@ -1807,8 +1703,8 @@ class ${class_name}(AbstractMonitor):
                 # Reference to simulation data
                 call_parts.append(f"{arg_name}=_data")
             elif arg_val in observations:
-                # Reference to another observation's data
-                call_parts.append(f"{arg_name}=_data")
+                # Another observation's value, as its own monitor computes it.
+                call_parts.append(f"{arg_name}=_obs_data(_{arg_val}_result)")
             elif _node_label(arg_val):
                 # Resolves to the embedded per-node vector, without which the ref falls through below and the callable receives the raw reference string.
                 call_parts.append(f"{arg_name}={_node_const(_node_label(arg_val))}")
@@ -1886,8 +1782,8 @@ class ${class_name}(AbstractMonitor):
                 # Generic data reference - use input_var (previous step output)
                 call_parts.append(f"{arg_name}={input_var}")
             elif arg_val in observations:
-                # Reference to another observation's data
-                call_parts.append(f"{arg_name}=_data")
+                # Another observation's value, as its own monitor computes it.
+                call_parts.append(f"{arg_name}=_obs_data(_{arg_val}_result)")
             elif '.' in arg_val and not arg_val.replace('.', '').replace('-', '').replace('_', '').isdigit():
                 # Dotted reference: check for observation.attribute pattern (e.g., simulated_psd.psd)
                 prefix, attr = arg_val.split('.', 1)
@@ -1916,17 +1812,17 @@ class ${class_name}(AbstractMonitor):
     if not call_parts:
         call_parts.append(input_var)
 %>
-        ${prefixed_output} = ${step_name}(${', '.join(call_parts)})
+        ${prefixed_output} = ${called_name(_step_laid, step_name, obs_name, step_idx)}(${', '.join(call_parts)})
 % elif step.get('source_code'):
         ${prefixed_output} = ${step['source_code'].replace('_input', input_var)}
 % elif step.get('equation'):
 <%
     _emitted = equation_step_code(
         step['equation'], input_var, {**obs['agg_params'], **literal_arguments(step['arguments']), **(step.get('equation_params') or {})}, step.get('equation_derived'),
-        observation_scalars(obs), f"Observation {obs_name!r} step {step_name!r}", user_functions, _step_dims,
+        observation_scalars(obs), f"Observation {obs_name!r} step {step_name!r}", functions_by_name, _step_dims,
         bound={**{_a: f"_{_v}" for _a, _v in (step.get('arguments') or {}).items() if isinstance(_v, str) and _v in step_names}, **step['used']},
+        laid_axes=getattr(_step_laid, 'env', None),
     )
-    _step_dims = _equation_dims(step['equation'], _step_dims)
 %>\
         ${prefixed_output} = ${_emitted}
 % else:
@@ -1942,13 +1838,7 @@ class ${class_name}(AbstractMonitor):
 % if tail_samples or aggregation:
 <%
     # Determine input variable for declarative processing
-    if pipeline:
-        last_step = pipeline[-1]
-        last_output = last_step.get('output') or last_step['name']
-        final_parts = [o.strip() for o in last_output.split(',')]
-        decl_input = f"_{final_parts[-1]}"
-    else:
-        decl_input = '_data'
+    decl_input = step_output_var(pipeline[-1]) if pipeline else '_data'
 %>
 % if tail_samples:
         ${decl_input} = ${decl_input}[-${tail_samples}:]
@@ -1992,9 +1882,8 @@ class ${class_name}(AbstractMonitor):
 % endif
 
 <%
-    # Determine primary data - last output name or 'data'
-    final_outputs = [o.strip() for o in final_key.split(',')]
-    primary_output = final_outputs[-1] if final_outputs else 'data'
+    # The last step's (last) output, or the input itself without a pipeline.
+    primary_output = step_output_var(pipeline[-1])[1:] if pipeline else 'data'
     _out_dims = _all_obs_dims.get(obs_name, ())
     _t_axis = _out_dims.index('time') if 'time' in _out_dims else 0
     _n_t = 'len(_final)' if _t_axis == 0 else f'_final.shape[{_t_axis}]'  # the declared time axis, not the leading one
