@@ -18,6 +18,9 @@ import sympy as sp
 
 Dims = tuple[str, ...]
 
+Calls = Mapping[str, Callable[[list], Dims | None]]
+"""The axes a call to each named function leaves, given the axes of what it passes in order (``None`` for an argument whose axes are unknown), ``None`` where they are unknown: a function the code calls whose axes no rule of :data:`_RULES` follows, such as an experiment's own."""
+
 MODULE_REDUCTIONS = ("sum", "mean", "std", "var", "max", "min", "prod", "any", "all")
 """The numpy reductions an equation calls by their module names, ``name(x[, axis])``: a name given as the axis is an axis where it names one of the operand's axes (:func:`named_axis`), and a variable otherwise, whose value numpy reads as the axis."""
 
@@ -121,9 +124,9 @@ def named_axis(node, dims_of: Callable) -> int | None:
     return None if at is None else _axis_named(node.args[at], dims_of(node.args[0]))
 
 
-def axis_symbols(expr, env: Mapping[str, Dims | None] | None = None) -> set[str]:
-    """The names standing in an axis position (:data:`AXIS_ARGUMENTS`) or a name position (:data:`NAME_ARGUMENTS`) anywhere in *expr*, which are literals rather than free variables; in a module reduction's only a name of one of its operand's axes, followed through *env* (:func:`named_axis`), any other name there being a variable."""
-    dims_of = dims_reader(env or {})
+def axis_symbols(expr, env: Mapping[str, Dims | None] | None = None, calls: Calls | None = None) -> set[str]:
+    """The names standing in an axis position (:data:`AXIS_ARGUMENTS`) or a name position (:data:`NAME_ARGUMENTS`) anywhere in *expr*, which are literals rather than free variables; in a module reduction's only a name of one of its operand's axes, followed through *env* and *calls* (:func:`named_axis`), any other name there being a variable."""
+    dims_of = dims_reader(env or {}, calls)
     return {
         str(node.args[at])
         for node in sp.preorder_traversal(expr)
@@ -619,8 +622,9 @@ def expression_axes(expr, env: Mapping[str, Axes | None]) -> Axes | None:
     return _axes_reader(env)(expr)
 
 
-def _axes_reader(env: Mapping[str, Axes | None]) -> Callable:
-    """The reader :func:`expression_axes` follows *expr* with: a sub-expression to its axes given *env*, each followed once however often it is asked."""
+def _axes_reader(env: Mapping[str, Axes | None], calls: Calls | None = None) -> Callable:
+    """The reader :func:`expression_axes` follows *expr* with: a sub-expression to its axes given *env*, each followed once however often it is asked, a call to one of *calls* on the axes that rule gives it, unlabelled."""
+    calls = calls or {}
 
     @cache
     def d(node):
@@ -637,6 +641,9 @@ def _axes_reader(env: Mapping[str, Axes | None]) -> Callable:
             return base[len(node.indices) :]
         if isinstance(node, sp.Piecewise):
             return _merge([d(pair.expr) for pair in node.args] + [d(pair.cond) for pair in node.args])
+        if _called(node, calls):
+            held = calls[node.func.__name__]([None if (a := d(arg)) is None else _names(a) for arg in node.args])
+            return None if held is None else tuple((name, None) for name in held)
         if isinstance(node, sp.Function) and node.func.__name__ in _RULES:
             return _RULES[node.func.__name__](d, node.args)
         return _merge([d(a) for a in node.args]) if _combines(node) else None
@@ -644,11 +651,17 @@ def _axes_reader(env: Mapping[str, Axes | None]) -> Callable:
     return d
 
 
-def _combines(node) -> bool:
-    """Whether :func:`expression_axes` reads *node* as an elementwise combination of its arguments: an operation on arguments other than a symbol, an index and a ``Piecewise``, a function among them only where :data:`_RULES` has no rule for it and it is no array primitive outside :data:`_ELEMENTWISE`."""
+def _called(node, calls: Calls) -> bool:
+    """Whether *node* is a call to one of the functions *calls* gives the axes of, a name :data:`_RULES` follows excepted: the printer prints that name as its own operation whatever function goes by it, as ``subsample`` in the body of a function named ``subsample``."""
+    name = node.func.__name__ if isinstance(node, sp.core.function.AppliedUndef) else None
+    return name in calls and name not in _RULES
+
+
+def _combines(node, calls: Calls | None = None) -> bool:
+    """Whether :func:`expression_axes` reads *node* as an elementwise combination of its arguments: an operation on arguments other than a symbol, an index and a ``Piecewise``, a function among them only where neither *calls* nor :data:`_RULES` has a rule for it and it is no array primitive outside :data:`_ELEMENTWISE`."""
     from tvbo.parse.expression import ARRAY_FUNCTIONS
 
-    if not node.args or isinstance(node, (sp.Symbol, sp.Indexed, sp.Piecewise)):
+    if not node.args or isinstance(node, (sp.Symbol, sp.Indexed, sp.Piecewise)) or _called(node, calls or {}):
         return False
     if isinstance(node, sp.Function):
         name = node.func.__name__
@@ -669,7 +682,7 @@ class PositionalPairing(ValueError):
     """An operand whose axes cannot be followed combined with one whose axes are known, which numpy would pair by position (:func:`broadcast_by_name`)."""
 
 
-def broadcast_by_name(expr, env: Mapping[str, Dims | None]):
+def broadcast_by_name(expr, env: Mapping[str, Dims | None], calls: Calls | None = None):
     """*expr* with the operands of each elementwise combination laid on one set of axes by name, as xarray combines labelled arrays, given *env*, the axes of each symbol it reads.
 
     Where numpy would pair the operands' axes by position otherwise than by name, each array among them is wrapped in ``broadcast_axes(x, held, to)``, which moves its axes *held* into the order *to* and adds a length-one axis for each it lacks, so a value from which a reduction removed an axis meets another by name rather than by position. The combination's axes are then its operands' together, in the order *env* first names them and any other after them in the order the operands do, and an array whose axes are the trailing axes of those, in their order, is left as it is. A combination whose operands numpy already pairs by name, each operand's axes the trailing axes of the longest's (:func:`_broadcast`), is left as it is, so a positional operation after it sees the axes in numpy's order, as is one whose operands' axes cannot be followed and are beside scalars only, and the whole expression where nothing is laid; what laying rebuilds keeps its form, unevaluated.
@@ -679,7 +692,9 @@ def broadcast_by_name(expr, env: Mapping[str, Dims | None]):
         ValueError: An operand that carries one axis name more than once, as a matrix declared on ``(node, node)`` does, is combined with operands it would be laid beside, since no name tells its axes apart, naming the operand.
     """
     order = list(dict.fromkeys(name for axes in env.values() if axes for name in axes))
-    axes_of = _axes_reader({key: None if axes is None else tuple((name, None) for name in axes) for key, axes in env.items()})
+    axes_of = _axes_reader(
+        {key: None if axes is None else tuple((name, None) for name in axes) for key, axes in env.items()}, calls
+    )
 
     def laid(parts):
         held = [axes_of(part) for part in parts]
@@ -724,21 +739,21 @@ def broadcast_by_name(expr, env: Mapping[str, Dims | None]):
         if not node.args or isinstance(node, (sp.Symbol, sp.Indexed)):
             return node
         args = [rewrite(arg) for arg in node.args]
-        if _combines(node):
+        if _combines(node, calls):
             args = laid(args)
         return node if _same_parts(args, node.args) else built(node.func, args)
 
     return rewrite(sp.sympify(expr))
 
 
-def expression_dims(expr, env: Mapping[str, Dims | None]) -> Dims | None:
-    """The axes *expr*'s value carries, given *env*, the axes of each symbol it reads (``()`` for a scalar), or ``None`` where they cannot be followed: the names of :func:`expression_axes` over unknown labels."""
-    return dims_reader(env)(expr)
+def expression_dims(expr, env: Mapping[str, Dims | None], calls: Calls | None = None) -> Dims | None:
+    """The axes *expr*'s value carries, given *env*, the axes of each symbol it reads (``()`` for a scalar), and *calls*, those a call to each function they name leaves, or ``None`` where they cannot be followed: the names of :func:`expression_axes` over unknown labels."""
+    return dims_reader(env, calls)(expr)
 
 
-def dims_reader(env: Mapping[str, Dims | None]) -> Callable:
-    """:func:`expression_dims` over *env* as a reader of any sub-expression, each followed once however often it is asked, as a printer asks of every operand it resolves an axis on."""
-    d = _axes_reader({k: None if v is None else tuple((name, None) for name in v) for k, v in env.items()})
+def dims_reader(env: Mapping[str, Dims | None], calls: Calls | None = None) -> Callable:
+    """:func:`expression_dims` over *env* and *calls* as a reader of any sub-expression, each followed once however often it is asked, as a printer asks of every operand it resolves an axis on."""
+    d = _axes_reader({k: None if v is None else tuple((name, None) for name in v) for k, v in env.items()}, calls)
     return lambda node: None if (axes := d(node)) is None else _names(axes)
 
 

@@ -726,19 +726,21 @@ def _kit_analyses(
         study_analyses,
     )
 
-    analyses = study_analyses(study)
+    analyses, targets = study_analyses(study), study.targets
     by_name = {analysis_name(a): a for a in analyses}
-    deps_of = {name: dependencies(a, source_dir) for name, a in by_name.items()}
-    outside = {name: reads_outside_study(a) for name, a in by_name.items()}
+    deps_of = {name: dependencies(a, source_dir, targets) for name, a in by_name.items()}
+    outside = {name: reads_outside_study(a, targets) for name, a in by_name.items()}
     readable = {
         ep["key"] for ep in exp_plans if _wf.gathers(ep) or all(a["parameter"] == _wf.SUBJECT_AXIS for a in ep["axes"])
     }
     rules: dict[str, dict] = {}
-    for analysis in (a for stage in schedule(analyses, source_dir) for a in stage):
+    for analysis in (a for stage in schedule(analyses, source_dir, targets) for a in stage):
         name = analysis_name(analysis)
         if not is_persisted(analysis):
             continue
-        closure = analysis_closure(analyses, [name], exists=lambda n: is_persisted(by_name[n]), source_dir=source_dir)
+        closure = analysis_closure(
+            analyses, [name], exists=lambda n: is_persisted(by_name[n]), source_dir=source_dir, targets=targets
+        )
         if any(outside[n] for n in closure):
             continue
         keys = {key_of.get(e) for n in closure for e in deps_of[n]["experiments"]}

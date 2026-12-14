@@ -19,7 +19,6 @@ import ast
 import builtins
 import re
 import types
-from collections.abc import Iterable, Mapping
 
 from sympy import Function, IndexedBase, Piecewise, Product, Sum, Symbol, parse_expr, sqrt, true
 from sympy.core.basic import Basic
@@ -379,15 +378,13 @@ def array_syntax(expression: str) -> str:
     return ast.unparse(tree) if rewriter.changed else expression
 
 
-def functions_in_scope(expression: str, functions: Mapping | None, arguments: Iterable[str]) -> dict:
-    """The *functions* a body *expression* over *arguments* calls as functions: an argument the body reads shadows the function of its name, and one it calls stays a call, of that argument. The calls are read from *expression* as Python syntax (``kernel`` in ``kernel(x) + 1``), none where it is not Python syntax (implicit multiplication, ``2x``)."""
+def called_names(expression: str) -> set[str]:
+    """The names *expression* calls as functions, ``kernel`` in ``kernel(x) + 1`` but not the method ``mean`` in ``x.mean(axis=0)``, read as Python syntax; text that is not Python syntax (implicit multiplication, ``2x``) is read as the names :func:`_quantity_names` leaves out."""
     try:
         tree = ast.parse(expression, mode="eval")
     except SyntaxError:
-        tree = None
-    calls = {n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)} if tree else set()
-    arguments = set(arguments)
-    return {k: v for k, v in (functions or {}).items() if k in calls or k not in arguments}
+        return {name for name, applied in _BARE_NAME.findall(expression) if applied}
+    return {n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
 
 
 def parse_eq(
@@ -399,7 +396,7 @@ def parse_eq(
 
     Extends parsing with the ability to pass parameters, functions, symbols, and arbitrary SymPy objects commonly used in nonlinear systems dynamics.
 
-    A user-defined parameter always overrides a SymPy built-in of the same name, so a model free to call something `gamma` or `lambda` gets its own symbol rather than the special function. Indexed variables are detected in the source text and bound as `IndexedBase`, which likewise overrides any `Symbol` of that name — `x[i]` cannot be parsed against a plain `Symbol`. Index variables are picked out of `Sum` and `Product` limits and bound as plain `Symbol`s where they are not already defined.
+    A user-defined parameter always overrides a SymPy built-in of the same name, so a model free to call something `gamma` or `lambda` gets its own symbol rather than the special function. A name given both as a parameter and as a function is the function where the expression calls it (:func:`called_names`) and the parameter where it only reads it, so a function's argument named like another function of its scope is the value it is passed. Indexed variables are detected in the source text and bound as `IndexedBase`, which likewise overrides any `Symbol` of that name — `x[i]` cannot be parsed against a plain `Symbol`. Index variables are picked out of `Sum` and `Product` limits and bound as plain `Symbol`s where they are not already defined.
 
     Parameters
     ----------
@@ -442,35 +439,40 @@ def parse_eq(
         if name not in local_dict:
             local_dict[name] = fn
 
-    def _update_from_names_or_map(container, factory):
+    def _update_from_names_or_map(container, factory) -> dict:
+        """Bind each name of *container* in the parser's namespace, returning what it bound by name."""
         if not container:
-            return
+            return {}
         # Mapping case - user values override everything; an array bound with `used:` is the module constant it spells
         if isinstance(container, dict):
             from tvbo.data.matrix_io import StagedArray
 
-            local_dict.update({k: Symbol(v.name) if isinstance(v, StagedArray) else v for k, v in container.items()})
-            return
+            bound = {k: Symbol(v.name) if isinstance(v, StagedArray) else v for k, v in container.items()}
+            local_dict.update(bound)
+            return bound
         # Iterable of names/objects
+        bound = {}
         try:
             for item in container:
                 if isinstance(item, str):
-                    obj = factory(item)
-                    local_dict[item] = obj  # Override any existing (including SymPy functions)
+                    bound[item] = factory(item)  # Override any existing (including SymPy functions)
                 else:
                     # Allow passing actual SymPy objects; try to infer name
                     name = getattr(item, "name", None)
                     if name:
-                        local_dict[name] = item
+                        bound[name] = item
         except TypeError:
             # Not iterable -> ignore
             pass
+        local_dict.update(bound)
+        return bound
 
     # Parameters: create Symbols for bare string names; accept mapping of name->object/value
-    _update_from_names_or_map(parameters, Symbol)
+    given = _update_from_names_or_map(parameters, Symbol)
 
     # Functions: create undefined SymPy Functions for bare string names; accept mapping
-    _update_from_names_or_map(kwargs.pop("functions", None), lambda n: Function(n))
+    named = _update_from_names_or_map(kwargs.pop("functions", None), lambda n: Function(n))
+    displaced = {n: given[n] for n in given.keys() & named.keys()}
 
     # Symbols/variables: explicit symbols beyond parameters
     _update_from_names_or_map(kwargs.pop("symbols", None), Symbol)
@@ -507,6 +509,9 @@ def parse_eq(
         return parse_latex(expression, backend="lark")
 
     expression = array_syntax(expression)
+    if displaced:
+        calls = called_names(expression)
+        local_dict.update({n: v for n, v in displaced.items() if local_dict[n] is named[n] and n not in calls})
 
     for name in _quantity_names(expression):
         local_dict.setdefault(name, Symbol(name))
