@@ -21,7 +21,7 @@ from tvbo.adapters.bsplot import (TRANSFORMS as _TF, CUSTOM_PANELS as _CP,
                                   significance_marks as _significance_marks,
                                   scale_colormap as _scale_cmap, heatmap_orientation as _orient,
                                   to_display as _display, label_colorbar as _label_colorbar,
-                                  atlas_strip as _atlas_strip)
+                                  atlas_strip as _atlas_strip, triangle as _triangle)
 from tvbo.data.dataref import HOLDS as _HOLDS, match_output as _match_output, output_array as _output_array, refuse_padding as _refuse_padding, resolve_dim as _resolve_dim, select_labeled as _select
 from tvbo.plot import axis_rule as _axis_rule, field as _field, palette as _palette
 from tvbo.plot.capture import capture as _capture
@@ -43,6 +43,20 @@ _importlib.import_module("${m}")  # registers this study's panels/transforms int
 _open = functools.lru_cache(maxsize=None)(_open_container)   # a run's result container, opened once per distinct path in this script
 % if 'network_layer' in helpers:
 _network_layer = functools.lru_cache(maxsize=None)(_network_layer)   # a network's layer, read once per distinct layer in this script, every animation frame included
+% endif
+% if colour_groups:
+_COLOUR_GROUPS = ${repr(colour_groups)}   # each `share_color` group: the scale its members declare, and copies of the layers drawn below that its values are pooled from: edit a layer in both places
+
+
+@functools.cache
+def _colour_scale(g):
+    """The scale every member of ``share_color`` group *g* is drawn at, read once from the group's pooled values, so every frame of a movie draws it alike."""
+    return _shared_colour_limits(**_COLOUR_GROUPS[g])
+
+
+def _on_scale(ctx, g):
+    """*ctx* with its colour bar's ``opts`` on the scale of ``share_color`` group *g*."""
+    return {**ctx, "opts": {**ctx["opts"], **_colour_scale(g)}}
 % endif
 
 
@@ -322,25 +336,6 @@ def _fit_placeholders(fig):
         if not words:
             artist.set_text("…")
         print("placeholder cut to fit its slot:", label)
-
-
-def _triangle(C, which, gap=0):
-    """One triangle of a square matrix, the other half NaN, so two layers compose one image.
-
-    The halves are named as drawn: with the matrix convention (row 0 at top, ``invert_y``) ``upper`` is the top-right triangle. ``gap`` widens the matrix by that many cells and slides the two halves apart along the diagonal, leaving a blank band between them — without it the two quantities touch and read as one field.
-    """
-    if C.ndim != 2 or C.shape[0] != C.shape[1]:
-        raise ValueError(f"triangle needs a square matrix, got shape {C.shape}")
-    n, g = C.shape[0], int(gap)
-    out = np.full((n + g, n + g), np.nan)
-    ones = np.ones(C.shape, dtype=bool)
-    if which == "upper":
-        keep = np.triu(ones, 1)
-        out[:n, g:] = np.where(keep, C, np.nan)      # slid right, above the band
-    else:
-        keep = np.tril(ones, -1)
-        out[g:, :n] = np.where(keep, C, np.nan)      # slid down, below the band
-    return out
 
 
 def _fans(da, name):
@@ -900,10 +895,11 @@ ${ind}    fig.set_layout_engine("tight")
 % endif
 </%def>\
 <%def name="ctx_expr(p)">\
+<% _ctx = repr(p['ctx']) if p.get('colour_group') is None else "_on_scale(%r, %d)" % (p['ctx'], p['colour_group']) %>\
 % if animation:
-_frame_ctx(${repr(p['ctx'])}, ${repr(animation['over'])}, _pos)\
+_frame_ctx(${_ctx}, ${repr(animation['over'])}, _pos)\
 % else:
-${repr(p['ctx'])}\
+${_ctx}\
 % endif
 </%def>\
 <%def name="draw(p)">\
@@ -977,7 +973,8 @@ ${load_layer(L)}\
     _x = _y = np.arange(_C.shape[0])                # the gap widens the frame
 % endif
     _square = len(_x) == len(_y) and np.array_equal(np.asarray(_x), np.asarray(_y))
-    _im = ax.pcolormesh(_by_position(ax, "x", _x), _by_position(ax, "y", _y), _C, shading="${L.get('shading') or 'auto'}", **_mesh_style(${repr(L['style'])}, _C${', _whole' if L.get('color_range') else ''}))
+<% _style = repr(L['style']) if L.get('colour_group') is None else "{**%r, **_colour_scale(%d)}" % (L['style'], L['colour_group']) %>\
+    _im = ax.pcolormesh(_by_position(ax, "x", _x), _by_position(ax, "y", _y), _C, shading="${L.get('shading') or 'auto'}", **_mesh_style(${_style}, _C${', _whole' if L.get('color_range') else ''}))
 % if L.get('outline'):
     _outline_cells(ax, _im, ${repr(L['outline']['color'])}, ${repr(L['outline']['width'])}${', straight=True' if L['outline']['straight'] else ''})
 % endif

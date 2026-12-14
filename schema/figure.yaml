@@ -445,6 +445,10 @@ classes:
         range: string
         multivalued: true
         description: "Panel groups that share one y scale, each entry a comma-separated list of mosaic keys ('c,g,h'). Same rule as share_x."
+      share_color:
+        range: string
+        multivalued: true
+        description: "Panel groups that share one colour scale, each entry a comma-separated list of mosaic keys ('b,2'). Every heatmap layer in a group's panels, their grid cells and insets included, is drawn at limits read from the pooled values those layers paint, a `triangle` its half without the diagonal unless `color_range: whole`, and from the layers bound to the group's colour bars, and every colour bar in the group keys that scale. The limits follow the rule a single map follows: an end a member declares, as a colour bar's `vmin` or `vmax` or in a heatmap layer's `style.opts`, is honoured, a colour bar's `symmetric` centres the scale on zero and its `percentile` clips it, and an end left open spans the pooled values. A `colormap` or `center` one member declares is every member's. A layer whose result is not on disk yet adds nothing, so a panel with a `placeholder` falls back to it alone. Two members declaring one of these differently are refused, as are a panel in two groups, a panel that draws no heatmap and holds no colour bar, and a panel a drawer paints (surface, volume, network, custom, spring, table or line3d), whose drawing takes no limits from a group. Declare it wherever a figure prints one colour bar for several maps, rather than typing in limits read off the results."
       animation:
         range: Animation
         inlined: true

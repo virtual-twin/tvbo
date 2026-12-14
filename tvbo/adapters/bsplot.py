@@ -876,6 +876,45 @@ def _limits_source(layers, values):
     return _np.asarray(load_layer({**layer, "frame_pos": None}).values, dtype=float)
 
 
+def _spanned_limits(values, opts):
+    """``(vmin, vmax)`` of a colour bar's scale over *values*: :func:`_colour_limits`, not centred unless *opts* say ``symmetric``, with an end it leaves open spanning the finite values."""
+    import numpy as _np
+
+    vmin, vmax = _colour_limits(values, opts, False)
+    finite = values[_np.isfinite(values)]
+    if finite.size:
+        vmin = float(finite.min()) if vmin is None else vmin
+        vmax = float(finite.max()) if vmax is None else vmax
+    return vmin, vmax
+
+
+def _painted_on_disk(layer: dict):
+    """The values a resolved *layer* paints, flat: its whole array, or the cells a ``triangle`` keeps of every frame's matrix as the mesh orients it (:func:`_triangle_cells`, :func:`heatmap_orientation`) unless ``color_range: whole`` scales it over that matrix. Nothing while its container is not on disk."""
+    import numpy as _np
+
+    try:
+        da = load_layer(layer)
+    except FileNotFoundError:
+        return _np.empty(0)
+    values = _np.asarray(da.values, dtype=float)
+    if not layer.get("triangle") or layer.get("color_range"):
+        return _np.ravel(values)
+    n = values.shape[-1]
+    values = heatmap_orientation(da, values, layer["x"], layer["y"], n, n)
+    return values[..., _triangle_cells(values.shape[-2:], layer["triangle"])]
+
+
+def shared_colour_limits(layers: list, scale: dict) -> dict:
+    """The scale every member of one ``share_color`` group is drawn at — public API, imported by the emitted plot script.
+
+    *layers* are the resolved layers the group draws and *scale* what its members declare (:func:`_colour_groups`). The values the layers paint are pooled and scaled by the rule one colour bar follows (:func:`_spanned_limits`), and the ``cmap`` and ``center`` a member declares come with the two ends, so map and bar draw each value in one colour. A layer whose container is not on disk adds nothing (:func:`_painted_on_disk`): its panel falls back to its placeholder alone, and a group with nothing on disk leaves each member the ends it declares. Each layer is read whole, since the script hands over the layers as they were resolved, bound to no frame: an animated group keeps one scale on every frame, as :func:`_limits_source` keeps one map's.
+    """
+    import numpy as _np
+
+    vmin, vmax = _spanned_limits(_np.concatenate([_painted_on_disk(layer) for layer in layers]), scale)
+    return {**{a: scale[a] for a in ("cmap", "center") if a in scale}, "vmin": vmin, "vmax": vmax}
+
+
 def _region_labels(da):
     """The region name of each value in a per-region layer, or ``None`` when it carries none.
 
@@ -1301,7 +1340,7 @@ def colorbar_panel(fig, ax, ctx):
 
     ``shrink`` is the bar's length as a fraction of its slot, centred in it, and ``extend`` ends it in an arrow where its scale is clipped.
 
-    A spec declares all of this as ``colorbar:`` — the `Colorbar` class names and documents every attribute. This is the one panel that states its own scale: a bar attached to another panel keys the field beside it and is refused a ``colormap`` of its own. With a layer bound, an end the bar does not declare is read from the data by the rule the surface, volume and network kinds follow (:func:`_colour_limits`): ``symmetric`` centres the scale on zero, ``percentile`` clips it, and without either it spans the data, so the bar cannot drift from what it describes. ``center`` resolves exactly as the mesh resolves its own, so a bar keying centred heatmaps is the scale they were drawn on. ``decimals`` writes every tick number to that many places. ``ticklabels`` without ``ticks`` are spread evenly from the bar's lower end to its upper end, so ``[low, high]`` labels a quantity in arbitrary units at its two ends rather than with numbers that mean nothing; with ``ticks`` they name those ticks one to one, and lists of different lengths are refused, as is ``decimals`` beside them, since the labels replace the numbers it would write.
+    A spec declares all of this as ``colorbar:`` — the `Colorbar` class names and documents every attribute. This is the one panel that states its own scale: a bar attached to another panel keys the field beside it and is refused a ``colormap`` of its own. With a layer bound, an end the bar does not declare is read from the data by the rule the surface, volume and network kinds follow (:func:`_colour_limits`): ``symmetric`` centres the scale on zero, ``percentile`` clips it, and without either it spans the data, so the bar cannot drift from what it describes. A bar in a ``share_color`` group is handed the group's scale, both ends and any ``colormap`` or ``center`` a member declares (:func:`shared_colour_limits`), and its own is one of the declarations it follows. ``center`` resolves exactly as the mesh resolves its own, so a bar keying centred heatmaps is the scale they were drawn on. ``decimals`` writes every tick number to that many places. ``ticklabels`` without ``ticks`` are spread evenly from the bar's lower end to its upper end, so ``[low, high]`` labels a quantity in arbitrary units at its two ends rather than with numbers that mean nothing; with ``ticks`` they name those ticks one to one, and lists of different lengths are refused, as is ``decimals`` beside them, since the labels replace the numbers it would write.
 
     Returns the bar's own axes, so a declared frame (ticks, formats, label padding) lands on the scale rather than on the blanked slot behind it.
     """
@@ -1313,12 +1352,7 @@ def colorbar_panel(fig, ax, ctx):
     vmin, vmax = opts.get("vmin"), opts.get("vmax")
     layers = ctx.get("layers") or []
     if (vmin is None or vmax is None) and layers:
-        values = _np.asarray(load_layer(layers[0]).values, dtype=float)
-        vmin, vmax = _colour_limits(values, opts, False)
-        finite = values[_np.isfinite(values)]
-        if finite.size:
-            vmin = float(finite.min()) if vmin is None else vmin
-            vmax = float(finite.max()) if vmax is None else vmax
+        vmin, vmax = _spanned_limits(_np.asarray(load_layer(layers[0]).values, dtype=float), opts)
 
     vertical = str(opts.get("orientation", "vertical")) == "vertical"
     frac = float(opts.get("width", 0.22))
@@ -1650,7 +1684,7 @@ def network_layer(path: str, output: str, source_dir: str):
 
 
 def heatmap_orientation(da, C, x, y, nx, ny):
-    """A heatmap's array as ``(y, x)``, the order ``pcolormesh`` reads (public API).
+    """A heatmap's array as ``(y, x)``, the order ``pcolormesh`` reads, any further axes (an animation's frames) kept in front (public API).
 
     Decided by DIM NAME whenever the encoding names dims of the array. A SQUARE grid makes the two orientations indistinguishable by shape, so a shape test transposes half of them at random — silently swapping which axis the field varies along, which is a wrong figure rather than an ugly one. Falls back to the shape test only when the encoded channels are not dims of the array (a matrix addressed by index), where names cannot decide it.
 
@@ -1664,10 +1698,39 @@ def heatmap_orientation(da, C, x, y, nx, ny):
         nx: Length of the x coordinate, for the fallback.
         ny: Length of the y coordinate, for the fallback.
     """
+    import numpy as np
+
     dims = [str(d) for d in getattr(da, "dims", ())]
     if str(x) in dims and str(y) in dims:
-        return C.T if dims.index(str(x)) < dims.index(str(y)) else C
-    return C.T if C.shape == (nx, ny) else C
+        return np.moveaxis(C, [dims.index(str(y)), dims.index(str(x))], [-2, -1])
+    return np.swapaxes(C, -1, -2) if C.shape[-2:] == (nx, ny) else C
+
+
+def triangle(C, which, gap=0):
+    """One triangle of a square matrix, the other half NaN, so two layers compose one image — public API, imported by the emitted plot script.
+
+    The halves are named as drawn: with the matrix convention (row 0 at top, ``invert_y``) ``upper`` is the top-right triangle. ``gap`` widens the matrix by that many cells and slides the two halves apart along the diagonal, leaving a blank band between them — without it the two quantities touch and read as one field.
+    """
+    import numpy as np
+
+    keep = _triangle_cells(C.shape, which)
+    n, g = C.shape[0], int(gap)
+    out = np.full((n + g, n + g), np.nan)
+    if which == "upper":
+        out[:n, g:] = np.where(keep, C, np.nan)  # slid right, above the band
+    else:
+        out[g:, :n] = np.where(keep, C, np.nan)  # slid down, below the band
+    return out
+
+
+def _triangle_cells(shape, which):
+    """The cells of a square matrix of *shape* that :func:`triangle` keeps for *which*, the diagonal excluded."""
+    import numpy as np
+
+    if len(shape) != 2 or shape[0] != shape[1]:
+        raise ValueError(f"triangle needs a square matrix, got shape {tuple(shape)}")
+    ones = np.ones(shape, dtype=bool)
+    return np.triu(ones, 1) if which == "upper" else np.tril(ones, -1)
 
 
 def registered(registry, name, kind):
@@ -3897,15 +3960,100 @@ def outline_cells(ax, mesh, color, width=None, straight=False) -> None:
 
 
 def _script_helpers(drawables) -> list[str]:
-    """The adapter helpers the emitted script imports beyond its fixed set: ``box_mark`` for a box layer, ``network_layer`` for a layer reading a network and ``outline_cells`` for an outlined heatmap layer, found across panels, insets and grid cells. Imported only where used, so a script that needs none is what it always was."""
+    """The adapter helpers the emitted script imports beyond its fixed set: ``box_mark`` for a box layer, ``network_layer`` for a layer reading a network, ``outline_cells`` for an outlined heatmap layer and ``shared_colour_limits`` for a member of a ``share_color`` group (marked by :func:`_colour_groups`), found across panels, insets and grid cells. Imported only where used, so a script that needs none is what it always was."""
     found: set = set()
     for drawable in drawables:
+        found |= {"shared_colour_limits"} if drawable.get("colour_group") is not None else set()
         for layer in drawable.get("layers") or []:
             found |= {"box_mark"} if layer["mark"] == "box" else set()
             found |= {"network_layer"} if layer.get("network") else set()
             found |= {"outline_cells"} if layer.get("outline") else set()
+            found |= {"shared_colour_limits"} if layer.get("colour_group") is not None else set()
         found |= set(_script_helpers(drawable.get("insets") or []))
     return sorted(found)
+
+
+_SHARED_SCALE = tuple(_COLORBAR_PANEL_DIRECTIVES[a] for a in (*_SCALE_ATTRS, "center"))
+"""What a member of a ``share_color`` group declares for the whole group, in the names a colour bar's options and a heatmap layer's style both carry: a colour bar any of them, a heatmap layer its ``colormap`` and, in ``style.opts``, its two ends and ``center``."""
+
+
+def _nested(drawable):
+    """*drawable* and every inset and grid cell inside it, at any depth."""
+    yield drawable
+    for inset in drawable["insets"]:
+        yield from _nested(inset)
+
+
+def _colour_members(drawable, where):
+    """What *drawable* puts on the scale of the ``share_color`` group *where* names, as ``(member, the scale it declares, its name in an error, the layers it reads)``: each heatmap layer it draws, and itself when it is a colour bar.
+
+    A kind a drawer paints (``_DRAWER_KINDS``) is refused, since its drawing takes no limits from a group; a ``grid`` is not, since it only holds cells, each a drawable of its own.
+    """
+    kind, key = drawable["kind"], drawable["key"]
+    if drawable["drawer"] and kind != "grid":
+        raise ValueError(
+            f"{where}: {key!r} is a {kind} panel, whose drawing takes no limits from a group; a group sets the scale of heatmap layers and colour bars."
+        )
+    for layer in drawable["layers"]:
+        if layer["mark"] == "heatmap":
+            yield (
+                layer,
+                {a: layer["style"].get(a) for a in _SHARED_SCALE},
+                f"heatmap layer {layer['output']!r} in {key!r}",
+                [layer],
+            )
+    if kind == "colorbar":
+        ctx = drawable["ctx"]
+        yield drawable, {a: ctx["opts"].get(a) for a in _SHARED_SCALE}, f"colour bar {key!r}", ctx["layers"]
+
+
+def _share_groups(figure, slot) -> list[list[str]]:
+    """The panel keys of each group the figure's ``share_<slot>`` lists, each entry split at its commas, blanks dropped."""
+    return [[k.strip() for k in str(g).split(",") if k.strip()] for g in (getattr(figure, f"share_{slot}", None) or [])]
+
+
+def _colour_groups(figure, panels) -> list[dict]:
+    """Each ``share_color`` group of *figure* as the arguments of :func:`shared_colour_limits`: the layers its values are pooled from and the scale its members declare.
+
+    A group reaches every heatmap layer and every ``kind: colorbar`` drawable in its panels, their insets and grid cells included (:func:`_colour_members`), and marks each with the group's index under ``colour_group``, which the emitted script draws it at. Refused, naming the group: a key that is no panel of the figure, a panel in two groups, a panel that draws no heatmap and holds no colour bar, a group that reads no layer, and two members declaring one end, rule, colormap or centre of the scale differently.
+    """
+    drawables = {p["key"]: p for p in panels}
+    keyed = _share_groups(figure, "color")
+    entries = [",".join(keys) for keys in keyed]
+    owner: dict = {}
+    groups = []
+    for index, (entry, keys) in enumerate(zip(entries, keyed, strict=True)):
+        where = f"share_color group {entry!r}"
+        layers, declared = [], {}
+        for key in dict.fromkeys(keys):
+            if key not in drawables:
+                raise ValueError(f"{where}: there is no panel {key!r} in the figure.")
+            if owner.setdefault(key, index) != index:
+                raise ValueError(
+                    f"{where}: panel {key!r} is in two `share_color` groups, this one and {entries[owner[key]]!r}; a panel is drawn on one colour scale."
+                )
+            members = [m for drawable in _nested(drawables[key]) for m in _colour_members(drawable, where)]
+            if not members:
+                raise ValueError(
+                    f"{where}: panel {key!r} draws no heatmap and holds no colour bar, so it has no colour scale to share."
+                )
+            for member, scale, name, read in members:
+                member["colour_group"] = index
+                layers += read
+                for attr, value in scale.items():
+                    if value is None:
+                        continue
+                    first, by = declared.setdefault(attr, (value, name))
+                    if first != value:
+                        raise ValueError(
+                            f"{where}: {by} declares `{attr}: {first}` and {name} `{attr}: {value}`; the group is drawn on one scale, so declare it once, or alike."
+                        )
+        if not layers:
+            raise ValueError(
+                f"{where}: none of its heatmaps and colour bars reads a layer, so there are no values to set its scale from."
+            )
+        groups.append({"layers": layers, "scale": {attr: value for attr, (value, _) in declared.items()}})
+    return groups
 
 
 def build_context(figure, base_dir, outfile: str) -> dict:
@@ -3919,6 +4067,7 @@ def build_context(figure, base_dir, outfile: str) -> dict:
     animation = _animation(figure)
     panels = [_resolve_drawable(panel, key, base_dir, animation) for key, panel in _items(figure.panels)]
     _theme_reach(panels, theme)
+    colour_groups = _colour_groups(figure, panels)
     if figure.layout:
         layout = _mosaic(str(figure.layout).replace("/", "\n"))  # bsplot mosaics split rows on newline
     else:
@@ -3980,10 +4129,7 @@ def build_context(figure, base_dir, outfile: str) -> dict:
 
     rule = {slot: theme[slot] for slot in _axis_rule.SLOTS if theme.get(slot) is not None}
 
-    shared = {
-        axis: [[k.strip() for k in str(g).split(",") if k.strip()] for g in (getattr(figure, f"share_{axis}", None) or [])]
-        for axis in ("x", "y")
-    }
+    shared = {axis: _share_groups(figure, axis) for axis in ("x", "y")}
 
     return {
         "name": figure.name or "figure",
@@ -3994,6 +4140,7 @@ def build_context(figure, base_dir, outfile: str) -> dict:
         # A movie rebuilds the mosaic per frame, so the emitted script keeps the arguments that made it.
         "mosaic_kwargs": {"mosaic": layout, **{k: v for k, v in subplots_kwargs.items() if k.endswith("_ratios")}},
         "shared_scales": shared,
+        "colour_groups": colour_groups,
         "style": style_entries,
         "palette": {k: v for k, v in theme.items() if k in _palette_mod.FIELDS},
         "outfile": outfile,
