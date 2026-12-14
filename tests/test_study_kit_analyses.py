@@ -1,15 +1,17 @@
 """A study kit runs each analysis it can as a rule of its own, ordered by the ``used:`` edges, so nothing it reads is staged and every figure over it joins the default target.
 
-The rule runs ``tvbo run spec/study.yaml --analysis <name>`` from the kit's frozen study, reading what the rules before it wrote. A transient analysis has no rule and is recomputed inside each rule that reads it, so no individual-level container reaches the shared results directory; an analysis that reads something only the authoring tree holds stays out of the kit, as before.
+The rule runs ``tvbo run spec/study.yaml --analysis <name>`` from the kit's frozen study, reading what the rules before it wrote. A transient analysis has no rule and is recomputed inside each rule that reads it, so no individual-level container reaches the shared results directory; a `table:` analysis has no rule either, since the kit converts it when it is built and carries its container; an analysis that reads something only the authoring tree holds stays out of the kit, as before.
 """
 
 from __future__ import annotations
 
 import re
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import xarray as xr
 import yaml
 from typer.testing import CliRunner
 
@@ -17,6 +19,8 @@ import tvbo.datamodel.pydantic as P
 from tvbo.adapters import figure_workflow as fw
 from tvbo.cli import app
 from tvbo.cli.workflow import STUDY_SPEC, _render_template, _stage_reference_containers
+from tvbo.data.analysis_io import container_path
+from tvbo.run.study import results_root
 
 pytestmark = pytest.mark.backend_jax
 
@@ -79,9 +83,21 @@ def _write_study(root: Path, key: str, study: str, stats: str) -> Path:
     return root / f"{key}.yaml"
 
 
-def _emit(recipe: Path, out: Path):
-    """The emission of the Snakemake kit of the study *recipe* into *out*."""
-    return CliRunner().invoke(app, ["workflow", "snakemake", str(recipe), "--backend", "jax", "-o", str(out)])
+def _emit(recipe: Path, out: Path, engine: str = "snakemake"):
+    """The emission of the *engine* kit of the study *recipe* into *out*."""
+    return CliRunner().invoke(app, ["workflow", engine, str(recipe), "--backend", "jax", "-o", str(out)])
+
+
+def _run_on_node(kit: Path, node: Path, monkeypatch, analysis: str) -> Path:
+    """*kit* copied to *node*, a host that holds only the kit, and the rule of *analysis* run there as the kit runs it; the node's results directory."""
+    shutil.copytree(kit, node)
+    monkeypatch.chdir(node)
+    monkeypatch.syspath_prepend(str(node / "code"))
+    ran = CliRunner().invoke(
+        app, ["run", "spec/study.yaml", "--analysis", analysis, "--results-root", "derivatives/tvbo", "-o", "derivatives/tvbo"]
+    )
+    assert ran.exit_code == 0, ran.output
+    return node / "derivatives" / "tvbo"
 
 
 def _emit_kit(root: Path, key: str, study: str, stats: str) -> Path:
@@ -177,6 +193,24 @@ def test_a_figure_over_a_kit_analysis_binds_its_rule_and_joins_the_default_targe
     (context,) = fw.figure_contexts([_figure_over(**used)], base_dir=tmp_path, kit_analyses=KIT_MEAN)
     assert context["inputs"] == [{"value": "rules.KitLines_ana_mean.output", "raw": True}]
     assert context["kit_satisfiable"] is True
+
+
+def test_a_figure_over_a_staged_conversion_names_its_file_and_joins_the_default_target(tmp_path):
+    """A conversion the kit stages has no rule, so the figure waits for the staged file under the kit's results directory."""
+    staged = {"grid": {"rule_name": None, "iri": "tvbo:ana/KitLines/grid", "output": "ana-grid_result.h5"}}
+    (context,) = fw.figure_contexts([_figure_over(analysis="grid")], base_dir=tmp_path, kit_analyses=staged)
+    assert context["inputs"] == [{"value": 'f"{OUT_DIR}/ana-grid_result.h5"', "raw": True}]
+    assert context["kit_satisfiable"] is True
+
+
+def test_a_figure_reads_the_analyses_its_bindings_name_in_this_study():
+    """The short form and the IRI of this study name the analysis; an analysis of another study with the same name is not it."""
+    figures = [_figure_over(analysis="grid"), _figure_over(iri="tvbo:ana/Other/other")]
+    staged = {
+        name: {"rule_name": None, "iri": f"tvbo:ana/KitLines/{name}", "output": f"ana-{name}_result.h5"}
+        for name in ("grid", "other", "unread")
+    }
+    assert fw.analyses_read(figures, staged) == {"grid"}
 
 
 def test_an_analysis_of_another_study_with_the_same_name_is_not_the_kits(tmp_path):
@@ -497,51 +531,98 @@ GRID_CSV = "G,w,loss\n1,0.1,10\n1,0.2,20\n2,0.1,30\n2,0.2,40\n"
 """The table the `grid` analyses convert."""
 
 
-def test_the_table_an_analysis_converts_travels_where_the_frozen_study_reads_it(tmp_path):
-    """The kit carries the file a `table:` converts beside its frozen study, which resolves the `source` the study declares against its own folder, so the kit lists nothing to stage and the analysis converts the table with the authoring copy gone."""
+def _table_reader(table: str) -> str:
+    """The ``analyses:`` item of a persisted analysis `best` whose rule reads the `loss` of the table analysis *table*."""
+    return f"""  - name: best
+    callable: {{module: stats, name: twice}}
+    arguments:
+      m: {{used: {{analysis: {table}, output: loss}}}}
+"""
+
+
+def test_a_table_travels_as_the_container_its_conversion_writes(tmp_path):
+    """The kit converts the table its rule `best` reads when it is built and carries the container under the name the analysis writes, with no rule converting it, so it carries no table and lists none to stage."""
     root = tmp_path / "study"
     (root / "sourcedata").mkdir(parents=True)
-    table = root / "sourcedata" / "grid.csv"
-    table.write_text(GRID_CSV, encoding="utf-8")
-    kit = _emit_kit(root, "KitTable", _table_study("KitTable", _table_analysis("grid", "sourcedata/grid.csv")), STATS)
-    assert yaml.safe_load((kit / STUDY_SPEC).read_text())["analyses"][0]["table"]["source"] == "sourcedata/grid.csv"
-    assert (kit / STUDY_SPEC).parent.joinpath("sourcedata", "grid.csv").read_bytes() == table.read_bytes()
+    (root / "sourcedata" / "grid.csv").write_text(GRID_CSV, encoding="utf-8")
+    study = _table_study("KitTable", _table_analysis("grid", "sourcedata/grid.csv") + _table_reader("grid"))
+    kit = _emit_kit(root, "KitTable", study, STATS)
+    assert (kit / "derivatives" / "tvbo" / "ana-grid_result.h5").is_file()
+    assert "KitTable_ana_grid" not in (kit / "Snakefile").read_text()
+    assert not list(kit.rglob("*.csv"))
     assert not (kit / "external_inputs.tsv").exists()
-    table.unlink()
-    ran = CliRunner().invoke(app, ["run", str(kit / STUDY_SPEC), "--analysis", "grid", "-o", str(tmp_path / "out")])
-    assert ran.exit_code == 0, ran.output
+
+
+def test_a_table_nothing_in_the_kit_reads_is_not_converted(tmp_path):
+    """A persisted table no rule, experiment or figure of the kit reads, such as one only the report reads, is not converted, so the absence of its workbook does not stop the kit."""
+    study = _table_study("KitUnread", _table_analysis("unread", "sourcedata/absent.xlsx"))
+    kit = _emit_kit(tmp_path / "study", "KitUnread", study, STATS)
+    assert not (kit / "derivatives" / "tvbo" / "ana-unread_result.h5").exists()
 
 
 CLOSURE_STUDY = _table_study(
     "KitClosure",
     _table_analysis("grid", "sourcedata/grid.csv", persist=False)
-    + """  - name: best
-    callable: {module: stats, name: twice}
-    arguments:
-      m: {used: {analysis: grid, output: loss}}
-"""
+    + _table_reader("grid")
     + _table_analysis("unread", "sourcedata/unread.csv", persist=False),
 )
-"""A rule `best` that recomputes the transient table analysis `grid`, and a transient table analysis `unread` that no rule recomputes, whose file is absent."""
+"""A rule `best` that reads the transient table analysis `grid`, and a transient table analysis `unread` that nothing reads, whose file is absent."""
 
 
-def test_a_kit_carries_only_the_tables_of_the_analyses_it_runs(tmp_path):
-    """The table of the transient analysis a rule recomputes travels, and the table of one no rule runs neither travels nor stops the kit by its absence."""
+def test_a_kit_converts_the_transient_table_a_rule_reads_and_no_other(tmp_path, monkeypatch):
+    """The transient table `best` reads is converted when the kit is built and staged as a container, which `best` waits for and reads on a host that holds only the kit instead of recomputing it; `unread`, which nothing of the kit reads, is neither converted nor stops the kit by its file's absence."""
     root = tmp_path / "study"
     (root / "sourcedata").mkdir(parents=True)
     (root / "sourcedata" / "grid.csv").write_text(GRID_CSV, encoding="utf-8")
     kit = _emit_kit(root, "KitClosure", CLOSURE_STUDY, STATS)
-    carried = (kit / STUDY_SPEC).parent / "sourcedata"
-    assert sorted(p.name for p in carried.iterdir()) == ["grid.csv"]
+    results = kit / "derivatives" / "tvbo"
+    assert (results / "ana-grid_result.h5").is_file() and not (results / "ana-unread_result.h5").exists()
+    assert 'f"{OUT_DIR}/ana-grid_result.h5",' in _rule((kit / "Snakefile").read_text(), "KitClosure_ana_best")
+    assert not list(kit.rglob("*.csv"))
+    assert (_run_on_node(kit, tmp_path / "node", monkeypatch, "best") / "ana-best_result.h5").is_file()
 
 
-def test_a_table_the_frozen_study_would_read_from_outside_the_kit_is_refused(tmp_path):
-    """A `source` that leads out of the kit from the frozen study's folder names no place the kit can hold, so the emission stops, naming the analysis, and writes nothing there."""
+def test_a_table_outside_the_study_folder_is_converted_like_any_other(tmp_path):
+    """The kit carries the container, not the file, so where the file lies on this machine is no concern of the kit's."""
     root = tmp_path / "a" / "b" / "study"
     (tmp_path / "a").mkdir()
     (tmp_path / "a" / "grid.csv").write_text(GRID_CSV, encoding="utf-8")
-    recipe = _write_study(root, "KitTable", _table_study("KitTable", _table_analysis("grid", "../../grid.csv")), STATS)
+    study = _table_study("KitTable", _table_analysis("grid", "../../grid.csv") + _table_reader("grid"))
+    kit = _emit_kit(root, "KitTable", study, STATS)
+    assert (kit / "derivatives" / "tvbo" / "ana-grid_result.h5").is_file()
+
+
+LABELLED_STUDY = _table_study(
+    "KitLabelled",
+    """  - name: labeller
+    callable: {module: stats, name: mean}
+    arguments:
+      x: {used: {experiment: 1, output: integration}}
+  - name: grid
+    table:
+      source: sourcedata/sheet.csv
+      variables:
+        - name: loss
+          column: loss
+          dims: [node]
+          index: {node: {labels: {analysis: labeller, output: frequency}}}
+"""
+    + _table_reader("grid"),
+)
+"""A table `grid`, read by the rule `best`, whose axis takes its labels from `labeller`, an analysis the kit runs over its experiment."""
+
+
+def test_a_table_whose_axis_a_result_of_the_kit_labels_is_refused(tmp_path):
+    """`grid` takes its labels from `labeller`, so its conversion would wait for that rule on the node, which holds no table file, and converting it when the kit is built would read whatever `labeller` this machine holds; the kit stops, naming both."""
+    root = tmp_path / "study"
+    (root / "sourcedata").mkdir(parents=True)
+    (root / "sourcedata" / "sheet.csv").write_text("loss\n3\n1\n2\n", encoding="utf-8")
+    recipe = _write_study(root, "KitLabelled", LABELLED_STUDY, STATS)
+    held = results_root(str(recipe), None)
+    held.mkdir(parents=True)
+    xr.Dataset({"observation__frequency": (("node",), [9.0, 8.0, 7.0])}, coords={"node": ["A", "B", "C"]}).to_netcdf(
+        container_path("labeller", held), engine="h5netcdf"
+    )
     made = _emit(recipe, root / "kit")
     assert made.exit_code != 0
-    assert "'grid'" in made.output and "outside the kit" in made.output
-    assert not (root / "grid.csv").exists()
+    assert "'grid'" in made.output and "labeller" in made.output and "labels" in made.output
