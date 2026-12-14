@@ -18,6 +18,7 @@ Order (mirrors a typical "Model" methods sub-section):
   8. References
 </%doc>
 <%
+import re
 from sympy import latex, Symbol
 from tvbo.utils import report
 
@@ -131,7 +132,7 @@ _quarto_cites = ("[" + "; ".join("@" + n for n in ref_names) + "]") if (citeform
 **${model.name}**${' ' + _quarto_cites if _quarto_cites else ''}
 
 % if model.description:
-${model.description}
+${re.sub(r"(?<=\S)[ \t]*\n[ \t]*(?=\S)", " ", model.description)}
 
 % endif
 ${'; '.join(model_summary)}.
@@ -143,19 +144,19 @@ Shown **relative to the base model** (${_delta.base_label}) — only new or chan
 % if state_equations:
 **State Equations**
 
-${'\n'.join([f"$$\n{latex_equation(eq)}\n$$" for eq in state_equations])}
+${report.equation_block([latex_equation(eq) for eq in state_equations])}
 
 % endif
 % if derived_variables:
 where
 
-${'\n'.join([f"$$\n{latex_equation(eq)}\n$$" for eq in derived_variables])}
+${report.equation_block([latex_equation(eq) for eq in derived_variables])}
 
 % endif
 % if functions:
 with
 
-${'\n'.join([f"$$\n{latex_equation(eq)}\n$$" for eq in functions])}
+${report.equation_block([latex_equation(eq) for eq in functions])}
 
 % endif
 <%
@@ -198,11 +199,11 @@ ${'\n'.join(events_lines)}
 % if derived_parameters:
 **Derived Parameters**
 
-${'\n'.join([f"$$\n{latex_equation(eq)}\n$$" for eq in derived_parameters])}
+${report.equation_block([latex_equation(eq) for eq in derived_parameters])}
 
 % endif
 % if ref_names and citeformat != 'quarto':
 **References**
 
-${"\n\n".join([report.get_citation(n) for n in ref_names])}
+${"\n".join(f"- {citation}" for citation in sorted(report.get_citation(n) for n in ref_names))}
 % endif

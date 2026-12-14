@@ -1062,7 +1062,7 @@ def distribution_text(distribution):
 
 
 def metadata_text(obj):
-    """Domain / Sampling cell: bounds + enforcement + distribution."""
+    """Domain / sampling cell: bounds + enforcement + distribution."""
     from tvbo.utils import domain_enforcement
 
     bits = []
@@ -1102,7 +1102,7 @@ _PARAM_FLAGS = [("heterogeneous", "heterogeneous")]
 
 
 def equation_latex(eq, derivative_notation="dot", symbol_names=None, mul_symbol=None):
-    r"""One SymPy equation as LaTeX, with the derivative written the report's way.
+    r"""One SymPy equation as LaTeX, with the derivative written the report's way and a float that holds a whole number written as that number.
 
     Takes an already-parsed ``Eq`` — never a source string. Re-parsing an authored right-hand side needs a symbol vocabulary assembled by hand, and every symbol the assembler forgets (an event's name, a coupling term) turns into a silent fall-back to raw Python in the middle of the Methods section. ``Dynamics.get_equations()`` has already done that resolution against the model's own scope, so this only prints.
 
@@ -1112,9 +1112,10 @@ def equation_latex(eq, derivative_notation="dot", symbol_names=None, mul_symbol=
         symbol_names: ``{Symbol: latex}`` display overrides (``Dynamics.symbol_map()``).
         mul_symbol: Passed through to ``sympy.latex``.
     """
-    from sympy import Derivative, Eq, latex
+    from sympy import Derivative, Eq, Float, Integer, latex
 
     symbol_names = symbol_names or {}
+    eq = eq.xreplace({number: Integer(int(number)) for number in eq.atoms(Float) if float(number).is_integer()})  # 2.0 prints as 2, as a paper writes it
     if derivative_notation == "dot" and isinstance(eq, Eq) and isinstance(eq.lhs, Derivative):
         deriv = eq.lhs
         base = latex(deriv.expr, mul_symbol=mul_symbol, symbol_names=symbol_names)
@@ -1132,9 +1133,19 @@ def time_order(derivative):
 
 
 def derivative_latex(base, order):
-    """``base`` under ``order`` time derivatives, dotted where dots exist."""
+    """``base`` under ``order`` time derivatives, dotted where dots exist, the dot on the symbol and not on its subscript (``\\dot{y}_{0}``)."""
     dots = {1: "dot", 2: "ddot", 3: "dddot"}.get(order)
-    return f"\\{dots}{{{base}}}" if dots else f"\\frac{{d^{order}}}{{d t^{order}}} {base}"
+    if not dots:
+        return f"\\frac{{d^{order}}}{{d t^{order}}} {base}"
+    symbol = re.fullmatch(r"(\\?[A-Za-z]+)(_\{.*\}|_\w)?", base)
+    return f"\\{dots}{{{symbol[1]}}}{symbol[2] or ''}" if symbol else f"\\{dots}{{{base}}}"
+
+
+def equation_block(equations):
+    """LaTeX equations (``lhs = rhs``) as one display block aligned at their equals signs, the form a group of model equations takes in a report."""
+    lines = [equation.replace(" = ", " &= ", 1) for equation in equations]
+    separator = " \\\\[0.6em]\n" if any("\\frac" in line for line in lines) else " \\\\\n"  # fractions need air between rows
+    return "$$\n\\begin{aligned}\n" + separator.join(lines) + "\n\\end{aligned}\n$$"
 
 
 EQUATION_GROUPS = {
@@ -1429,7 +1440,7 @@ def state_variable_table(svars):
         ]
         for name, sv in name_items(svars)
     ]
-    return md_table(["Variable", "Initial Value", "Unit", "Equation", "Domain / Sampling", "Flags", "Description"], rows)
+    return md_table(["Variable", "Initial value", "Unit", "Equation", "Domain / sampling", "Flags", "Description"], rows)
 
 
 def param_table(collection, name_header="Parameter", symbolic=True, flags=None, derived=None):
@@ -1462,7 +1473,7 @@ def param_table(collection, name_header="Parameter", symbolic=True, flags=None, 
         for name, p in name_items(collection)
     ]
     return md_table(
-        [name_header, "Value", "Default", "Unit", "Domain / Sampling", "Flags", "Description"],
+        [name_header, "Value", "Default", "Unit", "Domain / sampling", "Flags", "Description"],
         rows,
         aligns=["l", "r", "l", "l", "l", "l", "l"],
     )
@@ -2492,7 +2503,7 @@ _ET_AL_MARKERS = frozenset({"others", "et al.", "al."})
 
 
 def _format_person(person) -> str:
-    """One author as `Last, F.`, using only the name parts the entry actually carries.
+    """One author as APA 7 writes it, `Last, F. M.`, with an initial for every given and middle name and `J.-P.` for a hyphenated one, using only the name parts the entry actually carries.
 
     BibTeX truncates an author list by ending it with `and others`, which pybtex parses as a person whose sole name is `others` and who has no first name; the same idiom appears in the wild as `et al.`. Taking a first initial unconditionally raised `IndexError` on every entry written that way.
 
@@ -2501,12 +2512,17 @@ def _format_person(person) -> str:
     last = " ".join([*person.prelast_names, *person.last_names]).strip()
     if last.strip("{}").lower() in _ET_AL_MARKERS:
         return "et al."
-    initials = " ".join(f"{name[0]}." for name in person.first_names if name)
+    initials = " ".join(filter(None, map(_initial, [*person.first_names, *person.middle_names])))
     return f"{last}, {initials}" if initials else last
 
 
+def _initial(name: str) -> str:
+    """A given name as its initial, `J.` for Jean and `J.-P.` for Jean-Paul; empty for a name that is only braces."""
+    return "-".join(f"{part[0]}." for part in (piece.strip("{}") for piece in name.split("-")) if part)
+
+
 def _format_authors(persons) -> str:
-    """An APA author list: `A`, `A & B`, `A, B, & C` — with a trailing `et al.` absorbed."""
+    """An APA 7 author list: `A`, `A, & B`, `A, B, & C`, with a trailing `et al.` absorbed."""
     names = [_format_person(p) for p in persons]
     if not names:
         return ""
@@ -2515,8 +2531,6 @@ def _format_authors(persons) -> str:
         return f"{', '.join(others)} et al." if others else "et al."
     if len(names) == 1:
         return names[0]
-    if len(names) == 2:
-        return f"{names[0]} & {names[1]}"
     return f"{', '.join(names[:-1])}, & {names[-1]}"
 
 
@@ -2563,45 +2577,34 @@ def render_citation(citation: Any, style: str = "apa") -> str:
 
 
 def get_citation(citation_key) -> str:
-    """Retrieve a BibTeX entry by its citation key and render it as an APA-style plain text citation.
+    """The bibliography entry *citation_key* as an APA 7 reference in Markdown: authors, year, title, the journal and volume in italics, issue, pages and the DOI as a link.
 
     Args:
         citation_key (str): The citation key to retrieve.
 
     Returns:
-        str: The citation formatted in APA style, or an error message if not found.
+        str: The reference, or a message naming the key when the bibliography lacks it.
     """
-    bib_data = db.load_bibliography()
-    if citation_key in bib_data.entries:
-        entry = bib_data.entries[citation_key]
-        author_str = _format_authors(entry.persons.get("author", []))
+    from pybtex.richtext import Text
 
-        # Format title
-        title = entry.fields.get("title", "").capitalize()
-
-        # Format year
-        year = entry.fields.get("year", "n.d.")
-
-        # Format journal or book title
-        source = entry.fields.get("journal", entry.fields.get("booktitle", ""))
-
-        # Format volume, issue, and pages
-        volume = entry.fields.get("volume", "")
-        number = entry.fields.get("number", "")
-        pages = entry.fields.get("pages", "")
-
-        # Assemble APA-style citation
-        citation = f"{author_str} ({year}). {title}. *{source}*"
-        if volume:
-            citation += f", {volume}"
-            if number:
-                citation += f"({number})"
-        if pages:
-            citation += f", {pages.replace('--', '-')}"
-        citation += "."
-        return citation
-    else:
+    entry = db.load_bibliography().entries.get(citation_key)
+    if entry is None:
         return f"Citation key '{citation_key}' not found."
+    fields = {name: str(Text.from_latex(value)) for name, value in entry.fields.items()}  # plain text, without BibTeX's braces and accent commands
+    citation = f"{_format_authors(entry.persons.get('author', []))} ({fields.get('year', 'n.d.')}). {fields.get('title', '').rstrip('.')}."
+    source = fields.get("journal") or fields.get("booktitle")
+    if source:
+        citation += f" *{source}*"
+        if fields.get("volume"):
+            citation += f", *{fields['volume']}*" + (f"({fields['number']})" if fields.get("number") else "")
+        if fields.get("pages"):
+            citation += f", {re.sub(r'-+', '–', fields['pages'])}"
+        citation += "."
+    elif fields.get("publisher"):
+        citation += f" {fields['publisher']}."
+    if fields.get("doi"):
+        citation += f" <https://doi.org/{fields['doi']}>"
+    return citation
 
 
 def to_pdf(render, outputfile):
