@@ -18,7 +18,7 @@ from typer.testing import CliRunner
 
 from tvbo.cli import app
 from tvbo.data import analysis_io, dataref
-from tvbo.datamodel import Analysis
+from tvbo.datamodel import Analysis, DataRef
 from tvbo.run.study import StudyRunError, pin_analysis_cell
 
 pytestmark = pytest.mark.backend_core
@@ -33,16 +33,19 @@ def calls(monkeypatch):
         return {"y": np.asarray(base) * scale + offset}
 
     mod.affine = affine
+    mod.partial = lambda scale=1.0, offset=0.0: (
+        affine(scale=scale, offset=offset) | ({} if (scale, offset) == (2.0, 20.0) else {"z": np.asarray(scale * offset)})
+    )
     mod.kinds = lambda scale=1.0: {"kind": np.asarray(type(scale).__name__)}
     monkeypatch.setitem(sys.modules, "_test_sweep_calls", mod)
     return mod
 
 
-def _swept(mode="product", **axes):
-    """The affine analysis, sweeping each named argument over its values."""
+def _swept(mode="product", call="affine", **axes):
+    """The analysis that calls *call* of :func:`calls`, the affine one unless named, sweeping each named argument over its values."""
     return Analysis(
         name="lines",
-        callable={"name": "affine", "module": "_test_sweep_calls"},
+        callable={"name": call, "module": "_test_sweep_calls"},
         arguments={"scale": {"value": 1.0}, "offset": {"value": 0.0}},
         explorations={
             "grid": {
@@ -88,6 +91,18 @@ def test_a_zip_sweep_pairs_the_axes_on_one_point_dim(tmp_path, calls):
     assert list(y.coords["scale"].values) == [1.0, 3.0]
     assert list(y.coords["offset"].values) == [5.0, 0.0]
     np.testing.assert_allclose(y.isel(point=1), [3.0, 6.0, 9.0])
+
+
+def test_a_zip_sweep_finds_the_cell_that_never_wrote_an_output_by_all_its_values_at_one_point(tmp_path, calls):
+    """A zip sweep names a cell by the values of all its axes at one entry of `point`, so the cell (2, 20), which never wrote `z`, is reached only where both lie at one entry: a read of (1, 20) and (2, 10), which hold 2 and 20 at different entries, is served, and a read of (2, 20) is refused."""
+    analysis_io.run_analysis(_swept(mode="zip", call="partial", scale=[1.0, 2.0, 2.0], offset=[20.0, 10.0, 20.0]), tmp_path)
+
+    def z(point):
+        return dataref.resolve_dataref(DataRef(analysis="lines", output="z", sel={"point": point}), results_root=tmp_path)
+
+    np.testing.assert_allclose(z([0, 1]).values, [20.0, 20.0])
+    with pytest.raises(ValueError, match=r"never written by the cell at scale = 2.0, offset = 20.0"):
+        z(2)
 
 
 def test_a_pinned_cell_runs_at_its_value_and_sweeps_the_rest(tmp_path, calls):
@@ -468,7 +483,7 @@ def test_an_axis_is_integer_where_every_value_is_and_its_cells_take_an_int_where
 ):
     """An axis listing integers only, a bool not counting as one, keeps them as integer coordinates, and any other axis is a float one; each cell hands an argument declared as an integer an int where every value is whole, one declared as a float a float, and one declaring no number an int on an integer axis and a float otherwise."""
     analysis = _kinds(declared, values)
-    kind = analysis_io._sweep(analysis, analysis_io.swept_axes(analysis), {"scale": declared.get("value")}, {})
+    kind = analysis_io._sweep(analysis, analysis_io.swept_axes(analysis), lambda _: ({"scale": declared.get("value")}, {}))
 
     assert kind["scale"].dtype.kind == coordinate
     assert set(kind["observation__kind"].values) == {cells}
