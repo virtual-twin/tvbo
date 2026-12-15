@@ -697,14 +697,15 @@ def render_inprocess(analysis, kwargs):
 def _per_entry(analysis, invoke, kwargs: dict, mapped: list):
     """*invoke* called once per cell of the axes *mapped*, every combination of their entries, each argument taken at that cell along the mapped axes it carries and whole along every other, the results stacked along *mapped* in the order named (:func:`_stacked_results`); an axis no argument labels stays unlabelled.
 
-    The arguments that carry one axis must label it alike, or hold as many entries along it where none labels it, since their entries are paired by position along it (:func:`_carriers`); arguments laid out by label first (``join``) satisfy that. An argument read from a container whose cells were padded onto one grid reaches each call trimmed to what its cell holds (:func:`_cut`).
+    The arguments that carry one axis must label it alike, or hold as many entries along it where none labels it, since their entries are paired by position along it (:func:`_carriers`); arguments laid out by label first (``join``) satisfy that. An argument read from a container whose cells were padded onto one grid reaches each call trimmed to what its cell holds, its padding along the axes the analysis's function skips it along left as NaN (:func:`_cut`).
     """
     carriers = _carriers(analysis, kwargs, mapped)
     firsts = {d: next(iter(carriers[d].values())) for d in mapped}
+    skipped = _skipped_axes(analysis)
 
     def at(cell):
         return {
-            k: _cut(v, entry) if (entry := {d: i for d, i in cell.items() if k in carriers[d]}) else v
+            k: _cut(v, entry, skipped) if (entry := {d: i for d, i in cell.items() if k in carriers[d]}) else v
             for k, v in kwargs.items()
         }
 
@@ -715,16 +716,46 @@ def _per_entry(analysis, invoke, kwargs: dict, mapped: list):
     return {key: value.drop_vars(unlabelled) for key, value in _stacked_results(analysis, results, labels).items()}
 
 
-def _cut(value, entry: Mapping):
-    """*value* at the cell *entry* gives its position on (``{axis: index}``), trimmed to what that cell holds where its container padded its cells onto one grid (:func:`tvbo.data.dataref.trim_to_cell`), the coordinates the cut leaves scalar dropped. An axis without labels is cut at its positions, its labels as a selection reads them (:func:`tvbo.data.dataref.index_bare_axes`), so a cell of it that never wrote *value* is found by the record that names it so."""
+def _cut(value, entry: Mapping, skipped: list):
+    """*value* at the cell *entry* gives its position on (``{axis: index}``), trimmed to what that cell holds where its container padded its cells onto one grid, its padding along the axes *skipped* left as NaN (:func:`tvbo.data.dataref.trim_to_cell`), the coordinates the cut leaves scalar dropped. An axis without labels is cut at its positions, its labels as a selection reads them (:func:`tvbo.data.dataref.index_bare_axes`), so a cell of it that never wrote *value* is found by the record that names it so."""
     value = _dref.index_bare_axes(value, entry)
     scalar = [name for name, coord in value.coords.items() if coord.dims and set(coord.dims) <= set(entry)]
-    return _dref.trim_to_cell(value.isel(entry)).drop_vars(scalar)
+    return _dref.trim_to_cell(value.isel(entry), skipped=skipped).drop_vars(scalar)
 
 
 def _mapped_axes(analysis) -> list[str]:
     """The axes ``apply_on_dimension`` names, as the containers name them: a swept parameter by its whole path."""
     return [str(d) for d in as_list(_slot(analysis, "apply_on_dimension"))]
+
+
+def _skipped_axes(analysis) -> list[str]:
+    """The axes along which the analysis's function skips the padding of cells itself, as its ``skips_padding_along`` names them, less the axes the analysis maps over, whose cells reach each call one at a time, trimmed (:func:`_per_entry`).
+
+    An entry naming an argument the function is handed, the analysis's own or else one of the curated function whose call it makes (:func:`_own_curated_entry`), stands for the axis name its ``value`` writes; any other entry is an axis name, which an argument has to carry (:func:`_kwargs_of`).
+
+    Refused, naming the analysis: an entry naming an argument whose text its ``value`` does not write, one read through ``used:``, swept or left to the callable's default, since the axis would be known only once the argument is read.
+    """
+    from tvbo.run.workflow import extract_axes
+
+    declared = [str(entry) for entry in as_list(_slot(analysis, "skips_padding_along"))]
+    if not declared:
+        return []
+    curated = _arg_items((_own_curated_entry(analysis) or {}).get("arguments"))
+    arguments = {**dict(curated), **dict(_arg_items(_slot(analysis, "arguments")))}
+    swept = {axis.parameter for axis in extract_axes(analysis)}
+    mapped = _mapped_axes(analysis)
+    axes = []
+    for entry in declared:
+        if entry in arguments:
+            text = _slot(arguments[entry], "value")
+            if not isinstance(text, str) or f"arguments.{entry}" in swept:
+                raise ValueError(
+                    f"analysis {analysis_name(analysis)!r}: `skips_padding_along` names the argument {entry!r}, whose `value` writes no axis name{' every cell shares, since it is swept' if isinstance(text, str) else ''}, so the axis its function skips the padding along is known only once it is read. Write the axis name as its `value`."
+                )
+            entry = text
+        if entry not in mapped:
+            axes.append(entry)
+    return axes
 
 
 def _carriers(analysis, kwargs: dict, dims: list) -> dict:
@@ -1614,8 +1645,8 @@ def _invoked(form):
     return form if isinstance(form, str) else (_slot(form, "module"), _slot(form, "name"))
 
 
-def _curated_arguments(analysis) -> set[str] | None:
-    """The arguments the curated function the analysis's ``iri`` names declares, where the analysis makes that function's own call, ``None`` where it does not: its ``iri`` names no curated function, or the analysis states a ``callable``, ``class_call`` or ``function`` of its own, which takes its own arguments, or the function declares none."""
+def _own_curated_entry(analysis) -> dict | None:
+    """The curated function the analysis's ``iri`` names, where the analysis makes that function's own call, ``None`` where it does not: its ``iri`` names no curated function, or the analysis states a ``callable``, ``class_call`` or ``function`` of its own, which takes its own arguments."""
     from tvbo.data.registry import curated_key
     from tvbo.datamodel.dialect import INVOCATION_FORMS, curated_entry
 
@@ -1623,7 +1654,12 @@ def _curated_arguments(analysis) -> set[str] | None:
     key = curated_key(str(iri), "Function") if iri is not None else None
     entry = curated_entry("Function", key) if key is not None else None
     own = entry is not None and all(_invoked(_slot(analysis, f)) == _invoked(entry.get(f)) for f in INVOCATION_FORMS)
-    arguments = entry.get("arguments") if own else None
+    return entry if own else None
+
+
+def _curated_arguments(analysis) -> set[str] | None:
+    """The arguments the curated function whose own call the analysis makes declares (:func:`_own_curated_entry`), ``None`` where it makes none or the function declares none."""
+    arguments = (_own_curated_entry(analysis) or {}).get("arguments")
     return {name for name, _ in _arg_items(arguments)} if arguments else None
 
 
@@ -1834,10 +1870,10 @@ def _renderer(analysis):
     return renderer
 
 
-def argument_value(arg, where: str, cells=(), **refs):
+def argument_value(arg, where: str, cells=(), skipped=(), **refs):
     """One declared argument's value: its literal ``value`` as written, the labelled array its ``used:`` reference names (:func:`tvbo.data.dataref.resolve_dataref`, given *refs*), or the arrays its ``stack`` names stacked into one (:func:`_stacked`).
 
-    The one reading of an argument that an analysis and a parameter producer share, *where* naming the argument when it declares more than one of the three or its container cannot be found. *cells* are the axes an analysis maps over (``apply_on_dimension``), along which a ``used:`` read keeps the marks of a container whose cells were padded onto one grid, for each cell to be trimmed as it is taken (:func:`_per_entry`).
+    The one reading of an argument that an analysis and a parameter producer share, *where* naming the argument when it declares more than one of the three or its container cannot be found. *cells* are the axes an analysis maps over (``apply_on_dimension``), along which a ``used:`` read keeps the marks of a container whose cells were padded onto one grid, for each cell to be trimmed as it is taken (:func:`_per_entry`); *skipped* are the axes its function skips that padding along itself (:func:`_skipped_axes`), along which a ``used:`` read and each entry of a ``stack`` hand the padding over as NaN without its marks (:func:`tvbo.data.dataref.trim_to_cell`). A ``stack`` reads its entries whole along *cells*, refused where they reach the padding there, since the array it builds keeps no marks for each cell to be trimmed by.
     """
     used = _slot(arg, "used")
     value = _slot(arg, "value")
@@ -1851,8 +1887,8 @@ def argument_value(arg, where: str, cells=(), **refs):
             f"{where}: `stack` and `{'used' if used is not None else 'value'}` are mutually exclusive — a stacked argument takes its arrays from its entries."
         )
     if stack is not None:
-        return _stacked(stack, where, **refs)
-    return value if used is None else _resolved(used, where, cells=cells, **refs)
+        return _stacked(stack, where, skipped, **refs)
+    return value if used is None else _resolved(used, where, cells=cells, skipped=skipped, **refs)
 
 
 def _resolved(used, where: str, **refs):
@@ -1863,8 +1899,8 @@ def _resolved(used, where: str, **refs):
         raise type(e)(f"{where}: {e}") from e
 
 
-def _stacked(stack, where: str, **refs):
-    """The arrays a ``stack`` names, read as arguments are (:func:`argument_value`) and stacked into one labelled array along its declared ``dims``, under the rules ``ArgumentStack`` states."""
+def _stacked(stack, where: str, skipped: list, **refs):
+    """The arrays a ``stack`` names, read as arguments are (:func:`argument_value`), the padding of cells along *skipped* left as NaN, and stacked into one labelled array along its declared ``dims``, under the rules ``ArgumentStack`` states."""
     import math
 
     import numpy as np
@@ -1879,7 +1915,7 @@ def _stacked(stack, where: str, **refs):
             raise ValueError(
                 f"{at}: labels {sorted(labels)} where the stack declares dims {dims}; an entry names one label per stacked dimension and no other."
             )
-        array = argument_value(item, at, **refs)
+        array = argument_value(item, at, skipped=skipped, **refs)
         if not isinstance(array, xr.DataArray):
             if np.ndim(array):
                 raise ValueError(f"{at}: reads an array with no named dimensions, so it cannot be stacked by name.")
@@ -2008,15 +2044,22 @@ def reference_context(results_root=None, datasets=None, source_dir=None, targets
 def _kwargs_of(analysis, refs: dict) -> dict:
     """The analysis's arguments as kwargs — literals as written, ``used:`` refs resolved against *refs* (:func:`argument_value`, :func:`reference_context`).
 
-    A sourced argument arrives as a labelled ``xarray.DataArray`` (sliced by :func:`tvbo.data.dataref.resolve_dataref`), never a bare positional array, so the callable selects by name, the marks of a container whose cells were padded onto one grid kept along the axes the analysis maps over for each cell to be trimmed as it is taken (:func:`argument_value`), and one that declares a ``join`` on the labels of the argument it names (:func:`_joined`). It arrives in its source's node order, a ``reconcile: by_label`` one included, which :func:`_on_one_node_order` lays out with the analysis's other ``by_label`` arguments. An argument a command takes as a path arrives as that path (:func:`command_paths`). Timing records of different machine classes are refused across arguments (:func:`one_machine`); a ``stack`` labels its entries with theirs.
+    A sourced argument arrives as a labelled ``xarray.DataArray`` (sliced by :func:`tvbo.data.dataref.resolve_dataref`), never a bare positional array, so the callable selects by name, the marks of a container whose cells were padded onto one grid kept along the axes the analysis maps over for each cell to be trimmed as it is taken (:func:`argument_value`), and one that declares a ``join`` on the labels of the argument it names (:func:`_joined`). Along the axes the analysis's function skips that padding along itself (:func:`_skipped_axes`) the marks are taken off and the padding left as NaN; an axis among those that no argument carries as an axis or a coordinate is refused, by the read where it reaches the padding along another axis (:func:`tvbo.data.dataref.trim_to_cell`), since which axes an argument carries is known only once it is read, and else once every argument is read. It arrives in its source's node order, a ``reconcile: by_label`` one included, which :func:`_on_one_node_order` lays out with the analysis's other ``by_label`` arguments. An argument a command takes as a path arrives as that path (:func:`command_paths`). Timing records of different machine classes are refused across arguments (:func:`one_machine`); a ``stack`` labels its entries with theirs.
     """
     name = analysis_name(analysis)
     paths = command_paths(analysis, refs["source_dir"])
-    mapped = _mapped_axes(analysis)
+    mapped, skipped = _mapped_axes(analysis), _skipped_axes(analysis)
     kwargs = {
-        key: paths[key] if key in paths else argument_value(arg, f"analysis {name!r}, argument {key!r}", mapped, **refs)
+        key: paths[key]
+        if key in paths
+        else argument_value(arg, f"analysis {name!r}, argument {key!r}", mapped, skipped, **refs)
         for key, arg in _arg_items(_slot(analysis, "arguments"))
     }
+    unknown, carried = _dref.uncarried(skipped, *kwargs.values())
+    if unknown:
+        raise ValueError(
+            f"analysis {name!r}: `skips_padding_along` names {', '.join(map(repr, unknown))}, neither an axis or coordinate an argument carries (they carry {carried}) nor an argument whose `value` writes one."
+        )
     one_machine(
         f"analysis {name!r}",
         {f"argument {key!r}": value for key, value in kwargs.items()},
@@ -2318,7 +2361,7 @@ def swept_axes(analysis) -> list:
     """The axes *analysis* sweeps (:func:`tvbo.run.workflow.extract_axes`, the experiment's own reader), each checked to hold one of its declared literal arguments as ``arguments.<name>``, or to be the axis :data:`CURATED_AXIS` over the curated functions it invokes.
 
     Raises:
-        ValueError: An axis in another scope, one on an argument the analysis does not declare, one on an argument it reads through ``used:``, one with no values declared, an axis over curated functions on an analysis declaring a form of its own, or more than one exploration, whose cells no one container could hold.
+        ValueError: An axis in another scope, one on an argument the analysis does not declare, one on an argument it reads through ``used:``, one with no values declared, an axis over curated functions on an analysis declaring a form or a ``skips_padding_along`` of its own, or more than one exploration, whose cells no one container could hold.
     """
     from tvbo.datamodel.dialect import ANALYSIS_FORMS
     from tvbo.run.workflow import extract_axes
@@ -2334,10 +2377,10 @@ def swept_axes(analysis) -> list:
         scope, _, argument = axis.parameter.partition(".")
         where = f"analysis {name!r} sweeps {axis.parameter!r}"
         if axis.parameter == CURATED_AXIS:
-            own = [k for k in ANALYSIS_FORMS if _slot(analysis, k) is not None]
+            own = [k for k in (*ANALYSIS_FORMS, "skips_padding_along") if _slot(analysis, k) not in (None, [])]
             if own:
                 raise ValueError(
-                    f"{where} and declares {', '.join(f'`{k}`' for k in own)} of its own; each cell invokes the curated function its `{CURATED_AXIS}` names."
+                    f"{where} and declares {', '.join(f'`{k}`' for k in own)} of its own; each cell invokes the curated function its `{CURATED_AXIS}` names, with the axes that function skips the padding of cells along."
                 )
         elif scope != "arguments" or not argument:
             raise ValueError(
@@ -2365,10 +2408,10 @@ def _evaluate(analysis, kwargs, node_coords):
     return with_coordinates(where, ds, declared_coordinates(where, _slot(analysis, "coords"), kwargs))
 
 
-def _curated_cells(analysis, axes, names) -> dict:
-    """``{iri: (view, defaults)}`` for each curated function the :data:`CURATED_AXIS` of *axes* names (:func:`tvbo.datamodel.dialect.expand_iri`): the analysis read with that function's invocation (:class:`_Overlay`) and the literal values the function's own arguments carry; empty for a sweep without that axis.
+def _curated_cells(analysis, axes) -> dict:
+    """``{iri: (view, defaults)}`` for each curated function the :data:`CURATED_AXIS` of *axes* names (:func:`tvbo.datamodel.dialect.expand_iri`): the analysis read with that function's invocation and the axes it skips the padding of cells along (:class:`_Overlay`), and the literal values the function's own arguments carry; empty for a sweep without that axis.
 
-    Refused, naming the analysis: an argument of *names* that none of the functions reads (:func:`_refuse_unread`).
+    Refused, naming the analysis: an argument of the analysis that none of the functions reads (:func:`_refuse_unread`).
     """
     from tvbo.datamodel.dialect import INVOCATION_FORMS, expand_iri
 
@@ -2377,36 +2420,42 @@ def _curated_cells(analysis, axes, names) -> dict:
         entry = expand_iri("Analysis", {"iri": str(iri)})
         defaults = {str(k): _slot(a, "value") for k, a in keyed_items(entry.get("arguments"), "arguments")}
         curated[iri] = (
-            _Overlay(analysis, iri=iri, **{k: entry.get(k) for k in INVOCATION_FORMS}),
+            _Overlay(analysis, iri=iri, **{k: entry.get(k) for k in (*INVOCATION_FORMS, "skips_padding_along")}),
             {k: v for k, v in defaults.items() if v is not None},
         )
     if curated:
-        _refuse_unread(analysis, [view for view, _ in curated.values()], list(names))
+        _refuse_unread(
+            analysis, [view for view, _ in curated.values()], [key for key, _ in _arg_items(_slot(analysis, "arguments"))]
+        )
     return curated
 
 
-def _cell(analysis, axes, point, kwargs, curated):
-    """``(view, kwargs)`` of one cell at *point* of the sweep *axes*: each swept argument set to its value in the type its axis and declaration give it (:func:`cell_value`), and on the :data:`CURATED_AXIS` the analysis read with the function its value names (*curated*, :func:`_curated_cells`), handed that function's argument defaults beneath the analysis's own arguments and only the arguments it reads."""
-    view, cell_kwargs = analysis, dict(kwargs)
+def _cell(axes, point, invocations):
+    """``(view, kwargs, node_coords)`` of one cell at *point* of the sweep *axes*: the entry of *invocations* (:func:`_sweep`) for the function the value on the :data:`CURATED_AXIS` names, ``None`` where the sweep has no such axis, each swept argument set to its value in the type its axis and declaration give it (:func:`cell_value`), and a curated function handed its argument defaults beneath the analysis's own arguments and only the arguments it reads."""
+    iri = next((value for axis, value in zip(axes, point, strict=True) if axis.parameter == CURATED_AXIS), None)
+    view, defaults, (kwargs, node_coords) = invocations[iri]
+    cell_kwargs = {**defaults, **kwargs}
     for axis, value in zip(axes, point, strict=True):
-        if axis.parameter == CURATED_AXIS:
-            view, defaults = curated[value]
-            cell_kwargs = {**defaults, **cell_kwargs}
-        else:
+        if axis.parameter != CURATED_AXIS:
             argument = axis.parameter.partition(".")[2]
             cell_kwargs[argument] = cell_value(kwargs[argument], value, axis)
-    reads = _reads(view, list(cell_kwargs)) if view is not analysis else None
-    return view, cell_kwargs if reads is None else {k: v for k, v in cell_kwargs.items() if k in reads}
+    reads = _reads(view, list(cell_kwargs)) if iri is not None else None
+    return view, cell_kwargs if reads is None else {k: v for k, v in cell_kwargs.items() if k in reads}, node_coords
 
 
-def _sweep(analysis, axes, kwargs, node_coords):
-    """*analysis* evaluated at every cell of its sweep *axes* (:func:`swept_axes`, :func:`_cell`), laid out by value.
+def _sweep(analysis, axes, read):
+    """*analysis* evaluated at every cell of its sweep *axes* (:func:`swept_axes`, :func:`_cell`), laid out by value, each cell's arguments read by *read* for the function it invokes (:func:`_curated_cells`), ``(kwargs, node_coords)`` as :func:`_on_one_node_order` gives them, before any cell is evaluated, and once for all the functions that skip the padding of cells along the same axes (:func:`_skipped_axes`) and alike run a command or not, a command taking an argument that names a file as its path (:func:`command_paths`).
 
     The exploration's ``mode`` makes the cells: ``product`` the full grid, its dims the axes in declaration order, each holding its values in the order declared (:func:`_product_grid`), as an experiment lays out its grid (:func:`tvbo.data.types.point_grid`); ``zip`` the paired values on one ``point`` dim with each axis's value as a coordinate on it. An axis the cells label alike keeps its coordinate. An axis they label with floating-point numbers that differ between cells, the frequencies of spectra swept over their FFT length or sampling rate (:func:`tvbo.codegen.dims._frequencies`), is laid out by position on ``<axis>_index`` and padded with NaN at its end to the longest cell, its labels kept as the coordinate ``<axis>`` on that axis and the swept axes they differ along, so the sweep holds the cells' bins and not the union of their frequencies, and a selection on ``<axis>`` in one cell reads that cell's frequencies; any other labelled axis is joined by label. An axis without a coordinate is padded the same way, so an output whose length follows a swept value, a window, is kept whole in every cell, and an axis some cells label and others do not is refused (:func:`_padded`).
     """
-    curated = _curated_cells(analysis, axes, kwargs)
+    reads, invocations = {}, {}
+    for iri, (view, defaults) in (_curated_cells(analysis, axes) or {None: (analysis, {})}).items():
+        key = (tuple(_skipped_axes(view)), _slot(_slot(view, "callable"), "command") is not None)
+        if key not in reads:
+            reads[key] = read(view)
+        invocations[iri] = (view, defaults, reads[key])
     points = _points(analysis, axes)
-    cells = [_evaluate(*_cell(analysis, axes, point, kwargs, curated), node_coords) for point in points]
+    cells = [_evaluate(*_cell(axes, point, invocations)) for point in points]
     return _laid_out(analysis, axes, points, cells)
 
 
@@ -2554,14 +2603,18 @@ def run_analysis(
         ds = _gathered(analysis, axes, parts)
     else:
         refs = reference_context(results_root, datasets, source_dir, targets)
-        kwargs, node_coords = _on_one_node_order(analysis, _kwargs_of(analysis, refs))
+
+        def read(reader):
+            return _on_one_node_order(reader, _kwargs_of(reader, refs))
+
         view = analysis if located is None else _Overlay(analysis, environment=located)
         if table is not None:
+            node_coords = read(analysis)[1]
             ds = _as_dataset(name, convert_table(analysis, source_dir, sha256, refs), _slot(analysis, "dims"), node_coords)
         elif axes:
-            ds = _sweep(view, axes, kwargs, node_coords)
+            ds = _sweep(view, axes, read)
         else:
-            ds = _evaluate(view, kwargs, node_coords)
+            ds = _evaluate(view, *read(analysis))
         ds = ds.assign_coords(pins)
 
     persisted = is_persisted(analysis)

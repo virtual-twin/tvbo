@@ -821,14 +821,14 @@ def index_bare_axes(da, sel: Mapping[str, object] | None):
     return da.assign_coords(bare) if bare else da
 
 
-def select_labeled(da, sel: Mapping[str, object] | None, cells: Collection[str] = ()):
+def select_labeled(da, sel: Mapping[str, object] | None, cells: Collection[str] = (), skipped: Collection[str] = ()):
     """Apply a label-keyed ``.sel`` to ``da``, never positional.
 
     Each entry selects along a dimension by coordinate label (``method="nearest"`` for a numeric selection, e.g. the sampled K on a continuous sweep; exact for a label, and for the cells of an exploration whose every cell is a whole run, whose axis is marked ``each_cell: run`` (:data:`WHOLE_RUN_AXIS`), so a cell that was never run is refused rather than answered with its neighbour, and for a :class:`Label` read from a reference, on an axis or coordinate that holds labels, :func:`_select_label`).
-    A selection key that is a *non-dimension* coordinate defined along a single dimension is honoured too (the operating-point-out-of-a-branch case: the container is dimmed by ``branch_point`` with ``K`` a coordinate along it) — the nearest index along that coordinate is taken. An array read from a container whose cells were padded onto one grid comes back with the padding taken off, its marks kept along *cells* for a reader that takes those cells one at a time (:func:`trim_to_cell`); any other array comes back unchanged for an empty sel.
+    A selection key that is a *non-dimension* coordinate defined along a single dimension is honoured too (the operating-point-out-of-a-branch case: the container is dimmed by ``branch_point`` with ``K`` a coordinate along it) — the nearest index along that coordinate is taken. An array read from a container whose cells were padded onto one grid comes back with the padding taken off, its marks kept along *cells* for a reader that takes those cells one at a time and taken off along *skipped* for one that skips the padding there itself (:func:`trim_to_cell`); any other array comes back unchanged for an empty sel.
     """
     if not sel:
-        return trim_to_cell(da, cells)
+        return trim_to_cell(da, cells, skipped)
     import numpy as np
 
     da = index_bare_axes(da, {dim: value for dim, value in sel.items() if not isinstance(value, Label)})
@@ -871,7 +871,7 @@ def select_labeled(da, sel: Mapping[str, object] | None, cells: Collection[str] 
                 f"dimension nor a coordinate of the sourced array (dims {tuple(da.dims)}, "
                 f"coords {tuple(da.coords)})."
             )
-    return trim_to_cell(da, cells)
+    return trim_to_cell(da, cells, skipped)
 
 
 WHOLE_RUN_AXIS = "each_cell"
@@ -900,31 +900,36 @@ def carries_padding(da) -> bool:
     return CELLS_WITHOUT in da.attrs or any(str(name).startswith(HOLDS) for name in da.coords)
 
 
-def trim_to_cell(da, cells: Collection[str] = ()):
+def trim_to_cell(da, cells: Collection[str] = (), skipped: Collection[str] = ()):
     """*da*, read from a container whose cells were padded onto one grid (:func:`tvbo.data.types.recorded_extents`), with the padding taken off, or a refusal where the read would reach that padding.
 
     Along an axis the cells hold at different labels, an array of one cell (every gathered axis selected) keeps only the labels its cell holds, so it reads back label by label what the cell wrote, and a variable the padding widened to float is returned in its stored integer or boolean type once it holds no NaN. An array across several cells passes only where every cell holds every label it reads; one that reaches labels some cells do not hold is refused, naming each cell's extent and the extent all of them share, since the padding there would pass for data and shrink every statistic over the cells without saying so. So is a read of a variable some of the cells it reads never wrote. The ``cell_holds__`` coordinates and the ``cell_dtype`` and ``cells_without`` attributes are dropped, so none reaches what is derived from the array; an array from any other container comes back unchanged.
 
-    *cells* names axes along which the reader takes the cells one at a time and trims each itself, as an analysis mapped over them does (:func:`tvbo.data.analysis_io.argument_value`): a mark over cells the array still holds along those axes alone is neither applied nor refused here, and every mark is kept for that reader.
+    *cells* names axes along which the reader takes the cells one at a time and trims each itself, as an analysis mapped over them does (:func:`tvbo.data.analysis_io.argument_value`): a mark over cells the array still holds along those axes alone is neither applied nor refused here, and every mark is kept for that reader. *skipped* names axes along which the reader takes the cells one at a time and skips their padding itself, as a function that declares them in ``skips_padding_along`` does: a mark over cells the array holds along those axes alone is taken off with the labels the gather gave an axis no cell labels, the padding left as NaN where a cell did not write, and one over those and *cells* is deferred as a mark over *cells* is.
 
     Raises:
-        ValueError: The read reaches padding: labels some of its cells do not hold, or a variable some of its cells never wrote.
+        ValueError: The read reaches padding: labels some of its cells do not hold, or a variable some of its cells never wrote, naming besides each axis of *skipped* the array carries as neither an axis nor a coordinate, such as a misspelt one.
     """
     from itertools import product
 
     import numpy as np
 
-    reached = never_written(da)
-    refused = [point for point, axes in reached if not deferred(axes, cells)]
+    reached, either = never_written(da), [*cells, *skipped]
+    refused = [point for point, axes in reached if not deferred(axes, either)]
     if refused:
-        raise ValueError(
-            f"cross-experiment sourcing: {da.name!r} was never written by the cell at {'; '.join(map(_cell_label, refused))}, so the read would return padding for it. Read the cells that wrote it with `sel`."
+        raise _padding_refused(
+            da,
+            skipped,
+            f"{da.name!r} was never written by the cell at {'; '.join(map(_cell_label, refused))}, so the read would return padding for it. Read the cells that wrote it with `sel`.",
         )
-    kept = bool(reached)
+    kept = any(not deferred(axes, skipped) for _, axes in reached)
     for name in [name for name in da.coords if str(name).startswith(HOLDS)]:
         mask, dim = da.coords[name], str(name)[len(HOLDS) :]
         gathered = [d for d in mask.dims if d != dim]
-        if deferred(gathered, cells):
+        if deferred(gathered, skipped):
+            da = da.drop_vars([name, dim] if mask.attrs.get("positional") and dim in da.dims else name)
+            continue
+        if deferred(gathered, either):
             kept = True
             continue
         if not gathered and dim in da.dims:
@@ -935,14 +940,18 @@ def trim_to_cell(da, cells: Collection[str] = ()):
             points = [dict(zip(gathered, p, strict=True)) for p in product(*(mask[d].values.tolist() for d in gathered))]
             if dim not in mask.dims:
                 short = [p for p in points if not bool(mask.sel(p))]
-                raise ValueError(
-                    f"cross-experiment sourcing: the read takes {dim!r} at {mask[dim].item()}, which the cell at {'; '.join(map(_cell_label, short))} does not hold, so it would return padding there. Select a label every cell holds, or read one cell with `sel` on {', '.join(gathered)}."
+                raise _padding_refused(
+                    da,
+                    skipped,
+                    f"the read takes {dim!r} at {mask[dim].item()}, which the cell at {'; '.join(map(_cell_label, short))} does not hold, so it would return padding there. Select a label every cell holds, or read one cell with `sel` on {', '.join(gathered)}.",
                 )
             labels = mask[dim].values
             extents = "; ".join(f"{_cell_label(p)}: {_span(labels[mask.sel(p).values])}" for p in points)
             shared = labels[mask.values.all(axis=tuple(mask.dims.index(d) for d in gathered))]
-            raise ValueError(
-                f"cross-experiment sourcing: the cells read hold {dim!r} at different extents ({extents}), and every cell holds {_span(shared)}, so a read across them would return padding beyond that. Select within the shared extent (`sel` on {dim}), or read one cell with `sel` on {', '.join(gathered)}."
+            raise _padding_refused(
+                da,
+                skipped,
+                f"the cells read hold {dim!r} at different extents ({extents}), and every cell holds {_span(shared)}, so a read across them would return padding beyond that. Select within the shared extent (`sel` on {dim}), or read one cell with `sel` on {', '.join(gathered)}.",
             )
         da = da.drop_vars(name)
     if kept:
@@ -954,6 +963,28 @@ def trim_to_cell(da, cells: Collection[str] = ()):
     da.attrs.pop(CELLS_WITHOUT, None)
     da.attrs.pop(CELL_DTYPE, None)
     return da if dtype is None or np.isnan(da.values).any() else da.astype(dtype)
+
+
+def uncarried(axes: Collection[str], *values) -> tuple[list[str], list[str]]:
+    """The entries of *axes* that none of *values* carries as an axis or a coordinate, and, sorted, the axes and coordinates they carry, the marks of cells padded onto one grid (:data:`HOLDS`) aside; a value that is no array carries none."""
+    carried = {
+        str(name)
+        for value in values
+        for name in (*getattr(value, "dims", ()), *getattr(value, "coords", ()))
+        if not str(name).startswith(HOLDS)
+    }
+    return [axis for axis in axes if axis not in carried], sorted(carried)
+
+
+def _padding_refused(da, skipped: Collection[str], reason: str) -> ValueError:
+    """The refusal of a read of *da* that would return padding for *reason* (:func:`trim_to_cell`), naming besides each axis of *skipped*, along which its reader skips padding itself, that *da* carries as neither an axis nor a coordinate, such as a misspelt one (:func:`uncarried`)."""
+    unknown, carried = uncarried(skipped, da)
+    named = (
+        f" Of the axes its reader skips the padding along (`skips_padding_along`), {', '.join(map(repr, unknown))} {'is' if len(unknown) == 1 else 'are'} neither an axis nor a coordinate of {da.name!r}, which carries {carried}."
+        if unknown
+        else ""
+    )
+    return ValueError(f"cross-experiment sourcing: {reason}{named}")
 
 
 def never_written(da) -> list[tuple[dict, set]]:
@@ -1232,6 +1263,7 @@ def resolve_dataref(
     transient: bool = True,
     reconcile: bool = True,
     cells: Collection[str] = (),
+    skipped: Collection[str] = (),
     targets=None,
 ):
     """Resolve a container-backed ``DataRef`` to a labelled :class:`xarray.DataArray`.
@@ -1250,7 +1282,7 @@ def resolve_dataref(
 
     An analysis reference reads a transient analysis this process computed (:func:`locate_analysis_container`) unless *transient* is False, which a reader of kept results (a report's number) passes to be refused it by name.
 
-    *cells* names the axes an analysis maps over: a container whose cells were padded onto one grid keeps its marks along them for the analysis to trim cell by cell (:func:`trim_to_cell`), unless the reference declares a ``transform`` or a ``coordinate``, which read the array whole.
+    *cells* names the axes an analysis maps over: a container whose cells were padded onto one grid keeps its marks along them for the analysis to trim cell by cell (:func:`trim_to_cell`), unless the reference declares a ``transform`` or a ``coordinate``, which read the array whole. *skipped* names the axes the analysis's function skips that padding along itself (``skips_padding_along``): the marks along them are taken off, the padding left as NaN where a cell did not write, before a ``transform`` or a ``coordinate`` reads the array too.
 
     A reference to a target ``quantity`` reads its published side among *targets*, the study's ``targets:``, as a 0-d array (:func:`tvbo.analysis.targets.published`), and is refused by name where *targets* is None, a reader not handed them.
 
@@ -1310,14 +1342,18 @@ def resolve_dataref(
     candidates = _exp_candidates(where[1], where[2]) if where[0] == "exp" else None
     shards = _shards_by_subject(*candidates) if candidates and subject is None else None
     if shards:
-        parts = [_read_one(xr, path, ref, stacking=True) for path in shards.values()]
+        parts = [_read_one(xr, path, ref, stacking=True, skipped=skipped) for path in shards.values()]
         da = xr.concat(parts, dim=SUBJECT_DIM, coords="minimal", compat="override", join="outer")
         da = da.assign_coords({SUBJECT_DIM: list(shards)})
         return _finish(da, ref, alias_map, model_labels, reconcile)
 
     whole = getattr(ref, "transform", None) or getattr(ref, "coordinate", None)
     out = _read_one(
-        xr, _container_at(where, subject, candidates, session=session, transient=transient), ref, cells=() if whole else cells
+        xr,
+        _container_at(where, subject, candidates, session=session, transient=transient),
+        ref,
+        cells=() if whole else cells,
+        skipped=skipped,
     )
     if not isinstance(out, xr.DataArray):
         return out
@@ -1350,8 +1386,8 @@ def _coordinate(da, ref):
     return da[found].reset_coords(drop=True)
 
 
-def _read_one(xr, path, ref, *, stacking=False, cells: Collection[str] = ()):
-    """WHICH and SLICE on one container: the selected array loaded and detached, its padding marks kept along *cells* (:func:`select_labeled`), or a whole table.
+def _read_one(xr, path, ref, *, stacking=False, cells: Collection[str] = (), skipped: Collection[str] = ()):
+    """WHICH and SLICE on one container: the selected array loaded and detached, its padding marks kept along *cells* and taken off along *skipped* (:func:`select_labeled`), or a whole table.
 
     A table cannot be stacked into a cohort, so a cohort read that meets one raises rather than returning one subject's table. The `trial` a reference's `sel` names for a ``network.`` output goes to the per-trial check (:func:`output_array`) rather than to the selection, since the network a run froze has no trial axis.
     """
@@ -1381,7 +1417,7 @@ def _read_one(xr, path, ref, *, stacking=False, cells: Collection[str] = ()):
                     "consuming callable."
                 ) from None
             return table
-        da = select_labeled(da, sel, cells)
+        da = select_labeled(da, sel, cells, skipped)
         return da.load()
     finally:
         ds.close()

@@ -86,7 +86,7 @@ def _evaluated(analysis, kwargs, labelled=False):
     """*analysis* evaluated on *kwargs* as a run evaluates it, every cell of its sweep where it declares one; *labelled*, as its container holds it, with the coordinates it declares."""
     axes = analysis_io.swept_axes(analysis)
     if axes:
-        return analysis_io._sweep(analysis, axes, kwargs, {})
+        return analysis_io._sweep(analysis, axes, lambda _: (kwargs, {}))
     return analysis_io._evaluate(analysis, kwargs, {}) if labelled else analysis_io._render(analysis, kwargs)
 
 
@@ -687,7 +687,9 @@ def test_an_argument_one_cell_of_an_iri_sweep_reads_is_accepted_and_handed_only_
 
 def test_an_argument_no_cell_of_an_iri_sweep_reads_is_refused():
     iris = ["tvbo:functions/CDFDistance", "tvbo:functions/KolmogorovSmirnovDistance"]
-    search = Analysis(name="loss", explorations=_explored(iri=iris), execution={"backend": "tvboptim"})
+    search = Analysis(
+        name="loss", arguments={"dx": {"value": 0.04}}, explorations=_explored(iri=iris), execution={"backend": "tvboptim"}
+    )
     with pytest.raises(ValueError, match="reads no argument named `dx`"):
         _evaluated(search, {**DENSITIES, "dx": 0.04})
 
