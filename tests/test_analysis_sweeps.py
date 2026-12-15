@@ -483,7 +483,7 @@ def test_an_axis_is_integer_where_every_value_is_and_its_cells_take_an_int_where
 ):
     """An axis listing integers only, a bool not counting as one, keeps them as integer coordinates, and any other axis is a float one; each cell hands an argument declared as an integer an int where every value is whole, one declared as a float a float, and one declaring no number an int on an integer axis and a float otherwise."""
     analysis = _kinds(declared, values)
-    kind = analysis_io._sweep(analysis, analysis_io.swept_axes(analysis), {"scale": declared.get("value")}, {})
+    kind = analysis_io._sweep(analysis, analysis_io.swept_axes(analysis), lambda _: ({"scale": declared.get("value")}, {}))
 
     assert kind["scale"].dtype.kind == coordinate
     assert set(kind["observation__kind"].values) == {cells}
