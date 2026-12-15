@@ -10,6 +10,10 @@ source ${sb["venv"]}/bin/activate
 % for _line in (sb.get("setup") or []):
 ${_line}
 % endfor
+% if plan.container:
+## A container's read-only image compiles Julia's caches into tvbo's cache (`tvbo.adapters.julia`), which goes in the kit, on the cluster's scratch, rather than under a small home quota; a value an `env:` entry of the declared environment sets replaces it.
+export TVBO_CACHE="$(pwd)/.cache/tvbo"
+% endif
 ## Shell-quoted by the plan builder, so the values are emitted verbatim.
 % for _e in (sb.get("env") or []):
 export ${_e["name"]}=${_e["value"]}
