@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import functools
 import importlib
+import inspect
 import itertools
 import logging
 import numbers
@@ -662,20 +663,10 @@ def render_inprocess(analysis, kwargs):
     name = analysis_name(analysis)
 
     call = _slot(analysis, "callable")
-    cls_ref = _slot(analysis, "class_call")
     if _slot(call, "command") is not None:
         raise ValueError(f"analysis {name!r}: declares a `callable.command`, which `execution.backend: command` runs.")
-    if call is not None:
-        invoke = _import_attr(str(_slot(call, "module", "")), str(_slot(call, "name", "")), name)
-        if not callable(invoke):
-            raise TypeError(f"analysis {name!r}: {_slot(call, 'name')} is not callable.")
-    elif cls_ref is not None:
-        cls = _import_attr(str(_slot(cls_ref, "module", "")), str(_slot(cls_ref, "name", "")), name)
-        ctor = {key: _slot(a, "value") for key, a in _arg_items(_slot(cls_ref, "constructor_args"), "constructor_args")}
-
-        def invoke(**call_kwargs):
-            return cls(**ctor)(**call_kwargs)
-    else:
+    declared_call = _invoked_callable(analysis)
+    if declared_call is None:
         from tvbo.datamodel.dialect import ANALYSIS_FORMS
 
         declared = [k for k in ANALYSIS_FORMS if _slot(analysis, k) is not None]
@@ -687,6 +678,19 @@ def render_inprocess(analysis, kwargs):
             "pipeline, which is evaluated inside a run, and an `equation:` or `procedure:` "
             "over saved data is rendered by `execution.backend: tvboptim`."
         )
+    invoked, is_class = declared_call
+    if is_class:
+        ctor = {
+            key: _slot(a, "value")
+            for key, a in _arg_items(_slot(_slot(analysis, "class_call"), "constructor_args"), "constructor_args")
+        }
+
+        def invoke(**call_kwargs):
+            return invoked(**ctor)(**call_kwargs)
+    else:
+        invoke = invoked
+        if not callable(invoke):
+            raise TypeError(f"analysis {name!r}: {_slot(call, 'name')} is not callable.")
     precision, at_precision = _declared_precision(_slot(analysis, "execution"))
     kwargs = {k: _floats_as(v, precision) for k, v in kwargs.items()}
     mapped = _mapped_axes(analysis)
@@ -1664,7 +1668,7 @@ def _curated_arguments(analysis) -> set[str] | None:
 
 
 def _invocation_reads(analysis, names: list):
-    """The entries of *names* the analysis's ``equation``, any step or output of its ``procedure`` (its ``coords`` included), a placeholder of its ``callable.command`` or the curated function its ``iri`` names (:func:`_curated_arguments`) read, or ``None`` for an invocation whose reads cannot be told from its declaration (a ``callable:`` or ``class_call:`` of its own, a procedure with an equation step that has no expression, a call step reading a name not in scope, or an argument, step or output named like a function its expressions call, which :func:`_procedure_plan` refuses by name)."""
+    """The entries of *names* the analysis's ``equation``, any step or output of its ``procedure`` (its ``coords`` included), a placeholder of its ``callable.command``, the curated function its ``iri`` names (:func:`_curated_arguments`) or a ``callable`` or ``class_call`` of its own (:func:`_callable_parameters`) read, every entry where that callable takes any keyword (``**kwargs``), or ``None`` for an invocation whose reads cannot be told (a callable whose signature cannot be read or that runs in an interpreter ``environment``, a procedure with an equation step that has no expression, a call step reading a name not in scope, or an argument, step or output named like a function its expressions call, which :func:`_procedure_plan` refuses by name)."""
     command = _slot(_slot(analysis, "callable"), "command")
     if command is not None:
         from tvbo.run.command import placeholders
@@ -1689,7 +1693,54 @@ def _invocation_reads(analysis, names: list):
     if rhs is not None:
         return set(_names_read(rhs, tuple(names)))
     declared = _curated_arguments(analysis)
-    return None if declared is None else declared & set(names)
+    if declared is not None:
+        return declared & set(names)
+    parameters = _callable_parameters(analysis)
+    if parameters is None:
+        return None
+    if any(p.kind is p.VAR_KEYWORD for p in parameters):
+        return set(names)
+    return {p.name for p in parameters if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)} & set(names)
+
+
+def _invoked_callable(analysis) -> tuple | None:
+    """``(invoked, is_class)``: the ``callable`` or ``class_call`` *analysis* declares, as imported, and whether it is the class; ``None`` where it declares neither."""
+    call = _slot(analysis, "callable")
+    form = call if call is not None else _slot(analysis, "class_call")
+    if form is None:
+        return None
+    return _import_attr(str(_slot(form, "module", "")), str(_slot(form, "name", "")), analysis_name(analysis)), call is None
+
+
+def _callable_parameters(analysis) -> list | None:
+    """The parameters of the ``callable`` *analysis* declares, or of the ``__call__`` of its ``class_call`` as an instance is called, without the ``self`` a plain method takes and a ``staticmethod`` or ``classmethod`` does not, each as its own signature states them, a ``functools.wraps`` wrapper's and not the function it wraps (:func:`_invoked_callable`); ``None`` where it declares neither, its ``callable`` runs a ``command``, it runs in an interpreter ``environment`` (:func:`interpreter_environment`), which imports it there, or its signature cannot be read."""
+    if _slot(_slot(analysis, "callable"), "command") is not None or interpreter_environment(analysis) is not None:
+        return None
+    declared = _invoked_callable(analysis)
+    if declared is None:
+        return None
+    invoked, is_class = declared
+    takes_self = is_class and not isinstance(inspect.getattr_static(invoked, "__call__", None), (staticmethod, classmethod))
+    try:
+        parameters = list(
+            inspect.signature(invoked.__call__ if is_class else invoked, follow_wrapped=False).parameters.values()
+        )
+    except (TypeError, ValueError):
+        return None
+    return parameters[1:] if takes_self else parameters
+
+
+def _taken_by_position(views: list, unread: list) -> str:
+    """The sentence naming why a callable of *views* (:func:`_callable_parameters`) may not be handed the entries of *unread*, an analysis handing every argument by keyword: that it takes them by position only (``/``), or, where it takes positional arguments (``*args``), that they cannot reach those if meant for them, said as a condition since a misspelt name is not; empty where neither holds."""
+    for view in views:
+        parameters = _callable_parameters(view) or []
+        by_position = [p.name for p in parameters if p.kind is p.POSITIONAL_ONLY and p.name in unread]
+        if by_position:
+            return f" Its callable takes {', '.join(f'`{k}`' for k in by_position)} by position only (`/`), and an analysis hands every argument by keyword: make {'it a keyword parameter' if len(by_position) == 1 else 'them keyword parameters'}."
+        starred = next((p.name for p in parameters if p.kind is p.VAR_POSITIONAL), None)
+        if starred is not None:
+            return f" If {', '.join(f'`{k}`' for k in unread)} {'is' if len(unread) == 1 else 'are'} meant for its positional arguments (`*{starred}`): an analysis hands every argument by keyword, so name each as a parameter."
+    return ""
 
 
 def _refuse_unread(analysis, views: list, names: list) -> None:
@@ -1700,7 +1751,7 @@ def _refuse_unread(analysis, views: list, names: list) -> None:
     unread = sorted(set(names).difference(*reads))
     if unread:
         raise ValueError(
-            f"analysis {analysis_name(analysis)!r}: reads no argument named {', '.join(f'`{k}`' for k in unread)}; every declared argument and swept axis is read by its equation, by a step or output of its procedure, by a placeholder of its command, by the curated function its `iri` names, which declares the arguments it takes, by one of the functions its `iri` sweep invokes, or by one of its `coords`."
+            f"analysis {analysis_name(analysis)!r}: reads no argument named {', '.join(f'`{k}`' for k in unread)}; every declared argument and swept axis is read by its equation, by a step or output of its procedure, by a placeholder of its command, by the curated function its `iri` names, which declares the arguments it takes, by a keyword parameter of its own `callable` or `class_call`, by one of the functions its `iri` sweep invokes, or by one of its `coords`.{_taken_by_position(views, unread)}"
         )
 
 
@@ -1782,7 +1833,7 @@ _DEFAULT_RENDERER = "inprocess"
 
 
 def _render(analysis, kwargs):
-    """Dispatch the declared invocation to the renderer its ``execution.backend`` names, after refusing a clash of forms (:func:`_refuse_beside`) and an argument nothing reads (:func:`_refuse_unread`), handing it the arguments its invocation reads: one only the analysis's own ``coords`` read labels the result (:func:`declared_coordinates`) and is no operand."""
+    """Dispatch the declared invocation to the renderer its ``execution.backend`` names, after refusing a clash of forms (:func:`_refuse_beside`) and an argument nothing reads (:func:`_refuse_unread`), handing it the arguments its invocation reads (:func:`_invocation_reads`), a curated function's and a ``callable`` or ``class_call`` of its own alike: one only the analysis's own ``coords`` read labels the result (:func:`declared_coordinates`) and is no operand."""
     if _slot(_slot(analysis, "execution"), "timing") is not None and _backend(analysis) not in TIMED_RENDERERS:
         raise NotImplementedError(
             f"analysis {analysis_name(analysis)!r} declares `execution.timing`, and only an analysis that runs a command (`execution.backend: command`) or in an `environment` times what it runs: any other timing record is a run's, declared under an experiment's `execution`."
