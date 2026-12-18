@@ -426,14 +426,14 @@ def convert_table(analysis, source_dir=None, sha256: str | None = None, refs: di
 
 
 def _index_labels(ref, dim: str, where: str, refs: dict, read: dict):
-    """The labels the reference *ref* carries for *dim*: the array's coordinate along *dim*, or along ``<dim>_i`` and ``<dim>_j`` where it has no *dim* and they agree, as a network layer's do, each axis found as a ``sel`` finds it (:func:`tvbo.data.dataref.resolve_dim`); ``None`` without a reference. The array is read against *refs* once per reference and kept in *read*, keyed by the reference's dump, for the other dims it labels. Refused, naming the array's axes: a reference with none of these axes, and one whose axis carries no coordinate or whose two axes are labelled differently, since the sheet would otherwise be labelled by position."""
+    """The labels the reference *ref* carries for *dim*: the array's coordinate along *dim*, or along ``<dim>_i`` and ``<dim>_j`` where it has no *dim* and they agree, as a network layer's do, each axis found as a ``sel`` finds it (:func:`tvbo.data.dataref.resolve_dim`); ``None`` without a reference. The array is read for its labels alone (``labels``), so no mark a gather keeps of the values of its cells applies, against *refs* once per reference and kept in *read*, keyed by the reference's dump, for the other dims it labels. Refused, naming the array's axes: a reference with none of these axes, and one whose axis carries no coordinate or whose two axes are labelled differently, since the sheet would otherwise be labelled by position."""
     import numpy as np
 
     if ref is None:
         return None
     key = ref.model_dump_json()
     if key not in read:
-        read[key] = _resolved(ref, where, **refs)
+        read[key] = _resolved(ref, where, labels=True, **refs)
     array = read[key]
     found = [_dref.resolve_dim(array, axis) for axis in (dim, f"{dim}_i", f"{dim}_j")]
     axes = found[:1] if found[0] in array.dims else [axis for axis in found[1:] if axis in array.dims]
@@ -701,17 +701,20 @@ def render_inprocess(analysis, kwargs):
 def _per_entry(analysis, invoke, kwargs: dict, mapped: list):
     """*invoke* called once per cell of the axes *mapped*, every combination of their entries, each argument taken at that cell along the mapped axes it carries and whole along every other, the results stacked along *mapped* in the order named (:func:`_stacked_results`); an axis no argument labels stays unlabelled.
 
-    The arguments that carry one axis must label it alike, or hold as many entries along it where none labels it, since their entries are paired by position along it (:func:`_carriers`); arguments laid out by label first (``join``) satisfy that. An argument read from a container whose cells were padded onto one grid reaches each call trimmed to what its cell holds, its padding along the axes the analysis's function skips it along left as NaN (:func:`_cut`).
+    The arguments that carry one axis must label it alike, or hold as many entries along it where none labels it, since their entries are paired by position along it (:func:`_carriers`); arguments laid out by label first (``join``) satisfy that. An argument read from a container whose cells were padded onto one grid reaches each call trimmed to what its cell holds, its padding along the axes the analysis's function skips it along left as NaN (:func:`_cut`), and timing records of different machine classes are refused across the arguments of one call (:func:`_arguments_on_one_machine`).
     """
     carriers = _carriers(analysis, kwargs, mapped)
     firsts = {d: next(iter(carriers[d].values())) for d in mapped}
     skipped = _skipped_axes(analysis)
 
     def at(cell):
-        return {
+        cut = {
             k: _cut(v, entry, skipped) if (entry := {d: i for d, i in cell.items() if k in carriers[d]}) else v
             for k, v in kwargs.items()
         }
+        labels = {d: firsts[d][d].values[i] if d in firsts[d].coords else i for d, i in cell.items()}
+        _arguments_on_one_machine(analysis, cut, f" at {', '.join(f'{d} = {label}' for d, label in labels.items())}")
+        return cut
 
     sizes = [range(firsts[d].sizes[d]) for d in mapped]
     results = [invoke(**at(dict(zip(mapped, cell, strict=True)))) for cell in itertools.product(*sizes)]
@@ -721,10 +724,10 @@ def _per_entry(analysis, invoke, kwargs: dict, mapped: list):
 
 
 def _cut(value, entry: Mapping, skipped: list):
-    """*value* at the cell *entry* gives its position on (``{axis: index}``), trimmed to what that cell holds where its container padded its cells onto one grid, its padding along the axes *skipped* left as NaN (:func:`tvbo.data.dataref.trim_to_cell`), the coordinates the cut leaves scalar dropped. An axis without labels is cut at its positions, its labels as a selection reads them (:func:`tvbo.data.dataref.index_bare_axes`), so a cell of it that never wrote *value* is found by the record that names it so."""
+    """*value* at the cell *entry* gives its position on (``{axis: index}``), trimmed to what that cell holds where its container padded its cells onto one grid, its padding along the axes *skipped* left as NaN, and a timing record whose cells name their machines read on that cell's (:func:`tvbo.data.dataref.trim_to_cell`), the coordinates the cut leaves scalar dropped. An axis without labels is cut at its positions, its labels as a selection reads them (:func:`tvbo.data.dataref.index_bare_axes`), so a cell of it that never wrote *value* is found by the record that names it so."""
     value = _dref.index_bare_axes(value, entry)
     scalar = [name for name, coord in value.coords.items() if coord.dims and set(coord.dims) <= set(entry)]
-    return _dref.trim_to_cell(value.isel(entry), skipped=skipped).drop_vars(scalar)
+    return _dref.trim_to_cell(value.isel(entry), skipped=skipped).drop_vars(scalar, errors="ignore")
 
 
 def _mapped_axes(analysis) -> list[str]:
@@ -804,7 +807,7 @@ def _stacked_results(analysis, results: list, axes: Mapping):
 
 
 def _product_grid(cells: list, axes: Mapping, where: str):
-    """*cells*, datasets that are the results of one computation at each cell of the product of *axes* (``{dim: labels}``, the last axis varying fastest), as one grid that leads with *axes*, each labelled by its labels in the order given: padded (:func:`_padded_cells`), joined by label along any axis they label, a coordinate they give different values kept along the axes of *axes* it differs along, and recording what each cell held (:func:`tvbo.data.types.recorded_extents`).
+    """*cells*, datasets that are the results of one computation at each cell of the product of *axes* (``{dim: labels}``, the last axis varying fastest), as one grid that leads with *axes*, each labelled by its labels in the order given: padded (:func:`_padded_cells`), joined by label along any axis they label, keeping the attributes every cell gives alike (:func:`tvbo.data.dataref.joined_attrs`), a coordinate they give different values kept along the axes of *axes* it differs along, and recording what each cell held (:func:`tvbo.data.types.recorded_extents`).
 
     *cells* is emptied once they are padded, so the grid holds each cell only until it is joined, at its peak about twice the grid.
     """
@@ -812,13 +815,17 @@ def _product_grid(cells: list, axes: Mapping, where: str):
 
     from tvbo.data.types import recorded_extents
 
-    padded, extents = _padded_cells(cells, list(axes), list(itertools.product(*axes.values())), where)
+    padded, extents, machines = _padded_cells(cells, list(axes), list(itertools.product(*axes.values())), where)
     cells.clear()
     for dim, labels in reversed(list(axes.items())):
         index = xr.DataArray(list(labels), dims=dim, name=dim)
-        padded = [xr.concat(padded[i : i + len(index)], dim=index, join="outer") for i in range(0, len(padded), len(index))]
+        padded = [
+            xr.concat(padded[i : i + len(index)], dim=index, join="outer", combine_attrs=_dref.joined_attrs)
+            for i in range(0, len(padded), len(index))
+        ]
     (grid,) = padded
-    return recorded_extents(grid, extents, _grid_positions({dim: len(labels) for dim, labels in axes.items()}))
+    positions = _grid_positions({dim: len(labels) for dim, labels in axes.items()})
+    return _dref.with_cell_machines(recorded_extents(grid, extents, positions), machines, positions)
 
 
 def _grid_positions(sizes: Mapping) -> list[dict]:
@@ -848,7 +855,7 @@ def _padded(objs: list, dims: list, points: list[tuple], where: str) -> list:
 
 
 def _padded_cells(cells: list, dims: list, points: list[tuple], where: str) -> tuple:
-    """``(padded, extents)``: *cells*, datasets that are the results of one computation at different settings, padded as :func:`_padded` pads them once the records of their own padding are taken off, and what each held before, those records included (:func:`tvbo.data.types.cell_extents`), for the grid they are joined into to record (:func:`tvbo.data.types.recorded_extents`).
+    """``(padded, extents, machines)``: *cells*, datasets that are the results of one computation at different settings, padded as :func:`_padded` pads them once the records of their own padding are taken off, what each held before, those records included (:func:`tvbo.data.types.cell_extents`), and the machine each one's timing record names where they name more than one class, taken off the record (:func:`tvbo.data.dataref.machines_apart`), for the grid they are joined into to record (:func:`tvbo.data.types.recorded_extents`, :func:`tvbo.data.dataref.with_cell_machines`), so a result computed per cell from timings of different machines is not attributed to the first cell's.
 
     An axis they all label with floating-point numbers that differ as sets from cell to cell is a grid each cell samples at its own setting, such as the frequencies of spectra swept over their sampling rate. It is laid out by position on the axis ``<axis>_index``, padded the same way, and its labels stay the coordinate ``<axis>`` along it, marked :data:`BY_POSITION`, so the cells take the room of their own values and never of the union of their labels, and a selection on ``<axis>`` reads the labels of the cell it is made in.
     """
@@ -873,8 +880,10 @@ def _padded_cells(cells: list, dims: list, points: list[tuple], where: str) -> t
     cells = [
         o.assign_coords({d: o[d].assign_attrs({BY_POSITION: f"{d}_index"}) for d in unlike if d in o.coords}) for o in cells
     ]
+    cells = [o.copy() for o in cells]
+    machines = _dref.machines_apart([list(o.data_vars.values()) for o in cells])
     cells, extents = cell_extents(cells)
-    return _padded(cells, dims, points, where), extents
+    return _padded(cells, dims, points, where), extents, machines
 
 
 def _on_own_labels(cell):
@@ -1251,10 +1260,15 @@ def render_tvboptim(analysis, kwargs):
 
 
 def _per_cell(analysis, kwargs) -> dict:
-    """The ``equation:`` of *analysis* evaluated once per cell of its mapped axes, each argument trimmed to its cell, and the results stacked as an in-process analysis's are (:func:`_per_entry`), shaped as the vectorised evaluation shapes them: each cell takes the declared ``dims`` but the mapped axes, and an ``aggregate`` over a mapped axis reduces the stacked cells, a read across them that reaches their padding refused (:func:`tvbo.data.dataref.trim_to_cell`)."""
+    """The ``equation:`` of *analysis* evaluated once per cell of its mapped axes, each argument trimmed to its cell, and the results stacked as an in-process analysis's are (:func:`_per_entry`), shaped as the vectorised evaluation shapes them: each cell takes the declared ``dims`` but the mapped axes, and an ``aggregate`` over a mapped axis reduces the stacked cells, a read across them that reaches their padding refused (:func:`tvbo.data.dataref.trim_to_cell`), and so is one over an argument whose cells along that axis were timed on different machine classes (:func:`tvbo.data.dataref.refuse_machines_along`)."""
     mapped = _mapped_axes(analysis)
     over, reduce = _aggregation(analysis)
     across = over in mapped
+    if across and reduce is not None:
+        for key, value in kwargs.items():
+            _dref.refuse_machines_along(
+                value, over, f"analysis {analysis_name(analysis)!r}, argument {key!r}, aggregated over {over!r}"
+            )
     declared = [d for d in as_list(_slot(analysis, "dims")) if str(d) not in mapped]
     view = _Overlay(
         analysis, apply_on_dimension=None, dims=declared or None, aggregate=None if across else _slot(analysis, "aggregate")
@@ -2018,7 +2032,7 @@ def _labelled_by_machine(out, dims: list, coords: dict, machines: dict):
 
     found = set(machines.values()) - {None}
     if len(found) == 1:
-        return out.assign_attrs({field: value for field, value in zip(MACHINE, next(iter(found)), strict=True) if value})
+        return out.assign_attrs(machine_attrs(next(iter(found))))
     if not found:
         return out
     labels = {field: np.full([len(coords[d]) for d in dims], "", dtype=object) for field in MACHINE}
@@ -2095,7 +2109,7 @@ def reference_context(results_root=None, datasets=None, source_dir=None, targets
 def _kwargs_of(analysis, refs: dict) -> dict:
     """The analysis's arguments as kwargs — literals as written, ``used:`` refs resolved against *refs* (:func:`argument_value`, :func:`reference_context`).
 
-    A sourced argument arrives as a labelled ``xarray.DataArray`` (sliced by :func:`tvbo.data.dataref.resolve_dataref`), never a bare positional array, so the callable selects by name, the marks of a container whose cells were padded onto one grid kept along the axes the analysis maps over for each cell to be trimmed as it is taken (:func:`argument_value`), and one that declares a ``join`` on the labels of the argument it names (:func:`_joined`). Along the axes the analysis's function skips that padding along itself (:func:`_skipped_axes`) the marks are taken off and the padding left as NaN; an axis among those that no argument carries as an axis or a coordinate is refused, by the read where it reaches the padding along another axis (:func:`tvbo.data.dataref.trim_to_cell`), since which axes an argument carries is known only once it is read, and else once every argument is read. It arrives in its source's node order, a ``reconcile: by_label`` one included, which :func:`_on_one_node_order` lays out with the analysis's other ``by_label`` arguments. An argument a command takes as a path arrives as that path (:func:`command_paths`). Timing records of different machine classes are refused across arguments (:func:`one_machine`); a ``stack`` labels its entries with theirs.
+    A sourced argument arrives as a labelled ``xarray.DataArray`` (sliced by :func:`tvbo.data.dataref.resolve_dataref`), never a bare positional array, so the callable selects by name, the marks of a container whose cells were padded onto one grid kept along the axes the analysis maps over for each cell to be trimmed as it is taken (:func:`argument_value`), and one that declares a ``join`` on the labels of the argument it names (:func:`_joined`). Along the axes the analysis's function skips that padding along itself (:func:`_skipped_axes`) the marks are taken off and the padding left as NaN; an axis among those that no argument carries as an axis or a coordinate is refused, by the read where it reaches the padding along another axis (:func:`tvbo.data.dataref.trim_to_cell`), since which axes an argument carries is known only once it is read, and else once every argument is read. It arrives in its source's node order, a ``reconcile: by_label`` one included, which :func:`_on_one_node_order` lays out with the analysis's other ``by_label`` arguments. An argument a command takes as a path arrives as that path (:func:`command_paths`). Timing records of different machine classes are refused across arguments (:func:`_arguments_on_one_machine`), and those the analysis maps over across the arguments of each cell (:func:`_per_entry`); a ``stack`` labels its entries with theirs.
     """
     name = analysis_name(analysis)
     paths = command_paths(analysis, refs["source_dir"])
@@ -2111,12 +2125,17 @@ def _kwargs_of(analysis, refs: dict) -> dict:
         raise ValueError(
             f"analysis {name!r}: `skips_padding_along` names {', '.join(map(repr, unknown))}, neither an axis or coordinate an argument carries (they carry {carried}) nor an argument whose `value` writes one."
         )
+    _arguments_on_one_machine(analysis, kwargs)
+    return _joined(analysis, kwargs)
+
+
+def _arguments_on_one_machine(analysis, kwargs: Mapping, cell: str = "") -> None:
+    """Refuse timing records of different machine classes among *kwargs*, the arguments of *analysis*, at the *cell* of its mapped axes where one is named (:func:`one_machine`)."""
     one_machine(
-        f"analysis {name!r}",
+        f"analysis {analysis_name(analysis)!r}{cell}",
         {f"argument {key!r}": value for key, value in kwargs.items()},
         "time what is compared on one machine, or compare machines by stacking the records along a declared axis (`stack`), which labels each with its machine.",
     )
-    return _joined(analysis, kwargs)
 
 
 MACHINE = ("cpu_model", "gpu_model")
@@ -2126,15 +2145,30 @@ MACHINE = ("cpu_model", "gpu_model")
 def machine_of(value) -> tuple | None:
     """The machine class a timing record names (:data:`MACHINE`), ``None`` for a value that names none, which is no timing record."""
     attrs = getattr(value, "attrs", None) or {}
-    return tuple(str(attrs.get(field, "")) for field in MACHINE) if "cpu_model" in attrs else None
+    return machine_class(attrs) if "cpu_model" in attrs else None
+
+
+def machine_class(machine: Mapping) -> tuple:
+    """The machine class (:data:`MACHINE`) that *machine*, the attributes of a timing record or a machine's fields (:func:`tvbo.run.timing.machine`), names."""
+    return tuple(str(machine.get(field, "")) for field in MACHINE)
+
+
+def machine_attrs(machine: tuple) -> dict:
+    """The attributes a timing record of the class *machine* (:func:`machine_class`) carries, the fields it names."""
+    return {field: value for field, value in zip(MACHINE, machine, strict=True) if value}
 
 
 def one_machine(where: str, values: Mapping, remedy: str) -> None:
     """Refuse, naming the first two and *remedy*, values of *values* that are timing records of different machine classes (:func:`machine_of`), which may not be set side by side unlabelled; a value that names no machine passes."""
+    one_class(where, {label: machine_of(value) for label, value in values.items()}, remedy)
+
+
+def one_class(where: str, classes: Mapping, remedy: str) -> None:
+    """Refuse, naming the first two and *remedy*, different machine classes among *classes*, the class each timing record names (:func:`machine_class`) keyed by what names the record, ``None`` for a value that is no timing record."""
     machines = {}
-    for label, value in values.items():
-        if machine_of(value) is not None:
-            machines.setdefault(machine_of(value), label)
+    for label, machine in classes.items():
+        if machine is not None:
+            machines.setdefault(machine, label)
     if len(machines) > 1:
         (first, a), (second, b) = list(machines.items())[:2]
         raise ValueError(
@@ -2559,14 +2593,15 @@ def _laid_out(analysis, axes, points, cells):
             )
     if sweep_mode(analysis) == "product":
         return _product_grid(cells, {axis.name: list(axis.values) for axis in axes}, f"analysis {name!r}")
-    padded, extents = _padded_cells(cells, dims, points, f"analysis {name!r}")
+    padded, extents, machines = _padded_cells(cells, dims, points, f"analysis {name!r}")
     cells.clear()
     # On the point dim even where every cell holds one value, which concat would otherwise keep as a scalar.
-    swept = xr.concat(padded, dim="point", join="outer").assign_coords(
+    swept = xr.concat(padded, dim="point", join="outer", combine_attrs=_dref.joined_attrs).assign_coords(
         {d: ("point", list(column)) for d, column in zip(dims, zip(*points, strict=True), strict=True)}
     )
     del padded
-    return recorded_extents(swept, extents, [{"point": i} for i in range(len(points))])
+    positions = [{"point": i} for i in range(len(points))]
+    return _dref.with_cell_machines(recorded_extents(swept, extents, positions), machines, positions)
 
 
 def _gathered(analysis, axes, parts):
