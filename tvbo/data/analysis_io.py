@@ -1653,9 +1653,9 @@ def render_environment(analysis, kwargs):
             f"{where}: runs in an `environment`, which makes library calls: a `procedure` of `call` steps or one `callable` with its `module`."
         )
     timing = RunTiming.declared(analysis)
-    passes = 1 if timing is None else timing.warmup + timing.repeats
+    evaluations = 1 if timing is None else timing.warmup + timing.repeats
     environment = _slot(analysis, "environment")
-    returned, timed, peak = run_in_environment(where, environment, steps, list(outputs) or [name], kwargs, passes)
+    returned, timed, peak = run_in_environment(where, environment, steps, list(outputs) or [name], kwargs, evaluations)
     if outputs:
         produced = {key: _call_output(at, step, returned[key]) for key, (at, step) in outputs.items()}
     else:

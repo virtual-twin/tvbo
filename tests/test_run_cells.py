@@ -598,7 +598,7 @@ def test_tvbo_run_runs_each_cell_as_the_pinned_run_and_gathers_them(tmp_path):
         assert ds["optimization__fc_fitting__stopped_at"].dims == (_SEED,)
         np.testing.assert_array_equal(ds["optimization__fc_fitting__stopped_at"].values, [0.0, 0.0])
         assert ds["optimization__fc_fitting__wall_time"].dims == (_SEED, "step")
-        assert ds["timing__wall_time"].dims == (_SEED, "pass")
+        assert ds["timing__wall_time"].dims == (_SEED, "evaluation")
         np.testing.assert_array_equal(
             ds["optimization__fc_fitting__loss_trajectory"].sel({_SEED: 1}).values,
             one["optimization__fc_fitting__loss_trajectory"].values,

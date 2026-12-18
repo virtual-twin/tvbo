@@ -389,7 +389,7 @@ def test_shards_keep_the_first_shard_s_base_run_once(tmp_path):
 def _timed_on(h5: Path, host: str, cpu: str) -> None:
     """Give the part at *h5* a timing record of the machine *cpu* on *host*, as a timed run writes one."""
     ds = xr.load_dataset(h5, engine="h5netcdf")
-    wall = xr.DataArray(np.ones(2), dims=["pass"], attrs={"host": host, "cpu_model": cpu})
+    wall = xr.DataArray(np.ones(2), dims=["evaluation"], attrs={"host": host, "cpu_model": cpu})
     ds.assign(timing__wall_time=wall).to_netcdf(h5, engine="h5netcdf", mode="w")
 
 
