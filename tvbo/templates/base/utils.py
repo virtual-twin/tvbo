@@ -102,6 +102,23 @@ def gathered_state_indices(model, coupling=None):
     return [order.index(name) for name in gathered_states(model, coupling)]
 
 
+def coupling_array_rows(model, coupling=None) -> dict[str, int]:
+    """The row of the coupling array each network input of *model* reads, the array holding one row per row of *coupling*'s output (`tvbo.semantics.coupling.wiring`).
+
+    A model rendered without its coupling reads the array a coupling of one row per gathered state fills (:func:`gathered_states`), as every coupling of TVB does: the row of the state the input names, and the first row where it names none.
+    """
+    from tvbo.semantics.coupling import wiring
+
+    if coupling is not None:
+        return {name: feed.index for name, feed in wiring(model, {str(coupling.name): coupling}).items()}
+    states = gathered_states(model)
+    return {
+        name: states.index(state) if (state := getattr(ci, "state", None)) else 0
+        for name, ci in (model.coupling_inputs or {}).items()
+        if not is_local_coupling(name, ci)
+    }
+
+
 def referenced(names, *expressions):
     """The subset of *names* that any of *expressions* refers to, order preserved.
 

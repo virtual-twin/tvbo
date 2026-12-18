@@ -4,7 +4,7 @@ The golden corpus (`test_codegen_golden_corpus.py`) freezes what each backend em
 
 The references are read from disk rather than rendered again, because the corpus test already holds a fresh render byte-identical to them; reading them keeps this module to parsing and comparing.
 
-A check that cannot fail proves nothing, so the controls below alter a reference and assert the alteration is reported: a changed coefficient as `differs` on the one state variable it touches, two swapped state indices as `differs` on both, a narrower domain as `differs`, a call the reader does not know or cannot follow as `unread`, and a coupling input the code fixes by name.
+A check that cannot fail proves nothing, so the controls below alter a reference and assert the alteration is reported: a changed coefficient as `differs` on the one state variable it touches, two swapped state indices as `differs` on both, a coupling input bound to another input's row as `differs`, a narrower domain as `differs`, a call the reader does not know or cannot follow as `unread`, and a coupling input the code fixes by name.
 """
 
 from __future__ import annotations
@@ -104,6 +104,21 @@ def test_swapped_state_indices_are_reported():
     verdicts = check_backend(_model(CONTROL), "jax", code=swapped)
 
     assert {verdict.name: verdict.status for verdict in verdicts} == {"V": DIFFERS, "r": DIFFERS}
+
+
+@pytest.mark.backend_core
+def test_a_coupling_input_bound_to_another_inputs_row_is_reported():
+    """MontbrioPazoRoxin's TVB class reads `c_glob0` from the row of `r` and `c_glob1` from the row of `V`, the rows its inputs name; with the two rows swapped `dV/dt`, which reads both, differs."""
+    model = MODEL_ROOT / "MontbrioPazoRoxin.yaml"
+    reference = _reference(_case_id(model, "tvb"))
+    assert "c_glob0 = coupling[1, :]" in reference and "c_glob1 = coupling[0, :]" in reference
+    swapped = reference.replace("c_glob0 = coupling[1, :]", "c_glob0 = coupling[0, :]").replace(
+        "c_glob1 = coupling[0, :]", "c_glob1 = coupling[1, :]"
+    )
+
+    verdicts = check_backend(_model(model), "tvb", code=swapped)
+
+    assert {verdict.name: verdict.status for verdict in verdicts} == {"V": DIFFERS, "r": EQUAL}
 
 
 @pytest.mark.backend_core

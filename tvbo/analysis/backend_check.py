@@ -173,8 +173,9 @@ class _Scope:
     """The model's declared names, as the symbols its own equations were parsed against."""
 
     def __init__(self, model, modes_flattened: bool = False):
-        from tvbo.templates.base.utils import get_coupling_terms
+        from tvbo.templates.base.utils import coupling_array_rows, get_coupling_terms
 
+        self.rows = coupling_array_rows(model)
         self.stride = int(model.number_of_modes or 1) if modes_flattened else 1
         self.symbols = model.symbolic_system.scope()
         self.states = [str(name) for name in model.state_variables]
@@ -193,6 +194,13 @@ class _Scope:
             raise Unreadable(f"reads {role} entry {index}, and the model declares {len(names)}")
         return self.symbol(names[index])
 
+    def row(self, index: int, bound: str | None = None):
+        """The coupling input that row *index* of the coupling array stands for (`coupling_array_rows`): *bound*, the input the code binds the row to, where that input reads this row, else the first input that does, so a row bound to another input reads as the input it belongs to."""
+        readers = [name for name, row in self.rows.items() if row == index]
+        if not readers:
+            raise Unreadable(f"reads coupling row {index}, which no coupling input of the model reads")
+        return self.symbol(bound if bound in readers else readers[0])
+
     def pin(self, pinned: dict, name: str, value) -> None:
         """Record that the code fixes the coupling input *name* to a constant instead of reading it."""
         if name in self.inputs and isinstance(value, sp.Basic) and value.is_number:
@@ -203,10 +211,10 @@ _DFUN = ("dfun", {"current_state": "state", "cX": "coupling", "_p": "named"})
 PYTHON_ENTRY = {
     "jax": _DFUN,
     "numpy": _DFUN,
-    "tvb": ("dfun", {"self": "named", "state_variables": "state", "coupling": "coupling"}),
+    "tvb": ("dfun", {"self": "named", "state_variables": "state", "coupling": "rows"}),
     "tvboptim": ("dynamics", {"self": "named", "state": "state", "params": "named", "coupling": "named", "external": "named"}),
 }
-"""The function each Python format puts its derivatives in, and how each of its arguments is read: by position, or by attribute name."""
+"""The function each Python format puts its derivatives in, and how each of its arguments is read: by position (``state``, and ``coupling`` where the array holds one entry per coupling input), by the row of the coupling's output each input reads (``rows``), or by attribute name."""
 
 MODES_FLATTENED = {"tvboptim", "julia"}
 """Formats whose state vector holds one entry per mode of each state variable, variable by variable."""
@@ -257,7 +265,11 @@ class _PythonReader:
             if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant):
                 continue
             if isinstance(statement, ast.Assign):
-                value = self.value(statement.value)
+                first = statement.targets[0]
+                direct = (
+                    len(statement.targets) == 1 and isinstance(first, ast.Name) and isinstance(statement.value, ast.Subscript)
+                )
+                value = self.subscript(statement.value, bound=first.id) if direct else self.value(statement.value)
                 for target in statement.targets:
                     self.assign(target, value)
                 continue
@@ -332,13 +344,16 @@ class _PythonReader:
             return self.scope.symbol(node.attr)
         raise Unreadable(f"line {node.lineno}: the attribute {ast.unparse(node)}")
 
-    def subscript(self, node):
+    def subscript(self, node, bound: str | None = None):
+        """What the subscript *node* reads; *bound* is the name it is assigned to where it is a whole right-hand side."""
         base = self.value(node.value)
         index = node.slice.elts[0] if isinstance(node.slice, ast.Tuple) else node.slice
         if not (isinstance(index, ast.Constant) and isinstance(index.value, int)):
             raise Unreadable(f"line {node.lineno}: the index in {ast.unparse(node)}")
         if isinstance(base, _Input) and base.role in ("state", "coupling"):
             return self.scope.positional(base.role, index.value)
+        if isinstance(base, _Input) and base.role == "rows":
+            return self.scope.row(index.value, bound)
         if isinstance(node.value, ast.Call) and dotted(node.value.func).endswith("atleast_1d") and index.value == 0:
             return base
         raise Unreadable(f"line {node.lineno}: the subscript {ast.unparse(node)}")
@@ -397,7 +412,7 @@ def _imported_modules(tree) -> frozenset:
 def read_python(code: str, model, format: str) -> Readback:
     """Recover the derivatives a generated Python module computes.
 
-    Finds the format's entry point, binds its arguments to the model's inputs, and interprets the body as straight-line assignments. State and coupling arrays are read by position against the model's declared order, so an emitter that swapped two state variables would produce a different expression rather than the same one under another name.
+    Finds the format's entry point, binds its arguments to the model's inputs, and interprets the body as straight-line assignments. The state array is read by position against the model's declared order, and a coupling array by position or by the row each input reads (`PYTHON_ENTRY`), so an emitter that swapped two state variables, or bound a coupling input to another input's row, would produce a different expression rather than the same one under another name.
     """
     tree = ast.parse(code)
     entry, roles = PYTHON_ENTRY[format]
