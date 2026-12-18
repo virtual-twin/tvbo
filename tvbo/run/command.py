@@ -1,6 +1,6 @@
 """Run a study analysis's ``callable.command`` as a process, the renderer ``execution.backend: command`` names (:data:`tvbo.data.analysis_io.RENDERERS`).
 
-A comparator is another framework's released code: a binary, a container image, a package built for its own interpreter. ``Command`` declares how to start it, with the analysis's arguments filled into its argument list, and which arrays it writes. Its passes are timed through the same :class:`~tvbo.run.timing.RunTiming` an experiment's are, so a comparator's ``timing__*`` record reads like a run's.
+A comparator is another framework's released code: a binary, a container image, a package built for its own interpreter. ``Command`` declares how to start it, with the analysis's arguments filled into its argument list, and which arrays it writes. Its evaluations are timed through the same :class:`~tvbo.run.timing.RunTiming` an experiment's are, so a comparator's ``timing__*`` record reads like a run's.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from tvbo.data.dataref import file_iri
 from tvbo.utils import as_list
 
 WORKDIR = "workdir"
-"""The placeholder every template may use for the pass's working directory."""
+"""The placeholder every template may use for the evaluation's working directory."""
 
 CONTAINER_RUNTIMES = ("apptainer", "singularity")
 """The runtimes a ``container`` is run through, the first one installed."""
@@ -53,7 +53,7 @@ def placeholders(command) -> set[str]:
 def render_command(analysis, kwargs: dict) -> dict:
     """The arrays the analysis's command writes, keyed by output name, and under ``execution.timing`` its timing record as ``timing__<name>``.
 
-    The command runs as ``Command`` states: placeholders filled from *kwargs*, in a working directory emptied before each pass, inside its ``container`` when it declares one. Its outputs are read once the last pass has ended, an output declared so that it cannot be read being refused before the first (:func:`_refuse_unreadable_outputs`). The record's ``peak_memory`` is the largest peak of one pass's process, as the kernel reports it for that process once reaped (:func:`os.wait4`), start-up included. A declared ``null_argv`` is timed first, the same way, as the part :data:`~tvbo.run.timing.NULL_PART`, and its largest peak is the record's ``baseline_memory``; without one the record has no baseline.
+    The command runs as ``Command`` states: placeholders filled from *kwargs*, in a working directory emptied before each evaluation, inside its ``container`` when it declares one. Its outputs are read once the last evaluation has ended, an output declared so that it cannot be read being refused before the first (:func:`_refuse_unreadable_outputs`). The record's ``peak_memory`` is the largest peak of one evaluation's process, as the kernel reports it for that process once reaped (:func:`os.wait4`), start-up included. A declared ``null_argv`` is timed first, the same way, as the part :data:`~tvbo.run.timing.NULL_PART`, and its largest peak is the record's ``baseline_memory``; without one the record has no baseline.
     """
     call = _slot(analysis, "callable")
     command = _slot(call, "command")
@@ -63,7 +63,9 @@ def render_command(analysis, kwargs: dict) -> dict:
             f"{where}: `execution.backend: command` runs a `callable.command`, declared with no `module` beside it."
         )
     if WORKDIR in kwargs:
-        raise ValueError(f"{where}: declares an argument named `{WORKDIR}`, the placeholder of the pass's working directory.")
+        raise ValueError(
+            f"{where}: declares an argument named `{WORKDIR}`, the placeholder of the evaluation's working directory."
+        )
     if _slot(command, "binds") and not _slot(command, "container"):
         raise ValueError(f"{where}: declares `binds` and no `container`; a bind mount is a container's.")
     _refuse_unreadable_outputs(where, command)
@@ -90,12 +92,12 @@ def render_command(analysis, kwargs: dict) -> dict:
 
         timing, peaks = RunTiming.declared(analysis), {PART: [], NULL_PART: []}
 
-        def passes(part: str, process: list[str], result) -> None:
+        def time_part(part: str, process: list[str], result) -> None:
             timing.run(part, lambda _: peaks[part].append(_run(where, process, workdir, log)), fresh, result)
 
         if _slot(command, "null_argv"):
-            passes(NULL_PART, _process_argv(where, command, values, paths + [str(workdir)], "null_argv"), lambda _: {})
-        passes(PART, argv, read)
+            time_part(NULL_PART, _process_argv(where, command, values, paths + [str(workdir)], "null_argv"), lambda _: {})
+        time_part(PART, argv, read)
     return produced | {
         f"timing__{key}": value for key, value in timing.record(max(peaks[PART]), max(peaks[NULL_PART], default=None)).items()
     }
@@ -288,7 +290,7 @@ def _program(where: str, program: str) -> str:
 
 
 def _run(where: str, argv: list[str], workdir: Path, log: Path, failure: str | None = None) -> int:
-    """One pass: the process run to its exit in *workdir*, its standard output kept in *log* and its standard error beside it, with the suffix ``.err``, and the peak resident set size of its largest process in bytes (:class:`tvbo.run.timing.ProcessPeak`); refused with the end of what it printed when its status is not zero, as the command's exit or, given *failure*, as that failing."""
+    """One evaluation: the process run to its exit in *workdir*, its standard output kept in *log* and its standard error beside it, with the suffix ``.err``, and the peak resident set size of its largest process in bytes (:class:`tvbo.run.timing.ProcessPeak`); refused with the end of what it printed when its status is not zero, as the command's exit or, given *failure*, as that failing."""
     with open(log, "w+b") as out, open(log.with_suffix(".err"), "w+b") as err:
         from tvbo.run.timing import ProcessPeak
 
@@ -335,7 +337,7 @@ def _refuse_unreadable_outputs(where: str, command) -> None:
 
 
 def _outputs(where: str, command, values: dict, workdir: Path, log: Path) -> dict:
-    """Each declared output read from the file the last pass wrote in *workdir*, under its declared dims, or from its standard output *log*, read once where an output declares ``stdout`` (:func:`_printed`), the declarations checked before the command ran (:func:`_refuse_unreadable_outputs`)."""
+    """Each declared output read from the file the last evaluation wrote in *workdir*, under its declared dims, or from its standard output *log*, read once where an output declares ``stdout`` (:func:`_printed`), the declarations checked before the command ran (:func:`_refuse_unreadable_outputs`)."""
     from tvbo.data.array_formats import read_array
 
     outputs = _arg_items(_slot(command, "outputs"), "outputs")
@@ -348,7 +350,7 @@ def _outputs(where: str, command, values: dict, workdir: Path, log: Path) -> dic
             continue
         path = (workdir / _fill(where, str(file), values)).resolve()
         if not path.is_relative_to(workdir.resolve()):
-            raise ValueError(f"{where}, output {key!r}: its file {path} is outside the pass's working directory.")
+            raise ValueError(f"{where}, output {key!r}: its file {path} is outside the evaluation's working directory.")
         if not path.is_file():
             wrote = sorted(str(p.relative_to(workdir)) for p in workdir.rglob("*") if p.is_file())
             raise FileNotFoundError(f"{where}, output {key!r}: the command wrote no {path.name} (it wrote {wrote}).")

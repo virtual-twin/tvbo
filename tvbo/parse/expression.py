@@ -17,7 +17,10 @@ Symbolic summation uses SymPy's own `Sum`, which needs explicit index variables:
 
 import ast
 import builtins
+import io
+import keyword
 import re
+import tokenize
 import types
 
 from sympy import Function, IndexedBase, Piecewise, Product, Sum, Symbol, parse_expr, sqrt, true
@@ -308,6 +311,33 @@ _UNCALLED_BUILTIN = re.compile(rf"\b(?:{'|'.join(sorted(_BUILTIN_FUNCTIONS))})\b
 """A name of :data:`_BUILTIN_FUNCTIONS` that is not called, the only way one can stand as an axis or a name argument."""
 
 
+_EXPRESSION_KEYWORDS = frozenset({"True", "False", "None", "and", "or", "not", "if", "else", "lambda", "for", "in", "is"})
+"""The Python keywords a Python expression holds as syntax: the three constants, the boolean operators, a conditional, a ``lambda``, and the words of a comprehension, a membership test and an identity test. Every other keyword, ``pass``, ``class`` or ``return``, stands in an expression only as a name."""
+
+
+def _is_python(expression: str) -> bool:
+    """Whether *expression* is a Python expression."""
+    try:
+        ast.parse(expression, mode="eval")
+    except SyntaxError:
+        return False
+    return True
+
+
+def _refuse_keyword_names(expression: str) -> None:
+    """Refuse *expression*, a text that is not Python, where it reads a Python keyword as a name, naming the first: a keyword no expression holds as syntax (:data:`_EXPRESSION_KEYWORDS`) wherever it stands, the axis ``pass`` of ``nanmean(x, pass)``, and one an expression does hold, the ``lambda`` of ``lambda * x``, where the text is Python once that word is read as a name. Python, and SymPy's parser after it, would refuse either without naming it; a text that is not Python for another reason as well, implicit multiplication (``2 lambda``), is left to SymPy's parser."""
+    try:
+        tokens = list(tokenize.generate_tokens(io.StringIO(expression).readline))
+    except (tokenize.TokenError, SyntaxError):
+        return
+    for word in (t for t in tokens if t.type == tokenize.NAME and keyword.iskeyword(t.string)):
+        named = (t._replace(string="_" * len(t.string)) if t is word else t for t in tokens)
+        if word.string not in _EXPRESSION_KEYWORDS or _is_python(tokenize.untokenize(named)):
+            raise ValueError(
+                f"{word.string!r} is a reserved word of Python, which an expression cannot read as a name; name it otherwise."
+            )
+
+
 class _ArraySyntax(ast.NodeTransformer):
     """Writes the array syntax a SymPy expression cannot hold in terms it can, and records in ``changed`` whether it wrote anything.
 
@@ -363,15 +393,16 @@ class _ArraySyntax(ast.NodeTransformer):
 
 
 def array_syntax(expression: str) -> str:
-    """*expression* as the SymPy parser can read it (:class:`_ArraySyntax`), or unchanged when it holds nothing to rewrite or is not Python syntax (implicit multiplication, ``2x``, which only the SymPy parser reads).
+    """*expression* as the SymPy parser can read it (:class:`_ArraySyntax`), or unchanged when it holds nothing to rewrite or is not Python syntax (implicit multiplication, ``2x``, which only the SymPy parser reads), unless it is not Python because it reads a Python keyword as a name, which is refused by that name (:func:`_refuse_keyword_names`).
 
     Every reader of a declared expression calls it: :func:`parse_eq`, and the readers that parse against their own vocabularies with ``sympy.sympify`` (an observer's equations and function bodies, an analysis ``equation:``, a streaming reducer's recipe, a field equation, a Brian2 synapse, a stimulus waveform, the schematic, the Python backend's integration scheme and the ontology's model equations), so the one equation reads alike wherever it is declared.
     """
-    if not any(mark in expression for mark in "@<>=") and not _UNCALLED_BUILTIN.search(expression):
-        return expression
     try:
         tree = ast.parse(expression, mode="eval")
     except SyntaxError:
+        _refuse_keyword_names(expression)
+        return expression
+    if not any(mark in expression for mark in "@<>=") and not _UNCALLED_BUILTIN.search(expression):
         return expression
     rewriter = _ArraySyntax()
     tree = rewriter.visit(tree)
@@ -396,7 +427,7 @@ def parse_eq(
 
     Extends parsing with the ability to pass parameters, functions, symbols, and arbitrary SymPy objects commonly used in nonlinear systems dynamics.
 
-    A user-defined parameter always overrides a SymPy built-in of the same name, so a model free to call something `gamma` or `lambda` gets its own symbol rather than the special function. A name given both as a parameter and as a function is the function where the expression calls it (:func:`called_names`) and the parameter where it only reads it, so a function's argument named like another function of its scope is the value it is passed. Indexed variables are detected in the source text and bound as `IndexedBase`, which likewise overrides any `Symbol` of that name — `x[i]` cannot be parsed against a plain `Symbol`. Index variables are picked out of `Sum` and `Product` limits and bound as plain `Symbol`s where they are not already defined.
+    A user-defined parameter always overrides a SymPy built-in of the same name, so a model free to call something `gamma` or `beta` gets its own symbol rather than the special function. A Python keyword is no name, so an expression reading one as a name, `lambda` included, is refused by that name (:func:`_refuse_keyword_names`). A name given both as a parameter and as a function is the function where the expression calls it (:func:`called_names`) and the parameter where it only reads it, so a function's argument named like another function of its scope is the value it is passed. Indexed variables are detected in the source text and bound as `IndexedBase`, which likewise overrides any `Symbol` of that name — `x[i]` cannot be parsed against a plain `Symbol`. Index variables are picked out of `Sum` and `Product` limits and bound as plain `Symbol`s where they are not already defined.
 
     Parameters
     ----------

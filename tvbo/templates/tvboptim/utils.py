@@ -5572,7 +5572,7 @@ def refuse_untimed_parts(explorations: list[dict[str, Any]], forward_run: bool) 
         )
     if not forward_run and not explorations:
         raise NotImplementedError(
-            "`execution.timing` times the forward run and the explorations, and this experiment has neither: its algorithms tune in place of the forward run and it declares no exploration, so a pass would evaluate nothing. "
+            "`execution.timing` times the forward run and the explorations, and this experiment has neither: its algorithms tune in place of the forward run and it declares no exploration, so there would be nothing to evaluate. "
             "Time the forward run in an experiment without algorithms, or remove `execution.timing`."
         )
 

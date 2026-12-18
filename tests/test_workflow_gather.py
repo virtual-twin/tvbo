@@ -390,7 +390,7 @@ def _timed_on(h5: Path, host: str | None, cpu: str | None) -> None:
     """Give the part at *h5* a timing record of the machine *cpu* on *host*, as a timed run writes one, on no named host where *host* is None, and naming no machine where *cpu* is None."""
     ds = xr.load_dataset(h5, engine="h5netcdf")
     machine = {"cpu_model": cpu, "host": host} if cpu else {}
-    wall = xr.DataArray(np.ones(2), dims=["pass"], attrs={field: value for field, value in machine.items() if value})
+    wall = xr.DataArray(np.ones(2), dims=["evaluation"], attrs={field: value for field, value in machine.items() if value})
     ds.assign(timing__wall_time=wall).to_netcdf(h5, engine="h5netcdf", mode="w")
 
 
@@ -423,7 +423,7 @@ def test_cells_timed_on_different_machine_classes_gather_with_each_cell_s_machin
     out = _timed_cells(sweep, tmp_path, MIXED)
     with xr.open_dataset(out / f"{STEM}.h5", engine="h5netcdf") as ds:
         gathered = ds["timing__wall_time"].load()
-    assert gathered.dims == ("Kuramoto.omega", "pass") and gathered.attrs == {"machine_per_cell": 1}
+    assert gathered.dims == ("Kuramoto.omega", "evaluation") and gathered.attrs == {"machine_per_cell": 1}
     assert gathered["cell_machine__cpu_model"].values.tolist() == MIXED
     assert gathered["cell_machine__host"].values.tolist() == list(NODES)
     results = resolve_dataref(DataRef(experiment=200, output="results"), results_root=out)
@@ -485,7 +485,7 @@ def test_an_analysis_reading_the_cells_of_one_machine_class_reads_a_record_of_th
 def _mean():
     from tvbo.adapters import bsplot
 
-    bsplot.register_transform("_test_gather_mean")(lambda da: da.mean("pass"))
+    bsplot.register_transform("_test_gather_mean")(lambda da: da.mean("evaluation"))
     yield "_test_gather_mean"
     bsplot.TRANSFORMS.pop("_test_gather_mean", None)
 
@@ -512,7 +512,7 @@ def _read_by(reader: str, out: Path):
         return targets.read(types.SimpleNamespace(used=_wall_time(), reduce="mean"), out)
     if reader == "binding":
         binding = types.SimpleNamespace(
-            used=_wall_time(sel={"pass": 0}), value=None, count=None, format=None, description=None
+            used=_wall_time(sel={"evaluation": 0}), value=None, count=None, format=None, description=None
         )
         return study_manifest.resolve_binding(binding, out)
     layer = {"container": str(out / f"{STEM}.h5"), "output": "timing__wall_time", "frame": "static"}
@@ -531,7 +531,7 @@ def _cohort(root: Path, cpus) -> Path:
     """A per-subject cohort of experiment 200 whose subjects were timed on *cpus*, one node each, in *root*."""
     root.mkdir(parents=True)
     for at, cpu in enumerate(cpus):
-        wall = xr.DataArray(np.full(2, at + 1.0), dims=["pass"], attrs={"host": f"node-{at}", "cpu_model": cpu})
+        wall = xr.DataArray(np.full(2, at + 1.0), dims=["evaluation"], attrs={"host": f"node-{at}", "cpu_model": cpu})
         xr.Dataset({"timing__wall_time": wall}).to_netcdf(root / f"sub-0{at + 1}_{STEM}.h5", engine="h5netcdf")
     return root
 
@@ -627,7 +627,7 @@ def test_a_cohort_of_a_gather_of_two_classes_and_a_run_of_the_whole_sweep_names_
     root = _cohort_of_gathers(sweep, tmp_path, MIXED, ["Xeon"] * 3)
     one_job = root / f"sub-02_{STEM}.h5"
     ds = xr.load_dataset(one_job, engine="h5netcdf")
-    wall = xr.DataArray(np.ones(2), dims=["pass"], attrs={"cpu_model": "Xeon", "host": "node-9"})
+    wall = xr.DataArray(np.ones(2), dims=["evaluation"], attrs={"cpu_model": "Xeon", "host": "node-9"})
     ds.drop_vars("timing__wall_time").assign(timing__wall_time=wall).to_netcdf(one_job, engine="h5netcdf", mode="w")
     read = resolve_dataref(_wall_time(coordinate="cell_machine__cpu_model"), results_root=root)
     assert read.dims == ("subject", "Kuramoto.omega") and read.values.tolist() == [MIXED, ["Xeon"] * 3]
@@ -640,7 +640,7 @@ def test_a_gather_of_a_thousand_cells_on_two_machine_classes_names_the_machine_o
     for at, omega in enumerate(omegas):
         machine = {"host": f"node-{at:04d}.cluster.example.org", "cpu_model": models[at % 2]}
         cell = xr.Dataset(
-            {"timing__wall_time": ("pass", np.ones(2), machine), "results": ("Kuramoto.gain", np.zeros(2))},
+            {"timing__wall_time": ("evaluation", np.ones(2), machine), "results": ("Kuramoto.gain", np.zeros(2))},
             coords={"Kuramoto.omega": omega, "Kuramoto.gain": list(GAINS)},
         )
         (tmp_path / "cells" / f"job{at}").mkdir(parents=True)
@@ -741,7 +741,7 @@ def test_an_analysis_mapped_over_one_of_two_axes_reads_cells_whose_class_follows
     for at, (omega, gain) in enumerate((omega, gain) for omega in OMEGAS for gain in GAINS):
         machine = {"host": f"node-{at}", "cpu_model": MIXED[OMEGAS.index(omega)]}
         cell = xr.Dataset(
-            {"timing__wall_time": ("pass", np.ones(2), machine)}, coords={"Kuramoto.omega": omega, "Kuramoto.gain": gain}
+            {"timing__wall_time": ("evaluation", np.ones(2), machine)}, coords={"Kuramoto.omega": omega, "Kuramoto.gain": gain}
         )
         (tmp_path / "cells" / f"job{at}").mkdir(parents=True)
         cell.to_netcdf(tmp_path / "cells" / f"job{at}" / f"{STEM}.h5", engine="h5netcdf")
@@ -781,7 +781,7 @@ def test_a_layer_transform_reads_the_record_whole_whatever_the_reference_selects
 
 def _spectrum(da):
     """The wall times of each cell as a spectrum over ``frequency``, an axis the record does not hold."""
-    return da.rename({"pass": "frequency"}).assign_coords(frequency=[5.0, 10.0])
+    return da.rename({"evaluation": "frequency"}).assign_coords(frequency=[5.0, 10.0])
 
 
 def test_a_layer_transform_that_makes_the_axis_its_sel_picks_is_refused_naming_an_analysis_to_compute_it(

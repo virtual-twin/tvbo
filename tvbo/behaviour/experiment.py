@@ -1754,7 +1754,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                 """Run *simulator* over the declared window: the simulator, the step it opened at, and what its monitors recorded. TVB stamps step k at k * dt, and `execute`'s one configure on a history of H rows counted H - 1 steps before the first."""
                 return simulator, simulator.current_step, simulator.run(**kwargs)
 
-            # A timed pass integrates a simulator built anew from the same script, off the clock, so every pass covers the declared window from the declared opening.
+            # A timed evaluation integrates a simulator built anew from the same script, off the clock, so every evaluation covers the declared window from the declared opening.
             simulator_, start_step, simres = (
                 integrate(build())
                 if timing is None

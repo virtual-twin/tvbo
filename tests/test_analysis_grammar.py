@@ -1,6 +1,6 @@
 """The analysis grammar a study needs to drop its own code: stacked references (``Argument.stack``), label joins (``Argument.join``), multi-output procedures (``Analysis.procedure``), per-entry calls of a callable (``apply_on_dimension`` on ``inprocess``) and sweeps over arguments and over curated functions (``Analysis.explorations``).
 
-The fixtures take the shapes of the Pille2026 replication: repeated fits of one reading stacked beside another, benchmark cells keyed by model and backend with unequal pass counts, published values beside a run, the panels of a multimodal fit, a density on bin midpoints joined to a published one, and the searches over a resolution, a window and the definition of an FCD loss.
+The fixtures take the shapes of the Pille2026 replication: repeated fits of one reading stacked beside another, benchmark cells keyed by model and backend with unequal evaluation counts, published values beside a run, the panels of a multimodal fit, a density on bin midpoints joined to a published one, and the searches over a resolution, a window and the definition of an FCD loss.
 """
 
 import functools
@@ -205,11 +205,11 @@ def test_every_stacked_item_is_a_dependency_of_the_analysis(calls):
     assert [r.experiment for r in analysis_io.analysis_refs(analysis)][:4] == [40, 41, 4010, 4011]
 
 
-def test_benchmark_cells_with_unequal_passes_and_a_missing_cell_are_padded_with_nan(tmp_path):
-    """Cells keyed by model and backend: a backend timed fewer passes is padded along the unlabelled `pass` axis, and a model run on one backend only is NaN on the other."""
-    _seed_run(tmp_path, 60100, timing__wall_time=xr.DataArray([1.0, 1.1], dims=["pass"]))
-    _seed_run(tmp_path, 60101, timing__wall_time=xr.DataArray([4.0, 4.2, 4.4], dims=["pass"]))
-    _seed_run(tmp_path, 60200, timing__wall_time=xr.DataArray([2.0, 2.2, 2.4], dims=["pass"]))
+def test_benchmark_cells_with_unequal_evaluations_and_a_missing_cell_are_padded_with_nan(tmp_path):
+    """Cells keyed by model and backend: a backend timed fewer evaluations is padded along the unlabelled `evaluation` axis, and a model run on one backend only is NaN on the other."""
+    _seed_run(tmp_path, 60100, timing__wall_time=xr.DataArray([1.0, 1.1], dims=["evaluation"]))
+    _seed_run(tmp_path, 60101, timing__wall_time=xr.DataArray([4.0, 4.2, 4.4], dims=["evaluation"]))
+    _seed_run(tmp_path, 60200, timing__wall_time=xr.DataArray([2.0, 2.2, 2.4], dims=["evaluation"]))
     cells = _stack(
         ["model", "backend"],
         [
@@ -220,7 +220,7 @@ def test_benchmark_cells_with_unequal_passes_and_a_missing_cell_are_padded_with_
     )
     stacked = _read(cells, tmp_path)
 
-    assert stacked.dims == ("model", "backend", "pass") and stacked.shape == (2, 2, 3) and stacked.dtype == float
+    assert stacked.dims == ("model", "backend", "evaluation") and stacked.shape == (2, 2, 3) and stacked.dtype == float
     np.testing.assert_array_equal(stacked.sel(model="Kuramoto", backend="tvboptim").values, [1.0, 1.1, np.nan])
     assert np.isnan(stacked.sel(model="GenericLinear", backend="tvb").values).all()
 
@@ -260,10 +260,10 @@ def test_a_stack_whose_entries_label_an_axis_in_part_is_refused(tmp_path):
         _read(sides, tmp_path)
 
 
-def test_finite_flags_with_a_missing_pass_are_stacked_as_floats(tmp_path):
+def test_finite_flags_with_a_missing_evaluation_are_stacked_as_floats(tmp_path):
     """A boolean record with a gap becomes 1.0, 0.0 and NaN rather than an object array no container can hold."""
-    _seed_run(tmp_path, 1, timing__finite=xr.DataArray([True, False], dims=["pass"]))
-    _seed_run(tmp_path, 2, timing__finite=xr.DataArray([True, True, True], dims=["pass"]))
+    _seed_run(tmp_path, 1, timing__finite=xr.DataArray([True, False], dims=["evaluation"]))
+    _seed_run(tmp_path, 2, timing__finite=xr.DataArray([True, True, True], dims=["evaluation"]))
     flags = _read(
         _stack(
             ["backend"],
