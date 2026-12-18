@@ -1,0 +1,23 @@
+name: ensemble
+layout: "a"
+width: 120
+height: 50
+panels:
+  a:
+    kind: cartesian
+    xlabel: "Time (ms)"
+    ylabel: "$y_1 - y_2$ (mV)"
+    xlim: [0, 500]
+    ylim: [-2, 20]
+    legend: {loc: upper center, columns: 2, frame: false}
+    layers:
+      - used: {experiment: 3, output: observation__eeg}
+        mark: line
+        label: "87 regions"
+        encoding: {x: time, detail: node}
+        style: {color: "#9ecae1", opacity: 0.4}
+      - used: {analysis: spread, output: center}
+        mark: line
+        label: "Mean over regions"
+        encoding: {x: time}
+        style: {color: "#08519c"}

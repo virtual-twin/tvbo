@@ -10,6 +10,7 @@ Plotting utilities (colors, colormaps, ``multiview``) have moved to ``tvbo.plot.
 Analysis functions (``per_window_fc``, ``ttest_correlation_strength``) have moved to ``tvbo.analysis``.
 """
 
+import numbers
 from os.path import abspath, dirname, join
 
 import numpy as np
@@ -408,6 +409,42 @@ def noise_sigma(noise):
     return None
 
 
+def noise_targets(noise, state_names) -> list[str]:
+    """The state variables a declared ``Noise`` drives, in the order of *state_names*: those its ``targets`` names, or every one when it names none.
+
+    The one reader of ``targets``, so a noise declared on ``y4`` drives ``y4`` alone on every backend. A noise rendered without its model passes no *state_names*, which refuses any target it declares.
+
+    Raises:
+        ValueError: A target is not one of *state_names*.
+    """
+    state_names = list(state_names)
+    named = list(getattr(noise, "targets", None) or ())
+    unknown = [name for name in named if name not in state_names]
+    if unknown:
+        where = (
+            f"are not state variables of the model, whose state variables are {state_names}"
+            if state_names
+            else "only the model's state variables resolve, and the noise is rendered without one: render its experiment"
+        )
+        raise ValueError(f"Noise targets {unknown}, which {where}.")
+    return [name for name in state_names if name in named] if named else state_names
+
+
+def noise_sigmas(dynamics, noise) -> dict[str, float]:
+    """Each state variable of *dynamics*'s noise amplitude, keyed by name in model order: its own declared amplitude (an explicit ``0`` included), else that of *noise*, an integration-level ``Noise``, where it targets the state variable (`noise_targets`: every one when it names none), else ``0.0``.
+
+    The one reader of per-state amplitudes, each read by `noise_sigma`, so ``sigma`` and ``nsig`` mean here what they mean on every backend. A dynamics with no state variables drives none. A read only: nothing is written back into either record.
+
+    Raises:
+        ValueError: *noise* targets a name that is not a state variable of *dynamics*.
+    """
+    states = getattr(dynamics, "state_variables", None) or {}
+    shared = noise_sigma(noise) or 0.0
+    targeted = noise_targets(noise, states)
+    own = ((name, noise_sigma(getattr(sv, "noise", None))) for name, sv in states.items())
+    return {name: (shared if name in targeted else 0.0) if sigma is None else sigma for name, sigma in own}
+
+
 INTEGRATION_METHODS = {
     "Euler": ("eulerdeterministic", "eulerstochastic"),
     "Heun": ("heundeterministic", "heunstochastic"),
@@ -458,6 +495,11 @@ def is_array_valued(value) -> bool:
     Array-valued parameters (e.g. mode-coupling matrices, Gaussian-quadrature vectors) are stored as nested lists/tuples in YAML or as ``np.ndarray`` when set programmatically. Scalar-only call sites (``float(p.value)`` substitution, sympy ``subs``) must skip them. Single source of truth so list/tuple *and* ndarray are treated consistently everywhere.
     """
     return isinstance(value, (list, tuple, np.ndarray))
+
+
+def is_int(value) -> bool:
+    """Whether *value* is an int, a ``bool`` not counting as one."""
+    return isinstance(value, numbers.Integral) and not isinstance(value, bool)
 
 
 def deep_merge(base: dict, override: dict, *, drop_null: bool = False) -> dict:
@@ -745,6 +787,11 @@ def pretty_print_pytree(
 
 
 # ---- YAML utilities ----
+def is_unset(value) -> bool:
+    """Whether *value* carries no declaration: ``None``, or an empty list, tuple or mapping, which LinkML leaves a multivalued slot nobody filled in; checked by type, since an array cannot be compared with ``[]``."""
+    return value is None or (isinstance(value, (list, tuple, dict)) and not value)
+
+
 def record_dict(model) -> dict:
     """A generated Pydantic model as the mapping a record states it by.
 

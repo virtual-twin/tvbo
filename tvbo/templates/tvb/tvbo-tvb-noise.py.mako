@@ -1,5 +1,6 @@
 <%!
     import numpy as np
+    from tvbo.utils import noise_targets
 %>
 <%
 if 'experiment' in context.keys():
@@ -7,6 +8,7 @@ if 'experiment' in context.keys():
     nsig = 0.5 * context['experiment'].noise_sigma_array**2
 else:
     noise = context['noise']
+    noise_targets(noise, ())  # a noise rendered alone has no state variable to target
     nsig = [noise.nsig] if getattr(noise, 'nsig', None) is not None else []
 
 # Select the base class for the integrator based on whether it is stochastic

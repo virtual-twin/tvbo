@@ -1,0 +1,18 @@
+name: spectrum
+layout: "a"
+width: 120
+height: 50
+panels:
+  a:
+    kind: cartesian
+    xlabel: "Frequency (Hz)"
+    ylabel: "Power (mV$^2$/Hz)"
+    xlim: [0, 40]
+    ylim: [1.0e-4, 1.0e3]
+    yscale: log
+    legend: {loc: upper center, columns: 5, title: "$\\mu$", frame: false}
+    layers:
+      - used: {analysis: spectrum, output: spectrum}
+        mark: line
+        encoding: {x: frequency, color: mu}
+        style: {colormap: viridis}

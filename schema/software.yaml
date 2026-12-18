@@ -24,6 +24,7 @@ prefixes:
     rdfs: http://www.w3.org/2000/01/rdf-schema#
     bibo: http://purl.org/ontology/bibo/
     skos: http://www.w3.org/2004/02/skos/core#
+    owl: http://www.w3.org/2002/07/owl#
 
 default_prefix: tvbo_sw
 
@@ -364,9 +365,9 @@ enums:
             analysis:
                 description: "Post-processing / analysis tool."
             dev:
-                description: "Development / build dependency."
+                description: "Needed to build or develop, never to run: a run does not ask for it and a workflow kit does not install it."
             optional:
-                description: "Optional or extra feature dependency."
+                description: "An extra feature the code uses where it is installed: a workflow kit installs it, and a run starts without it."
 
     EnvironmentType:
         permissible_values:
@@ -630,6 +631,8 @@ classes:
             realises:
                 range: uriorcurie
                 multivalued: true
+                implements:
+                    - owl:ObjectProperty
                 description: >-
                     The TVBO classes a package implements through this name, such as the `Dynamics` a simulator's model base class stands for.
 
@@ -682,9 +685,7 @@ classes:
             role:
                 range: RequirementRole
                 ifabsent: "runtime"
-            optional:
-                range: boolean
-                ifabsent: "false"
+                description: "What the package is for, which decides whether a run refuses to start without it and whether a workflow kit installs it."
             hash:
                 range: string
                 description: "Build or artifact hash for exact reproducibility."

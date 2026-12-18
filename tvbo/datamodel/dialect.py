@@ -113,12 +113,14 @@ def curated_entry(cls_name: str, name: str) -> dict | None:
 
     Cached because a recipe naming the same entity twice — every node of a homogeneous network — would otherwise re-read and re-parse the same file per object. Callers must not mutate the result: :func:`expand_iri` only feeds it to :func:`tvbo.utils.deep_merge`, which mutates neither side, and :meth:`IriEnrichable._from_database` only reads it into a constructor.
 
+    A relative file reference the entry holds (:data:`tvbo.utils.yaml_loader._PATH_KEYS`) is made absolute against the entry's own folder, since it is written relative to the file that declares it and a recipe inheriting the entry may sit anywhere.
+
     The entry's own ``iri`` is dropped: keeping it would make the expanded record ask to be expanded again on every later construction, and a self-referential entry would not terminate. So is its envelope: :func:`normalize` strips the recipe's own ``tvbo_class`` before expanding, and a curated record that carries one would put it back. Every network sidecar in the database opens with ``tvbo_class: tvbo:Network``, so a recipe naming a curated network by ``iri`` would otherwise carry the curated file's envelope into the object built from the recipe.
     """
     import yaml
 
     from tvbo.data.registry import _CATEGORIES, resolve
-    from tvbo.utils.yaml_loader import ENVELOPE_KEYS
+    from tvbo.utils.yaml_loader import ENVELOPE_KEYS, _anchor_paths
 
     if cls_name not in _CATEGORIES:
         return None
@@ -129,6 +131,7 @@ def curated_entry(cls_name: str, name: str) -> dict | None:
     entry = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(entry, dict):
         return None
+    _anchor_paths(entry, path.parent)
     entry.pop("iri", None)
     for envelope_key in ENVELOPE_KEYS:
         entry.pop(envelope_key, None)
@@ -464,6 +467,12 @@ def refuse_dotted_parent(data: dict) -> None:
             )
 
 
+def _fold_software_requirement(data: dict) -> None:
+    """Read the ``optional`` flag an older tvbo wrote on every requirement, so its records and run sidecars still load: ``optional: true``, written as a boolean or as text, is ``role: optional`` (a ``dev`` package, which no run needs either, keeps its role), and ``optional: false`` says nothing the role does not."""
+    if str(data.pop("optional", False)).lower() == "true" and data.get("role") != "dev":
+        data["role"] = "optional"
+
+
 SEMANTIC_FOLDS = {
     "StateVariable": _fold_state_variable_domain,
     "Dynamics": _fold_dynamics,
@@ -471,6 +480,7 @@ SEMANTIC_FOLDS = {
     "NodeTemplate": _fold_node_template,
     "Network": _fold_network,
     "Edge": refuse_dotted_parent,
+    "SoftwareRequirement": _fold_software_requirement,
 }
 """Per-class dialect a table of renames cannot express, keyed like the other tables.
 

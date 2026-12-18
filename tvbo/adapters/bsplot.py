@@ -1764,10 +1764,7 @@ def fan_colors(n: int) -> list:
     hues = palette.palette()
     if n <= len(hues):
         return list(hues[:n])
-    import matplotlib.pyplot as plt
-
-    cmap = plt.get_cmap(resolve_colormap(None))
-    return [cmap(i / max(n - 1, 1)) for i in range(n)]
+    return palette.ramp(n, lo=0.0, hi=1.0)
 
 
 def color_dim(ds, da, name):
@@ -1815,7 +1812,7 @@ def fan_entries(ds, da, name, cmap, declared):
     import numpy as _np
 
     dim, labels, values = color_dim(ds, da, name)
-    ramp = plt.get_cmap(cmap)
+    ramp = plt.get_cmap(scale_colormap(cmap))
     if values is not None:
         norm = mcolors.Normalize(vmin=float(_np.nanmin(values)), vmax=float(_np.nanmax(values)))
         return dim, labels, [ramp(norm(v)) for v in _np.atleast_1d(values)]
@@ -1849,6 +1846,9 @@ _FIGURE_LOOK = (
 )
 """The look slots a Figure carries directly. Each is the same word on the Theme, where it is the study's default and the figure's own value is the override."""
 
+_KEYED_LOOK = ("colormaps", "opts")
+"""The look slots written as ``{key: value}``: a theme adds one key without restating the others."""
+
 
 def adopt_theme(figure, theme):
     """Hand *figure* the theme of the study it belongs to, and return it.
@@ -1862,17 +1862,16 @@ def adopt_theme(figure, theme):
 def _stated(theme) -> dict:
     """What a Theme states, as plain Python: a slot left unset is absent, so it never hides the layer beneath it.
 
-    An unset multivalued slot arrives empty rather than None and is dropped with the rest, as is a ``colormaps`` role left unset. ``opts`` is flattened to ``{setting: value}`` whichever way it was written, as Argument records or as a plain mapping in a curated file.
+    An unset multivalued slot arrives empty rather than None and is dropped with the rest. The keyed ``colormaps`` and ``opts`` are flattened to ``{key: value}`` whichever way they were written, as records or as a plain mapping in a curated file.
     """
+    from tvbo.plot.palette import keyed_values
+
     if theme is None:
         return {}
-    opts = theme.get("opts") if isinstance(theme, dict) else getattr(theme, "opts", None)
-    out = {k: v for k, v in (_plain(theme) or {}).items() if k != "opts" and v not in (None, [], {})}
-    if isinstance(out.get("colormaps"), dict):
-        out["colormaps"] = {role: name for role, name in out["colormaps"].items() if name is not None}
-    if opts:
-        flat = _arg_dict(opts)
-        out["opts"] = {k: (v["value"] if isinstance(v, dict) and "value" in v else v) for k, v in flat.items()}
+    out = {k: v for k, v in (_plain(theme) or {}).items() if v not in (None, [], {})}
+    for keyed in _KEYED_LOOK:
+        if keyed in out:
+            out[keyed] = keyed_values(out[keyed])
     return out
 
 
@@ -1890,7 +1889,7 @@ def _curated_theme(iri: str) -> dict:
 def _layer(under: dict, over: dict) -> dict:
     """*over* laid on *under*: a stated slot replaces the one beneath it. The colormap roles and the raw backend settings merge key by key instead, so a theme adds one of either without restating the rest."""
     merged = {**under, **over}
-    for keyed in ("colormaps", "opts"):
+    for keyed in _KEYED_LOOK:
         if under.get(keyed) or over.get(keyed):
             merged[keyed] = {**(under.get(keyed) or {}), **(over.get(keyed) or {})}
     return merged
@@ -3004,7 +3003,7 @@ def _container_path(iri, base_dir: Path, results_dir: Path | None = None, *, pla
 def load_layer(layer: dict):
     """Open a custom panel's resolved layer into a DataArray (public API).
 
-    A registered ``custom`` panel receives ``ctx`` with a ``layers`` list of resolved-layer dicts (container path, output, transform, selector — all resolved by ``build_context``); it calls ``bsplot.load_layer(ctx["layers"][i])`` to open the i-th one as an xarray ``DataArray`` with the declared ``transform``, ``.sel`` and ``encoding.display`` already applied, the selection taken as every ``DataRef`` reader takes it (:func:`~tvbo.data.dataref.select_labeled`). A layer whose ``used`` names a network reads that network's layer instead (:func:`network_layer`). A ``Layer.transform`` runs before the selection and a ``DataRef.transform`` after it, which is the order the two slots are documented in and the only thing that distinguishes them, and a ``Layer.transform`` over a container gathered from whole-run cells is refused where the selection would reach the gather's padding (:func:`~tvbo.data.dataref.refuse_padding`); the display conversion runs last (:func:`to_display`), so the selection reads the stored values. The shared container cache means opening the same file across panels is free.
+    A registered ``custom`` panel receives ``ctx`` with a ``layers`` list of resolved-layer dicts (container path, output, transform, selector — all resolved by ``build_context``); it calls ``bsplot.load_layer(ctx["layers"][i])`` to open the i-th one as an xarray ``DataArray`` with the declared ``transform``, ``.sel`` and ``encoding.display`` already applied, the selection taken as every ``DataRef`` reader takes it (:func:`~tvbo.data.dataref.select_labeled`). A layer whose ``used`` names a network reads that network's layer instead (:func:`network_layer`). A ``Layer.transform`` runs before the selection and a ``DataRef.transform`` after it, which is the order the two slots are documented in and the only thing that distinguishes them, and a ``Layer.transform`` over a container whose cells were padded onto one grid is refused where the whole array it reads reaches that padding or sets timing records of different machine classes side by side (:func:`~tvbo.data.dataref.refuse_padding`), which a selection made after it cannot narrow; the display conversion runs last (:func:`to_display`), so the selection reads the stored values. The shared container cache means opening the same file across panels is free.
 
     Under an animation the emitted script binds ``frame_dim``/``frame_pos`` onto each layer before handing the context over, so a drawer that knows nothing about animation still draws the frame the rest of the figure is at.
     """
@@ -3105,27 +3104,31 @@ def _used_ref(used):
     return str(ana) if ana is not None else None
 
 
-def _refuse_by_label(used) -> None:
-    """Refuse a figure binding that declares ``reconcile: by_label``, naming it.
+def _refuse_unread_slots(used) -> None:
+    """Refuse a figure binding that declares ``reconcile: by_label`` or a ``coordinate``, naming it.
 
-    A figure draws what a binding reads in its container's order and lays nothing out on another node order, so the directive would pass for an alignment that never happened. Every binding a figure opens is checked here before its container is looked up: by :func:`_resolve_layer` a layer of any panel, inset or grid cell, its ``label_used``, and an annotation's ``used``, ``tail_used`` and ``significance``, and by :func:`_mesh_container` a surface's mesh. The slot defaults to ``none``, so only a declared ``by_label`` is refused.
+    A figure draws what a binding reads in its container's order and lays nothing out on another node order, so the directive would pass for an alignment that never happened; and it draws the values a binding reads, so a ``coordinate`` to hand over in their place would be ignored. Every binding a figure opens is checked here before its container is looked up: by :func:`_resolve_layer` a layer of any panel, inset or grid cell, its ``label_used``, and an annotation's ``used``, ``tail_used`` and ``significance``, and by :func:`_mesh_container` a surface's mesh. ``reconcile`` defaults to ``none``, so only a declared ``by_label`` is refused.
     """
-    from tvbo.data.dataref import _reference_text, reconcile_mode
+    from tvbo.data.dataref import reconcile_mode, reference_text
 
     if reconcile_mode(used) == "by_label":
         raise ValueError(
-            f"`reconcile: by_label` on {_reference_text(used)} lays it out on a node order by label, and a figure draws what it reads in its container's order, so it would pass for an alignment that never happened. "
+            f"`reconcile: by_label` on {reference_text(used)} lays it out on a node order by label, and a figure draws what it reads in its container's order, so it would pass for an alignment that never happened. "
             "A `surface`, `volume` or `network` panel places a per-node layer on its nodes by label without it; on a figure's bindings, drop `reconcile`."
+        )
+    if getattr(used, "coordinate", None) is not None:
+        raise ValueError(
+            f"`coordinate: {used.coordinate}` on {reference_text(used)} hands over a coordinate in place of the values, and a figure draws the values its binding reads. Draw the coordinate as an axis of those values through the layer's `encoding`, or read it in an analysis and bind that."
         )
 
 
 def _mesh_container(ref: dict, base_dir) -> str:
     """The result container a surface's ``used`` binding names, found by the lookup a layer's ``used`` takes, or the path its analysis writes while that analysis has not run (:func:`_container_path` with ``planned``).
 
-    A mesh is the container's ``vertices`` and ``faces`` together, so the binding says only where the result is: an ``output``, ``sel`` or ``transform`` on it would be accepted and then ignored, and is refused instead, as ``reconcile: by_label`` is on every figure binding (:func:`_refuse_by_label`).
+    A mesh is the container's ``vertices`` and ``faces`` together, so the binding says only where the result is: an ``output``, ``sel`` or ``transform`` on it would be accepted and then ignored, and is refused instead, as ``reconcile: by_label`` and a ``coordinate`` are on every figure binding (:func:`_refuse_unread_slots`).
     """
     used = SimpleNamespace(**ref)
-    _refuse_by_label(used)
+    _refuse_unread_slots(used)
     stated = sorted(name for name in ("output", "sel", "transform") if ref.get(name))
     if stated:
         raise ValueError(
@@ -3139,7 +3142,7 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
 
     Under an ``animation`` the layer also gets its frame role. Undeclared, the role is read off the data: a layer carrying the animated dimension is what moves, one that does not is the fixed backdrop. That inference is the whole reason a two-panel movie needs no per-layer annotation, and a `frame:` on the layer overrides it.
 
-    Every layer and annotation binding a figure draws or prints passes through here, so a ``used`` declaring ``reconcile: by_label`` is refused here (:func:`_refuse_by_label`), before anything is opened.
+    Every layer and annotation binding a figure draws or prints passes through here, so a ``used`` declaring ``reconcile: by_label`` or a ``coordinate`` is refused here (:func:`_refuse_unread_slots`), before anything is opened.
 
     A ``used`` naming a network (:func:`~tvbo.data.dataref.names_a_network`) is read from that network (:func:`network_layer`), and the entry carries its sidecar under ``network``; an entry gains ``twin`` when the layer is drawn on its panel's second y axis. Both keys are absent otherwise, so an entry that uses neither is what it always was.
 
@@ -3150,7 +3153,7 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
     from tvbo.data.dataref import names_a_network
 
     used, enc = layer.used, getattr(layer, "encoding", None)
-    _refuse_by_label(used)
+    _refuse_unread_slots(used)
     network = names_a_network(used, base_dir)
     # str() collapses the MarkType enum (dataclass flavor) to a plain string the template compares.
     mark = str(layer.mark) if layer.mark else ("heatmap" if panel_kind == "heatmap" else "line")
@@ -3281,14 +3284,14 @@ def _resolve_display(used, enc, mark, panel_kind) -> dict:
 
     Refused, naming the channel: a key that is not ``x``, ``y``, ``z`` or ``color``, a factor that is not positive, a coordinate two channels convert (it would be multiplied twice), and any conversion on a ``stream`` layer, which draws the model's field from the run's sidecar, where the conversion does not reach.
     """
-    from tvbo.data.dataref import _reference_text
+    from tvbo.data.dataref import reference_text
     from tvbo.utils import keyed_items
 
     values = _value_channel(mark, panel_kind, enc)
     out: dict = {}
     for channel, scale in keyed_items(getattr(enc, "display", None), "display"):
         channel = str(channel)  # the dataclass form keys by a str subclass, whose repr the emitted script cannot read
-        where = f"`display.{channel}` on the layer reading {_reference_text(used)}"
+        where = f"`display.{channel}` on the layer reading {reference_text(used)}"
         if channel not in ("x", "y", "z", "color"):
             raise ValueError(f"{where}: {channel!r} is not a channel; a display converts `x`, `y`, `z` or `color`.")
         if mark == "stream":
@@ -3344,6 +3347,9 @@ _DRAWER_KINDS = {"custom", "surface", "volume", "network", "grid", "line3d", "sp
 
 # Kinds whose interior is a built-in callable, needing no `render:` and no code_modules.
 _BUILTIN_PANELS = {"surface", "volume", "network", "colorbar", "legend", "spring", "table"}
+
+# Kinds whose axes span what no frame moves (a mesh, a brain, a picture, a key), so a movie has no extent to pin on them.
+_FIXED_EXTENT_KINDS = {"surface", "volume", "network", "image", "colorbar", "legend"}
 
 
 class _GridCell:
@@ -3582,11 +3588,16 @@ def _resolve_drawable(panel, key, base_dir, animation=None) -> dict:
     # Nothing to draw at all, not even a grid's cells: the placeholder IS the panel, not a fallback. Without this the guarded draw succeeds silently (no layer raises) and the slot renders as an empty 0-1 axes instead of the honest label.
     placeholder_only = bool(placeholder) and not (layers or cells or render or path)
     source = getattr(panel, "source", None)
-    if kind == "image" and source and path:
-        # The panel draws a file; with a `source` it is a build product, re-rendered here so the figure cannot go out with a stale screenshot of a page that has since changed.
-        from tvbo.plot.capture import capture
-
-        capture(source, path, getattr(panel, "capture", None), base_dir=base_dir)
+    # An image with a `source` is a build product the script renders before drawing it, from a source resolved as `path` is so the script runs from any directory; writing the script runs nothing.
+    capture = (
+        {
+            "source": str(source),
+            "spec": _recipe_dict(getattr(panel, "capture", None)),
+            "base_dir": str(Path(base_dir).resolve()),
+        }
+        if kind == "image" and source and path
+        else None
+    )
     strip = getattr(panel, "atlas_strip", None)
     if strip and (not layers or layers[-1]["mark"] not in _STRIP_MARKS):
         raise ValueError(
@@ -3601,6 +3612,7 @@ def _resolve_drawable(panel, key, base_dir, animation=None) -> dict:
         # The declared heading; `label` is the older spelling a spec may still carry.
         "title": getattr(panel, "title", None) or getattr(panel, "label", None),
         "path": path,
+        "capture": capture,
         "render": render,
         "placeholder": placeholder,
         "placeholder_only": placeholder_only,
@@ -3726,6 +3738,18 @@ def _animated_sources(drawables) -> list:
                 sources.append(pair)
         sources.extend(pair for pair in _animated_sources(drawable.get("insets") or []) if pair not in sources)
     return sources
+
+
+def _measured_panels(drawables) -> list:
+    """Keys of the panels a movie draws ahead of its frames to pin their axes: those with a layer the frames may move, on axes whose extent follows the values drawn.
+
+    Every other panel spans the same extent on every frame, so drawing it ahead only repeats work, and for a surface that work is the costliest draw in the figure.
+    """
+    return [
+        d["key"]
+        for d in drawables
+        if d["kind"] not in _FIXED_EXTENT_KINDS and any(layer.get("frame") != "static" for layer in d["layers"])
+    ]
 
 
 def _animation(figure) -> dict | None:
@@ -3968,6 +3992,7 @@ def build_context(figure, base_dir, outfile: str) -> dict:
         "name": figure.name or "figure",
         "animation": animation,
         "animated_sources": _animated_sources(panels) if animation else [],
+        "measured_panels": _measured_panels(panels) if animation else [],
         "still_outfile": str(Path(outfile).with_suffix(".png")) if animation and animation["still"] is not None else None,
         # A movie rebuilds the mosaic per frame, so the emitted script keeps the arguments that made it.
         "mosaic_kwargs": {"mosaic": layout, **{k: v for k, v in subplots_kwargs.items() if k.endswith("_ratios")}},

@@ -16,7 +16,7 @@ experiment : object with .observations dict
 import os as _os
 
 from tvbo.codegen.templater import source_observations as _source_observations
-from tvbo.templates.tvboptim.utils import is_network_observation as _is_network_observation
+from tvbo.templates.tvboptim.utils import is_network_observation as _is_network_observation, obs_equation as _obs_equation
 from tvbo.utils import keyed_items as _keyed_items
 observations = getattr(experiment, 'observations', None) or {}
 
@@ -91,10 +91,6 @@ def _aggregation(obs):
     aggregation = getattr(obs, 'aggregation', None)
     return None if aggregation is None or str(aggregation) == 'none' else str(aggregation)
 
-def _equation(obs):
-    """The equation *obs* computes over its sources, or None where it declares none."""
-    return getattr(getattr(obs, 'equation', None), 'rhs', None) or None
-
 def _source_strings(o):
     """Each source *o* names, as written."""
     src = getattr(o, 'source', None)
@@ -113,8 +109,8 @@ def _computation(obs):
     phrases = [f"the source observation{'s' if len(derived) > 1 else ''} {', '.join(derived)}"] if derived else []
     if _data_sources(obs):
         phrases.append(f"the source {', '.join(_data_sources(obs))}")
-    if _equation(obs) is not None:
-        phrases.append(f"the equation {_equation(obs)}")
+    if _obs_equation(obs) is not None:
+        phrases.append(f"the equation {_obs_equation(obs).rhs}")
     if _aggregation(obs) is not None:
         phrases.append(f"the aggregation {_aggregation(obs)}")
     steps = [_step_label(step) for step in (getattr(obs, 'pipeline', None) or [])]
@@ -159,7 +155,7 @@ def _classify(obs):
     Raises:
         _NoMonitor: If *obs* declares a computation that no tvb monitor computes in full: source observations, a network or dataset source, an equation, an aggregation, a pipeline with a step outside every matching category's monitor, or an analysis, imaging modality, dynamics or class reference without a pipeline tvb covers.
     """
-    if _source_observations(obs, experiment) or _data_sources(obs) or _equation(obs) is not None or _aggregation(obs) is not None:
+    if _source_observations(obs, experiment) or _data_sources(obs) or _obs_equation(obs) is not None or _aggregation(obs) is not None:
         _refuse(obs)
     cr = getattr(obs, 'class_reference', None)
     if cr is not None and str(cr.name) in _CATEGORY_BY_CR:

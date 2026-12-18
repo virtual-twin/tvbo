@@ -23,6 +23,8 @@ The [W3C-style specification](https://virtual-twin.github.io/tvbo/ontology/spec/
 | `https://w3id.org/tvbo/` | This page in a browser; the whole ontology to an RDF client, as Turtle, JSON-LD, RDF/XML or N-Triples by its `Accept` header |
 | `https://w3id.org/tvbo/tvbo.owl` | The ontology IRI: the current release's merged OWL file |
 | `https://w3id.org/tvbo/0.9.0/tvbo.owl` | A version IRI: the file attached to that release, as are `tvb-o-struct.owl` and `tvb-o.shacl.ttl` |
+| `https://w3id.org/tvbo/struct`, `https://w3id.org/tvbo/axioms` | The two modules that are published as files of their own: the schema ontology `tvb-o-struct.owl`, attached to every release (`/struct/0.9.0` is that release's copy), and the hand-written axioms `tvb-o-axioms.ttl`, on this site |
+| `https://w3id.org/tvbo/neuroml`, `https://w3id.org/tvbo/schema/figure` | Any other module of the ontology: its title, licence and, where it derives from third-party material, its source and rights; a module of the schema: its title and description, as the `skos:ConceptScheme` its terms are in |
 | `https://w3id.org/tvbo/Dynamics` | A schema term: a class, slot or enumeration |
 | `https://w3id.org/tvbo/models/JansenRit` | A curated record, at `/<collection>/<file stem>` |
 
@@ -34,7 +36,7 @@ A collection is the database folder a record is filed in: `models`, `coupling_fu
 
 | Artefact | Format | What it is |
 |----------|--------|------------|
-| [`tvbo.owl`](https://w3id.org/tvbo/tvbo.owl) | OWL/XML | Merged T-box, axioms and A-box, ELK-materialised |
+| [`tvbo.owl`](https://w3id.org/tvbo/tvbo.owl) | RDF/XML | Merged T-box, axioms and A-box, ELK-materialised |
 | [`tvb-o-axioms.ttl`](https://w3id.org/tvbo/tvb-o-axioms.ttl) | Turtle | Hand-authored axiom layer (technical, biological, dynamical) |
 | [`tvb-o.shacl.ttl`](https://w3id.org/tvbo/tvb-o.shacl.ttl) | Turtle (SHACL) | Validation shapes generated from the LinkML schema |
 

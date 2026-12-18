@@ -143,6 +143,20 @@ def test_the_best_cells_of_the_grid_start_repeated_fits_and_every_fit_is_kept(tm
 
 
 @pytest.mark.backend_tvboptim
+def test_a_timed_multi_start_fit_keeps_its_fits_and_its_timed_evaluations_on_dimensions_of_their_own(tmp_path):
+    """The fits lie on (start, repetition) and the timed evaluations on `evaluation`, each under its own name in the container."""
+    xr = pytest.importorskip("xarray")
+    exp = _tiny(_with_domains(_rww({"repetitions": 1})))
+    exp.explorations = None
+    exp.execution.timing = {"warmup": 1, "repeats": 5}
+    written = exp.run("tvboptim", mode="all", quiet=True).save(str(tmp_path), compress=False)
+    with xr.open_dataset([p for p in written if p.endswith(".h5")][0], engine="h5netcdf") as ds:
+        assert ds["optimization__fc_fitting__final_loss"].dims == ("start", "repetition")
+        assert ds["timing__wall_time"].dims == ("evaluation",) and ds.sizes["evaluation"] == 5
+        assert not any("__repetition" in dim or "__evaluation" in dim for dim in ds.dims)
+
+
+@pytest.mark.backend_tvboptim
 def test_the_selected_fit_is_simulated_after_under_its_own_noise_key():
     """The loss recomputed from the stored post-fit observations is the selected fit's final loss: same parameters, same noise realisation."""
     exp = _tiny(_with_domains(_rww({"n": 2, "repetitions": 2, "n_parallel": 4})))

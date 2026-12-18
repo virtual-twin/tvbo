@@ -398,6 +398,33 @@ def sweep_slice(n_cells: int, shard=None, limit=None) -> slice:
     return slice(start, None, step)
 
 
+def refuse_unequal_zip(name: str, grid_state, label_by_id: dict, referenced=()) -> None:
+    """Refuse the zipped exploration *name* when the axes bound in *grid_state* hold different numbers of points, which ``Space`` would cut to the shortest, naming each axis by its label in *label_by_id* with its count.
+
+    The counts are the axes' own, so an axis expanded per element or read from a reference counts as what it runs. *referenced* lists the labels of the axes whose points a ``values`` reference holds; where there is one, the refusal says how a reference is cut down.
+    """
+    import jax
+    from tvboptim.types import AbstractAxis
+
+    axes = [
+        leaf
+        for leaf in jax.tree.leaves(grid_state, is_leaf=lambda x: isinstance(x, AbstractAxis))
+        if isinstance(leaf, AbstractAxis)
+    ]
+    sizes = {label_by_id[id(axis)]: axis.size for axis in axes}
+    if len(set(sizes.values())) < 2:
+        return
+    counts = ", ".join(f"{label} {size}" for label, size in sizes.items())
+    hint = (
+        " A referenced axis takes the leading axis of its array as its points; select it down to them with the reference's `sel`."
+        if referenced
+        else ""
+    )
+    raise ValueError(
+        f"The zipped exploration {name!r} pairs its axes point by point, but they hold different numbers of points: {counts}. Give every axis as many points.{hint}"
+    )
+
+
 def cell_coordinates(grid_state, mode: str, cells: slice, label_by_id: dict) -> dict:
     """Each swept axis's value in every cell of *cells*, keyed by the label the recipe declared the axis as.
 

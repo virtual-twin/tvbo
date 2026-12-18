@@ -45,14 +45,9 @@ class IzhikevichCell(AbstractDynamics):
         U = state[1]
 
         I_ext = jnp.where(
-            jnp.all(
-                jnp.asarray(
-                    [
-                        jnp.less_equal(pulse_delay, t),
-                        jnp.less(t, pulse_delay + pulse_duration),
-                    ]
-                ),
-                axis=0,
+            jnp.logical_and(
+                jnp.less_equal(pulse_delay, t),
+                jnp.less(t, pulse_delay + pulse_duration),
             ),
             I_amp,
             0.0,

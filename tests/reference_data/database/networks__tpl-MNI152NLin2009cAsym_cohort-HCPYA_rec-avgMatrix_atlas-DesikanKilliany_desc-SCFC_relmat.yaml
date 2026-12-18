@@ -19,6 +19,8 @@ parameters:
     description: 'Edges of the bins of the empirical FCD-value histogram `fcd_hist`,
       from -1 to 1: tvboptim''s `fcd_edges` in `src/tvboptim/data/functional/dk_average/data.npz`.'
     measure: fcd/edges
+    dims:
+    - fcd_edge
   fcd_hist:
     name: fcd_hist
     description: 'The empirical FCD-value histogram tvboptim ships with dk_average,
@@ -31,6 +33,8 @@ parameters:
       to build it are not recorded, so the window and step of a simulated FCD compared
       with it are the study''s choice.'
     measure: fcd/hist
+    dims:
+    - bin
 provenance:
   derived_from: https://www.humanconnectome.org/study/hcp-young-adult/document/900-subjects-data-release
   references:

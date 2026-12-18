@@ -508,7 +508,7 @@ def _apply_seed_params(state):
     return state
 
 
-# observation name -> the axis names its reduction declares (utils.reduction_dims).
+# observation name -> its axis names, declared or followed through what it computes (utils.observation_axes).
 _OBSERVATION_DIMS = {}
 # Steps of settle at the head of the scan, the last of them at t=0 — the cut index on the trajectory, and what a caller needs to read the window this module integrated.
 _N_TRANSIENT = 0

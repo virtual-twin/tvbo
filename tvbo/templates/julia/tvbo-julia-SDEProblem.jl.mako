@@ -1,7 +1,6 @@
 ## -*- coding: utf-8 -*-
-## SDEProblem setup (additive diagonal noise). ``mc`` = build_model_context(model);
-## ``model`` is still needed for the per-state noise intensities below.
-<%page args="model, mc, duration"/>
+## SDEProblem setup (additive diagonal noise). ``mc`` = build_model_context(model); ``sigmas`` maps each state variable to its noise standard deviation, in model order.
+<%page args="model, mc, duration, sigmas"/>
 using StochasticDiffEq
 <%include file="/tvbo-julia-model.jl.mako" args="mc=mc" />
 
@@ -15,12 +14,10 @@ u0 = [
 # Define time span
 tspan = (0.0, ${duration})
 
-## Per-state sigma through the shared reader, so every declared spelling — `parameters.sigma`, `intensity`, `parameters.nsig` — means here what it means on the other backends.
-<%! from tvbo.utils import noise_sigma %>\
 # Per-state noise standard deviation (diagonal diffusion)
 sigma_vec = [
-    % for sv in model.state_variables.values():
-    ${float(noise_sigma(getattr(sv, 'noise', None)) or 0.0)}, # ${sv.name}
+    % for name, sigma in sigmas.items():
+    ${sigma}, # ${name}
     % endfor
 ]
 

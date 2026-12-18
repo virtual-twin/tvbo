@@ -1,0 +1,66 @@
+---
+title: "Animated figures"
+description: "A figure played over one named dimension: which layers advance with the frame, which stay whole, a cursor marking the current instant, and the still saved beside the movie."
+---
+
+Some results are about a process, and a still shows one instant of it. Declaring `animation:` on a figure turns it into a movie over one named dimension, usually `time`. Nothing else about the figure changes: the mosaic, the panels, the size and the theme make up every frame, so the movie and the still saved beside it show the same composition at different instants.
+
+```{python}
+#| label: setup
+#| code-fold: true
+#| code-summary: "Run the gallery study in a scratch directory"
+#| output: false
+from _gallery import run, show
+
+root = run()
+```
+
+## A surface and its traces
+
+Panel a paints every region's output on the left hemisphere at the current instant; panel b shows three of the regions over the whole window, with a line at the instant panel a is showing:
+
+```{python}
+#| echo: false
+#| output: asis
+show("movie", root)
+```
+
+The `animation` mapping says what to play:
+
+| Slot | Here | Meaning |
+|---|---|---|
+| `over` | `time` | the dimension the frames advance along, by name |
+| `window` | `[0, 500]` | the stretch of it to play, in its own unit (ms) |
+| `frames` | `12` | how many frames to draw; unset draws one per sample, 1000 here |
+| `fps` | `6` | playback rate, independent of `frames` |
+| `format` | `gif` | `gif` needs nothing installed; `mp4` is smaller and needs ffmpeg |
+| `still` | `6` | the frame also saved as an image, for print and PDF |
+
+`frames` and `fps` are two decisions: how much of the run the movie samples, and how fast it plays.
+
+## Which layers move
+
+Each layer has a part in the movie, declared by `frame:`, and the default is usually right:
+
+| `frame:` | The layer | Default for |
+|---|---|---|
+| `slice` | shows the current frame only | a layer whose data carries the `over` dimension |
+| `static` | is drawn whole in every frame | a layer whose data does not |
+| `trail` | shows everything up to the current frame | nothing; always declared |
+| `cursor` | draws a rule at the current frame's coordinate | nothing; always declared |
+
+The surface layer carries `time`, so it advances without saying so. The traces in panel b carry `time` too, and would advance by default; `frame: static` keeps their whole window in view, and a second layer with `frame: cursor` and `mark: rule` marks the instant. A `trail` layer draws a trajectory growing frame by frame, such as an orbit in a phase plane.
+
+When layers read different runs, every animated layer is measured and the shortest sets the frame count, so two panels cannot end up at different instants.
+
+## Colour limits over the whole movie
+
+A brain map that animates takes its colour limits from the whole window, not from the frame on screen. Limits recomputed per frame would make one colour mean a different value in every frame, and the movie would show activity spreading where only the scale moved. Panel a declares `vmin: 0` and `vmax: 13` anyway, so its scale is also fixed against reruns.
+
+## Cost
+
+A frame is a full redraw of the mosaic, which is what lets every panel kind animate, including a surface that replaces its own axes. Each frame costs as much as a still of the whole figure, and in the movie above most of that is spent drawing the 327 680 triangles of the cortical mesh. Seen from the side, the hemisphere behind it would be hidden, so `hemi: left` draws only the one in view. Declare `frames` deliberately, and draw the movie only for the figures that need one.
+
+## Next
+
+[Custom figure panels](custom-panels.qmd) draws what the format has no kind for, with the study's own code.

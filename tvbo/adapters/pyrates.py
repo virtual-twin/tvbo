@@ -423,6 +423,10 @@ class PyRatesAdapter(BaseAdapter):
                     if getattr(domain, "log_scale", False)
                     else np.linspace(lo, hi, n)
                 )
+            elif getattr(axis, "values", None) is not None:
+                raise NotImplementedError(
+                    f"Exploration '{getattr(expl, 'name', '')}': the axis '{ref}' takes its points from another result's array (`values`), and the pyrates backend sweeps only the points an axis lists or bounds. List them under `explored_values`, or run the exploration on tvboptim."
+                )
             else:
                 continue
 

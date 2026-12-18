@@ -8,3 +8,4 @@ arguments:
   n_points: {value: 100, description: 'Number of grid points, an integer of at least 2.'}
   n_diag: {value: 1, description: 'Offset of the first diagonal whose values are taken, an integer of at least 1: 1 leaves out the main diagonal, 2 also the values of neighbouring windows.'}
 callable: {name: fcd_distribution, module: tvbo.analysis.connectivity_dynamics}
+output_dims: {add: [bin]}

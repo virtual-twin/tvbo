@@ -11,7 +11,7 @@ def dfun(current_state, t, cX, _p):
 
     # Derived variables
     I_ext = np.where(
-        np.logical_and.reduce((np.greater_equal(t, 0.1), np.less(t, 0.2))), 0.3, 0.0
+        np.logical_and(np.greater_equal(t, 0.1), np.less(t, 0.2)), 0.3, 0.0
     )
 
     # Derivatives

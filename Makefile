@@ -87,9 +87,13 @@ UNITS_TTL = ontology/tvb-o-units.ttl
 CLINICAL_TTL = ontology/tvb-o-clinical.ttl
 CLINICAL_NMM = ontology/tvb-o-clinical-nmm.ttl
 HEADER_TTL = ontology/tvbo-header.ttl
+# The ontology files gen-merged merges; MODULES_TTL keeps what their headers say, which the merge drops, and goes first because ROBOT turns the first input's statements about itself into header annotations.
+MODULES = $(OWL_OUT) $(AXIOMS_TTL) $(BIFURCATION_TTL) $(COUPLING_TTL) $(NEUROML_TTL) $(NEUROML_MAPPINGS) $(UNITS_TTL) $(ABOX_OUT) $(BIOLOGY_OUT) $(CLINICAL_TTL) $(CLINICAL_NMM)
+MODULES_TTL = ontology/tvb-o-modules.ttl
 MERGED_OUT = ontology/tvbo.owl
-# Packaged copy of the generated ontology that the runtime actually loads
-# (tvbo/ontology/owl.py). Shipped in the wheel via MANIFEST.in.
+# ROBOT writes here and the merge replaces MERGED_OUT only once ROBOT reported no error; `.owl` because ROBOT reads the output syntax from the extension.
+MERGED_PARTIAL = ontology/tvbo.partial.owl
+# Packaged copy of the generated ontology that the runtime loads (tvbo/ontology/owl.py), shipped in the wheel via MANIFEST.in.
 RUNTIME_GEN = tvbo/data/ontology/tvbo.owl
 # Deprecated class-based ontology — preserved as a parity reference, no longer loaded.
 RUNTIME_ONTO = tvbo/data/ontology/tvb-o.owl
@@ -107,8 +111,7 @@ WIDOCO_IMAGE ?= ghcr.io/dgarijo/widoco:v1.4.26
 gen-owl:
 	@echo "Generating OWL ontology from LinkML schema..."
 	@mkdir -p ontology
-	@gen-owl $(SCHEMA_PATH) > $(OWL_OUT)
-	@python scripts/ontology/postprocess_struct_owl.py --schema $(SCHEMA_PATH) --owl $(OWL_OUT)
+	@generated=$$(mktemp) && gen-owl $(SCHEMA_PATH) > $$generated && python scripts/ontology/postprocess_struct_owl.py --schema $(SCHEMA_PATH) --input $$generated --owl $(OWL_OUT); status=$$?; rm -f $$generated; exit $$status
 	@echo "✓ OWL ontology written to $(OWL_OUT)"
 
 gen-shacl:
@@ -158,19 +161,10 @@ gen-merged: gen-owl gen-abox
 	@test -n "$(ONTOLOGY_DATE)" || { echo "ONTOLOGY_DATE is empty: git could not date HEAD, and an empty xsd:date in dcterms:modified is worse than no build." >&2; exit 1; }
 	@echo "Merging T-box (struct + axioms) and A-box into a single distributable OWL file (version $(PKG_VERSION))..."
 	@mkdir -p ontology
-	@$(ROBOT) merge \
-		--input $(OWL_OUT) \
-		--input $(AXIOMS_TTL) \
-		--input $(BIFURCATION_TTL) \
-		--input $(COUPLING_TTL) \
-		--input $(NEUROML_TTL) \
-		--input $(NEUROML_MAPPINGS) \
-		--input $(UNITS_TTL) \
-		--input $(ABOX_OUT) \
-		--input $(BIOLOGY_OUT) \
-		--input $(CLINICAL_TTL) \
-		--input $(CLINICAL_NMM) \
-		query --update ontology/fix-punning.ru --update ontology/clinical-postmerge.ru --update ontology/is-defined-by.ru \
+	@python scripts/ontology/gen_modules.py $(MODULES) -o $(MODULES_TTL)
+	@log=$$($(ROBOT) merge \
+		$(addprefix --input ,$(MODULES_TTL) $(MODULES)) \
+		query --update ontology/clinical-postmerge.ru --update ontology/is-defined-by.ru \
 		annotate \
 		--prefix "pav: http://purl.org/pav/" \
 		--prefix "dcterms: http://purl.org/dc/terms/" \
@@ -182,7 +176,9 @@ gen-merged: gen-owl gen-abox
 		--annotation pav:version "$(PKG_VERSION)" \
 		--typed-annotation dcterms:modified "$(ONTOLOGY_DATE)" xsd:date \
 		reason --reasoner ELK \
-		--output $(MERGED_OUT)
+		--output $(MERGED_PARTIAL) 2>&1); status=$$?; printf '%s\n' "$$log"; \
+	if [ $$status -ne 0 ] || printf '%s\n' "$$log" | grep -q ' ERROR '; then rm -f $(MERGED_PARTIAL); echo "ROBOT reported an error, so the merged ontology does not say what its modules say." >&2; exit 1; fi; \
+	mv $(MERGED_PARTIAL) $(MERGED_OUT)
 	@cp $(MERGED_OUT) $(RUNTIME_GEN)
 	@echo "✓ Merged ontology written to $(MERGED_OUT) and packaged to $(RUNTIME_GEN)"
 

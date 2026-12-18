@@ -137,8 +137,8 @@ def test_a_timed_environment_run_times_each_call_inside_one_process(study):
     ds, _ = _run(_analysis(study, timing={"warmup": 1, "repeats": 2}), study)
     assert _log(study).read_text() == "params\nrun\n" * 3
     parts = ds["observation__timing__part_wall_time"]
-    assert list(parts["part"].values) == ["params", "activity", "total"] and parts.sizes["pass"] == 2
-    assert ds["observation__timing__wall_time"].dims == ("pass",)
+    assert list(parts["part"].values) == ["params", "activity", "total"] and parts.sizes["evaluation"] == 2
+    assert ds["observation__timing__wall_time"].dims == ("evaluation",)
     assert float(ds["observation__timing__peak_memory"]) > 0
     assert float(ds["observation__timing__finite"]) == 1.0
     assert "observation__timing__device_peak_memory" not in ds
@@ -150,7 +150,7 @@ def test_a_swept_environment_run_starts_one_process_per_cell(study):
     analysis = _analysis(study, timing={"repeats": 1}, explorations={"modes": sweep})
     ds, _ = _run(analysis, study)
     np.testing.assert_array_equal(ds["observation__total"].sel(mode="bold").values, [-6.0, -30.0])
-    assert ds["observation__timing__wall_time"].dims == ("mode", "pass")
+    assert ds["observation__timing__wall_time"].dims == ("mode", "evaluation")
 
 
 def test_one_callable_runs_in_the_environment_and_stores_its_mapping(study):
@@ -293,11 +293,21 @@ def test_a_call_is_timed_until_what_it_returned_is_ready(study):
 
 
 def test_an_environment_run_states_the_baseline_of_its_driver(study):
-    """The baseline is the driver's peak once its imports and inputs are in, before the first pass, beside the peak of its whole run, and both carry the machine."""
+    """The baseline is the driver's peak once its imports and inputs are in, before the first evaluation, beside the peak of its whole run, and both carry the machine."""
     ds, _ = _run(_analysis(study, timing={"warmup": 0, "repeats": 1}), study)
     baseline, peak = ds["observation__timing__baseline_memory"], ds["observation__timing__peak_memory"]
     assert 0 < float(baseline) <= float(peak)
     assert baseline.attrs["host"] and peak.attrs["cpu_model"]
+
+
+def test_the_peak_is_never_below_the_baseline_the_driver_read(study, monkeypatch):
+    """The peak sampled from outside misses what the driver grows after its last sample, so the driver's own high-water mark at its end keeps the peak at or above the baseline it read itself."""
+    import tvbo.run.environment as environment
+
+    sampled = environment._run
+    monkeypatch.setattr(environment, "_run", lambda *args: sampled(*args) and 1)
+    ds, _ = _run(_analysis(study, timing={"warmup": 0, "repeats": 1}), study)
+    assert 0 < float(ds["observation__timing__baseline_memory"]) <= float(ds["observation__timing__peak_memory"])
 
 
 @pytest.mark.parametrize(

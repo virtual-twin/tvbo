@@ -41,7 +41,7 @@ from tvbo.data.registry import (
     stem_entities,
     told_apart,
 )
-from tvbo.utils import edge_param, keyed_items, normalize_params, to_dict, transform_target
+from tvbo.utils import edge_param, is_unset, keyed_items, normalize_params, to_dict, transform_target
 from tvbo.utils.pytree import Pytree, static_spec
 from tvbo.utils.source import constructing_as_written, current_source_dir
 from tvbo.utils.yaml_loader import resolve_edge_var_aliases
@@ -310,11 +310,6 @@ def _default_conduction_speed():
     return _dm().Parameter(name="conduction_speed", label="v", value=3.0, unit="mm_per_ms")
 
 
-def _is_unset(value) -> bool:
-    """True for None or an empty container, the only values a node holds when nothing set the field; checked by type, since an array field cannot be compared with ``[]``."""
-    return value is None or (isinstance(value, (list, tuple, dict)) and len(value) == 0)
-
-
 def _merge_partial_node(node, spec: dict, *, override: bool) -> None:
     """Merge the partial node *spec* into the materialised *node*.
 
@@ -329,7 +324,7 @@ def _merge_partial_node(node, spec: dict, *, override: bool) -> None:
         value = spec[field] if field == "subnetwork" else getattr(partial, field)
         if field != "subnetwork" and isinstance(value, dict) and isinstance(current, dict):
             current.update(value if override else {k: v for k, v in value.items() if k not in current})
-        elif override or _is_unset(current):
+        elif override or is_unset(current):
             setattr(node, field, copy.deepcopy(value) if field == "subnetwork" else value)
 
 
@@ -1596,7 +1591,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
         base = Path(source_dir) if source_dir else Path.cwd()
         if not data_file.is_absolute():
             data_file = (base / data_file).resolve()
-        from tvbo.data.network_io import load_network, read_embedded_metadata
+        from tvbo.data.network_io import CONNECTIVITY_SLOTS, load_network, read_embedded_metadata
 
         # A self-describing companion carries its own metadata, so it needs no sidecar.
         if data_file.suffix in (".h5", ".zarr") and read_embedded_metadata(data_file) is None:
@@ -1607,8 +1602,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
             sidecar = data_file
 
         loaded = load_network(sidecar)
-        # The sidecar is the authoritative source of connectivity. Replace connectivity-bearing fields unconditionally. Inline-authored coupling / transforms / parameters live in slots NOT listed here and are preserved on self.
-        for attr in ("nodes", "edges", "number_of_nodes", "descriptor"):
+        for attr in CONNECTIVITY_SLOTS:  # the file's connectivity wins; what the record states in any other slot stays
             val = getattr(loaded, attr, None)
             if val is not None:
                 setattr(self, attr, val)
@@ -1650,14 +1644,14 @@ class NetworkBehaviour(YamlDocument, Pytree):
         defaults = {"conduction_speed": _default_conduction_speed()}
         for name, field in _dm().Network.model_fields.items():
             theirs = getattr(source, name, None)
-            if name == "data_file" or _is_unset(theirs):
+            if name == "data_file" or is_unset(theirs):
                 continue
             mine = getattr(self, name, None)
             if isinstance(mine, dict):
                 for key, value in theirs.items():
                     if mine.get(key) in (None, defaults.get(key)):
                         mine[key] = copy.deepcopy(value)
-            elif _is_unset(mine) or mine == field.get_default(call_default_factory=True):
+            elif is_unset(mine) or mine == field.get_default(call_default_factory=True):
                 setattr(self, name, copy.deepcopy(theirs))
 
     def _stored_square_layers(self) -> list[tuple[str, int]]:
@@ -2455,7 +2449,6 @@ class NetworkBehaviour(YamlDocument, Pytree):
             nodes=nodes,
             edges=[],  # Don't create Edge objects - too slow for large networks
             number_of_nodes=n_nodes,
-            number_of_regions=n_nodes,
             **ctor_kwargs,
         )
 
@@ -2530,7 +2523,6 @@ class NetworkBehaviour(YamlDocument, Pytree):
             nodes=[_dm().Node(id=i, label=labels[i]) for i in range(n_nodes)],
             edges=[],
             number_of_nodes=n_nodes,
-            number_of_regions=n_nodes,
             label=read.atlas or bids_dir.name,
             observational_measures=list(read.observations) or None,
             **kwargs,
@@ -5350,14 +5342,20 @@ class NetworkBehaviour(YamlDocument, Pytree):
         """Whether the tract lengths or the delays of this network read a ``used:`` reference that no run has bound (`bind_references`), so they have no values yet."""
         return self.delays_read_references() and not self._binding()
 
-    def declared_references(self) -> list:
-        """Every ``used:`` reference of this network: its layers' in edge order, then its transform arguments'."""
+    def _own_references(self) -> list:
+        """The ``used:`` references this network declares: its layers' in edge order, then its transform arguments'."""
         refs = [edge.used for edge in self.edges or [] if getattr(edge, "used", None) is not None]
         return refs + [arg.used for t in self.transforms or [] for arg in self._sourced_arguments(t).values()]
 
+    def declared_references(self) -> list:
+        """Every ``used:`` reference of this network: its own (:meth:`_own_references`), each followed by those a ``sel`` of it reads its labels from (:func:`tvbo.data.dataref.with_label_references`)."""
+        from tvbo.data.dataref import with_label_references
+
+        return with_label_references(self._own_references())
+
     def declares_references(self) -> bool:
         """Whether a layer or a transform argument of this network is declared with ``used:``, so reading it needs :meth:`bind_references` first."""
-        return bool(self.declared_references())
+        return bool(self._own_references())
 
     def unread_sourced_layers(self) -> list[str]:
         """The layers declared with ``used:`` that the current binding has not read: a companion saved now holds no values for them, so a copy of this network that points at it must keep their references."""
@@ -5369,6 +5367,22 @@ class NetworkBehaviour(YamlDocument, Pytree):
             and getattr(edge, "label", None)
             and _array_key(str(edge.label)) not in read
         ]
+
+    def hold_stored_layers(self) -> list[str]:
+        """Drop the ``used:`` reference of each layer the companion holds a matrix for, and return the labels of those layers.
+
+        For a network a run froze. The run writes each layer it read into the companion and leaves the reference on the edge, and a reference is read before the companion. Where the cohort, analysis or experiment the reference names is not at hand, as in a dataset exported on its own, this makes the layer the matrix the run read. On a network authored over a companion that stores another matrix under the label of a referenced edge, it would put that matrix in place of the reference.
+        """
+        store = getattr(self, "_store", None)
+        if store is None:
+            return []
+        held = []
+        for edge in self.edges or []:
+            label = str(getattr(edge, "label", "") or "")
+            if getattr(edge, "used", None) is not None and label in store:
+                edge.used = None
+                held.append(label)
+        return held
 
     def _referenced(self, where: str) -> list[str]:
         """The distinct names the ``used:`` references of this network give for *where* (``cohort``, ``analysis``), in declaration order."""

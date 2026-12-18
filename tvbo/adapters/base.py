@@ -932,7 +932,8 @@ class BaseAdapter:
         method = integration_info["method"]
 
         is_hetero = self.is_heterogeneous(dynamics_dict, node_dynamics_map)
-        is_stoch = self.is_stochastic_dynamics(dynamics_dict)
+        noise_sigmas = exp.noise_sigma_array.tolist()
+        is_stoch = bool(exp.noise_driven) or self.is_stochastic_dynamics(dynamics_dict)
 
         listed_edges = self.listed_edges()
         W = self.build_weight_matrix(listed_edges)
@@ -1000,6 +1001,7 @@ class BaseAdapter:
             "n_sv": len(model.state_variables),
             "is_heterogeneous": is_hetero,
             "is_stochastic": is_stoch,
+            "noise_sigmas": noise_sigmas,
             # Integration
             "dt": dt,
             "duration": integration_info["duration"],
@@ -1031,7 +1033,6 @@ class BaseAdapter:
             # Utilities (pass functions for template use)
             "is_static": self.is_static,
             "parse_node_parameters": self.parse_node_parameters,
-            "get_noise_sigmas": self.get_noise_sigmas,
         }
 
 

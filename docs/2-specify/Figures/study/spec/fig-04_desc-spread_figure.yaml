@@ -1,0 +1,19 @@
+name: spread
+layout: "a"
+width: 120
+height: 50
+panels:
+  a:
+    kind: cartesian
+    xlabel: "Time (ms)"
+    ylabel: "$y_1 - y_2$ (mV)"
+    xlim: [0, 1000]
+    layers:
+      - used: {analysis: spread, output: band}
+        mark: band
+        encoding: {x: time}
+        style: {color: "#9ecae1", opacity: 0.6}
+      - used: {analysis: spread, output: center}
+        mark: line
+        encoding: {x: time}
+        style: {color: "#08519c"}

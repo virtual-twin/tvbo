@@ -1,0 +1,63 @@
+name: cortex
+layout: "aab/cde/.f."
+width: 180
+height: 125
+height_ratios: [1.2, 1, 0.08]
+panels:
+  a:
+    kind: network
+    network:
+      connectome: tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat
+      projection: sagittal
+      edge_percentile: 99
+      colormap: viridis
+      vmin: 2.2
+      vmax: 3.6
+    layers:
+      - used: {analysis: node_sd, output: node_sd}
+  b:
+    kind: heatmap
+    xlabel: ""
+    ylabel: "Region"
+    atlas_strip:
+      axis: y
+      atlas: tvbo:atlases/tpl-MNI152NLin2009cAsym_atlas-DesikanKilliany_dseg
+      surface_atlas: Desikan2006
+    colorbar: {label: "Weight"}
+    layers:
+      - used: {experiment: 3, output: network.weight}
+        style: {colormap: magma, opts: {norm: log}}
+  c: &cortex
+    kind: surface
+    surface: &surface
+      atlas: tvbo:atlases/tpl-MNI152NLin2009cAsym_atlas-DesikanKilliany_dseg
+      template: fsaverage
+      hemi: left
+      view: lateral
+      colormap: viridis
+      vmin: 2.2
+      vmax: 3.6
+    layers:
+      - used: {analysis: node_sd, output: node_sd}
+  d:
+    <<: *cortex
+    surface: {<<: *surface, view: medial}
+  e:
+    kind: volume
+    volume:
+      atlas: tvbo:atlases/tpl-MNI152NLin2009cAsym_atlas-DesikanKilliany_dseg
+      view: horizontal
+      colormap: viridis
+      vmin: 2.2
+      vmax: 3.6
+    layers:
+      - used: {analysis: node_sd, output: node_sd}
+  f:
+    kind: colorbar
+    number: "false"
+    colorbar:
+      label: "SD of $y_1 - y_2$ (mV)"
+      orientation: horizontal
+      colormap: viridis
+      vmin: 2.2
+      vmax: 3.6

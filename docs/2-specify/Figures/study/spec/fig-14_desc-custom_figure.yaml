@@ -1,0 +1,22 @@
+name: custom
+layout: "ab"
+width: 170
+height: 70
+width_ratios: [1, 2]
+code_modules: [figures]
+panels:
+  a:
+    kind: image
+    path: docs/figures/schematic.png
+    source: code/schematic.py
+  b:
+    kind: custom
+    render: ridgeline
+    opts: {offset: 3}
+    xlim: [0, 1000]
+    layers:
+      - used:
+          experiment: 3
+          output: observation__eeg
+          sel: {node: [ctx-lh-precuneus, ctx-lh-insula, ctx-lh-cuneus, ctx-lh-fusiform, ctx-lh-superiorfrontal, ctx-lh-postcentral, left-thalamus, left-hippocampus]}
+        transform: zscore

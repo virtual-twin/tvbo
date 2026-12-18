@@ -58,6 +58,8 @@ class ExportFormat:
     language: str = ""
     # False for a format that writes the recipe out, such as YAML or a report: it integrates nothing, so it is neither lowered nor held to a backend's capabilities.
     integrates: bool = True
+    # How this backend draws a noise the experiment declares: "per_state" an amplitude per state variable, "shared" one amplitude for every state variable it drives, "none" no noise at all (`refuse_undrawn_noise`); None leaves it unchecked.
+    noise: str | None = None
 
     def to_public_dict(self) -> dict[str, Any]:
         """Serialisable view (without the renderer callable)."""
@@ -129,12 +131,36 @@ def keys() -> Iterable[str]:
     return _REGISTRY.keys()
 
 
+#: `ExportFormat.noise` for the run-only backends, which no format registers.
+RUN_ONLY_NOISE = {"pyrates": "none"}
+
+
+def noise_backends(*draws: str) -> str:
+    """The keys of the formats whose `ExportFormat.noise` is one of *draws*, sorted and comma-separated, for a message that names where a refused noise runs."""
+    return ", ".join(sorted(f.key for f in list_formats() if f.noise in draws))
+
+
+def refuse_undrawn_noise(experiment, key: str) -> None:
+    """Raise where the backend *key* draws no noise (`ExportFormat.noise`, else `RUN_ONLY_NOISE`) and a noise of *experiment* drives a state variable (`SimulationExperiment.noise_driven`), which the backend would integrate without it: the one check `render` and the run path share."""
+    fmt = _REGISTRY.get(key.lower())
+    draws = RUN_ONLY_NOISE.get(key.lower()) if fmt is None else fmt.noise
+    driven = getattr(experiment, "noise_driven", None) if draws == "none" else None
+    if driven:
+        raise NotImplementedError(
+            f"the {key if fmt is None else fmt.key} backend draws no noise, so the noise this experiment declares on {', '.join(driven)} would be dropped. "
+            f"Run it on a backend that draws noise ({noise_backends('per_state', 'shared')})."
+        )
+
+
 def render(experiment, fmt_key: str, **kwargs) -> str:
-    """Resolve *fmt_key*, lower *experiment* (:func:`tvbo.multiscale.lower`) for a format that integrates, refuse what it needs and the backend does not support (`tvbo.semantics.refuse_unsupported`) and a transform aimed at a layer its network lacks (`Network.refuse_transforms_without_a_layer`), invoke its renderer with every bound argument holding its value (`SimulationExperiment.arguments_bound`), refuse a render that does not read a bound array into its module constant, prune its dead imports, and format it.
+    """Resolve *fmt_key*, lower *experiment* (:func:`tvbo.multiscale.lower`) for a format that integrates, refuse what it needs and the backend does not support (`tvbo.semantics.refuse_unsupported`), a noise the backend would not draw (`refuse_undrawn_noise`), a transform aimed at a layer its network lacks (`Network.refuse_transforms_without_a_layer`) and a model, a coupling or the experiment's own functions declaring a name the format's language reserves (:func:`tvbo.codegen.code.refuse_reserved_names`), invoke its renderer with every bound argument holding its value (`SimulationExperiment.arguments_bound`), refuse a render that does not read a bound array into its module constant, prune its dead imports, and format it.
 
     All three happen here rather than in each renderer so that every backend — including the ones that render through an adapter and never touch the template helpers — is held to the same house style. Pruning precedes formatting because it edits statements and black only edits layout. See :mod:`tvbo.codegen.prune` and :mod:`tvbo.codegen.style`.
     """
+    from tvbo.adapters.base import dynamics_library
+    from tvbo.codegen.code import refuse_reserved_names
     from tvbo.run.cells import refuse_unexpanded_run_cells
+    from tvbo.utils import keyed_items
 
     fmt = resolve(fmt_key)
     if fmt.renderer is None:
@@ -145,8 +171,11 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
 
         experiment = lower(experiment)
         refuse_unsupported(experiment, fmt.key)
+    refuse_undrawn_noise(experiment, fmt.key)
     refuse_unexpanded_run_cells(experiment)
     network = getattr(experiment, "network", None)
+    couplings = [coupling for _, coupling in keyed_items(getattr(network, "coupling", None), "coupling")]
+    refuse_reserved_names([*dynamics_library(experiment).values(), *couplings, experiment], fmt.language)
     if fmt.integrates and hasattr(network, "refuse_transforms_without_a_layer"):
         network.refuse_transforms_without_a_layer()
     bind = getattr(experiment, "arguments_bound", None) if fmt.integrates else None
@@ -189,6 +218,11 @@ def resolve_by_extension(suffix: str) -> ExportFormat:
         keys_ = sorted({f.key for f in matches})
         raise ValueError(f"Suffix {suffix!r} is ambiguous — claimed by: {', '.join(keys_)}. Pass an explicit format.")
     return matches[0]
+
+
+def is_foreign(path: str | Path) -> bool:
+    """Whether the file at *path* is in a format foreign to a study's analyses: one whose suffix the importer of the ``table`` format claims (``.xlsx``, ``.csv``, ``.tsv``). An analysis reads such a file in one place, the declared conversion of its ``table`` into a container, and every other analysis reads that container; outside the analyses tvbo reads a CSV or TSV itself too, such as a network's delimited matrix or a cohort's members file."""
+    return Path(path).suffix.lower() in _all_extensions(resolve("table"))
 
 
 @dataclass(frozen=True)

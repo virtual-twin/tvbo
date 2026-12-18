@@ -23,7 +23,7 @@ sys.path.insert(0, str(REPO / "scripts" / "ontology"))
 
 import gen_abox  # noqa: E402
 
-GENERATED_TTL = {"tvb-o-data.ttl", "tvb-o-biology.ttl", "tvb-o.shacl.ttl", "tvb-o-neuroml.ttl"}
+GENERATED_TTL = {"tvb-o-data.ttl", "tvb-o-biology.ttl", "tvb-o.shacl.ttl", "tvb-o-neuroml.ttl", "tvb-o-modules.ttl"}
 """The ``ontology/*.ttl`` files a ``make`` target writes; the rest are written by hand."""
 
 HAND_WRITTEN_TTL = sorted(p for p in (REPO / "ontology").glob("*.ttl") if p.name not in GENERATED_TTL)
@@ -43,8 +43,14 @@ SPEC_ROOTS = [
 GENERATED_DIRS = {REPO / "docs" / "api", REPO / "docs" / "datamodel"}
 """Pages a docs build writes from docstrings and the schema; with every directory whose name starts with ``_`` or ``.`` (``docs/_site``, ``docs/_freeze``) they are not searched."""
 
-RECORD_IRI = re.compile(r"(?:tvbo:|" + re.escape(registry.NAMESPACE) + r")(" + "|".join(FOLDERS) + r")/([\w-]+(?:\.[\w-]+)*)")
-"""A record IRI as a CURIE or in full, ending before any trailing sentence punctuation."""
+RECORD_IRI = re.compile(
+    r"(?:tvbo:|"
+    + re.escape(registry.NAMESPACE)
+    + r")("
+    + "|".join(FOLDERS)
+    + r")/([\w-]+(?:\.(?!(?:ttl|jsonld|rdf|nt)\b)[\w-]+)*)"
+)
+"""A record IRI as a CURIE or in full, ending before any trailing sentence punctuation and before a suffix that asks w3id for the term in one RDF format (`.ttl`, `.jsonld`, `.rdf`, `.nt`)."""
 
 
 def _segment(iri: str) -> str | None:

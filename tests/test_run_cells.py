@@ -22,6 +22,7 @@ xr = pytest.importorskip("xarray")
 _EXP = "tvbo/database/experiments/RWW_BOLD_FC_Optimization.yaml"
 _SEED = "execution.random_seed"
 _W = "ReducedWongWang.w"
+_THREADS = "execution.n_threads"
 _STEM = "exp-2_model-ReducedWongWang_result"
 runner = CliRunner()
 
@@ -46,8 +47,8 @@ def _rww(*seeds, **slots):
     return exp
 
 
-def _cell_container(path: Path, n_steps: int, stopped: bool, seed: int) -> Path:
-    """A result container as a budgeted fit pinned at *seed* writes it: *n_steps* saved steps, an integer history on an axis without labels, a stop where *stopped*, the seed's own loss, and the pin as a scalar coordinate."""
+def _cell_container(path: Path, n_steps: int, stopped: bool, seed: int, pins=None) -> Path:
+    """A result container as a budgeted fit pinned at *seed* writes it: *n_steps* saved steps, an integer history on an axis without labels, a history on an axis the writer prefixed with its variable's name, a stop where *stopped*, the seed's own loss, and the pin and any further *pins* as scalar coordinates."""
     path.parent.mkdir(parents=True, exist_ok=True)
     data = {
         "optimization__fit__loss_trajectory": ("step", np.linspace(1.0, 0.5, n_steps) + seed),
@@ -55,10 +56,11 @@ def _cell_container(path: Path, n_steps: int, stopped: bool, seed: int) -> Path:
         "algorithm__tune__selected_iteration": ((), float(seed)),
         "estimate__w": ("node", np.full(3, float(seed))),
         "algorithm__tune__history__count": ("iteration", np.arange(n_steps) + seed),
+        "algorithm__tune__history__loss": ("algorithm__tune__history__loss__iteration", np.arange(n_steps) + 0.5 + seed),
     }
     if stopped:
         data["optimization__fit__stopped_at"] = ((), float(n_steps - 1))
-    coords = {"step": np.arange(n_steps), "node": ["a", "b", "c"], _SEED: seed}
+    coords = {"step": np.arange(n_steps), "node": ["a", "b", "c"], _SEED: seed, **(pins or {})}
     xr.Dataset(data, coords=coords, attrs={"sidecar_file": "r.yaml"}).to_netcdf(path, engine="h5netcdf")
     return path
 
@@ -156,6 +158,122 @@ def test_an_axis_without_static_values_is_refused(tmp_path):
     exp.explorations["seeds"].space[_SEED].explored_values = []
     with pytest.raises(ValueError, match=r"axis 'execution.random_seed' without `domain` or `explored_values`"):
         study_run.run_experiment(exp, "x.yaml", tmp_path)
+
+
+_SELECTED = {"experiment": 1, "output": "optimization__guided__selected__w"}
+
+
+def _stored(tmp_path, held):
+    """Exp 1's container in the results under *tmp_path*, holding ``optimization__guided__selected__w`` as *held*."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    xr.Dataset({"optimization__guided__selected__w": held}).to_netcdf(
+        tmp_path / "exp-1_model-Source_result.h5", engine="h5netcdf"
+    )
+
+
+def _referencing(tmp_path, held, parameter=_W):
+    """``_rww(0, 3)`` whose run exploration also reads *parameter* from Exp 1's ``optimization__guided__selected__w``, stored as *held* in the results under *tmp_path*."""
+    exp = _rww(0, 3)
+    exp.explorations["seeds"].space[parameter] = ExplorationAxis(parameter=parameter, values=_SELECTED)
+    _stored(tmp_path, held)
+    return exp
+
+
+def _again(tmp_path, axis=None, **slots):
+    """``_rww()`` whose one run exploration ``again``, declaring *slots*, holds one axis, ``ReducedWongWang.w`` read from Exp 1's stored 0.42 and declaring *axis*."""
+    exp = _rww()
+    space = {_W: {"parameter": _W, "values": _SELECTED, **(axis or {})}}
+    exp.explorations = {"again": Exploration(name="again", each_cell="run", space=space, **slots)}
+    _stored(tmp_path, ((), 0.42))
+    return exp
+
+
+def test_an_axis_reading_one_value_from_a_reference_is_one_point_beside_the_static_axes(tmp_path):
+    exp = _referencing(tmp_path, ((), 0.42))
+    assert run_cells(exp) == [{_SEED: 0}, {_SEED: 3}]
+    assert gathered_axes(exp) == ({_SEED: (0, 3)}, {_SEED})
+    planned = plan(study_key="s", experiment=exp, backend="tvboptim", engine="snakemake")
+    assert [ax.parameter for ax in planned.workflow_axes] == [_SEED] and planned.n_workflow_cells == 2
+
+
+def test_each_cell_runs_at_the_value_its_referenced_axis_reads_and_records_it(tmp_path, monkeypatch):
+    ran = []
+
+    def _cell(run, backend, out_dir, options, prov_ctx, **_):
+        ran.append((run.execution.random_seed, run.dynamics.parameters["w"].value))
+        _cell_container(Path(out_dir) / f"{run.get_result_stem()}.h5", 2, False, run.execution.random_seed, pins={_W: 0.42})
+
+    monkeypatch.setattr(study_run, "_exec_one", _cell)
+    study_run.run_experiment(_referencing(tmp_path, ((), 0.42)), "x.yaml", tmp_path)
+    assert ran == [(0, 0.42), (3, 0.42)]
+    with xr.open_dataset(tmp_path / f"{_STEM}.h5", engine="h5netcdf") as ds:
+        assert ds[_SEED].values.tolist() == [0, 3] and ds[_W].ndim == 0 and float(ds[_W]) == 0.42
+
+
+def test_an_axis_whose_reference_holds_several_values_is_refused_when_its_cells_run(tmp_path):
+    with pytest.raises(
+        ValueError, match=r"axis 'ReducedWongWang.w': its `values` reference holds 2 point\(s\).*reads one value"
+    ):
+        study_run.run_experiment(_referencing(tmp_path, (("start",), [0.4, 0.5])), "x.yaml", tmp_path)
+
+
+_REFUSED_ON_THE_AXIS = [
+    ({"transform": "log10"}, r"transform on axis 'ReducedWongWang.w'"),
+    ({"reduce": {}}, r"reduce on axis 'ReducedWongWang.w'"),
+]
+
+
+@pytest.mark.parametrize(
+    "axis, slots, said",
+    [(None, slots, said) for slots, said in _REFUSED] + [(axis, {}, said) for axis, said in _REFUSED_ON_THE_AXIS],
+)
+def test_what_only_a_sweep_in_one_program_reads_is_refused_where_every_axis_reads_a_reference(
+    axis, slots, said, tmp_path, monkeypatch
+):
+    """Held at the one value its reference reads, the axis empties the exploration, which a run then drops; the plan and the run refuse what it declares first, as they do beside a static axis."""
+    monkeypatch.setattr(study_run, "_exec_one", lambda *_, **__: pytest.fail("a refused exploration ran"))
+    match = rf"exploration 'again' runs each cell as a whole run.*{said}"
+    with pytest.raises(ValueError, match=match):
+        plan(study_key="s", experiment=_again(tmp_path, axis, **slots), backend="tvboptim", engine="snakemake")
+    with pytest.raises(ValueError, match=match):
+        study_run.run_experiment(_again(tmp_path, axis, **slots), "x.yaml", tmp_path)
+
+
+def test_a_reference_beside_listed_points_is_refused_when_the_run_is_planned(tmp_path):
+    """The plan reads an axis's `values` through the accessor that refuses a second source of points, so the clash surfaces before any cell is counted."""
+    with pytest.raises(ValueError, match=r"exploration axis 'ReducedWongWang.w' declares `values` beside `explored_values`"):
+        plan(
+            study_key="s",
+            experiment=_again(tmp_path, {"explored_values": [0.1, 0.2]}),
+            backend="tvboptim",
+            engine="snakemake",
+        )
+
+
+@pytest.mark.parametrize(
+    "parameter, held, said",
+    [
+        (_W, np.nan, r"axis 'ReducedWongWang.w' at values that are not finite \(\[nan\]\)"),
+        (_THREADS, 2.5, r"axis 'execution.n_threads', whose slot takes integers, at \[2.5\]"),
+    ],
+)
+def test_a_referenced_value_its_slot_cannot_take_is_refused_naming_the_axis(parameter, held, said, tmp_path, monkeypatch):
+    monkeypatch.setattr(study_run, "_exec_one", lambda *_, **__: pytest.fail("a refused cell ran"))
+    with pytest.raises(ValueError, match=rf"exploration 'seeds' runs each cell as a whole run.*{said}"):
+        study_run.run_experiment(_referencing(tmp_path, ((), held), parameter), "x.yaml", tmp_path)
+
+
+def test_a_referenced_value_is_pinned_in_the_type_of_its_slot(tmp_path, monkeypatch):
+    """A whole number stored as a float pins an integer slot as an integer, as a static axis's values are."""
+    pinned = []
+
+    def _cell(run, backend, out_dir, options, prov_ctx, **_):
+        pinned.append(run._pinned_axes[_THREADS])
+        _cell_container(Path(out_dir) / f"{run.get_result_stem()}.h5", 2, False, run.execution.random_seed, pins={_THREADS: 2})
+
+    monkeypatch.setattr(study_run, "_exec_one", _cell)
+    study_run.run_experiment(_referencing(tmp_path, ((), 2.0), _THREADS), "x.yaml", tmp_path)
+    assert pinned == [2, 2] and all(type(value) is int for value in pinned)
 
 
 def test_an_axis_repeating_a_value_is_refused():
@@ -289,6 +407,21 @@ def test_a_reference_to_one_cell_reads_back_what_the_cell_wrote(tmp_path):
     assert "cell_dtype" not in shared.attrs and not [name for name in shared.coords if name.startswith("cell_holds__")]
 
 
+def test_a_reference_to_one_cell_reads_a_history_on_a_prefixed_axis_at_its_own_length(tmp_path):
+    """A history the writer stored on `<variable>__iteration` is read back on `iteration`, and the gather's padding mask for that axis is renamed with it, so the cell keeps the iterations it holds."""
+    from tvbo.data.dataref import resolve_dataref
+    from tvbo.datamodel import DataRef
+
+    _gather(tmp_path, (0, 4, True), (3, 2, False))
+    for seed, n in ((0, 4), (3, 2)):
+        read = resolve_dataref(
+            DataRef(experiment=2, output="algorithm__tune__history__loss", sel={_SEED: seed}), results_root=tmp_path / "out"
+        )
+        assert read.dims == ("iteration",)
+        np.testing.assert_array_equal(read.values, np.arange(n) + 0.5 + seed)
+        assert not [name for name in read.coords if name.startswith("cell_holds__")]
+
+
 def test_a_whole_read_along_an_axis_the_cells_hold_at_different_extents_is_refused(tmp_path):
     from tvbo.data.dataref import resolve_dataref
     from tvbo.datamodel import DataRef
@@ -322,6 +455,270 @@ def test_a_read_of_an_output_some_cells_never_wrote_is_refused_naming_them(tmp_p
         == 3.0
     )
     assert resolve_dataref(DataRef(experiment=2, output="estimate__w"), results_root=out).dims == (_SEED, "node")
+
+
+SEEN: list = []
+
+
+def received(values):
+    """A function written to skip padding, which keeps each array it is handed in :data:`SEEN`."""
+    SEEN.append(values)
+    return {"size": xr.DataArray(float(values.size))}
+
+
+_MEDIAN_ARGUMENTS = {
+    "values": {"used": {"experiment": 2, "output": "optimization__fit__loss_trajectory"}},
+    "times": {"used": {"experiment": 2, "output": "optimization__fit__wall_time"}},
+    "dim": {"value": "step"},
+    "across": {"value": _SEED},
+    "n_points": {"value": 5},
+}
+
+
+def _median_of_seeds(**invocation):
+    """The median of the loss of the gathered seeds against their wall time on a grid of 5 times, the function given by *invocation*."""
+    from tvbo.datamodel import Analysis
+
+    return Analysis(name="median", arguments=_MEDIAN_ARGUMENTS, **invocation)
+
+
+_HISTORY = {"experiment": 2, "output": "algorithm__tune__history__count"}
+
+
+def _seen(tmp_path, sel=None, arguments=None, **slots):
+    """What :func:`received` is handed of the gathered integer history, read with *sel*, or of *arguments*, by an analysis with *slots* that declares it skips the padding along the seeds unless they declare otherwise."""
+    from tvbo.data import analysis_io
+    from tvbo.datamodel import Analysis
+
+    SEEN.clear()
+    analysis = Analysis(
+        name="seen",
+        callable={"module": "tests.test_run_cells", "name": "received"},
+        arguments=arguments or {"values": {"used": {**_HISTORY, "sel": sel}}},
+        **{"skips_padding_along": [_SEED], **slots},
+    )
+    analysis_io.run_analysis(analysis, tmp_path / "out")
+    return list(SEEN)
+
+
+def _unmarked(da) -> bool:
+    from tvbo.data.dataref import CELL_DTYPE, carries_padding
+
+    return not carries_padding(da) and CELL_DTYPE not in da.attrs
+
+
+def test_a_function_that_skips_padding_takes_each_series_of_the_cells_at_its_own_length(tmp_path):
+    """`SharedGridMedian` declares that it skips the padding of the cells along `across`, so its read of two seeds that stopped after 4 and 2 steps is not refused: it gives the median of each seed's own loss, interpolated onto the stretch of time both cover."""
+    from tvbo.data import analysis_io
+
+    _gather(tmp_path, (0, 4, True), (3, 2, False))
+    path = analysis_io.run_analysis(_median_of_seeds(iri="tvbo:functions/SharedGridMedian"), tmp_path / "out")
+    series = []
+    for i in range(2):
+        with xr.open_dataset(tmp_path / str(i) / f"{_STEM}.h5", engine="h5netcdf") as cell:
+            series.append((cell["optimization__fit__wall_time"].values, cell["optimization__fit__loss_trajectory"].values))
+    grid = np.linspace(max(t[0] for t, _ in series), min(t[-1] for t, _ in series), 5)
+    with xr.open_dataset(path, engine="h5netcdf") as ds:
+        np.testing.assert_allclose(ds["observation__times"].values, grid)
+        np.testing.assert_allclose(
+            ds["observation__median"].values, np.median([np.interp(grid, t, v) for t, v in series], axis=0)
+        )
+
+
+def test_a_function_that_declares_no_skipping_is_still_refused_the_padding_of_the_cells(tmp_path):
+    """The callable of `SharedGridMedian` stated without its record declares nothing, so its read across the two seeds reaches the padding of the shorter one and is refused."""
+    from tvbo.data import analysis_io
+
+    _gather(tmp_path, (0, 4, True), (3, 2, False))
+    analysis = _median_of_seeds(callable={"module": "tvbo.analysis.statistics", "name": "shared_grid_median"})
+    with pytest.raises(ValueError, match=r"hold 'step' at different extents"):
+        analysis_io.run_analysis(analysis, tmp_path / "out")
+
+
+def test_an_integer_history_reaches_a_function_that_skips_padding_as_nan_across_cells_and_in_its_type_from_one(tmp_path):
+    """Across the seeds the integer history, widened to float by the gather, is handed over with NaN exactly where the shorter seed wrote nothing and without the gather's marks or the positions it labelled the history's unlabelled axis with; read at one seed, by `sel` or by mapping the analysis over the seeds, it is that seed's own history in the integer type it was stored in."""
+    _gather(tmp_path, (0, 4, True), (3, 2, False))
+    (across,) = _seen(tmp_path)
+    assert across.dims == (_SEED, "iteration") and "iteration" not in across.coords and _unmarked(across)
+    np.testing.assert_array_equal(across.values, [[0, 1, 2, 3], [3, 4, np.nan, np.nan]])
+    (one,) = _seen(tmp_path, sel={_SEED: 3})
+    mapped = _seen(tmp_path, apply_on_dimension=_SEED)
+    for read, want in zip([one, *mapped], [[3, 4], [0, 1, 2, 3], [3, 4]], strict=True):
+        assert read.dims == ("iteration",) and read.dtype.kind == "i" and _unmarked(read)
+        assert read.values.tolist() == want
+
+
+def test_an_output_some_cells_never_wrote_reaches_a_function_that_skips_padding_with_nan(tmp_path):
+    """The stop only the first seed wrote is handed over across the seeds as that seed's stop and NaN for the other, without the record of the cells that never wrote it."""
+    _gather(tmp_path, (0, 4, True), (3, 2, False))
+    (stopped,) = _seen(tmp_path, arguments={"values": {"used": {"experiment": 2, "output": "optimization__fit__stopped_at"}}})
+    assert stopped.dims == (_SEED,) and _unmarked(stopped)
+    np.testing.assert_array_equal(stopped.values, [3.0, np.nan])
+
+
+def test_a_cohort_whose_subjects_each_gathered_ragged_seeds_reaches_a_function_that_skips_padding_with_nan(tmp_path):
+    """Each subject's result is a gather of two seeds that stopped after 4 and 2 records, so a read across the cohort is handed every subject's history with NaN where its shorter seed wrote nothing, stacked along `subject`."""
+    import shutil
+
+    for subject in ("01", "02"):
+        gathered = _gather(tmp_path / subject, (0, 4, True), (3, 2, False))
+        (tmp_path / "out").mkdir(exist_ok=True)
+        shutil.copy(gathered, tmp_path / "out" / f"sub-{subject}_{_STEM}.h5")
+    (cohort,) = _seen(tmp_path)
+    assert cohort.dims == ("subject", _SEED, "iteration") and _unmarked(cohort)
+    np.testing.assert_array_equal(cohort.values, [[[0, 1, 2, 3], [3, 4, np.nan, np.nan]]] * 2)
+
+
+def test_an_analysis_mapped_over_other_cells_hands_a_function_that_skips_padding_each_of_them_with_nan(tmp_path):
+    """Cells gathered over the seeds and `w`: an analysis mapped over `w` whose function skips the padding along the seeds is handed, at each `w`, the history of both seeds, NaN exactly where a seed wrote nothing there."""
+    parts = [
+        _cell_container(tmp_path / f"{seed}-{w}" / f"{_STEM}.h5", n, False, seed, pins={_W: w})
+        for seed, w, n in ((0, 0.3, 4), (3, 0.3, 2), (0, 0.5, 3), (3, 0.5, 3))
+    ]
+    reassemble_experiment_results(
+        [str(p) for p in parts],
+        str(tmp_path / "out"),
+        stem=_STEM,
+        compress=False,
+        axes=lambda: {_SEED: (0, 3), _W: (0.3, 0.5)},
+        whole_run=frozenset({_SEED, _W}),
+    )
+    seen = _seen(tmp_path, apply_on_dimension=_W)
+    assert [da.dims for da in seen] == [(_SEED, "iteration")] * 2 and all(map(_unmarked, seen))
+    assert not any("iteration" in da.coords for da in seen)
+    np.testing.assert_array_equal(seen[0].values, [[0, 1, 2, 3], [3, 4, np.nan, np.nan]])
+    np.testing.assert_array_equal(seen[1].values, [[0, 1, 2, np.nan], [3, 4, 5, np.nan]])
+
+
+def _curated_sweep(*functions, **slots):
+    """The arguments of the median of the gathered seeds (:func:`_median_of_seeds`) handed to each of the curated *functions*, `Reduce` among them taking the mean along `dim`."""
+    from tvbo.datamodel import Analysis
+
+    mean = {"statistic": {"value": "mean"}} if "tvbo:functions/Reduce" in functions else {}
+    return Analysis(
+        name="median",
+        arguments={**_MEDIAN_ARGUMENTS, **mean},
+        explorations={"over": {"space": {"iri": {"parameter": "iri", "explored_values": list(functions)}}}},
+        **slots,
+    )
+
+
+def test_each_cell_of_a_sweep_over_curated_functions_reads_the_padding_as_its_own_function_declares(tmp_path, monkeypatch):
+    """Over two seeds that stopped after 4 and 2 steps, the cell of `SharedGridMedian`, which skips the padding along `across`, takes the loss with NaN behind the shorter seed, and the cell of `Reduce`, which declares nothing, is refused it, before any cell is computed. An analysis that declares the skipping for every function of its sweep is refused, since the declaration is each function's."""
+    from tvbo.analysis import statistics
+    from tvbo.data import analysis_io
+
+    _gather(tmp_path, (0, 4, True), (3, 2, False))
+    handed = []
+    reduce = statistics.reduce_along
+    monkeypatch.setattr(
+        statistics, "shared_grid_median", lambda **kw: handed.append(("median", kw["values"])) or {"median": 0.0}
+    )
+    monkeypatch.setattr(statistics, "reduce_along", lambda **kw: handed.append(("reduce", kw["values"])) or reduce(**kw))
+    with pytest.raises(ValueError, match=r"hold 'step' at different extents"):
+        analysis_io.run_analysis(_curated_sweep("tvbo:functions/SharedGridMedian", "tvbo:functions/Reduce"), tmp_path / "out")
+    assert handed == []
+    analysis_io.run_analysis(_curated_sweep("tvbo:functions/SharedGridMedian"), tmp_path / "out")
+    ((called, values),) = handed
+    assert called == "median" and _unmarked(values)
+    np.testing.assert_array_equal(np.isnan(values.values), [[False] * 4, [False, False, True, True]])
+    with pytest.raises(ValueError, match=r"declares `skips_padding_along` of its own"):
+        analysis_io.run_analysis(_curated_sweep("tvbo:functions/Reduce", skips_padding_along=["across"]), tmp_path / "out")
+
+
+def test_a_curated_function_s_default_names_its_skipped_axis_in_a_sweep_as_alone(tmp_path, monkeypatch):
+    """With `SharedGridMedian`'s `across` defaulting to the seeds, an analysis that leaves `across` to that default hands the function the ragged loss with NaN behind the shorter seed alike when it names the function by `iri` and when it sweeps over it."""
+    from tvbo.analysis import statistics
+    from tvbo.data import analysis_io
+    from tvbo.datamodel import Analysis, dialect
+
+    curated = dialect.curated_entry
+
+    def seeds_by_default(cls_name, name):
+        entry = curated(cls_name, name)
+        if name != "SharedGridMedian":
+            return entry
+        return {**entry, "arguments": {**entry["arguments"], "across": {**entry["arguments"]["across"], "value": _SEED}}}
+
+    handed = []
+    monkeypatch.setattr(dialect, "curated_entry", seeds_by_default)
+    monkeypatch.setattr(statistics, "shared_grid_median", lambda **kw: handed.append(kw["values"]) or {"median": 0.0})
+    _gather(tmp_path, (0, 4, True), (3, 2, False))
+    arguments = {k: v for k, v in _MEDIAN_ARGUMENTS.items() if k != "across"}
+    over = {"over": {"space": {"iri": {"parameter": "iri", "explored_values": ["tvbo:functions/SharedGridMedian"]}}}}
+    for invocation in ({"iri": "tvbo:functions/SharedGridMedian"}, {"explorations": over}):
+        analysis_io.run_analysis(Analysis(name="median", arguments=arguments, **invocation), tmp_path / "out")
+    alone, swept = handed
+    assert _unmarked(alone) and _unmarked(swept)
+    xr.testing.assert_identical(alone, swept)
+    np.testing.assert_array_equal(np.isnan(alone.values), [[False] * 4, [False, False, True, True]])
+
+
+def _registered(name: str, transform):
+    """*transform* registered under *name* for the duration of a test, which is handed the name."""
+    from tvbo.adapters import bsplot
+
+    bsplot.register_transform(name)(transform)
+    yield name
+    bsplot.TRANSFORMS.pop(name, None)
+
+
+@pytest.fixture
+def _doubled():
+    yield from _registered("_test_doubled", lambda da: 2 * da)
+
+
+def test_each_entry_of_a_stack_reaches_a_function_that_skips_padding_with_nan(tmp_path):
+    """Each entry of a stack of two reads of the ragged history reaches the function that skips the padding along the seeds with NaN where the shorter seed wrote nothing, as a plain read does."""
+    _gather(tmp_path, (0, 4, True), (3, 2, False))
+    entries = [{"labels": {"read": label}, "used": _HISTORY} for label in ("first", "second")]
+    (stacked,) = _seen(tmp_path, arguments={"values": {"stack": {"dims": ["read"], "entries": entries}}})
+    assert stacked.dims == ("read", _SEED, "iteration") and _unmarked(stacked)
+    np.testing.assert_array_equal(stacked.values, [[[0, 1, 2, 3], [3, 4, np.nan, np.nan]]] * 2)
+
+
+def test_a_read_through_a_transform_reaches_a_function_that_skips_padding_with_nan(tmp_path, _doubled):
+    """The transform reads the ragged history with NaN where the shorter seed wrote nothing, and the function that skips the padding along the seeds takes what it derives."""
+    _gather(tmp_path, (0, 4, True), (3, 2, False))
+    (transformed,) = _seen(tmp_path, arguments={"values": {"used": {**_HISTORY, "transform": _doubled}}})
+    np.testing.assert_array_equal(transformed.values, [[0, 2, 4, 6], [6, 8, np.nan, np.nan]])
+
+
+@pytest.mark.parametrize(
+    ("arguments", "slots", "sel", "said"),
+    [
+        ({}, {"skips_padding_along": ["values"]}, None, r"names the argument 'values', whose `value` writes no axis name, so"),
+        (
+            {},
+            {"skips_padding_along": ["execution.random_sed"]},
+            None,
+            r"different extents.*\(`skips_padding_along`\), 'execution.random_sed' is neither an axis nor a coordinate of",
+        ),
+        (
+            {},
+            {"skips_padding_along": ["execution.random_sed"]},
+            {"iteration": [0, 1]},
+            r"names 'execution.random_sed', neither an axis or coordinate an argument carries",
+        ),
+        (
+            {"across": {"value": _SEED}},
+            {
+                "skips_padding_along": ["across"],
+                "explorations": {
+                    "x": {"space": {"a": {"parameter": "arguments.across", "explored_values": [_SEED, "iteration"]}}}
+                },
+            },
+            None,
+            r"names the argument 'across', whose `value` writes no axis name every cell shares, since it is swept",
+        ),
+    ],
+    ids=["read", "misspelt", "misspelt-within-shared-extent", "swept"],
+)
+def test_an_entry_of_skips_padding_along_that_names_no_axis_is_refused(tmp_path, arguments, slots, sel, said):
+    """An entry naming an argument read through `used:`, a misspelt axis and a swept argument would each match no axis, so the declaration would say nothing. The first and the last are refused before the read; the misspelt axis by the read that reaches the padding along the axis it was meant to name, and once the arguments are read where the read keeps to the labels every seed holds."""
+    _gather(tmp_path, (0, 4, True), (3, 2, False))
+    with pytest.raises(ValueError, match=said):
+        _seen(tmp_path, arguments={"values": {"used": {**_HISTORY, "sel": sel}}, **arguments}, **slots)
 
 
 def test_a_reference_to_a_cell_no_run_wrote_is_refused_rather_than_matched_to_the_nearest(tmp_path):
@@ -465,7 +862,7 @@ def test_tvbo_run_runs_each_cell_as_the_pinned_run_and_gathers_them(tmp_path):
         assert ds["optimization__fc_fitting__stopped_at"].dims == (_SEED,)
         np.testing.assert_array_equal(ds["optimization__fc_fitting__stopped_at"].values, [0.0, 0.0])
         assert ds["optimization__fc_fitting__wall_time"].dims == (_SEED, "step")
-        assert ds["timing__wall_time"].dims == (_SEED, "pass")
+        assert ds["timing__wall_time"].dims == (_SEED, "evaluation")
         np.testing.assert_array_equal(
             ds["optimization__fc_fitting__loss_trajectory"].sel({_SEED: 1}).values,
             one["optimization__fc_fitting__loss_trajectory"].values,
@@ -476,8 +873,8 @@ def test_tvbo_run_runs_each_cell_as_the_pinned_run_and_gathers_them(tmp_path):
         )
 
 
-def _figure_on_cells(tmp_path, *, sel=None, transform=None):
-    """A one-panel figure drawing the loss of two whole-run seeds that stopped after 3 and 2 steps, gathered into the experiment's container under the study layout of *tmp_path*."""
+def _figure_on_cells(tmp_path, *, sel=None, transform=None, ref_transform=None):
+    """A one-panel figure drawing the loss of two whole-run seeds that stopped after 3 and 2 steps, gathered into the experiment's container under the study layout of *tmp_path*, its layer's *transform* and its reference's *ref_transform* as named."""
     import tvbo.datamodel.pydantic as P
     from tvbo.utils.study_layout import study_path
 
@@ -494,7 +891,10 @@ def _figure_on_cells(tmp_path, *, sel=None, transform=None):
         parts, str(results), stem="exp-7_result", compress=False, axes=lambda: {_SEED: (0, 1)}, whole_run=frozenset({_SEED})
     )
     used = P.DataRef(
-        iri="tvbo:exp/S/exp-7", output="loss", sel={k: P.Argument(name=k, value=v) for k, v in (sel or {}).items()} or None
+        iri="tvbo:exp/S/exp-7",
+        output="loss",
+        sel={k: P.Argument(name=k, value=v) for k, v in (sel or {}).items()} or None,
+        transform=ref_transform,
     )
     layer = P.Layer(used=used, encoding=P.Encoding(x="step", y="loss"), transform=transform)
     return P.Figure(name="f", layout="a", panels={"a": P.Panel(panel_key="a", kind="cartesian", layers=[layer])})
@@ -502,11 +902,7 @@ def _figure_on_cells(tmp_path, *, sel=None, transform=None):
 
 @pytest.fixture
 def _seed_mean():
-    from tvbo.adapters import bsplot
-
-    bsplot.register_transform("_test_mean_over_seeds")(lambda da: da.mean(_SEED))
-    yield "_test_mean_over_seeds"
-    bsplot.TRANSFORMS.pop("_test_mean_over_seeds", None)
+    yield from _registered("_test_mean_over_seeds", lambda da: da.mean(_SEED))
 
 
 def _drawn(tmp_path, figure):
@@ -528,8 +924,13 @@ def _drawn(tmp_path, figure):
         plt.close(fig)
 
 
-@pytest.mark.parametrize("sel, transform", [(None, None), (None, "mean"), ({"step": 2}, "mean")])
+@pytest.mark.parametrize(
+    "sel, transform",
+    [(None, None), (None, "mean"), ({"step": 2}, "mean"), ({"step": 1}, "mean")],
+    ids=["whole", "transform", "transform-then-padding", "transform-then-shared-extent"],
+)
 def test_a_figure_layer_that_would_draw_padding_is_refused(sel, transform, tmp_path, _seed_mean):
+    """A layer's transform reads the array whole, before the layer's selection, so it is refused wherever the array reaches padding, even where the selection made after it keeps to the extent every cell holds."""
     from tvbo.adapters import bsplot
 
     figure = _figure_on_cells(tmp_path, sel=sel, transform=_seed_mean if transform else None)
@@ -546,16 +947,17 @@ def test_a_figure_layer_that_would_draw_padding_is_refused(sel, transform, tmp_p
 
 
 def test_a_figure_layer_within_the_extent_every_cell_holds_is_drawn(tmp_path, _seed_mean):
+    """A reference's transform reads what its selection selected, so one within the extent every cell holds is drawn."""
     from tvbo.adapters import bsplot
 
-    figure = _figure_on_cells(tmp_path, sel={"step": 1}, transform=_seed_mean)
+    figure = _figure_on_cells(tmp_path, sel={"step": 1}, ref_transform=_seed_mean)
     drawn, namespace = _drawn(tmp_path, figure)
     assert drawn == [[pytest.approx(0.6)]] or np.allclose(np.ravel(drawn), [0.6])
     layer = {
         "container": bsplot._container_path("tvbo:exp/S/exp-7", tmp_path),
         "output": "loss",
         "sel": {"step": 1},
-        "transform": _seed_mean,
+        "ref_transform": _seed_mean,
     }
     assert float(bsplot.load_layer(layer)) == pytest.approx(0.6)
     assert namespace["_frame_positions"]([[layer["container"], "loss"]], "step", None) == [0, 1]

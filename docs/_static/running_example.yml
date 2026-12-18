@@ -45,5 +45,12 @@ stages:
       - 2-specify/SimulationStudies.qmd
       - 2-specify/Analyses.qmd
       - 2-specify/Figures/index.qmd
+      - 2-specify/Figures/FirstFigure.qmd
+      - 2-specify/Figures/Binding.qmd
+      - 2-specify/Figures/Marks.qmd
+      - 2-specify/Figures/Layouts.qmd
+      - 2-specify/Figures/BrainMaps.qmd
+      - 2-specify/Figures/Animation.qmd
+      - 2-specify/Figures/custom-panels.qmd
       - 2-specify/YAML.qmd
       - 2-specify/CodeSource.qmd

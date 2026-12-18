@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write a Turtle graph so that regenerating it from an unchanged schema gives the same bytes.
+"""Write an RDF graph, as Turtle or as RDF/XML, so that regenerating it from an unchanged schema gives the same bytes.
 
 rdflib names blank nodes randomly and emits a subject's objects in store order, so two `gen-owl` / `gen-shacl` runs over one schema differ by thousands of lines. A generated artefact that cannot be diffed cannot be reviewed, and CI cannot gate on "regenerated == committed". Relabelling every blank node by a hash of its own neighbourhood — refined until the labels stop splitting — settles both the names and the order, because the serialiser sorts on the labels it is given.
 
@@ -54,10 +54,25 @@ def canonical_bnode_labels(graph: Graph) -> dict[BNode, BNode]:
     return mapping
 
 
-def canonicalize(graph: Graph) -> Graph:
+class SortedGraph(Graph):
+    """A graph that lists its subjects, and each subject's statements, in sorted order.
+
+    rdflib's RDF/XML serializer writes the subjects, and the statements of each, in the order the graph hands them out, which follows the hash seed of the process. Its Turtle serializer orders both by itself. Statements sort by their N-Triples form, a total order, because rdflib ranks value-equal literals such as `"1"^^xsd:integer` and `"1.0"^^xsd:decimal` as neither smaller nor larger.
+    """
+
+    def subjects(self, *args, **kwargs):
+        return iter(sorted(set(super().subjects(*args, **kwargs))))
+
+    def predicate_objects(self, *args, **kwargs):
+        return iter(
+            sorted(super().predicate_objects(*args, **kwargs), key=lambda statement: tuple(term.n3() for term in statement))
+        )
+
+
+def canonicalize(graph: Graph) -> SortedGraph:
     """*graph* with every blank node renamed to its canonical label."""
     mapping = canonical_bnode_labels(graph)
-    out = Graph()
+    out = SortedGraph()
     for prefix, namespace in graph.namespaces():
         out.bind(prefix, namespace)
     for s, p, o in graph:
@@ -65,9 +80,16 @@ def canonicalize(graph: Graph) -> Graph:
     return out
 
 
-def write_canonical(graph: Graph, destination) -> None:
-    """Serialise *graph* to *destination* as Turtle, reproducibly."""
-    canonicalize(graph).serialize(destination=str(destination), format="turtle")
+def write_canonical(graph: Graph, destination, format: str = "turtle") -> None:
+    """Serialise *graph* to *destination* reproducibly, as Turtle or, with `format="xml"`, as RDF/XML.
+
+    The RDF/XML serializer names the namespace of a predicate that has no prefix `nsN`, numbered in the hash order of a set of the predicates; binding those namespaces here, in the sorted order of the predicates, fixes the numbers.
+    """
+    out = canonicalize(graph)
+    if format == "xml":
+        for predicate in sorted(set(out.predicates())):
+            out.namespace_manager.compute_qname_strict(predicate)
+    out.serialize(destination=str(destination), format=format)
 
 
 def sort_rdf_list(graph: Graph, predicate) -> int:

@@ -28,37 +28,43 @@ version_of_tag() { printf '%s' "$1" | sed -E 's/^v//; s/-(a|b|rc)\.([0-9]+)$/\1\
 
 read_current() { make -s print-version; }
 
-# Write `version: "$2"` as the top-level version of the YAML file $1, and die unless the file then says so.
-write_yaml_version() {
-	sed -i.bak -E "s/^version:.*/version: \"$2\"/" "$1" && rm -f "$1.bak"
-	grep -qxF "version: \"$2\"" "$1" || die "failed to write version $2 to $1"
+# Write `$2: $3` as a top-level field of the YAML file $1, with $3 quoted as the file quotes it, and die unless the file then says so.
+write_yaml_field() {
+	sed -i.bak -E "s/^$2:.*/$2: $3/" "$1" && rm -f "$1.bak"
+	grep -qxF "$2: $3" "$1" || die "failed to write $2 $3 to $1"
 }
+
+# The top-level field $2 of the YAML file $1, without its quotes.
+yaml_field() { grep -E "^$2:" "$1" | head -1 | sed -E "s/^$2:[[:space:]]*//; s/^['\"](.*)['\"]$/\1/"; }
 
 set_version() {
 	# Portable in-place edit (BSD + GNU sed).
 	sed -i.bak "s/^__version__ = .*/__version__ = \"$1\"/" "$INIT" && rm -f "$INIT.bak"
 	[ "$(read_current)" = "$1" ] || die "failed to write version $1 to $INIT"
-	write_yaml_version "$SCHEMA" "$1"
+	write_yaml_field "$SCHEMA" version "\"$1\""
 }
 
-CITATION="CITATION.cff"
+# Write $1 as the schema's last_updated_on, the date the schema ontology states as its dcterms:modified.
+set_schema_date() { write_yaml_field "$SCHEMA" last_updated_on "'$1'"; }
 
-cit_field() { grep -E "^$1:" "$CITATION" | head -1 | sed -E "s/^$1:[[:space:]]*//"; }
+CITATION="CITATION.cff"
 
 set_citation() {
 	# $1 = version, $2 = date-released (YYYY-MM-DD), so the citation names the release it ships with.
 	[ -f "$CITATION" ] || return 0
-	write_yaml_version "$CITATION" "$1"
-	[ -n "${2:-}" ] && sed -i.bak -E "s/^date-released:.*/date-released: $2/" "$CITATION" && rm -f "$CITATION.bak"
+	write_yaml_field "$CITATION" version "\"$1\""
+	[ -n "${2:-}" ] && write_yaml_field "$CITATION" date-released "$2"
 	return 0
 }
 
-# Write the release version to every version-carrying file, and undo it, from the globals NEW/CURRENT/TODAY/CIT_* set below.
+# Write the release version and date to every file that carries them, and undo it, from the globals NEW/CURRENT/TODAY/SCHEMA_DATE_OLD/CIT_* set below.
 apply_bump() {
 	if [ "$NEW" != "$CURRENT" ]; then
 		set_version "$NEW"
 		info "✓ Set version $CURRENT → $NEW in $INIT and $SCHEMA"
 	fi
+	set_schema_date "${TODAY}T00:00:00Z"
+	info "✓ Set last_updated_on in $SCHEMA → $TODAY"
 	if [ -f "$CITATION" ]; then
 		set_citation "$NEW" "$TODAY"
 		info "✓ Synced $CITATION → version $NEW, date-released $TODAY"
@@ -68,6 +74,7 @@ apply_bump() {
 }
 revert_bump() {
 	[ "$NEW" != "$CURRENT" ] && set_version "$CURRENT"
+	set_schema_date "$SCHEMA_DATE_OLD"
 	[ -f "$CITATION" ] && set_citation "$CIT_VER_OLD" "$CIT_DATE_OLD"
 	git checkout -- CHANGELOG.md changelog.d
 	info "Reverted version files and the changelog."
@@ -113,11 +120,14 @@ done
 BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "?")
 TODAY=$(date +%F)
 
+# The schema's last_updated_on, captured so an abort can restore it exactly.
+SCHEMA_DATE_OLD=$(yaml_field "$SCHEMA" last_updated_on)
+[ -n "$SCHEMA_DATE_OLD" ] || die "$SCHEMA declares no last_updated_on, the date the release stamps"
 # Original CITATION.cff fields, captured so an abort can restore them exactly.
 CIT_VER_OLD="" CIT_DATE_OLD=""
 if [ -f "$CITATION" ]; then
-	CIT_VER_OLD=$(cit_field version | tr -d '"')
-	CIT_DATE_OLD=$(cit_field date-released)
+	CIT_VER_OLD=$(yaml_field "$CITATION" version)
+	CIT_DATE_OLD=$(yaml_field "$CITATION" date-released)
 fi
 
 # --- Decide the target version -------------------------------------------------

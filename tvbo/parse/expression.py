@@ -16,7 +16,12 @@ Symbolic summation uses SymPy's own `Sum`, which needs explicit index variables:
 """
 
 import ast
+import builtins
+import io
+import keyword
 import re
+import tokenize
+import types
 
 from sympy import Function, IndexedBase, Piecewise, Product, Sum, Symbol, parse_expr, sqrt, true
 from sympy.core.basic import Basic
@@ -118,7 +123,7 @@ ARRAY_FUNCTIONS = {
     ),  # mode_sum(X) → sum over the mode axis, keepdims ({np,jnp}.sum(X, axis=-1, keepdims=True))
     # Linear-algebra ops (e.g. streaming co-moment reducers, projections).
     "outer": Function("outer"),  # outer(a, b) → rank-1 outer product a_i b_j
-    "diag": Function("diag"),  # diag(M) → the main diagonal of M as a vector
+    "diag": Function("diag"),  # diag(M) → the main diagonal of the trailing two axes of M, its leading axes kept
     "zero_diagonal": Function("zero_diagonal"),  # zero_diagonal(M) → M with its main diagonal set to 0
     "matmul": Function("matmul"),  # matmul(A, B) → ordinary matrix product A @ B
     "strided_convolve": Function(
@@ -136,6 +141,7 @@ ARRAY_FUNCTIONS = {
         "scatter_sum"
     ),  # scatter_sum(values, index, size) → size slots, each the sum of the values whose index names it (np.add.at)
     "arange": Function("arange"),  # arange(n) → 0, 1, …, n - 1
+    "positions": Function("positions"),  # positions(x, axis) → 0, 1, …, n - 1 along one axis of x, on that axis
     "sum_axis": Function("sum_axis"),  # sum_axis(x, axis) → reduce one axis ({np,jnp}.sum(x, axis=..))
     "pearson": Function(
         "pearson"
@@ -155,10 +161,11 @@ ARRAY_FUNCTIONS = {
     ),  # rankdata(x, axis) → 1-based ranks along axis, ties averaged (scipy.stats.rankdata, method='average')
     "pinv": Function("pinv"),  # pinv(M, rtol) → Moore-Penrose pseudo-inverse, singular values ≤ rtol·max treated as zero
     "hann": Function("hann"),  # hann(n) → periodic Hann window of n samples (scipy.signal.get_window('hann', n))
+    "ravel": Function("ravel"),  # ravel(x, name) → every entry of x along one axis of that name
     "rfftfreq": Function("rfftfreq"),  # rfftfreq(n, d) → frequencies of a length-n real FFT at sample spacing d
     "welch": Function(
         "welch"
-    ),  # welch(x, window, fs, noverlap, nfft, detrend) → one-sided Welch PSD along the leading axis (scipy.signal.welch)
+    ),  # welch(x, window, fs, noverlap, nfft, detrend[, scaling]) → one-sided Welch PSD along the leading axis, or its power with 'spectrum' (scipy.signal.welch)
     "any": Function("any"),  # any(x) → True if any element is truthy ({np,jnp}.any); e.g. any(p_div <= sig)
     "all": Function("all"),  # all(x) → True if every element is truthy ({np,jnp}.all)
     # Order statistics and one-axis operations, each with numpy's positional arguments and defaults; an axis is an integer literal or an axis name.
@@ -199,7 +206,7 @@ ARRAY_FUNCTIONS = {
     ),  # histogram(x, n_bins, lower, upper, density) → counts (or density) in n_bins equal bins on [lower, upper] ({np,jnp}.histogram), traceable
     "spectrogram": Function(
         "spectrogram"
-    ),  # spectrogram(x, window, fs, noverlap, nfft, detrend) → one-sided density of each segment along the leading axis (scipy.signal.spectrogram)
+    ),  # spectrogram(x, window, fs, noverlap, nfft, detrend[, scaling]) → one-sided density of each segment along the leading axis, or its power with 'spectrum' (scipy.signal.spectrogram)
     "tukey": Function(
         "tukey"
     ),  # tukey(n, alpha) → periodic Tukey window of n samples (scipy.signal.windows.tukey(n, alpha, sym=False))
@@ -297,13 +304,58 @@ _EQUALITIES = {ast.Eq: "Eq", ast.NotEq: "Ne"}
 """The SymPy relation each equality operator names. SymPy reads a bare ``x == y`` as a structural test of the two expressions, ``False`` for two different symbols, so an equality is spelled out wherever it stands, a ``Piecewise`` condition included."""
 
 
+_BUILTIN_FUNCTIONS = frozenset(name for name, obj in vars(builtins).items() if isinstance(obj, types.BuiltinFunctionType))
+"""The names SymPy's parser resolves to a Python builtin function where no vocabulary binds them, ``bin`` and ``hex`` among them, which no SymPy expression can hold."""
+
+_UNCALLED_BUILTIN = re.compile(rf"\b(?:{'|'.join(sorted(_BUILTIN_FUNCTIONS))})\b(?!\s*\()")
+"""A name of :data:`_BUILTIN_FUNCTIONS` that is not called, the only way one can stand as an axis or a name argument."""
+
+
+_EXPRESSION_KEYWORDS = frozenset({"True", "False", "None", "and", "or", "not", "if", "else", "lambda", "for", "in", "is"})
+"""The Python keywords a Python expression holds as syntax: the three constants, the boolean operators, a conditional, a ``lambda``, and the words of a comprehension, a membership test and an identity test. Every other keyword, ``pass``, ``class`` or ``return``, stands in an expression only as a name."""
+
+
+def _is_python(expression: str) -> bool:
+    """Whether *expression* is a Python expression."""
+    try:
+        ast.parse(expression, mode="eval")
+    except SyntaxError:
+        return False
+    return True
+
+
+def _refuse_keyword_names(expression: str) -> None:
+    """Refuse *expression*, a text that is not Python, where it reads a Python keyword as a name, naming the first: a keyword no expression holds as syntax (:data:`_EXPRESSION_KEYWORDS`) wherever it stands, the axis ``pass`` of ``nanmean(x, pass)``, and one an expression does hold, the ``lambda`` of ``lambda * x``, where the text is Python once that word is read as a name. Python, and SymPy's parser after it, would refuse either without naming it; a text that is not Python for another reason as well, implicit multiplication (``2 lambda``), is left to SymPy's parser."""
+    try:
+        tokens = list(tokenize.generate_tokens(io.StringIO(expression).readline))
+    except (tokenize.TokenError, SyntaxError):
+        return
+    for word in (t for t in tokens if t.type == tokenize.NAME and keyword.iskeyword(t.string)):
+        named = (t._replace(string="_" * len(t.string)) if t is word else t for t in tokens)
+        if word.string not in _EXPRESSION_KEYWORDS or _is_python(tokenize.untokenize(named)):
+            raise ValueError(
+                f"{word.string!r} is a reserved word of Python, which an expression cannot read as a name; name it otherwise."
+            )
+
+
 class _ArraySyntax(ast.NodeTransformer):
     """Writes the array syntax a SymPy expression cannot hold in terms it can, and records in ``changed`` whether it wrote anything.
 
-    ``a @ b`` becomes ``matmul(a, b)``, the array product the vocabulary names, since a SymPy symbol has no ``@``. A comparison that arithmetic applies to, the ``p <= alpha`` of ``(p <= alpha) * mask``, becomes ``Piecewise((1, p <= alpha), (0, True))``, 1 where it holds and 0 where not, since a SymPy relational is a truth value and takes no arithmetic. A comparison anywhere else (a ``Piecewise`` condition, an index, an argument of ``any``) stays a comparison. Wherever it stands, ``==`` becomes ``Eq`` and ``!=`` becomes ``Ne`` (:data:`_EQUALITIES`).
+    ``a @ b`` becomes ``matmul(a, b)``, the array product the vocabulary names, since a SymPy symbol has no ``@``. A comparison that arithmetic applies to, the ``p <= alpha`` of ``(p <= alpha) * mask``, becomes ``Piecewise((1, p <= alpha), (0, True))``, 1 where it holds and 0 where not, since a SymPy relational is a truth value and takes no arithmetic. A comparison anywhere else (a ``Piecewise`` condition, an index, an argument of ``any``) stays a comparison. Wherever it stands, ``==`` becomes ``Eq`` and ``!=`` becomes ``Ne`` (:data:`_EQUALITIES`). A name in an axis or a name position (:data:`tvbo.codegen.dims.AXIS_ARGUMENTS`, :data:`tvbo.codegen.dims.NAME_ARGUMENTS`) that a Python builtin function holds becomes ``Symbol("<name>")``, so ``sum(x, bin)`` reads the axis ``bin`` rather than the builtin (:data:`_BUILTIN_FUNCTIONS`).
     """
 
     changed = False
+
+    def visit_Call(self, node):
+        from tvbo.codegen.dims import AXIS_ARGUMENTS, NAME_ARGUMENTS
+
+        name = getattr(node.func, "id", None)
+        at = AXIS_ARGUMENTS.get(name, NAME_ARGUMENTS.get(name))
+        if at is not None and len(node.args) > at and getattr(node.args[at], "id", None) in _BUILTIN_FUNCTIONS:
+            self.changed = True
+            node.args[at] = ast.Call(func=ast.Name("Symbol", ast.Load()), args=[ast.Constant(node.args[at].id)], keywords=[])
+        self.generic_visit(node)
+        return node
 
     def visit_BinOp(self, node):
         if isinstance(node.op, _ARITHMETIC):
@@ -341,19 +393,29 @@ class _ArraySyntax(ast.NodeTransformer):
 
 
 def array_syntax(expression: str) -> str:
-    """*expression* as the SymPy parser can read it (:class:`_ArraySyntax`), or unchanged when it holds nothing to rewrite or is not Python syntax (implicit multiplication, ``2x``, which only the SymPy parser reads).
+    """*expression* as the SymPy parser can read it (:class:`_ArraySyntax`), or unchanged when it holds nothing to rewrite or is not Python syntax (implicit multiplication, ``2x``, which only the SymPy parser reads), unless it is not Python because it reads a Python keyword as a name, which is refused by that name (:func:`_refuse_keyword_names`).
 
     Every reader of a declared expression calls it: :func:`parse_eq`, and the readers that parse against their own vocabularies with ``sympy.sympify`` (an observer's equations and function bodies, an analysis ``equation:``, a streaming reducer's recipe, a field equation, a Brian2 synapse, a stimulus waveform, the schematic, the Python backend's integration scheme and the ontology's model equations), so the one equation reads alike wherever it is declared.
     """
-    if not any(mark in expression for mark in "@<>="):
-        return expression
     try:
         tree = ast.parse(expression, mode="eval")
     except SyntaxError:
+        _refuse_keyword_names(expression)
+        return expression
+    if not any(mark in expression for mark in "@<>=") and not _UNCALLED_BUILTIN.search(expression):
         return expression
     rewriter = _ArraySyntax()
     tree = rewriter.visit(tree)
     return ast.unparse(tree) if rewriter.changed else expression
+
+
+def called_names(expression: str) -> set[str]:
+    """The names *expression* calls as functions, ``kernel`` in ``kernel(x) + 1`` but not the method ``mean`` in ``x.mean(axis=0)``, read as Python syntax; text that is not Python syntax (implicit multiplication, ``2x``) is read as the names :func:`_quantity_names` leaves out."""
+    try:
+        tree = ast.parse(expression, mode="eval")
+    except SyntaxError:
+        return {name for name, applied in _BARE_NAME.findall(expression) if applied}
+    return {n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
 
 
 def parse_eq(
@@ -365,7 +427,7 @@ def parse_eq(
 
     Extends parsing with the ability to pass parameters, functions, symbols, and arbitrary SymPy objects commonly used in nonlinear systems dynamics.
 
-    A user-defined parameter always overrides a SymPy built-in of the same name, so a model free to call something `gamma` or `lambda` gets its own symbol rather than the special function. Indexed variables are detected in the source text and bound as `IndexedBase`, which likewise overrides any `Symbol` of that name — `x[i]` cannot be parsed against a plain `Symbol`. Index variables are picked out of `Sum` and `Product` limits and bound as plain `Symbol`s where they are not already defined.
+    A user-defined parameter always overrides a SymPy built-in of the same name, so a model free to call something `gamma` or `beta` gets its own symbol rather than the special function. A Python keyword is no name, so an expression reading one as a name, `lambda` included, is refused by that name (:func:`_refuse_keyword_names`). A name given both as a parameter and as a function is the function where the expression calls it (:func:`called_names`) and the parameter where it only reads it, so a function's argument named like another function of its scope is the value it is passed. Indexed variables are detected in the source text and bound as `IndexedBase`, which likewise overrides any `Symbol` of that name — `x[i]` cannot be parsed against a plain `Symbol`. Index variables are picked out of `Sum` and `Product` limits and bound as plain `Symbol`s where they are not already defined.
 
     Parameters
     ----------
@@ -408,33 +470,40 @@ def parse_eq(
         if name not in local_dict:
             local_dict[name] = fn
 
-    def _update_from_names_or_map(container, factory):
+    def _update_from_names_or_map(container, factory) -> dict:
+        """Bind each name of *container* in the parser's namespace, returning what it bound by name."""
         if not container:
-            return
-        # Mapping case - user values override everything
+            return {}
+        # Mapping case - user values override everything; an array bound with `used:` is the module constant it spells
         if isinstance(container, dict):
-            local_dict.update(container)
-            return
+            from tvbo.data.matrix_io import StagedArray
+
+            bound = {k: Symbol(v.name) if isinstance(v, StagedArray) else v for k, v in container.items()}
+            local_dict.update(bound)
+            return bound
         # Iterable of names/objects
+        bound = {}
         try:
             for item in container:
                 if isinstance(item, str):
-                    obj = factory(item)
-                    local_dict[item] = obj  # Override any existing (including SymPy functions)
+                    bound[item] = factory(item)  # Override any existing (including SymPy functions)
                 else:
                     # Allow passing actual SymPy objects; try to infer name
                     name = getattr(item, "name", None)
                     if name:
-                        local_dict[name] = item
+                        bound[name] = item
         except TypeError:
             # Not iterable -> ignore
             pass
+        local_dict.update(bound)
+        return bound
 
     # Parameters: create Symbols for bare string names; accept mapping of name->object/value
-    _update_from_names_or_map(parameters, Symbol)
+    given = _update_from_names_or_map(parameters, Symbol)
 
     # Functions: create undefined SymPy Functions for bare string names; accept mapping
-    _update_from_names_or_map(kwargs.pop("functions", None), lambda n: Function(n))
+    named = _update_from_names_or_map(kwargs.pop("functions", None), lambda n: Function(n))
+    displaced = {n: given[n] for n in given.keys() & named.keys()}
 
     # Symbols/variables: explicit symbols beyond parameters
     _update_from_names_or_map(kwargs.pop("symbols", None), Symbol)
@@ -471,6 +540,9 @@ def parse_eq(
         return parse_latex(expression, backend="lark")
 
     expression = array_syntax(expression)
+    if displaced:
+        calls = called_names(expression)
+        local_dict.update({n: v for n, v in displaced.items() if local_dict[n] is named[n] and n not in calls})
 
     for name in _quantity_names(expression):
         local_dict.setdefault(name, Symbol(name))

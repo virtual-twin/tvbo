@@ -11,7 +11,9 @@
     rdfs:label "TVB-O" ;
     dcterms:description "TVB-O, The Virtual Brain Ontology, describes large-scale brain network models and their simulation: neural mass and neural field models with their parameters, state variables and equations, coupling functions, connectomes and brain atlases, integrators and noise, observation models, and the simulation experiments and studies that combine them. Every model, network and experiment curated in the TVB-O database is an individual of the ontology at https://w3id.org/tvbo/<collection>/<name>."@en ;
     dcterms:license <https://creativecommons.org/licenses/by/4.0/> ;
-    dcterms:creator <https://orcid.org/0000-0002-2599-0165>, <https://orcid.org/0000-0001-5266-7235>, <https://orcid.org/0000-0003-0197-2576>, <https://orcid.org/0000-0002-4643-4782> ;
+    dcterms:rights "TVB-O's original ontology content, LinkML schema and original curated records are licensed under CC BY 4.0. Third-party material is subject to its applicable licence and attribution requirements, as documented file by file in REUSE.toml of the repository https://github.com/virtual-twin/tvbo. The TVB-O software is licensed under the EUPL v1.2 or later, as described in the repository's LICENSE and README."@en ;
+    dcterms:creator <https://orcid.org/0000-0002-2599-0165>, <https://orcid.org/0000-0001-5266-7235>, <https://orcid.org/0000-0001-8227-8476>, <https://orcid.org/0000-0003-0197-2576>, <https://orcid.org/0000-0002-4643-4782> ;
+    schema:maintainer <https://orcid.org/0000-0002-2599-0165> ;
     vann:preferredNamespacePrefix "tvbo" ;
     vann:preferredNamespaceUri "https://w3id.org/tvbo/" ;
     dcterms:issued "2025-11-20"^^xsd:date ;
@@ -20,5 +22,6 @@
 
 <https://orcid.org/0000-0002-2599-0165> schema:name "Leon Martin" .
 <https://orcid.org/0000-0001-5266-7235> schema:name "Konstantin Bülau" .
+<https://orcid.org/0000-0001-8227-8476> schema:name "Michael Schirner" .
 <https://orcid.org/0000-0003-0197-2576> schema:name "Leon Stefanovski" .
 <https://orcid.org/0000-0002-4643-4782> schema:name "Petra Ritter" .

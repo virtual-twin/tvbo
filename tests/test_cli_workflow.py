@@ -1713,6 +1713,80 @@ def test_the_kit_lists_the_input_files_it_names_but_does_not_carry(tmp_path: Pat
     assert referenced == "spec/experiment.yaml"
 
 
+def test_the_kit_lists_no_path_a_staged_result_records(tmp_path: Path):
+    """A result's sidecar records the run that wrote it, such as the command that built the kit and the workbook a conversion read, and no rule opens a path it names, so none is listed."""
+    from tvbo.cli import workflow as workflow_cli
+
+    study = tmp_path / "study"
+    (study / "sourcedata").mkdir(parents=True)
+    recipe, workbook = study / "Study.yaml", study / "sourcedata" / "x.xlsx"
+    recipe.write_text("key: Study\n", encoding="utf-8")
+    workbook.write_bytes(b"xlsx")
+    results = tmp_path / "kit" / "derivatives" / "tvbo"
+    results.mkdir(parents=True)
+    (results / "ana-x_result.h5").write_bytes(b"h5")
+    (results / "ana-x_result.yaml").write_text(
+        f"table: {{source: sourcedata/x.xlsx}}\nprovenance: {{command: tvbo workflow snakemake {recipe}}}\n", encoding="utf-8"
+    )
+
+    assert workflow_cli._write_external_inputs_manifest(tmp_path / "kit", study) == 0
+
+
+def test_a_delimited_file_an_experiment_reads_is_listed_and_one_the_frozen_study_names_is_not(tmp_path: Path):
+    """A CSV or TSV is read by tvbo itself too, such as a network's delimited matrix or a cohort's members, so one an experiment's spec names outside the kit is listed. The foreign files the frozen study's analyses name are not: no rule opens a table the kit converted when it was built, nor the file of an analysis it leaves out."""
+    from tvbo.cli import workflow as workflow_cli
+
+    shared, study, kit = tmp_path / "shared", tmp_path / "study", tmp_path / "kit"
+    weights, members = shared / "weights.csv", shared / "members.tsv"
+    for path, text in (
+        (weights, "0,1\n1,0\n"),
+        (members, "participant_id\nsub-01\n"),
+        (study / "sourcedata" / "grid.csv", "G,loss\n1,10\n"),
+        (study / "sourcedata" / "x.xlsx", "xlsx"),
+    ):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    (kit / "spec" / "1").mkdir(parents=True)
+    (kit / "spec" / "1" / "experiment.yaml").write_text(
+        f"network: {{data_file: {weights}}}\ndataset: {{cohorts: {{c: {{members_file: {members}}}}}}}\n", encoding="utf-8"
+    )
+    (kit / workflow_cli.STUDY_SPEC).write_text(
+        """tvbo_class: tvbo:SimulationStudy
+key: Study
+title: Study
+analyses:
+  - name: grid
+    table: {source: sourcedata/grid.csv, variables: [{name: loss, column: loss, dims: [G]}]}
+  - name: direct
+    callable: {module: stats, name: cells}
+    arguments:
+      workbook: {value: sourcedata/x.xlsx}
+""",
+        encoding="utf-8",
+    )
+
+    assert workflow_cli._write_external_inputs_manifest(kit, study) == 2
+    rows = (kit / "external_inputs.tsv").read_text(encoding="utf-8").splitlines()[1:]
+    assert sorted(Path(row.split("\t")[0]) for row in rows) == [members.resolve(), weights.resolve()]
+
+
+def test_a_path_beside_a_spec_that_leads_out_of_the_kit_is_listed(tmp_path: Path):
+    """A relative path a spec names counts as carried beside it only while it stays inside the kit; one that leads out is a file the kit does not hold, so it is listed."""
+    from tvbo.cli import workflow as workflow_cli
+
+    shared = tmp_path / "shared" / "surface-lh.vtk"
+    shared.parent.mkdir()
+    shared.write_text("# vtk\n", encoding="utf-8")
+    study, kit = tmp_path / "x" / "study", tmp_path / "kit"
+    study.mkdir(parents=True)
+    (kit / "spec").mkdir(parents=True)
+    (kit / "spec" / "experiment.yaml").write_text("surface: {value: '../../shared/surface-lh.vtk'}\n", encoding="utf-8")
+
+    assert workflow_cli._write_external_inputs_manifest(kit, study) == 1
+    path, as_written, _, _ = (kit / "external_inputs.tsv").read_text(encoding="utf-8").splitlines()[1].split("\t")
+    assert (Path(path), as_written) == (shared.resolve(), "../../shared/surface-lh.vtk")
+
+
 def test_figure_kit_binds_each_container_to_the_kit_path(monkeypatch):
     """The kit's frozen ``plot.py`` reads the result where the KIT stores it (``results/<key>/<stem>``, the path the render rule's ``input:`` uses), including when the study has never run where the kit is emitted, so no author-time container exists."""
     from tvbo.adapters import figure_workflow as fw

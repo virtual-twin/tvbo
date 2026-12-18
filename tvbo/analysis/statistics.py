@@ -1,9 +1,12 @@
 """Statistics over stored, labelled arrays: the implementations behind the software-based curated functions.
 
-Each function here is named by a record in ``tvbo/database/functions/`` (``SpreadBand``, ``Correlation``, ``GroupedCorrelation``, ``ConcordanceCorrelation``, ``FalseDiscoveryControl``, ``Histogram``, ``PhaseLockingValue``, ``PhaseLagIndex``, ``AtOptimum``, ``HierarchicalClustering``, ``ArrayDifference``, ``PairedAgreement``, ``PairwiseCorrelation``, ``TwoSampleKS``, ``ChiSquareQuantile``, ``GridAgreement``, ``KernelDensity``, ``TableToArray``, ``Rank``) and returns a labelled array or a mapping of them, which a study-level analysis stores under its own name or one variable per key. The correlations, the counts and the false discovery control run along one named dimension and keep every other one, so a statistic per question, region or pair is one call on the whole array rather than a loop in the study; the phase-synchrony measures pair the nodes of the one other, the value at an optimum is searched over every dimension of its score, and the agreement measures set a reproduced array beside a reference one.
+Each function here is named by a record in ``tvbo/database/functions/`` (``SpreadBand``, ``Correlation``, ``GroupedCorrelation``, ``ConcordanceCorrelation``, ``FalseDiscoveryControl``, ``Histogram``, ``PhaseLockingValue``, ``PhaseLagIndex``, ``AtOptimum``, ``HierarchicalClustering``, ``ArrayDifference``, ``PairedAgreement``, ``PairwiseCorrelation``, ``TwoSampleKS``, ``ChiSquareQuantile``, ``GridAgreement``, ``KernelDensity``, ``TableToArray``, ``Rank``, ``Reduce``, ``SharedGridMedian``, ``DipTest``, ``GridLocalMinima``) and returns a labelled array or a mapping of them, which a study-level analysis stores under its own name or one variable per key. The correlations, the counts and the false discovery control run along one named dimension and keep every other one, so a statistic per question, region or pair is one call on the whole array rather than a loop in the study; the phase-synchrony measures pair the nodes of the one other, the value at an optimum is searched over every dimension of its score, and the agreement measures set a reproduced array beside a reference one.
 """
 
 from __future__ import annotations
+
+import functools
+import warnings
 
 import numpy as np
 
@@ -24,6 +27,14 @@ METHODS = ("bh", "by")
 
 DIRECTIONS = ("max", "min", "median")
 """Where a score's optimum lies: at the largest score, at the smallest, or at the lower median."""
+
+REDUCE_STATISTICS = ("mean", "median", "min", "first", "none")
+"""How :func:`reduce_along` reads values along a dimension: their mean, median or minimum, NaN left out, the first entry, or every entry."""
+
+
+def _quiet_nan_slices():
+    """A context in which a slice of nothing but NaN gives NaN without a ``RuntimeWarning``, as the NaN-skipping reductions of numpy return it."""
+    return warnings.catch_warnings(action="ignore", category=RuntimeWarning)
 
 
 def group_index(values, n_groups: int, grouping: str = "equal_width") -> np.ndarray:
@@ -255,8 +266,6 @@ def spread_band(values, dim: str, statistic: str, ddof=None) -> dict:
     Returns:
         ``center`` on the other dimensions of *values*, and ``band`` on them and a last dimension ``bound`` labelled ``lower`` and ``upper``, the order in which the ``band`` and ``errorbar`` marks read the two edges.
     """
-    import warnings
-
     import xarray as xr
 
     if statistic not in STATISTICS:
@@ -268,8 +277,7 @@ def spread_band(values, dim: str, statistic: str, ddof=None) -> dict:
     if statistic == "median_iqr" and ddof is not None:
         raise ValueError(f"`median_iqr` takes no `ddof`, got {ddof!r}; a percentile has no degrees of freedom.")
     values = _along(values, dim, "values")
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)  # a slice of nothing but NaN gives NaN, not a warning
+    with _quiet_nan_slices():
         if statistic == "mean_sd":
             center = values.reduce(np.nanmean, dim)
             sd = values.reduce(np.nanstd, dim, ddof=ddof)
@@ -335,7 +343,7 @@ def grouped_correlation(x, y, n_groups: int, dim: str, by=None, grouping: str = 
             line["fit_x"][at], line["fit_y"][at] = ends, intercept + slope * ends
             scalar["slope"][at], scalar["intercept"][at], scalar["r"][at], scalar["p"][at] = slope, intercept, r, p
 
-    coords = {name: c for a in arrays for name, c in a.coords.items() if c.dims and set(c.dims) <= set(others)}
+    coords = {name: c for a in arrays for name, c in _kept_coords(a, others).items()}
 
     def labelled(values, *extra):
         return xr.DataArray(values, dims=[*others, *extra], coords=coords)
@@ -375,6 +383,24 @@ def _ranked_cells(scores: np.ndarray, labels: dict, keep: np.ndarray) -> list:
     order = sorted(labels)
     found = [(scores[tuple(at)], {d: labels[d][i] for d, i in zip(labels, at, strict=True)}) for at in np.argwhere(keep)]
     return sorted(found, key=lambda pair: (pair[0], tuple(pair[1][d] for d in order)))
+
+
+def reduce_along(values, dim: str, statistic: str):
+    """*values* reduced along *dim* by *statistic* (:data:`REDUCE_STATISTICS`): ``mean``, ``median`` and ``min`` leave out NaN entries, as :func:`numpy.nanmean`, :func:`numpy.nanmedian` and :func:`numpy.nanmin` do, a slice of nothing but NaN giving NaN, the reductions a target's ``reduce`` reads (:data:`tvbo.analysis.targets._REDUCTIONS`); ``first`` is the first entry along *dim* in its stored order; ``none`` keeps every entry.
+
+    *dim* stays, as one unlabelled axis of one entry for a reduction and of every entry for ``none``, so the results of all statistics have the same dimensions and coordinates and a ``space`` over *statistic* stacks them, padding the shorter with NaN as it pads every axis that carries no labels: every coordinate along *dim*, its labels and any other, is dropped. Every other dimension keeps its labels; a bare 1-D *values* runs along *dim*.
+    """
+    from tvbo.analysis.targets import _REDUCTIONS
+
+    if statistic not in REDUCE_STATISTICS:
+        raise ValueError(f"statistic must be one of {REDUCE_STATISTICS}, got {statistic!r}.")
+    values = _along(values, dim, "values")
+    with _quiet_nan_slices():
+        if statistic in _REDUCTIONS:
+            values = values.reduce(_REDUCTIONS[statistic], dim, keepdims=True)
+        elif statistic == "first":
+            values = values.isel({dim: [0]})
+    return values.drop_vars([c for c in values.coords if dim in values[c].dims])
 
 
 def at_optimum(score, value, direction: str) -> dict:
@@ -565,13 +591,15 @@ def _phase_series(phase, dim: str):
 
 
 def _node_pairs(value, phase):
-    """*value*, one entry per two nodes of the ``(dim, node)`` *phase*, on the node dimension and the same name with ``_j`` appended, both labelled as *phase*'s nodes are."""
+    """*value*, one entry per two nodes of the ``(dim, node)`` *phase*, on the two axes :func:`tvbo.codegen.dims.pair_dims` names for the node dimension, both labelled as *phase*'s nodes are: ``(node_i, node_j)``, the network's edge axes, for nodes along ``node``."""
     import xarray as xr
+
+    from tvbo.codegen.dims import pair_dims
 
     node = phase.dims[1]
     labels = phase.indexes.get(node)
-    coords = {} if labels is None else {node: labels.values, f"{node}_j": labels.values}
-    return xr.DataArray(value, dims=[node, f"{node}_j"], coords=coords)
+    pair = pair_dims(node)
+    return xr.DataArray(value, dims=pair, coords={} if labels is None else dict.fromkeys(pair, labels.values))
 
 
 def phase_locking_value(phase, dim: str = "time"):
@@ -750,22 +778,36 @@ def chi_square_quantile(p, dof):
     return xr.apply_ufunc(stats.chi2.ppf, p, dof)
 
 
+def _grid_steps(a: float, b: float, grid: np.ndarray) -> float:
+    """How many steps of the sorted coordinates *grid* lie between its coordinates *a* and *b*: the difference of their positions in *grid*, a whole number, where *grid* is evenly spaced, the coordinates ``linspace`` gives over its span to the tolerance within which two labels of its dtype name one entry (:func:`tvbo.codegen.dims.same_labels`), so a grid whose spacings differ by roundoff, in float64 or float32, counts as even; the distance between them in its mean spacing otherwise."""
+    from tvbo.codegen.dims import same_labels
+
+    if same_labels(grid, np.linspace(grid[0], grid[-1], grid.size)):
+        return float(abs(int(np.searchsorted(grid, a)) - int(np.searchsorted(grid, b))))
+    return abs(a - b) / float(np.diff(grid).mean())
+
+
+def _labelled_grid(key: str, grid) -> None:
+    """Refuse the argument *key*, *grid*, unless it is a labelled array carrying coordinates along every axis, naming the axes without."""
+    import xarray as xr
+
+    if not isinstance(grid, xr.DataArray):
+        raise ValueError(f"`{key}` is a bare array; only a labelled grid says which axis is which.")
+    bare = [d for d in grid.dims if d not in grid.indexes]
+    if bare:
+        raise ValueError(f"`{key}` carries no coordinates along {bare}; a grid is read at coordinates.")
+
+
 def grid_agreement(values, reference) -> dict:
     """How well a grid of *values* follows a *reference* grid over the same axes, read at the reference's cells: the Spearman and Pearson correlations, the root mean square difference, and how far apart the two minima lie.
 
-    Both are labelled over the same dimensions, each axis carrying its coordinates; the reference's cells are its finite entries, so a table pivoted onto the grid of its axis columns, NaN where it lists no cell, is a reference. *values* is interpolated linearly along every axis to the reference's coordinates (:meth:`xarray.DataArray.interp`), and a cell outside its grid drops out and is counted. ``argmin_steps`` is the larger over the axes of the distance between the cell where the interpolated values are smallest and the cell where the reference is, in the axis's mean spacing over the cells that enter, 0 along an axis where both cells share the coordinate; of tied minima the one with the smallest coordinates counts, compared as :func:`at_optimum` compares them, so neither the order of the axes nor that of the coordinates along them changes it. A reference without a finite cell, and one none of whose cells *values* reaches, is refused.
+    Both are labelled over the same dimensions, each axis carrying its coordinates; the reference's cells are its finite entries, so a table pivoted onto the grid of its axis columns, NaN where it lists no cell, is a reference. *values* is interpolated linearly along every axis to the reference's coordinates (:meth:`xarray.DataArray.interp`), and a cell outside its grid drops out and is counted. ``argmin_steps`` is the larger over the axes of how many steps apart the cell where the interpolated values are smallest and the cell where the reference is lie (:func:`_grid_steps`): along an axis whose coordinates over the cells that enter are evenly spaced, to the floating-point tolerance of their dtype, the whole-number difference of the two cells' positions among them, and along any other the distance between the two in the axis's mean spacing; 0 along an axis where both cells share the coordinate; of tied minima the one with the smallest coordinates counts, compared as :func:`at_optimum` compares them, so neither the order of the axes nor that of the coordinates along them changes it. A reference without a finite cell, and one none of whose cells *values* reaches, is refused.
 
     Returns:
         ``spearman``, ``pearson``, ``rms`` and ``argmin_steps`` over the cells that enter, ``n``, their number, and ``n_outside``, the reference's cells *values* does not reach.
     """
-    import xarray as xr
-
     for key, grid in (("values", values), ("reference", reference)):
-        if not isinstance(grid, xr.DataArray):
-            raise ValueError(f"`{key}` is a bare array; only a labelled grid says which axis is which.")
-        bare = [d for d in grid.dims if d not in grid.indexes]
-        if bare:
-            raise ValueError(f"`{key}` carries no coordinates along {bare}; a grid is read at coordinates.")
+        _labelled_grid(key, grid)
     if set(values.dims) != set(reference.dims):
         raise ValueError(
             f"`values` runs along {list(values.dims)} and `reference` along {list(reference.dims)}; the two grids span the same axes."
@@ -784,12 +826,7 @@ def grid_agreement(values, reference) -> dict:
         )
     lowest = [_ranked_cells(grid, labels, keep & (grid == grid[keep].min()))[0][1] for grid in (mine, theirs)]
     entered = dict(zip(axes, np.nonzero(keep), strict=True))
-    steps = [
-        0.0
-        if lowest[0][d] == lowest[1][d]
-        else abs(lowest[0][d] - lowest[1][d]) / float(np.diff(np.unique(labels[d][entered[d]])).mean())
-        for d in axes
-    ]
+    steps = [_grid_steps(lowest[0][d], lowest[1][d], np.unique(reference[d].values[entered[d]])) for d in axes]
     mine, theirs = mine[keep], theirs[keep]
     return {
         **_agreement(mine, theirs),
@@ -824,8 +861,17 @@ def kernel_density(values, dim: str, n_points: int, cut: float, bandwidth="scott
     pooled = np.concatenate(samples)
     grid = np.linspace(pooled.min() - reach, pooled.max() + reach, int(n_points))
     density = np.stack([k(grid) for k in kernels]).reshape(*rows.shape[:-1], grid.size)
-    coords = {name: c for name, c in values.coords.items() if c.dims and set(c.dims) <= set(others)}
-    return xr.DataArray(density, dims=[*others, "grid"], coords={**coords, "grid": grid})
+    return xr.DataArray(density, dims=[*others, "grid"], coords={**_kept_coords(values, others), "grid": grid})
+
+
+def _kept_coords(values, others: list) -> dict:
+    """The coordinates of *values* that lie on its axes *others* alone, which an output kept on those axes carries."""
+    return {name: c for name, c in values.coords.items() if c.dims and set(c.dims) <= set(others)}
+
+
+def _entry(values, dims: list, at: tuple) -> dict:
+    """The entry *at*, positions along *dims* of *values*, by the label each axis gives it, or by position along an axis without labels, as a refusal names it."""
+    return {d: values[d].values[i].item() if d in values.indexes else i for d, i in zip(dims, at, strict=True)}
 
 
 def table_to_array(table, fields: list, value: str):
@@ -864,3 +910,196 @@ def rank(score) -> dict:
     if isinstance(score, xr.DataArray):
         return {"rank": score.copy(data=ranks), "best": score.copy(data=best)}
     return {"rank": ranks, "best": best}
+
+
+def shared_grid_median(values, times, dim: str, across: str, n_points: int) -> dict:
+    """The median over the series along *across* of *values*, each series its entries along *dim* recorded at its *times*, on one grid of *n_points* times that every series covers.
+
+    A series is its finite records, the entries along *dim* where both its value and its time are finite, so a repetition that recorded fewer points, NaN behind its last record as a gather of whole-run cells pads it, is read at its own length. The grid runs, equally spaced, from the latest first time to the earliest last time over the series, where every series has a value; each series is interpolated linearly onto it (:func:`numpy.interp`) and the median is taken across the series. *times* runs along *dim* and *across* as *values* does, and every further axis of either, such as a fitting method, is kept with its labels, with a grid of its own for each of its entries. Refused, naming the series: one of fewer than two finite records, one whose times do not increase, and series that share no stretch of time.
+
+    Returns:
+        ``median`` and ``times``, its grid, on the other axes and a last axis ``point``.
+    """
+    import xarray as xr
+
+    values, times = (_along(_along(a, dim, key), across, key) for a, key in ((values, "values"), (times, "times")))
+    values, times = xr.broadcast(values, times)
+    others = [d for d in values.dims if d not in (dim, across)]
+    order = [*others, across, dim]
+    v, t = (np.asarray(a.transpose(*order).values, dtype=float) for a in (values, times))
+    n = int(n_points)
+    median, grid = np.empty((*v.shape[:-2], n)), np.empty((*v.shape[:-2], n))
+    for at in np.ndindex(*v.shape[:-2]):
+        series = []
+        for s in range(v.shape[-2]):
+            keep = np.isfinite(v[at + (s,)]) & np.isfinite(t[at + (s,)])
+            ts, vs = t[at + (s,)][keep], v[at + (s,)][keep]
+            if ts.size < 2:
+                raise ValueError(
+                    f"the series at {_entry(values, [*others, across], (*at, s))} holds {ts.size} finite record(s) along {dim!r}; a series to interpolate needs two or more."
+                )
+            if np.any(np.diff(ts) <= 0):
+                raise ValueError(
+                    f"the times of the series at {_entry(values, [*others, across], (*at, s))} do not increase along {dim!r}, so it cannot be interpolated onto a grid of times."
+                )
+            series.append((ts, vs))
+        start, stop = max(ts[0] for ts, _ in series), min(ts[-1] for ts, _ in series)
+        if start >= stop:
+            raise ValueError(
+                f"the series at {_entry(values, others, at)} share no stretch of time: the latest first time {start!r} is not before the earliest last time {stop!r}."
+            )
+        grid[at] = np.linspace(start, stop, n)
+        median[at] = np.median([np.interp(grid[at], ts, vs) for ts, vs in series], axis=0)
+    coords = _kept_coords(values, others)
+    return {
+        "median": xr.DataArray(median, dims=[*others, "point"], coords=coords),
+        "times": xr.DataArray(grid, dims=[*others, "point"], coords=coords),
+    }
+
+
+def _hull_breaks(x: np.ndarray, start: int, stop: int, step: int) -> list:
+    """For each index ``j`` from *start* to *stop* by *step* of the sorted sample *x*, 1-based, the index ``m[j]`` back towards *start* that ``j`` joins on the convex minorant (``step`` 1) or the concave majorant (``step`` -1) of the empirical distribution function, as Hartigan and Hartigan (1985) build them; index 0 is unused."""
+    m = [0] * (x.size + 1)
+    m[start] = start
+    for j in range(start + step, stop + step, step):
+        m[j] = j - step
+        while m[j] != start and (x[j] - x[m[j]]) * (m[j] - m[m[j]]) >= (x[m[j]] - x[m[m[j]]]) * (j - m[j]):
+            m[j] = m[m[j]]
+    return m
+
+
+def _dip(sample: np.ndarray) -> float:
+    """Hartigan's dip of the sorted *sample*: the largest distance between its empirical distribution function and the unimodal distribution function closest to it, computed by alternating the greatest convex minorant and the least concave majorant of the empirical distribution function over a shrinking modal interval, as Hartigan and Hartigan (1985) define it, and at least ``1 / (2 n)``."""
+    n = sample.size
+    if n < 2 or sample[0] == sample[-1]:
+        return 0.5 / n
+    x = np.concatenate([[np.nan], sample])
+    mn, mj = _hull_breaks(x, 1, n, 1), _hull_breaks(x, n, 1, -1)
+    low, high, dip = 1, n, 1.0
+    while True:
+        gcm, lcm = [high], [low]
+        while gcm[-1] > low:
+            gcm.append(mn[gcm[-1]])
+        while lcm[-1] < high:
+            lcm.append(mj[lcm[-1]])
+        gcm, lcm = [0, *gcm], [0, *lcm]
+        ig, ih = l_gcm, l_lcm = len(gcm) - 1, len(lcm) - 1
+        ix, iv, d = ig - 1, 2, 0.0
+        if l_gcm != 2 or l_lcm != 2:
+            while True:
+                gx, lv = gcm[ix], lcm[iv]
+                if gx > lv:
+                    g1 = gcm[ix + 1]
+                    dx = (lv - g1 + 1) - (x[lv] - x[g1]) * (gx - g1) / (x[gx] - x[g1])
+                    iv += 1
+                    if dx >= d:
+                        d, ig, ih = dx, ix + 1, iv - 1
+                else:
+                    l1 = lcm[iv - 1]
+                    dx = (x[gx] - x[l1]) * (lv - l1) / (x[lv] - x[l1]) - (gx - l1 - 1)
+                    ix -= 1
+                    if dx >= d:
+                        d, ig, ih = dx, ix + 1, iv
+                ix, iv = max(ix, 1), min(iv, l_lcm)
+                if gcm[ix] == lcm[iv]:
+                    break
+        else:
+            d = 1.0
+        if d < dip:
+            break
+        dip = max(dip, _side_dip(x, gcm, ig, l_gcm, below=True), _side_dip(x, lcm, ih, l_lcm, below=False))
+        if low == gcm[ig] and high == lcm[ih]:
+            break
+        low, high = gcm[ig], lcm[ih]
+    return dip / (2 * n)
+
+
+def _side_dip(x: np.ndarray, hull: list, first: int, last: int, below: bool) -> float:
+    """The largest distance, in counts and at least 1, between the empirical distribution function of the sorted sample *x* and the stretch of its convex minorant (*below*) or concave majorant from break *first* to break *last* of *hull*, as :func:`_dip` reads it."""
+    largest = 0.0
+    for j in range(first, last):
+        lo, hi = (hull[j + 1], hull[j]) if below else (hull[j], hull[j + 1])
+        widest = 1.0
+        if hi - lo > 1 and x[hi] != x[lo]:
+            k = np.arange(lo, hi + 1)
+            rise = (x[lo : hi + 1] - x[lo]) * (hi - lo) / (x[hi] - x[lo])
+            widest = max(widest, float(np.max((k - lo + 1) - rise if below else rise - (k - lo - 1))))
+        largest = max(largest, widest)
+    return largest
+
+
+@functools.lru_cache
+def _null_dips(n: int, n_draws: int, seed: int) -> np.ndarray:
+    """The dips (:func:`_dip`) of *n_draws* samples of *n* values drawn uniformly on [0, 1) with :func:`numpy.random.default_rng` seeded by *seed*, the null :func:`dip_test` reads a p value from: computed once per *n*, *n_draws* and *seed*, and read-only, since every call shares it."""
+    draws = np.sort(np.random.default_rng(seed).random((n_draws, n)), axis=1)
+    null = np.array([_dip(draw) for draw in draws])
+    null.flags.writeable = False
+    return null
+
+
+def dip_test(values, dim: str, n_draws: int = 2000, seed: int = 0) -> dict:
+    """Hartigan's dip test of unimodality of the finite values along *dim* (Hartigan & Hartigan 1985, The Annals of Statistics 13, 70-84), one per entry of every other dimension.
+
+    The dip is the largest distance between the empirical distribution function of a sample and the unimodal distribution function closest to it, at least ``1 / (2 n)`` for a sample of n values (:func:`_dip`). The p value is that of the uniform distribution, the least favourable unimodal one: the share of *n_draws* samples of n values drawn uniformly on [0, 1) with the generator :func:`numpy.random.default_rng` seeded by *seed*, the same draws for every sample of n values, whose dip is at least the sample's. A sample without a finite value is refused, naming it.
+
+    Returns:
+        ``dip`` and ``p_value`` on the other dimensions of *values*.
+    """
+    import xarray as xr
+
+    values = _along(values, dim, "values")
+    others = [d for d in values.dims if d != dim]
+    rows = np.asarray(values.transpose(*others, dim).values, dtype=float)
+    dips, p_values = np.empty(rows.shape[:-1]), np.empty(rows.shape[:-1])
+    for at in np.ndindex(*rows.shape[:-1]):
+        sample = np.sort(rows[at][np.isfinite(rows[at])])
+        if not sample.size:
+            raise ValueError(
+                f"`values` at {_entry(values, others, at)} holds no finite value along {dim!r}, so it is no sample."
+            )
+        dips[at] = _dip(sample)
+        p_values[at] = float(np.mean(_null_dips(sample.size, int(n_draws), int(seed)) >= dips[at]))
+    coords = _kept_coords(values, others)
+    return {
+        "dip": xr.DataArray(dips, dims=others, coords=coords),
+        "p_value": xr.DataArray(p_values, dims=others, coords=coords),
+    }
+
+
+def grid_local_minima(values, corners: bool = False) -> dict:
+    """The strict local minima of a grid of *values* over its labelled axes, two or more, each with numbers as coordinates.
+
+    A cell is a minimum where it is lower than each of its neighbours: the cells one step away along one axis, sharing a face with it, and, with *corners*, every other cell within one step along each axis. A NaN cell is never a minimum and is never compared with, and a cell on the edge of the grid has the neighbours it has, so a plateau of equal cells holds none. The minima are ordered by value, the lowest first, ties by their coordinates, axis by axis in the grid's order.
+
+    Returns:
+        ``count``, the number of minima; ``coordinates``, the coordinate of each minimum on each axis, on ``(minimum, axis)``, the axis labelled by the grid's axis names; and ``value``, the value at each, on ``minimum``.
+    """
+    import itertools
+
+    import xarray as xr
+
+    _labelled_grid("values", values)
+    axes = list(values.dims)
+    if len(axes) < 2:
+        raise ValueError(f"`values` runs along {axes}; a grid has two or more axes.")
+    for d in axes:
+        if values.indexes[d].dtype.kind not in "iuf":
+            raise ValueError(f"`values` carries no numbers as coordinates along {d!r}; a minimum is placed by them.")
+    grid = np.asarray(values.values, dtype=float)
+    padded = np.pad(grid, 1, constant_values=np.nan)
+    lowest = np.isfinite(grid)
+    for offset in itertools.product((-1, 0, 1), repeat=grid.ndim):
+        if any(offset) and (corners or sum(map(abs, offset)) == 1):
+            neighbour = padded[tuple(slice(1 + o, 1 + o + n) for o, n in zip(offset, grid.shape, strict=True))]
+            lowest &= ~(neighbour <= grid)
+    cells = np.argwhere(lowest)
+    found = np.array([[values.indexes[d][i] for d, i in zip(axes, cell, strict=True)] for cell in cells], dtype=float).reshape(
+        -1, len(axes)
+    )
+    at = grid[tuple(cells.T)]
+    order = np.lexsort((*found.T[::-1], at))
+    return {
+        "count": int(cells.shape[0]),
+        "coordinates": xr.DataArray(found[order], dims=["minimum", "axis"], coords={"axis": axes}),
+        "value": xr.DataArray(at[order], dims=["minimum"]),
+    }

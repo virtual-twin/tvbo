@@ -16,11 +16,13 @@ Every other database folder is emitted by `emit_generic_record` from the folder-
 from __future__ import annotations
 
 import argparse
+import functools
 import pathlib
 import sys
 
 import yaml
 from _bib import load_bib_records, sanitize_citekey
+from linkml.generators.owlgen import OwlSchemaGenerator
 from rdflib import Graph, Literal, Namespace, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SKOS
 
@@ -34,6 +36,22 @@ TVBO, TVBO_SW, DCTERMS, OBOINOWL, SCHEMA, ATOM = (
     Namespace(schema_namespaces()[prefix]) for prefix in ("tvbo", "tvbo_sw", "dcterms", "oboInOwl", "schema", "atom")
 )
 """`ATOM` is the InterLex namespace under which the struct OWL exposes the SANDS classes and slots imported from openMINDS via `schema/SANDS.yaml` (its `default_prefix`). Atlas and coordinate-space individuals are typed against those T-box classes and described by those slots; no `tvbo:*` term is minted for them."""
+
+
+@functools.cache
+def _owl_generator() -> OwlSchemaGenerator:
+    """LinkML's OWL generator on the schema: the one authority on the IRIs `gen-owl` gives an enum and its values."""
+    return OwlSchemaGenerator(str(ROOT / "schema" / "tvbo_datamodel.yaml"))
+
+
+def enum_value(cls: str, slot: str, value) -> URIRef:
+    """The IRI the schema ontology declares for *value* of the enum that *slot* of *cls* ranges over: the value's `meaning` where the schema gives one, the enum's IRI with the value as fragment otherwise.
+
+    An enum-ranged slot is an object property, so its value is this IRI and never the value's text. The IRI comes from the generator `gen-owl` runs, so the A-box names the individual the T-box declares.
+    """
+    generator = _owl_generator()
+    enum = generator.schemaview.induced_slot(slot, cls).range
+    return generator._permissible_value_uri(str(value), generator._enum_uri(enum), generator.schemaview.get_enum(enum))
 
 
 def safe_local(name: str) -> str:
@@ -165,7 +183,7 @@ def emit_interface(g: Graph, tool_iri: URIRef, name: str, interface: dict) -> No
     g.add((iri, RDF.type, TVBO_SW.SoftwareInterface))
     g.add((iri, RDFS.label, Literal(name)))
     for kind in interface.get("kind") or []:
-        g.add((iri, TVBO_SW.kind, Literal(str(kind))))
+        g.add((iri, TVBO_SW.kind, enum_value("SoftwareInterface", "kind", kind)))
     if interface.get("checked_version"):
         g.add((iri, SCHEMA.softwareVersion, Literal(str(interface["checked_version"]))))
     if interface.get("deprecated"):
@@ -189,7 +207,7 @@ def emit_model(g: Graph, path: pathlib.Path) -> None:
     if data.get("description"):
         g.add((iri, DCTERMS.description, Literal(data["description"])))
     if data.get("model_type"):
-        g.add((iri, TVBO.model_type, Literal(data["model_type"])))
+        g.add((iri, TVBO.model_type, enum_value("Dynamics", "model_type", data["model_type"])))
     for key, p in (data.get("parameters") or {}).items():
         if isinstance(p, dict):
             emit_parameter(g, iri, key, p)
@@ -333,7 +351,7 @@ def build_graph() -> Graph:
     for pfx, base in schema_namespaces().items():
         g.bind(pfx, base)
 
-    onto = URIRef("https://w3id.org/tvbo/data")
+    onto = URIRef("https://w3id.org/tvbo/abox")
     g.add((onto, RDF.type, OWL.Ontology))
     g.add((onto, DCTERMS.title, Literal("TVB-O A-box (database individuals)")))
     g.add(

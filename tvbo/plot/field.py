@@ -15,15 +15,15 @@ import numpy as np
 
 
 def dynamics_of(container) -> object:
-    """The `Dynamics` an experiment result was integrated with, read from the provenance sidecar beside its container (`tvbo.data.dataref.run_dynamics`).
+    """The `Dynamics` an experiment result was integrated with, read from the recipe of its container (`tvbo.data.dataref.run_dynamics`).
 
-    The sidecar is parsed once per container, and every call builds a fresh `Dynamics` from it, so a caller that sets parameters on the model (`with_parameters`) changes no other caller's.
+    The recipe is parsed once per container, and every call builds a fresh `Dynamics` from it, so a caller that sets parameters on the model (`with_parameters`) changes no other caller's.
 
     Args:
-        container: path of an experiment result container (``exp-<id>_..._result.h5``).
+        container: path of an experiment result container (``exp-<id>_..._result.h5``, or ``sim-<id>_result.h5`` in a BEP034 dataset).
 
     Raises:
-        ValueError: If the container has no sidecar or the sidecar records no dynamics, which is the case for an analysis result.
+        ValueError: If the container has no recipe or the recipe records no dynamics, which is the case for an analysis result.
     """
     from tvbo import Dynamics
     from tvbo.data.dataref import run_dynamics

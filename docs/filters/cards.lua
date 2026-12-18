@@ -39,8 +39,10 @@ local function resolve(href, dir)
   return table.concat(parts, "/")
 end
 
+--- An href to a page source as the href of the page it renders to, its `#fragment` kept.
 local function to_html_href(href)
-  return (href:gsub("%.qmd$", ".html"):gsub("%.md$", ".html"))
+  local path, fragment = href:match("^([^#]*)(.*)$")
+  return (path:gsub("%.qmd$", ".html"):gsub("%.md$", ".html")) .. fragment
 end
 
 local function escape(text)
@@ -91,7 +93,7 @@ local function card(row, dir)
   local cells = row.cells
   local link = first_link(cells[1].contents)
   if not link then return nil end
-  local entry = map[resolve(link.target, dir)]
+  local entry = map[resolve((link.target:gsub("#.*$", "")), dir)]
   local description = #cells > 1 and inlines_to_html(pandoc.utils.blocks_to_inlines(cells[2].contents), pandoc.Para) or ""
   local src, icon = cover(cells)
   return string.format(

@@ -95,7 +95,7 @@ print(STUDY.report("qmd", level=3, part="supplementary"))  # the experiments dem
 print(EXP.dynamics.render("markdown", citeformat="quarto"))  # one model's equations, standalone
 ```
 
-Mark an experiment `part: supplementary` in the recipe to move its paragraph out of the main Methods; it keeps its row in the comparison table, and it still runs. `part` is placement only, and it defaults to `main` — an experiment you never mark is described in full.
+Mark an experiment `part: supplementary` in the recipe to move it out of the main Methods, which then describes and tabulates only the main experiments; the supplementary part, printed after the main part in the same document, tabulates its own experiments and refers to the main section for every model a main experiment also uses. A supplementary experiment still runs. `part` is placement only, and it defaults to `main` — an experiment you never mark is described in full.
 
 What the study call gives you that a loop cannot:
 

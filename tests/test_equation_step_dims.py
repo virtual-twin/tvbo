@@ -5,15 +5,19 @@ A derived observation that reshapes its input (``sum_axis``, ``transpose``, ``ma
 
 from __future__ import annotations
 
+from fractions import Fraction
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 import sympy as sp
 
 from tvbo.codegen import render_expression
-from tvbo.codegen.dims import AXIS_ARGUMENTS, axis_symbols, expression_dims, resolve_axis
+from tvbo.codegen.dims import AXIS_ARGUMENTS, Unlabelled, axis_symbols, expression_axes, expression_dims, resolve_axis
 from tvbo.parse.expression import ARRAY_FUNCTIONS, parse_eq
 from tvbo.templates.tvboptim.utils import equation_dims, observation_dims, resolve_step_expression
+
+from .hold_experiment import hold_experiment
 
 TVN = ("time", "variable", "node")
 
@@ -59,7 +63,6 @@ def test_the_axes_of_an_expression_follow_its_operations(rhs, expected):
     [
         "upper_triangle(x, 1)",
         "diag(x)",
-        "hann(10)",
         "scatter_sum(x, x, 3)",
         "x + y",
         "sum_axis(x, 0) + sum_axis(x, 1)",
@@ -69,6 +72,66 @@ def test_the_axes_of_an_expression_follow_its_operations(rhs, expected):
 def test_axes_nothing_can_name_are_unknown_not_guessed(rhs):
     """A primitive without a rule, an operand with unknown axes, or two operands whose axes disagree leave the value unknown, never a positional guess."""
     assert expression_dims(_expr(rhs, "x"), {"x": TVN}) is None
+
+
+WELCH = "welch(x, hann(128), fs, 64, 256, 1)"
+"""A Welch spectrum whose FFT length is a literal and whose sampling rate is the argument ``fs``."""
+
+
+def _frequencies(rhs, **numbers):
+    """The labels :func:`expression_axes` gives the `frequency` axis of *rhs* over a signal `x` on 1000 unlabelled `time` samples, each symbol *numbers* names first replaced by its number."""
+    expr = _expr(rhs, "x", "fs")
+    expr = expr.xreplace({s: sp.Float(numbers[s.name]) for s in expr.free_symbols if s.name in numbers})
+    return dict(expression_axes(expr, {"x": (("time", Unlabelled(1000)),), "fs": ()}))["frequency"]
+
+
+def _bins(nfft, fs):
+    """Bin k of an *nfft*-point real FFT at sampling rate *fs*, k * fs / nfft, computed exactly and rounded once."""
+    return np.array([float(Fraction(fs) * k / nfft) for k in range(nfft // 2 + 1)])
+
+
+@pytest.mark.parametrize("rhs", [WELCH, WELCH.replace("welch", "spectrogram")], ids=["welch", "spectrogram"])
+def test_a_spectrum_lies_on_the_frequencies_its_fft_length_and_sampling_rate_place(rhs):
+    """A spectrum lays bin k at k * fs / nfft, exactly rounded, once its FFT length and sampling rate are numbers: within one ulp of `rfftfreq(nfft, 1 / fs)`, which rounds twice."""
+    np.testing.assert_array_equal(_frequencies(rhs, fs=100.0), _bins(256, 100.0))
+    np.testing.assert_array_max_ulp(_frequencies(rhs, fs=100.0), np.fft.rfftfreq(256, 1 / 100.0), maxulp=1)
+
+
+@pytest.mark.parametrize(
+    "nfft,n", [("shape(x, 0)", 1000), ("Min(256, shape(x, 0))", 256), ("512.0", 512)], ids=["shape", "min-of-shape", "float"]
+)
+def test_an_fft_length_known_when_the_code_is_generated_places_the_frequencies(nfft, n):
+    """An FFT length written as the signal's length, a bound on it, or a float literal is a number once the signal's axes are sized, so its bins are labelled."""
+    np.testing.assert_array_equal(_frequencies(f"welch(x, hann(64), fs, 32, {nfft}, 1)", fs=100.0), _bins(n, 100.0))
+
+
+def test_a_frequency_two_fft_lengths_share_is_one_float():
+    """At 300 Hz, bin 1 of a 100-point and bin 3 of a 300-point spectrum are both 3.0, where `rfftfreq` gives 2.9999999999999996 and 3.0."""
+    short, long = (_frequencies(f"welch(x, hann(64), fs, 32, {n}, 1)", fs=300.0) for n in (100, 300))
+    assert short[1] == long[3] == 3.0
+    assert len(np.union1d(short, long)) == 151
+
+
+def test_rfftfreq_lies_on_the_frequencies_it_computes():
+    """`rfftfreq(n, d)` lays bin k at k / (n * d), exactly rounded."""
+    np.testing.assert_array_equal(_frequencies("rfftfreq(10, 0.1)"), _bins(10, Fraction(0.1) ** -1))
+
+
+def test_a_slice_of_a_spectrum_keeps_the_frequencies_of_the_bins_it_keeps():
+    """Dropping the DC and the first bin keeps the frequencies of the 127 bins left."""
+    np.testing.assert_array_equal(_frequencies(f"slice_from({WELCH}, 0, 2)", fs=100.0), _bins(256, 100.0)[2:])
+
+
+@pytest.mark.parametrize("numbers", [{}, {"fs": 0.0}], ids=["traced-sampling-rate", "zero-sampling-rate"])
+def test_frequencies_nothing_fixes_are_left_without_labels(numbers):
+    """A sampling rate that is not a number or is 0 labels no bin rather than guessing."""
+    assert not isinstance(_frequencies(WELCH, **numbers), np.ndarray)
+
+
+def test_two_spectra_on_different_frequencies_are_refused_rather_than_paired_by_position():
+    """Bin k of a spectrum at 100 Hz and bin k of one at 50 Hz lie at different frequencies, so their difference is refused, naming both, rather than taken bin by bin."""
+    with pytest.raises(ValueError, match=r"the operands label `frequency` differently"):
+        _frequencies(f"{WELCH} - welch(x, hann(128), 50.0, 64, 256, 1)", fs=100.0)
 
 
 def test_every_axis_taking_primitive_has_a_rule_or_is_unknown():
@@ -235,7 +298,7 @@ def test_a_monitor_pipeline_over_the_trajectory_is_followed_from_its_axes():
     )
     dims = observation_dims(exp)
     assert dims["x_mon_t"] == ("node", "time")
-    assert dims["x_mon_fc"] == ("node", "node_j")
+    assert dims["x_mon_fc"] == ("node_i", "node_j")
     assert "x_mon_opaque" not in dims
 
 
@@ -304,3 +367,132 @@ def test_a_tvboptim_run_keys_a_reshaped_derived_observation_by_name():
     monitor = res.observations["x_mon_t"].data
     assert monitor.dims == ("node", "time")
     assert monitor.shape[0] == 2
+
+
+def _called_functions():
+    from tvbo import Function
+
+    return {
+        "reduce_time": Function(name="reduce_time", equation={"rhs": "sum_axis(a * g, time)"}, arguments={"a": {}, "g": {}}),
+        "rmse": Function(name="rmse", equation={"rhs": "sqrt(mean((a - b)**2))"}, arguments={"a": {}, "b": {}}),
+        "scale": Function(name="scale", equation={"rhs": "k * a"}, arguments={"a": {}, "k": {"value": 2.0}}),
+    }
+
+
+def test_a_call_to_an_experiment_function_is_followed_through_what_its_body_computes():
+    """An equation calling an experiment function of several arguments parses as the call, and its axes are those the function's body leaves on the arguments it is passed, an argument it leaves out taking its declared value."""
+    from tvbo.templates.tvboptim.utils import laid_equation
+
+    env, functions = {"a": ("time", "node"), "g": ("node",)}, _called_functions()
+    assert str(laid_equation("reduce_time(a, g)", None, (), env, functions=functions)[0]) == "sum_axis(a*g, time)"
+    assert equation_dims("reduce_time(a, g)", None, (), env, functions=functions) == ("node",)
+    assert equation_dims("rmse(a, g) + 1", None, (), env, functions=functions) == ()
+    assert equation_dims("scale(a)", None, (), env, functions=functions) == ("time", "node")
+
+
+CALLING_FUNCTIONS = """
+rmse:
+  equation: {rhs: "sqrt(mean((a - b)**2))"}
+  arguments: {a: {}, b: {}}
+loss:
+  equation: {rhs: "rmse(p, q) + 1"}
+  arguments: {p: {}, q: {}}
+energy:
+  equation: {rhs: "sum_axis(a * b, 0)"}
+  arguments: {a: {}, b: {}}
+weigh:
+  equation: {rhs: "a * b"}
+  arguments: {a: {}, b: {}}
+"""
+
+CALLING_OBSERVATIONS = """
+fit:
+  pipeline:
+    - function: loss
+      arguments: {p: {value: [1.0, 2.0]}, q: {value: [1.0, 3.0]}}
+power:
+  source: [x]
+  pipeline:
+    - name: power
+      equation: {rhs: "energy(x, x)"}
+"""
+
+
+def test_a_step_calling_an_experiment_function_of_several_arguments_is_followed_through_its_body():
+    """`energy(x, x)` sums over the leading axis, time, in the body of `energy`, so the step leaves the trajectory's variable and node axes."""
+    assert observation_dims(hold_experiment(CALLING_FUNCTIONS, CALLING_OBSERVATIONS))["power"] == ("variable", "node")
+
+
+@pytest.mark.backend_tvboptim
+@pytest.mark.filterwarnings("error::sympy.utilities.exceptions.SymPyDeprecationWarning")
+def test_a_function_whose_body_calls_another_experiment_function_renders_and_runs(observation_values):
+    pytest.importorskip("tvboptim")
+    observations = hold_experiment(CALLING_FUNCTIONS, CALLING_OBSERVATIONS).run("tvboptim", quiet=True).observations
+    np.testing.assert_allclose(float(observation_values(observations.fit)), np.sqrt(0.5) + 1, rtol=1e-12)
+    np.testing.assert_allclose(observation_values(observations.power), np.full(4, 4 * 2.0**2))
+
+
+def test_a_call_the_follower_keeps_takes_the_axes_its_function_declares():
+    """`fc` correlates the nodes of what it is passed over time, as its `output_dims` declares, so a call to it leaves the pair of node axes whatever its arguments carry; `fc1` declares none, so a call to it leaves axes no name describes."""
+    from tvbo import Function
+
+    corrcoef = {"module": "numpy", "name": "corrcoef"}
+    functions = {
+        "fc": Function(
+            name="fc",
+            callable=corrcoef,
+            arguments={"a": {}, "b": {}},
+            output_dims={"of": "a", "drop": ["time"], "pairwise": True},
+        ),
+        "fc1": Function(name="fc1", callable=corrcoef, arguments={"a": {}}),
+    }
+    env = {"a": ("time", "node")}
+    assert equation_dims("fc(a, a)", None, (), env, functions=functions) == ("node_i", "node_j")
+    assert equation_dims("fc(a, a) + 1", None, (), env, functions=functions) == ("node_i", "node_j")
+    assert equation_dims("fc1(a)", None, (), env, functions=functions) is None
+
+
+AXES_THROUGH_CALLS = {
+    "different-axes": ([{"name": "prod", "equation": {"rhs": "weigh(x, sum_axis(x, time))"}}], np.full((4, 4), 2.0 * 4 * 2.0)),
+    "axis-named-around-a-call": (
+        [{"name": "total", "equation": {"rhs": "sum_axis(energy(x, x), variable)"}}],
+        np.full(4, 4 * 2.0**2),
+    ),
+}
+
+
+def _through(pipeline, functions=None):
+    """`Hold` declaring :data:`CALLING_FUNCTIONS` and *functions* beside them, with one observation, `through`, of the trajectory computed by *pipeline*."""
+    import yaml
+
+    return hold_experiment(
+        {**yaml.safe_load(CALLING_FUNCTIONS), **(functions or {})}, {"through": {"source": ["x"], "pipeline": pipeline}}
+    )
+
+
+def test_a_function_named_like_an_operation_reads_that_name_in_its_body_as_the_operation():
+    """`subsample` in the body of a function of that name is the strided decimation the printer prints there, not a call back into the function, so a step calling the function keeps the trajectory's axes."""
+    subsample = {"equation": {"rhs": "subsample(data, step - 1, step)"}, "arguments": {"data": {}, "step": {"value": 2}}}
+    experiment = _through([{"function": "subsample"}], {"subsample": subsample})
+    assert observation_dims(experiment)["through"] == ("time", "variable", "node")
+
+
+def test_a_step_calling_an_experiment_function_on_an_earlier_steps_output_renders():
+    """`weigh(x, level)` reads the trajectory beside its sum over time, an earlier step, and renders as the call computes it rather than leaving `weigh` unresolved."""
+    level = {"name": "level", "equation": {"rhs": "sum_axis(x, time)"}}
+    prod = {
+        "name": "prod",
+        "equation": {"rhs": "weigh(x, level)"},
+        "arguments": {"x": {"value": "x"}, "level": {"value": "level"}},
+    }
+    assert "_prod = " in _through([level, prod]).render_code("tvboptim")
+
+
+@pytest.mark.backend_tvboptim
+@pytest.mark.parametrize("case", AXES_THROUGH_CALLS)
+def test_an_equation_step_calling_an_experiment_function_computes_on_the_axes_the_call_leaves(case, observation_values):
+    """`weigh(x, sum_axis(x, time))` multiplies the trajectory by its sum over time, laid by name; `sum_axis(energy(x, x), variable)` sums over the variable axis of what `energy` leaves once it has summed over time, not over the axis the trajectory holds there."""
+    pytest.importorskip("tvboptim")
+    pipeline, expected = AXES_THROUGH_CALLS[case]
+    got = _through(pipeline).run("tvboptim", quiet=True).observations.through
+    np.testing.assert_allclose(observation_values(got), expected)

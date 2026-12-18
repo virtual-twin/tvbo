@@ -177,12 +177,11 @@ _HETERO_SV = """      noise: {additive: true, gaussian: true, parameters: {sigma
 
 
 def test_a_heterogeneous_per_state_amplitude_is_rejected(tmp_path):
-    """One swept scalar cannot stand in for a per-state amplitude PROFILE.
+    """One scalar cannot stand in for a per-state amplitude PROFILE, swept or not.
 
-    An experiment declaring different sigmas per state variable renders a sigma VECTOR.
-    Overwriting it with one scalar per cell drives every targeted state at the same amplitude and loses the declared ratio between them — the sweep then answers a different question than the one written down, with nothing in the result saying so.
+    tvboptim's `AdditiveNoise` takes one sigma for every state it drives, so an experiment declaring different sigmas per state variable is refused before any axis binds that sigma: driving every state at one amplitude would lose the declared ratio between them, and a sweep would then answer a different question than the one written down, with nothing in the result saying so.
     """
-    with pytest.raises(ValueError, match="HETEROGENEOUS"):
+    with pytest.raises(ValueError, match="different amplitudes"):
         _render(tmp_path, "        explored_values: [0.01, 0.02]\n", noise=_HETERO_SV)
 
 

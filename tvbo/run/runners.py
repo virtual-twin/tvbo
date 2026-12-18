@@ -45,7 +45,7 @@ def run_tvb(experiment, initial_conditions, results_root, rendered_code, **kwarg
         """Run *simulator* over the declared window: the simulator, the step it opened at, and what its monitors recorded. TVB stamps step k at k * dt, and `execute`'s one configure on a history of H rows counted H - 1 steps before the first."""
         return simulator, simulator.current_step, simulator.run(**kwargs)
 
-    # A timed pass integrates a simulator built anew from the same script, off the clock, so every pass covers the declared window from the declared opening.
+    # A timed evaluation integrates a simulator built anew from the same script, off the clock, so every evaluation covers the declared window from the declared opening.
     simulator_, start_step, simres = (
         integrate(build()) if timing is None else timing.run("integration", integrate, setup=build, read=lambda run: run[2])
     )
@@ -97,7 +97,7 @@ def run_tvboptim(experiment, initial_conditions, results_root, rendered_code, **
                 ("initial_state.from_experiment", experiment._resolve_from_experiment_seed(results_root)),
                 ("sourced Parameter (used:/measure:)", experiment._resolve_from_experiment_params(results_root)),
                 ("initial_state.source_point='branch'", experiment._resolve_from_experiment_branch(results_root)),
-                ("ExplorationAxis.builder used:", experiment._resolve_builder_datarefs(results_root)),
+                ("ExplorationAxis values or builder used:", experiment._resolve_builder_datarefs(results_root)),
                 ("stimulus data used:", experiment._resolve_stimulus_datarefs(results_root)),
                 ("optimization loss used:", experiment._loss_references() or None),
             )

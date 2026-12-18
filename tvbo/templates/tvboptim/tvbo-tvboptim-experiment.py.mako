@@ -31,8 +31,8 @@
 <%
 import importlib.util as _importlib_util
 from tvbo.codegen import render_expression
-from tvbo.classes.optimization import fitted_parameters as _fitted_parameters, optax_optimizer, seed_name
-from tvbo.codegen.dims import dynamics_sizes as _dynamics_sizes, shape_code as _shape_code
+from tvbo.classes.optimization import fitted_dims as _fitted_dims, fitted_parameters as _fitted_parameters, layout as _layout, optax_optimizer, seed_name
+from tvbo.codegen.dims import dynamics_sizes as _dynamics_sizes, shape_code as _shape_code, terms_dims as _terms_dims
 from tvbo.templates.base.utils import docstring_text
 from tvbo.templates.tvboptim.utils import (
     step_identity, equation_stage_bindings,
@@ -45,13 +45,13 @@ from tvbo.templates.tvboptim.utils import (
     get_all_observations_from_algo, get_transitive_observations_from_algo, get_include_info, get_all_hyperparams, network_axis_leaf, network_leaf_is_matrix,
     classify_network_obs_inputs, coupling_param_keys,
     initial_conditions_axis_sv, noise_axis_param,
-    graph_selection, observation_dims, parameter_keypath,
+    graph_selection, observation_axes, parameter_keypath,
     has_host_pipeline, pipeline_stage_is_host, observation_closure, data_source_arrays, selection_settings, stage_clock_settings, stage_definitions, monitor_class_name,
     analysis_settings, set_literal, forward_traced_observations, functions_by_name,
     resolve_distribution, distribution_family, draw_expression, initial_condition_draw, initial_state_distribution,
     stochastic_moments, resolve_parameter_starts, refuse_axis_on_parameter_start, refuse_initial_value_on_parameter_start, free_parameter_ref,
     refuse_seed_outside_key_range, refuse_trial_starts_under_algorithms, resolve_optimization_starts, is_simple_callable,
-    kwargs_code, literal_code, spells_literal,
+    kwargs_code, literal_code, spells_literal, called_name, laid_functions,
 )
 from tvbo.templates.base.utils import samples_over_time
 import numpy as np
@@ -74,7 +74,7 @@ else:
     user_functions = {}
 
 # JAX code generation helpers
-jaxcode = lambda expr, params=None, dims=None: render_expression(expr, format='jax', user_functions=user_functions, parameters=params, dims=dims)
+jaxcode = lambda expr, params=None, dims=None, laid_axes=None: render_expression(expr, format='jax', user_functions=user_functions, parameters=params, dims=dims, laid_axes=laid_axes)
 jaxcode_obj = lambda obj: model.render_equation(obj, format='jax')
 # Functions inlined so the post-solve aux recompute is self-contained.
 realign_render = lambda obj: model.render_equation(obj, format='jax', inline_functions=True)
@@ -158,6 +158,8 @@ external_input_keys = {str(ev.name) for ev in _active_stimulus_events(experiment
 ci_coupling_map, _to_ci_key = coupling_input_wiring(model, all_couplings)
 # The shared dotted-reference resolver, bound to this experiment's couplings and external inputs.
 _parameter_keypath = lambda ref: parameter_keypath(ref, couplings=all_couplings, coupling_key=_to_ci_key, external=external_input_keys)
+# Each fitted parameter's state keypath to the axes it is fitted on, which label what the result container stores of it.
+_parameter_dims = lambda entries: {_parameter_keypath(free_parameter_ref(fp)): _fitted_dims(fp) for fp in entries}
 
 # Check if any coupling has delays
 has_delay = any(c.delayed for c in all_couplings.values() if c)
@@ -210,48 +212,26 @@ from tvbo.utils.units import time_unit_of, unit_to_si_factor
 time_unit = time_unit_of(integration, experiment)
 time_si_factor = unit_to_si_factor(time_unit)
 
-# Differentiation strategy -> native-solver kwargs, resolved in the tvboptim Python
-# layer (shared with the solver template) rather than duplicated across mako blocks.
-from tvbo.templates.tvboptim.utils import resolve_solver_kwargs, resolve_optimizer_mode, render_analysis_observations, render_recorded_observable, render_inference, render_adiabatic_signal, resolve_reductions, streaming_block_size, streaming_post_eval_plan, edge_label, edge_const, node_label, node_const, used_const
+# Differentiation strategy -> native-solver kwargs, resolved in the tvboptim Python layer (shared with the solver template) rather than duplicated across mako blocks.
+from tvbo.templates.tvboptim.utils import resolve_solver_kwargs, resolve_optimizer_mode, render_analysis_observations, render_recorded_observable, render_inference, render_adiabatic_signal, resolve_reductions, streaming_block_size, streaming_post_eval_plan, edge_label, edge_const, node_label, node_const, used_const, one_noise_sigma
 solver_kwargs_str = resolve_solver_kwargs(integration, dt)
 # A forward scan honours coupling_evaluation but not the gradient kwargs, so only this one is passed.
 _ce = getattr(integration, 'coupling_evaluation', None) if integration else None
 warmstart_solver_kwargs = 'recompute_coupling_per_stage=True' if str(_ce) == 'per_stage' else ''
 opt_mode = resolve_optimizer_mode(integration)
 
-# Noise configuration from state_variables or integration.
-# sigma is the standard deviation of the per-step Wiener increment, read through the shared reader so this template and the adapter cannot drift.
-from tvbo.utils import noise_sigma as _shared_noise_sigma
-def _noise_sigma(noise_obj):
-    return _shared_noise_sigma(noise_obj) or 0.0
-
-noise_sigma_per_state = []
-noise_targets = []
-for sv_name, sv in model.state_variables.items():
-    sigma = _noise_sigma(getattr(sv, 'noise', None))
-    if sigma > 0:
-        noise_targets.append(sv_name)
-    noise_sigma_per_state.append(sigma)
-
-# Integration-level noise applies to all states if no per-state noise
-if not any(s > 0 for s in noise_sigma_per_state):
-    sigma = _noise_sigma(getattr(integration, 'noise', None))
-    if sigma > 0:
-        noise_sigma_per_state = [sigma] * len(model.state_variables)
-        noise_targets = list(model.state_variables.keys())
-
-has_noise = any(s > 0 for s in noise_sigma_per_state)
-noise_sigma = noise_sigma_per_state if len(set(noise_sigma_per_state)) > 1 else [noise_sigma_per_state[0]] if noise_sigma_per_state else [0.0]
-# For targeted noise (apply_to), extract the sigma for the targeted states only
-# AdditiveNoise takes a single scalar sigma, so all targeted states share the same sigma
-noise_sigma_targeted = [s for s in noise_sigma_per_state if s > 0]
-noise_sigma_value = noise_sigma_targeted[0] if noise_sigma_targeted else 0.0
+# The standard deviation of each state's per-step Wiener increment, from the experiment's one reader of amplitudes and targets; the driven states are those with a positive one.
+noise_sigma_per_state = experiment.noise_sigma_array.tolist()
+noise_driven = experiment.noise_driven
+noise_sigma_targeted = list(noise_driven.values())
+has_noise = bool(noise_driven)
 
 # Over the state axis the amplitude varies along the mixed axis, where `L diag(sigma)` is not the declared `diag(sigma) C diag(sigma)`, so fold the amplitudes in and drive every state at unit amplitude.
 noise_cov_fold = bool(noise_cov) and str(noise_cov['axis']) == 'state'
 if noise_cov_fold:
-    noise_sigma_value = 1.0
-    noise_targets = list(model.state_variables.keys())
+    noise_sigma_value, noise_targets = 1.0, list(model.state_variables)
+else:
+    noise_sigma_value, noise_targets = one_noise_sigma(noise_driven), list(noise_driven)
 
 # Network metadata
 n_nodes = N_nodes = getattr(network, 'number_of_nodes', None) or getattr(network, 'number_of_regions', 1)
@@ -492,6 +472,7 @@ for opt in optim_list:
         }
 
         stage_info['free_parameters'] = _fitted_parameters(stage, experiment, all_couplings)
+        stage_info['parameter_dims'] = _parameter_dims(stage_info['free_parameters'])
 
         # Filter out non-optax hyperparameters (has_aux is determined automatically)
         for hp in (stage.hyperparameters or []):
@@ -693,19 +674,20 @@ for expl in exploration_list:
     # Schema: space is keyed by parameter (optional for trial-only explorations)
     axes_list = as_list(expl.space)
     from tvbo.utils import range_point_count as _resolve_n
+    from tvbo.behaviour.experiment import axis_values as _axis_values
     for axis in axes_list:
         domain = axis.domain
         explored_values = axis.explored_values
         _el_domains = getattr(axis, 'element_domains', None) or []
         _builder = getattr(axis, 'builder', None)
+        _values = _axis_values(axis)
         # Collapses the axis by a statistic instead of keeping it as a grid dim, carried into the axis metadata so the result knows which dim to reduce and how.
         _reduce = getattr(axis, 'reduce', None)
         _reduce_stat = (str(getattr(_reduce, 'statistic', None) or 'mean')
                         if _reduce is not None else None)
         # element_domains satisfy the axis with either explored_values or lo/hi/n bounds, the expansion below reading either.
-        assert domain or explored_values or _el_domains or _builder is not None or from_experiment_branch, \
-            (f"exploration axis requires domain, explored_values, element_domains, or builder for "
-             f"{axis.parameter} (or initial_state source_point='branch', which supplies the axis values)")
+        assert domain or explored_values or _el_domains or _builder is not None or _values is not None or from_experiment_branch, \
+            f"exploration axis requires domain, explored_values, values, element_domains, or builder for {axis.parameter} (or initial_state source_point='branch', which supplies the axis values)"
         pname = str(axis.parameter)
         # Dotted reference (== the Exploration.space key); the ExplorationResult axis
         # label uses this so grid coords are named consistently across backends, while
@@ -807,7 +789,7 @@ for expl in exploration_list:
                 f"and a swept weight matrix could change which entries are edges from cell to cell. Drop the axis, or declare the parameter without a distribution."
             )
         # The values come from the source run's recorded branch rather than a domain here, so the analysis restarts on exactly the points that were computed.
-        if from_experiment_branch and not (domain or explored_values or _el_domains or _builder is not None):
+        if from_experiment_branch and not (domain or explored_values or _el_domains or _builder is not None or _values is not None):
             exp_info['axes'].append({
                 'name': pname,
                 'label': _axis_label,
@@ -843,7 +825,16 @@ for expl in exploration_list:
                                getattr(_importlib.import_module(_bc.module), _bc.name)(**_bkwargs)]
             _builder = None
 
-        # A callable materialises the stacked values at runtime, routed through the normal grid path as a DataAxis so it inherits sharding and batching with no special case.
+        # Referenced values and a callable's stacked values materialise at runtime, routed through the normal grid path as a DataAxis so they inherit sharding and batching with no special case.
+        if _values is not None:
+            exp_info['axes'].append({
+                'name': pname,
+                'label': _axis_label,
+                'builder_expr': "_bdv(%r)" % str(axis.parameter),
+                'referenced': True,
+                **_scope_keys,
+            })
+            continue
         if _builder is not None:
             _bc = getattr(_builder, 'callable', None)
             assert _bc is not None and getattr(_bc, 'module', None) and getattr(_bc, 'name', None), \
@@ -1237,6 +1228,7 @@ for _opt in optim_list:
     refine_infos[safe_name(_opt.name)] = {
         'name': safe_name(_opt.name), 'exploration': _expl['name'],
         'seed_axes': _seed_axes, 'free_params': _fps, 'objectives': list(_expl['objectives']),
+        'parameter_dims': _parameter_dims(_fitted_parameters(_opt, experiment, all_couplings)),
         'optimizer': optimization_stages[0]['algorithm'] if optimization_stages else 'adam',
         'optimizer_kwargs': optimization_stages[0]['optimizer_kwargs'] if optimization_stages else {},
         'learning_rate': optimization_stages[0]['learning_rate'] if optimization_stages else 0.001,
@@ -1767,11 +1759,7 @@ def create_network(
     _DELAY_LINES.update({_k: (list(getattr(_c, "SOURCE_STATE_NAMES", None) or _c.INCOMING_STATE_NAMES), _c.buffer_strategy) for _k, _c in coupling_dict.items() if isinstance(_c, DelayedCoupling)})
 
     % if has_noise:
-    % if noise_targets:
     noise = AdditiveNoise(sigma=noise_sigma, apply_to=${noise_targets}, key=jax.random.key(${random_seed})) if noise_sigma > 0 else None
-    % else:
-    noise = AdditiveNoise(sigma=noise_sigma, key=jax.random.key(${random_seed})) if noise_sigma > 0 else None
-    % endif
     % else:
     noise = None
     % endif
@@ -2129,8 +2117,9 @@ def _realign_state_auxiliaries(sol, params):
     _base_bs = _base_plan['period_in_steps'] or streaming_block_size([])
     # `_stream_axes` exists whenever one observation streams, and stamps whichever of them reach the result as bare arrays, whether or not the whole base run streamed.
     _stream_stamps = any(_r is not None for _r in _reductions.values())
-    # Axis names for EVERY observation, from the reduction each one declares — independent of which reducers stream, so a materialised observer is labelled too.
-    _obs_dims = observation_dims(experiment, _reductions) or {}
+    # Axis names for EVERY observation, declared or followed through what it computes, and the axes each pipeline step reads, independent of which reducers stream, so a materialised observer is labelled too; the included observation module reads the same.
+    _obs_axes = observation_axes(experiment, _reductions)
+    _obs_dims = dict(_obs_axes.dims)
     # A tuned target an algorithm-wired exploration records per cell is per node or per edge as its parameter declares, which names its axes the way an observation's are named.
     for _xi in explorations:
         for _xa in _xi.get('algorithms', []):
@@ -2140,11 +2129,11 @@ def _realign_state_auxiliaries(sol, params):
                     _tpo = ((getattr(_tco, 'parameters', None) or {}).get(_tn)) if _tco is not None else None
                 else:
                     _tpo = (getattr(model, 'parameters', None) or {}).get(_tn)
-                _trank = str(getattr(_tpo, 'shape', '') or '').strip('()').count('n_nodes')
-                if _trank in (1, 2):
-                    _obs_dims.setdefault(f"algorithm_{_xa['name']}_{_tn}", ['node', 'node_j'][:_trank])
+                _tdims = _terms_dims(_layout(_tpo))
+                if _tdims:
+                    _obs_dims.setdefault(f"algorithm_{_xa['name']}_{_tn}", list(_tdims))
 %>
-# observation name -> the axis names its reduction declares (utils.reduction_dims).
+# observation name -> its axis names, declared or followed through what it computes (utils.observation_axes).
 _OBSERVATION_DIMS = ${repr(_obs_dims)}
 # Steps of settle at the head of the scan, the last of them at t=0 — the cut index on the trajectory, and what a caller needs to read the window this module integrated.
 _N_TRANSIENT = ${n_transient}
@@ -2341,7 +2330,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
     )
 
 <% _memory_monitors = set() %>\
-<%include file="tvbo-tvboptim-observation.py.mako" args="reductions=_reductions, memory_monitors=_memory_monitors"/>
+<%include file="tvbo-tvboptim-observation.py.mako" args="reductions=_reductions, memory_monitors=_memory_monitors, axes=_obs_axes"/>
 
 % if network_observation_names and _edge_bound_obs:
 # A connectome-matrix network observation aliases the constant the observation module just embedded, under its own name — emitted after the include, where that constant comes into existence.
@@ -2405,6 +2394,10 @@ from ${module} import ${cname} as ${local_name}
 # User-defined functions (generated via base function-def.mako)
 % for fname, fdef in funcs_needing_def:
 ${fn.function_def(fdef, format='jax', user_functions=all_func_names)}
+% endfor
+## A function a pipeline step calls on arguments of other axes, its equation laid on them by name as utils.observation_axes follows it there.
+% for fdef, fdef_axes in laid_functions(_obs_axes.laid, exp_funcs):
+${fn.function_def(fdef, format='jax', user_functions=all_func_names, laid_axes=fdef_axes)}
 % endfor
 
 <%
@@ -2773,6 +2766,8 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
         refuse_argument_expression(f"Observation {dobs_name!r}", arg_name, val_str, _known())
         return f"{arg_name}='{val_str}'"
 
+    # Each stage's equation where its operands are laid by name (utils.LaidEquation), None for any other.
+    _laid_stages = _obs_axes.laid.get(dobs_name) or [None] * len(dobs.pipeline or [])
     for _si, stage in enumerate(dobs.pipeline or []):
         _first = _si == 0
         call = None
@@ -2801,13 +2796,14 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
                 )
             if _eq is not None and _first:
                 _sample_dt = derived_equation_sample_period(dobs, _all_observations, dt)
-                pipeline_equation, pipeline_equation_params, pipeline_equation_locals = equation_stage_bindings(
+                pipeline_equation, pipeline_equation_expr, pipeline_equation_params, pipeline_equation_locals = equation_stage_bindings(
                     dobs_name, stage, src_obs_list, lambda value: str(_canonical_observation_ref(value, _all_observations)),
-                    {} if _sample_dt is None else {'dt': _sample_dt},
+                    {} if _sample_dt is None else {'dt': _sample_dt}, user_functions, src_node_arrays,
                 )
                 pipeline_equation_per_node = _per_node
                 pipeline_equation_windowed = is_windowed_reducer(step_identity(stage))
             break
+        call = called_name(_laid_stages[_si], call, dobs_name, _si)
 
         _args_list = []
         if getattr(stage, 'arguments', None):
@@ -2864,12 +2860,15 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
 <%
     try:
         _src_dims = {s: _obs_dims.get(s) for s in src_obs_list}
+        _eq_dims = {**_src_dims, **{n: _src_dims[s] for n, s in pipeline_equation_locals.items()}}
         refuse_unbound_equation_names(
-            pipeline_equation, {*src_obs_list, *src_node_arrays, *pipeline_equation_params, *pipeline_equation_locals}, user_functions
+            pipeline_equation_expr,
+            {*src_obs_list, *src_node_arrays, *pipeline_equation_params, *pipeline_equation_locals},
+            {**dict.fromkeys(pipeline_equation_params, ()), **_eq_dims},
         )
-        _derived_code = jaxcode(
-            pipeline_equation, pipeline_equation_params, dims={**_src_dims, **{n: _src_dims[s] for n, s in pipeline_equation_locals.items()}}
-        )
+        # A stage mapped per node computes on each cell's slice, whose axes the mapping already pairs.
+        _laid = None if pipeline_equation_per_node else _laid_stages[0]  # the equation stage is the pipeline's first
+        _derived_code = jaxcode(pipeline_equation, pipeline_equation_params, dims=_eq_dims, laid_axes=getattr(_laid, 'env', None))
     except ValueError as _error:
         raise ValueError(f"Observation {dobs_name!r}: {_error}") from None
     _eq_names = sorted({*src_obs_list, *pipeline_equation_locals})
@@ -3452,6 +3451,10 @@ ${sweep.warmstart_sweep_body(expl, dt, warmstart_solver_kwargs)}\
     % endif
     % endif
     % endfor
+    % if expl['mode'] == 'zip':
+    from tvbo.templates.tvboptim.callbacks import refuse_unequal_zip
+    refuse_unequal_zip(${repr(expl['name'])}, grid_state, _axis_label_by_id, ${repr([ax.get('label', ax['name']) for ax in expl['axes'] if ax.get('referenced')])})
+    % endif
     grid = Space(grid_state, mode="${expl['mode']}")
     _n_cells = len(grid)
     # A shard or a `--limit` sample is a strided slice of the grid this script built, still vectorised, reassembled by parameter value downstream; a slice that keeps every cell leaves the grid as built.
@@ -5199,6 +5202,7 @@ stage_lr = stage['learning_rate']
                 simulation=SimulationResult(result=_post_${stage_name}, observations=_post_${stage_name}_obs, state_names=${state_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS),
                 n_steps=kwargs.get('max_steps_${stage_name}', kwargs.get('max_steps', ${stage_max_iter})),
                 hyperparameters=_stage_hyperparams,
+                parameter_dims=${repr(stage['parameter_dims'])},
             )
             current_state = _fitted_${stage_name}  # Chain to next stage
 
@@ -5266,6 +5270,7 @@ stage_lr = stage['learning_rate']
                 n_steps=_max_steps,
                 hyperparameters=Bunch(learning_rate=_learning_rate, optimizer=_optimizer, max_steps=_max_steps),
                 starts=_starts,
+                parameter_dims=${repr(_s0['parameter_dims'])},
             )
             results['optimizations'] = Bunch(**{_opt_name: _opt_result})
             results[_opt_name] = _opt_result
@@ -5315,6 +5320,7 @@ stage_lr = stage['learning_rate']
                 simulation=SimulationResult(result=post_optimization, observations=post_optimization_observations, state_names=${state_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS),
                 n_steps=kwargs.get('max_steps', ${max_steps}),
                 hyperparameters=_opt_hyperparams,
+                parameter_dims=${repr(optimization_stages[0]['parameter_dims'] if optimization_stages else {})},
             )
 
 % if trajectory_observations:

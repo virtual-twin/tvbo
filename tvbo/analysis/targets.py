@@ -91,6 +91,101 @@ def quantities(study) -> dict[str, tuple[Any, Any]]:
     return {str(q.name): (t, q) for t in as_list(study.targets) for q in as_list(t.quantities)}
 
 
+def _by_name(targets) -> dict[str, Any]:
+    """Every quantity of *targets*, a study's ``targets:``, by name."""
+    return {str(q.name): q for t in as_list(targets) for q in as_list(t.quantities)}
+
+
+_QUANTITY_TAKES_NONE = ("experiment", "analysis", "cohort", "iri", "output", "sel", "transform", "coordinate", "query")
+"""The slots of a reference that reads a quantity (``DataRef.quantity``) it takes none of: the quantity names its number by itself."""
+
+
+def quantity_problem(ref, declared) -> str | None:
+    """Why the reference *ref*, which reads a target quantity (``DataRef.quantity``), cannot be read among *declared*, the study's quantities by name: it declares a slot such a reference takes none of (:data:`_QUANTITY_TAKES_NONE`, ``reconcile: by_label``), or names no quantity, or one with no published side; None where it can."""
+    from tvbo.data.dataref import reconcile_mode
+
+    name = str(ref.quantity)
+    extra = [f"`{s}`" for s in _QUANTITY_TAKES_NONE if getattr(ref, s, None)]
+    if reconcile_mode(ref) == "by_label":
+        extra.append("`reconcile: by_label`")
+    if extra:
+        return f"reads quantity {name!r} and declares {', '.join(extra)}; a quantity names its one number by itself"
+    if name not in declared:
+        return f"reads quantity {name!r}, which is no quantity of the study's targets (have {sorted(declared)})"
+    if declared[name].published is None:
+        return f"reads quantity {name!r}, which has no published side"
+    return None
+
+
+def quantity_readings(refs, targets) -> list:
+    """*refs*, each reference among them to a target quantity of *targets* (``DataRef.quantity``), a study's ``targets:``, followed by the reference its published side reads, so what reads the quantity reads, for its order and its staleness, what that reading reads; a literal published side reads none, and *targets* None follows none."""
+    declared = _by_name(targets)
+    out = []
+    for ref in refs:
+        name = getattr(ref, "quantity", None)
+        reading = getattr(getattr(declared.get(str(name)), "published", None), "used", None) if name is not None else None
+        out += [ref] if reading is None else [ref, reading]
+    return out
+
+
+def published_quantity(ref, targets):
+    """The quantity the reference *ref* reads (``DataRef.quantity``) among *targets*, a study's ``targets:``, which has a published side.
+
+    Raises:
+        ValueError: *targets* is None, the reader not being handed the study's targets, or :func:`quantity_problem` finds a problem with *ref*.
+    """
+    if targets is None:
+        raise ValueError(
+            f"a reference reads target quantity {ref.quantity!r}, which only an argument of a study's analysis reads, against the study's `targets:`."
+        )
+    declared = _by_name(targets)
+    problem = quantity_problem(ref, declared)
+    if problem is not None:
+        raise ValueError(f"a reference {problem}.")
+    return declared[str(ref.quantity)]
+
+
+def published(ref, targets, results_root=None, source_dir=None):
+    """The published side of the quantity the reference *ref* reads among *targets* (:func:`published_quantity`), as a 0-d array in the quantity's ``unit``: its literal ``value``, or the one number its reading reads (:func:`side_value`).
+
+    Raises:
+        FileNotFoundError: The container its reading reads has not been produced, naming the quantity and the container.
+    """
+    import xarray as xr
+
+    quantity = published_quantity(ref, targets)
+    value = side_value(quantity.published, results_root, source_dir)
+    if value is None:
+        raise FileNotFoundError(
+            f"quantity {ref.quantity!r} reads its published side from {source_name(quantity.published.used)}, which has not been produced."
+        )
+    return xr.DataArray(value, attrs={"units": str(quantity.unit)} if quantity.unit else {})
+
+
+def check_quantity_references(study) -> None:
+    """Refuse, naming each, a reference of the study's analyses or targets that reads a target quantity (``DataRef.quantity``) where it cannot be read: one of an analysis's arguments that :func:`quantity_problem` finds a problem with, and one a target's reading holds, which would read the targets themselves. Any other reader is not handed the study's targets and refuses such a reference by name when it reads it (:func:`published_quantity`).
+
+    Raises:
+        ValueError: Naming every such reference and what holds it.
+    """
+    from tvbo.data.analysis_io import analysis_name, analysis_refs, study_analyses
+
+    declared = _by_name(study.targets)
+    problems = [
+        f"analysis {analysis_name(a)!r} {problem}"
+        for a in study_analyses(study)
+        for ref in analysis_refs(a)
+        if getattr(ref, "quantity", None) is not None and (problem := quantity_problem(ref, declared)) is not None
+    ]
+    problems += [
+        f"a target's reading reads quantity {ref.quantity!r}; a reading reads a container"
+        for ref in references(study)
+        if ref.quantity is not None
+    ]
+    if problems:
+        raise ValueError("A reference to a target quantity cannot be read:\n  - " + "\n  - ".join(problems))
+
+
 def references(study) -> list:
     """Every DataRef the study's targets read, published and reproduced sides alike, in declaration order."""
     return [
@@ -328,6 +423,12 @@ def read(reading, results_root, source_dir=None) -> float | None:
     return float(values.reshape(()))
 
 
+def side_value(side, results_root, source_dir=None) -> float | None:
+    """The number a quantity's *side* states: a published side's literal ``value``, else what its reading reads (:func:`read`), None where the container it reads has not been produced."""
+    value = getattr(side, "value", None)
+    return float(value) if value is not None else read(side, results_root, source_dir)
+
+
 class _Readings:
     """Every quantity's two sides, each read once on first use; a side a quantity does not declare is absent, one whose container is missing is None."""
 
@@ -343,8 +444,7 @@ class _Readings:
         key = (name, side)
         if key not in self._cache:
             side_of = getattr(self.quantities[name][1], side)
-            literal = getattr(side_of, "value", None) if side == PUBLISHED else None
-            self._cache[key] = float(literal) if literal is not None else read(side_of, self.results_root, self.source_dir)
+            self._cache[key] = side_value(side_of, self.results_root, self.source_dir)
         return self._cache[key]
 
     def source(self, name: str, side: str) -> str:

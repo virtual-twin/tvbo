@@ -472,6 +472,9 @@ def _run_kwargs(**over):
         datalad=False,
         out_dir=None,
         targets=False,
+        skip=[],
+        dry_run=False,
+        manifest_only=False,
     )
     base.update(over)
     return base
@@ -538,11 +541,14 @@ def test_analysis_is_refused_when_the_spec_is_an_experiment(monkeypatch, tmp_pat
 # ------------------------------------------- flags that must not be silently ignored
 
 
+TOY_STUDY = "title: Toy\nlabel: toy\nkey: toy\nexperiments: []\n"
+
+
 @pytest.fixture
 def collection_spec(tmp_path: Path) -> str:
     """A minimal study-of-studies on disk, with one nested study and one authored result."""
     (tmp_path / "nested").mkdir()
-    (tmp_path / "nested" / "toy.yaml").write_text("title: Toy\nlabel: toy\nkey: toy\nexperiments: []\n", encoding="utf-8")
+    (tmp_path / "nested" / "toy.yaml").write_text(TOY_STUDY, encoding="utf-8")
     spec = tmp_path / "collection.yaml"
     spec.write_text(
         "title: Demo\n"
@@ -608,6 +614,24 @@ def test_a_plain_collection_run_is_not_refused(collection_spec):
     res = CliRunner().invoke(app, ["run", collection_spec, "--dry-run"])
     assert res.exit_code == 0, res.output
     assert "would be ignored" not in res.output
+
+
+@pytest.mark.parametrize("flag", ["--dry-run", "--manifest-only", "--skip=toy"])
+@pytest.mark.parametrize("mode", [[], ["--targets"], ["--analysis=fcd"]], ids=["study", "targets", "analysis"])
+def test_a_tree_flag_on_a_run_that_is_no_tree_is_refused(tmp_path: Path, monkeypatch, flag, mode):
+    """``--dry-run``, ``--manifest-only`` and ``--skip`` act only on a run of every study a SPEC nests; on any other run it would go ahead in full, so ``--dry-run`` would write every container it was asked only to list."""
+    from typer.testing import CliRunner
+
+    from tvbo.cli import app
+
+    spec = tmp_path / "toy.yaml"
+    spec.write_text(TOY_STUDY, encoding="utf-8")
+    for runner in ("run_study", "write_targets", "run_named_analyses"):
+        monkeypatch.setattr(study_run, runner, lambda *a, **k: pytest.fail("the run went ahead"))
+    res = CliRunner().invoke(app, ["run", str(spec), flag, *mode])
+    assert res.exit_code != 0
+    assert flag.split("=")[0] in res.output
+    assert "nests studies" in res.output
 
 
 def test_datalad_records_the_run_without_itself(tmp_path, monkeypatch):

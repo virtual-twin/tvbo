@@ -1,0 +1,61 @@
+---
+title: "Brain maps"
+description: "One per-region quantity on the connectome, the cortical surface and the labelled volume, placed by region label, on one colour scale shared through a standalone colour bar."
+---
+
+A per-region result has no geometry of its own. To show it on a brain, a panel needs a mesh, a volume or a set of region centres, and a way to match each value to its region. The three brain kinds take the geometry from an atlas or a network and match values to regions **by label**, never by array position, so a value cannot land on its neighbour.
+
+```{python}
+#| label: setup
+#| code-fold: true
+#| code-summary: "Run the gallery study in a scratch directory"
+#| output: false
+from _gallery import run, show
+
+root = run()
+```
+
+| `kind` | Geometry | Its options |
+|---|---|---|
+| `network` | the connectome: a sphere per region at its centre, a tube per kept connection, in a translucent cortex | `network:` ([`Graph`](../../datamodel/classes/Graph.qmd)) |
+| `surface` | a cortical mesh, a template such as `fsaverage` or a mesh file, painted through an atlas | `surface:` ([`Surface`](../../datamodel/classes/Surface.qmd)) |
+| `volume` | the atlas's labelled volume, projected along one plane | `volume:` ([`Volume`](../../datamodel/classes/Volume.qmd)) |
+
+All three, and a standalone `colorbar`, describe their colour scale with the same five words: `colormap`, `vmin`, `vmax`, `symmetric` and `percentile`.
+
+## One quantity, four views
+
+The `node_sd` analysis gives each of the 87 regions one number: the standard deviation of its output over the run. It is an `equation:` analysis, `std(values)` mapped over `node`. The figure below draws it four ways, together with the connectome it ran on. It is the tvbo version of the bsplot gallery's *Connectome on the Cortex* example:
+
+```{python}
+#| echo: false
+#| output: asis
+show("cortex", root)
+```
+
+- **a, the network.** `connectome:` names the network whose geometry is drawn; a layer with one value per region shades the spheres. `edge_percentile: 99` keeps the strongest 1 % of connections, since a dense connectome drawn whole is a filled square. `projection: sagittal` views it from the left.
+- **b, the matrix**, as on [Marks and axes](Marks.qmd#a-matrix), with the atlas colour of each region along its rows.
+- **c and d, the cortex.** The left hemisphere of `fsaverage`, lateral and medial. Panel d is panel c with one word changed: the YAML anchor `&cortex` and the merge key `<<: *cortex` reuse c's declaration, and `surface: {<<: *surface, view: medial}` changes the view. The Python tab shows both panels in full, because the generator resolves anchors as the loader does.
+- **e, the volume.** The atlas's labelled volume seen from above (`view: horizontal`), each voxel taking its region's value. Unlike the surface, it includes the subcortical regions.
+- **f, the key.** A `kind: colorbar` panel in its own cell, under the panels it keys.
+
+Each painted panel declares `vmin: 2.2` and `vmax: 3.6`. Left to itself, each panel would derive its limits from the values it shows: the surface from the cortical regions it paints, the volume from all 87. The same colour would then mean different values on neighbouring panels, and one bar could not key them. Declared limits make the scale one scale.
+
+## Views
+
+Each kind has its own view vocabulary, and a word from another kind is a validation error:
+
+| Kind | Slot | Values |
+|---|---|---|
+| `surface` | `view` | `lateral`, `medial`, `dorsal`, `ventral`, `anterior`, `posterior` |
+| `surface` | `hemi` | `left`, `right`, `both` (joined into one mesh, for a dorsal view) |
+| `volume` | `view` | `sagittal`, `coronal`, `horizontal` |
+| `network` | `projection` | `axial`, `coronal`, `sagittal` |
+
+## What the port leaves out
+
+The bsplot example ends with a horizontal bar chart of the eight strongest parcels, sorted. A layer cannot sort or keep the top *n* entries of its array. That is an analysis returning the sorted subset, or a registered transform (see [Custom figure panels](custom-panels.qmd#a-transform)). The example also titles every panel; here the letters and this page's text do that work.
+
+## Next
+
+[Animated figures](Animation.qmd) puts the surface in motion beside the traces it is drawn from.

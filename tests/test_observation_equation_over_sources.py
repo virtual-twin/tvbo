@@ -24,6 +24,8 @@ observations:
 
 EEG = "  eeg: {source: [y1, y2], equation: {rhs: y1 - y2}}\n"
 PAIR = "  pair: {source: [y2, y1]}\n"
+TWICE = "  twice: {source: [y2], equation: {rhs: 2 * X}}\n"
+"""An equation over one source, which reads it by the generic input name ``X``."""
 
 TUNING = """
   eeg_mean: {source: [y1, y2], equation: {rhs: y1 - y2}, aggregation: mean}
@@ -54,15 +56,16 @@ REFUSED = {
         ValueError,
         "its class_reference",
     ),
-    "jax": (
-        "{source: [y1, y2], equation: {rhs: y1 - y2}, pipeline: [{name: raw, equation: {rhs: X}}]}",
-        "jax",
+    "tvboptim-generic-name-over-several-sources": (
+        "{source: [y1, y2], equation: {rhs: 2 * X}}",
+        "tvboptim",
         ValueError,
-        "an equation over",
+        r"\['X'\] left unresolved",
     ),
+    "jax": ("{source: [y1, y2], equation: {rhs: y1 - y2}}", "jax", ValueError, "an equation over"),
     "tvb": ("{source: [y1, y2], equation: {rhs: y1 - y2}}", "tvb", NotImplementedError, "the equation y1 - y2"),
 }
-"""Per case: an observation, the backend that cannot read every source it lists or evaluate its equation, and how it refuses."""
+"""Per case: an observation, the backend that cannot compute it as declared (read every source it lists, evaluate its equation, or tell which source a generic input name means), and how it refuses."""
 
 KS = (-0.5, -0.1)
 """The swept values of ``Probe.k``, the declared one last."""
@@ -123,12 +126,13 @@ def _columns(result, *names):
 
 @pytest.mark.backend_tvboptim
 def test_an_equation_over_two_sources_is_evaluated_on_a_single_column():
-    result = SimulationExperiment.from_string(COLUMN + EEG + PAIR).run("tvboptim")
-    eeg, pair = result.integration.observations["eeg"], result.integration.observations["pair"]
-    assert eeg.variable_names == ("eeg",) and pair.variable_names == ("y2", "y1")
+    result = SimulationExperiment.from_string(COLUMN + EEG + PAIR + TWICE).run("tvboptim")
+    eeg, pair, twice = (result.integration.observations[name] for name in ("eeg", "pair", "twice"))
+    assert eeg.variable_names == ("eeg",) and pair.variable_names == ("y2", "y1") and twice.variable_names == ("twice",)
     y1, y2 = _columns(result, "y1", "y2").T
     np.testing.assert_array_equal(np.asarray(eeg.ys)[:, 0, 0], y1 - y2)
     np.testing.assert_array_equal(np.asarray(pair.ys)[:, :, 0], _columns(result, "y2", "y1"))
+    np.testing.assert_array_equal(np.asarray(twice.ys)[:, 0, 0], 2 * y2)
 
 
 @pytest.mark.backend_tvboptim
@@ -155,6 +159,13 @@ def test_a_tuning_loop_evaluates_the_equation_rather_than_reading_the_first_sour
     history = SimulationExperiment.from_string(COLUMN + TUNING).run("tvboptim").algorithms["tune"].history
     eeg, y1, y2 = (np.asarray(history[name]).ravel() for name in ("eeg_mean", "y1_mean", "y2_mean"))
     np.testing.assert_allclose(eeg, y1 - y2, rtol=1e-9)
+
+
+def test_a_tuning_window_across_periods_that_the_monitor_cannot_carry_is_refused():
+    experiment = SimulationExperiment.from_string(COLUMN + TUNING)
+    experiment.observations["eeg_mean"].tail_duration = 60.0
+    with pytest.raises(ValueError, match="averages over 3 simulation periods, but its monitor"):
+        experiment.render_code("tvboptim")
 
 
 @pytest.mark.parametrize(("observation", "backend", "error", "match"), REFUSED.values(), ids=REFUSED.keys())

@@ -104,6 +104,8 @@ Observation pipelines chain functions sequentially. Each step's output becomes t
 | **Callable** | `callable: {module, name}` | Reference to an external library function |
 | **Kernel** | `time_range` + `equation` | Generates a TimeSeries over a time range |
 
+An equation step, its own or a curated function's named by `iri`, binds by name its equation's `parameters` and the step's literal `arguments`, an equation parameter taking precedence, so `{name: scaled, equation: {rhs: "X * k"}, arguments: {k: {value: 2.0}}}` scales the series by 2, and `- iri: tvbo:functions/WelchPSD` with `fs`, `nperseg`, `noverlap` and `nfft` given as values is a Welch spectrum at any place in the pipeline. A parameter or argument that reads another run's output with `used:` is resolved when the code is rendered, so the script carries the number it read.
+
 ## Available Observation Models
 
 Pre-defined observation models in `tvbo/database/observation_models/`:

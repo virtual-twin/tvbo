@@ -67,7 +67,9 @@ exp = SimulationExperiment.from_string(SWEEP)
 print("sweeping:", list(exp.explorations))
 ```
 
-`domain: {lo, hi, n}` gives `n` evenly spaced values. `mode: product` takes the Cartesian product of the axes, so two axes of 9 and 5 points run 45 cells; `mode: zip` would pair them instead.
+`domain: {lo, hi, n}` gives `n` evenly spaced values. `mode: product` takes the Cartesian product of the axes, so two axes of 9 and 5 points run 45 cells; `mode: zip` would pair them instead, and refuses axes of different lengths rather than cutting them to the shortest.
+
+An axis can also take its points from another result: `values: {experiment: 2, output: optimization__fit__fitted__dynamics__a, sel: {start: 0}}` reads that array when the experiment runs, and each entry along its leading axis is one point, so a fit's per-node vectors, one per repetition, are swept as they are. The source experiment runs first. `values` stands alone on its axis, never beside `explored_values`, `domain`, `element_domains` or a `builder`, and a reference whose leading axis is labelled by node while other axes follow it is refused, since it would sweep the nodes.
 
 ## Running it
 

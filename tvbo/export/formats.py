@@ -291,6 +291,7 @@ _BUILTINS = [
         _render_neuroml,
         aliases=("nml",),
         language="xml",
+        noise="none",
     ),
     ExportFormat(
         "lems",
@@ -299,9 +300,10 @@ _BUILTINS = [
         "application/xml",
         _render_lems,
         language="xml",
+        noise="none",
     ),
     # code: python
-    ExportFormat("tvb", "TVB Python", ".py", "text/x-python", _render_tvb, language="python"),
+    ExportFormat("tvb", "TVB Python", ".py", "text/x-python", _render_tvb, language="python", noise="per_state"),
     ExportFormat(
         "tvboptim",
         "tvboptim Python",
@@ -310,6 +312,7 @@ _BUILTINS = [
         _render_tvboptim,
         aliases=("tvb-optim",),
         language="python",
+        noise="shared",
     ),
     ExportFormat(
         "jax",
@@ -319,6 +322,7 @@ _BUILTINS = [
         _render_jax,
         aliases=("autodiff",),
         language="python",
+        noise="per_state",
     ),
     ExportFormat(
         "pde",
@@ -347,6 +351,7 @@ _BUILTINS = [
         _render_julia,
         aliases=("diffeq", "differentialequations"),
         language="julia",
+        noise="per_state",
     ),
     ExportFormat(
         "networkdynamics",
@@ -356,6 +361,7 @@ _BUILTINS = [
         _render_networkdynamics,
         aliases=("nd", "networkdynamics.jl"),
         language="julia",
+        noise="per_state",
     ),
     ExportFormat(
         "modelingtoolkit",
@@ -365,6 +371,7 @@ _BUILTINS = [
         _render_modelingtoolkit,
         aliases=("mtk", "modelingtoolkit.jl"),
         language="julia",
+        noise="none",
     ),
     ExportFormat(
         "bifurcationkit",
@@ -402,7 +409,16 @@ _BUILTINS = [
         aliases=("rateml-python",),
         language="python",
     ),
-    ExportFormat("rateml-cuda", "RateML CUDA kernel", ".c", "text/x-c", _render_rateml_cuda, aliases=("cuda",), language="c"),
+    ExportFormat(
+        "rateml-cuda",
+        "RateML CUDA kernel",
+        ".c",
+        "text/x-c",
+        _render_rateml_cuda,
+        aliases=("cuda",),
+        language="c",
+        noise="per_state",
+    ),
     ExportFormat("rateml-driver", "RateML PyCUDA driver", ".py", "text/x-python", _render_rateml_driver, language="python"),
 ]
 

@@ -47,11 +47,7 @@ class Izhikevich2007Cell(AbstractDynamics):
         u = state[1]
 
         I_ext = jnp.where(
-            jnp.all(
-                jnp.asarray([jnp.greater_equal(t, 0.05), jnp.less(t, 0.25)]), axis=0
-            ),
-            1000.0,
-            0.0,
+            jnp.logical_and(jnp.greater_equal(t, 0.05), jnp.less(t, 0.25)), 1000.0, 0.0
         )
 
         dv_dt = (k * (v - vr) * (v - vt) + I_ext - u) / C

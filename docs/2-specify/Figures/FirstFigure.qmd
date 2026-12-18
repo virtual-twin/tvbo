@@ -1,0 +1,110 @@
+---
+title: "Your first figure"
+description: "One panel drawn from a running study: the spec in YAML, the same record in Python, the image, and the plotting script the record compiles to."
+---
+
+This page draws one line from a simulation and shows the four forms the figure takes: the YAML spec, the Python that builds the same record, the image, and the script that drew it.
+
+```{python}
+#| label: setup
+#| code-fold: true
+#| code-summary: "Run the gallery study in a scratch directory"
+#| output: false
+from _gallery import run, show
+
+root = run()
+```
+
+## The study
+
+Every figure on these pages reads one study. It holds three experiments built from the [running example](../RunningExample.qmd), five analyses that reduce their results, and one `figures:` entry per example, each kept in its own file under `spec/` and spliced in with `!include`.
+
+::: {.callout-note collapse="true"}
+## `FigureGallery.yaml`
+
+```{python}
+#| echo: false
+#| output: asis
+print(f"```yaml\n{(root / 'FigureGallery.yaml').read_text().strip()}\n```")
+```
+:::
+
+The cell above copies the study into a scratch directory and runs its experiments and analyses there, which takes about half a minute. Nothing is drawn yet: `run(figures=False)` leaves the figures to the cells below.
+
+## One panel
+
+The first figure shows the single column's output, the pyramidal membrane potential $y_1 - y_2$, over its first two seconds:
+
+```{python}
+#| echo: false
+#| output: asis
+show("activity", root)
+```
+
+Read the YAML from the outside in:
+
+- `name` names the files the figure becomes: `activity.png` and `scripts/plot_activity.py`.
+- `layout: "a"` is a one-cell mosaic. [Multi-panel layouts](Layouts.qmd) builds larger ones from the same string.
+- `width` and `height` are the printed size in millimetres. Type sizes are in points and do not scale with them, so a smaller figure has relatively larger text, as on paper.
+- `panels` maps each letter of the layout to a panel. Panel `a` is `cartesian`, labels its axes, and limits $x$ to the first 2000 ms.
+- The panel's one layer reads `observation__eeg` from experiment 1 (`used`), draws it as a `line`, and puts the `time` coordinate on $x$ (`encoding`). The values go on $y$ without being named, because a line draws an array against one of its coordinates.
+
+## Figure, panel, layer
+
+Every figure on these pages nests the same three levels:
+
+```text
+Figure     the mosaic of panels, the printed size, the theme, an optional animation
+  Panel    one lettered cell: its kind, its axes, its legend, insets and annotations
+    Layer  one mark bound to one result: used (which data) + mark + encoding + style
+```
+
+A **panel kind** says what the cell is: `cartesian` and `heatmap` panels are drawn from layers through the grammar; `surface`, `volume` and `network` paint a per-region quantity on a brain; `grid` tiles several cells under one letter; `colorbar` and `legend` are keys in their own cell; `image` places a file and `custom` calls code the study ships. The full list is [`PanelKind`](../../datamodel/enums/PanelKind.qmd).
+
+## The Python tab
+
+The Python tab is generated, not written. `python_source` reads the YAML as the loader reads it, with anchors, merge keys and `!include` resolved, and writes one constructor call per mapping the schema types as a class. A keyed collection such as `panels` becomes the list of its members, each stating its key once (`panel_key="a"`). The tests build both forms of every figure on these pages and require the two records to be equal, so the tabs cannot disagree.
+
+The generator is not specific to figures. It takes any datamodel class:
+
+```{python}
+from tvbo import SimulationExperiment
+from tvbo.codegen.python_source import python_source
+
+print(python_source("""
+dynamics: {iri: tvbo:models/JansenRit}
+network: {number_of_regions: 1}
+integration: {method: Heun, dt: 0.5, duration: 1000.0}
+""", SimulationExperiment))
+```
+
+Aliases come out under their canonical names: `dt` is written `step_size`, and `number_of_regions` is written `number_of_nodes`.
+
+## The script it compiles to
+
+`render` draws the figure into the study's figures directory and returns it, with the path of the script that drew it in `script`. Every resolved choice is written into that script as a literal: the container's absolute path, the output, the encoding, the axis limits. Here is the function that draws panel `a`, with the study's directory shortened to `<study>`:
+
+```{python}
+from tvbo import Figure
+
+figure = Figure.from_file(root / "spec" / "fig-01_desc-activity_figure.yaml")
+script = figure.render(base_dir=root).script.read_text()
+start = script.index("def _panel_a(")
+print(script[start:script.index("\n\n\n", start)].replace(str(root.resolve()), "<study>"))
+print(f"\n… {len(script.splitlines())} lines in all")
+```
+
+The rest of the script opens containers, applies the theme, places panel letters and writes the file. A figure without [custom panels](custom-panels.qmd) imports nothing from the study, so its script runs on any machine that has the result containers. It is also the file to edit when a reviewer asks for a change the format has no word for.
+
+## Drawing it again
+
+A study run, `tvbo run MyStudy.yaml` or `SimulationStudy.run()`, draws every figure in its `figures:` list once its experiments and analyses have finished. Each image lands in the study's figures directory, with its script in `scripts/` beside it. After that, a figure is redrawn from the results already on disk, without running a simulation, by `render` as above or from the command line:
+
+```bash
+tvbo figure render FigureGallery.yaml -n activity                      # one figure of the study
+tvbo figure render spec/fig-01_desc-activity_figure.yaml --base-dir .  # a figure file on its own
+```
+
+## Next
+
+[Binding data to channels](Binding.qmd) selects regions by name, fans one line out per region or per swept value, and reads numbers from an analysis onto the panel.
