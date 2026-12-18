@@ -609,8 +609,8 @@ def test_tvbo_run_runs_each_cell_as_the_pinned_run_and_gathers_them(tmp_path):
         )
 
 
-def _figure_on_cells(tmp_path, *, sel=None, transform=None):
-    """A one-panel figure drawing the loss of two whole-run seeds that stopped after 3 and 2 steps, gathered into the experiment's container under the study layout of *tmp_path*."""
+def _figure_on_cells(tmp_path, *, sel=None, transform=None, ref_transform=None):
+    """A one-panel figure drawing the loss of two whole-run seeds that stopped after 3 and 2 steps, gathered into the experiment's container under the study layout of *tmp_path*, its layer's *transform* and its reference's *ref_transform* as named."""
     import tvbo.datamodel.pydantic as P
     from tvbo.utils.study_layout import study_path
 
@@ -627,7 +627,10 @@ def _figure_on_cells(tmp_path, *, sel=None, transform=None):
         parts, str(results), stem="exp-7_result", compress=False, axes=lambda: {_SEED: (0, 1)}, whole_run=frozenset({_SEED})
     )
     used = P.DataRef(
-        iri="tvbo:exp/S/exp-7", output="loss", sel={k: P.Argument(name=k, value=v) for k, v in (sel or {}).items()} or None
+        iri="tvbo:exp/S/exp-7",
+        output="loss",
+        sel={k: P.Argument(name=k, value=v) for k, v in (sel or {}).items()} or None,
+        transform=ref_transform,
     )
     layer = P.Layer(used=used, encoding=P.Encoding(x="step", y="loss"), transform=transform)
     return P.Figure(name="f", layout="a", panels={"a": P.Panel(panel_key="a", kind="cartesian", layers=[layer])})
@@ -661,8 +664,13 @@ def _drawn(tmp_path, figure):
         plt.close(fig)
 
 
-@pytest.mark.parametrize("sel, transform", [(None, None), (None, "mean"), ({"step": 2}, "mean")])
+@pytest.mark.parametrize(
+    "sel, transform",
+    [(None, None), (None, "mean"), ({"step": 2}, "mean"), ({"step": 1}, "mean")],
+    ids=["whole", "transform", "transform-then-padding", "transform-then-shared-extent"],
+)
 def test_a_figure_layer_that_would_draw_padding_is_refused(sel, transform, tmp_path, _seed_mean):
+    """A layer's transform reads the array whole, before the layer's selection, so it is refused wherever the array reaches padding, even where the selection made after it keeps to the extent every cell holds."""
     from tvbo.adapters import bsplot
 
     figure = _figure_on_cells(tmp_path, sel=sel, transform=_seed_mean if transform else None)
@@ -679,16 +687,17 @@ def test_a_figure_layer_that_would_draw_padding_is_refused(sel, transform, tmp_p
 
 
 def test_a_figure_layer_within_the_extent_every_cell_holds_is_drawn(tmp_path, _seed_mean):
+    """A reference's transform reads what its selection selected, so one within the extent every cell holds is drawn."""
     from tvbo.adapters import bsplot
 
-    figure = _figure_on_cells(tmp_path, sel={"step": 1}, transform=_seed_mean)
+    figure = _figure_on_cells(tmp_path, sel={"step": 1}, ref_transform=_seed_mean)
     drawn, namespace = _drawn(tmp_path, figure)
     assert drawn == [[pytest.approx(0.6)]] or np.allclose(np.ravel(drawn), [0.6])
     layer = {
         "container": bsplot._container_path("tvbo:exp/S/exp-7", tmp_path),
         "output": "loss",
         "sel": {"step": 1},
-        "transform": _seed_mean,
+        "ref_transform": _seed_mean,
     }
     assert float(bsplot.load_layer(layer)) == pytest.approx(0.6)
     assert namespace["_frame_positions"]([[layer["container"], "loss"]], "step", None) == [0, 1]

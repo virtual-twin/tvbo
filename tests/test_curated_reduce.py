@@ -41,7 +41,7 @@ def test_the_statistics_stack_on_one_axis_padded_with_nan():
     reduce = _curated("Reduce")
     statistics = [("mean",), ("none",)]
     cells = [reduce(VALUES, dim="repetition", statistic=s).to_dataset(name="reduce") for (s,) in statistics]
-    padded, _ = analysis_io._padded_cells(cells, ["statistic"], statistics, "analysis 'reduce'")
+    padded, _, _ = analysis_io._padded_cells(cells, ["statistic"], statistics, "analysis 'reduce'")
     stacked = xr.concat(padded, dim="statistic")["reduce"]
     assert stacked.sizes == {"statistic": 2, "start": 2, "repetition": 4}
     assert np.isnan(stacked.values[0, :, 1:]).all()

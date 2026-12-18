@@ -360,7 +360,7 @@ def test_a_sweep_over_the_sampling_rate_holds_its_cells_bins_not_their_union(tmp
 def test_cells_whose_labels_are_one_set_or_not_floats_are_joined_by_label(labels):
     """Only a floating-point grid whose values differ as a set between cells is laid out by position; cells holding the same labels in another order, integer labels such as node ids, and labels alike up to NaN keep their coordinate and are joined by label."""
     cells = [xr.Dataset({"v": xr.DataArray(np.arange(len(v), dtype=float), dims="k", coords={"k": v})}) for v in labels]
-    out, _ = _padded_cells(cells, ["s"], [(0,), (1,)], "test")
+    out, _, _ = _padded_cells(cells, ["s"], [(0,), (1,)], "test")
     assert all("k" in o.indexes and "k_index" not in o.dims for o in out)
 
 
