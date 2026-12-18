@@ -9,6 +9,7 @@ Every function here takes and returns plain data for ONE level of nesting. Recur
 
 from __future__ import annotations
 
+import copy
 import difflib
 import os
 import warnings
@@ -595,7 +596,7 @@ def normalize(cls_name: str, data: dict) -> dict:
 
     Aliases fold and scalar shortcuts lift first, on the recipe here and on the curated record in :func:`curated_entry`, so the two meet at the same depth when merged: a recipe's ``parameters: {a: 2.0}`` overrides the curated ``a``'s value and keeps its definition and domain, where merging the bare scalar replaced the whole parameter. Folding precedes lifting so the shortcut pass sees every value under the name it looks for. Lifting first left ``BoundaryCondition(value="0")`` — the older spelling of ``equation`` — a bare string where the model wanted a mapping, and it raised. Keying comes last, once every member is a mapping that can carry a name.
 
-    Schema-declared defaults (``SLOT_DEFAULTS``, for slots whose class range ``ifabsent`` cannot serve) fill after the ``iri`` expansion, so a curated record's own value is never overridden by the default, and before construction, so the record carries the default the schema states.
+    Schema-declared defaults (``SLOT_DEFAULTS``, for slots whose class range ``ifabsent`` cannot serve) fill after the ``iri`` expansion, so a curated record's own value is never overridden by the default, and before construction, so the record carries the default the schema states. Each record takes its own copy, since a default that is a mapping is folded in place by the dialect of its range.
 
     The semantic folds come after keying, so a fold reads each collection under the names the class will — a record spelling one as a list is not a different case to it. The terse ``distribution`` lift follows the domain fold, since a clamp folded out of ``boundaries`` can leave one behind for it to complete. The bare member of a list slot is wrapped last, once a mapping of members has been read as the list it abbreviates, so what is left as a mapping is the one member it spells.
 
@@ -614,7 +615,7 @@ def normalize(cls_name: str, data: dict) -> dict:
     expand_iri(cls_name, data)
     for slot, default in SLOT_DEFAULTS.get(cls_name, {}).items():
         if data.get(slot) is None:
-            data[slot] = default
+            data[slot] = copy.deepcopy(default)
 
     key_members(cls_name, data)
 

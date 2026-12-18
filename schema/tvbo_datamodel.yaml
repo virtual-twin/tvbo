@@ -4868,6 +4868,8 @@ classes:
             integration:
                 range: Integrator
                 inlined: true
+                annotations:
+                    default: {}
             initial_state:
                 range: InitialState
                 inlined: true
@@ -4880,6 +4882,8 @@ classes:
             network:
                 range: Network
                 inlined: true
+                annotations:
+                    default: {}
             observations:
                 multivalued: true
                 range: Observation

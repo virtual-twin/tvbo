@@ -305,7 +305,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def settle(self) -> None:
         """Give this experiment what it runs with, from what it declares; idempotent.
 
-        Every addressed name is held to being a name. ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. A network is given where none is declared, and it is settled against the recipe's directory. An integrator is given where none is declared.
+        Every addressed name is held to being a name. ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. The network, which the schema gives an experiment that declares none, as it does the integrator, is settled against the recipe's directory.
 
         What the record leaves implicit is left to `elaborate`, which states it in a new record that every render and run reads: the helper functions a curated observation model ships, the expressions the ontology gives the coupling function a coupling names, its incoming states and default post-expression, the default network coupling, the integrator's update step from the ontology, and the checks of an optimization's observations, loss and fit controls.
         """
@@ -319,15 +319,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         if getattr(self, "dynamics", None):
             self.model = self.dynamics.name
 
-        if not getattr(self, "network", None):
-            self.network = _dm().Network()
-
         self._source_file = current_source_file()
         with drawing_from(_stated_seed(self)):
             self.network.settle(source_dir=Path(self._source_file).parent if self._source_file else None)
-
-        if not getattr(self, "integration", None):
-            self.integration = _dm().Integrator()
 
     @classmethod
     def from_pyrates(cls, filepath: str) -> SimulationExperiment:
