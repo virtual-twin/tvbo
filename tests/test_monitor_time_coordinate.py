@@ -111,7 +111,7 @@ def test_the_trajectory_keeps_its_own_time_coordinate(two_monitors, tmp_path):
         integration=SimulationResult(result=_trajectory(), state_names=["x"], nodes=LABELS), source=SOURCE
     )
     ds, path = _saved(tmp_path / "trajectory", alone)
-    np.testing.assert_allclose(output_array(ds, path, "integration").coords["time"].values, TRAJECTORY_TIMES)
+    np.testing.assert_allclose(output_array(ds, path, "integration__trajectory").coords["time"].values, TRAJECTORY_TIMES)
 
 
 def test_a_monitor_alone_gets_the_coordinate_on_a_plain_time_axis(tmp_path):
