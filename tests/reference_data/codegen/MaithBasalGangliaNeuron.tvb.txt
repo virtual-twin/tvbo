@@ -189,8 +189,8 @@ class MaithBasalGangliaNeuron(Model):
         tau_gaba = self.tau_gaba
 
         # Coupling Terms (from coupling array)
-        c_ampa = coupling[0, :]
-        c_gaba = coupling[0, :]
+        c_ampa = 0.0
+        c_gaba = 0.0
 
         # Derived Variables
         self.integrating = integrating = np.where(np.greater(t_ref, 0), 0.0, 1.0)
