@@ -133,6 +133,21 @@ def test_a_quantity_orders_the_runs_its_published_side_reads_and_goes_stale_with
     assert "reader" in rerun
 
 
+def test_a_literal_quantity_of_a_target_with_a_declared_status_loads_orders_nothing_and_reads(tmp_path):
+    """S6 is out of scope and every quantity `printed` stacks prints its number, so the study loads, `printed` runs after nothing, and the literals still read."""
+    study, _ = _study(
+        tmp_path,
+        STUDY.replace("    tier: core\n", "    tier: core\n    status: out\n    reason: not attempted\n").replace(
+            "published: {used: {analysis: measured, output: measured}, provenance: released_array,",
+            "published: {value: 6.0, provenance: printed,",
+        ),
+    )
+    printed = next(a for a in study.analyses if a.name == "printed")
+    assert analysis_io.dependencies(printed, targets=study.targets) == {"experiments": set(), "analyses": set()}
+    assert analysis_io.dependents_of(study.analyses, changed_analyses={"measured"}, targets=study.targets) == ["measured"]
+    assert float(resolve_dataref(DataRef(quantity="speedup_released"), targets=study.targets)) == 6.0
+
+
 def test_a_quantity_read_from_an_analysis_declared_after_its_reader_runs_after_it(tmp_path):
     from tvbo.run.study import run_study
 
@@ -156,8 +171,13 @@ def test_a_reader_not_handed_the_targets_refuses_a_quantity_by_name():
         ("{quantity: speedup_bold_100}", "{quantity: unprinted}", "'unprinted', which has no published side"),
         ("{quantity: speedup_rate_200}", "{quantity: speedup_rate_200, output: speedup}", "declares `output`"),
         ("published: {value: 8.0,", "published: {used: {quantity: speedup_rate_100}, value: 8.0,", "a target's reading"),
+        (
+            "    tier: core\n",
+            "    tier: core\n    status: out\n    reason: not attempted\n",
+            "'speedup_released' of target S6, which declares status 'out'",
+        ),
     ],
-    ids=["no-quantity", "no-published-side", "another-slot", "target-reading"],
+    ids=["no-quantity", "no-published-side", "another-slot", "target-reading", "declared-status"],
 )
 def test_a_reference_to_a_quantity_that_cannot_be_read_is_refused_at_load(tmp_path, written, edited, message):
     with pytest.raises(ValueError, match=message):
