@@ -29,7 +29,7 @@ class MontbrioPazoRoxin(Model):
         label=r":math:`cr`",
         default=np.array([1.0]),
         domain=Range(lo=0.0, hi=1.0, step=0.1),
-        doc="""It is the weight on Coupling through variable r""",
+        doc="""Weight of the coupling through the firing rate r. The coupled rate enters the membrane equation multiplied by tau, as the recurrent rate J*tau*r does; TVB's MontbrioPazoRoxin adds cr times the coupled rate without tau, which is the same at its default tau = 1.""",
     )
     cv = NArray(
         label=r":math:`cv`",
@@ -112,8 +112,8 @@ class MontbrioPazoRoxin(Model):
         tau = self.tau
 
         # Coupling Terms (from coupling array)
-        c_glob0 = coupling[0, :]
-        c_glob1 = coupling[1, :]
+        c_glob0 = coupling[1, :]
+        c_glob1 = coupling[0, :]
 
         # Derived Variables
 

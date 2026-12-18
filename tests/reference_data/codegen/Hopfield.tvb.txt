@@ -77,8 +77,8 @@ class Hopfield(Model):
         dynamic = self.dynamic
 
         # Coupling Terms (from coupling array)
-        c_glob0 = coupling[0, :]
-        c_glob1 = coupling[1, :]
+        c_glob0 = coupling[1, :]
+        c_glob1 = coupling[0, :]
 
         # Derived Variables
 

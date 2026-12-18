@@ -146,7 +146,7 @@ class ReducedWongWangTvboptim(Model):
 
         # Coupling Terms (from coupling array)
         instant = coupling[0, :]
-        delayed = coupling[1, :]
+        delayed = coupling[0, :]
 
         # Derived Variables
         self.x = x = I_o + J_N * delayed + J_N * instant + J_N * S * w

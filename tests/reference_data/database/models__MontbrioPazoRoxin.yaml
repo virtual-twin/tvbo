@@ -49,7 +49,10 @@ parameters:
       hi: 1.0
       step: 0.1
       log_scale: false
-    description: It is the weight on Coupling through variable r
+    description: Weight of the coupling through the firing rate r. The coupled rate
+      enters the membrane equation multiplied by tau, as the recurrent rate J*tau*r
+      does; TVB's MontbrioPazoRoxin adds cr times the coupled rate without tau, which
+      is the same at its default tau = 1.
   cv:
     name: cv
     definition: It is the weight on Coupling through variable V.
@@ -93,11 +96,11 @@ references:
 coupling_inputs:
   c_glob0:
     name: c_glob0
-    state: V
+    state: r
     local: false
   c_glob1:
     name: c_glob1
-    state: r
+    state: V
     local: false
 state_variables:
   V:

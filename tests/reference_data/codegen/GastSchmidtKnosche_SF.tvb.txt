@@ -135,8 +135,8 @@ class GastSchmidtKnosche_SF(Model):
         tau = self.tau
 
         # Coupling Terms (from coupling array)
-        c_glob0 = coupling[0, :]
-        c_glob1 = coupling[1, :]
+        c_glob0 = coupling[3, :]
+        c_glob1 = coupling[2, :]
 
         # Derived Variables
 
