@@ -243,7 +243,7 @@ def edge_expression(text: str, coupling, model, parameters: list[str]) -> tuple[
             )
         replace[sp.Symbol(x)] = sp.Symbol(vertex_of[x]) if elementwise and len(rows[x]) > 1 else read(vertex_of[x], rows[x][0])
     aliases = {f"{s}_j": ("v_src", s) for s in binding.gathered} | {f"{s}_i": ("v_dst", s) for s in binding.states}
-    aliases |= {s: ("v_src", s) for s in binding.gathered}
+    aliases |= {s: ("v_src", s) for s in binding.gathered if s not in binding.parameters}
     for alias, (vertex, state) in aliases.items():
         if alias in free and alias not in vertex_of:
             replace[sp.Symbol(alias)] = read(vertex, state)

@@ -426,7 +426,7 @@ class CouplingBehaviour(Catalogued):
         gx = Symbol("gx")
 
         binding = bind(None, self)
-        subs_map = {Symbol(sn): _incoming(sn) for sn in binding.gathered}
+        subs_map = {Symbol(sn): _incoming(sn) for sn in binding.gathered if sn not in binding.parameters}
         subs_map.update({Symbol(f"{sn}_j"): _incoming(sn) for sn in binding.gathered})
         subs_map.update({Symbol(f"{sn}_i"): _local(sn) for sn in binding.states})
         if binding.gathered:

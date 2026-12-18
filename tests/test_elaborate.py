@@ -1,6 +1,6 @@
 """`elaborate` states what an experiment leaves implicit in a new record, and leaves the record it is given as it was.
 
-Construction keeps the record as written: a coupling takes its default post-expression, and the integrator its update step, only in the elaborated record. A coupling that declares no incoming states reads the states the model flags, else the one state of a one-state model, and is refused by name over a model of several states that flags none, unless the network is a single node, which transmits nothing; a network without delays has its delay flags switched off. The elaborated record holds the arrays of the one it came from, and elaborating it again changes nothing.
+Construction keeps the record as written: a coupling takes its default post-expression, and the integrator its update step, only in the elaborated record. A coupling that declares no incoming states reads the states the model flags, else the one state of a one-state model, and is refused by name over a model of several states that flags none, unless the network is a single node, which transmits nothing, or the model has no network coupling input, which reads no coupling; a network without delays has its delay flags switched off. The elaborated record holds the arrays of the one it came from, and elaborating it again changes nothing.
 """
 
 from __future__ import annotations
@@ -93,3 +93,20 @@ def test_a_single_node_of_a_model_of_several_unflagged_states_transmits_nothing(
         .replace("  edges: [{source: 0, target: 1, weight: 1.0}, {source: 1, target: 0, weight: 1.0}]\n", "")
     )
     assert not elaborate(experiment).network.coupling["c"].incoming_states
+
+
+def test_a_coupling_no_input_of_the_model_reads_is_not_refused_for_its_states():
+    experiment = SimulationExperiment.from_string(
+        FLAGGED.replace(", coupling_variable: true", "")
+        .replace("  coupling_inputs: {c: {name: c}}\n", "")
+        .replace('"a * x + c"', '"a * x"')
+    )
+    assert not elaborate(experiment).network.coupling["c"].incoming_states
+
+
+def test_the_registry_renders_the_elaborated_record_of_an_experiment_it_is_handed():
+    from tvbo import export
+
+    experiment = _flagged()
+    assert export.render(experiment, "jax") == experiment.render("jax")
+    assert experiment.integration.update_expression is None

@@ -1,6 +1,6 @@
 """`bind` binds every name a coupling's expressions read, once, by the coupling contract every backend translates, and `wiring` says which coupling, and which row of it, feeds each coupling input, every match made by name.
 
-``x_j`` and ``x_i`` are always the placeholders for the gathered states at the source and the local states at the target, the gathered ones where the coupling declares none, so a state called ``x`` is reached as ``x_j[k]``. A bare state name reads the source, and one the coupling does not transmit, a local state included, is refused. A coupling whose pre-expression applies ``x_j`` to each gathered state has a row for each, which an input reads by the state's name. Where the model transmits no state it has no row and feeds no input, and it is refused when its post-expression is not zero over the empty sum.
+``x_j`` and ``x_i`` are always the placeholders for the gathered states at the source and the local states at the target, the gathered ones where the coupling declares none, so a state called ``x`` is reached as ``x_j[k]``. A bare state name reads the source, and one the coupling does not transmit, a local state included, is refused. A name the coupling declares as a parameter is the parameter, also where a state has the same name. A coupling whose pre-expression applies ``x_j`` to each gathered state has a row for each, which an input reads by the state's name. Where the model transmits no state it has no row and feeds no input, and it is refused when its post-expression is not zero over the empty sum.
 """
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from tvbo.datamodel import Coupling, Dynamics
-from tvbo.semantics.coupling import Feed, bind, gathers_nothing, wiring
+from tvbo.semantics.coupling import Feed, accumulated_states, bind, gathers_nothing, wiring
 
 MODEL = Dynamics(
     name="TwoStates",
@@ -43,6 +43,12 @@ def test_a_state_is_read_at_the_source_by_its_bare_name_and_as_state_j_and_at_th
 def test_a_source_state_the_coupling_does_not_transmit_is_refused(states, pre):
     with pytest.raises(ValueError, match=r"reads \['y'\] at the source"):
         bind(MODEL, coupling(pre, **states))
+
+
+@pytest.mark.parametrize("incoming", [["x"], ["x", "y"]])
+def test_a_name_the_coupling_declares_as_a_parameter_is_the_parameter_not_the_state_of_that_name(incoming):
+    binding = bind(MODEL, coupling("y * x_j", incoming_states=incoming, parameters={"y": {"value": 2.0}}))
+    assert (binding.bare, dict(binding.parameters)) == ((), {"y": 2.0})
 
 
 def inputs_model(*inputs: str, local: str | None = None, **declared: dict) -> Dynamics:
@@ -124,3 +130,15 @@ def test_a_coupling_that_gathers_nothing_is_refused_where_its_post_expression_is
         ValueError, match=r"'Linear' transmits no state of TwoStates.*`a \* gx \+ b` is 0\.3\d* over an empty sum"
     ):
         wiring(inputs_model("c0"), {"Linear": nothing_gathered(b=0.3)})
+
+
+def test_a_backend_that_sums_one_state_reads_the_state_a_row_names_else_the_one_state_transmitted():
+    assert accumulated_states(inputs_model("x", "y"), PER_STATE) == {"x": "x", "y": "y"}
+    named = {"c": coupling("[x_j, x_j]", incoming_states=["x"], outsym=["lre", "ffi"])}
+    assert accumulated_states(inputs_model("lre", "ffi"), named) == {"lre": "x", "ffi": "x"}
+
+
+def test_a_backend_that_sums_one_state_refuses_a_named_row_past_several_transmitted_states():
+    named = {"c": coupling("[x_j[0], x_j[1], x_j[0]]", incoming_states=["x", "y"], outsym=["a", "b", "d"])}
+    with pytest.raises(NotImplementedError, match=r"coupling input 'd' of TwoStates reads the row 'd' of the coupling 'c'"):
+        accumulated_states(inputs_model("a", "b", "d"), named)

@@ -1543,7 +1543,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             **kwargs: Backend-specific run options. A `duration` value is applied to the integration settings before running, `active_subject` and `active_session` name the subject the run is of and the session of that subject (`_activate_subject`), and other keys (e.g. `benchmark`, `mode`) are passed through to the backend runner.
 
         Returns:
-            An `ExperimentResult` holding the integrated time series and any observations, with `source` set to this experiment.
+            An `ExperimentResult` holding the integrated time series and any observations, with `source` set to the elaborated experiment the run read (`elaborate`).
 
         Everything the backend needs but the spec does not carry inline is resolved just before the call: network-sourced observations such as an empirical FC target, this subject's dataset-sourced targets reconciled to the model's node labels, parameters sourced from another experiment's operating point (injected as `seed_params`), exploration-builder arguments sourced from another experiment (injected as `builder_data`), and, against *results_root*, the network's ``used:`` references and the arguments bound to another run's or an analysis's output, which the rendered code carries as literals (`references_bound`). Each is set only when present, so an experiment declaring none is unaffected.
 
@@ -1604,10 +1604,10 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         from tvbo.run.runners import RUNNERS
         from tvbo.semantics import refuse_unsupported
 
+        key = Backend.of(format).key
         lower(experiment)
         refuse_unsupported(experiment, format)
         refuse_undrawn_noise(experiment, format)
-        key = Backend.of(format).key
         refuse_unexpanded_run_cells(experiment)
         runner = RUNNERS.get(key)
         if runner is None:
@@ -2603,7 +2603,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         """
         from tvbo import export as _export
 
-        return _export.render(self.elaborate(), format, **kwargs)
+        return _export.render(self, format, **kwargs)
 
     @classmethod
     def supported_export_formats(cls) -> list[dict]:

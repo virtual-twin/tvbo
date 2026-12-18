@@ -97,7 +97,7 @@ class CouplingBinding:
 
 
 def bind(model, coupling) -> CouplingBinding:
-    """*coupling* bound to *model* (`CouplingBinding`); *model* is ``None`` for a coupling read on its own, whose declared states stand for the model's.
+    """*coupling* bound to *model* (`CouplingBinding`); *model* is ``None`` for a coupling read on its own, whose declared states stand for the model's. A name the coupling declares as a parameter is that parameter, also where a state of *model* has the same name; the state is then read as ``<state>_j``, ``<state>_i`` or through the placeholders.
 
     Raises:
         ValueError: A local state *model* does not declare, or a state the pre-expression reads at the source, by its bare name or as ``<state>_j``, that the coupling does not transmit, a local state included: every backend would bind it differently or not at all.
@@ -118,7 +118,8 @@ def bind(model, coupling) -> CouplingBinding:
 
     pre = str(coupling.pre_expression.rhs) if coupling.pre_expression else ""
     post = str(coupling.post_expression.rhs) if coupling.post_expression else ""
-    read_bare = [s for s in referenced(states, pre) if s not in PLACEHOLDERS]
+    parameters = {str(name): p.value for name, p in (coupling.parameters or {}).items()}
+    read_bare = [s for s in referenced(states, pre) if s not in PLACEHOLDERS and s not in parameters]
     read_source = [s for s in states if f"{s}_j" not in PLACEHOLDERS and referenced([f"{s}_j"], pre)]
     ungathered = [s for s in dict.fromkeys(read_bare + read_source) if s not in gathered]
     if ungathered:
@@ -150,7 +151,7 @@ def bind(model, coupling) -> CouplingBinding:
         reads_x_i=bool(referenced(["x_i"], pre)),
         reads_x_j=bool(referenced(["x_j"], pre) or bare or source),
         post_reads_x_i=bool(referenced(["x_i"], post)),
-        parameters=MappingProxyType({str(name): p.value for name, p in (coupling.parameters or {}).items()}),
+        parameters=MappingProxyType(parameters),
         delayed=bool(getattr(coupling, "delayed", False)),
     )
 
@@ -260,8 +261,22 @@ def _feed(model, name: str, coupling_input, key: str, binding: CouplingBinding) 
 
 
 def accumulated_states(model, couplings: Mapping[str, Any]) -> dict[str, str]:
-    """The state each coupling input of *model* reads at the source, for a backend that lowers every coupling as the weighted sum of one transmitted state: the state whose row `wiring` feeds it, the first its coupling transmits where the coupling has one row. An input no coupling feeds, or one whose coupling transmits nothing, reads none."""
-    gathered = {key: transmitted_states(model, coupling) for key, coupling in couplings.items()}
-    return {
-        name: gathered[feed.coupling][feed.index] for name, feed in wiring(model, couplings).items() if gathered[feed.coupling]
-    }
+    """The state each coupling input of *model* reads at the source, for a backend that lowers every coupling as the weighted sum of one transmitted state: the state its row names, else the transmitted state at the row's place, else the one state its coupling transmits. An input no coupling feeds, or one whose coupling transmits nothing, reads none.
+
+    Raises:
+        NotImplementedError: An input reads a row past the states its coupling transmits, a row the coupling's `outsym` names, while the coupling transmits several, so the row is the weighted sum of no one of them.
+    """
+    read = {}
+    for name, feed in wiring(model, couplings).items():
+        states = transmitted_states(model, couplings[feed.coupling])
+        if feed.row in states:
+            read[name] = feed.row
+        elif feed.index < len(states):
+            read[name] = states[feed.index]
+        elif len(states) == 1:
+            read[name] = states[0]
+        elif states:
+            raise NotImplementedError(
+                f"coupling input {name!r} of {model.name} reads the row {feed.row!r} of the coupling {feed.coupling!r}, which transmits {states}, and this backend lowers a coupling as the weighted sum of one transmitted state. Run it on tvboptim, jax or python."
+            )
+    return read

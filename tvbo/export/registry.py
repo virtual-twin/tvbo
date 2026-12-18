@@ -153,7 +153,7 @@ def refuse_undrawn_noise(experiment, key: str) -> None:
 
 
 def render(experiment, fmt_key: str, **kwargs) -> str:
-    """Resolve *fmt_key*, lower *experiment* (:func:`tvbo.multiscale.lower`) for a format that integrates, refuse what it needs and the backend does not support (`tvbo.semantics.refuse_unsupported`), a noise the backend would not draw (`refuse_undrawn_noise`), a transform aimed at a layer its network lacks (`Network.refuse_transforms_without_a_layer`) and a model, a coupling or the experiment's own functions declaring a name the format's language reserves (:func:`tvbo.codegen.code.refuse_reserved_names`), invoke its renderer with every bound argument holding its value (`SimulationExperiment.arguments_bound`), refuse a render that does not read a bound array into its module constant, prune its dead imports, and format it.
+    """Resolve *fmt_key*, read *experiment* elaborated (`SimulationExperiment.elaborate`, which leaves the record it is given as it was), lower it (:func:`tvbo.multiscale.lower`) for a format that integrates, refuse what it needs and the backend does not support (`tvbo.semantics.refuse_unsupported`), a noise the backend would not draw (`refuse_undrawn_noise`), a transform aimed at a layer its network lacks (`Network.refuse_transforms_without_a_layer`) and a model, a coupling or the experiment's own functions declaring a name the format's language reserves (:func:`tvbo.codegen.code.refuse_reserved_names`), invoke its renderer with every bound argument holding its value (`SimulationExperiment.arguments_bound`), refuse a render that does not read a bound array into its module constant, prune its dead imports, and format it.
 
     All three happen here rather than in each renderer so that every backend — including the ones that render through an adapter and never touch the template helpers — is held to the same house style. Pruning precedes formatting because it edits statements and black only edits layout. See :mod:`tvbo.codegen.prune` and :mod:`tvbo.codegen.style`.
     """
@@ -165,6 +165,8 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     fmt = resolve(fmt_key)
     if fmt.renderer is None:
         raise ValueError(f"Export format {fmt.key!r} is import-only; it has no renderer.")
+    if hasattr(experiment, "elaborate"):
+        experiment = experiment.elaborate()
     if fmt.integrates:
         from tvbo.multiscale import lower
         from tvbo.semantics import refuse_unsupported
