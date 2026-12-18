@@ -278,6 +278,7 @@ dynamics:
   coupling_inputs:
     c_glob:
       name: c_glob
+      state: y1
       dimension: 1
       local: false
     local_coupling:

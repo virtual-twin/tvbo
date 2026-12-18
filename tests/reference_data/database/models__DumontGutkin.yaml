@@ -201,6 +201,7 @@ references:
 coupling_inputs:
   c_glob:
     name: c_glob
+    state: V_e
     dimension: 1
     local: false
 state_variables:

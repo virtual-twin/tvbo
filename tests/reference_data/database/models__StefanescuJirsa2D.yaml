@@ -190,6 +190,7 @@ derived_variables:
 coupling_inputs:
   c_glob:
     name: c_glob
+    state: xi
     dimension: 1
     local: false
   local_coupling:

@@ -404,6 +404,7 @@ dynamics:
   coupling_inputs:
     c_glob:
       name: c_glob
+      state: E
       dimension: 1
       local: false
     local_coupling:
