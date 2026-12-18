@@ -1075,7 +1075,6 @@ for expl in exploration_list:
     exp_info['sweep_direction'] = str(getattr(expl, 'sweep_direction', None) or 'up')
     if exp_info['strategy'] == 'nsga2':
         assert exp_info['objectives'], f"nsga2 exploration '{exp_info['name']}' requires objectives"
-        assert 'hypervolume' not in exp_info['objectives'], f"nsga2 exploration '{exp_info['name']}' stores the hypervolume of each generation as `hypervolume`, so no objective can take that name"
         # Resolve each decision axis to a tvboptim state path (+ optional log10 decode).
         _nsga_axes = []
         for _axis in axes_list:

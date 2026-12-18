@@ -240,8 +240,8 @@ def test_the_result_keeps_the_front_and_the_fits_it_held_before(search):
     assert refine.pareto is ga
 
 
-def test_an_objective_named_as_the_stored_hypervolume_is_refused_when_the_code_is_generated():
-    pytest.importorskip("tvboptim")
+def test_an_objective_named_as_the_stored_hypervolume_is_refused_when_the_experiment_loads():
+    """An objective is an observation, and an observation may not take the name the search stores its hypervolume under."""
     spec = copy.deepcopy(PROBE)
     spec["observations"]["hypervolume"] = spec["observations"].pop("freq_level")
     spec["observations"]["hypervolume"]["pipeline"][0]["output"] = "hypervolume"
@@ -250,5 +250,5 @@ def test_an_objective_named_as_the_stored_hypervolume_is_refused_when_the_code_i
         "fc_level": {"value": "observations.fc_level.data"},
         "freq_level": {"value": "observations.hypervolume.data"},
     }
-    with pytest.raises(AssertionError, match="hypervolume"):
-        SimulationExperiment(**spec).render("tvboptim")
+    with pytest.raises(ValueError, match=r"observations 'hypervolume' .* take a name the result already uses"):
+        SimulationExperiment(**spec)

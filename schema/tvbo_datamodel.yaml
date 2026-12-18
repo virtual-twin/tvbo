@@ -4411,7 +4411,11 @@ classes:
             - parameters
             - duration
             - description
+            - record
         slot_usage:
+            record:
+                description: >-
+                    Whether the result container keeps the run's trajectory, as `integration__trajectory`. True keeps it beside every other output, false keeps it out, so a timed forward run declared that way stores its timing record alone; left unset, a run that writes nothing else (no exploration, observation, continuation or fit) keeps it. Saving every output (`tvbo run --save-all`) keeps it whatever this says. A run declared false that recorded nothing else, on a backend that records nothing of its own, is refused when its result is saved. Observations computed from the trajectory are kept or not by their own `record`.
             duration:
                 description: >-
                     Length of the MEASURED window — what the run hands back. Any `transient_time` is prepended to it, so total integrated time is `transient_time + duration` and raising the settle never shortens the data. Every backend measures this same window.
