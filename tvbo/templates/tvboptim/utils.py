@@ -5553,7 +5553,7 @@ def normalize_n_parallel(expl: Any):
 def refuse_untimed_parts(explorations: list[dict[str, Any]], forward_run: bool) -> None:
     """Raise where a declared timing record (``execution.timing``) has a part the generated script cannot time, or no part at all.
 
-    *explorations* are the experiment's resolved explorations and *forward_run* whether its run integrates the base simulation, which a run with algorithms does not. An exploration is timed at its one mapped execution. A search (``strategy: nsga2``), a warm-started sweep (``sweep_seeding: from_previous``, which an adiabatic scan is) and a branch restart have none: each is a host loop over many compiled calls, compiled anew when repeated. The forward run is recorded as the part ``integration``, a name no timed exploration can take.
+    *explorations* are the experiment's resolved explorations and *forward_run* whether its run integrates the base simulation, which a run with algorithms does not. An exploration is timed at its one mapped execution. A search (``strategy: nsga2``), a warm-started sweep (``sweep_seeding: from_previous``, which an adiabatic scan is) and a branch restart have none: each is a host loop over many compiled calls, compiled anew when repeated. The forward run is recorded as the part ``integration``, a name no exploration can take, since it names a slot of the experiment (`tvbo.behaviour.experiment.SimulationExperiment.settle`).
     """
     untimed = [
         x["name"]
@@ -5564,11 +5564,6 @@ def refuse_untimed_parts(explorations: list[dict[str, Any]], forward_run: bool) 
         raise NotImplementedError(
             f"`execution.timing` times an exploration at its one mapped execution, and {', '.join(map(repr, untimed))} has none: a search, a warm-started sweep and a branch restart are host loops over many compiled calls. "
             "Time such an exploration in an experiment that declares it as a grid, or remove `execution.timing`."
-        )
-    if any(x["name"] == "integration" for x in explorations):
-        raise NotImplementedError(
-            "`execution.timing` records the forward run as the part `integration` and each exploration under its own name, so an exploration named `integration` cannot be told from the forward run. "
-            "Rename the exploration, or remove `execution.timing`."
         )
     if not forward_run and not explorations:
         raise NotImplementedError(

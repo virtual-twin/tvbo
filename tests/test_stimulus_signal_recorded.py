@@ -52,7 +52,7 @@ def test_saved_container_carries_the_signal(tmp_path):
     written = exp.run().save(tmp_path)
     ds = xr.open_dataset(next(p for p in written if str(p).endswith(".h5")))
     assert "event__I" in ds
-    time = ds["integration"].coords["time"].values
+    time = ds["integration__trajectory"].coords["time"].values
     np.testing.assert_array_equal(ds["event__I"].values, np.where((time >= 10.0) & (time < 15.0), 2.0, 0.0))
 
 
