@@ -2274,6 +2274,11 @@ def run_simulation(
     % if stochastic_param_info:
     _inject_stochastic_trajectories(state, ${f'{transient_time} + ' if has_transient else ''}t1, dt, key=jax.random.key(${list(stochastic_param_info.values())[0]['seed']}))
     % endif
+    % if has_noise:
+    # Keyed whether or not `run_main` integrates the window, since a fit integrates the state handed back.
+    if getattr(state, 'noise', None) is not None:
+        state.noise.key = _noise_key
+    % endif
 
     result = None
     observations = None
@@ -2281,10 +2286,6 @@ def run_simulation(
     _stream_fn = None   # bound below only when run_main; keep the return's stream_fn= safe otherwise
 % endif
     if run_main:
-        % if has_noise:
-        if getattr(state, 'noise', None) is not None:
-            state.noise.key = _noise_key
-        % endif
 % if _base_stream:
         _stream_fn, _ = prepare(   # folds in-carry over ${_base_bs}-step blocks; no trajectory
             network, get_solver(block_size=${_base_bs}),
