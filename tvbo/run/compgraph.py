@@ -125,8 +125,8 @@ def node_coupling(model, couplings) -> NodeCoupling:
 
     inputs = get_coupling_terms(model)[1]
     pairs: dict[str, list[tuple[int, int]]] = {}
-    for name, (key, row) in wiring(model, couplings).items():
-        pairs.setdefault(key, []).append((inputs.index(name), row))
+    for name, feed in wiring(model, couplings).items():
+        pairs.setdefault(feed.coupling, []).append((inputs.index(name), feed.index))
     feeds = []
     for key, fed in pairs.items():
         transforms = coupling_transforms(model, couplings[key])

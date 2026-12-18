@@ -652,9 +652,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         # Each input the network's couplings feed (`wiring`), but by a `Linear` it does not name, which stays a free symbol.
         net_coup = network_couplings(self.network)
         coupling_map = {
-            name: (net_coup[key], row)
-            for name, (key, row) in wiring(self.dynamics, net_coup).items()
-            if key == name or str(getattr(net_coup[key], "name", "")) != "Linear"
+            name: (net_coup[feed.coupling], feed.index)
+            for name, feed in wiring(self.dynamics, net_coup).items()
+            if feed.coupling == name or str(getattr(net_coup[feed.coupling], "name", "")) != "Linear"
         }
 
         # If no coupling to resolve, return dynamics as-is

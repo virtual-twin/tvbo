@@ -67,6 +67,7 @@ functions:
       rhs: 2*e0 / (1 + exp(r*(v0 - v)))
 coupling_inputs:
   c_glob:
+    state: y1
     description: "Long-range input to the pyramidal population (pre-filter)."
 state_variables:
   y0:

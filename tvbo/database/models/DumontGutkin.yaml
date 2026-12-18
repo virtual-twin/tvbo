@@ -158,7 +158,7 @@ description: ''
 references:
 - Dumont2019
 coupling_inputs:
-  c_glob: {}
+  c_glob: {state: V_e}
 state_variables:
   V_e:
     domain:

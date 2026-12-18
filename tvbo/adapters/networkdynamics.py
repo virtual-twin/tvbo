@@ -636,12 +636,12 @@ class NetworkDynamicsAdapter(BaseAdapter):
 
         edge = next(iter(couplings), None)
         fed = wiring(model, couplings)
-        elsewhere = {name: key for name, (key, _) in fed.items() if key != edge}
+        elsewhere = {name: feed.coupling for name, feed in fed.items() if feed.coupling != edge}
         if elsewhere:
             raise NotImplementedError(
                 f"the coupling inputs {sorted(elsewhere)} of {model.name} are fed by the couplings {sorted(set(elsewhere.values()))}, and the NetworkDynamics.jl templates place one coupling, {edge}, on the network's edges. Run it on tvboptim or python."
             )
-        return {name: row for name, (_, row) in fed.items()}
+        return {name: feed.index for name, feed in fed.items()}
 
     def prepare_context(self) -> dict:
         """The shared context, plus each coupling's split between edge and node (`coupling_split`), the graph the template builds (`graph_layout`), each node's vertex row (`node_rows`) and declared initial values (`node_state`), how each dynamics' vertex meets the edges (`vertex_layout`), and whether the network needs its component models copied per index.

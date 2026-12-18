@@ -149,8 +149,8 @@ derived_parameters:
       rhs: a*sqrt(sigma)*iU0
       latex: false
 coupling_inputs:
-  c_glob0: {}
-  c_glob1: {}
+  c_glob0: {state: xi}
+  c_glob1: {state: alpha}
   local_coupling: {local: true}
 state_variables:
   xi:

@@ -1,4 +1,4 @@
-"""`bind` binds every name a coupling's expressions read, once, by the coupling contract every backend translates, and `wiring` says which coupling, and which row of it, feeds each coupling input.
+"""`bind` binds every name a coupling's expressions read, once, by the coupling contract every backend translates, and `wiring` says which coupling, and which row of it, feeds each coupling input, every match made by name.
 
 ``x_j`` and ``x_i`` are always the placeholders for the gathered states at the source and the local states at the target, the gathered ones where the coupling declares none, so a state called ``x`` is reached as ``x_j[k]``. A bare state name reads the source, and one the coupling does not transmit, a local state included, is refused. A coupling whose pre-expression applies ``x_j`` to each of several gathered states has a row for each, and feeds the k-th input its k-th row, as TVB hands a model the coupling of its k-th coupling variable.
 """
@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from tvbo.datamodel import Coupling, Dynamics
-from tvbo.semantics.coupling import bind, wiring
+from tvbo.semantics.coupling import Feed, bind, wiring
 
 MODEL = Dynamics(
     name="TwoStates",
@@ -45,33 +45,57 @@ def test_a_source_state_the_coupling_does_not_transmit_is_refused(states, pre):
         bind(MODEL, coupling(pre, **states))
 
 
-def inputs_model(*inputs: str, local: str | None = None, **sources: str) -> Dynamics:
-    declared = {name: {"source": sources[name]} if name in sources else {} for name in inputs}
+def inputs_model(*inputs: str, local: str | None = None, **declared: dict) -> Dynamics:
+    """`MODEL` with the global coupling *inputs*, each declared as *declared* gives it, and a *local* one."""
+    slots = {name: declared.get(name, {}) for name in inputs}
     if local:
-        declared[local] = {"local": True}
-    return MODEL.model_copy(update={"coupling_inputs": Dynamics(name="m", coupling_inputs=declared).coupling_inputs})
+        slots[local] = {"local": True}
+    return MODEL.model_copy(update={"coupling_inputs": Dynamics(name="m", coupling_inputs=slots).coupling_inputs})
 
 
-def test_a_coupling_with_a_row_per_gathered_state_feeds_the_k_th_input_its_k_th_row():
-    model = inputs_model("c0", "c1", local="lc")
-    assert wiring(model, {"Linear": coupling("x_j", incoming_states=["x", "y"])}) == {"c0": ("Linear", 0), "c1": ("Linear", 1)}
+PER_STATE = {"Linear": coupling("x_j", incoming_states=["x", "y"])}
+"""One coupling that applies to each state it transmits, so its output has the rows ``x`` and ``y``."""
 
 
-def test_a_coupling_with_more_rows_than_inputs_feeds_its_first_rows():
-    assert wiring(inputs_model("c0"), {"Linear": coupling("x_j", incoming_states=["x", "y"])}) == {"c0": ("Linear", 0)}
+def test_an_input_reads_the_row_its_state_names_whatever_the_order():
+    model = inputs_model("c0", "c1", local="lc", c0={"state": "y"}, c1={"state": "x"})
+    assert wiring(model, PER_STATE) == {"c0": Feed("Linear", "y", 1), "c1": Feed("Linear", "x", 0)}
+
+
+def test_several_inputs_may_read_one_row():
+    model = inputs_model("c0", "c1", c0={"state": "y"}, c1={"state": "y"})
+    assert wiring(model, PER_STATE) == {"c0": Feed("Linear", "y", 1), "c1": Feed("Linear", "y", 1)}
+
+
+def test_an_input_reads_the_output_of_its_own_name():
+    couplings = {"Both": coupling("[x, y]", incoming_states=["x", "y"], outsym=["c1", "c0"])}
+    assert wiring(inputs_model("c0", "c1"), couplings) == {"c0": Feed("Both", "c0", 1), "c1": Feed("Both", "c1", 0)}
 
 
 def test_a_coupling_with_one_row_feeds_it_to_every_input():
     couplings = {"Diff": coupling("x_j[0] - x_j[1]", incoming_states=["x", "y"])}
-    assert wiring(inputs_model("c0", "c1"), couplings) == {"c0": ("Diff", 0), "c1": ("Diff", 0)}
+    assert wiring(inputs_model("c0", "c1"), couplings) == {"c0": Feed("Diff", None, 0), "c1": Feed("Diff", None, 0)}
 
 
 def test_inputs_named_by_source_or_by_key_take_that_coupling():
     couplings = {"fast": coupling("x_j", incoming_states=["x"]), "slow": coupling("y_j", incoming_states=["y"])}
-    assert wiring(inputs_model("slow", "c", c="fast"), couplings) == {"slow": ("slow", 0), "c": ("fast", 0)}
+    fed = wiring(inputs_model("slow", "c", c={"source": "fast"}), couplings)
+    assert fed == {"c": Feed("fast", "x", 0), "slow": Feed("slow", None, 0)}
 
 
-def test_a_coupling_with_several_rows_but_fewer_than_its_inputs_is_refused():
-    model = inputs_model("c0", "c1", "c2")
-    with pytest.raises(ValueError, match=r"more than it has rows"):
-        wiring(model, {"Linear": coupling("x_j", incoming_states=["x", "y"])})
+@pytest.mark.parametrize(
+    ("declared", "said"),
+    [
+        ({}, r"'c0' of TwoStates.*\['x', 'y'\], and names none of them"),
+        ({"state": "z"}, r"names the state 'z', which is not among them"),
+    ],
+)
+def test_an_input_that_names_no_row_of_a_coupling_of_several_is_refused(declared, said):
+    with pytest.raises(ValueError, match=said):
+        wiring(inputs_model("c0", c0=declared), PER_STATE)
+
+
+def test_inputs_that_name_no_coupling_while_several_are_left_are_refused():
+    couplings = {"fast": coupling("x_j", incoming_states=["x"]), "slow": coupling("x_j", incoming_states=["y"])}
+    with pytest.raises(ValueError, match=r"\['c0', 'c1'\] of TwoStates name no coupling.*\['fast', 'slow'\]"):
+        wiring(inputs_model("c0", "c1"), couplings)

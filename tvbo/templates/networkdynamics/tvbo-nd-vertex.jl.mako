@@ -31,14 +31,8 @@ all_symbols = sv_names + param_names + ct_names + dv_names + dp_names
 func_names = {str(fname): str(fname) for fname in (getattr(model, 'functions', None) or {}).keys()}
 juliacode = lambda expr: render_expression(expr, format='julia', parameters=all_symbols, user_functions=func_names)
 
-# Multi-dim esum is broadcast when there is a single coupling term, n_out > 1, and every SV equation is just that term
-use_broadcast = (
-    len(ct_names) == 1 and n_out > 1
-    and all(str(sv.equation.rhs).strip() == ct_names[0]
-            for sv in model.state_variables.values())
-)
 # The post-expression and its parameters reach only a vertex that reads esum
-post = split if split is not None and split['post'] is not None and (use_broadcast or inputs) else None
+post = split if split is not None and split['post'] is not None and inputs else None
 post_parameters = post['post_parameters'] if post else []
 post_syms = [sym for _, sym, _ in post_parameters]
 f_params = param_names + post_syms + held
@@ -65,10 +59,6 @@ function ${model.name}_f!(dx, ${arg_x}, esum, p, t)
     esum = (${", ".join(held)},)
 % endif
 
-    % if use_broadcast:
-    ## Multi-dim coupling: all SVs = coupling term → broadcast the (post-applied) esum directly
-    dx .= ${summed('esum', post, post_syms, dotted=True)}
-    % else:
     ## Coupling terms: map edge outputs to named coupling variables
     % for ct in ct_names:
     % if ct in inputs:
@@ -115,7 +105,6 @@ function ${model.name}_f!(dx, ${arg_x}, esum, p, t)
     % for i, sv in enumerate(model.state_variables.values()):
     dx[${i + 1}] = ${juliacode(sv.equation.rhs)}
     % endfor
-    % endif
     nothing
 end
 
@@ -132,14 +121,13 @@ vertex_${model.name} = VertexModel(;
 % endif
     name = :${model.name},
 )
-<%def name="summed(x, post, post_syms, dotted=False)">\
-## The coupling input from summed edge input x: the post-expression's function applied once, broadcast over esum when dotted, or x itself where the post-expression is the identity.
-<% dot = '.' if dotted else '' %>\
+<%def name="summed(x, post, post_syms)">\
+## The coupling input from summed edge input x: the post-expression's function applied to it, or x itself where the post-expression is the identity.
 % if post is None:
 ${x}\
 % elif post_syms:
-${post['post_function']}${dot}(${x}, ${'Ref(' if dotted else ''}(${", ".join(post_syms)},)${')' if dotted else ''})\
+${post['post_function']}(${x}, (${", ".join(post_syms)},))\
 % else:
-${post['post_function']}${dot}(${x})\
+${post['post_function']}(${x})\
 % endif
 </%def>

@@ -247,9 +247,9 @@ derived_variables:
       - condition: 'True'
         expression: '0.0'
 coupling_inputs:
-  c_glob0: {}
-  c_glob1: {}
-  c_glob2: {}
+  c_glob0: {state: x1}
+  c_glob1: {state: x2}
+  c_glob2: {state: x_rs}
   local_coupling: {local: true}
 state_variables:
   g:

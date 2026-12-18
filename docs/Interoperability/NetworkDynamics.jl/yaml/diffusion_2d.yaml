@@ -17,15 +17,18 @@ dynamics:
     autonomous: true
     parameters: {}
     coupling_inputs:
-        c_flow:
-            description: "Aggregated edge flow into this vertex (2D vector: flow_x, flow_phi)"
-            dimension: 2
+        c_x:
+            description: "Aggregated edge flow of x into this vertex"
+            state: x
+        c_phi:
+            description: "Aggregated edge flow of phi into this vertex"
+            state: phi
     state_variables:
         x:
             label: "Diffusion state x"
             description: "First quantity diffusing on the network"
             equation:
-                rhs: "c_flow"
+                rhs: "c_x"
             initial_value: 0.0
             distribution:
                 name: Uniform
@@ -37,7 +40,7 @@ dynamics:
             label: "Diffusion state phi"
             description: "Second quantity diffusing on the network"
             equation:
-                rhs: "c_flow"
+                rhs: "c_phi"
             initial_value: 0.0
             distribution:
                 name: Gaussian

@@ -305,7 +305,7 @@ def to_tvboptim(
         couplings = network_couplings(network)
         coup_dict = {key: coup_obj.execute("tvboptim") for key, coup_obj in couplings.items()}
         fed = wiring(dyn_obj, couplings) if dyn_obj is not None else {}
-        coupling = {name: coup_dict[key] for name, (key, _) in fed.items()} or coup_dict
+        coupling = {name: coup_dict[feed.coupling] for name, feed in fed.items()} or coup_dict
 
     if dynamics is None or coupling is None:
         raise ValueError(

@@ -381,11 +381,11 @@ def test_a_custom_edge_body_is_weighted_after_it_runs():
     assert "function BeamForce_obsf!(obsout, u, v_src, v_dst, (K, L, w,), t)" in code
 
 
-def test_a_multidimensional_coupling_is_weighted_and_post_applied_elementwise(tmp_path):
+def test_a_multidimensional_coupling_is_weighted_and_post_applied_per_input(tmp_path):
     spec = yaml.safe_load((DOCS / "diffusion_2d.yaml").read_text())
     code = SimulationExperiment.from_file(str(DOCS / "diffusion_2d.yaml")).render_code(format="networkdynamics")
     assert "    e_dst .= w .* (@. v_src .- v_dst)" in code
-    assert "    dx .= esum" in code
+    assert "    c_x = esum[1]\n    c_phi = esum[2]\n" in code
 
     coupling = spec["network"]["coupling"]["DiffusiveCoupling2D"]
     coupling["parameters"] = {"k": {"name": "k", "value": 0.5}}
@@ -393,7 +393,10 @@ def test_a_multidimensional_coupling_is_weighted_and_post_applied_elementwise(tm
     (tmp_path / "diffusion_2d.yaml").write_text(yaml.safe_dump(spec, sort_keys=False))
     code = SimulationExperiment.from_file(str(tmp_path / "diffusion_2d.yaml")).render_code(format="networkdynamics")
     assert "DiffusiveCoupling2D_post(gx, (k,)) = gx .* k" in code
-    assert "    dx .= DiffusiveCoupling2D_post.(esum, Ref((DiffusiveCoupling2D_k,)))" in code
+    assert (
+        "    c_x = DiffusiveCoupling2D_post(esum[1], (DiffusiveCoupling2D_k,))\n    c_phi = DiffusiveCoupling2D_post(esum[2], (DiffusiveCoupling2D_k,))\n"
+        in code
+    )
 
 
 # ── An event on one line runs on its declared direction and trips both ────

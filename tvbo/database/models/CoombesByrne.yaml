@@ -55,7 +55,7 @@ parameters:
 references:
 - Byrne2020
 coupling_inputs:
-  c_glob: {}
+  c_glob: {state: V}
 state_variables:
   V:
     domain:

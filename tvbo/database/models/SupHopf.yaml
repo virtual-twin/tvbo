@@ -28,8 +28,8 @@ derived_variables:
       rhs: local_coupling*x
       latex: false
 coupling_inputs:
-  c_glob0: {}
-  c_glob1: {}
+  c_glob0: {state: x}
+  c_glob1: {state: y}
   local_coupling: {local: true}
 state_variables:
   x:

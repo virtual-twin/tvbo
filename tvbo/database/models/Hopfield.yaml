@@ -36,8 +36,8 @@ references:
 - Hopfield1984
 - Hopfield1982
 coupling_inputs:
-  c_glob0: {}
-  c_glob1: {}
+  c_glob0: {state: theta}
+  c_glob1: {state: x}
 state_variables:
   theta:
     domain:

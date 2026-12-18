@@ -147,8 +147,8 @@ derived_variables:
       latex: false
     record: true
 coupling_inputs:
-  c_glob0: {}
-  c_glob1: {}
+  c_glob0: {state: x1}
+  c_glob1: {state: x2}
   local_coupling: {local: true}
 state_variables:
   x1:

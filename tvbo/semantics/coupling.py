@@ -70,13 +70,19 @@ class CouplingBinding:
         return _is_list(self.pre)
 
     @property
+    def per_state(self) -> bool:
+        """Whether the pre-expression reads ``x_j`` unindexed and is no list, so the coupling applies to every gathered state, as TVB applies a coupling to every coupling variable."""
+        return not self.is_list and bool(re.search(r"\bx_j\b(?!\s*\[)", self.pre))
+
+    @property
+    def row_names(self) -> tuple[str, ...]:
+        """The name of each row of the coupling's output, by which a coupling input reads it (`wiring`): the declared outputs, else the gathered states of a coupling that applies to each (`per_state`); none for any other coupling, whose one row needs no name."""
+        return self.outputs or (self.gathered if self.per_state else ())
+
+    @property
     def rows(self) -> int:
-        """The rows of the coupling's output: one per declared output where it names them, else one per gathered state where the pre-expression reads ``x_j`` unindexed, so it applies to every gathered state as TVB applies a coupling to every coupling variable; one otherwise."""
-        if self.outputs:
-            return len(self.outputs)
-        if self.is_list or not re.search(r"\bx_j\b(?!\s*\[)", self.pre):
-            return 1
-        return len(self.gathered)
+        """The rows of the coupling's output: one per name where its rows are named (`row_names`), one otherwise, and none for a coupling that applies to each gathered state and gathers none."""
+        return len(self.row_names) if self.outputs or self.per_state else 1
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -160,13 +166,22 @@ def _is_list(expression: str) -> bool:
     return text.startswith("[") and text.endswith("]")
 
 
-def wiring(model, couplings: Mapping[str, Any]) -> dict[str, tuple[str, int]]:
-    """Which of *couplings*, by key, feeds each coupling input of *model*, and which row of its output (`CouplingBinding.rows`).
+@dataclass(frozen=True)
+class Feed:
+    """What feeds one coupling input: the ``coupling``, by its key, and the ``row`` of its output the input reads, by its name (`CouplingBinding.row_names`), ``None`` for the one row of a coupling that names none. ``index`` is that row's place among the coupling's rows, for a backend that lowers them to an array."""
 
-    An input names its coupling by ``source``, else shares a coupling's key. The inputs left are fed by the one coupling left, the k-th of them its k-th row where its output has several, as TVB hands a model the coupling of its k-th coupling variable, and its one row each otherwise; or, where as many couplings as inputs are left, one each in declaration order. A local input (`is_local_coupling`) is a node's own coupling, which no network coupling feeds.
+    coupling: str
+    row: str | None
+    index: int
+
+
+def wiring(model, couplings: Mapping[str, Any]) -> dict[str, Feed]:
+    """What feeds each coupling input of *model*: which of *couplings*, and which row of its output (`Feed`), every match made by name.
+
+    An input names its coupling by ``source``, else shares a coupling's key, else takes the one coupling no input names. Of a coupling of several rows it reads the row its ``state`` names, else the row of its own name; a coupling of one row feeds that row to every input. A local input (`is_local_coupling`) is a node's own coupling, which no network coupling feeds, and an input left when every coupling is named reads none.
 
     Raises:
-        ValueError: The one coupling left has several rows, but fewer than the inputs it is left to feed.
+        ValueError: Inputs name no coupling while several couplings are left for them, or an input names no row of a coupling of several rows.
     """
     from tvbo.templates.base.utils import is_local_coupling
 
@@ -175,32 +190,43 @@ def wiring(model, couplings: Mapping[str, Any]) -> dict[str, tuple[str, int]]:
         if model is not None
         else {}
     )
-    fed: dict[str, tuple[str, int]] = {}
     if not inputs or not couplings:
-        return fed
-    for name, coupling_input in inputs.items():
-        source = getattr(coupling_input, "source", None)
-        if source in couplings:
-            fed[name] = (source, 0)
-    for name in inputs:
-        if name not in fed and name in couplings:
-            fed[name] = (name, 0)
-    left = [name for name in inputs if name not in fed]
-    unused = [key for key in couplings if key not in {key for key, _ in fed.values()}]
-    if len(unused) == 1 and left:
-        key = unused[0]
-        binding = bind(model, couplings[key])
-        if 1 < binding.rows < len(left):
-            raise ValueError(
-                f"coupling {key!r} applies its pre-expression to each of the states it gathers, {list(binding.gathered)}, one row each, and is left to feed the {len(left)} coupling inputs {left}, more than it has rows. Declare one incoming state per input, or a coupling of its own for each input past them, named by the input's `source`."
-            )
-        fed.update({name: (key, k if binding.rows > 1 else 0) for k, name in enumerate(left)})
-    elif len(unused) == len(left):
-        fed.update({name: (key, 0) for name, key in zip(left, unused, strict=True)})
-    return fed
+        return {}
+    named = {name: source for name, ci in inputs.items() if (source := getattr(ci, "source", None)) in couplings}
+    named |= {name: name for name in inputs if name not in named and name in couplings}
+    left = [name for name in inputs if name not in named]
+    unused = [key for key in couplings if key not in set(named.values())]
+    if left and len(unused) > 1:
+        raise ValueError(
+            f"the coupling inputs {left} of {model.name} name no coupling, and the network declares several they could read, {unused}. State each input's coupling as its `source`, or key the coupling by the input's name."
+        )
+    named |= dict.fromkeys(left, unused[0]) if unused else {}
+    bindings = {key: bind(model, couplings[key]) for key in dict.fromkeys(named.values())}
+    return {name: _feed(model, name, inputs[name], key, bindings[key]) for name, key in named.items()}
+
+
+def _feed(model, name: str, coupling_input, key: str, binding: CouplingBinding) -> Feed:
+    """The `Feed` of the coupling input *name* of *model* from the coupling *key*, bound as *binding*.
+
+    Raises:
+        ValueError: The coupling has several rows and the input names none of them, by its ``state`` or by its own name.
+    """
+    rows = binding.row_names
+    if binding.rows <= 1:
+        return Feed(key, rows[0] if rows else None, 0)
+    state = getattr(coupling_input, "state", None)
+    row = state or name
+    if row not in rows:
+        asked = f"names the state {state!r}, which is not among them" if state else "names none of them"
+        raise ValueError(
+            f"coupling input {name!r} of {model.name} reads the coupling {key!r}, whose output has one row for each of {list(rows)}, and {asked}. State the one it receives, as in `{name}: {{state: {rows[0]}}}`, or declare the one state the coupling transmits as its `incoming_states`."
+        )
+    return Feed(key, row, rows.index(row))
 
 
 def accumulated_states(model, couplings: Mapping[str, Any]) -> dict[str, str]:
-    """The state each coupling input of *model* reads at the source, for a backend that lowers every coupling as the weighted sum of one transmitted state: the k-th state its coupling transmits where `wiring` feeds the inputs row by row, the first otherwise. An input no coupling feeds, or one whose coupling transmits nothing, reads none."""
+    """The state each coupling input of *model* reads at the source, for a backend that lowers every coupling as the weighted sum of one transmitted state: the state whose row `wiring` feeds it, the first its coupling transmits where the coupling has one row. An input no coupling feeds, or one whose coupling transmits nothing, reads none."""
     gathered = {key: transmitted_states(model, coupling) for key, coupling in couplings.items()}
-    return {name: gathered[key][row] for name, (key, row) in wiring(model, couplings).items() if gathered[key]}
+    return {
+        name: gathered[feed.coupling][feed.index] for name, feed in wiring(model, couplings).items() if gathered[feed.coupling]
+    }

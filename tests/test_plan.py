@@ -14,6 +14,7 @@ import pytest
 from tvbo import SimulationExperiment
 from tvbo.adapters.base import BaseAdapter, dense_matrix
 from tvbo.semantics import plan
+from tvbo.semantics.coupling import Feed
 
 EXPERIMENTS = sorted((Path(__file__).resolve().parents[1] / "tvbo/database/experiments").glob("*.yaml"))
 DELAYED = next(path for path in EXPERIMENTS if path.stem == "Delay_Speed_Synchronization")
@@ -67,9 +68,9 @@ def test_a_coupling_is_bound_to_the_states_it_gathers():
 
 
 def test_the_plan_states_which_coupling_feeds_each_input():
-    """Epileptor's two global inputs each take one row of the one coupling, as TVB hands a model the coupling of its k-th coupling variable; its local input is fed by none."""
+    """Epileptor's two global inputs each take the row of the one coupling that carries the state they name; its local input is fed by none."""
     experiment = SimulationExperiment(
         dynamics={"name": "Epileptor", "iri": "tvbo:models/Epileptor"},
         network={"number_of_nodes": 3, "coupling": {"Linear": {"iri": "tvbo:coupling_functions/Linear"}}},
     )
-    assert dict(plan(experiment).inputs) == {"c_glob0": ("Linear", 0), "c_glob1": ("Linear", 1)}
+    assert dict(plan(experiment).inputs) == {"c_glob0": Feed("Linear", "x1", 0), "c_glob1": Feed("Linear", "x2", 1)}

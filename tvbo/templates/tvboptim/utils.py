@@ -1311,7 +1311,9 @@ def resolve_coupling_input_map(model, all_couplings):
 
     Returns ``(ci_coupling_map, func_to_first_ci)`` where ``ci_coupling_map`` maps ci_name -> (func_name, coupling_obj) and ``func_to_first_ci`` maps func_name to the first ci_name using it, which names the coupling's parameters in the network state and whose dimension and keys its coupling class is rendered with.
     """
-    ci_coupling_map = {name: (key, all_couplings[key]) for name, (key, _) in wiring(model, all_couplings or {}).items()}
+    ci_coupling_map = {
+        name: (feed.coupling, all_couplings[feed.coupling]) for name, feed in wiring(model, all_couplings or {}).items()
+    }
     func_to_first_ci = {}
     for name, (key, _) in ci_coupling_map.items():
         func_to_first_ci.setdefault(key, name)
@@ -1320,14 +1322,14 @@ def resolve_coupling_input_map(model, all_couplings):
 
 def coupling_input_rows(model, all_couplings) -> dict[str, int]:
     """The row of its coupling's output each coupling input of *model* reads (`tvbo.semantics.coupling.wiring`)."""
-    return {name: row for name, (_, row) in wiring(model, all_couplings or {}).items()}
+    return {name: feed.index for name, feed in wiring(model, all_couplings or {}).items()}
 
 
 def coupling_rows_read(model, all_couplings) -> dict[str, int]:
     """How many rows of each coupling's output, by key, the coupling inputs of *model* read (`tvbo.semantics.coupling.wiring`)."""
     read: dict[str, int] = {}
-    for key, row in wiring(model, all_couplings or {}).values():
-        read[key] = max(read.get(key, 1), row + 1)
+    for feed in wiring(model, all_couplings or {}).values():
+        read[feed.coupling] = max(read.get(feed.coupling, 1), feed.index + 1)
     return read
 
 

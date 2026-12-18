@@ -12,7 +12,7 @@ from typing import Any
 
 import numpy as np
 
-from tvbo.semantics.coupling import CouplingBinding, bind, wiring
+from tvbo.semantics.coupling import CouplingBinding, Feed, bind, wiring
 
 
 @dataclass(frozen=True)
@@ -104,12 +104,12 @@ class ContinuationSetup:
 
 @dataclass(frozen=True)
 class Plan:
-    """The derived values of one run of an experiment, one part per concern; keyed parts are keyed as the experiment keys them. ``inputs`` maps each coupling input of the model a network coupling feeds to the coupling's key and the row of its output it reads."""
+    """The derived values of one run of an experiment, one part per concern; keyed parts are keyed as the experiment keys them. ``inputs`` maps each coupling input of the model a network coupling feeds to what feeds it (`Feed`): the coupling, by key, and the row of its output, by name."""
 
     window: Window
     solver: Solver
     couplings: Mapping[str, CouplingBinding]
-    inputs: Mapping[str, tuple[str, int]]
+    inputs: Mapping[str, Feed]
     connectivity: Connectivity
     nodes: NodeValues
     noise: NoiseProcess
@@ -123,7 +123,7 @@ def plan(experiment) -> Plan:
     """The plan of *experiment*, built from its elaborated record; *experiment* is left as it was.
 
     Raises:
-        ValueError: The experiment does not elaborate (`elaborate`), a coupling reads a state it does not transmit (`bind`), or a coupling has fewer rows than the inputs it is left to feed (`wiring`).
+        ValueError: The experiment does not elaborate (`elaborate`), a coupling reads a state it does not transmit (`bind`), or a coupling input names no coupling or no row of the one that feeds it (`wiring`).
     """
     from tvbo.adapters.base import BaseAdapter, coupling_evaluation_in_effect
     from tvbo.semantics.elaborate import elaborate

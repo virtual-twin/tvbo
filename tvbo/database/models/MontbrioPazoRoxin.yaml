@@ -69,8 +69,8 @@ description: ''
 references:
 - Montbrio2015
 coupling_inputs:
-  c_glob0: {}
-  c_glob1: {}
+  c_glob0: {state: V}
+  c_glob1: {state: r}
 state_variables:
   V:
     domain:

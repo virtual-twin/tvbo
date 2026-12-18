@@ -175,8 +175,8 @@ derived_variables:
       - condition: 'True'
         expression: zcond + 4*(-x0 + x1)
 coupling_inputs:
-  c_glob0: {}
-  c_glob1: {}
+  c_glob0: {state: x1}
+  c_glob1: {state: x2}
   local_coupling: {local: true}
 state_variables:
   g:
