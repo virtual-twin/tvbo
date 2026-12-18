@@ -82,3 +82,17 @@ def test_config_path():
     res = runner.invoke(app, ["config", "path"])
     assert res.exit_code == 0
     assert "tvbo" in res.stdout
+
+
+def test_validate_schema_takes_a_fragment_without_its_name_as_a_keyed_member(tmp_path):
+    """A shared fragment leaves out the `name` the key including it gives, and is valid as that keyed member; so is a record that states its name, and a body the class does not take still fails."""
+    (tmp_path / "desc-io_parameter.yaml").write_text("tvbo_class: tvbo:Parameter\nvalue: 0.32\n")
+    res = runner.invoke(app, ["validate", "schema", str(tmp_path / "desc-io_parameter.yaml")])
+    assert res.exit_code == 0, res.output
+    assert "valid Parameter." in res.stdout
+    (tmp_path / "named.yaml").write_text("tvbo_class: tvbo:Parameter\nname: I_o\nvalue: 0.32\n")
+    res = runner.invoke(app, ["validate", "schema", str(tmp_path / "named.yaml")])
+    assert res.exit_code == 0, res.output
+    assert "valid Parameter." in res.stdout
+    (tmp_path / "desc-bad_parameter.yaml").write_text("tvbo_class: tvbo:Parameter\ndomain: 3\n")
+    assert runner.invoke(app, ["validate", "schema", str(tmp_path / "desc-bad_parameter.yaml")]).exit_code == 1
