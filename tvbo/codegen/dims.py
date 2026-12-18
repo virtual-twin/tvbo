@@ -221,8 +221,16 @@ LABEL_EPSILONS = 16
 """How many machine epsilons of the coarser float labels two labels may differ by, where that is more than :data:`LABEL_RTOL`, and name the same entry: a stamp stored in float32 lies within a few of its epsilons of the same stamp in float64."""
 
 
+def _label_rtol(a: np.ndarray, b: np.ndarray) -> float | None:
+    """The relative difference within which labels of *a* and *b* name the same entry, :data:`LABEL_RTOL` or :data:`LABEL_EPSILONS` epsilons of the coarser float dtype, whichever is wider; ``None`` where one holds no float and they are compared exactly, or either holds no number."""
+    eps = [np.finfo(x.dtype).eps for x in (a, b) if np.issubdtype(x.dtype, np.floating)]
+    if not eps or not all(np.issubdtype(x.dtype, np.number) for x in (a, b)):
+        return None
+    return max(LABEL_RTOL, LABEL_EPSILONS * max(eps))
+
+
 def same_labels(a, b) -> bool:
-    """Whether *a* and *b* are the same labels: float labels within :data:`LABEL_RTOL` or :data:`LABEL_EPSILONS` epsilons of the coarser float dtype, whichever is wider, any other exactly."""
+    """Whether *a* and *b* are the same labels: float labels within :func:`_label_rtol` of the axis' largest label, any other exactly."""
     if a is b:
         return True
     if isinstance(a, (Unlabelled, _StandIn)) or isinstance(b, (Unlabelled, _StandIn)) or np.shape(a) != np.shape(b):
@@ -230,12 +238,40 @@ def same_labels(a, b) -> bool:
     a, b = np.asarray(a), np.asarray(b)
     if np.array_equal(a, b):
         return True
-    eps = [np.finfo(x.dtype).eps for x in (a, b) if np.issubdtype(x.dtype, np.floating)]
-    if not eps or not all(np.issubdtype(x.dtype, np.number) for x in (a, b)):
+    rtol = _label_rtol(a, b)
+    if rtol is None:
         return False
-    rtol = max(LABEL_RTOL, LABEL_EPSILONS * max(eps))
     scale = max(np.abs(a).max(initial=0), np.abs(b).max(initial=0))
     return np.allclose(a, b, rtol=rtol, atol=rtol * scale)
+
+
+def labels_agree(arrays, dim: str) -> bool:
+    """Whether the labelled *arrays* label *dim* alike (:func:`same_labels`, which tolerates roundoff), or hold as many entries along it where none of them labels it; one that labels it beside one that does not is no match."""
+    labels = [v[dim].values if dim in v.coords else v.sizes[dim] for v in arrays]
+    return all(same_labels(labels[0], other) for other in labels[1:])
+
+
+def matching_labels(held, wanted) -> tuple[np.ndarray, np.ndarray]:
+    """For each label of *wanted*, how many labels of *held* it names and the position in *held* of the first of them: a float label within :func:`_label_rtol` times the largest finite absolute label of the two, the tolerance :func:`same_labels` compares two axes at, so that 0.0 names an axis' roundoff zero, any other label exactly. A label within roundoff of two held labels names both, and NaN names nothing. Labels of kinds that sort together are looked up in *held* sorted, so the cost grows with the two lengths and not their product; any others are compared pairwise."""
+    held, wanted = np.ravel(held), np.ravel(wanted)
+    kinds = {held.dtype.kind, wanted.dtype.kind}
+    if not (kinds <= set("biuf") or len(kinds) == 1 and "O" not in kinds):
+        hits = wanted[:, None] == held[None, :]
+        return hits.sum(axis=1), hits.argmax(axis=1)
+    order = np.argsort(held, kind="stable")
+    ordered = held[order]
+    low = high = wanted
+    rtol = _label_rtol(held, wanted)
+    if rtol is not None:
+        magnitudes = np.abs(np.concatenate([held, wanted]).astype(float))
+        scale = magnitudes[np.isfinite(magnitudes)].max(initial=0)
+        tolerance = np.where(np.isfinite(wanted), rtol * (scale + np.abs(wanted)), 0)
+        low, high = wanted - tolerance, wanted + tolerance
+    first = np.searchsorted(ordered, low, "left")
+    counts = np.searchsorted(ordered, high, "right") - first
+    if rtol is not None:
+        counts[np.isnan(wanted)] = 0
+    return counts, order[np.minimum(first, len(order) - 1)] if len(order) else first
 
 
 def _neighbours(a, b) -> bool:
@@ -685,7 +721,7 @@ class PositionalPairing(ValueError):
 def broadcast_by_name(expr, env: Mapping[str, Dims | None], calls: Calls | None = None):
     """*expr* with the operands of each elementwise combination laid on one set of axes by name, as xarray combines labelled arrays, given *env*, the axes of each symbol it reads.
 
-    Where numpy would pair the operands' axes by position otherwise than by name, each array among them is wrapped in ``broadcast_axes(x, held, to)``, which moves its axes *held* into the order *to* and adds a length-one axis for each it lacks, so a value from which a reduction removed an axis meets another by name rather than by position. The combination's axes are then its operands' together, in the order *env* first names them and any other after them in the order the operands do, and an array whose axes are the trailing axes of those, in their order, is left as it is. A combination whose operands numpy already pairs by name, each operand's axes the trailing axes of the longest's (:func:`_broadcast`), is left as it is, so a positional operation after it sees the axes in numpy's order, as is one whose operands' axes cannot be followed and are beside scalars only, and the whole expression where nothing is laid; what laying rebuilds keeps its form, unevaluated.
+    Where numpy would pair the operands' axes by position otherwise than by name, each array among them is wrapped in ``broadcast_axes(x, held, to)``, which moves its axes *held* into the order *to* and adds a length-one axis for each it lacks, so a value from which a reduction removed an axis meets another by name rather than by position. The combination's axes are then its operands' together, in the order *env* first names them and any other after them in the order the operands do, and an array whose axes are the trailing axes of those, in their order, is left as it is. A combination whose operands numpy already pairs by name, each operand's axes the trailing axes of the longest's (:func:`_broadcast`), is left as it is, so a positional operation after it sees the axes in numpy's order, as is one whose operands' axes cannot be followed and are beside scalars only, and the whole expression where nothing is laid; what laying rebuilds keeps its form, unevaluated. An array read whole as a truth value, an argument or an earlier step standing as a ``Piecewise`` condition or as an operand of a logical combination (``&``, ``|``, ``~``) at any depth, is laid as ``broadcast_axes(...) != 0``, since SymPy takes no call as a truth value.
 
     Raises:
         PositionalPairing: An operand whose axes cannot be followed (a primitive with no axis rule, such as ``diag`` or ``squeeze`` without an axis) is combined with one whose axes are known, which numpy would pair by position, naming the two.
@@ -696,7 +732,7 @@ def broadcast_by_name(expr, env: Mapping[str, Dims | None], calls: Calls | None 
         {key: None if axes is None else tuple((name, None) for name in axes) for key, axes in env.items()}, calls
     )
 
-    def laid(parts):
+    def laid(parts, truths):
         held = [axes_of(part) for part in parts]
         unknown = [part for part, axes in zip(parts, held, strict=True) if axes is None]
         known = next(((part, axes) for part, axes in zip(parts, held, strict=True) if axes), None)
@@ -716,15 +752,22 @@ def broadcast_by_name(expr, env: Mapping[str, Dims | None], calls: Calls | None 
                 )
         seen = list(dict.fromkeys(name for axes in held for name in axes))
         to = tuple(sorted(seen, key=lambda name: order.index(name) if name in order else len(order) + seen.index(name)))
-        return [lay(part, axes, to) for part, axes in zip(parts, held, strict=True)]
+        return [lay(part, axes, to, truth) for part, axes, truth in zip(parts, held, truths, strict=True)]
 
-    def lay(part, held, to):
-        """*part*, which carries the axes *held*, on the axes *to*: as it is where *held* are the trailing axes of *to*, and a truth value other than a symbol (which SymPy also counts as one) through its operands, since a condition takes no array in its place."""
+    def lay(part, held, to, truth):
+        """*part*, which carries the axes *held*, on the axes *to*: as it is where *held* are the trailing axes of *to*; a comparison or a logical combination through its operands, since a condition takes no array in its place, the operands of a logical one standing as truth values; and an array standing as a truth value (*truth*), a symbol among them, as that array laid ``!= 0``."""
         if held == to[len(to) - len(held) :]:
             return part
         if isinstance(part, sp.logic.boolalg.Boolean) and not isinstance(part, sp.Symbol):
-            return built(part.func, [lay(arg, _names(axes_of(arg) or ()), to) for arg in part.args])
-        return _BROADCAST_AXES(part, sp.Tuple(*map(sp.Symbol, held)), sp.Tuple(*map(sp.Symbol, to)))
+            return built(
+                part.func,
+                [
+                    lay(arg, _names(axes_of(arg) or ()), to, truth)
+                    for arg, truth in zip(part.args, _truth_operands(part), strict=True)
+                ],
+            )
+        array = _BROADCAST_AXES(part, sp.Tuple(*map(sp.Symbol, held)), sp.Tuple(*map(sp.Symbol, to)))
+        return built(sp.Ne, [array, 0]) if truth else array
 
     def built(func, args):
         """``func(*args)`` as it stands, so laying wraps operands and keeps the expression's own form."""
@@ -734,16 +777,23 @@ def broadcast_by_name(expr, env: Mapping[str, Dims | None], calls: Calls | None 
     def rewrite(node):
         if isinstance(node, sp.Piecewise):
             held = [part for pair in node.args for part in (pair.expr, pair.cond)]
-            parts = laid([rewrite(part) for part in held])
+            parts = laid([rewrite(part) for part in held], _truth_operands(node))
             return node if _same_parts(parts, held) else built(sp.Piecewise, zip(parts[::2], parts[1::2], strict=True))
         if not node.args or isinstance(node, (sp.Symbol, sp.Indexed)):
             return node
         args = [rewrite(arg) for arg in node.args]
         if _combines(node, calls):
-            args = laid(args)
+            args = laid(args, _truth_operands(node))
         return node if _same_parts(args, node.args) else built(node.func, args)
 
     return rewrite(sp.sympify(expr))
+
+
+def _truth_operands(node) -> list[bool]:
+    """Which operands of *node* stand as truth values: the conditions of a ``Piecewise``, laid after each value as its arguments are flattened, and every operand of a logical combination."""
+    if isinstance(node, sp.Piecewise):
+        return [False, True] * len(node.args)
+    return [isinstance(node, sp.logic.boolalg.BooleanFunction)] * len(node.args)
 
 
 def expression_dims(expr, env: Mapping[str, Dims | None], calls: Calls | None = None) -> Dims | None:

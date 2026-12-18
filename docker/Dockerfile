@@ -31,9 +31,7 @@ RUN ARCH=$(dpkg --print-architecture) \
     && wget -qO quarto.deb "https://github.com/quarto-dev/quarto-cli/releases/download/v${QUARTO_VERSION}/quarto-${QUARTO_VERSION}-linux-${ARCH}.deb" \
     && dpkg -i quarto.deb && rm quarto.deb
 
-# ─── Layered install for maximum cache reuse ──────────────────────────────
-# Slow steps (deps + Julia precompile) only depend on pyproject.toml and
-# tvbo/juliapkg.json. Source-only changes skip these layers.
+# ─── Layered install: the dependencies are cached on pyproject.toml, and Julia is pre-warmed from the installed tvbo, so a source change pre-warms it again ───
 
 WORKDIR /app
 ENV UV_SYSTEM_PYTHON=1 \
@@ -52,26 +50,23 @@ RUN --mount=type=cache,target=/root/.cache/uv \
         jupyterlab uvicorn fastapi \
         "tvboptim @ git+https://github.com/virtual-twin/tvboptim.git@main"
 
-# 2. Pre-warm Julia. juliacall just needs juliapkg.json on sys.path.
-ENV JULIA_DEPOT_PATH="/opt/julia-depot" \
-    PYTHONPATH="/tmp/jl-stub"
-RUN mkdir -p /tmp/jl-stub/tvbo /opt/julia-depot
-COPY tvbo/juliapkg.json /tmp/jl-stub/tvbo/juliapkg.json
-RUN echo "" > /tmp/jl-stub/tvbo/__init__.py \
-    && python3 -c "from juliacall import Main" \
-    && chmod -R a+rw /opt/julia-depot
-ENV PYTHONPATH=""
-
-# 3. Pre-warm the surface templates a `template:` figure panel draws, which bsplot fetches from templateflow as it renders — a docs run has no network to fetch them over, and a render failure does not fail the run, so the page fails later reading back a figure that was never drawn.
+# 2. Pre-warm the surface templates a `template:` figure panel draws, which bsplot fetches from templateflow as it renders — a docs run has no network to fetch them over, and a render failure does not fail the run, so the page fails later reading back a figure that was never drawn.
 ENV TEMPLATEFLOW_HOME="/opt/templateflow"
 RUN python3 -c "import bsplot; from bsplot.data.surface import get_surface_geometry; [(get_surface_geometry(template='fsaverage', hemi=h, density='164k'), bsplot.load_atlas_labels(atlas='Desikan2006', hemi=h, template='fsaverage', density='164k')) for h in ('lh', 'rh')]" \
     && chmod -R a+rw /opt/templateflow
 
-# 4. Copy real source and install tvbo from it, editable, so the image reads the whole curated database in /app, the networks the wheel leaves out included (deps already satisfied → fast).
+# 3. Copy real source and install tvbo from it, editable, so the image reads the whole curated database in /app, the networks the wheel leaves out included (deps already satisfied → fast).
 COPY . /app
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --no-deps -e . \
     && cd / && python3 -c "import pathlib, tvbo; home = pathlib.Path(tvbo.__file__).parent; assert home == pathlib.Path('/app/tvbo'), f'tvbo imports from {home}, not /app/tvbo'"
+
+# 4. Pre-warm Julia from the installed tvbo as a container starts it, from / with no PYTHONPATH, then check that a read-only start of the image accepts the record juliapkg left (tvbo.adapters.julia._current_record), so an image that would refuse it fails here.
+ENV JULIA_DEPOT_PATH="/opt/julia-depot"
+RUN mkdir -p /opt/julia-depot \
+    && cd / && python3 -c "from juliacall import Main" \
+    && python3 -c "from tvbo.adapters.julia import _current_record; _current_record()" \
+    && chmod -R a+rw /opt/julia-depot
 
 ENV AUTO_DIR=/auto-07p
 EXPOSE 8000 8888

@@ -145,6 +145,25 @@ def test_a_condition_on_fewer_axes_than_its_values_selects_by_name(condition, ma
     np.testing.assert_allclose(out.values, expected.values, rtol=1e-12)
 
 
+@pytest.mark.parametrize(
+    ("condition", "mask"),
+    [
+        ("keep", lambda keep: keep),
+        ("keep & (jax_large > 2)", lambda keep: keep & (LARGE_RUNTIME > 2)),
+        ("~keep", lambda keep: ~keep),
+        ("(jax_large > 2) | ~keep", lambda keep: (LARGE_RUNTIME > 2) | ~keep),
+    ],
+    ids=["bare", "conjunction", "negation", "nested"],
+)
+def test_a_condition_that_is_an_array_of_truth_values_on_fewer_axes_than_its_values_selects_by_name(condition, mask):
+    """A truth array read whole from an argument, `keep` on (model), picks among values on (model, step_size_dt) by name as a comparison does, alone or as an operand of a logical combination at any depth; held as 0 and 1, as a step `1 * (x > 0)` holds it, it is negated as a truth value and not bitwise."""
+    keep = SMALLEST > 15
+    out = _evaluated(f"Piecewise((jax_large, {condition}), (0, True))", jax_large=LARGE_RUNTIME, keep=keep.astype(int))
+    expected = xr.where(mask(keep), LARGE_RUNTIME, 0.0).transpose("model", "step_size_dt")
+    assert out.dims == ("model", "step_size_dt")
+    np.testing.assert_allclose(out.values, expected.values, rtol=1e-12)
+
+
 GRID = xr.DataArray(np.arange(25.0).reshape(5, 5), dims=["model", "step"], coords={"model": MODELS, "step": np.arange(5)})
 PER_MODEL = xr.DataArray(np.arange(5.0) + 1.0, dims=["model"], coords={"model": MODELS})
 PER_STEP = xr.DataArray(np.array([0.5, 1.0, 2.0, 3.0, 4.0]), dims=["step"], coords={"step": np.arange(5)})

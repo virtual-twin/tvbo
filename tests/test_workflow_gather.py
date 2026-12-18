@@ -17,9 +17,9 @@ from typer.testing import CliRunner
 
 from tvbo.cli import app
 from tvbo.data import analysis_io
-from tvbo.data.dataref import AmbiguousContainerError, locate_exp_container
+from tvbo.data.dataref import AmbiguousContainerError, locate_exp_container, resolve_dataref
 from tvbo.data.types import reassemble_experiment_results
-from tvbo.datamodel import Analysis
+from tvbo.datamodel import Analysis, DataRef
 
 xr = pytest.importorskip("xarray")
 pytest.importorskip("tvboptim")
@@ -386,33 +386,484 @@ def test_shards_keep_the_first_shard_s_base_run_once(tmp_path):
     assert base.dims == ("time_base",) and np.array_equal(base.values, np.arange(4.0))
 
 
-def _timed_on(h5: Path, host: str, cpu: str) -> None:
-    """Give the part at *h5* a timing record of the machine *cpu* on *host*, as a timed run writes one."""
+def _timed_on(h5: Path, host: str | None, cpu: str | None) -> None:
+    """Give the part at *h5* a timing record of the machine *cpu* on *host*, as a timed run writes one, on no named host where *host* is None, and naming no machine where *cpu* is None."""
     ds = xr.load_dataset(h5, engine="h5netcdf")
-    wall = xr.DataArray(np.ones(2), dims=["evaluation"], attrs={"host": host, "cpu_model": cpu})
+    machine = {"cpu_model": cpu, "host": host} if cpu else {}
+    wall = xr.DataArray(np.ones(2), dims=["evaluation"], attrs={field: value for field, value in machine.items() if value})
     ds.assign(timing__wall_time=wall).to_netcdf(h5, engine="h5netcdf", mode="w")
 
 
-def test_cells_timed_on_different_machine_classes_are_refused_rather_than_stamped_with_one(sweep, tmp_path):
-    """One gathered variable carries one machine, so cells whose timing records name different CPU or GPU models are refused by name instead of keeping the first cell's machine or none."""
+MIXED = ["Xeon", "EPYC", "Xeon"]
+"""The machine class each cell of the sweep is timed on, in the order of its omega."""
+
+NODES = ("node-0", "node-1", "node-2")
+
+
+def _timed_cells(sweep, tmp_path, cpus, hosts=NODES) -> Path:
+    """The sweep's cells timed on *cpus* and *hosts*, in the order of their omega, gathered into ``out``."""
     cells = _cells_copy(sweep, tmp_path)
-    for h5, cpu in zip(sorted(cells.glob("*/*_result.h5")), ["Xeon", "EPYC", "Xeon"], strict=True):
-        _timed_on(h5, "node", cpu)
+    for h5, host, cpu in zip(sorted(cells.glob("*/*_result.h5")), hosts, cpus, strict=True):
+        _timed_on(h5, host, cpu)
+    reassemble_experiment_results(cells, tmp_path / "out", stem=STEM, axes=lambda: AXES)
+    return tmp_path / "out"
+
+
+def _wall_time(**slots) -> DataRef:
+    return DataRef(experiment=200, output="timing__wall_time", **slots)
+
+
+REFUSED = r"'timing__wall_time': sets side by side timing records of different machines, the cell at Kuramoto.omega = 0.05 from Xeon and the cell at Kuramoto.omega = 0.06 from EPYC; select the cells of one machine class with `sel`, map the analysis over the cells \(`apply_on_dimension`\), or compare machines .*`stack`"
+
+
+def test_cells_timed_on_different_machine_classes_gather_with_each_cell_s_machine_named_over_the_gathered_axis(
+    sweep, tmp_path
+):
+    """A scheduler may place the cells of one sweep on nodes of different classes: every cell is gathered, and the timing record, which then names no machine of its own, names each cell's, host beside class, in coordinates over the gathered axis, which no other variable is read with."""
+    out = _timed_cells(sweep, tmp_path, MIXED)
+    with xr.open_dataset(out / f"{STEM}.h5", engine="h5netcdf") as ds:
+        gathered = ds["timing__wall_time"].load()
+    assert gathered.dims == ("Kuramoto.omega", "evaluation") and gathered.attrs == {"machine_per_cell": 1}
+    assert gathered["cell_machine__cpu_model"].values.tolist() == MIXED
+    assert gathered["cell_machine__host"].values.tolist() == list(NODES)
+    results = resolve_dataref(DataRef(experiment=200, output="results"), results_root=out)
+    assert not [name for name in results.coords if name.startswith("cell_machine__")]
+
+
+@pytest.fixture
+def mean_wall_time(monkeypatch):
+    """A factory of analyses taking the mean of the gathered wall times, ``x``, a timing record of the machine ``x`` names, beside any other *arguments*, and the attributes of the arguments of each call, in order."""
+    handed = []
+    calls = types.ModuleType("_test_gather_mean")
+
+    def mean(**records):
+        handed.append({key: dict(record.attrs) for key, record in records.items()})
+        return {"mean": records["x"].mean(keep_attrs=True)}
+
+    calls.mean = mean
+    monkeypatch.setitem(sys.modules, "_test_gather_mean", calls)
+
+    def analysis(arguments=(), **used):
+        x = {"used": {"experiment": 200, "output": "timing__wall_time", **used}}
+        return Analysis(
+            name="mean", callable={"name": "mean", "module": "_test_gather_mean"}, arguments={"x": x, **dict(arguments)}
+        )
+
+    return analysis, handed
+
+
+def test_an_analysis_reducing_a_record_across_cells_of_two_machine_classes_is_refused_naming_both(
+    sweep, tmp_path, mean_wall_time
+):
+    out = _timed_cells(sweep, tmp_path, MIXED)
+    with pytest.raises(ValueError, match=REFUSED):
+        analysis_io.run_analysis(mean_wall_time[0](), out, write_root=tmp_path / "analyses")
+
+
+@pytest.mark.parametrize(
+    "sel, machine",
+    [
+        ({"Kuramoto.omega": [0.05, 0.07]}, {"cpu_model": "Xeon"}),
+        ({"Kuramoto.omega": 0.06}, {"cpu_model": "EPYC", "host": "node-1"}),
+    ],
+    ids=["two-nodes-of-one-class", "one-cell"],
+)
+def test_an_analysis_reading_the_cells_of_one_machine_class_reads_a_record_of_that_class(
+    sweep, tmp_path, mean_wall_time, sel, machine
+):
+    """The cells of one class are read as a gather of cells of that one class stores them: the class as the record's attributes, with the host where the cells share one."""
+    out = _timed_cells(sweep, tmp_path, MIXED)
+    analysis, handed = mean_wall_time
+    with xr.open_dataset(
+        analysis_io.run_analysis(analysis(sel=sel), out, write_root=tmp_path / "analyses"), engine="h5netcdf"
+    ) as ds:
+        assert float(ds["observation__mean"]) == 1.0
+    assert handed == [{"x": machine}]
+
+
+@pytest.fixture
+def _mean():
+    from tvbo.adapters import bsplot
+
+    bsplot.register_transform("_test_gather_mean")(lambda da: da.mean("evaluation"))
+    yield "_test_gather_mean"
+    bsplot.TRANSFORMS.pop("_test_gather_mean", None)
+
+
+def test_a_transform_reads_the_record_on_the_machines_of_the_cells_it_reads(sweep, tmp_path, mean_wall_time, _mean):
+    """A reference's transform reads the record whole, so the cells it reads are held to one machine class before it derives what no longer names them."""
+    out = _timed_cells(sweep, tmp_path, MIXED)
+    analysis, handed = mean_wall_time
+    with pytest.raises(ValueError, match=REFUSED):
+        analysis_io.run_analysis(analysis(transform=_mean), out, write_root=tmp_path / "analyses")
+    analysis_io.run_analysis(
+        analysis(transform=_mean, sel={"Kuramoto.omega": [0.05, 0.07]}), out, write_root=tmp_path / "analyses"
+    )
+    assert len(handed) == 1
+
+
+def _read_by(reader: str, out: Path):
+    """The gathered wall times read across every cell by *reader*, a reader of kept results other than a study analysis."""
+    from tvbo.adapters import bsplot
+    from tvbo.analysis import targets
+    from tvbo.data import study_manifest
+
+    if reader == "target":
+        return targets.read(types.SimpleNamespace(used=_wall_time(), reduce="mean"), out)
+    if reader == "binding":
+        binding = types.SimpleNamespace(
+            used=_wall_time(sel={"evaluation": 0}), value=None, count=None, format=None, description=None
+        )
+        return study_manifest.resolve_binding(binding, out)
+    layer = {"container": str(out / f"{STEM}.h5"), "output": "timing__wall_time", "frame": "static"}
+    return bsplot.load_layer(layer | ({"transform": "_test_gather_mean"} if reader == "layer-transform" else {}))
+
+
+@pytest.mark.parametrize("reader", ["target", "binding", "layer", "layer-transform"])
+def test_every_reader_of_kept_results_refuses_a_record_across_two_machine_classes(sweep, tmp_path, _mean, reader):
+    """A target's reading, a report's number and a figure's layer read the record where its marks are read, before a reduction or transform derives what names no machine."""
+    out = _timed_cells(sweep, tmp_path, MIXED)
+    with pytest.raises(ValueError, match=REFUSED):
+        _read_by(reader, out)
+
+
+def _cohort(root: Path, cpus) -> Path:
+    """A per-subject cohort of experiment 200 whose subjects were timed on *cpus*, one node each, in *root*."""
+    root.mkdir(parents=True)
+    for at, cpu in enumerate(cpus):
+        wall = xr.DataArray(np.full(2, at + 1.0), dims=["evaluation"], attrs={"host": f"node-{at}", "cpu_model": cpu})
+        xr.Dataset({"timing__wall_time": wall}).to_netcdf(root / f"sub-0{at + 1}_{STEM}.h5", engine="h5netcdf")
+    return root
+
+
+def test_a_cohort_whose_subjects_were_timed_on_two_machine_classes_is_read_on_the_machine_of_each_subject(
+    tmp_path, mean_wall_time
+):
+    """Each subject's record is stacked with its machine named along ``subject``, so a read across the subjects is refused instead of carrying the first subject's machine, and an analysis mapped over them reads each on its own; subjects of one class on different nodes are read as that class, with no one node's name."""
+    assert resolve_dataref(_wall_time(), results_root=_cohort(tmp_path / "xeon", ["Xeon"] * 3)).attrs == {"cpu_model": "Xeon"}
+    root = _cohort(tmp_path / "mixed", MIXED)
+    with pytest.raises(ValueError, match=r"the cell at subject = 01 from Xeon and the cell at subject = 02 from EPYC"):
+        resolve_dataref(_wall_time(), results_root=root)
+    assert resolve_dataref(_wall_time(coordinate="cell_machine__cpu_model"), results_root=root).values.tolist() == MIXED
+    analysis, handed = mean_wall_time
+    analysis_io.run_analysis(
+        analysis().model_copy(update={"apply_on_dimension": ["subject"]}), root, write_root=tmp_path / "analyses"
+    )
+    assert handed == [{"x": {"host": f"node-{at}", "cpu_model": cpu}} for at, cpu in enumerate(MIXED)]
+
+
+def _cohort_of_gathers(sweep, tmp_path, *cpus) -> Path:
+    """A per-subject cohort of experiment 200 whose subject ``0<n>`` is a gather of the sweep's cells timed on the *n*-th of *cpus*, in the order of their omega."""
+    root = tmp_path / "cohort"
+    root.mkdir()
+    for at, classes in enumerate(cpus, start=1):
+        gathered = _timed_cells(sweep, tmp_path / f"sub-{at}", classes)
+        shutil.copy(gathered / f"{STEM}.h5", root / f"sub-0{at}_{STEM}.h5")
+    return root
+
+
+@pytest.mark.parametrize("second", [["EPYC", "EPYC", "Xeon"], ["Xeon"] * 3], ids=["two-classes", "one-class"])
+def test_a_cohort_of_gathers_of_two_machine_classes_names_the_machine_of_each_cell_of_each_subject(sweep, tmp_path, second):
+    """Subjects whose own containers gather cells of several classes are stacked naming every cell's machine along ``subject`` and the gathered axis, a subject of one class naming its class for each of its cells, rather than the first subject's cells' for all."""
+    root = _cohort_of_gathers(sweep, tmp_path, MIXED, second)
+    read = resolve_dataref(_wall_time(coordinate="cell_machine__cpu_model"), results_root=root)
+    assert read.dims == ("subject", "Kuramoto.omega") and read.values.tolist() == [MIXED, second]
+
+
+def test_a_machine_coordinate_of_a_gather_of_one_class_is_refused_naming_where_it_is_kept(sweep, tmp_path):
+    """A gather of cells of one class names that class in the record's attributes, byte for byte as a gather of one class stores it, and no machine per cell, so a ``coordinate`` naming one is refused saying so."""
+    out = _timed_cells(sweep, tmp_path, ["Xeon"] * 3)
     with pytest.raises(
-        ValueError, match=r"timing records of different machines, cell .* from (Xeon|EPYC) and cell"
-    ) as refused:
-        reassemble_experiment_results(cells, tmp_path / "out", stem=STEM, axes=lambda: AXES)
-    assert "job1" in str(refused.value) and "EPYC" in str(refused.value)
+        ValueError,
+        match=r"`coordinate: cell_machine__cpu_model` names the machine each cell was timed on, which a gather names cell by cell only where its cells name more than one machine class, or some name none",
+    ):
+        resolve_dataref(_wall_time(coordinate="cell_machine__cpu_model"), results_root=out)
+
+
+def test_a_gather_names_a_host_only_where_every_cell_names_the_same_one(sweep, tmp_path):
+    """A host one cell does not name is not the record's, nor that cell's."""
+    out = _timed_cells(sweep, tmp_path, ["Xeon"] * 3, ("node-a", None, "node-a"))
+    with xr.open_dataset(out / f"{STEM}.h5", engine="h5netcdf") as ds:
+        assert ds["timing__wall_time"].attrs == {"cpu_model": "Xeon"}
+    assert resolve_dataref(_wall_time(sel={"Kuramoto.omega": 0.06}), results_root=out).attrs == {"cpu_model": "Xeon"}
+
+
+@pytest.mark.parametrize("cpus", [["Xeon", "EPYC", None], ["Xeon", "Xeon", None]], ids=["two-classes", "one-class"])
+def test_a_cell_whose_timing_record_names_no_machine_is_gathered_beside_cells_that_name_theirs(sweep, tmp_path, cpus):
+    """The record names each cell's machine, empty for the cell that names none, so a cell read alone names its own, and a read across cells of two classes is refused."""
+    out = _timed_cells(sweep, tmp_path, cpus)
+    with xr.open_dataset(out / f"{STEM}.h5", engine="h5netcdf") as ds:
+        gathered = ds["timing__wall_time"].load()
+    assert gathered.attrs == {"machine_per_cell": 1}
+    assert gathered["cell_machine__cpu_model"].values.tolist() == [cpu or "" for cpu in cpus]
+    read = resolve_dataref(_wall_time(sel={"Kuramoto.omega": 0.05}), results_root=out)
+    assert read.attrs == {"cpu_model": "Xeon", "host": "node-0"}
+    if "EPYC" in cpus:
+        with pytest.raises(ValueError, match=REFUSED):
+            resolve_dataref(_wall_time(), results_root=out)
+
+
+def test_a_machine_coordinate_a_gather_of_two_classes_does_not_carry_is_refused_naming_those_it_does(sweep, tmp_path):
+    """A gather of cells that name no GPU names none per cell, and a misspelt field is no machine coordinate either: both are refused naming the coordinates the record carries."""
+    out = _timed_cells(sweep, tmp_path, MIXED)
+    for name in ("cell_machine__gpu_model", "cell_machine__cpu_modl"):
+        with pytest.raises(ValueError, match=r"names no coordinate of the array, which carries .*'cell_machine__cpu_model'"):
+            resolve_dataref(_wall_time(coordinate=name), results_root=out)
+
+
+def test_attributes_every_cell_gives_alike_are_kept_however_they_compare():
+    """A NaN and a ragged list that every cell gives are the same value, as xarray's ``drop_conflicts`` compares them; a key one cell lacks is dropped."""
+    from tvbo.data.dataref import joined_attrs
+
+    cell = {"missing": np.nan, "bands": [[1], [2, 3]], "host": "node-a"}
+    joined = joined_attrs([cell, {**cell, "bands": [[1], [2, 3]]}, {key: cell[key] for key in ("missing", "bands")}])
+    assert sorted(joined) == ["bands", "missing"]
+
+
+def test_a_cohort_of_a_gather_of_two_classes_and_a_run_of_the_whole_sweep_names_that_run_s_machine_on_each_of_its_cells(
+    sweep, tmp_path
+):
+    """A subject whose sweep ran in one job holds one timing record for all its cells, which the stack names on each of them beside the cells of a subject gathered from cells of two classes."""
+    root = _cohort_of_gathers(sweep, tmp_path, MIXED, ["Xeon"] * 3)
+    one_job = root / f"sub-02_{STEM}.h5"
+    ds = xr.load_dataset(one_job, engine="h5netcdf")
+    wall = xr.DataArray(np.ones(2), dims=["evaluation"], attrs={"cpu_model": "Xeon", "host": "node-9"})
+    ds.drop_vars("timing__wall_time").assign(timing__wall_time=wall).to_netcdf(one_job, engine="h5netcdf", mode="w")
+    read = resolve_dataref(_wall_time(coordinate="cell_machine__cpu_model"), results_root=root)
+    assert read.dims == ("subject", "Kuramoto.omega") and read.values.tolist() == [MIXED, ["Xeon"] * 3]
+
+
+def test_a_gather_of_a_thousand_cells_on_two_machine_classes_names_the_machine_of_each(tmp_path):
+    """Each cell's machine lies in coordinates over the gathered axis, which grow with the cells as the data does, so a gather of a thousand cells on two classes is written and read back cell by cell."""
+    omegas = tuple(float(at) for at in range(1000))
+    models = ("Intel(R) Xeon(R) Gold 6248 CPU @ 2.50GHz", "AMD EPYC 7742 64-Core Processor")
+    for at, omega in enumerate(omegas):
+        machine = {"host": f"node-{at:04d}.cluster.example.org", "cpu_model": models[at % 2]}
+        cell = xr.Dataset(
+            {"timing__wall_time": ("evaluation", np.ones(2), machine), "results": ("Kuramoto.gain", np.zeros(2))},
+            coords={"Kuramoto.omega": omega, "Kuramoto.gain": list(GAINS)},
+        )
+        (tmp_path / "cells" / f"job{at}").mkdir(parents=True)
+        cell.to_netcdf(tmp_path / "cells" / f"job{at}" / f"{STEM}.h5", engine="h5netcdf")
+    reassemble_experiment_results(
+        tmp_path / "cells", tmp_path / "out", stem=STEM, axes=lambda: AXES | {"Kuramoto.omega": omegas}
+    )
+    read = resolve_dataref(_wall_time(sel={"Kuramoto.omega": 999.0}), results_root=tmp_path / "out")
+    assert read.attrs == {"cpu_model": models[1], "host": "node-0999.cluster.example.org"}
+
+
+def test_an_analysis_mapped_over_the_cells_reads_each_on_the_machine_it_was_timed_on(sweep, tmp_path, mean_wall_time):
+    """Mapped over the gathered axis, the analysis takes the cells one at a time, each read on its own machine, and refuses only the records of different classes it would set side by side in one call."""
+    out = _timed_cells(sweep, tmp_path, MIXED)
+    analysis, handed = mean_wall_time
+    mapped = analysis().model_copy(update={"apply_on_dimension": ["Kuramoto.omega"]})
+    analysis_io.run_analysis(mapped, out, write_root=tmp_path / "analyses")
+    assert handed == [{"x": {"host": host, "cpu_model": cpu}} for host, cpu in zip(NODES, MIXED, strict=True)]
+    beside = {"y": {"used": {"experiment": 200, "output": "timing__wall_time", "sel": {"Kuramoto.omega": 0.06}}}}
+    mapped = analysis(arguments=beside).model_copy(update={"apply_on_dimension": ["Kuramoto.omega"]})
+    with pytest.raises(
+        ValueError,
+        match=r"analysis 'mean' at Kuramoto.omega = 0.05: sets side by side timing records of different machines, argument 'x' from Xeon and argument 'y' from EPYC",
+    ):
+        analysis_io.run_analysis(mapped, out, write_root=tmp_path / "analyses")
+
+
+def test_what_an_analysis_mapped_over_the_cells_derives_from_each_names_that_cell_s_machine(sweep, tmp_path, mean_wall_time):
+    """A result computed cell by cell from timing records of different machine classes names each cell's machine over the mapped axis, as a gather does, so a later read across the cells is refused rather than stamped with the first cell's."""
+    out = _timed_cells(sweep, tmp_path, MIXED)
+    mapped = mean_wall_time[0]().model_copy(update={"apply_on_dimension": ["Kuramoto.omega"]})
+    with xr.open_dataset(analysis_io.run_analysis(mapped, out, write_root=tmp_path / "analyses"), engine="h5netcdf") as ds:
+        assert ds["observation__mean"]["cell_machine__cpu_model"].values.tolist() == MIXED
+    with pytest.raises(
+        ValueError, match=r"the cell at Kuramoto.omega = 0.05 from Xeon and the cell at Kuramoto.omega = 0.06 from EPYC"
+    ):
+        resolve_dataref(DataRef(analysis="mean", output="mean"), results_root=tmp_path / "analyses")
+
+
+def _stamped(monkeypatch, mode, hosts):
+    """An analysis sweeping ``arguments.at`` over the cells at 0.05 and 0.07 in *mode*, each call returning a value whose timing record names Xeon and the host of *hosts* that cell ran on, none where it is None."""
+    calls = types.ModuleType("_test_gather_stamped")
+    calls.stamped = lambda at=0: {
+        "mean": xr.DataArray(1.0, attrs={"cpu_model": "Xeon"} | ({"host": hosts[int(at)]} if hosts[int(at)] else {}))
+    }
+    monkeypatch.setitem(sys.modules, "_test_gather_stamped", calls)
+    return Analysis(
+        name="mean",
+        callable={"name": "stamped", "module": "_test_gather_stamped"},
+        arguments={"at": {"value": 0}},
+        explorations={
+            "cells": {"mode": mode, "space": {"arguments.at": {"parameter": "arguments.at", "explored_values": [0, 2]}}}
+        },
+    )
+
+
+@pytest.mark.parametrize("hosts", [NODES, ("node-a", "node-b", None)], ids=["two-hosts", "a-host-and-none"])
+@pytest.mark.parametrize("laid_out", ["mapped", "product", "zip"])
+def test_what_an_analysis_computes_cell_by_cell_on_one_machine_class_names_a_host_only_where_every_cell_names_it(
+    sweep, tmp_path, mean_wall_time, monkeypatch, laid_out, hosts
+):
+    """Cells of one class on two nodes, or on a node and none named, are laid out as a gather joins them, keeping what every cell names alike: the class, and no one cell's host."""
+    out = _timed_cells(sweep, tmp_path, MIXED, hosts)
+    if laid_out == "mapped":
+        analysis = mean_wall_time[0](sel={"Kuramoto.omega": [0.05, 0.07]})
+        analysis = analysis.model_copy(update={"apply_on_dimension": ["Kuramoto.omega"]})
+    else:
+        analysis = _stamped(monkeypatch, laid_out, hosts)
+    with xr.open_dataset(analysis_io.run_analysis(analysis, out, write_root=tmp_path / "analyses"), engine="h5netcdf") as ds:
+        assert ds["observation__mean"].attrs == {"cpu_model": "Xeon"}
+
+
+@pytest.mark.parametrize("cpus", [MIXED, ["Xeon"] * 3], ids=["two-classes", "one-class"])
+def test_an_equation_aggregating_over_the_axis_it_maps_reduces_cells_of_one_machine_class_alone(tmp_path, cpus):
+    """An ``aggregate`` over the axis an equation is mapped over reduces the cells along it together, so cells timed on different classes are refused by name before they are evaluated, and cells of one class are reduced."""
+    total = Analysis(
+        name="total",
+        equation={"rhs": "x"},
+        execution={"backend": "tvboptim"},
+        apply_on_dimension=["subject"],
+        aggregate={"over": "subject", "type": "mean"},
+        arguments={"x": {"used": {"experiment": 200, "output": "timing__wall_time"}}},
+    )
+    root = _cohort(tmp_path / "cohort", cpus)
+    if cpus == MIXED:
+        with pytest.raises(
+            ValueError,
+            match=r"analysis 'total', argument 'x', aggregated over 'subject': sets side by side timing records of different machines, the cell at subject = 01 from Xeon and the cell at subject = 02 from EPYC; aggregate over 'subject' only cells timed on one machine class",
+        ):
+            analysis_io.run_analysis(total, root, write_root=tmp_path / "analyses")
+        return
+    with xr.open_dataset(analysis_io.run_analysis(total, root, write_root=tmp_path / "analyses"), engine="h5netcdf") as ds:
+        np.testing.assert_allclose(ds["observation__total"].values, [2.0, 2.0])
+
+
+def test_an_analysis_mapped_over_one_of_two_axes_reads_cells_whose_class_follows_that_axis(tmp_path, mean_wall_time):
+    """Cells pinned on two axes whose machine class changes along one of them alone are read one class at a time by an analysis mapped over that axis, which takes the cells along the other axis together, all of one class."""
+    for at, (omega, gain) in enumerate((omega, gain) for omega in OMEGAS for gain in GAINS):
+        machine = {"host": f"node-{at}", "cpu_model": MIXED[OMEGAS.index(omega)]}
+        cell = xr.Dataset(
+            {"timing__wall_time": ("evaluation", np.ones(2), machine)}, coords={"Kuramoto.omega": omega, "Kuramoto.gain": gain}
+        )
+        (tmp_path / "cells" / f"job{at}").mkdir(parents=True)
+        cell.to_netcdf(tmp_path / "cells" / f"job{at}" / f"{STEM}.h5", engine="h5netcdf")
+    reassemble_experiment_results(
+        tmp_path / "cells", tmp_path / "out", stem=STEM, axes=lambda: AXES, whole_run=frozenset(AXES)
+    )
+    analysis, handed = mean_wall_time
+    mapped = analysis().model_copy(update={"apply_on_dimension": ["Kuramoto.omega"]})
+    analysis_io.run_analysis(mapped, tmp_path / "out", write_root=tmp_path / "analyses")
+    assert handed == [{"x": {"cpu_model": cpu}} for cpu in MIXED]
+
+
+@pytest.mark.parametrize(
+    "coordinate, labels", [("Kuramoto.omega", list(OMEGAS)), ("cell_machine__cpu_model", MIXED)], ids=["axis", "machine"]
+)
+def test_a_coordinate_of_a_record_across_two_machine_classes_is_read(sweep, tmp_path, coordinate, labels):
+    """A ``coordinate`` read takes a record's labels, none of its timings, so no machine class is held to, and the machine each cell was timed on is one of them, which says which cells a `sel` of one class takes."""
+    out = _timed_cells(sweep, tmp_path, MIXED)
+    assert resolve_dataref(_wall_time(coordinate=coordinate), results_root=out).values.tolist() == labels
+
+
+def test_a_layer_transform_reads_the_record_whole_whatever_the_reference_selects(sweep, tmp_path, _mean):
+    """A layer's transform runs before the reference's selection, so the cells of one class that selection keeps do not keep the transform to that class; the reference's own transform reads what it selected."""
+    from tvbo.adapters import bsplot
+
+    out = _timed_cells(sweep, tmp_path, MIXED)
+    layer = {
+        "container": str(out / f"{STEM}.h5"),
+        "output": "timing__wall_time",
+        "frame": "static",
+        "sel": {"Kuramoto.omega": [0.05, 0.07]},
+    }
+    with pytest.raises(ValueError, match=REFUSED + r".*declare it as the reference's own `transform`"):
+        bsplot.load_layer(layer | {"transform": _mean})
+    assert bsplot.load_layer(layer | {"ref_transform": _mean}).values.tolist() == [1.0, 1.0]
+
+
+def _spectrum(da):
+    """The wall times of each cell as a spectrum over ``frequency``, an axis the record does not hold."""
+    return da.rename({"evaluation": "frequency"}).assign_coords(frequency=[5.0, 10.0])
+
+
+def test_a_layer_transform_that_makes_the_axis_its_sel_picks_is_refused_naming_an_analysis_to_compute_it(
+    sweep, tmp_path, monkeypatch
+):
+    """The reference's own transform reads after its `sel`, which cannot pick an axis the transform makes, so the refusal names the route that can: an analysis reading the cells of one class computes the transform, and the layer picks from its output."""
+    from tvbo.adapters import bsplot
+
+    monkeypatch.setitem(bsplot.TRANSFORMS, "_test_gather_spectrum", _spectrum)
+    out = _timed_cells(sweep, tmp_path, MIXED)
+    cells = {"Kuramoto.omega": [0.05, 0.07]}
+    layer = {
+        "container": str(out / f"{STEM}.h5"),
+        "output": "timing__wall_time",
+        "frame": "static",
+        "sel": cells | {"frequency": 10.0},
+    }
+    with pytest.raises(ValueError, match=REFUSED + r".*`sel` on 'frequency'.*an analysis") as refused:
+        bsplot.load_layer(layer | {"transform": "_test_gather_spectrum"})
+    assert "reference's own `transform`, which reads" not in str(refused.value)
+    calls = types.ModuleType("_test_gather_spectra")
+    calls.spectrum = lambda x: {"spectrum": _spectrum(x)}
+    monkeypatch.setitem(sys.modules, "_test_gather_spectra", calls)
+    analysis = Analysis(
+        name="spectrum",
+        callable={"name": "spectrum", "module": "_test_gather_spectra"},
+        arguments={"x": {"used": {"experiment": 200, "output": "timing__wall_time", "sel": cells}}},
+    )
+    drawn = bsplot.load_layer(
+        {
+            "container": str(analysis_io.run_analysis(analysis, out, write_root=tmp_path / "analyses")),
+            "output": "spectrum",
+            "frame": "static",
+            "sel": {"frequency": 10.0},
+        }
+    )
+    assert drawn["Kuramoto.omega"].values.tolist() == cells["Kuramoto.omega"] and drawn.values.tolist() == [1.0, 1.0]
+
+
+def test_a_sheet_is_indexed_by_the_labels_of_a_record_across_two_machine_classes(sweep, tmp_path):
+    """A read of a record's labels alone reads none of its timings, so no machine class is held to."""
+    out = _timed_cells(sweep, tmp_path, MIXED)
+    labels = analysis_io._index_labels(_wall_time(), "Kuramoto.omega", "sheet", analysis_io.reference_context(out), {})
+    assert labels.tolist() == list(OMEGAS)
+
+
+def test_a_cell_that_is_itself_a_gather_of_two_machine_classes_is_refused_rather_than_misattributed(sweep, tmp_path):
+    """A gathered container names its cells' machines over its own axes, which a gather of it with other cells would leave naming cells it no longer lays out, so it is refused by name."""
+    gathered = {
+        cpus: _timed_cells(sweep, tmp_path / name, cpus) / f"{STEM}.h5"
+        for name, cpus in (("mixed", tuple(MIXED)), ("xeon", ("Xeon",) * 3))
+    }
+    for at, path in enumerate(gathered.values()):
+        (tmp_path / "outer" / f"job{at}").mkdir(parents=True)
+        cell = xr.load_dataset(path, engine="h5netcdf").assign_coords({"Kuramoto.c": float(at)})
+        cell.to_netcdf(tmp_path / "outer" / f"job{at}" / f"{STEM}.h5", engine="h5netcdf")
+    with pytest.raises(ValueError, match=r"job0.* is itself a gather of cells timed on different machine classes"):
+        reassemble_experiment_results(
+            tmp_path / "outer", tmp_path / "out", stem=STEM, axes=lambda: {"Kuramoto.c": (0.0, 1.0), **AXES}
+        )
+
+
+@pytest.mark.parametrize(
+    "hosts, machine",
+    [
+        (("node-a", "node-b", "node-a"), {"cpu_model": "Xeon", "host": "node-a"}),
+        (("node-a", "node-b", None), {"cpu_model": "Xeon"}),
+    ],
+    ids=["one-host", "one-cell-without-host"],
+)
+def test_a_read_names_a_host_only_where_every_cell_it_reads_names_the_same(sweep, tmp_path, mean_wall_time, hosts, machine):
+    out = _timed_cells(sweep, tmp_path, MIXED, hosts)
+    analysis, handed = mean_wall_time
+    analysis_io.run_analysis(analysis(sel={"Kuramoto.omega": [0.05, 0.07]}), out, write_root=tmp_path / "analyses")
+    assert handed == [{"x": machine}]
 
 
 def test_cells_timed_on_one_machine_class_keep_it(sweep, tmp_path):
-    """Cells timed on several nodes of one machine class gather with that machine as the record's attributes."""
-    cells = _cells_copy(sweep, tmp_path)
-    for node, h5 in enumerate(sorted(cells.glob("*/*_result.h5"))):
-        _timed_on(h5, f"node-{node}", "Xeon")
-    reassemble_experiment_results(cells, tmp_path / "out", stem=STEM, axes=lambda: AXES)
-    gathered = xr.load_dataset(tmp_path / "out" / f"{STEM}.h5", engine="h5netcdf")["timing__wall_time"]
-    assert gathered.attrs["cpu_model"] == "Xeon"
+    """Cells timed on several nodes of one machine class gather with that machine as the record's attributes, and no record of each cell's."""
+    gathered = xr.load_dataset(_timed_cells(sweep, tmp_path, ["Xeon"] * 3) / f"{STEM}.h5", engine="h5netcdf")
+    assert gathered["timing__wall_time"].attrs == {"cpu_model": "Xeon"}
+    assert not [name for name in gathered.coords if name.startswith("cell_machine__")]
 
 
 def test_shards_timed_on_different_machine_classes_are_refused_rather_than_stamped_with_one(tmp_path):

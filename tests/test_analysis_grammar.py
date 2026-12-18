@@ -3,6 +3,7 @@
 The fixtures take the shapes of the Pille2026 replication: repeated fits of one reading stacked beside another, benchmark cells keyed by model and backend with unequal evaluation counts, published values beside a run, the panels of a multimodal fit, a density on bin midpoints joined to a published one, and the searches over a resolution, a window and the definition of an FCD loss.
 """
 
+import functools
 import sys
 import types
 
@@ -56,6 +57,42 @@ def calls(monkeypatch):
         def __call__(self, x=None):
             return x * 2
 
+    class Spread:
+        def __call__(self, values, dim, statistic, ddof=None):
+            from tvbo.analysis.statistics import spread_band
+
+            return spread_band(values, dim, statistic, ddof)
+
+    class StaticSpread:
+        @staticmethod
+        def __call__(values, dim, statistic, ddof=None):
+            from tvbo.analysis.statistics import spread_band
+
+            return spread_band(values, dim, statistic, ddof)
+
+    class ClassSpread:
+        @classmethod
+        def __call__(cls, values, dim, statistic, ddof=None):
+            from tvbo.analysis.statistics import spread_band
+
+            return spread_band(values, dim, statistic, ddof)
+
+    def total(values):
+        return float(np.sum(values))
+
+    @functools.wraps(total)
+    def scaled_total(*args, scale=1.0, **kwargs):
+        return scale * total(*args, **kwargs)
+
+    def by_position(values, /, dim):
+        return float(np.sum(values))
+
+    def starred(*values):
+        return float(np.sum(values))
+
+    def summed(values, *extra, dim, ddof=None):
+        return float(np.sum(values))
+
     mod.ks, mod.square, mod.off_grid, mod.scaled, mod.ones, mod.Running, mod.Doubler = (
         ks,
         square,
@@ -65,6 +102,8 @@ def calls(monkeypatch):
         Running,
         Doubler,
     )
+    mod.Spread, mod.StaticSpread, mod.ClassSpread = Spread, StaticSpread, ClassSpread
+    mod.scaled_total, mod.by_position, mod.starred, mod.summed = scaled_total, by_position, starred, summed
     monkeypatch.setitem(sys.modules, "_test_grammar_calls", mod)
     return mod
 
@@ -86,7 +125,7 @@ def _evaluated(analysis, kwargs, labelled=False):
     """*analysis* evaluated on *kwargs* as a run evaluates it, every cell of its sweep where it declares one; *labelled*, as its container holds it, with the coordinates it declares."""
     axes = analysis_io.swept_axes(analysis)
     if axes:
-        return analysis_io._sweep(analysis, axes, kwargs, {})
+        return analysis_io._sweep(analysis, axes, lambda _: (kwargs, {}))
     return analysis_io._evaluate(analysis, kwargs, {}) if labelled else analysis_io._render(analysis, kwargs)
 
 
@@ -687,7 +726,9 @@ def test_an_argument_one_cell_of_an_iri_sweep_reads_is_accepted_and_handed_only_
 
 def test_an_argument_no_cell_of_an_iri_sweep_reads_is_refused():
     iris = ["tvbo:functions/CDFDistance", "tvbo:functions/KolmogorovSmirnovDistance"]
-    search = Analysis(name="loss", explorations=_explored(iri=iris), execution={"backend": "tvboptim"})
+    search = Analysis(
+        name="loss", arguments={"dx": {"value": 0.04}}, explorations=_explored(iri=iris), execution={"backend": "tvboptim"}
+    )
     with pytest.raises(ValueError, match="reads no argument named `dx`"):
         _evaluated(search, {**DENSITIES, "dx": 0.04})
 
@@ -702,8 +743,14 @@ BAND = {
 BAND["fitted_b"] = 2 * BAND["fitted_a"]
 
 
+SPREAD_BAND = {"module": "tvbo.analysis.statistics", "name": "spread_band"}
+IRI_OR_OWN = pytest.mark.parametrize(
+    "form", [{"iri": "tvbo:functions/SpreadBand"}, {"callable": SPREAD_BAND}], ids=["iri", "own"]
+)
+
+
 def _band(**kw):
-    """`tvbo:functions/SpreadBand` beside two fitted arrays the function does not declare, each read only by a coordinate on `node`."""
+    """`spread_band`, named by *kw* through `SpreadBand` or as a callable of the analysis's own, beside two fitted arrays it does not take, each read only by a coordinate on `node`."""
     return Analysis(
         name="band",
         arguments={key: {"value": 0} for key in BAND},
@@ -719,13 +766,30 @@ def _band(**kw):
         _band(iri="tvbo:functions/SpreadBand", apply_on_dimension="node"),
         _band(iri="tvbo:functions/SpreadBand", explorations=_explored(ddof=[0, 1])),
         _band(explorations=_explored(iri=["tvbo:functions/SpreadBand"])),
+        _band(callable=SPREAD_BAND),
+        _band(callable=SPREAD_BAND, apply_on_dimension="node"),
+        _band(callable=SPREAD_BAND, explorations=_explored(ddof=[0, 1])),
+        _band(callable=SPREAD_BAND, environment={"name": "deps", "requirements": [{"name": "numpy"}]}),
+        _band(class_call={"module": "_test_grammar_calls", "name": "Spread"}),
+        _band(class_call={"module": "_test_grammar_calls", "name": "StaticSpread"}),
+        _band(class_call={"module": "_test_grammar_calls", "name": "ClassSpread"}),
     ],
-    ids=["plain", "apply_on_dimension", "sweep", "iri-sweep"],
+    ids=[
+        "plain",
+        "apply_on_dimension",
+        "sweep",
+        "iri-sweep",
+        "own",
+        "own-apply_on_dimension",
+        "own-sweep",
+        "own-requirements",
+        "class_call",
+        "class_call-staticmethod",
+        "class_call-classmethod",
+    ],
 )
-def test_a_curated_function_is_called_with_the_arguments_it_declares_and_one_only_a_coordinate_reads_labels_it(
-    analysis,
-):
-    """`spread_band` takes the arguments `SpreadBand` declares; `fitted_a` and `fitted_b`, read only by the coordinates `a` and `b`, label the result along `node` and never reach the call."""
+def test_a_function_is_called_with_the_arguments_it_takes_and_one_only_a_coordinate_reads_labels_it(analysis, calls):
+    """`spread_band` takes the arguments `SpreadBand` declares, or those its signature takes where the analysis states it as its own callable, one whose environment only lists the packages it needs included, or as the `__call__` of its own `class_call`, a plain method, a `staticmethod` or a `classmethod`; `fitted_a` and `fitted_b`, read only by the coordinates `a` and `b`, label the result along `node` and never reach the call."""
     out = _evaluated(analysis, dict(BAND), labelled=True)
     np.testing.assert_allclose(out["observation__center"].transpose(..., "node").values[..., 0], 2.0)
     np.testing.assert_allclose(out["a"].values, BAND["fitted_a"].mean("repetition").values)
@@ -733,10 +797,88 @@ def test_a_curated_function_is_called_with_the_arguments_it_declares_and_one_onl
     assert out["a"].dims == ("node",)
 
 
-def test_an_argument_a_curated_function_does_not_declare_and_no_coordinate_reads_is_refused():
-    analysis = _band(iri="tvbo:functions/SpreadBand")
+@IRI_OR_OWN
+def test_an_argument_the_function_does_not_take_and_no_coordinate_reads_is_refused(form):
     with pytest.raises(ValueError, match="reads no argument named `fitted_c`"):
-        _evaluated(analysis, {**BAND, "fitted_c": BAND["fitted_a"]}, labelled=True)
+        _evaluated(_band(**form), {**BAND, "fitted_c": BAND["fitted_a"]}, labelled=True)
+
+
+def test_a_wrapper_is_handed_the_keywords_its_own_signature_takes_not_those_of_the_function_it_wraps(calls):
+    """`scaled_total` wraps `total` with `functools.wraps` and takes `scale` beside what `total` takes, which reaches it although `total` has no such parameter."""
+    analysis = _call("scaled", "scaled_total", {"values": {"value": 0}, "scale": {"value": 0}})
+    assert _evaluated(analysis, {"values": np.ones(2), "scale": 2.0}) == 4.0
+
+
+@pytest.mark.parametrize(
+    ("name", "said"),
+    [
+        ("by_position", r"takes `values` by position only \(`/`\)"),
+        ("starred", r"If `dim`, `values` are meant for its positional arguments \(`\*values`\)"),
+    ],
+    ids=["by_position", "starred"],
+)
+def test_an_argument_a_callable_takes_only_by_position_is_refused_naming_why(calls, name, said):
+    """An analysis hands its arguments by keyword, so a parameter written before `/`, or gathered by `*values`, cannot receive one, and the refusal says so."""
+    analysis = _call("positional", name, {"values": {"value": 0}, "dim": {"value": 0}})
+    with pytest.raises(ValueError, match=rf"reads no argument named [^;]*`values`.*{said}"):
+        _evaluated(analysis, {"values": np.ones(2), "dim": "x"})
+
+
+def test_a_misspelt_argument_beside_positional_arguments_is_refused_saying_only_that_it_may_be_meant_for_them(calls):
+    """`ddoff` is a misspelling of `ddof`, not an argument meant for `*extra`, so the refusal names `*extra` as a possibility and not as the cause."""
+    analysis = _call("summed", "summed", {"values": {"value": 0}, "dim": {"value": 0}, "ddoff": {"value": 0}})
+    with pytest.raises(
+        ValueError, match=r"reads no argument named `ddoff`;.* If `ddoff` is meant for its positional arguments \(`\*extra`\)"
+    ):
+        _evaluated(analysis, {"values": np.ones(2), "dim": "x", "ddoff": 1})
+
+
+@IRI_OR_OWN
+def test_an_argument_the_function_and_a_coordinate_both_read_reaches_the_function(form):
+    """`values` is read by `spread_band` and by the coordinate `mean` on `node`, its mean over the trials, so it is handed to the call as well as labelling the result."""
+    analysis = Analysis(
+        name="band",
+        arguments={key: {"value": 0} for key in ("values", "dim", "statistic", "ddof")},
+        coords={"mean": {"dim": "node", "equation": {"rhs": "mean(values, trial)"}}},
+        **form,
+    )
+    out = _evaluated(analysis, {key: BAND[key] for key in ("values", "dim", "statistic", "ddof")}, labelled=True)
+    np.testing.assert_allclose(out["observation__center"].values, BAND["values"].mean("trial").values)
+    np.testing.assert_allclose(out["mean"].values, BAND["values"].mean("trial").values)
+
+
+@IRI_OR_OWN
+def test_a_spread_over_stacked_fits_mapped_per_parameter_is_labelled_by_the_means_only_its_coordinates_read(tmp_path, form):
+    """As Pille2026's `spread_fig3cd` declares it: the fitted `a` and `b` of the first start, stacked along `parameter` and mapped over it, give a centre and band per parameter, and the same fits read only by the coordinates `a` and `b` label them along `node` with their means over the repetitions."""
+    rng = np.random.default_rng(3)
+    fitted = {
+        p: xr.DataArray(rng.random((2, 5, 4)), dims=["start", "repetition", "node"], coords={"start": [0, 1], "node": NODES})
+        for p in "ab"
+    }
+    _seed_run(tmp_path, 2, **{f"fitted__{p}": da for p, da in fitted.items()})
+    used = {p: {"experiment": 2, "output": f"fitted__{p}", "sel": {"start": 0}} for p in "ab"}
+    analysis = Analysis(
+        name="spread",
+        apply_on_dimension="parameter",
+        arguments={
+            "values": {
+                "stack": {"dims": ["parameter"], "entries": [{"labels": {"parameter": p}, "used": used[p]} for p in "ab"]}
+            },
+            "dim": {"value": "repetition"},
+            "statistic": {"value": "mean_sd"},
+            "ddof": {"value": 0},
+            "fitted_a": {"used": used["a"]},
+            "fitted_b": {"used": used["b"]},
+        },
+        coords={p: {"dim": "node", "equation": {"rhs": f"mean(fitted_{p}, repetition)"}} for p in "ab"},
+        **form,
+    )
+    analysis_io.run_analysis(analysis, tmp_path)
+    out = _stored("spread", tmp_path)
+    for p in "ab":
+        mean = fitted[p].sel(start=0).mean("repetition")
+        np.testing.assert_allclose(out["observation__center"].sel(parameter=p).values, mean.values)
+        np.testing.assert_allclose(out[p].values, mean.values)
 
 
 def test_a_callable_of_the_analysiss_own_beside_a_curated_iri_takes_its_own_arguments():

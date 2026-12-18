@@ -716,7 +716,7 @@ def place_pinned_cells(paths: list[str], pins: list[dict], fanned: list[str], ax
 def _stack_pinned_cells(paths: list[str], axes: dict[str, tuple], whole_run: frozenset[str] = frozenset()):
     """The cells at *paths*, each one point of the axes it was pinned on (:func:`open_pinned_cells`, :func:`place_pinned_cells`), joined on those axes into one grid.
 
-    The cells of an exploration whose every cell is a whole run (*whole_run*, the parameters of its axes) are pinned on exactly those axes, each holding the whole run, and are joined by :func:`_pad_whole_runs`; any other cells must agree on every axis they hold.
+    The cells of an exploration whose every cell is a whole run (*whole_run*, the parameters of its axes) are pinned on exactly those axes, each holding the whole run, and are joined by :func:`_pad_whole_runs`; any other cells must agree on every axis they hold. Cells timed on different machine classes are all kept, the timing record naming each cell's machine over the pinned axes (:func:`tvbo.data.dataref.with_cell_machines`).
 
     *axes* gives each exploration axis's declared values by parameter, in the order a run of the whole sweep lays them out. A pinned axis is a dimension named by its parameter, as a run of the whole sweep names it, and every point of the grid must be there exactly once. The exploration's outputs and its axis tables are those a run of the whole sweep writes. The base run's variables differ: each cell ran its own base run at its pinned values, so they carry the pinned axes too, one base run per cell, where a run of the whole sweep holds one at the declared values. Each cell's data is read once and joined, so the gather holds the cells and the grid joined from them, about three times the decompressed grid at its peak.
 
@@ -732,12 +732,16 @@ def _stack_pinned_cells(paths: list[str], axes: dict[str, tuple], whole_run: fro
         raise ValueError(
             f"the cells under {os.path.dirname(paths[0])!r} are pinned on every swept axis {sorted(axes)}, so each ran its base run alone and holds no exploration output; a run of the whole sweep writes the exploration's, so these cells are not gathered into its container."
         )
+    from tvbo.data.dataref import with_cell_machines
+
     cells = place_pinned_cells(paths, pins, fanned, axes)
+    positions = [dict(zip(fanned, point, strict=True)) for point, _ in sorted(cells.items(), key=lambda cell: cell[1])]
 
     datasets, tables = _lift_axis_tables(paths, datasets, "cell")
-    _timed_on_one_machine(paths, datasets, "cell")
+    datasets, machines = _machines_apart(paths, datasets)
     if whole_run:
-        return _pad_whole_runs(paths, datasets, cells, fanned, axes).assign(tables)
+        grid = _pad_whole_runs(paths, datasets, cells, fanned, axes)
+        return with_cell_machines(grid, machines, positions).assign(tables)
     for dim in sorted({str(d) for ds in datasets for d in ds.dims}):
         lengths = [ds.sizes.get(dim, 0) for ds in datasets]
         if len(set(lengths)) > 1:
@@ -756,7 +760,28 @@ def _stack_pinned_cells(paths: list[str], axes: dict[str, tuple], whole_run: fro
                 f"cells {paths[holders[0]]!r} and {paths[other]!r} hold {name!r} at different values, so they cannot be joined into one grid."
             )
 
-    return _join_cells(datasets, cells, fanned, axes, join="exact").assign(tables)
+    grid = _join_cells(datasets, cells, fanned, axes, join="exact")
+    return with_cell_machines(grid, machines, positions).assign(tables)
+
+
+def _machines_apart(paths: list[str], datasets: list) -> tuple[list, list]:
+    """*datasets*, the cells at *paths*, with the machine each one's timing record names taken off it where they name more than one class, and those machines, none where they name one class or none (:func:`tvbo.data.dataref.machines_apart`).
+
+    Raises:
+        ValueError: A cell is itself a gather of cells timed on different classes, whose machines it names along axes this gather does not lay its cells on; it names the cell.
+    """
+    from tvbo.data.dataref import CELL_MACHINE, machines_apart
+
+    nested = next(
+        (path for path, ds in zip(paths, datasets, strict=True) if any(str(n).startswith(CELL_MACHINE) for n in ds.coords)),
+        None,
+    )
+    if nested is not None:
+        raise ValueError(
+            f"cell {nested!r} is itself a gather of cells timed on different machine classes, which names each one's machine along its own axes; gather the runs it was gathered from instead."
+        )
+    apart = [ds.copy() for ds in datasets]
+    return apart, machines_apart([list(ds.data_vars.values()) for ds in apart])
 
 
 def _join_cells(datasets: list, cells: dict[tuple, int], fanned: list[str], axes: dict[str, tuple], **combine):
@@ -768,21 +793,21 @@ def _join_cells(datasets: list, cells: dict[tuple, int], fanned: list[str], axes
             return datasets[cells[prefix]].expand_dims({p: [axes[p][i]] for p, i in zip(fanned, prefix, strict=True)})
         return [_nested((*prefix, i), depth + 1) for i in range(len(axes[fanned[depth]]))]
 
-    grid = xr.combine_nested(_nested((), 0), concat_dim=fanned, combine_attrs="drop_conflicts", **combine)
+    from tvbo.data.dataref import joined_attrs
+
+    grid = xr.combine_nested(_nested((), 0), concat_dim=fanned, combine_attrs=joined_attrs, **combine)
     return grid.transpose(*(parameter for parameter in axes if parameter in grid.dims), ...)
 
 
 def _pad_whole_runs(paths: list[str], datasets: list, cells: dict[tuple, int], fanned: list[str], axes: dict[str, tuple]):
     """The cells of an exploration whose every cell is a whole run, *datasets* at the points *cells* gives on the *fanned* axes, joined into one grid (:func:`_join_cells`).
 
-    Whole runs differ where a run decides its own length: a history a wall-time budget cut short, a stop only some fits reached. An axis the cells hold at different labels is joined on its labels, or on its positions where no cell labels it, and padded with NaN, and the labels each cell holds are kept as the coordinate ``cell_holds__<axis>`` (:data:`tvbo.data.dataref.HOLDS`) over the fanned axes and that axis. An output some cells never wrote is NaN in those cells and names them in ``cells_without`` (:data:`tvbo.data.dataref.CELLS_WITHOUT`). A reference that selects one cell then reads back, label by label, what the cell wrote, and a reference that reaches padding, labels some of its cells do not hold or an output some of them never wrote, is refused (:func:`tvbo.data.dataref.trim_to_cell`). An integer or boolean variable the padding widened to float records its stored type as ``cell_dtype`` (:data:`tvbo.data.dataref.CELL_DTYPE`), and each fanned axis is marked ``each_cell: run`` (:data:`tvbo.data.dataref.WHOLE_RUN_AXIS`), so a reference selects its cells by exact value.
+    Whole runs differ where a run decides its own length: a history a wall-time budget cut short, a stop only some fits reached. An axis the cells hold at different labels is joined on its labels, or on its positions where no cell labels it, and padded with NaN, and what each cell holds is recorded on the grid (:func:`recorded_extents`), so a reference that selects one cell reads back, label by label, what the cell wrote, and a reference that reaches padding, labels some of its cells do not hold or an output some of them never wrote, is refused (:func:`tvbo.data.dataref.trim_to_cell`). Each fanned axis is marked ``each_cell: run`` (:data:`tvbo.data.dataref.WHOLE_RUN_AXIS`), so a reference selects its cells by exact value.
 
     Raises:
         ValueError: A variable is stored on different axes in different cells, or one cell labels an axis that another holds by position; each names the two cells.
     """
-    import json
-
-    from tvbo.data.dataref import CELL_DTYPE, CELLS_WITHOUT, HOLDS, WHOLE_RUN_AXIS
+    from tvbo.data.dataref import WHOLE_RUN_AXIS
 
     for name in sorted({str(n) for ds in datasets for n in ds.data_vars}):
         held = [i for i, ds in enumerate(datasets) if name in ds]
@@ -791,8 +816,6 @@ def _pad_whole_runs(paths: list[str], datasets: list, cells: dict[tuple, int], f
             raise ValueError(
                 f"cells {paths[held[0]]!r} and {paths[other]!r} store {name!r} on the axes {datasets[held[0]][name].dims} and {datasets[other][name].dims}, so it cannot be gathered into one container."
             )
-    labels: dict[str, list] = {}
-    positional: set[str] = set()
     for dim in sorted({str(d) for ds in datasets for d in ds.dims}):
         holders = [i for i, ds in enumerate(datasets) if dim in ds.dims]
         indexed = [i for i in holders if dim in datasets[i].indexes]
@@ -801,48 +824,133 @@ def _pad_whole_runs(paths: list[str], datasets: list, cells: dict[tuple, int], f
             raise ValueError(
                 f"cell {paths[indexed[0]]!r} labels {dim!r} and cell {paths[bare]!r} holds it by position, so the two cannot be aligned on it."
             )
-        each = [np.asarray(ds.indexes[dim]) if dim in ds.indexes else np.arange(ds.sizes.get(dim, 0)) for ds in datasets]
-        if any(len(e) != len(each[0]) or not np.array_equal(e, each[0]) for e in each):
-            labels[dim] = each
-            if not indexed:
-                positional.add(dim)
+    datasets, extents = cell_extents(datasets)
     # A cell's integer encoding would cast the NaN padding back.
     padded = [
-        ds.drop_encoding().assign_coords({dim: np.arange(ds.sizes[dim]) for dim in positional if dim in ds.dims})
+        ds.drop_encoding().assign_coords({dim: np.arange(ds.sizes[dim]) for dim in extents.positional if dim in ds.dims})
         for ds in datasets
     ]
     grid = _join_cells(padded, cells, fanned, axes, join="outer", fill_value=np.nan)
-    for dim, each in labels.items():
-        mask = np.zeros((*(len(axes[p]) for p in fanned), grid.sizes[dim]), dtype=bool)
-        for point, at in cells.items():
-            mask[point] = np.isin(grid[dim].values, each[at])
-        holds = xr.DataArray(mask, dims=(*fanned, dim), attrs={"positional": int(dim in positional)})
-        grid = grid.assign_coords({f"{HOLDS}{dim}": holds})
-    for name in grid.data_vars:
-        stored = {ds[name].dtype for ds in datasets if name in ds}
-        dtype = stored.pop() if len(stored) == 1 else None
-        if dtype is not None and dtype.kind in "iub" and dtype != grid[name].dtype:
-            grid[name].attrs[CELL_DTYPE] = str(dtype)
-        without = [point for point, at in cells.items() if name not in datasets[at]]
-        if without:
-            points = [{p: axes[p][i] for p, i in zip(fanned, point, strict=True)} for point in sorted(without)]
-            grid[name].attrs[CELLS_WITHOUT] = json.dumps(points)
+    placed = {at: dict(zip(fanned, point, strict=True)) for point, at in cells.items()}
+    grid = recorded_extents(grid, extents, [placed[at] for at in range(len(datasets))])
     for parameter in fanned:
         grid[parameter].attrs[WHOLE_RUN_AXIS] = "run"
     return grid
 
 
-def _timed_on_one_machine(paths: list[str], datasets: list, part: str) -> None:
-    """Refuse, naming both, parts of one gather whose timing records name different machine classes (:func:`tvbo.data.analysis_io.one_machine`), which a gathered variable, carrying one machine, could not tell apart."""
+@dataclasses.dataclass(frozen=True)
+class CellExtents:
+    """What each of several cells holds, read off them before they are padded onto one grid (:func:`cell_extents`), for the grid to record (:func:`recorded_extents`), with what a cell that is itself a grid of padded cells records of its own cells."""
+
+    labels: dict
+    """``{axis: [labels]}``, for each axis the cells do not all hold alike, the labels of each cell along it, its positions where no cell labels it, none where it lacks the axis."""
+    positional: frozenset
+    """The axes among those that no cell labels."""
+    written: list
+    """The names of the variables each cell holds."""
+    dtypes: dict
+    """``{variable: dtype}``, the one type every cell holding the variable stored it in, the one its ``cell_dtype`` names where its own padding widened it."""
+    holds: list
+    """Each cell's own ``cell_holds__<axis>`` records, ``{axis: mask}``."""
+    without: list
+    """Each cell's own ``cells_without`` records, ``{variable: [cell labels]}``."""
+
+
+def cell_extents(cells: list) -> tuple[list, CellExtents]:
+    """*cells*, datasets about to be padded onto one grid, with the records of their own padding taken off, so that the join neither pads nor drops them, and what each holds (:class:`CellExtents`), those records included."""
+    from tvbo.data.dataref import CELL_DTYPE, CELLS_WITHOUT, HOLDS
+
+    holds = [
+        {str(n)[len(HOLDS) :]: cell.coords[n].reset_coords(drop=True) for n in cell.coords if str(n).startswith(HOLDS)}
+        for cell in cells
+    ]
+    without = [
+        {str(n): json.loads(v.attrs[CELLS_WITHOUT]) for n, v in cell.data_vars.items() if CELLS_WITHOUT in v.attrs}
+        for cell in cells
+    ]
+    stored: dict[str, set] = {}
+    for cell in cells:
+        for name, variable in cell.data_vars.items():
+            stored.setdefault(str(name), set()).add(np.dtype(variable.attrs.get(CELL_DTYPE, variable.dtype)))
+    cells = [cell.drop_vars([f"{HOLDS}{axis}" for axis in own]).copy() for cell, own in zip(cells, holds, strict=True)]
+    for cell in cells:
+        for variable in cell.data_vars.values():
+            variable.attrs.pop(CELL_DTYPE, None)
+            variable.attrs.pop(CELLS_WITHOUT, None)
+    labels = {}
+    for dim in sorted({str(d) for cell in cells for d in cell.dims}):
+        each = [np.asarray(cell.indexes[dim]) if dim in cell.indexes else np.arange(cell.sizes.get(dim, 0)) for cell in cells]
+        if any(len(e) != len(each[0]) or not np.array_equal(e, each[0]) for e in each):
+            labels[dim] = each
+    return cells, CellExtents(
+        labels=labels,
+        positional=frozenset(dim for dim in labels if not any(dim in cell.indexes for cell in cells)),
+        written=[frozenset(map(str, cell.data_vars)) for cell in cells],
+        dtypes={name: dtypes.pop() for name, dtypes in stored.items() if len(dtypes) == 1},
+        holds=holds,
+        without=without,
+    )
+
+
+def recorded_extents(grid, extents: CellExtents, at: list[dict]):
+    """*grid*, the cells *extents* was read from (:func:`cell_extents`) padded and joined into one, each at its position *at* (``{axis: index}``) on the axes they were joined along, with what each cell holds recorded where the join padded it or the cell recorded its own padding.
+
+    For each axis some cell holds only part of, the coordinate ``cell_holds__<axis>`` (:data:`tvbo.data.dataref.HOLDS`) over the joined axes and that axis is true where the cell holds the label, its ``positional`` attribute 1 where the join labelled the axis by its positions; a cell that records what its own cells hold carries that record over the axes it lies on into the grid's, which then lies over the joined axes and those too. An integer or boolean variable the padding widened to float records its stored type as ``cell_dtype`` (:data:`tvbo.data.dataref.CELL_DTYPE`); a variable some cells never wrote names them by their labels on the joined axes in ``cells_without`` (:data:`tvbo.data.dataref.CELLS_WITHOUT`), and a cell's own cells that never wrote it by those labels and their own. :func:`tvbo.data.dataref.trim_to_cell` reads them.
+    """
+    from tvbo.data.dataref import CELL_DTYPE, CELLS_WITHOUT, HOLDS, cell_labels
+
+    joined = list(at[0])
+    for dim in sorted({*extents.labels, *(d for own in extents.holds for d in own)}):
+        held = grid[dim].values if dim in grid.coords else np.arange(grid.sizes[dim])
+        inner = list(dict.fromkeys(d for own in extents.holds if dim in own for d in own[dim].dims if d != dim))
+        mask = np.zeros((*(grid.sizes[d] for d in (*joined, *inner)), held.size), dtype=bool)
+        for i, (where, own) in enumerate(zip(at, extents.holds, strict=True)):
+            row = np.isin(held, extents.labels[dim][i]) if dim in extents.labels else True
+            if dim in own:
+                nested = _on_grid(own[dim], grid) & xr.DataArray(np.broadcast_to(row, held.shape), dims=dim)
+                row = (
+                    nested.expand_dims({d: grid.sizes[d] for d in inner if d not in nested.dims}).transpose(*inner, dim).values
+                )
+            mask[tuple(where[d] for d in joined)] = row
+        if not mask.all():
+            attrs = {"positional": int(dim in extents.positional and dim in grid.coords)}
+            grid = grid.assign_coords({f"{HOLDS}{dim}": xr.DataArray(mask, dims=(*joined, *inner, dim), attrs=attrs)})
+    cells = sorted(zip(at, extents.written, extents.without, strict=True), key=lambda cell: [cell[0][d] for d in joined])
+    for name in grid.data_vars:
+        dtype = extents.dtypes.get(str(name))
+        if dtype is not None and dtype.kind in "iub" and dtype != grid[name].dtype:
+            grid[name].attrs[CELL_DTYPE] = str(dtype)
+        without = [
+            cell_labels(grid, where) | point
+            for where, written, own in cells
+            for point in ([{}] if name not in written else own.get(str(name), []))
+        ]
+        if without:
+            grid[name].attrs[CELLS_WITHOUT] = json.dumps(without)
+    return grid
+
+
+def _on_grid(mask, grid):
+    """*mask*, a cell's own record of what its cells hold, on the axes of *grid* the cell was joined into: by label along an axis both label, by position along any other, false where the join padded the cell."""
+    for d in mask.dims:
+        if d in mask.indexes and d in grid.indexes:
+            mask = mask.reindex({d: grid.indexes[d]}, fill_value=False)
+        else:
+            mask = mask.pad({d: (0, grid.sizes[d] - mask.sizes[d])}, constant_values=False)
+    return mask
+
+
+def _timed_on_one_machine(paths: list[str], datasets: list) -> None:
+    """Refuse, naming both, shards of one gather whose timing records name different machine classes (:func:`tvbo.data.analysis_io.one_machine`): a shard's record is not concatenated, so the gather keeps the first shard's, which would stand for a sweep timed on two."""
     from tvbo.data.analysis_io import machine_of, one_machine
 
     one_machine(
         f"gathering {os.path.dirname(paths[0])!r}",
         {
-            f"{part} {path!r}": next((v for v in ds.data_vars.values() if machine_of(v) is not None), None)
+            f"shard {path!r}": next((v for v in ds.data_vars.values() if machine_of(v) is not None), None)
             for path, ds in zip(paths, datasets, strict=True)
         },
-        f"one gathered record names one machine, so every {part} of a sweep is timed on one machine class.",
+        "one gathered record names one machine, so every shard of a sweep is timed on one machine class.",
     )
 
 
@@ -853,7 +961,7 @@ def _gather_shards(paths: list[str], point_dim: str):
         ValueError: Shards disagree on an axis table, or two of them hold the same point.
     """
     datasets, tables = _lift_axis_tables(paths, [xr.open_dataset(p, engine="h5netcdf") for p in paths], "shard")
-    _timed_on_one_machine(paths, datasets, "shard")
+    _timed_on_one_machine(paths, datasets)
     # Only what varies by point is concatenated; the first shard's base run is kept, as a run of the whole sweep keeps one, since shards on other nodes can differ from it in the last bit.
     combined = xr.concat(datasets, dim=point_dim, data_vars="minimal", coords="minimal", compat="override")
     coord_names = [c for c in combined.coords if point_dim in combined[c].dims and c != point_dim]

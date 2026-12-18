@@ -404,8 +404,48 @@ def test_lag_profile_reads_each_diagonal_and_weights_the_baseline_by_its_count()
     )
     assert np.isnan(out["sem"].values[2])
     assert out["baseline"] == pytest.approx(0.25)
+    assert out["n_windows"] == 4
     with pytest.raises(ValueError, match="no baseline"):
         _curated("LagProfile")(fcd, max_lag=3)
+
+
+def _fcd(rng, windows):
+    """A symmetric windows-by-windows matrix of values in [-1, 1] with a unit diagonal."""
+    upper = np.triu(rng.uniform(-1.0, 1.0, (windows, windows)), 1)
+    return upper + upper.T + np.eye(windows)
+
+
+def test_lag_profile_keeps_a_last_window_whose_row_holds_no_value(rng):
+    """A region constant within the last window makes that window's row and column NaN; it is one of the matrix's windows, not padding, so the profile keeps it, its lags counting no value from it."""
+    fcd = _fcd(rng, 10)
+    fcd[9, :] = fcd[:, 9] = np.nan
+    out = _curated("LagProfile")(fcd, max_lag=2)
+    assert out["n_windows"] == 10 and out["mean"]["lag"].values.tolist() == list(range(1, 10))
+    assert out["n"].values.tolist() == [8, 7, 6, 5, 4, 3, 2, 1, 0]
+
+
+def test_lag_profile_counts_a_window_whose_row_holds_no_value_before_the_last(rng):
+    """An FCD whose main diagonal and first lag are left out, and one whose window of a constant region made its row and column NaN, still hold every window."""
+    fcd = _fcd(rng, 10)
+    for k in (-1, 0, 1):
+        fcd[np.eye(10, k=k, dtype=bool)] = np.nan
+    assert _curated("LagProfile")(fcd, max_lag=2)["n_windows"] == 10
+    fcd = _fcd(rng, 10)
+    fcd[4, :] = fcd[:, 4] = np.nan
+    out = _curated("LagProfile")(fcd, max_lag=2)
+    assert out["n_windows"] == 10 and out["n"].sel(lag=1) == 7
+
+
+def test_lag_profile_baseline_starts_at_a_fraction_of_the_windows_of_the_matrix(rng):
+    """The baseline takes the lags above the larger of max_lag and the fraction of the windows rounded down: on 16 windows a quarter is lag 4, and the lags 5 to 8 hold 8 or more values."""
+    fcd = _fcd(rng, 16)
+    mean, n = np.array([np.diagonal(fcd, k).mean() for k in range(1, 16)]), 16 - np.arange(1, 16)
+    out = _curated("LagProfile")(fcd, max_lag=2, baseline_fraction=0.25)
+    assert out["baseline"] == pytest.approx(np.average(mean[4:8], weights=n[4:8]), abs=1e-15)
+    late = _curated("LagProfile")(fcd, max_lag=6, baseline_fraction=0.25)["baseline"]
+    assert late == pytest.approx(np.average(mean[6:8], weights=n[6:8]), abs=1e-15)
+    alone = _curated("LagProfile")(fcd, max_lag=2)["baseline"]
+    assert alone == pytest.approx(np.average(mean[2:8], weights=n[2:8]), abs=1e-15)
 
 
 # ------------------------------------------------------------------ the two equations

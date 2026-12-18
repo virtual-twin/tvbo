@@ -59,6 +59,10 @@ def _activation(block):
         ## Doubled braces survive Snakemake's `.format()`, where single ones are wildcard fields.
         "export PYTHONPATH=code:${'$'}{{PYTHONPATH:-}} && "
 % endif
+% if ep.get("container"):
+        ## A container's read-only image compiles Julia's caches into tvbo's cache (`tvbo.adapters.julia`), which goes in the kit, on the cluster's scratch, rather than under a small home quota; a value an `env:` entry of the declared environment sets replaces it.
+        "export TVBO_CACHE=$PWD/.cache/tvbo && "
+% endif
 % for _e in (b.get("env") or []):
         "export ${_e['name']}=${_e['value']} && "
 % endfor
