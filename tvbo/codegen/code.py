@@ -6,6 +6,7 @@ Array-manipulation primitives are the ones SymPy cannot represent natively. Each
 """
 
 import ast
+import keyword
 import logging
 import math
 import re
@@ -16,13 +17,14 @@ import sympy.printing.julia as spj
 import sympy.printing.numpy as spn
 from sympy import Float, Function, N, S, Symbol, latex
 from sympy.printing import StrPrinter
-from sympy.printing.codeprinter import CodePrinter
+from sympy.printing.codeprinter import CodePrinter, PrintMethodNotImplementedError
 from sympy.printing.precedence import PRECEDENCE
 from sympy.printing.pycode import PythonCodePrinter as _PythonCodePrinter
 
 from tvbo.codegen.dims import MODULE_REDUCTIONS, NAME_ARGUMENTS, broadcast_by_name, dims_reader, is_static, named_axis
 from tvbo.datamodel import Equation
 from tvbo.parse.expression import parse_eq
+from tvbo.utils import keyed_items
 
 logger = logging.getLogger(__name__)
 
@@ -1059,6 +1061,84 @@ class _ArrayFunctionPrinterMixin:
         return f"{rng}.astype(int)"
 
 
+class _ReservedWordsMixin:
+    """A printer of a language whose :attr:`reserved_words` cannot be names.
+
+    The code generated around a printed expression declares the names the expression reads as they are written, a parameter of a model or an argument of a function, so a symbol named like a reserved word that the printer writes as a name is refused, naming it, wherever it stands, indexed or not, in a matrix or a sequence; one the printer writes as what it names prints, the axis ``end`` of ``slice_axis(x, end, 0, 2)`` in Julia written as its position (:func:`_afp_axis`). The names a model or a standalone function declares are checked once where its code is generated (:func:`refuse_reserved_names`).
+    """
+
+    reserved_language = ""
+    """The language the reserved words are of, as a refusal names it."""
+
+    def _print_Symbol(self, expr):
+        """*expr* written as its name; one named like a reserved word is refused."""
+        if expr.name in self.reserved_words:
+            raise ValueError(
+                f"{expr.name!r} is a reserved word of {self.reserved_language}, and the code generated around an expression declares the names it reads as they are written; name it otherwise."
+            )
+        return super()._print_Symbol(expr)
+
+    def _print_IndexedBase(self, expr):
+        """The base of an indexed name written as the symbol it labels is, so a reserved word is refused there as anywhere."""
+        return self._print(expr.label)
+
+    def _print_Indexed(self, expr):
+        """``base[index, ...]``, the base printed (:meth:`_print_IndexedBase`); SymPy's own writes it as it is named."""
+        return f"{self._print(expr.base)}[{', '.join(self._print(index) for index in expr.indices)}]"
+
+
+class _PythonKeywordsMixin(_ReservedWordsMixin):
+    """Python's keywords as the reserved words of a printer of Python code; SymPy's own list leaves out ``async`` and ``await``."""
+
+    reserved_language = "Python"
+    reserved_words = frozenset(keyword.kwlist)
+
+
+class _JuliaKeywordsMixin(_ReservedWordsMixin):
+    """Julia's reserved words, those its manual lists, as the reserved words of a printer of Julia code; SymPy's Julia printer has none. ``public``, a keyword only at the start of a top-level statement, is a name everywhere an expression stands."""
+
+    reserved_language = "Julia"
+    reserved_words = frozenset(
+        "baremodule begin break catch const continue do else elseif end export false finally for function global if import let local macro module quote return struct true try using while".split()
+    )
+
+
+_RESERVED_WORDS = {mixin.reserved_language.lower(): mixin for mixin in (_PythonKeywordsMixin, _JuliaKeywordsMixin)}
+"""The printer of each output language (:func:`tvbo.codegen.templater.source_language`) that reserves words, by that language."""
+
+_DECLARING_SLOTS = (
+    "parameters",
+    "derived_parameters",
+    "derived_variables",
+    "coupling_inputs",
+    "state_variables",
+    "functions",
+    "arguments",
+)
+"""The slots of a model, a coupling, an experiment or a function whose entries the code generated from it declares by name: an experiment's own `functions` among them, a coupling's `parameters`."""
+
+
+def _declared_names(model):
+    """Every name *model* declares, a model, a coupling, an experiment or a function: each entry of :data:`_DECLARING_SLOTS` and each argument of a function among them."""
+    for slot in _DECLARING_SLOTS:
+        for name, item in keyed_items(getattr(model, slot, None), slot):
+            yield name
+            yield from (argument for argument, _ in keyed_items(getattr(item, "arguments", None), "arguments"))
+
+
+def refuse_reserved_names(models, language: str) -> None:
+    """Refuse a model, a coupling, an experiment or a function among *models* that declares a name *language* reserves (:data:`_RESERVED_WORDS`), naming the word and the record, by its name or else its label: the code generated from it in that language writes every name it declares as it is written, whether or not an expression reads it. A language that reserves none of them here, the XML of NeuroML and LEMS or YAML, takes every name; the NeuroML adapter is the one generator that writes the names of a model's nested `components`."""
+    printer = _RESERVED_WORDS.get(language)
+    if printer is None:
+        return
+    for model in models:
+        reserved = sorted(set(_declared_names(model)) & printer.reserved_words)
+        if reserved:
+            raise ValueError(
+                f"{getattr(model, 'name', None) or getattr(model, 'label', None)!r} declares {reserved[0]!r}, a reserved word of {printer.reserved_language}, which the code generated from it would write as a name; name it otherwise."
+            )
+
+
 class _ElementwiseLogicMixin:
     """``&`` and ``|`` taken entry by entry, as nested ``logical_and`` and ``logical_or``, for the array printers: SymPy's own form stacks the operands into one array and reduces it, which refuses two comparisons on different axes, such as a per-model test beside a per-step one, instead of broadcasting them."""
 
@@ -1069,7 +1149,7 @@ class _ElementwiseLogicMixin:
         return self._minmax("logical_or", expr.args)
 
 
-class NumPyPrinter(_ElementwiseLogicMixin, _ArrayFunctionPrinterMixin, spn.NumPyPrinter):
+class NumPyPrinter(_PythonKeywordsMixin, _ElementwiseLogicMixin, _ArrayFunctionPrinterMixin, spn.NumPyPrinter):
     """NumPy code printer for TVBO symbolic expressions.
 
     Extends SymPy's `NumPyPrinter` with the array-function vocabulary from `ARRAY_FUNCTION_MAPPINGS["numpy"]` and the backend-abstracted array primitives supplied by `_ArrayFunctionPrinterMixin`. Known functions and constants are module-qualified with `module`, and `erf`/`erfc` are routed to `scipy.special`.
@@ -1098,7 +1178,7 @@ class NumPyPrinter(_ElementwiseLogicMixin, _ArrayFunctionPrinterMixin, spn.NumPy
         return formatted[1:] if not self._module and formatted.startswith(".") else formatted
 
 
-class JaxPrinter(_ElementwiseLogicMixin, _ArrayFunctionPrinterMixin, spn.JaxPrinter):
+class JaxPrinter(_PythonKeywordsMixin, _ElementwiseLogicMixin, _ArrayFunctionPrinterMixin, spn.JaxPrinter):
     """JAX code printer for TVBO symbolic expressions.
 
     Extends SymPy's `JaxPrinter` with the array-function vocabulary from `ARRAY_FUNCTION_MAPPINGS["jax"]` and the mixin's array primitives, routing `erf`/`erfc`/`gamma` to `jsp.special`, where they take traced values. When broadcasting inference is enabled it analyzes the index usage of indexed subexpressions to insert explicit axes so that `jnp` operations broadcast correctly.
@@ -1209,7 +1289,7 @@ class JaxPrinter(_ElementwiseLogicMixin, _ArrayFunctionPrinterMixin, spn.JaxPrin
         - j is at axis 1, but rmse doesn't have it
         - So rmse needs [:, None] to broadcast correctly
         """
-        base_name = str(expr.base)
+        base_name = self._print(expr.base)
         indices = expr.indices
 
         if all(getattr(index, "is_Integer", False) for index in indices):
@@ -1356,7 +1436,7 @@ class JaxPrinter(_ElementwiseLogicMixin, _ArrayFunctionPrinterMixin, spn.JaxPrin
         return f"(lambda _x, _k: (lambda _v: _x[:0] if _v <= {s} else {route})(_x.shape[0] - _k.shape[0] + 1))({X}, {k})"
 
 
-class JuliaPrinter(_ArrayFunctionPrinterMixin, spj.JuliaCodePrinter):
+class JuliaPrinter(_JuliaKeywordsMixin, _ArrayFunctionPrinterMixin, spj.JuliaCodePrinter):
     """Julia code printer for TVBO symbolic expressions.
 
     Extends SymPy's `JuliaCodePrinter` with the `ARRAY_FUNCTION_MAPPINGS["julia"]` vocabulary and Julia-specific overrides of the mixin's array primitives, which use 1-based, `end`-relative indexing. Runs strict, so a primitive this printer has no Julia form for raises `PrintMethodNotImplementedError` instead of printing a `# Not supported` comment into code that would then fail to compile, maps the legacy `atan2` name onto Julia's two-argument `atan`, and routes domain-restricted powers inside `Piecewise` branches through NaNMath.
@@ -1421,23 +1501,14 @@ class JuliaPrinter(_ArrayFunctionPrinterMixin, spj.JuliaCodePrinter):
                 return f"NaNMath.pow({self._print(expr.base)}, {self._print(exp)})"
         return spj.JuliaCodePrinter._print_Pow(self, expr)
 
-    def _print_IndexedBase(self, expr):
-        """Emit a placeholder `IndexedBase` (`x_i`, `x_j`) as its bare name.
-
-        SymPy's `JuliaCodePrinter` does not implement `IndexedBase`. Templates introduce these for clarity, and for code generation they behave as ordinary scalar symbols.
-        """
-        return str(expr)
-
     def _print_Indexed(self, expr):
         """Convert a real indexed object such as `A[i]` to Julia's 1-based indexing.
 
-        A symbolic index is left alone: Python-centric logic produces 0-based indices, but without a concrete numeric value there is nothing safe to add one to.
+        A symbolic index is left alone: Python-centric logic produces 0-based indices, but without a concrete numeric value there is nothing safe to add one to. An index this printer has no Julia form for leaves the whole written as SymPy writes it; any other error, a reserved word's refusal among them, is raised.
         """
         try:
-            base = self._print(expr.base)
-            inds = [self._print(i) for i in expr.indices]
-            return f"{base}[{', '.join(inds)}]"
-        except Exception:
+            return super()._print_Indexed(expr)
+        except PrintMethodNotImplementedError:
             return str(expr)
 
     # --- Julia primitive overrides: 1-based, `end`-relative, column-major indexing ---
@@ -1905,7 +1976,7 @@ class LEMSPrinter(StrPrinter):
         return super().parenthesize(item, level, strict)
 
 
-class PythonCodePrinter(_PythonCodePrinter):
+class PythonCodePrinter(_PythonKeywordsMixin, _PythonCodePrinter):
     """Plain-Python code printer for TVBO symbolic expressions.
 
     Extends SymPy's `PythonCodePrinter` to run non-strict (partial printing of unknown constructs) and adds `ceil`, `sign`, and the `ARRAY_FUNCTION_MAPPINGS["python"]` vocabulary. `Piecewise` is rendered as nested conditional expressions and `sign(x)` as an inline comparison, so the output depends only on `math` and the standard library.

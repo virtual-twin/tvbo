@@ -253,7 +253,7 @@ PART_NAMES = frozenset({*_SEGMENT_SLOTS, "estimate", "timing", "spikes", "synaps
 AXIS_NAMES = frozenset(
     {
         *("time", "variable", "node", "node_i", "node_j", "mode", "point", "trial", "spike", "syntime"),
-        *("pass", "part", "device", "step", "iteration", "stage", "start", "repetition", "draw", "chain", "generation"),
+        *("evaluation", "part", "device", "step", "iteration", "stage", "start", "repetition", "draw", "chain", "generation"),
     }
 )
 """Every axis :meth:`ExperimentResult.save` lays an output on. An exploration may take none of them as its name, since the container's tree (`tvbo.data.result_tree`) reads an exploration's outputs as a group of that name, which a coordinate of the same name would meet."""
