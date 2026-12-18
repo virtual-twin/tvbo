@@ -77,44 +77,27 @@ def get_coupling_terms(model):
     return all_terms, [t for t in all_terms if t not in local_terms], local_terms
 
 
-def gathered_states(model, coupling=None):
-    """Names of the state variables transmitted to connected nodes, in gather order.
-
-    The coupling's ``incoming_states`` is the authority: the schema defines ``coupling_variable`` as the model's default, "used when omitted", and says the coupling "may override this via its incoming_states attribute". JansenRit1995 is the case that needs the override — it marks only ``y4`` a coupling variable, yet the inter-column coupling transmits the PSP difference ``y1 - y2``. A one-state model that flags nothing transmits its state. The rule is `tvbo.semantics.coupling.transmitted_states`, which `elaborate` also writes into the record.
-
-    The delay history, the ``x_j`` gather and the history write-back must all agree on this one order, so all three read it from here. Disagreeing would not raise: a delayed source would silently be read from another state's row.
-
-    Args:
-        model: The :class:`~tvbo.classes.dynamics.Dynamics` declaring the states, or ``None`` for a coupling rendered on its own, whose ``incoming_states`` are then taken as declared.
-        coupling: The coupling whose ``incoming_states`` overrides the default, or ``None`` for the model's default.
-
-    Returns:
-        list[str]: State-variable names, ordered as the gathered rows are.
-    """
+def gathered_state_indices(model, coupling=None):
+    """Positions in ``model.state_variables`` of the states a node transmits through *coupling* (`tvbo.semantics.coupling.transmitted_states`), same order: the one order the delay history, the ``x_j`` gather and the history write-back share."""
     from tvbo.semantics.coupling import transmitted_states
 
-    return transmitted_states(model, coupling)
-
-
-def gathered_state_indices(model, coupling=None):
-    """Positions in ``model.state_variables`` of :func:`gathered_states`, same order."""
     order = list(model.state_variables.keys())
-    return [order.index(name) for name in gathered_states(model, coupling)]
+    return [order.index(name) for name in transmitted_states(model, coupling)]
 
 
 def coupling_array_rows(model, coupling=None) -> dict[str, int]:
     """The row of the coupling array each network input of *model* reads, the array holding one row per row of *coupling*'s output (`tvbo.semantics.coupling.wiring`).
 
-    A model rendered without its coupling reads the array a coupling of one row per gathered state fills (:func:`gathered_states`), as every coupling of TVB does: the row of the state the input names, and the first row where it names none. An input missing from the result reads no row: no coupling feeds it, or the model transmits no state, so the array has none.
+    A model rendered without its coupling reads the array a coupling of one row per transmitted state fills (`tvbo.semantics.coupling.transmitted_states`), as every coupling of TVB does: the row of the state the input names, and the first row where it names none. An input missing from the result reads no row: no coupling feeds it, or the model transmits no state, so the array has none.
 
     Raises:
         ValueError: The model is rendered without its coupling and an input names a row that is none of the model's gathered states, so only the coupling that declares that row can place it.
     """
-    from tvbo.semantics.coupling import wiring
+    from tvbo.semantics.coupling import transmitted_states, wiring
 
     if coupling is not None:
         return {name: feed.index for name, feed in wiring(model, {str(coupling.name): coupling}).items()}
-    states = gathered_states(model)
+    states = transmitted_states(model)
     if not states:
         return {}
     rows = {}

@@ -20,7 +20,7 @@ from tvbo.adapters.base import (
 from tvbo.adapters.julia_model import initial_state_draws
 from tvbo.data.array_formats import sender_row
 from tvbo.export.registry import StartKind
-from tvbo.semantics.coupling import transmitted_states
+from tvbo.semantics.coupling import is_list_expression, transmitted_states
 
 if TYPE_CHECKING:
     from tvbo.data.types import ExperimentResult, SimulationResult
@@ -165,11 +165,9 @@ def _is_julia_body(text: str) -> bool:
 def vertex_outputs(model, coupling) -> list[str]:
     """The states a vertex of *model* outputs, in the order every edge reads them.
 
-    They are the states the coupling transmits, `gathered_states`: its ``incoming_states``, else the model's coupling variables, so ``x_j[k]`` is the ``k``-th of them here as on every other backend. A model marking none outputs all its states.
+    They are the states the coupling transmits, `transmitted_states`: its ``incoming_states``, else the model's coupling variables, so ``x_j[k]`` is the ``k``-th of them here as on every other backend. A model marking none outputs all its states.
     """
-    from tvbo.templates.base.utils import gathered_states
-
-    return gathered_states(model, coupling) or list(model.state_variables)
+    return transmitted_states(model, coupling) or list(model.state_variables)
 
 
 def edge_expression(text: str, coupling, model, parameters: list[str]) -> tuple[str, bool]:
@@ -200,7 +198,7 @@ def edge_expression(text: str, coupling, model, parameters: list[str]) -> tuple[
             f"the states {outputs} the coupling transmits. List the state in the coupling's `incoming_states` or mark it `coupling_variable: true`."
         )
 
-    if text.startswith("[") and text.endswith("]"):
+    if is_list_expression(text):
         raise NotImplementedError(
             f"coupling {name}'s pre_expression {text!r} is a list of components, which the NetworkDynamics.jl templates do not lower: a vertex applies the post-expression to each summed component on its own. Run it on tvboptim."
         )

@@ -67,7 +67,7 @@ class CouplingBinding:
     @property
     def is_list(self) -> bool:
         """Whether the pre-expression is a list of components."""
-        return _is_list(self.pre)
+        return is_list_expression(self.pre)
 
     @property
     def per_state(self) -> bool:
@@ -147,7 +147,7 @@ def bind(model, coupling) -> CouplingBinding:
         outputs=tuple(_names(getattr(coupling, "outsym", None))),
         pre=pre,
         post=post,
-        components=len(parse_list_elements(pre.strip())) if _is_list(pre) else 1,
+        components=len(parse_list_elements(pre.strip())) if is_list_expression(pre) else 1,
         reads_x_i=bool(referenced(["x_i"], pre)),
         reads_x_j=bool(referenced(["x_j"], pre) or bare or source),
         post_reads_x_i=bool(referenced(["x_i"], post)),
@@ -163,7 +163,7 @@ def _names(states) -> list[str]:
 
 def _applies_per_state(pre: str) -> bool:
     """Whether the pre-expression *pre* reads ``x_j`` unindexed and is no list (`CouplingBinding.per_state`)."""
-    return not _is_list(pre) and bool(re.search(r"\bx_j\b(?!\s*\[)", pre))
+    return not is_list_expression(pre) and bool(re.search(r"\bx_j\b(?!\s*\[)", pre))
 
 
 def gathers_nothing(model, coupling) -> bool:
@@ -173,7 +173,7 @@ def gathers_nothing(model, coupling) -> bool:
     return model is not None and not named and _applies_per_state(pre) and not transmitted_states(model, coupling)
 
 
-def _is_list(expression: str) -> bool:
+def is_list_expression(expression: str) -> bool:
     """Whether *expression* is a list literal of components."""
     text = expression.strip()
     return text.startswith("[") and text.endswith("]")

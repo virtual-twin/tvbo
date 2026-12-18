@@ -39,7 +39,7 @@ from tvbo.codegen.dims import (
 )
 from tvbo.codegen.templater import canonical_observation_ref
 from tvbo.export.registry import StartKind
-from tvbo.semantics.coupling import bind, wiring
+from tvbo.semantics.coupling import bind, is_list_expression, wiring
 from tvbo.semantics.elaborate import network_writers
 from tvbo.templates.base.utils import (  # noqa: F401  re-exported for the mako templates
     array_literal,
@@ -1154,25 +1154,24 @@ def resolve_coupling_spec(coupling, coupling_key, model, n_modes=1, rows_read=1)
     pre_expr = getattr(coupling, "pre_expression", None) or None
     post_expr = getattr(coupling, "post_expression", None) or None
 
-    binding = bind(model, coupling) if model is not None else None
-    n_output = len(binding.outputs) or 1 if binding is not None else 1
+    binding = bind(model, coupling)
+    n_output = len(binding.outputs) or 1
     declared_incoming = incoming_states
-    if binding is not None:
-        incoming_states = list(binding.gathered) or incoming_states
-        reads_target = binding.reads_x_i or binding.target or binding.post_reads_x_i or binding.post_target
-        if reads_target and not local_states:
-            local_states = list(binding.x_i_states)
+    incoming_states = list(binding.gathered) or incoming_states
+    reads_target = binding.reads_x_i or binding.target or binding.post_reads_x_i or binding.post_target
+    if reads_target and not local_states:
+        local_states = list(binding.x_i_states)
 
     # Mode fold (number_of_modes>1): a coupling reading a multi-mode cvar emits one coupled output per mode; resolve the source cvar to its n_modes per-node slots.
     mode_coupling = bool(n_modes > 1 and incoming_states and not local_states)
-    per_row = bool(binding is not None and rows_read > 1 and n_output == 1 and not mode_coupling)
+    per_row = bool(rows_read > 1 and n_output == 1 and not mode_coupling)
     if mode_coupling:
         src_cvar = incoming_states[0]
         incoming_states = [f"{src_cvar}__mode{m}" for m in range(n_modes)]
         n_output = n_modes
 
     _pre_rhs0 = str(pre_expr.rhs).strip() if pre_expr else ""
-    pre_is_list = _pre_rhs0.startswith("[") and _pre_rhs0.endswith("]")
+    pre_is_list = binding.is_list
     pre_terms = parse_list_elements(_pre_rhs0) if pre_is_list else ([_pre_rhs0] if _pre_rhs0 else [])
     n_pre = len(pre_terms)
     if n_pre > 1 and n_output == 1 and referenced(["gx"], getattr(post_expr, "rhs", None)):
@@ -1208,27 +1207,17 @@ def resolve_coupling_spec(coupling, coupling_key, model, n_modes=1, rows_read=1)
     post_is_list = False
     if post_expr:
         _post_rhs_str = str(post_expr.rhs).strip()
-        post_is_list = _post_rhs_str.startswith("[") and _post_rhs_str.endswith("]")
+        post_is_list = is_list_expression(_post_rhs_str)
         _post_state_list = vec_states if vectorized else local_states
-        if binding is not None:
-            post_aliases_i = [(f"{s}_i", _post_state_list.index(s)) for s in binding.post_target if s in _post_state_list]
-            if binding.post_reads_x_i:
-                post_x_i_rows = [_post_state_list.index(s) for s in binding.x_i_states]
-        else:
-            post_aliases_i = [(f"{s}_i", idx) for idx, s in enumerate(_post_state_list) if f"{s}_i" in _post_rhs_str]
+        post_aliases_i = [(f"{s}_i", _post_state_list.index(s)) for s in binding.post_target if s in _post_state_list]
+        if binding.post_reads_x_i:
+            post_x_i_rows = [_post_state_list.index(s) for s in binding.x_i_states]
 
-    # Source/target subscript aliases ({state}_j / {state}_i) in the pre-expression, `bind`'s where there is a model.
-    state_aliases_j = []
-    state_aliases_i = []
-    if binding is not None:
-        state_aliases_j = [(f"{s}_j", incoming_states.index(s)) for s in binding.source if s in incoming_states]
-        state_aliases_i = [(f"{s}_i", local_states.index(s)) for s in binding.target if s in local_states]
-    elif pre_expr:
-        _pre_rhs_str = str(pre_expr.rhs)
-        state_aliases_j = [(f"{s}_j", idx) for idx, s in enumerate(incoming_states) if f"{s}_j" in _pre_rhs_str]
-        state_aliases_i = [(f"{s}_i", idx) for idx, s in enumerate(local_states) if f"{s}_i" in _pre_rhs_str]
+    # Source/target subscript aliases ({state}_j / {state}_i) in the pre-expression, as `bind` reads them.
+    state_aliases_j = [(f"{s}_j", incoming_states.index(s)) for s in binding.source if s in incoming_states]
+    state_aliases_i = [(f"{s}_i", local_states.index(s)) for s in binding.target if s in local_states]
     # States the per-edge pre() reads by bare name, each as (name, the argument it is read from, row): the source's, `bind`'s where the coupling gathers states.
-    if binding is not None and binding.gathered:
+    if binding.gathered:
         pre_bare = [(s, "incoming_states", k) for k, s in enumerate(incoming_states) if s in binding.bare]
     else:
         pre_bare = [

@@ -24,8 +24,7 @@ def elaborate(experiment):
     elaborated = shared_copy(experiment)
     elaborated._fill_curated_observations()
     _resolve_coupling(elaborated)
-    if getattr(elaborated, "integration", None) is not None:
-        elaborated.integration.enrich()
+    elaborated.integration.enrich()
     elaborated._resolve_events()
     elaborated._validate_network_observations()
     elaborated._validate_trajectory_observations()
@@ -51,9 +50,7 @@ def _resolve_coupling(experiment) -> None:
     from tvbo.utils import network_couplings
 
     dynamics = getattr(experiment, "dynamics", None)
-    network = getattr(experiment, "network", None)
-    if network is None:
-        return
+    network = experiment.network
     for coupling in network_couplings(network).values():
         if not getattr(coupling, "pre_expression", None):
             coupling.enrich()
@@ -85,9 +82,7 @@ def _resolve_delay_flags(experiment) -> None:
     from tvbo.datamodel import Network
     from tvbo.utils import network_couplings
 
-    network = getattr(experiment, "network", None)
-    if network is None:
-        return
+    network = experiment.network
     conn = network if isinstance(network, Network) else Network.from_datamodel(network)
     conn.refuse_transforms_without_a_layer()
 
@@ -107,8 +102,7 @@ def _resolve_delay_flags(experiment) -> None:
                 raise
             delays = None
         if delays is None or np.allclose(np.nan_to_num(delays, nan=0.0), 0):
-            if getattr(experiment, "integration", None) is not None:
-                experiment.integration.delayed = False
+            experiment.integration.delayed = False
             for coup in network_couplings(network).values():
                 coup.delayed = False
     except Exception as e:
