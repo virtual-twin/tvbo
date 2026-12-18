@@ -207,8 +207,17 @@ SPEC_SUFFIXES = {
     "theme": "Theme",
     "function": "Function",
     "target": "ReplicationTarget",
+    "algorithm": "Algorithm",
+    "parameter": "Parameter",
+    "stateVariable": "StateVariable",
+    "noise": "Noise",
+    "coupling": "Coupling",
+    "integrator": "Integrator",
+    "observation": "Observation",
 }
 """BIDS suffix to the tvbo class a spec fragment of that suffix declares.
+
+Every fragment is named for the class its envelope declares, whether the recipe lists it (an experiment, an analysis, a figure) or several records share it through ``!include``, as a slot's value or merged with ``<<:`` (a dynamics, a network, a parameter, a noise). The loader drops the envelope where the fragment is spliced in, and a fragment included under a key of a keyed collection, such as a parameter under ``parameters:``, leaves out the ``name`` that key gives.
 
 A BIDS suffix is precisely the field that names what kind of thing a file is, and a tvbo file already declares that in its ``tvbo_class`` envelope. Making the two the same turns the filename into a checkable restatement of the envelope, which is what ``tvbo validate study`` checks, and gives BEP034+ a suffix vocabulary to propose in place of ``eq``/``param``.
 

@@ -374,6 +374,49 @@ def test_a_target_fragment_declaring_another_class_is_reported(scaffold):
     )
 
 
+FRAGMENT_CLASSES = [
+    ("algorithm", "Algorithm"),
+    ("parameter", "Parameter"),
+    ("stateVariable", "StateVariable"),
+    ("noise", "Noise"),
+    ("coupling", "Coupling"),
+    ("integrator", "Integrator"),
+    ("observation", "Observation"),
+]
+"""The pieces of an experiment a study shares between experiments as fragments, each with the suffix that names it."""
+
+
+@pytest.mark.parametrize(("suffix", "cls"), FRAGMENT_CLASSES)
+def test_a_fragment_named_for_the_class_its_envelope_declares_passes(tmp_path, suffix, cls):
+    from tvbo.cli.validate import _suffix_problems
+
+    fragment = tmp_path / f"desc-shared_{suffix}.yaml"
+    fragment.write_text(f"tvbo_class: tvbo:{cls}\n")
+    assert _suffix_problems(fragment) == []
+
+
+def _add_parameter(scaffold, envelope):
+    """*scaffold* with its experiment's parameter `a` in `spec/desc-a_parameter.yaml`, its envelope declaring *envelope*."""
+    (scaffold / "spec" / "desc-a_parameter.yaml").write_text(f"tvbo_class: {envelope}\nvalue: 2.0\n")
+    recipe = scaffold / "Demo1999.yaml"
+    recipe.write_text(
+        recipe.read_text().replace("parameters: {a: 2.0}", "parameters: {a: !include spec/desc-a_parameter.yaml}")
+    )
+
+
+def test_a_parameter_fragment_validates(scaffold):
+    _add_parameter(scaffold, "tvbo:Parameter")
+    result = CliRunner().invoke(app, ["validate", "study", str(scaffold)])
+    assert result.exit_code == 0, result.output
+
+
+def test_a_parameter_fragment_declaring_a_noise_is_reported(scaffold):
+    _add_parameter(scaffold, "tvbo:Noise")
+    result = CliRunner().invoke(app, ["validate", "study", str(scaffold)])
+    assert result.exit_code != 0
+    assert "named `_parameter` (which means Parameter) but its envelope declares Noise" in " ".join(result.output.split())
+
+
 def test_a_fresh_scaffold_validates(scaffold):
     """`tvbo study init` must produce a study `tvbo validate study` accepts.
 
