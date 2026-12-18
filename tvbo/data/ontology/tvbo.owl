@@ -67148,11 +67148,11 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
     </owl:NamedIndividual>
     <rdf:Description rdf:nodeID="genid6084">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
     <rdf:Description rdf:nodeID="genid6085">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
     
 
@@ -73201,7 +73201,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor/state_variables/x1">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(x1, t)</tvbo:lhs>
-        <tvbo:rhs>tt*(y1 - z + Iext_total + Kvf*c_glob0 + f1*x1)</tvbo:rhs>
+        <tvbo:rhs>tt*(y1 - z + Iext_total + Kvf*c_x1 + f1*x1)</tvbo:rhs>
         <terms:description>First state variable of the first (fast) population.</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>x1 (Epileptor state variable)</rdfs:label>
@@ -73215,7 +73215,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor/state_variables/x2">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(x2, t)</tvbo:lhs>
-        <tvbo:rhs>tt*(-y2 + x2 - x2**3 + Iext2 + bb*g - 0.3*(z - 3.5) + Kf*c_glob1)</tvbo:rhs>
+        <tvbo:rhs>tt*(-y2 + x2 - x2**3 + Iext2 + bb*g - 0.3*(z - 3.5) + Kf*c_x2)</tvbo:rhs>
         <terms:description>First state variable of the second (slow) population.</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>x2 (Epileptor state variable)</rdfs:label>
@@ -73257,7 +73257,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor/state_variables/z">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(z, t)</tvbo:lhs>
-        <tvbo:rhs>tt*r*(h - z + Ks*c_glob0)</tvbo:rhs>
+        <tvbo:rhs>tt*r*(h - z + Ks*c_x1)</tvbo:rhs>
         <terms:description>Slow permittivity (energy) state variable.</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>z (Epileptor state variable)</rdfs:label>
@@ -73915,7 +73915,7 @@ if x0 is smaller than a critical value, x0,critic = 2.91, can trigger seizures a
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor5D/state_variables/x1">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(x1, t)</tvbo:lhs>
-        <tvbo:rhs>tt*(Iext + Kvf*c_glob0 + local_coupling*x1 + x1*x1cond + y1 - z)</tvbo:rhs>
+        <tvbo:rhs>tt*(Iext + Kvf*c_x1 + local_coupling*x1 + x1*x1cond + y1 - z)</tvbo:rhs>
         <terms:description>First state-variable of the first Epileptor5D population (Jirsa et al</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>x1 (Epileptor5D state variable)</rdfs:label>
@@ -73929,7 +73929,7 @@ if x0 is smaller than a critical value, x0,critic = 2.91, can trigger seizures a
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor5D/state_variables/x2">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(x2, t)</tvbo:lhs>
-        <tvbo:rhs>tt*(Iext2 + Kf*c_glob1 + bb*g - x2**3 + x2 - y2 - 0.3*z + 1.05)</tvbo:rhs>
+        <tvbo:rhs>tt*(Iext2 + Kf*c_x2 + bb*g - x2**3 + x2 - y2 - 0.3*z + 1.05)</tvbo:rhs>
         <terms:description>First state-variable of the second Epileptor5D sub-population (Jirsa et al</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>x2 (Epileptor5D state variable)</rdfs:label>
@@ -73971,7 +73971,7 @@ if x0 is smaller than a critical value, x0,critic = 2.91, can trigger seizures a
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor5D/state_variables/z">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(z, t)</tvbo:lhs>
-        <tvbo:rhs>r*tt*(Ks*c_glob0 + h - z)</tvbo:rhs>
+        <tvbo:rhs>r*tt*(Ks*c_x1 + h - z)</tvbo:rhs>
         <terms:description>Slow permittivity state-variable of the Epileptor5D (Jirsa et al</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>z (Epileptor5D state variable)</rdfs:label>
@@ -75506,7 +75506,7 @@ if x0 is smaller than a critical value, x0,critic = 2.91, can trigger seizures a
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/EpileptorRestingState/state_variables/x1">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(x1, t)</tvbo:lhs>
-        <tvbo:rhs>tt*(Iext + Kvf*c_glob0 + local_coupling*x1 + x1*x1cond + y1 - z)</tvbo:rhs>
+        <tvbo:rhs>tt*(Iext + Kvf*c_x1 + local_coupling*x1 + x1*x1cond + y1 - z)</tvbo:rhs>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>x1 (EpileptorRestingState state variable)</rdfs:label>
         <skos:notation>x1</skos:notation>
@@ -75519,7 +75519,7 @@ if x0 is smaller than a critical value, x0,critic = 2.91, can trigger seizures a
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/EpileptorRestingState/state_variables/x2">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(x2, t)</tvbo:lhs>
-        <tvbo:rhs>tt*(Iext2 + Kf*c_glob1 + bb*g - x2**3 + x2 - y2 - 0.3*z + 1.05)</tvbo:rhs>
+        <tvbo:rhs>tt*(Iext2 + Kf*c_x2 + bb*g - x2**3 + x2 - y2 - 0.3*z + 1.05)</tvbo:rhs>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>x2 (EpileptorRestingState state variable)</rdfs:label>
         <skos:notation>x2</skos:notation>
@@ -75532,7 +75532,7 @@ if x0 is smaller than a critical value, x0,critic = 2.91, can trigger seizures a
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/EpileptorRestingState/state_variables/x_rs">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(x_rs, t)</tvbo:lhs>
-        <tvbo:rhs>d_rs*tau_rs*(I_rs*gamma_rs + K_rs*c_glob2*gamma_rs + alpha_rs*y_rs + e_rs*x_rs**2 - f_rs*x_rs**3 + lc_1)</tvbo:rhs>
+        <tvbo:rhs>d_rs*tau_rs*(I_rs*gamma_rs + K_rs*c_x_rs*gamma_rs + alpha_rs*y_rs + e_rs*x_rs**2 - f_rs*x_rs**3 + lc_1)</tvbo:rhs>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>x_rs (EpileptorRestingState state variable)</rdfs:label>
         <skos:notation>x_rs</skos:notation>
@@ -75584,7 +75584,7 @@ if x0 is smaller than a critical value, x0,critic = 2.91, can trigger seizures a
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/EpileptorRestingState/state_variables/z">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(z, t)</tvbo:lhs>
-        <tvbo:rhs>r*tt*(Ks*c_glob0 - 4*x0 + 4*x1 - z + zcond)</tvbo:rhs>
+        <tvbo:rhs>r*tt*(Ks*c_x1 - 4*x0 + 4*x1 - z + zcond)</tvbo:rhs>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>z (EpileptorRestingState state variable)</rdfs:label>
         <skos:notation>z</skos:notation>
@@ -75968,7 +75968,7 @@ if x0 is smaller than a critical value, x0,critic = 2.91, can trigger seizures a
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/GastSchmidtKnosche_SD/state_variables/V">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(V, t)</tvbo:lhs>
-        <tvbo:rhs>(I + J*r*tau*(1 - A) + V**2 + c_glob0*cr + c_glob1*cv + eta - pi**2*r**2*tau**2)/tau</tvbo:rhs>
+        <tvbo:rhs>(I + J*r*tau*(1 - A) + V**2 + c_r*cr + c_V*cv + eta - pi**2*r**2*tau**2)/tau</tvbo:rhs>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>V (GastSchmidtKnosche_SD state variable)</rdfs:label>
         <skos:notation>V</skos:notation>
@@ -76150,7 +76150,7 @@ if x0 is smaller than a critical value, x0,critic = 2.91, can trigger seizures a
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/GastSchmidtKnosche_SF/state_variables/V">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(V, t)</tvbo:lhs>
-        <tvbo:rhs>(-A + I + J*r*tau + V**2 + c_glob0*cr + c_glob1*cv + eta - pi**2*r**2*tau**2)/tau</tvbo:rhs>
+        <tvbo:rhs>(-A + I + J*r*tau + V**2 + c_r*cr + c_V*cv + eta - pi**2*r**2*tau**2)/tau</tvbo:rhs>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>V (GastSchmidtKnosche_SF state variable)</rdfs:label>
         <skos:notation>V</skos:notation>
@@ -77965,7 +77965,7 @@ Note: The ‘minus’ sign for the self-connections, scaled by &apos;gamma_GL&ap
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Hopfield/state_variables/theta">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(theta, t)</tvbo:lhs>
-        <tvbo:rhs>Piecewise(((c_glob1 - theta)/tauT, dynamic &gt; 0), ((c_glob0 - x)/taux, True))</tvbo:rhs>
+        <tvbo:rhs>Piecewise(((c_theta - theta)/tauT, dynamic &gt; 0), ((c_x - x)/taux, True))</tvbo:rhs>
         <terms:description>Slow state variable at node i</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>theta (Hopfield state variable)</rdfs:label>
@@ -77979,7 +77979,7 @@ Note: The ‘minus’ sign for the self-connections, scaled by &apos;gamma_GL&ap
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Hopfield/state_variables/x">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(x, t)</tvbo:lhs>
-        <tvbo:rhs>(c_glob0 - x)/taux</tvbo:rhs>
+        <tvbo:rhs>(c_x - x)/taux</tvbo:rhs>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>x (Hopfield state variable)</rdfs:label>
         <skos:notation>x</skos:notation>
@@ -82565,7 +82565,7 @@ Describes relationship between membrane voltage and channel conductance.</terms:
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/MontbrioPazoRoxin/state_variables/V">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(V, t)</tvbo:lhs>
-        <tvbo:rhs>(I + J*r*tau + V**2 + c_glob0*cr*tau + c_glob1*cv + eta - pi**2*r**2*tau**2)/tau</tvbo:rhs>
+        <tvbo:rhs>(I + J*r*tau + V**2 + c_r*cr*tau + c_V*cv + eta - pi**2*r**2*tau**2)/tau</tvbo:rhs>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>V (MontbrioPazoRoxin state variable)</rdfs:label>
         <skos:notation>V</skos:notation>
@@ -83764,7 +83764,7 @@ Describes relationship between membrane voltage and channel conductance.</terms:
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/ReducedSetFitzHughNagumo/state_variables/alpha">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(alpha, t)</tvbo:lhs>
-        <tvbo:rhs>tau*(alpha - f_i*alpha**3/3 - beta) + K21*(mode_dot(xi, Cik) - alpha) + tau*(II_i + mode_sum(c_glob0) + local_coupling*xi)</tvbo:rhs>
+        <tvbo:rhs>tau*(alpha - f_i*alpha**3/3 - beta) + K21*(mode_dot(xi, Cik) - alpha) + tau*(II_i + mode_sum(c_xi) + local_coupling*xi)</tvbo:rhs>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>alpha (ReducedSetFitzHughNagumo state variable)</rdfs:label>
         <skos:notation>alpha</skos:notation>
@@ -83803,7 +83803,7 @@ Describes relationship between membrane voltage and channel conductance.</terms:
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/ReducedSetFitzHughNagumo/state_variables/xi">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(xi, t)</tvbo:lhs>
-        <tvbo:rhs>tau*(xi - e_i*xi**3/3 - eta) + K11*(mode_dot(xi, Aik) - xi) - K12*(mode_dot(alpha, Bik) - xi) + tau*(IE_i + mode_sum(c_glob0) + local_coupling*xi)</tvbo:rhs>
+        <tvbo:rhs>tau*(xi - e_i*xi**3/3 - eta) + K11*(mode_dot(xi, Aik) - xi) - K12*(mode_dot(alpha, Bik) - xi) + tau*(IE_i + mode_sum(c_xi) + local_coupling*xi)</tvbo:rhs>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>xi (ReducedSetFitzHughNagumo state variable)</rdfs:label>
         <skos:notation>xi</skos:notation>
@@ -84103,7 +84103,7 @@ Describes relationship between membrane voltage and channel conductance.</terms:
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/ReducedSetHindmarshRose/state_variables/alpha">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(alpha, t)</tvbo:lhs>
-        <tvbo:rhs>beta - e_i*alpha**3 + f_i*alpha**2 - gamma + K21*(mode_dot(xi, C_ik) - alpha) + II_i + mode_sum(c_glob0) + local_coupling*xi</tvbo:rhs>
+        <tvbo:rhs>beta - e_i*alpha**3 + f_i*alpha**2 - gamma + K21*(mode_dot(xi, C_ik) - alpha) + II_i + mode_sum(c_xi) + local_coupling*xi</tvbo:rhs>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>alpha (ReducedSetHindmarshRose state variable)</rdfs:label>
         <skos:notation>alpha</skos:notation>
@@ -84168,7 +84168,7 @@ Describes relationship between membrane voltage and channel conductance.</terms:
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/ReducedSetHindmarshRose/state_variables/xi">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(xi, t)</tvbo:lhs>
-        <tvbo:rhs>eta - a_i*xi**3 + b_i*xi**2 - tau + K11*(mode_dot(xi, A_ik) - xi) - K12*(mode_dot(alpha, B_ik) - xi) + IE_i + mode_sum(c_glob0) + local_coupling*xi</tvbo:rhs>
+        <tvbo:rhs>eta - a_i*xi**3 + b_i*xi**2 - tau + K11*(mode_dot(xi, A_ik) - xi) - K12*(mode_dot(alpha, B_ik) - xi) + IE_i + mode_sum(c_xi) + local_coupling*xi</tvbo:rhs>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>xi (ReducedSetHindmarshRose state variable)</rdfs:label>
         <skos:notation>xi</skos:notation>
@@ -86736,7 +86736,7 @@ In the original publication, the parameter &apos;d&apos; is set in second. In TV
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/SupHopf/state_variables/x">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(x, t)</tvbo:lhs>
-        <tvbo:rhs>c_glob0 + lc_0 - omega*y + x*(a - x**2 - y**2)</tvbo:rhs>
+        <tvbo:rhs>c_x + lc_0 - omega*y + x*(a - x**2 - y**2)</tvbo:rhs>
         <terms:description>First state-variable of the Supercritical Hopf model</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>x (SupHopf state variable)</rdfs:label>
@@ -86750,7 +86750,7 @@ In the original publication, the parameter &apos;d&apos; is set in second. In TV
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/SupHopf/state_variables/y">
         <rdf:type rdf:resource="https://w3id.org/tvbo/StateVariable"/>
         <tvbo:lhs>Derivative(y, t)</tvbo:lhs>
-        <tvbo:rhs>c_glob1 + omega*x + y*(a - x**2 - y**2)</tvbo:rhs>
+        <tvbo:rhs>c_y + omega*x + y*(a - x**2 - y**2)</tvbo:rhs>
         <terms:description>Second state-variable of the Supercritical Hopf model</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>y (SupHopf state variable)</rdfs:label>
@@ -99482,14 +99482,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T3D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>S.cm-2</qudt:ucumCode>
@@ -99979,14 +99979,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T3D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliS"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliS"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mS.cm-2</qudt:ucumCode>
@@ -100025,14 +100025,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E-1L2I0M1H0T-4D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mV.ms-1</qudt:ucumCode>
@@ -100051,14 +100051,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E-1L2I0M1H0T-4D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mV.s-1</qudt:ucumCode>
@@ -100149,14 +100149,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E0L1I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mm.ms-1</qudt:ucumCode>
@@ -100192,14 +100192,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A1E0L-3I0M0H0T0D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-3</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-3</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mol.cm-3</qudt:ucumCode>
@@ -100242,12 +100242,6 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
-            </rdf:Description>
-        </qudt:hasFactorUnit>
-        <qudt:hasFactorUnit>
-            <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/A"/>
             </rdf:Description>
@@ -100256,6 +100250,12 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
             <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
+            </rdf:Description>
+        </qudt:hasFactorUnit>
+        <qudt:hasFactorUnit>
+            <rdf:Description>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mol.m-1.A-1.s-1</qudt:ucumCode>
@@ -100349,14 +100349,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E3L-4I0M-2H0T6D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/NanoS"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/NanoS"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>nS.mV-1</qudt:ucumCode>
@@ -100676,14 +100676,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E0L0I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/RAD"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/RAD"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>rad.ms-1</qudt:ucumCode>
@@ -100765,14 +100765,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E1L-2I0M0H0T0D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MicroA"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MicroA"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>uA.cm-2</qudt:ucumCode>
@@ -100791,14 +100791,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T4D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MicroFARAD"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MicroFARAD"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>uF.cm-2</qudt:ucumCode>

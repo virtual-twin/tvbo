@@ -73,4 +73,4 @@ def test_the_plan_states_which_coupling_feeds_each_input():
         dynamics={"name": "Epileptor", "iri": "tvbo:models/Epileptor"},
         network={"number_of_nodes": 3, "coupling": {"Linear": {"iri": "tvbo:coupling_functions/Linear"}}},
     )
-    assert dict(plan(experiment).inputs) == {"c_glob0": Feed("Linear", "x1", 0), "c_glob1": Feed("Linear", "x2", 1)}
+    assert dict(plan(experiment).inputs) == {"c_x1": Feed("Linear", "x1", 0), "c_x2": Feed("Linear", "x2", 1)}

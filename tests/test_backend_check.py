@@ -108,12 +108,12 @@ def test_swapped_state_indices_are_reported():
 
 @pytest.mark.backend_core
 def test_a_coupling_input_bound_to_another_inputs_row_is_reported():
-    """MontbrioPazoRoxin's TVB class reads `c_glob0` from the row of `r` and `c_glob1` from the row of `V`, the rows its inputs name; with the two rows swapped `dV/dt`, which reads both, differs."""
+    """MontbrioPazoRoxin's TVB class reads `c_r` from the row of `r` and `c_V` from the row of `V`, the rows its inputs name; with the two rows swapped `dV/dt`, which reads both, differs."""
     model = MODEL_ROOT / "MontbrioPazoRoxin.yaml"
     reference = _reference(_case_id(model, "tvb"))
-    assert "c_glob0 = coupling[1, :]" in reference and "c_glob1 = coupling[0, :]" in reference
-    swapped = reference.replace("c_glob0 = coupling[1, :]", "c_glob0 = coupling[0, :]").replace(
-        "c_glob1 = coupling[0, :]", "c_glob1 = coupling[1, :]"
+    assert "c_r = coupling[1, :]" in reference and "c_V = coupling[0, :]" in reference
+    swapped = reference.replace("c_r = coupling[1, :]", "c_r = coupling[0, :]").replace(
+        "c_V = coupling[0, :]", "c_V = coupling[1, :]"
     )
 
     verdicts = check_backend(_model(model), "tvb", code=swapped)

@@ -133,4 +133,4 @@ def test_a_swept_parameter_of_a_coupling_reaches_every_input_it_feeds():
     code = experiment.render_code("tvboptim")
     assert _wired(code) == {"Linear": "Linear"}
     assert "grid_state.coupling.Linear.a = " in code
-    assert [row for row in re.findall(r"c_glob\d = \(?\s*jnp\.atleast_1d\(coupling\.Linear\)\[(\d)\]", code)] == ["0", "1"]
+    assert [row for row in re.findall(r"c_x[12] = \(?\s*jnp\.atleast_1d\(coupling\.Linear\)\[(\d)\]", code)] == ["0", "1"]
