@@ -96,17 +96,18 @@ class IriEnrichable:
         return True
 
     def _gap_fill(self, other) -> None:
-        """Take from *other* every slot this record leaves unset.
+        """Take from *other* every slot this record leaves unset and does not state as null (:func:`tvbo.datamodel.dialect.stated_nulls`).
 
         A keyed collection is never assigned, only mutated member by member, so a record declaring one parameter of ten gains the other nine and keeps its own. Which slots are keyed collections is read off the schema rather than sniffed from the value, so this holds for an empty collection too.
         """
-        from tvbo.datamodel.dialect import KEYED_COLLECTIONS
+        from tvbo.datamodel.dialect import KEYED_COLLECTIONS, stated_nulls
         from tvbo.utils import keyed_items
 
         collections = KEYED_COLLECTIONS.get(_schema_class(type(self)), {})
+        stated = stated_nulls(self)
         for slot in _slots(type(self)):
             theirs = getattr(other, slot, None)
-            if _unset(theirs):
+            if _unset(theirs) or slot in stated:
                 continue
             mine = getattr(self, slot, None)
             if slot not in collections:
