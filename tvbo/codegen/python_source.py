@@ -11,9 +11,10 @@ from __future__ import annotations
 import json
 import math
 from datetime import date
-from typing import get_args
 
 from pydantic import BaseModel
+
+from tvbo.datamodel.dialect import record_class
 
 
 def python_source(source, target_class: type[BaseModel]) -> str:
@@ -69,24 +70,11 @@ def _value(value, annotation, classes: set[str]) -> str:
     if isinstance(value, list):
         return f"[{', '.join(_value(v, annotation, classes) for v in value)}]"
     if isinstance(value, dict):
-        model = _model(annotation)
+        model = record_class(annotation)
         if model is not None:
             return _call(model, value, classes)
         return "{" + ", ".join(f"{_literal(k)}: {_value(v, None, classes)}" for k, v in value.items()) + "}"
     return _literal(value)
-
-
-def _model(annotation) -> type[BaseModel] | None:
-    """The one datamodel class *annotation* admits, through ``Optional``, unions, lists and dicts, or ``None`` when it admits none or several."""
-    found = set(_models(annotation))
-    return found.pop() if len(found) == 1 else None
-
-
-def _models(annotation) -> list[type[BaseModel]]:
-    """Every datamodel class *annotation* admits."""
-    if isinstance(annotation, type):
-        return [annotation] if issubclass(annotation, BaseModel) else []
-    return [model for arg in get_args(annotation) for model in _models(arg)]
 
 
 def _literal(value) -> str:
