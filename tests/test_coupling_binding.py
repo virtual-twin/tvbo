@@ -1,6 +1,6 @@
 """`bind` binds every name a coupling's expressions read, once, by the coupling contract every backend translates, and `wiring` says which coupling, and which row of it, feeds each coupling input, every match made by name.
 
-``x_j`` and ``x_i`` are always the placeholders for the gathered states at the source and the local states at the target, the gathered ones where the coupling declares none, so a state called ``x`` is reached as ``x_j[k]``. A bare state name reads the source, and one the coupling does not transmit, a local state included, is refused. A coupling whose pre-expression applies ``x_j`` to each of several gathered states has a row for each, and feeds the k-th input its k-th row, as TVB hands a model the coupling of its k-th coupling variable.
+``x_j`` and ``x_i`` are always the placeholders for the gathered states at the source and the local states at the target, the gathered ones where the coupling declares none, so a state called ``x`` is reached as ``x_j[k]``. A bare state name reads the source, and one the coupling does not transmit, a local state included, is refused. A coupling whose pre-expression applies ``x_j`` to each gathered state has a row for each, which an input reads by the state's name. Where the model transmits no state it has no row and feeds no input, and it is refused when its post-expression is not zero over the empty sum.
 """
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from tvbo.datamodel import Coupling, Dynamics
-from tvbo.semantics.coupling import Feed, bind, wiring
+from tvbo.semantics.coupling import Feed, bind, gathers_nothing, wiring
 
 MODEL = Dynamics(
     name="TwoStates",
@@ -99,3 +99,28 @@ def test_inputs_that_name_no_coupling_while_several_are_left_are_refused():
     couplings = {"fast": coupling("x_j", incoming_states=["x"]), "slow": coupling("x_j", incoming_states=["y"])}
     with pytest.raises(ValueError, match=r"\['c0', 'c1'\] of TwoStates name no coupling.*\['fast', 'slow'\]"):
         wiring(inputs_model("c0", "c1"), couplings)
+
+
+def nothing_gathered(b: float) -> Coupling:
+    """A coupling that applies to each state `MODEL` transmits, which is none: `MODEL` flags no coupling variable and the coupling declares no incoming state."""
+    return coupling("x_j", "a * gx + b", parameters={"a": {"value": 2.0}, "b": {"value": b}})
+
+
+def test_a_coupling_that_gathers_nothing_feeds_no_input():
+    linear = nothing_gathered(b=0.0)
+    assert gathers_nothing(MODEL, linear)
+    assert bind(MODEL, linear).rows == 0
+    assert wiring(inputs_model("c0", "c1", local="lc"), {"Linear": linear}) == {}
+
+
+def test_a_coupling_that_declares_its_incoming_states_gathers_them():
+    declared = coupling("x_j", incoming_states=["x"])
+    assert not gathers_nothing(MODEL, declared)
+    assert wiring(inputs_model("c0"), {"Linear": declared}) == {"c0": Feed("Linear", "x", 0)}
+
+
+def test_a_coupling_that_gathers_nothing_is_refused_where_its_post_expression_is_not_zero_over_an_empty_sum():
+    with pytest.raises(
+        ValueError, match=r"'Linear' transmits no state of TwoStates.*`a \* gx \+ b` is 0\.3\d* over an empty sum"
+    ):
+        wiring(inputs_model("c0"), {"Linear": nothing_gathered(b=0.3)})

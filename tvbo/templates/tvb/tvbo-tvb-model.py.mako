@@ -232,7 +232,7 @@ ${indented_fndef}
 ## Coupling Terms
         # Coupling Terms (from coupling array)
 % for cterm in global_coupling_inputs:
-        ${cterm} = coupling[${coupling_rows[cterm]}, :]
+        ${cterm} = ${f'coupling[{coupling_rows[cterm]}, :]' if cterm in coupling_rows else '0.0'}
 % endfor
 
 ## Derived Variables

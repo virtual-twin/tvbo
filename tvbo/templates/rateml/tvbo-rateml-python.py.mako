@@ -135,7 +135,7 @@ local_coupling, dx):
 
     # Long-range coupling
     % for ct in coupling_terms:
-    ${ct} = coupling[${coupling_rows.get(ct, 0)}]
+    ${ct} = ${f'coupling[{coupling_rows[ct]}]' if ct in coupling_rows else '0.0'}
     % endfor
 % for ct in extra_local_terms:
     ${ct} = 0.0

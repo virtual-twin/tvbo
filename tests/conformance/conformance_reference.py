@@ -103,6 +103,12 @@ def coupling_local_state() -> Expected:
     return Expected({"x": x}, t)
 
 
+def coupling_nothing_gathered() -> Expected:
+    """A model of two states flags no coupling variable, so on one node its default coupling gathers nothing and the input ``c`` reads zero."""
+    states, t = _measured(_euler(lambda s, n: np.array([-s[0] + s[1], -s[1]]), [1.0, 0.5], 8))
+    return Expected({"x": states[:, :1], "y": states[:, 1:]}, t)
+
+
 def per_node() -> Expected:
     rates = np.array([0.5, 1.0, 2.0])
     x, t = _measured(_euler(lambda x, n: -rates * x, X0, 8))
@@ -163,6 +169,7 @@ EXPECTED = {
     "coupling_linear": coupling_linear,
     "coupling_undeclared_states": coupling_linear,
     "coupling_local_state": coupling_local_state,
+    "coupling_nothing_gathered": coupling_nothing_gathered,
     "per_node": per_node,
     "delay": delay,
     "stimulus": stimulus,

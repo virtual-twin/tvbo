@@ -151,7 +151,7 @@ class ${class_name}(${base_class}):
 <%
         # pre() names states as x_i/x_j placeholders, theta_i/theta_j state subscripts, or the literal incoming_states/local_states.
         _pre_rhs = str(pre_expr.rhs) if pre_expr else ''
-        _need_xj = bool(referenced(['x_j'], _pre_rhs)) and 'x_j' not in incoming_states
+        _need_xj = bool(referenced(['x_j'], _pre_rhs))
         _need_xi = bool(referenced(['x_i'], _pre_rhs)) and 'x_i' not in local_states
         _all_xj = mode_coupling or per_row or 'x_j[' in _pre_rhs
         _all_xi = per_row or 'x_i[' in _pre_rhs
@@ -165,7 +165,7 @@ class ${class_name}(${base_class}):
         % for alias_name, idx in _state_aliases_i:
         ${alias_name} = local_states[${idx}]
         % endfor
-        % if _need_xj and incoming_states:
+        % if _need_xj:
 ## x_j keeps every incoming state when pre() indexes it (`x_j[0] - x_j[1]`), applies to each of them, or a mode fold reduces each mode with the connectome independently.
         x_j = incoming_states${'' if _all_xj else '[0]'}
         % endif

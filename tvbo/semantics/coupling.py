@@ -72,7 +72,7 @@ class CouplingBinding:
     @property
     def per_state(self) -> bool:
         """Whether the pre-expression reads ``x_j`` unindexed and is no list, so the coupling applies to every gathered state, as TVB applies a coupling to every coupling variable."""
-        return not self.is_list and bool(re.search(r"\bx_j\b(?!\s*\[)", self.pre))
+        return _applies_per_state(self.pre)
 
     @property
     def row_names(self) -> tuple[str, ...]:
@@ -160,6 +160,18 @@ def _names(states) -> list[str]:
     return list(dict.fromkeys(s if isinstance(s, str) else getattr(s, "name", str(s)) for s in as_list(states)))
 
 
+def _applies_per_state(pre: str) -> bool:
+    """Whether the pre-expression *pre* reads ``x_j`` unindexed and is no list (`CouplingBinding.per_state`)."""
+    return not _is_list(pre) and bool(re.search(r"\bx_j\b(?!\s*\[)", pre))
+
+
+def gathers_nothing(model, coupling) -> bool:
+    """Whether *coupling* applies to each state a node of *model* transmits and none is transmitted (`transmitted_states`), so it sums nothing, computes no row (`CouplingBinding.rows`) and feeds no input (`wiring`)."""
+    pre = str(coupling.pre_expression.rhs) if getattr(coupling, "pre_expression", None) else ""
+    named = _names(getattr(coupling, "outsym", None))
+    return model is not None and not named and _applies_per_state(pre) and not transmitted_states(model, coupling)
+
+
 def _is_list(expression: str) -> bool:
     """Whether *expression* is a list literal of components."""
     text = expression.strip()
@@ -178,10 +190,10 @@ class Feed:
 def wiring(model, couplings: Mapping[str, Any]) -> dict[str, Feed]:
     """What feeds each coupling input of *model*: which of *couplings*, and which row of its output (`Feed`), every match made by name.
 
-    An input names its coupling by ``source``, else shares a coupling's key, else takes the one coupling no input names. Of a coupling of several rows it reads the row its ``state`` names, else the row of its own name; a coupling of one row feeds that row to every input. A local input (`is_local_coupling`) is a node's own coupling, which no network coupling feeds, and an input left when every coupling is named reads none.
+    An input names its coupling by ``source``, else shares a coupling's key, else takes the one coupling no input names. Of a coupling of several rows it reads the row its ``state`` names, else the row of its own name; a coupling of one row feeds that row to every input. A local input (`is_local_coupling`) is a node's own coupling, which no network coupling feeds, and an input left when every coupling is named reads none. Neither does the input of a coupling that applies to each gathered state and gathers none (`CouplingBinding.rows`): a sum over nothing is zero, which is what an unfed input reads.
 
     Raises:
-        ValueError: Inputs name no coupling while several couplings are left for them, or an input names no row of a coupling of several rows.
+        ValueError: Inputs name no coupling while several couplings are left for them, an input names no row of a coupling of several rows, or a coupling that gathers nothing has a post-expression that is not zero over an empty sum.
     """
     from tvbo.templates.base.utils import is_local_coupling
 
@@ -202,7 +214,30 @@ def wiring(model, couplings: Mapping[str, Any]) -> dict[str, Feed]:
         )
     named |= dict.fromkeys(left, unused[0]) if unused else {}
     bindings = {key: bind(model, couplings[key]) for key in dict.fromkeys(named.values())}
-    return {name: _feed(model, name, inputs[name], key, bindings[key]) for name, key in named.items()}
+    for key, binding in bindings.items():
+        if not binding.rows:
+            _refuse_offset(model, key, binding)
+    return {name: _feed(model, name, inputs[name], key, bindings[key]) for name, key in named.items() if bindings[key].rows}
+
+
+def _refuse_offset(model, key: str, binding: CouplingBinding) -> None:
+    """Refuse the coupling *key* of *model*, which gathers nothing, where its post-expression is not zero over an empty sum: the inputs it leaves unfed read zero, which would drop that value.
+
+    Raises:
+        ValueError: The post-expression at ``gx = 0``, its parameters at their declared values, is not zero.
+    """
+    import sympy as sp
+
+    from tvbo.parse.expression import parse_eq
+
+    if not binding.post:
+        return
+    declared = {name: value for name, value in binding.parameters.items() if isinstance(value, (int, float))}
+    at_zero = parse_eq(binding.post, parameters={**{name: sp.Symbol(name) for name in binding.names}, **declared, "gx": 0})
+    if at_zero != 0:
+        raise ValueError(
+            f"the coupling {key!r} transmits no state of {model.name}, so it sums nothing and the inputs it would feed read zero, but its post-expression `{binding.post}` is {at_zero} over an empty sum. Flag the states it transmits `coupling_variable: true`, or declare them as its `incoming_states`."
+        )
 
 
 def _feed(model, name: str, coupling_input, key: str, binding: CouplingBinding) -> Feed:

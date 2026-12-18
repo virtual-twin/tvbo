@@ -105,7 +105,7 @@ def gathered_state_indices(model, coupling=None):
 def coupling_array_rows(model, coupling=None) -> dict[str, int]:
     """The row of the coupling array each network input of *model* reads, the array holding one row per row of *coupling*'s output (`tvbo.semantics.coupling.wiring`).
 
-    A model rendered without its coupling reads the array a coupling of one row per gathered state fills (:func:`gathered_states`), as every coupling of TVB does: the row of the state the input names, and the first row where it names none.
+    A model rendered without its coupling reads the array a coupling of one row per gathered state fills (:func:`gathered_states`), as every coupling of TVB does: the row of the state the input names, and the first row where it names none. An input missing from the result reads no row: no coupling feeds it, or the model transmits no state, so the array has none.
 
     Raises:
         ValueError: The model is rendered without its coupling and an input names a row that is none of the model's gathered states, so only the coupling that declares that row can place it.
@@ -115,6 +115,8 @@ def coupling_array_rows(model, coupling=None) -> dict[str, int]:
     if coupling is not None:
         return {name: feed.index for name, feed in wiring(model, {str(coupling.name): coupling}).items()}
     states = gathered_states(model)
+    if not states:
+        return {}
     rows = {}
     for name, ci in (model.coupling_inputs or {}).items():
         if is_local_coupling(name, ci):

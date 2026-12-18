@@ -62,6 +62,10 @@ DEFECTS = {
     ("coupling_linear", "pyrates"): "ignores per-node initial states and the coupling's expressions",
     ("coupling_undeclared_states", "pyrates"): "ignores per-node initial states and the coupling's expressions",
     ("coupling_local_state", "pyrates"): "ignores per-node initial states and the coupling's expressions",
+    (
+        "coupling_nothing_gathered",
+        "pyrates",
+    ): "returns the states before each step and, for a model of two states on one node, a node per state",
     ("per_node", "pyrates"): "ignores per-node parameters and initial states",
     ("delay", "pyrates"): "ignores per-node initial states and the coupling's expressions",
     ("stimulus", "pyrates"): "fails with a KeyError on a stimulus event",
@@ -74,12 +78,14 @@ DEFECTS = {
     ("coupling_linear", "networkdynamics"): "returns the initial state as a first sample",
     ("coupling_undeclared_states", "networkdynamics"): "returns the initial state as a first sample",
     ("coupling_local_state", "networkdynamics"): "fails with a JuliaError on a post-expression that reads the target state",
+    ("coupling_nothing_gathered", "networkdynamics"): "returns the initial state as a first sample",
     ("per_node", "networkdynamics"): "fails with a JuliaError on a network that declares no coupling",
     ("noise_per_variable", "networkdynamics"): "fails with a JuliaError on a network that declares no coupling",
     ("noise_integration", "networkdynamics"): "fails with a JuliaError on a network that declares no coupling",
     ("window", "modelingtoolkit"): "ignores transient_time and returns the initial state as a first sample",
     ("solver_heun", "modelingtoolkit"): "returns the initial state as a first sample",
     ("solver_rk4", "modelingtoolkit"): "returns the initial state as a first sample",
+    ("coupling_nothing_gathered", "modelingtoolkit"): "returns the initial state as a first sample",
 }
 
 

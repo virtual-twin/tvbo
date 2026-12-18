@@ -1162,9 +1162,6 @@ def resolve_coupling_spec(coupling, coupling_key, model, n_modes=1, rows_read=1)
         reads_target = binding.reads_x_i or binding.target or binding.post_reads_x_i or binding.post_target
         if reads_target and not local_states:
             local_states = list(binding.x_i_states)
-    # A coupling that states nothing of what it transmits, on a single node or without a model, reads its pre-expression as the state its caller binds.
-    if not incoming_states and not local_states and pre_expr:
-        incoming_states = [str(pre_expr.rhs).strip()]
 
     # Mode fold (number_of_modes>1): a coupling reading a multi-mode cvar emits one coupled output per mode; resolve the source cvar to its n_modes per-node slots.
     mode_coupling = bool(n_modes > 1 and incoming_states and not local_states)
