@@ -106,17 +106,26 @@ def coupling_array_rows(model, coupling=None) -> dict[str, int]:
     """The row of the coupling array each network input of *model* reads, the array holding one row per row of *coupling*'s output (`tvbo.semantics.coupling.wiring`).
 
     A model rendered without its coupling reads the array a coupling of one row per gathered state fills (:func:`gathered_states`), as every coupling of TVB does: the row of the state the input names, and the first row where it names none.
+
+    Raises:
+        ValueError: The model is rendered without its coupling and an input names a row that is none of the model's gathered states, so only the coupling that declares that row can place it.
     """
     from tvbo.semantics.coupling import wiring
 
     if coupling is not None:
         return {name: feed.index for name, feed in wiring(model, {str(coupling.name): coupling}).items()}
     states = gathered_states(model)
-    return {
-        name: states.index(state) if (state := getattr(ci, "state", None)) else 0
-        for name, ci in (model.coupling_inputs or {}).items()
-        if not is_local_coupling(name, ci)
-    }
+    rows = {}
+    for name, ci in (model.coupling_inputs or {}).items():
+        if is_local_coupling(name, ci):
+            continue
+        state = getattr(ci, "state", None)
+        if state and state not in states:
+            raise ValueError(
+                f"coupling input {name!r} of {model.name} reads the row {state!r}, which is none of the states the model transmits ({states}), so a coupling's `outsym` names it. Render the model with the experiment whose coupling declares that row."
+            )
+        rows[name] = states.index(state) if state else 0
+    return rows
 
 
 def referenced(names, *expressions):

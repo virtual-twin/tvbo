@@ -173,9 +173,9 @@ class _Scope:
     """The model's declared names, as the symbols its own equations were parsed against."""
 
     def __init__(self, model, modes_flattened: bool = False):
-        from tvbo.templates.base.utils import coupling_array_rows, get_coupling_terms
+        from tvbo.templates.base.utils import get_coupling_terms
 
-        self.rows = coupling_array_rows(model)
+        self.model = model
         self.stride = int(model.number_of_modes or 1) if modes_flattened else 1
         self.symbols = model.symbolic_system.scope()
         self.states = [str(name) for name in model.state_variables]
@@ -196,7 +196,9 @@ class _Scope:
 
     def row(self, index: int, bound: str | None = None):
         """The coupling input that row *index* of the coupling array stands for (`coupling_array_rows`): *bound*, the input the code binds the row to, where that input reads this row, else the first input that does, so a row bound to another input reads as the input it belongs to."""
-        readers = [name for name, row in self.rows.items() if row == index]
+        from tvbo.templates.base.utils import coupling_array_rows
+
+        readers = [name for name, row in coupling_array_rows(self.model).items() if row == index]
         if not readers:
             raise Unreadable(f"reads coupling row {index}, which no coupling input of the model reads")
         return self.symbol(bound if bound in readers else readers[0])
