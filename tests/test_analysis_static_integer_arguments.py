@@ -132,7 +132,8 @@ def test_an_analysis_sweeps_the_value_that_selects_the_formula():
         },
         execution={"backend": "tvboptim", "precision": "float64"},
     )
-    swept = analysis_io._sweep(analysis, analysis_io.swept_axes(analysis), {"n": 16, "alpha": 0.25}, {})["observation__window"]
+    kwargs = {"n": 16, "alpha": 0.25}
+    swept = analysis_io._sweep(analysis, analysis_io.swept_axes(analysis), lambda _: (kwargs, {}))["observation__window"]
     for alpha in (0.25, 1.0, 0.0):
         np.testing.assert_allclose(
             swept.sel(alpha=alpha).values, scipy.signal.windows.tukey(16, alpha, sym=False), rtol=1e-12, atol=1e-15
