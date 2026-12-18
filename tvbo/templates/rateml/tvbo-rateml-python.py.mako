@@ -16,6 +16,7 @@ Output:
 </%doc>
 <%
 from tvbo.templates.base.utils import coupling_array_rows, docstring_text, get_coupling_terms, get_func_name
+from tvbo.utils import network_couplings
 from tvbo.templates.rateml.utils import (
     python_code, has_boundaries,
     get_domain_str, get_boundary_str, get_range_str
@@ -37,7 +38,7 @@ derived_vars = list(model.in_dependency_order('derived_variables').items()) if m
 # Only the global inputs read the coupling array; a local one is bound to 0, as elsewhere.
 _all_ct, _global_ct, _local_ct = get_coupling_terms(model)
 coupling_terms = _global_ct or (_all_ct or ['c_glob'])
-coupling_rows = coupling_array_rows(model)
+coupling_rows = coupling_array_rows(model, next(iter(network_couplings(getattr(context.get('experiment', None), 'network', None)).values()), None))
 extra_local_terms = [ct for ct in _local_ct if ct != 'local_coupling']
 
 # Check for state variable boundaries
