@@ -80,7 +80,7 @@ figures:
       a:
         kind: cartesian
         layers:
-          - used: {{experiment: 1, output: integration}}
+          - used: {{experiment: 1, output: integration__trajectory}}
             encoding: {{x: time, y: x}}
 """
 

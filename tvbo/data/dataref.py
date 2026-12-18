@@ -821,14 +821,16 @@ def index_bare_axes(da, sel: Mapping[str, object] | None):
     return da.assign_coords(bare) if bare else da
 
 
-def select_labeled(da, sel: Mapping[str, object] | None, cells: Collection[str] = (), skipped: Collection[str] = ()):
+def select_labeled(
+    da, sel: Mapping[str, object] | None, cells: Collection[str] = (), skipped: Collection[str] = (), values: bool = True
+):
     """Apply a label-keyed ``.sel`` to ``da``, never positional.
 
     Each entry selects along a dimension by coordinate label (``method="nearest"`` for a numeric selection, e.g. the sampled K on a continuous sweep; exact for a label, and for the cells of an exploration whose every cell is a whole run, whose axis is marked ``each_cell: run`` (:data:`WHOLE_RUN_AXIS`), so a cell that was never run is refused rather than answered with its neighbour, and for a :class:`Label` read from a reference, on an axis or coordinate that holds labels, :func:`_select_label`).
-    A selection key that is a *non-dimension* coordinate defined along a single dimension is honoured too (the operating-point-out-of-a-branch case: the container is dimmed by ``branch_point`` with ``K`` a coordinate along it) — the nearest index along that coordinate is taken. An array read from a container whose cells were padded onto one grid comes back with the padding taken off, its marks kept along *cells* for a reader that takes those cells one at a time and taken off along *skipped* for one that skips the padding there itself (:func:`trim_to_cell`); any other array comes back unchanged for an empty sel.
+    A selection key that is a *non-dimension* coordinate defined along a single dimension is honoured too (the operating-point-out-of-a-branch case: the container is dimmed by ``branch_point`` with ``K`` a coordinate along it) — the nearest index along that coordinate is taken. An array read from a container whose cells were padded onto one grid comes back with the padding taken off, its marks kept along *cells* for a reader that takes those cells one at a time and taken off along *skipped* for one that skips the padding there itself, and the machines its cells name kept unread for a read of no *values* (:func:`trim_to_cell`); any other array comes back unchanged for an empty sel.
     """
     if not sel:
-        return trim_to_cell(da, cells, skipped)
+        return trim_to_cell(da, cells, skipped, values)
     import numpy as np
 
     da = index_bare_axes(da, {dim: value for dim, value in sel.items() if not isinstance(value, Label)})
@@ -871,7 +873,7 @@ def select_labeled(da, sel: Mapping[str, object] | None, cells: Collection[str] 
                 f"dimension nor a coordinate of the sourced array (dims {tuple(da.dims)}, "
                 f"coords {tuple(da.coords)})."
             )
-    return trim_to_cell(da, cells, skipped)
+    return trim_to_cell(da, cells, skipped, values)
 
 
 WHOLE_RUN_AXIS = "each_cell"
@@ -886,6 +888,12 @@ CELL_DTYPE = "cell_dtype"
 CELLS_WITHOUT = "cells_without"
 """Attribute of a variable some cells of a container padded onto one grid never wrote: the labels of each of those cells on the axes they were joined along, as a JSON list of ``{coordinate: label}``."""
 
+CELL_MACHINE = "cell_machine__"
+"""Prefix of the coordinates that name, over the axes some cells were joined along, the machine each cell's timing record names where the cells name more than one class (:func:`machines_apart`), as a gather of pinned cells (:func:`tvbo.data.types.reassemble_experiment_results`) and a read of a per-subject cohort (:func:`resolve_dataref`) keep them: ``cell_machine__<field>`` for each field of the machine (:func:`tvbo.run.timing.machine`), empty where a cell names none. Each variable of that record carries :data:`MACHINE_PER_CELL` in place of a machine of its own; :func:`trim_to_cell` reads them."""
+
+MACHINE_PER_CELL = "machine_per_cell"
+"""Attribute, set to 1, of each variable of a timing record whose cells name their machines in the ``cell_machine__`` coordinates (:data:`CELL_MACHINE`), which also lie along the variables of those cells that are no timing record."""
+
 
 def _cell_label(point: Mapping[str, object]) -> str:
     return ", ".join(f"{axis} = {value}" for axis, value in point.items())
@@ -896,19 +904,21 @@ def _span(labels) -> str:
 
 
 def carries_padding(da) -> bool:
-    """Whether *da* still carries the marks of cells padded onto one grid (:func:`trim_to_cell`)."""
-    return CELLS_WITHOUT in da.attrs or any(str(name).startswith(HOLDS) for name in da.coords)
+    """Whether *da* still carries the marks of cells padded onto one grid or timed on different machine classes (:func:`trim_to_cell`)."""
+    return CELLS_WITHOUT in da.attrs or MACHINE_PER_CELL in da.attrs or any(str(name).startswith(HOLDS) for name in da.coords)
 
 
-def trim_to_cell(da, cells: Collection[str] = (), skipped: Collection[str] = ()):
+def trim_to_cell(da, cells: Collection[str] = (), skipped: Collection[str] = (), values: bool = True):
     """*da*, read from a container whose cells were padded onto one grid (:func:`tvbo.data.types.recorded_extents`), with the padding taken off, or a refusal where the read would reach that padding.
 
-    Along an axis the cells hold at different labels, an array of one cell (every gathered axis selected) keeps only the labels its cell holds, so it reads back label by label what the cell wrote, and a variable the padding widened to float is returned in its stored integer or boolean type once it holds no NaN. An array across several cells passes only where every cell holds every label it reads; one that reaches labels some cells do not hold is refused, naming each cell's extent and the extent all of them share, since the padding there would pass for data and shrink every statistic over the cells without saying so. So is a read of a variable some of the cells it reads never wrote. The ``cell_holds__`` coordinates and the ``cell_dtype`` and ``cells_without`` attributes are dropped, so none reaches what is derived from the array; an array from any other container comes back unchanged.
+    Along an axis the cells hold at different labels, an array of one cell (every gathered axis selected) keeps only the labels its cell holds, so it reads back label by label what the cell wrote, and a variable the padding widened to float is returned in its stored integer or boolean type once it holds no NaN. An array across several cells passes only where every cell holds every label it reads; one that reaches labels some cells do not hold is refused, naming each cell's extent and the extent all of them share, since the padding there would pass for data and shrink every statistic over the cells without saying so. So is a read of a variable some of the cells it reads never wrote. A timing record whose cells name their machines (:data:`CELL_MACHINE`) is read as the record of the one machine class the cells it reads were timed on, and refused across two (:func:`_on_one_machine`); those coordinates are dropped from every other variable. The ``cell_holds__`` and ``cell_machine__`` coordinates and the ``cell_dtype``, ``cells_without`` and ``machine_per_cell`` attributes are dropped, so none reaches what is derived from the array; an array from any other container comes back unchanged.
 
-    *cells* names axes along which the reader takes the cells one at a time and trims each itself, as an analysis mapped over them does (:func:`tvbo.data.analysis_io.argument_value`): a mark over cells the array still holds along those axes alone is neither applied nor refused here, and every mark is kept for that reader. *skipped* names axes along which the reader takes the cells one at a time and skips their padding itself, as a function that declares them in ``skips_padding_along`` does: a mark over cells the array holds along those axes alone is taken off with the labels the gather gave an axis no cell labels, the padding left as NaN where a cell did not write, and one over those and *cells* is deferred as a mark over *cells* is.
+    *cells* names axes along which the reader takes the cells one at a time and trims each itself, as an analysis mapped over them does (:func:`tvbo.data.analysis_io.argument_value`): a mark over cells the array still holds along those axes alone is neither applied nor refused here, nor are the machines a timing record names where any axis they lie along is one of those, since that reader reads the machines of each cell it takes along the rest, and every mark is kept for that reader. *skipped* names axes along which the reader takes the cells one at a time and skips their padding itself, as a function that declares them in ``skips_padding_along`` does: a mark over cells the array holds along those axes alone is taken off with the labels the gather gave an axis no cell labels, the padding left as NaN where a cell did not write, and one over those and *cells* is deferred as a mark over *cells* is. The machines a timing record names along *skipped* alone are read here, as along an axis the reader does not take cell by cell, since that function reads the record of every cell along them at once.
+
+    A read of no *values*, as a ``coordinate`` read alone is (:func:`reads_values`), takes no timing, so the machines its cells name are neither applied nor refused, and the ``cell_machine__`` coordinates are kept for it to read which machine each cell was timed on.
 
     Raises:
-        ValueError: The read reaches padding: labels some of its cells do not hold, or a variable some of its cells never wrote, naming besides each axis of *skipped* the array carries as neither an axis nor a coordinate, such as a misspelt one.
+        ValueError: The read reaches padding: labels some of its cells do not hold, or a variable some of its cells never wrote, naming besides each axis of *skipped* the array carries as neither an axis nor a coordinate, such as a misspelt one; or it reads a timing record across cells timed on different machine classes.
     """
     from itertools import product
 
@@ -954,6 +964,13 @@ def trim_to_cell(da, cells: Collection[str] = (), skipped: Collection[str] = ())
                 f"the cells read hold {dim!r} at different extents ({extents}), and every cell holds {_span(shared)}, so a read across them would return padding beyond that. Select within the shared extent (`sel` on {dim}), or read one cell with `sel` on {', '.join(gathered)}.",
             )
         da = da.drop_vars(name)
+    machines = [name for name in da.coords if str(name).startswith(CELL_MACHINE)] if values else []
+    if machines and MACHINE_PER_CELL not in da.attrs:
+        da = da.drop_vars(machines)
+    elif machines and set(da.coords[machines[0]].dims) & set(cells):
+        kept = True
+    elif machines:
+        da = _on_one_machine(da, machines)
     if kept:
         return da
     dtype = da.attrs.get(CELL_DTYPE)
@@ -965,13 +982,136 @@ def trim_to_cell(da, cells: Collection[str] = (), skipped: Collection[str] = ())
     return da if dtype is None or np.isnan(da.values).any() else da.astype(dtype)
 
 
+def _on_one_machine(da, names: list):
+    """*da*, a timing record whose cells name their machines in the coordinates *names* (:data:`CELL_MACHINE`), as the record of the one machine class the cells it reads were timed on, as a gather of cells of one class stores it: that class as its attributes, with the ``host`` where every one of those cells names the same, and those coordinates dropped.
+
+    Raises:
+        ValueError: The cells it reads were timed on different classes, which the read would set side by side; it names two classes and a cell of each.
+    """
+    from tvbo.data.analysis_io import machine_attrs, one_class
+
+    classes = _cells_by_class(da, names)
+    one_class(
+        f"cross-experiment sourcing: {da.name!r}",
+        classes,
+        "select the cells of one machine class with `sel`, map the analysis over the cells (`apply_on_dimension`), or compare machines by stacking the records along a declared axis (`stack`), which labels each with its machine.",
+    )
+    one = da.drop_vars(names).copy(deep=False)
+    del one.attrs[MACHINE_PER_CELL]
+    one.attrs |= machine_attrs(next(iter(classes.values()))) if classes else {}
+    hosts = set(da.coords[f"{CELL_MACHINE}host"].values.flat) if f"{CELL_MACHINE}host" in da.coords else {""}
+    if len(hosts) == 1 and "" not in hosts:
+        one.attrs["host"] = str(hosts.pop())
+    return one
+
+
+def _cells_by_class(da, names: list) -> dict:
+    """The machine class of the first cell of *da* timed on each, keyed by that cell's label, the machines read from the coordinates *names* (:data:`CELL_MACHINE`) and their class as :func:`tvbo.data.analysis_io.machine_class` reads it; a cell that names no CPU is no timing record and left out."""
+    import numpy as np
+
+    from tvbo.data.analysis_io import machine_class
+
+    marks = da.coords[names[0]]
+    first: dict[tuple, int] = {}
+    for at in range(marks.size):
+        machine = {str(name)[len(CELL_MACHINE) :]: str(da.coords[name].values.flat[at]) for name in names}
+        if machine.get("cpu_model"):
+            first.setdefault(machine_class(machine), at)
+    return {
+        f"the cell at {_cell_label(cell_labels(da, dict(zip(marks.dims, np.unravel_index(at, marks.shape), strict=True))))}": machine
+        for machine, at in first.items()
+    }
+
+
+def cell_labels(grid, where: Mapping[str, int]) -> dict:
+    """The labels of the cell at *where* (``{axis: index}``) on *grid*: each axis's own label, or the labels its one-dimensional coordinates give that entry where the axis has none, as a zip of an analysis's axes lays them on ``point``."""
+    labels = {}
+    for dim, i in where.items():
+        coords = [dim] if dim in grid.indexes else [str(n) for n, c in grid.coords.items() if c.dims == (dim,)]
+        labels.update({name: grid[name].values[i].item() for name in coords})
+    return labels
+
+
+def joined_attrs(attrs: Sequence[Mapping], context=None) -> dict:
+    """The attributes of cells joined into one array, in a gather of pinned cells (:func:`tvbo.data.types.reassemble_experiment_results`), a read of a per-subject cohort (:func:`resolve_dataref`) and the grid of an analysis computed cell by cell (:func:`tvbo.data.analysis_io._product_grid`): those every cell gives with the same value, compared as xarray's ``drop_conflicts`` compares them, so the array names a machine class only where every cell names that one and a host only where every cell names the same one. It is the ``combine_attrs`` xarray joins them with, which hands it the *attrs* of each cell and a *context* it does not read."""
+    from xarray.core.utils import equivalent
+
+    first, *rest = attrs or [{}]
+    return {
+        key: value for key, value in first.items() if all(key in other and equivalent(other[key], value) for other in rest)
+    }
+
+
+def machines_apart(cells: list[list]) -> list[dict]:
+    """The machine each of *cells*, the variables of each of the cells about to be joined, names in its timing record (``{field: value}``, :func:`tvbo.run.timing.machine`, empty for a cell that names none), where they name more than one class (:func:`tvbo.data.analysis_io.machine_of`), a cell that names none counting as a class of its own beside one that names one: that machine is then taken off each variable of the record in place and the variable marked :data:`MACHINE_PER_CELL`, for the joined cells to name each one's in their coordinates (:func:`with_cell_machines`). Empty, and every variable untouched, where every cell names one class or none does, the join keeping that class as the record's attributes."""
+    from tvbo.data.analysis_io import MACHINE, machine_of
+
+    records = [[variable for variable in cell if machine_of(variable) is not None] for cell in cells]
+    if len({machine_of(record[0]) if record else None for record in records}) < 2:
+        return []
+    fields = ("host", *MACHINE)
+    machines = [
+        {field: str(record[0].attrs[field]) for field in fields if field in record[0].attrs} if record else {}
+        for record in records
+    ]
+    timed = {variable.name for record in records for variable in record}
+    for variable in (variable for cell in cells for variable in cell if variable.name in timed):
+        for field in fields:
+            variable.attrs.pop(field, None)
+        variable.attrs[MACHINE_PER_CELL] = 1
+    return machines
+
+
+def with_cell_machines(grid, machines: list, positions: Sequence[Mapping[str, int]]):
+    """*grid* with the machine each of its cells' timing record named (*machines*, :func:`machines_apart`), the cell at each of *positions* (``{axis: index}``), as the ``cell_machine__`` coordinates (:data:`CELL_MACHINE`) over those axes, a field empty where a cell names none; *grid* unchanged without machines."""
+    import numpy as np
+
+    if not machines:
+        return grid
+    dims = list(positions[0])
+    coords = {}
+    for field in sorted({field for machine in machines for field in machine}):
+        values = np.full([grid.sizes[d] for d in dims], "", dtype=object)
+        for machine, at in zip(machines, positions, strict=True):
+            values[tuple(at[d] for d in dims)] = machine.get(field, "")
+        coords[f"{CELL_MACHINE}{field}"] = (dims, values)
+    return grid.assign_coords(coords)
+
+
+def _with_own_machines(parts: list) -> tuple[list, list[str]]:
+    """*parts*, the records of a per-subject cohort's subjects about to be stacked along ``subject``, each naming each of its cells' machine in the ``cell_machine__`` coordinates (:data:`CELL_MACHINE`) where any of them is a gather of cells of several machine classes that names them so, and the names of those coordinates, for the stack to join them along ``subject`` and the axes that gather names them along. A part of one class names its record's machine for each of its cells, taken off its attributes, the stack spreading it along an axis the part does not hold, as a run of the whole sweep in one job holds none, and a part that is no timing record names none; *parts* are returned as they are, and no names, where none is such a gather."""
+    import numpy as np
+
+    from tvbo.data.analysis_io import MACHINE
+
+    held = sorted({str(name) for part in parts for name in part.coords if str(name).startswith(CELL_MACHINE)})
+    if not held:
+        return parts, []
+    dims = next(part.coords[name].dims for part in parts for name in held if name in part.coords)
+    owns = [{field: str(part.attrs.pop(field)) for field in ("host", *MACHINE) if field in part.attrs} for part in parts]
+    names = sorted({*held, *(f"{CELL_MACHINE}{field}" for own in owns for field in own)})
+    for part, own in zip(parts, owns, strict=True):
+        if own:
+            part.attrs[MACHINE_PER_CELL] = 1
+    filled = []
+    for part, own in zip(parts, owns, strict=True):
+        held = [d for d in dims if d in part.dims]
+        machine = {
+            name: (held, np.full([part.sizes[d] for d in held], own.get(name[len(CELL_MACHINE) :], ""), dtype=object))
+            for name in names
+            if name not in part.coords
+        }
+        filled.append(part.assign_coords(machine))
+    return filled, names
+
+
 def uncarried(axes: Collection[str], *values) -> tuple[list[str], list[str]]:
-    """The entries of *axes* that none of *values* carries as an axis or a coordinate, and, sorted, the axes and coordinates they carry, the marks of cells padded onto one grid (:data:`HOLDS`) aside; a value that is no array carries none."""
+    """The entries of *axes* that none of *values* carries as an axis or a coordinate, and, sorted, the axes and coordinates they carry, the marks a gather keeps of its cells (:data:`HOLDS`, :data:`CELL_MACHINE`) aside; a value that is no array carries none."""
     carried = {
         str(name)
         for value in values
         for name in (*getattr(value, "dims", ()), *getattr(value, "coords", ()))
-        if not str(name).startswith(HOLDS)
+        if not str(name).startswith((HOLDS, CELL_MACHINE))
     }
     return [axis for axis in axes if axis not in carried], sorted(carried)
 
@@ -1018,11 +1158,41 @@ def deferred(axes, cells: Collection[str]) -> bool:
     return bool(axes) and set(axes) <= set(cells)
 
 
-def refuse_padding(da, sel: Mapping[str, object] | None) -> None:
-    """Raise where *da*, narrowed by the entries of *sel* it can take, reaches the padding of a container whose cells were padded onto one grid (:func:`trim_to_cell`): the check a reader runs before a transform reads the array whole, since what the transform derives no longer carries the marks of the padding it read."""
-    if carries_padding(da):
-        held = {key: value for key, value in (sel or {}).items() if resolve_dim(da, key) in {*da.dims, *da.coords}}
-        select_labeled(da, held)
+def refuse_padding(da, sel: Mapping[str, object] | None = None) -> None:
+    """Raise where *da*, whole as a transform receives it, reaches the padding of a container whose cells were padded onto one grid or sets timing records of different machine classes side by side (:func:`trim_to_cell`): the check a reader runs before a layer's transform reads the array, since what the transform derives no longer carries the marks of what it read, and the selection *sel* made after it does not narrow what it read.
+
+    The refusal names the reference's own ``transform``, which reads what *sel* selected, where every entry of *sel* names an axis or coordinate of *da*; an entry that names one the transform makes cannot be read before it, so the refusal then names an analysis that reads the cells *sel* would select and computes the transform, from whose output the layer picks that entry.
+    """
+    if not carries_padding(da):
+        return
+    try:
+        trim_to_cell(da)
+    except ValueError as e:
+        made = ", ".join(repr(key) for key in sel or {} if resolve_dim(da, key) not in {*da.dims, *da.coords})
+        route = (
+            f"the reference's own `transform` would read after that `sel`, and its `sel` on {made} picks from what the transform makes, so compute the transform in an analysis whose argument reads the cells with `sel`, and draw that analysis's output with the `sel` on {made}."
+            if made
+            else "declare it as the reference's own `transform`, which reads what that `sel` selected."
+        )
+        raise ValueError(f"{e} A layer's `transform` reads the array whole, before the reference's `sel`; {route}") from e
+
+
+def refuse_machines_along(da, dim: str, where: str) -> None:
+    """Raise, naming *where*, where *da*, a timing record whose cells name their machines (:data:`CELL_MACHINE`), holds cells of different machine classes along *dim* at any one cell of its other axes: the check a reader runs before it reduces the cells along *dim* together, as an equation's ``aggregate`` over an axis it maps over does (:func:`tvbo.data.analysis_io._per_cell`). Anything else passes."""
+    from itertools import product
+
+    from tvbo.data.analysis_io import one_class
+
+    names = [name for name in getattr(da, "coords", ()) if str(name).startswith(CELL_MACHINE)]
+    if not names or MACHINE_PER_CELL not in da.attrs or dim not in da.coords[names[0]].dims:
+        return
+    others = [d for d in da.coords[names[0]].dims if d != dim]
+    for at in product(*(range(da.sizes[d]) for d in others)):
+        one_class(
+            where,
+            _cells_by_class(da.isel(dict(zip(others, at, strict=True))), names),
+            f"aggregate over {dim!r} only cells timed on one machine class, or compare machines by stacking the records along a declared axis (`stack`), which labels each with its machine.",
+        )
 
 
 def refuse_whole_run_source(ds, source) -> None:
@@ -1263,6 +1433,7 @@ def resolve_dataref(
     transient: bool = True,
     reconcile: bool = True,
     cells: Collection[str] = (),
+    labels: bool = False,
     skipped: Collection[str] = (),
     targets=None,
 ):
@@ -1272,7 +1443,7 @@ def resolve_dataref(
 
     An ``output`` naming a DataFrame-backed container as a whole returns the frame instead (:func:`as_table`). SLICE and RECONCILE do not apply to a table, so a reference that declares one of them against that shape raises rather than returning something the directive was never applied to.
 
-    A reference to a per-subject COHORT is read per subject. ``subject`` (the reading run's own, e.g. a per-subject experiment sourcing its fitted parameters) selects that subject's shard. Without one (a study analysis) the reference means the whole cohort: the selected array of every shard, stacked along a leading ``subject`` dimension whose coordinate is the ``sub-`` entity of each shard, so the reader never sees one subject posing as the cohort. ``session`` is the reading run's own session of its subject: it selects that session's shard of a subject run by session, and that session's file of a cohort member the run follows. A cohort whose subjects were run by session is not stacked (:func:`_shards_by_subject`).
+    A reference to a per-subject COHORT is read per subject. ``subject`` (the reading run's own, e.g. a per-subject experiment sourcing its fitted parameters) selects that subject's shard. Without one (a study analysis) the reference means the whole cohort: the selected array of every shard, stacked along a leading ``subject`` dimension whose coordinate is the ``sub-`` entity of each shard, so the reader never sees one subject posing as the cohort. The stack keeps the attributes every subject's array gives alike (:func:`joined_attrs`), and timing records of subjects timed on different machine classes are stacked with each subject's machine named along ``subject`` (:func:`machines_apart`), and those of subjects whose own containers name each cell's machine with every cell's named along ``subject`` and the axes they name them along (:func:`_with_own_machines`), and read as a gather's cells are (:func:`trim_to_cell`). ``session`` is the reading run's own session of its subject: it selects that session's shard of a subject run by session, and that session's file of a cohort member the run follows. A cohort whose subjects were run by session is not stacked (:func:`_shards_by_subject`).
 
     A reference to a dataset ``cohort`` follows the same rule one level down, on the members' own files instead of result shards (:func:`tvbo.data.cohort.read_cohort`): *datasets* are the study's, where the cohort is declared, and *source_dir* resolves a relative ``bids_root``.
 
@@ -1282,7 +1453,7 @@ def resolve_dataref(
 
     An analysis reference reads a transient analysis this process computed (:func:`locate_analysis_container`) unless *transient* is False, which a reader of kept results (a report's number) passes to be refused it by name.
 
-    *cells* names the axes an analysis maps over: a container whose cells were padded onto one grid keeps its marks along them for the analysis to trim cell by cell (:func:`trim_to_cell`), unless the reference declares a ``transform`` or a ``coordinate``, which read the array whole. *skipped* names the axes the analysis's function skips that padding along itself (``skips_padding_along``): the marks along them are taken off, the padding left as NaN where a cell did not write, before a ``transform`` or a ``coordinate`` reads the array too.
+    *cells* names the axes an analysis maps over: a container whose cells were padded onto one grid keeps its marks along them for the analysis to trim cell by cell (:func:`trim_to_cell`), unless the reference declares a ``transform`` or a ``coordinate``, which read the array whole. *labels* reads the array for its labels alone, as a sheet's index does (:func:`tvbo.data.analysis_io._index_labels`), every mark kept, since no value is read. *skipped* names the axes the analysis's function skips that padding along itself (``skips_padding_along``): the marks along them are taken off, the padding left as NaN where a cell did not write, before a ``transform`` or a ``coordinate`` reads the array too.
 
     A reference to a target ``quantity`` reads its published side among *targets*, the study's ``targets:``, as a 0-d array (:func:`tvbo.analysis.targets.published`), and is refused by name where *targets* is None, a reader not handed them.
 
@@ -1341,19 +1512,28 @@ def resolve_dataref(
     where = _where(ref, results_root, fallback_experiment)
     candidates = _exp_candidates(where[1], where[2]) if where[0] == "exp" else None
     shards = _shards_by_subject(*candidates) if candidates and subject is None else None
+    whole = getattr(ref, "transform", None) or getattr(ref, "coordinate", None)
     if shards:
-        parts = [_read_one(xr, path, ref, stacking=True, skipped=skipped) for path in shards.values()]
-        da = xr.concat(parts, dim=SUBJECT_DIM, coords="minimal", compat="override", join="outer")
+        parts, names = _with_own_machines(
+            [_read_one(xr, path, ref, stacking=True, skipped=skipped, labels=labels) for path in shards.values()]
+        )
+        machines = machines_apart([[part] for part in parts])
+        da = xr.concat(
+            parts, dim=SUBJECT_DIM, coords=names or "minimal", compat="override", join="outer", combine_attrs=joined_attrs
+        )
         da = da.assign_coords({SUBJECT_DIM: list(shards)})
+        if machines:
+            da = with_cell_machines(da, machines, [{SUBJECT_DIM: at} for at in range(len(parts))])
+            da = trim_to_cell(da, da.dims if labels else () if whole else cells, skipped, reads_values(ref))
         return _finish(da, ref, alias_map, model_labels, reconcile)
 
-    whole = getattr(ref, "transform", None) or getattr(ref, "coordinate", None)
     out = _read_one(
         xr,
         _container_at(where, subject, candidates, session=session, transient=transient),
         ref,
         cells=() if whole else cells,
         skipped=skipped,
+        labels=labels,
     )
     if not isinstance(out, xr.DataArray):
         return out
@@ -1374,11 +1554,16 @@ def _finish(da, ref, alias_map, model_labels, reconcile=True):
 
 
 def _coordinate(da, ref):
-    """*da*, or the coordinate *ref*'s ``coordinate`` names, found as a ``sel`` key is (:func:`resolve_dim`), as a labelled array along the dimensions it runs along; a name *da* carries no coordinate of is refused, naming those it carries."""
+    """*da*, or the coordinate *ref*'s ``coordinate`` names, found as a ``sel`` key is (:func:`resolve_dim`), as a labelled array along the dimensions it runs along; a name *da* carries no coordinate of is refused, naming those it carries, or, for a ``cell_machine__`` name on an array that carries none of those coordinates, saying where a gather keeps them (:data:`CELL_MACHINE`)."""
     name = getattr(ref, "coordinate", None)
     if name is None:
         return da
     found = resolve_dim(da, str(name))
+    machines = [c for c in da.coords if str(c).startswith(CELL_MACHINE)]
+    if found not in da.coords and str(name).startswith(CELL_MACHINE) and not machines:
+        raise ValueError(
+            f"{reference_text(ref)}: `coordinate: {name}` names the machine each cell was timed on, which a gather names cell by cell only where its cells name more than one machine class, or some name none; the cells read named one, which the timing record's own attributes name."
+        )
     if found not in da.coords:
         raise ValueError(
             f"{reference_text(ref)}: `coordinate: {name}` names no coordinate of the array, which carries {sorted(map(str, da.coords))}."
@@ -1386,8 +1571,15 @@ def _coordinate(da, ref):
     return da[found].reset_coords(drop=True)
 
 
-def _read_one(xr, path, ref, *, stacking=False, cells: Collection[str] = (), skipped: Collection[str] = ()):
-    """WHICH and SLICE on one container: the selected array loaded and detached, its padding marks kept along *cells* and taken off along *skipped* (:func:`select_labeled`), or a whole table.
+def reads_values(ref) -> bool:
+    """Whether a read of *ref* takes the values of the array it names, and not only a ``coordinate`` of it, which reads no timing and so no machine a timing record was taken on (:func:`trim_to_cell`)."""
+    return getattr(ref, "coordinate", None) is None or getattr(ref, "transform", None) is not None
+
+
+def _read_one(
+    xr, path, ref, *, stacking=False, cells: Collection[str] = (), skipped: Collection[str] = (), labels: bool = False
+):
+    """WHICH and SLICE on one container: the selected array loaded and detached, its padding marks kept along *cells* and taken off along *skipped* (:func:`select_labeled`), kept along every axis for a read of its *labels* alone, the machines of its cells kept unread for a ``coordinate`` alone (:func:`reads_values`), or a whole table.
 
     A table cannot be stacked into a cohort, so a cohort read that meets one raises rather than returning one subject's table. The `trial` a reference's `sel` names for a ``network.`` output goes to the per-trial check (:func:`output_array`) rather than to the selection, since the network a run froze has no trial axis.
     """
@@ -1417,7 +1609,7 @@ def _read_one(xr, path, ref, *, stacking=False, cells: Collection[str] = (), ski
                     "consuming callable."
                 ) from None
             return table
-        da = select_labeled(da, sel, cells, skipped)
+        da = select_labeled(da, sel, da.dims if labels else cells, skipped, reads_values(ref))
         return da.load()
     finally:
         ds.close()

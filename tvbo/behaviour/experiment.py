@@ -187,6 +187,38 @@ def _reject_unnamed_members(experiment) -> None:
                 _reject_unnamed(kind, entries)
 
 
+def _refuse_written_names(experiment) -> None:
+    """Refuse an observation or exploration of *experiment* whose name, its key or its ``name``, meets in the result container a name tvbo gives a meaning there or the name of another entry, each as the container spells it (`tvbo.data.experiment_result_io.container_name`).
+
+    An observation is stored under its bare key at the top of a sweep's container and beside what tvbo writes under the integration, an exploration and an algorithm, so it may take no name of `tvbo.data.experiment_result_io.WRITTEN_NAMES` and no slot of the experiment. An exploration's name is only the first segment of its outputs (``<exploration>__results``) and a part of the timing record, whose forward run is the part ``integration``, and the container's tree reads its outputs as a group of that name, so it may take no name of `tvbo.data.experiment_result_io.PART_NAMES` or `tvbo.data.experiment_result_io.AXIS_NAMES` and no slot of the experiment. Two entries of one section, observations, explorations, algorithms, optimizations, inferences or continuations, spelled alike in the container (``x_mean`` and ``x__mean``) would write one variable, since each key leads the names of its outputs.
+
+    Raises:
+        ValueError: Naming the entries and the name they take.
+    """
+    from tvbo.data.experiment_result_io import AXIS_NAMES, PART_NAMES, WRITTEN_NAMES, container_name
+
+    slots = set(type(experiment).model_fields)
+    who = getattr(experiment, "label", None) or getattr(experiment, "id", None)
+    for slot, taken, listed in (
+        ("observations", slots | WRITTEN_NAMES, "WRITTEN_NAMES"),
+        ("explorations", slots | PART_NAMES | AXIS_NAMES, "PART_NAMES` or `AXIS_NAMES"),
+        *((slot, frozenset(), "") for slot in ("algorithms", "optimizations", "inferences", "continuations")),
+    ):
+        spelled: dict[str, str] = {}
+        for key, entry in keyed_items(getattr(experiment, slot, None), slot):
+            for name in dict.fromkeys(str(n) for n in (key, getattr(entry, "name", None)) if n is not None):
+                written = container_name(name)
+                if written in taken:
+                    raise ValueError(
+                        f"{slot} {name!r} of experiment {who!r} would take a name the result already uses, {written!r}, a slot of the experiment or a name tvbo writes into the result container itself (`tvbo.data.experiment_result_io.{listed}`); give it a name of its own."
+                    )
+                first = spelled.setdefault(written, str(key))
+                if first != str(key):
+                    raise ValueError(
+                        f"{slot} {first!r} and {str(key)!r} of experiment {who!r} are both written to the result container as {written!r}, which collapses a run of underscores; give them names that differ there."
+                    )
+
+
 def axis_values(axis):
     """The reference an exploration *axis* reads its points from, its ``values``, else ``None``.
 
@@ -349,11 +381,12 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def settle(self) -> None:
         """Give this experiment what it runs with, from what it declares; idempotent.
 
-        Every addressed name is held to being a name. ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. An observation naming a curated model by ``iri`` takes that model's pipeline, parameters and class reference where it states none of its own, and the helper functions the model ships join the experiment's. A network is given where none is declared and settled against the recipe's directory, and then each of its couplings, the ones its file states among them, is filled from the function it names. An integrator is given where none is declared and populated from the ontology, so a loaded one ends up populated exactly like a defaulted one.
+        Every addressed name is held to being a name, no observation or exploration takes a name the result already uses (`_refuse_written_names`). ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. An observation naming a curated model by ``iri`` takes that model's pipeline, parameters and class reference where it states none of its own, and the helper functions the model ships join the experiment's. A network is given where none is declared and settled against the recipe's directory, and then each of its couplings, the ones its file states among them, is filled from the function it names. An integrator is given where none is declared and populated from the ontology, so a loaded one ends up populated exactly like a defaulted one.
 
         Coupling resolution (incoming states, the default network coupling) is deliberately left to `configure`, so it runs at the execution boundary across all backends and the resolved state is observable only once the experiment is explicitly prepared.
         """
         _reject_unnamed_members(self)
+        _refuse_written_names(self)
 
         if getattr(self, "model", None) and not getattr(self, "dynamics", None):
             self.dynamics = _dm().Dynamics(name=self.model)
@@ -1754,7 +1787,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                 """Run *simulator* over the declared window: the simulator, the step it opened at, and what its monitors recorded. TVB stamps step k at k * dt, and `execute`'s one configure on a history of H rows counted H - 1 steps before the first."""
                 return simulator, simulator.current_step, simulator.run(**kwargs)
 
-            # A timed pass integrates a simulator built anew from the same script, off the clock, so every pass covers the declared window from the declared opening.
+            # A timed evaluation integrates a simulator built anew from the same script, off the clock, so every evaluation covers the declared window from the declared opening.
             simulator_, start_step, simres = (
                 integrate(build())
                 if timing is None

@@ -36,8 +36,8 @@ def interpreter_argv(where: str, environment, *argv: str, paths=()) -> list[str]
     return container_argv(where, environment["container_image"], [CONTAINER_PYTHON, "-I", *argv], list(paths))
 
 
-def run_in_environment(where: str, environment, steps: list[dict], outputs: list[str], kwargs: dict, passes: int):
-    """``(outputs, timing, peak)``: the results named in *outputs* after *passes* evaluations of *steps* in *environment* by the driver, keyed by name, what the driver timed (``{"seconds": {step: [seconds]}, "baseline_memory": bytes, "peak_memory": bytes}``, :func:`tvbo.run.driver.main`), and the peak resident set size of the driver's process in bytes: the larger of the peak sampled from outside (:func:`tvbo.run.command._run`), which misses what grows after its last sample, and the driver's own high-water mark at its end, so it is never below ``baseline_memory``.
+def run_in_environment(where: str, environment, steps: list[dict], outputs: list[str], kwargs: dict, evaluations: int):
+    """``(outputs, timing, peak)``: the results named in *outputs* after *evaluations* evaluations of *steps* in *environment* by the driver, keyed by name, what the driver timed (``{"seconds": {step: [seconds]}, "baseline_memory": bytes, "peak_memory": bytes}``, :func:`tvbo.run.driver.main`), and the peak resident set size of the driver's process in bytes: the larger of the peak sampled from outside (:func:`tvbo.run.command._run`), which misses what grows after its last sample, and the driver's own high-water mark at its end, so it is never below ``baseline_memory``.
 
     *steps* are the library calls in order (:func:`tvbo.run.driver.call`) and *kwargs* the inputs they read, an array of one or more dims as a ``.npy`` file and anything else as its value. A driver that fails is refused as the environment call failing, with the end of what it printed.
     """
@@ -52,7 +52,7 @@ def run_in_environment(where: str, environment, steps: list[dict], outputs: list
             else:
                 inputs[key] = {"value": value.item() if hasattr(value, "item") else value}
         spec = workdir / "spec.json"
-        spec.write_text(json.dumps({"steps": steps, "outputs": outputs, "inputs": inputs, "passes": passes}))
+        spec.write_text(json.dumps({"steps": steps, "outputs": outputs, "inputs": inputs, "evaluations": evaluations}))
         argv = interpreter_argv(where, environment, str(DRIVER), str(spec), paths=[str(DRIVER), str(workdir)])
         place = environment.get("dataLocation") or environment["container_image"]
         failure = f"the environment call ({environment['environment_type']} {place})"
