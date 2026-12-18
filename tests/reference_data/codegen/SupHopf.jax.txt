@@ -7,8 +7,8 @@ def dfun(current_state, t, cX, _p):
     omega = _p.omega
 
     # Coupling
-    c_glob0 = cX[0]
-    c_glob1 = cX[1]
+    c_x = cX[0]
+    c_y = cX[1]
     local_coupling = 0
 
     # State variables
@@ -19,8 +19,8 @@ def dfun(current_state, t, cX, _p):
     lc_0 = local_coupling * x
 
     # Derivatives
-    dx_dt = c_glob0 + lc_0 + x * (a - x**2 - y**2) - omega * y
-    dy_dt = c_glob1 + omega * x + y * (a - x**2 - y**2)
+    dx_dt = c_x + lc_0 + x * (a - x**2 - y**2) - omega * y
+    dy_dt = c_y + omega * x + y * (a - x**2 - y**2)
 
     derivatives = jnp.array(jnp.broadcast_arrays(dx_dt, dy_dt))
 

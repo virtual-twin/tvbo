@@ -22,8 +22,8 @@ def dfun(current_state, t, cX, _p):
     modification = _p.modification
 
     # Coupling
-    c_glob0 = cX[0]
-    c_glob1 = cX[1]
+    c_x1 = cX[0]
+    c_x2 = cX[1]
     local_coupling = 0
 
     # State variables
@@ -48,10 +48,10 @@ def dfun(current_state, t, cX, _p):
     lfp = x2 - x1
 
     # Derivatives
-    dx1_dt = tt * (Iext_total + y1 - z + Kvf * c_glob0 + f1 * x1)
+    dx1_dt = tt * (Iext_total + y1 - z + Kvf * c_x1 + f1 * x1)
     dy1_dt = tt * (c - y1 - d * x1**2)
-    dz_dt = r * tt * (h - z + Ks * c_glob0)
-    dx2_dt = tt * (1.05 + Iext2 + x2 - y2 - x2**3 - 0.3 * z + Kf * c_glob1 + bb * g)
+    dz_dt = r * tt * (h - z + Ks * c_x1)
+    dx2_dt = tt * (1.05 + Iext2 + x2 - y2 - x2**3 - 0.3 * z + Kf * c_x2 + bb * g)
     dy2_dt = tt * (f2 - y2) / tau
     dg_dt = tt * (0.001 * x1 - 0.01 * g)
 

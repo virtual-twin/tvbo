@@ -20,8 +20,8 @@ class SupHopf(AbstractDynamics):
     )
 
     COUPLING_INPUTS = {
-        "c_glob0": 1,
-        "c_glob1": 1,
+        "c_x": 1,
+        "c_y": 1,
         "local_coupling": 1,
     }
 
@@ -39,12 +39,8 @@ class SupHopf(AbstractDynamics):
         x = state[0]
         y = state[1]
 
-        c_glob0 = (
-            jnp.atleast_1d(coupling.c_glob0)[0] if hasattr(coupling, "c_glob0") else 0.0
-        )
-        c_glob1 = (
-            jnp.atleast_1d(coupling.c_glob1)[0] if hasattr(coupling, "c_glob1") else 0.0
-        )
+        c_x = jnp.atleast_1d(coupling.c_x)[0] if hasattr(coupling, "c_x") else 0.0
+        c_y = jnp.atleast_1d(coupling.c_y)[0] if hasattr(coupling, "c_y") else 0.0
         local_coupling = (
             jnp.atleast_1d(coupling.local_coupling)[0]
             if hasattr(coupling, "local_coupling")
@@ -53,8 +49,8 @@ class SupHopf(AbstractDynamics):
 
         lc_0 = local_coupling * x
 
-        dx_dt = c_glob0 + lc_0 - omega * y + x * (a - x**2 - y**2)
-        dy_dt = c_glob1 + omega * x + y * (a - x**2 - y**2)
+        dx_dt = c_x + lc_0 - omega * y + x * (a - x**2 - y**2)
+        dy_dt = c_y + omega * x + y * (a - x**2 - y**2)
 
         # Determine per-node shape from the first state variable; broadcast
         # any scalar derivatives or auxiliaries so jnp.stack sees uniform

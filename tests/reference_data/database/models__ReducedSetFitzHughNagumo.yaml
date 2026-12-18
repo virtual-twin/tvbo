@@ -189,12 +189,12 @@ derived_parameters:
       rhs: a*sqrt(sigma)*iU0
       latex: false
 coupling_inputs:
-  c_glob0:
-    name: c_glob0
+  c_xi:
+    name: c_xi
     state: xi
     local: false
-  c_glob1:
-    name: c_glob1
+  c_alpha:
+    name: c_alpha
     state: alpha
     local: false
   local_coupling:
@@ -211,7 +211,7 @@ state_variables:
     equation:
       lhs: Derivative(xi, t)
       rhs: tau*(xi - e_i*xi**3/3 - eta) + K11*(mode_dot(xi, Aik) - xi) - K12*(mode_dot(alpha,
-        Bik) - xi) + tau*(IE_i + mode_sum(c_glob0) + local_coupling*xi)
+        Bik) - xi) + tau*(IE_i + mode_sum(c_xi) + local_coupling*xi)
       latex: false
     record: true
     variable_of_interest: true
@@ -246,7 +246,7 @@ state_variables:
     equation:
       lhs: Derivative(alpha, t)
       rhs: tau*(alpha - f_i*alpha**3/3 - beta) + K21*(mode_dot(xi, Cik) - alpha) +
-        tau*(II_i + mode_sum(c_glob0) + local_coupling*xi)
+        tau*(II_i + mode_sum(c_xi) + local_coupling*xi)
       latex: false
     record: true
     variable_of_interest: true

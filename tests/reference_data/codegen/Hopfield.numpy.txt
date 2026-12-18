@@ -8,8 +8,8 @@ def dfun(current_state, t, cX, _p):
     dynamic = _p.dynamic
 
     # Coupling
-    c_glob0 = cX[0]
-    c_glob1 = cX[1]
+    c_x = cX[0]
+    c_theta = cX[1]
 
     # State variables
     theta = current_state[0]
@@ -17,9 +17,9 @@ def dfun(current_state, t, cX, _p):
 
     # Derivatives
     dtheta_dt = np.where(
-        np.greater(dynamic, 0), (c_glob1 - theta) / tauT, (c_glob0 - x) / taux
+        np.greater(dynamic, 0), (c_theta - theta) / tauT, (c_x - x) / taux
     )
-    dx_dt = (c_glob0 - x) / taux
+    dx_dt = (c_x - x) / taux
 
     derivatives = np.array(np.broadcast_arrays(dtheta_dt, dx_dt))
 

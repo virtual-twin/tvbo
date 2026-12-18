@@ -103,14 +103,14 @@ class GastSchmidtKnosche_SD(Model):
         default={
             "A": "B/tau_A",
             "B": "(-A - 2*B + alpha*r)/tau_A",
-            "V": "(I + eta + V**2 + c_glob0*cr + c_glob1*cv - np.pi**2*r**2*tau**2 + J*r*tau*(1 - A))/tau",
+            "V": "(I + eta + V**2 + c_V*cv + c_r*cr - np.pi**2*r**2*tau**2 + J*r*tau*(1 - A))/tau",
             "r": "(2*V*r + Delta/(np.pi*tau))/tau",
         },
     )
 
     cvar = np.array([0, 1, 2, 3], dtype=np.int32)
 
-    coupling_terms = Final(label="Coupling terms", default=["c_glob0", "c_glob1"])
+    coupling_terms = Final(label="Coupling terms", default=["c_r", "c_V"])
 
     _R = None
     _stimulus = 0.0
@@ -135,8 +135,8 @@ class GastSchmidtKnosche_SD(Model):
         tau = self.tau
 
         # Coupling Terms (from coupling array)
-        c_glob0 = coupling[3, :]
-        c_glob1 = coupling[2, :]
+        c_r = coupling[3, :]
+        c_V = coupling[2, :]
 
         # Derived Variables
 
@@ -153,8 +153,8 @@ class GastSchmidtKnosche_SD(Model):
                     I
                     + eta
                     + V**2
-                    + c_glob0 * cr
-                    + c_glob1 * cv
+                    + c_V * cv
+                    + c_r * cr
                     - np.pi**2 * r**2 * tau**2
                     + J * r * tau * (1 - A)
                 )

@@ -1,19 +1,19 @@
 function SupHopf!(dx, _x, p, t = 0)
 
-    (;a, omega, c_glob0, c_glob1, local_coupling) = p
+    (;a, omega, c_x, c_y, local_coupling) = p
 
     x, y = _x
 
 
     lc_0 = local_coupling .* x
 
-    dx[1] = c_glob0 .+ lc_0 .+ x .* (a .- x .^ 2 .- y .^ 2) .- omega .* y
-    dx[2] = c_glob1 .+ omega .* x .+ y .* (a .- x .^ 2 .- y .^ 2)
+    dx[1] = c_x .+ lc_0 .+ x .* (a .- x .^ 2 .- y .^ 2) .- omega .* y
+    dx[2] = c_y .+ omega .* x .+ y .* (a .- x .^ 2 .- y .^ 2)
     dx
 end
 
 # Parameter values
-p = (a = -0.5, omega = 1.0, c_glob0 = 0.0, c_glob1 = 0.0, local_coupling = 0.0)
+p = (a = -0.5, omega = 1.0, c_x = 0.0, c_y = 0.0, local_coupling = 0.0)
 
 
 using OrdinaryDiffEqTsit5
