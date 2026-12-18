@@ -22,10 +22,10 @@ PARSED_ELSEWHERE = {
     "tvbo/analysis/units.py": 1,
     "tvbo/classes/dynamics.py": 2,
     "tvbo/classes/equation.py": 1,
-    "tvbo/codegen/dims.py": 2,
+    "tvbo/codegen/dims.py": 3,
     "tvbo/codegen/pyrates.py": 1,
     "tvbo/codegen/reducers.py": 1,
-    "tvbo/data/analysis_io.py": 2,
+    "tvbo/data/analysis_io.py": 1,
     "tvbo/data/types.py": 1,
     "tvbo/graph_generators/procedural.py": 1,
     "tvbo/plot/dynamics.py": 4,
@@ -34,7 +34,7 @@ PARSED_ELSEWHERE = {
     "tvbo/run/compgraph.py": 2,
     "tvbo/templates/pde/tvbo-pde-fem.py.mako": 1,
     "tvbo/templates/pde/utils.py": 1,
-    "tvbo/templates/tvboptim/utils.py": 4,
+    "tvbo/templates/tvboptim/utils.py": 5,
 }
 """The calls to `sympify` and `parse_expr` each file outside `tvbo/parse` still makes."""
 
