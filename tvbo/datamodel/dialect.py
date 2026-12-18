@@ -473,7 +473,17 @@ def _fold_software_requirement(data: dict) -> None:
         data["role"] = "optional"
 
 
+def _fold_coupling_input(data: dict) -> None:
+    """Read the ``dimension: 1`` an older tvbo wrote on every coupling input, so its records and run sidecars still load, and refuse a wider ``dimension`` or ``keys``, which named the outputs of a coupling by index."""
+    keys, dimension = data.pop("keys", None), data.pop("dimension", None)
+    if keys or dimension not in (None, 1):
+        raise ValueError(
+            "CouplingInput.dimension and CouplingInput.keys were retired: declare one coupling input per output of the coupling, each naming its row with `state` or carrying the name of an entry of the coupling's `outsym`."
+        )
+
+
 SEMANTIC_FOLDS = {
+    "CouplingInput": _fold_coupling_input,
     "StateVariable": _fold_state_variable_domain,
     "Dynamics": _fold_dynamics,
     "Node": _fold_label_keyed_node,

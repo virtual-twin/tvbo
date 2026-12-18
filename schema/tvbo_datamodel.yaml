@@ -2719,14 +2719,6 @@ classes:
             state:
                 range: string
                 description: "The row of its coupling's output this input receives: a transmitted state where the coupling yields one row per state it transmits, as `Linear` does (`c_r: {state: r}` reads the coupled `r`), or an entry of the coupling's `outsym`. Where it is omitted the input reads the row of its own name. A coupling of one row feeds that row to every input, whatever they name; an input that names no row of a coupling of several is refused, naming the rows."
-            dimension:
-                range: integer
-                ifabsent: integer(1)
-                description: "Dimensionality of the coupling input (number of coupled values)"
-            keys:
-                multivalued: true
-                range: string
-                description: "Named keys for multi-dimensional coupling. When dimension > 1, provides symbolic names for each index (e.g., keys: [lre, ffi] for dimension: 2). Used in equations as variable names."
             local:
                 range: boolean
                 ifabsent: boolean(false)

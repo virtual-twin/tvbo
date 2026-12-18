@@ -1134,16 +1134,11 @@ def emitted_graph(network, has_delay: bool | None = None) -> tuple[bool, bool, s
     return use_length_graph, use_delay_graph, graph_representation(network, use_length_graph, has_transforms)
 
 
-def resolve_coupling_spec(
-    coupling, coupling_key, model, coupling_inputs_info, func_to_ci, n_modes=1, rows_read=1
-) -> dict[str, Any]:
+def resolve_coupling_spec(coupling, coupling_key, model, n_modes=1, rows_read=1) -> dict[str, Any]:
     """Resolve every derived field a tvboptim coupling class needs from a Coupling.
 
     Keeps the cfun mako template emission-only (resolution lives here, per the resolve-in-Python-not-mako convention). *rows_read* is how many rows of the coupling's output the model's inputs read (`coupling_rows_read`); where they read more than one, ``pre()`` returns its every row, one per gathered state. Covers: output dimension, incoming/local states (explicit, else `tvbo.semantics.coupling.transmitted_states`), the mode fold (a multi-mode cvar → its per-node mode slots, one output per mode), pre-expression term parsing (list decomposition + n_pre), vectorized-vs-per-edge selection, class/base names, the differentiable- delay kwarg, state-subscript aliases (``{state}_j``/``_i``) and post-recombination symbols, plus the symbol list for the JAX expression printer. Expression rendering (``jaxcode``) stays in the template.
     """
-    ci_key = func_to_ci.get(coupling_key, coupling_key)
-    ci_info = coupling_inputs_info.get(ci_key, {"dimension": 1, "keys": None})
-    n_output = ci_info["dimension"]
     has_delay = getattr(coupling, "delayed", False)
     param_names, param_defaults, param_shapes = get_param_info(getattr(coupling, "parameters", None))
 
@@ -1160,6 +1155,7 @@ def resolve_coupling_spec(
     post_expr = getattr(coupling, "post_expression", None) or None
 
     binding = bind(model, coupling) if model is not None else None
+    n_output = len(binding.outputs) or 1 if binding is not None else 1
     declared_incoming = incoming_states
     if binding is not None:
         incoming_states = list(binding.gathered) or incoming_states
@@ -1307,22 +1303,23 @@ def resolve_coupling_spec(
 def resolve_coupling_input_map(model, all_couplings):
     """Map *model*'s coupling inputs to coupling functions, the one pairing the tvboptim network dict and the coupling classes read, as `tvbo.semantics.coupling.wiring` wires them.
 
-    tvboptim keys coupling by coupling-input name; the schema keys by function name. A local input (``local: true``, e.g. ``local_coupling``) is TVB's surface coupling, zero for the region-based simulations tvboptim supports, so no network coupling feeds it and the dfun binds it to 0 through its fallback.
+    tvboptim keys ``state.coupling`` freely; the schema keys couplings by function name. A local input (``local: true``, e.g. ``local_coupling``) is TVB's surface coupling, zero for the region-based simulations tvboptim supports, so no network coupling feeds it and the dfun binds it to 0 through its fallback.
 
-    Returns ``(ci_coupling_map, func_to_first_ci)`` where ``ci_coupling_map`` maps ci_name -> (func_name, coupling_obj) and ``func_to_first_ci`` maps func_name to the first ci_name using it, which names the coupling's parameters in the network state and whose dimension and keys its coupling class is rendered with.
+    Returns ``(ci_coupling_map, state_keys)`` where ``ci_coupling_map`` maps ci_name -> (func_name, coupling_obj) and ``state_keys`` maps func_name to the key the network state holds that coupling, and so its parameters, under: the one input it feeds, or its own key where it feeds several.
     """
     ci_coupling_map = {
         name: (feed.coupling, all_couplings[feed.coupling]) for name, feed in wiring(model, all_couplings or {}).items()
     }
-    func_to_first_ci = {}
+    fed: dict[str, list[str]] = {}
     for name, (key, _) in ci_coupling_map.items():
-        func_to_first_ci.setdefault(key, name)
-    return ci_coupling_map, func_to_first_ci
+        fed.setdefault(key, []).append(name)
+    return ci_coupling_map, {key: names[0] if len(names) == 1 else key for key, names in fed.items()}
 
 
-def coupling_input_rows(model, all_couplings) -> dict[str, int]:
-    """The row of its coupling's output each coupling input of *model* reads (`tvbo.semantics.coupling.wiring`)."""
-    return {name: feed.index for name, feed in wiring(model, all_couplings or {}).items()}
+def coupling_input_reads(model, all_couplings) -> dict[str, tuple[str, int]]:
+    """For each coupling input of *model* a coupling feeds: the key the network state holds that coupling under (`resolve_coupling_input_map`), and the row of its output the input reads (`tvbo.semantics.coupling.wiring`)."""
+    state_keys = resolve_coupling_input_map(model, all_couplings)[1]
+    return {name: (state_keys[feed.coupling], feed.index) for name, feed in wiring(model, all_couplings or {}).items()}
 
 
 def coupling_rows_read(model, all_couplings) -> dict[str, int]:
@@ -1333,39 +1330,32 @@ def coupling_rows_read(model, all_couplings) -> dict[str, int]:
     return read
 
 
-def coupling_inputs_info(model) -> dict[str, dict[str, Any]]:
-    """``{name: {"dimension": int, "keys": list | None}}`` for each coupling input *model* declares."""
-    info = {}
-    for ci_key, ci in (getattr(model, "coupling_inputs", None) or {}).items():
-        keys = getattr(ci, "keys", None)
-        info[ci_key] = {"dimension": getattr(ci, "dimension", 1) or 1, "keys": list(keys) if keys else None}
-    return info
-
-
 def coupling_input_channels(model, all_couplings) -> dict[str, int]:
-    """The channel count the generated dynamics declares for each coupling input of *model* (its ``COUPLING_INPUTS``).
+    """The channels the generated dynamics declares under each key of ``state.coupling`` (its ``COUPLING_INPUTS``).
 
-    An input the network wires a coupling to (`resolve_coupling_input_map`) receives that coupling's ``N_OUTPUT_STATES``, one channel per mode under the mode fold, which tvboptim checks against the declaration when it builds the network; an input no coupling feeds receives zeros of its declared ``dimension``.
+    A coupling is held once, under its state key (`resolve_coupling_input_map`), with its ``N_OUTPUT_STATES`` channels, one per mode under the mode fold, which tvboptim checks against the declaration when it builds the network; an input no coupling feeds declares one channel of zeros under its own name.
     """
-    info = coupling_inputs_info(model)
-    channels = {name: ci["dimension"] for name, ci in info.items()}
     n_modes = get_mode_layout(model)[0]
-    wired, func_to_ci = resolve_coupling_input_map(model, all_couplings)
     rows_read = coupling_rows_read(model, all_couplings)
-    for ci_name, (func_name, coupling) in wired.items():
-        channels[ci_name] = resolve_coupling_spec(
-            coupling, func_name, model, info, func_to_ci, n_modes, rows_read.get(func_name, 1)
-        )["n_output_states"]
+    wired, state_keys = resolve_coupling_input_map(model, all_couplings)
+    channels: dict[str, int] = {}
+    for name in getattr(model, "coupling_inputs", None) or {}:
+        key, coupling = wired.get(name, (None, None))
+        held = state_keys.get(key, name)
+        if held not in channels:
+            channels[held] = (
+                resolve_coupling_spec(coupling, key, model, n_modes, rows_read.get(key, 1))["n_output_states"] if key else 1
+            )
     return channels
 
 
 def coupling_input_wiring(model: Any, couplings: Any) -> tuple[dict, Any]:
     """Which coupling feeds each of *model*'s coupling inputs, and the key tvboptim's state holds each coupling under.
 
-    Returns ``(ci_coupling_map, state_key)``: the input → ``(coupling key, coupling)`` map of :func:`resolve_coupling_input_map`, and a function from a coupling's key to the name of the first input it feeds, which is how tvboptim keys ``state.coupling``. A coupling that feeds no input keeps its own key. Every template addressing a coupling on the state goes through this one resolution.
+    Returns ``(ci_coupling_map, state_key)``: the input → ``(coupling key, coupling)`` map of :func:`resolve_coupling_input_map`, and a function from a coupling's key to the key ``state.coupling`` holds it under. A coupling that feeds no input keeps its own key. Every template addressing a coupling on the state goes through this one resolution.
     """
-    ci_coupling_map, first_input = resolve_coupling_input_map(model, couplings)
-    return ci_coupling_map, lambda key: first_input.get(key, key) if key else None
+    ci_coupling_map, state_keys = resolve_coupling_input_map(model, couplings)
+    return ci_coupling_map, lambda key: state_keys.get(key, key) if key else None
 
 
 def get_node_state_overrides(

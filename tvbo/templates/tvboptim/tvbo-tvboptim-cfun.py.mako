@@ -16,13 +16,12 @@ Output:
 from tvbo.codegen import render_expression
 from tvbo.templates.base.utils import referenced
 from tvbo.templates.base.utils import parse_list_elements
-from tvbo.templates.tvboptim.utils import get_param_info, normalize_coupling_aliases, get_mode_layout, resolve_coupling_spec, coupling_inputs_info as _coupling_inputs_info, resolve_coupling_input_map, coupling_rows_read
+from tvbo.templates.tvboptim.utils import get_param_info, normalize_coupling_aliases, get_mode_layout, resolve_coupling_spec, coupling_rows_read
 
 # Two modes: experiment (full pipeline) or standalone (single coupling)
 if 'experiment' in context.keys():
     network = experiment.network
     model = experiment.dynamics
-    coupling_inputs_info = _coupling_inputs_info(model)
 
     # Resolved by TvboptimAdapter.resolve_couplings — see tvbo/adapters/tvboptim.py.
     from tvbo.adapters.tvboptim import TvboptimAdapter
@@ -33,7 +32,6 @@ elif 'coupling' in context.keys():
     _standalone_coupling = context['coupling']
     model = None
     all_couplings = normalize_coupling_aliases({_standalone_coupling.name: _standalone_coupling}, model)
-    coupling_inputs_info = {}
 
 else:
     assert False, "cfun template requires 'experiment' or 'coupling' in context"
@@ -43,7 +41,6 @@ else:
 # output per mode (each mode coupled independently across nodes via the existing
 # 2-D matmul), so n_output == n_modes and the cvar resolves to its mode slots.
 n_modes, _mode_slot_names, _var_slots = get_mode_layout(model) if model is not None else (1, [], {})
-_func_to_ci = resolve_coupling_input_map(model, all_couplings)[1]
 _rows_read = coupling_rows_read(model, all_couplings)
 %>
 <%namespace name="compact" file="tvbo-tvboptim-compact-coupling.py.mako"/>
@@ -55,7 +52,7 @@ ${compact.render_compact_delayed_coupling()}
     # Coupling resolution lives in the tvboptim Python layer (resolve_coupling_spec);
     # this template only emits. Unpack the spec to the local names the emission below
     # already uses. Expression rendering (jaxcode) stays here — it needs the printer.
-    spec = resolve_coupling_spec(coupling, coupling_key, model, coupling_inputs_info, _func_to_ci, n_modes, _rows_read.get(coupling_key, 1))
+    spec = resolve_coupling_spec(coupling, coupling_key, model, n_modes, _rows_read.get(coupling_key, 1))
     n_output = spec['n_output']
     has_delay = spec['has_delay']
     param_names, param_defaults, param_shapes = spec['param_names'], spec['param_defaults'], spec['param_shapes']

@@ -1,6 +1,6 @@
-"""A coupling input is fed by the coupling its `source` names, and the coupling class is rendered with that input's channels.
+"""A coupling input is fed by the coupling its `source` names, and tvboptim holds each coupling once, with as many channels as the rows its inputs read.
 
-The network wiring and the coupling class read one pairing of coupling functions to coupling inputs (`resolve_coupling_input_map`). The wiring read the inputs as a name-to-dimension dict, so an explicit `CouplingInput.source` was never seen and the inputs were paired by position; the coupling class read a second copy of the pairing that honoured `source` but did not broadcast one coupling to several inputs (G291). Each case renders the experiment and runs it on tvboptim, which checks every coupling's output channels against the dynamics' ``COUPLING_INPUTS``.
+The network wiring and the coupling class read one pairing of coupling functions to coupling inputs (`resolve_coupling_input_map`). A coupling that feeds one input is held under that input's name, one that feeds several under its own key, and every input reads its row of that one instance, so a parameter of the coupling that is swept or fitted reaches every input it feeds.
 """
 
 from __future__ import annotations
@@ -55,6 +55,7 @@ _SCALAR = """    {name}:
 
 _PAIR = """    {name}:
       incoming_states: [x]
+      outsym: [{rows}]
       pre_expression: {{rhs: "[x_j, 2 * x_j]"}}
       post_expression: {{rhs: "gx"}}
 """
@@ -83,37 +84,33 @@ def _n_output_states(code, cls):
 
 
 def _swapped():
-    """Inputs ``a`` (two channels) and ``b`` (one) whose sources pair them against the couplings' declaration order: ``a`` from ``Cy``, ``b`` from ``Cx``."""
-    inputs = "    a: {name: a, dimension: 2, keys: [a_e, a_i], source: Cy}\n    b: {name: b, dimension: 1, source: Cx}\n"
-    couplings = _SCALAR.format(name="Cx", state="y") + _PAIR.format(name="Cy")
+    """Inputs ``a_e`` and ``a_i``, the two rows of ``Cy``, and ``b`` from ``Cx``: the sources pair them against the couplings' declaration order."""
+    inputs = "    a_e: {source: Cy}\n    a_i: {source: Cy}\n    b: {source: Cx}\n"
+    couplings = _SCALAR.format(name="Cx", state="y") + _PAIR.format(name="Cy", rows="a_e, a_i")
     return _experiment(inputs, couplings, "a_e + b", "a_i")
 
 
 def _broadcast():
-    """One coupling ``C`` of two channels and two inputs of two channels each, neither naming a source: ``C`` feeds both."""
-    inputs = "    a: {name: a, dimension: 2, keys: [a_e, a_i]}\n    b: {name: b, dimension: 2, keys: [b_e, b_i]}\n"
-    return _experiment(inputs, _PAIR.format(name="C"), "a_e + b_i", "a_i + b_e")
+    """One coupling ``C`` of two rows and four inputs, two on each row, none naming a source: ``C`` feeds them all."""
+    inputs = "    a_e: {state: e}\n    a_i: {state: i}\n    b_e: {state: e}\n    b_i: {state: i}\n"
+    return _experiment(inputs, _PAIR.format(name="C", rows="e, i"), "a_e + b_i", "a_i + b_e")
 
 
 def test_an_input_is_wired_to_the_coupling_its_source_names():
-    """``a`` receives ``Cy`` and ``b`` receives ``Cx``, as their sources say, not the couplings in declaration order."""
+    """``Cy`` feeds ``a_e`` and ``a_i`` and is held under its own key, ``Cx`` feeds ``b`` and is held under ``b``, as the sources say, not the couplings in declaration order."""
     code = _swapped().render_code("tvboptim")
-    wired = _wired(code)
-    assert set(wired) == {"a", "b"}, wired
-    assert "Cy" in wired["a"] and "Cx" in wired["b"], wired
+    assert _wired(code) == {"Cy": "Cy", "b": "Cx"}
+    assert 'a_i = jnp.atleast_1d(coupling.Cy)[1] if hasattr(coupling, "Cy") else 0.0' in code
 
 
-@pytest.mark.parametrize("build", [_swapped, _broadcast], ids=["swapped-sources", "broadcast"])
-def test_each_input_declares_the_channels_of_the_coupling_it_receives(build):
-    """Every wired input declares its own dimension, and the coupling class wired to it emits that many channels."""
+@pytest.mark.parametrize(
+    ("build", "channels"), [(_swapped, {"Cy": 2, "b": 1}), (_broadcast, {"C": 2})], ids=["swapped-sources", "broadcast"]
+)
+def test_each_coupling_is_held_once_with_the_channels_its_class_emits(build, channels):
+    """The dynamics declares each coupling once, with the channels the coupling class wired under that key emits, however many inputs read it."""
     code = build().render_code("tvboptim")
     declared, wired = _declared(code), _wired(code)
-    assert wired, "the render wires no coupling"
-    assert (
-        {ci: declared[ci] for ci in wired}
-        == {ci: _n_output_states(code, cls) for ci, cls in wired.items()}
-        == {"a": 2, "b": declared["b"]}
-    )
+    assert declared == channels == {key: _n_output_states(code, cls) for key, cls in wired.items()}
 
 
 @pytest.mark.parametrize("build", [_swapped, _broadcast], ids=["swapped-sources", "broadcast"])
@@ -124,3 +121,16 @@ def test_the_paired_couplings_run_on_tvboptim(build):
     result = build().run("tvboptim")
     data = np.asarray(result.integration.data)
     assert data.size and np.isfinite(data).all()
+
+
+def test_a_swept_parameter_of_a_coupling_reaches_every_input_it_feeds():
+    """Epileptor's two inputs read the two rows of one `Linear` instance, so the one place a sweep writes `Linear.a` is the coupling both read."""
+    experiment = SimulationExperiment(
+        dynamics={"iri": "tvbo:models/Epileptor"},
+        network={"number_of_nodes": 3, "coupling": {"Linear": {"iri": "tvbo:coupling_functions/Linear"}}},
+        explorations={"sweep": {"space": {"Linear.a": {"domain": {"lo": 0.1, "hi": 0.2, "n": 2}}}}},
+    )
+    code = experiment.render_code("tvboptim")
+    assert _wired(code) == {"Linear": "Linear"}
+    assert "grid_state.coupling.Linear.a = " in code
+    assert [row for row in re.findall(r"c_glob\d = \(?\s*jnp\.atleast_1d\(coupling\.Linear\)\[(\d)\]", code)] == ["0", "1"]

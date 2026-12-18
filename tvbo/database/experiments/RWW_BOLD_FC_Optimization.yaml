@@ -82,8 +82,7 @@ dynamics:
 
     # Key must match network.coupling key (which becomes class name)
   coupling_inputs:
-    FastLinearCoupling:
-      dimension: 1
+    FastLinearCoupling: {}
 
 network:
   label: "Desikan-Killiany"
