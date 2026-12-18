@@ -148,7 +148,6 @@ dynamics:
   coupling_inputs:
     DelayedSigmoidalJansenRit:
       name: DelayedSigmoidalJansenRit
-      dimension: 1
       local: false
   state_variables:
     y0:

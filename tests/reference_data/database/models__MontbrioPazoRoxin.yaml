@@ -94,12 +94,10 @@ coupling_inputs:
   c_glob0:
     name: c_glob0
     state: V
-    dimension: 1
     local: false
   c_glob1:
     name: c_glob1
     state: r
-    dimension: 1
     local: false
 state_variables:
   V:

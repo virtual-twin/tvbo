@@ -153,7 +153,6 @@ derived_variables:
 coupling_inputs:
   I_syn:
     name: I_syn
-    dimension: 1
     local: false
 state_variables:
   v:

@@ -389,11 +389,9 @@ coupling_inputs:
   c_glob:
     name: c_glob
     state: E
-    dimension: 1
     local: false
   local_coupling:
     name: local_coupling
-    dimension: 1
     local: true
 state_variables:
   E:

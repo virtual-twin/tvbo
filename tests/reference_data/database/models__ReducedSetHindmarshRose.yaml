@@ -274,16 +274,13 @@ coupling_inputs:
   c_glob0:
     name: c_glob0
     state: xi
-    dimension: 1
     local: false
   c_glob1:
     name: c_glob1
     state: alpha
-    dimension: 1
     local: false
   local_coupling:
     name: local_coupling
-    dimension: 1
     local: true
 state_variables:
   xi:

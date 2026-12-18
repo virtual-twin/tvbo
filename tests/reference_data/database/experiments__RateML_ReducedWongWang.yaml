@@ -101,7 +101,6 @@ dynamics:
   coupling_inputs:
     c_glob:
       name: c_glob
-      dimension: 1
       local: false
   state_variables:
     V:

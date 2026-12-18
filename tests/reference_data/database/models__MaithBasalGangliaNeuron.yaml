@@ -200,13 +200,11 @@ coupling_inputs:
     description: Excitatory (AMPA) spike input, a weighted sum of delta pulses from
       presynaptic excitatory neurons (cortex, STN, thalamus); cortical network input
       arrives here.
-    dimension: 1
     local: false
   c_gaba:
     name: c_gaba
     description: Inhibitory (GABA) spike input, a weighted sum of delta pulses from
       presynaptic inhibitory neurons (striatum, GPe, GPi, cortical interneurons).
-    dimension: 1
     local: false
 state_variables:
   v:

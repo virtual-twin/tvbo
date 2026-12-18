@@ -46,7 +46,6 @@ description: 'Stefanescu-McDonald reduced 3D Epileptor variant migrated as a pla
 coupling_inputs:
   c_glob:
     name: c_glob
-    dimension: 1
     local: false
 state_variables:
   x1:

@@ -112,7 +112,6 @@ dynamics:
         Evaluates to zero for single-column experiments (no network active). For non-delayed
         coupling: receives linear v_pyr signal. For delayed coupling: receives z0
         (delayed EPSP filter output).'
-      dimension: 1
       local: false
   state_variables:
     y0:

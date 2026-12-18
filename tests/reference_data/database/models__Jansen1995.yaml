@@ -82,7 +82,6 @@ coupling_inputs:
     name: c_glob
     description: Long-range input to the pyramidal population (pre-filter).
     state: y1
-    dimension: 1
     local: false
 state_variables:
   y0:
