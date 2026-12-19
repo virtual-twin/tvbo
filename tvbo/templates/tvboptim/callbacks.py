@@ -10,6 +10,8 @@ from __future__ import annotations
 import logging
 import os
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from tvboptim.optim.callbacks import AbstractCallback
 
@@ -319,7 +321,7 @@ class WallTimeCallback(AbstractCallback):
 
 
 class WallClock:
-    """Seconds since it was built or last restarted (:meth:`start`), read by a fit's loop after a step (:meth:`timed_step`) and by a compiled loop on the host, through an ordered ``io_callback`` once the iteration it depends on has been computed."""
+    """Seconds since it was built or last restarted (:meth:`start`), less those spent inside :meth:`paused`, read by a fit's loop after a step (:meth:`timed_step`) and by a compiled loop on the host, through an ordered ``io_callback`` once the iteration it depends on has been computed."""
 
     def __init__(self) -> None:
         self.start()
@@ -329,8 +331,17 @@ class WallClock:
         self.t0 = time.perf_counter()
 
     def elapsed(self) -> float:
-        """Seconds since the last :meth:`start`."""
+        """Seconds since the last :meth:`start`, less those spent inside :meth:`paused`."""
         return time.perf_counter() - self.t0
+
+    @contextmanager
+    def paused(self) -> Iterator[None]:
+        """Leave the seconds the block takes out of the count, as an algorithm's clock leaves out the diagnostic simulation each stage runs before it tunes."""
+        stopped = time.perf_counter()
+        try:
+            yield
+        finally:
+            self.t0 += time.perf_counter() - stopped
 
     def timed_step(self, i: int, save_every: int, budget: float | None, result) -> tuple[float | None, bool, bool]:
         """The one rule for timing step *i* of a fit: its seconds, whether it is saved, and whether it stops the fit.

@@ -1,6 +1,6 @@
 """What an optimization stage fits and what its loss calls, resolved once for every reader.
 
-A stage names the parameters it fits in ``free_parameters``. Each entry fits its parameter at the parameter's own layout, its declared ``shape`` or, with ``heterogeneous: true``, one value per node, and writes ``shape`` or ``heterogeneous`` only to change that layout; ``heterogeneous: false`` or ``shape: "()"`` narrows it to one scalar. An entry that writes the layout its parameter already declares is a restatement and is refused, so the layout has one home. :func:`fitted_parameters` resolves every entry of a stage to the parameter, its owner and the layout it is fitted at; the tvboptim stage marking reads it. :func:`loss_callee` names what an optimization's loss calls and the module it is imported from, which the generated loss and the check refusing a loss nothing defines both read. :func:`optax_optimizer` builds the optax transformation a stage declares, at code generation to refuse what optax cannot build and in the generated script to run it, :func:`refuse_unhonoured_fit_controls` refuses at load a gradient clip, wall-time budget, history interval or multi-start declaration the fit would not honour, :func:`refuse_nonpositive_budget` a wall-time budget of no seconds, on a stage or an algorithm, :func:`refuse_budget_under_a_trace` a budget on an algorithm its caller traces, and :func:`refuse_unkept_history` a history interval or a stage history where the algorithm keeps no such history. :func:`seed_name` is the one reading of the name an optimization's ``depends_on`` points at.
+A stage names the parameters it fits in ``free_parameters``. Each entry fits its parameter at the parameter's own layout, its declared ``shape`` or, with ``heterogeneous: true``, one value per node, and writes ``shape`` or ``heterogeneous`` only to change that layout; ``heterogeneous: false`` or ``shape: "()"`` narrows it to one scalar. An entry that writes the layout its parameter already declares is a restatement and is refused, so the layout has one home. :func:`fitted_parameters` resolves every entry of a stage to the parameter, its owner and the layout it is fitted at; the tvboptim stage marking reads it. :func:`loss_callee` names what an optimization's loss calls and the module it is imported from, which the generated loss and the check refusing a loss nothing defines both read. :func:`optax_optimizer` builds the optax transformation a stage declares, at code generation to refuse what optax cannot build and in the generated script to run it, :func:`refuse_unhonoured_fit_controls` refuses at load a gradient clip, wall-time budget, history interval or multi-start declaration the fit would not honour, :func:`refuse_nonpositive_budget` a wall-time budget of no seconds, on a stage or an algorithm, :func:`refuse_budget_under_a_trace` a budget on an algorithm its caller traces, :func:`refuse_unkept_history` a history interval or a stage history where the algorithm keeps no such history, and :func:`refuse_reserved_tracks` a tracked quantity named as a track the history keeps for itself. :func:`seed_name` is the one reading of the name an optimization's ``depends_on`` points at.
 """
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any
 
-from tvbo.utils import network_couplings
+from tvbo.utils import as_list, network_couplings
 
 
 def optimization_stages(optimization: Any) -> list:
@@ -110,6 +110,26 @@ def refuse_unkept_history(algorithms: dict, explorations: dict, cohort_on_device
             if getattr(algorithms.get(name), slot, None) is not None:
                 raise ValueError(
                     f"algorithm {name!r} declares {slot} and {where}, which keeps its tuned values and none of its history; drop {slot} or {instead}."
+                )
+
+
+def refuse_reserved_tracks(algorithms: dict) -> None:
+    """Raise, naming the algorithm and the name, where an algorithm tracks an observation, a function or an update rule's target under a name its history keeps for a track of its own (:data:`tvbo.data.types.HISTORY_TRACKS`), which would replace that quantity's records."""
+    from tvbo.data.types import HISTORY_TRACKS
+
+    for name, algorithm in algorithms.items():
+        tracked = [
+            *(getattr(o, "name", o) for o in as_list(getattr(algorithm, "observations", None))),
+            *(f.function for f in as_list(getattr(algorithm, "functions", None)) if f.function),
+            *(
+                getattr(r.target_parameter, "name", r.target_parameter)
+                for r in as_list(getattr(algorithm, "update_rules", None))
+            ),
+        ]
+        for track in map(str, tracked):
+            if track in HISTORY_TRACKS:
+                raise ValueError(
+                    f"algorithm {name!r} tracks a quantity named {track!r}, which its history keeps for a track of its own ({', '.join(HISTORY_TRACKS)}); rename the quantity."
                 )
 
 

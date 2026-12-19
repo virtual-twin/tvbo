@@ -4756,9 +4756,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
                     """*_monitors* with every history dropped (`cold`, which a monitor with memory defines), so the loop reopens each on its cold start as it opens a monitor of its own."""
                     return None if _monitors is None else {_k: _mon.cold() if hasattr(_mon, 'cold') else _mon for _k, _mon in _monitors.items()}
 % endif
-% if getattr(algo, 'wall_time_budget', None) is not None:
                 _${algo_name}_clock.start()   # the tuning loop reads the seconds since here
-% endif
 % if use_cohort:
                 # One vectorised ${algo_name} fit over the whole target batch instead of a workflow job per subject, the host unstacking it after run().
                 algo_result = Bunch(
