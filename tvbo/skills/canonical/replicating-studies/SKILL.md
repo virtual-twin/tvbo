@@ -569,7 +569,7 @@ Everything in this section is generated from `schema/study_layout.yaml` and from
   .gitignore
   .bidsignore
   LICENSES/                     the full text of every licence `REUSE.toml` names, one file per SPDX identifier
-  spec/                         recipe fragments the entry recipe includes, each named for what it specifies: `model-<name>_dynamics.yaml`, `atlas-<name>_network.yaml`, `exp-<id>_experiment.yaml`, `ana-<name>_analysis.yaml`, `fig-<id>_figure.yaml`
+  spec/                         recipe fragments the entry recipe includes, each named for what it specifies: `model-<name>_dynamics.yaml`, `atlas-<name>_network.yaml`, `exp-<id>_experiment.yaml`, `ana-<name>_analysis.yaml`, `fig-<id>_figure.yaml`, and `desc-<name>_<class>.yaml` for a piece several records share, such as `desc-<name>_parameter.yaml` or `desc-<name>_noise.yaml`
   code/                         callables the recipe references by bare `module:` name: builders, transforms, observation and analysis functions
   sourcedata/                   inputs the study did not compute
     README.md                   where each input comes from and how to obtain it
@@ -618,6 +618,13 @@ Everything in this section is generated from `schema/study_layout.yaml` and from
 | `_theme` | one `Theme` |
 | `_function` | one `Function` |
 | `_target` | one `ReplicationTarget` |
+| `_algorithm` | one `Algorithm` |
+| `_parameter` | one `Parameter` |
+| `_stateVariable` | one `StateVariable` |
+| `_noise` | one `Noise` |
+| `_coupling` | one `Coupling` |
+| `_integrator` | one `Integrator` |
+| `_observation` | one `Observation` |
 
 <!-- END SPEC SUFFIXES -->
 
