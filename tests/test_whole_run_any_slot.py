@@ -2031,3 +2031,17 @@ def test_a_parameter_a_recipe_or_a_value_leaves_unbounded_stays_unbounded_in_the
     experiment.settle()
     assert experiment.dynamics.parameters["w"].domain is None
     assert SimulationExperiment.from_string(experiment.to_yaml()).dynamics.parameters["w"].domain is None
+
+
+@pytest.mark.parametrize("slot", ["description", "pipeline"])
+def test_a_null_set_in_an_entry_that_keeps_its_curated_record_empties_the_slot(slot):
+    recipe = "observations: {b: {iri: tvbo:observation_models/bold_tvb}}\n"
+    experiment = SimulationExperiment.from_string(recipe)
+    before = experiment.observations["b"]
+    study_run.apply_overrides(experiment, [("observations.b", {slot: None})])
+    experiment.settle()
+    entry = experiment.observations["b"]
+    assert getattr(before, slot) and not getattr(entry, slot)
+    assert (entry.iri, entry.name) == (before.iri, before.name)
+    kept = {"description", "pipeline"} - {slot}
+    assert all(getattr(entry, other) == getattr(before, other) for other in kept)

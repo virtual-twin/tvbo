@@ -465,7 +465,7 @@ def keyed_entry(owner, collection: str, key: str, value):
         ValueError: *value* states a name other than *key*, naming both.
     """
     from tvbo.behaviour._enrich import _schema_class
-    from tvbo.datamodel.dialect import KEYED_COLLECTIONS, fold_aliases, lift_shortcuts, restate_nulls
+    from tvbo.datamodel.dialect import KEYED_COLLECTIONS, STATED_NULLS, fold_aliases, lift_shortcuts, restate_nulls
     from tvbo.utils import deep_merge, record_dict
 
     schema_class = _schema_class(type(owner))
@@ -482,8 +482,14 @@ def keyed_entry(owner, collection: str, key: str, value):
     if held is None or not isinstance(stated, dict) or stated.get("iri", iri) != iri:
         return stated
     member = _schema_class(type(held))
-    merged = deep_merge(restate_nulls(member, record_dict(held)), stated, drop_null=True)
-    return restate_nulls(member, merged, stated)
+    merged = restate_nulls(member, deep_merge(restate_nulls(member, record_dict(held)), stated, drop_null=True), stated)
+    nulls = merged.pop(STATED_NULLS, ())
+    merged.pop("iri", None)  # The held entry is expanded already; a second expansion brings a nulled slot back.
+    entry = type(held)(**merged)
+    if iri is not None:
+        entry.iri = iri
+    state_nulls(entry, nulls)
+    return entry
 
 
 def _record_for_slot(holder, leaf: str, value):
