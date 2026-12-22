@@ -1,6 +1,6 @@
-"""Where brain network models have reached patients: clinical application studies by clinical domain and by the node dynamical model each used, read from the clinical layer of the shipped merged ontology.
+"""Where brain network models have reached patients: clinical application studies by clinical domain and by the curated model each used, read from the clinical layer of the shipped merged ontology.
 
-The clinical layer (`ontology/tvb-o-clinical.ttl`, merged into the shipped `tvbo.owl`) files every published application of a whole-brain or neural-mass model to patients as a `tvbc:ClinicalApplicationStudy` with the `tvbc:ClinicalDomain` it applies to (an ICD-11 code under its ICD-11 chapter, `skos:broader`) and the `tvbc:NodeDynamicsModel` it uses. `clinical_landscape` counts that graph with SPARQL and is shaped as a study analysis callable, `callable: {name: clinical_landscape, module: tvbo.ontology.clinical}`, so a figure binds the counts by dimension and every number grows with curation instead of being maintained beside the ontology.
+The clinical layer (`ontology/tvb-o-clinical.ttl`, merged into the shipped `tvbo.owl`) files every published application of a whole-brain or neural-mass model to patients as a `tvbc:ClinicalApplicationStudy` with the `tvbc:ClinicalDomain` it applies to (an ICD-11 code under its ICD-11 chapter, `skos:broader`) and, by `tvbc:usesNodeDynamics`, the curated `tvbo:Dynamics` record of the node dynamics it used. `clinical_landscape` counts that graph with SPARQL and is shaped as a study analysis callable, `callable: {name: clinical_landscape, module: tvbo.ontology.clinical}`, so a figure binds the counts by dimension and every number grows with curation instead of being maintained beside the ontology.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import xarray as xr
 
-from tvbo.data.registry import NAMESPACE
+from tvbo.data.registry import NAMESPACE, record_name
 from tvbo.ontology.grounding import load_world
 from tvbo.ontology.query import sparql_query
 
@@ -33,9 +33,9 @@ def _by_entity(world, query: str) -> dict:
 
 
 def clinical_landscape(path: Path | None = None) -> dict:
-    """The clinical layer counted: distinct studies per clinical domain and node dynamical model as a `(domain, model)` array, studies per domain with each domain's ICD-11 code and chapter as coordinates, and the three totals.
+    """The clinical layer counted: distinct studies per clinical domain and model as a `(domain, model)` array, studies per domain with each domain's ICD-11 code and chapter as coordinates, and the three totals.
 
-    Domains are ordered by ICD-11 chapter and, within a chapter, by their number of studies; models by their number of studies. A study that used two models counts once for each model and once for its domain. Each domain, chapter and model carries exactly one `skos:prefLabel` (and a domain one ICD-11 code and chapter); a second one raises.
+    Domains are ordered by ICD-11 chapter and, within a chapter, by their number of studies; models, named by their record name (`JansenRit`), by their number of studies. A study that used two models counts once for each model and once for its domain. Each domain and chapter carries exactly one `skos:prefLabel` (and a domain one ICD-11 code and chapter); a second one raises.
     """
     world = load_world(path)
     links = sparql_query(
@@ -51,12 +51,7 @@ def clinical_landscape(path: Path | None = None) -> dict:
         world,
         f"SELECT DISTINCT ?c ?n ?l WHERE {{ ?d a <{CLINICAL}ClinicalDomain> . ?d <{SKOS}broader> ?c . ?c <{SKOS}notation> ?n . ?c <{SKOS}prefLabel> ?l . }}",
     )
-    models = {
-        m: label
-        for m, (label,) in _by_entity(
-            world, f"SELECT ?m ?l WHERE {{ ?m a <{CLINICAL}NodeDynamicsModel> . ?m <{SKOS}prefLabel> ?l . }}"
-        ).items()
-    }
+    models = {m.iri: record_name(m.iri, "Dynamics") for _, _, m in links}
 
     studies: defaultdict = defaultdict(set)
     for s, d, m in links:

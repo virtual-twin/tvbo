@@ -13,13 +13,15 @@ app = typer.Typer(help="Inspect and curate the unit vocabulary.", no_args_is_hel
 
 
 def _generator():
-    """The vendoring generator, imported from `scripts/` which is not an installed package."""
+    """The vendoring generator, imported from `scripts/` which is not an installed package, with its folder on the path for the sibling modules it imports, as when it runs as a script."""
     import importlib.util
+    import sys
     from pathlib import Path
 
     for root in (Path(__file__).resolve().parents[2], Path.cwd()):
         script = root / "scripts" / "ontology" / "gen_units.py"
         if script.exists():
+            sys.path.insert(0, str(script.parent))
             spec = importlib.util.spec_from_file_location("tvbo_gen_units", script)
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)

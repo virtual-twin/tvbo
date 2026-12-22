@@ -302,6 +302,7 @@ class SimulationStudyBehaviour(Catalogued):
         outputfile: str | None = None,
         derivative_notation: str = "dot",
         mul_symbol: str | None = None,
+        reorder: bool = False,
     ) -> str:
         r"""Render one Methods section for the whole study.
 
@@ -317,6 +318,7 @@ class SimulationStudyBehaviour(Catalogued):
             outputfile: Write the render here; the extension (``.md`` / ``.qmd`` / ``.pdf``) overrides ``format``.
             derivative_notation: ``dot`` for :math:`\\dot x`, anything else for ``dx/dt``.
             mul_symbol: Passed to ``sympy.latex``.
+            reorder: Print each equation's terms in SymPy's canonical order rather than as the recipe writes them (:func:`tvbo.utils.report.equation_latex`).
         """
         ext_format = {".md": "markdown", ".markdown": "markdown", ".qmd": "qmd", ".pdf": "pdf"}
         if outputfile:
@@ -342,6 +344,7 @@ class SimulationStudyBehaviour(Catalogued):
             orient=orient,
             derivative_notation=derivative_notation,
             mul_symbol=mul_symbol,
+            reorder=reorder,
         )
 
         if outputfile:

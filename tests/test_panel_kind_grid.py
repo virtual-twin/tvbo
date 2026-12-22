@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from matplotlib.artist import Artist
 
 from tvbo.adapters.bsplot import _grid_geometry, _resolve_drawable
 
@@ -233,6 +234,7 @@ def test_a_legend_names_its_entries_in_parallel_typed_lists():
 
         def legend(self, handles, labels, **kw):
             drawn["handles"], drawn["labels"], drawn["kw"] = handles, labels, kw
+            return Artist()
 
     legend_panel(None, _Ax(), {"opts": {"labels": ["long", "short"], "colors": ["#000000"], "linestyles": ["-", "--"]}})
     assert drawn["labels"] == ["long", "short"] and drawn["axis"] == "off"
@@ -251,6 +253,7 @@ def _drawn_legend(opts):
 
         def legend(self, handles, labels, **kw):
             drawn["handles"], drawn["labels"] = handles, labels
+            return Artist()
 
     legend_panel(None, _Ax(), {"opts": opts})
     return drawn["handles"]

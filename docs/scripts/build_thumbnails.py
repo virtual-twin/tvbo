@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Downscale the page figures that stand in as overview-card thumbnails.
 
-`_static/thumbs.yml` names, for each page that has a representative figure, the label of the figure to use. This reads that figure out of the page's frozen output and writes a web-sized copy to `_static/thumbs/<slug>.png`, which a `::: {.cards}` table points at from its Cover column.
+`_static/thumbs.yml` names, for each page that has a representative figure, the label of the figure to use, or the docs-relative path of an image file for a page whose figure is not a frozen cell output (an animation gives its first frame). This reads that figure and writes a web-sized copy to `_static/thumbs/<slug>.png`, which a `::: {.cards}` table points at from its Cover column.
 
 A named figure that is not in `_freeze` yet is a page that has not been executed in this working tree, which is a missing thumbnail rather than a failed build: the card falls back to its phase icon and the build says which page to render.
 """
@@ -24,7 +24,7 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     written, missing = 0, []
     for page, label in declared.items():
-        source = FREEZE / page / "figure-html" / f"{label}.png"
+        source = DOCS / label if (DOCS / label).is_file() else FREEZE / page / "figure-html" / f"{label}.png"
         if not source.exists():
             missing.append(f"{page} ({label})")
             continue

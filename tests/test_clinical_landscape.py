@@ -5,9 +5,8 @@ from pathlib import Path
 import pytest
 import rdflib
 
-from tvbo import Dynamics
-from tvbo.data.registry import NAMESPACE
-from tvbo.ontology.clinical import CLINICAL, SKOS, clinical_landscape
+from tvbo.data.registry import curated_key, database_dir, resolve_iri
+from tvbo.ontology.clinical import CLINICAL, clinical_landscape
 from tvbo.ontology.grounding import load_world
 from tvbo.ontology.query import sparql_query
 
@@ -36,36 +35,37 @@ def test_domains_are_grouped_by_icd11_chapter(landscape):
     assert all(code for code in landscape["studies_by_domain"].coords["icd11"].values)
 
 
-def test_every_model_family_has_a_curated_record():
-    """Every clinical model family is tied by a SKOS match to at least one TVB-O model record, and every record it names is in the curated model database, so each clinical application study reaches a runnable model."""
+def test_every_model_a_study_used_is_a_curated_record():
+    """Every model a clinical application study uses is a record of the curated model database, so each study reaches a runnable model."""
     world = load_world()
-    families = {
+    used = {
         m.iri
         for (m,) in sparql_query(
-            f"SELECT ?m WHERE {{ ?m a <{CLINICAL}NodeDynamicsModel> . }}", flatten_result=False, world=world
+            f"SELECT DISTINCT ?m WHERE {{ ?s <{CLINICAL}usesNodeDynamics> ?m . }}", flatten_result=False, world=world
         )
     }
-    matches = sparql_query(
-        f"SELECT ?m ?r WHERE {{ ?m a <{CLINICAL}NodeDynamicsModel> . VALUES ?p {{ <{SKOS}exactMatch> <{SKOS}narrowMatch> <{SKOS}closeMatch> <{SKOS}relatedMatch> }} ?m ?p ?r . }}",
-        flatten_result=False,
-        world=world,
-    )
-    models = NAMESPACE + "models/"
-    records = {}
-    for family, record in matches:
-        if record.iri.startswith(models):
-            records.setdefault(family.iri, set()).add(record.iri.removeprefix(models))
-    assert families and records
-    assert families - records.keys() == set()
-    curated = set(Dynamics.list_db())
-    assert {r for rs in records.values() for r in rs} - curated == set()
+    assert used
+    assert {m for m in used if curated_key(m, "Dynamics") is None} == set()
+    assert all(resolve_iri(m).is_file() for m in used)
+
+
+def _clinical_sources() -> rdflib.Graph:
+    return rdflib.Graph().parse(Path(__file__).parent.parent / "ontology" / "tvb-o-clinical.ttl")
+
+
+def test_a_clinical_study_with_a_curated_record_is_described_on_the_record():
+    """A study `tvbo/database/studies/` holds a record of is described at that record's IRI, not at a second one in the clinical namespace."""
+    curated = {path.stem for path in database_dir("Study").glob("*.yaml")}
+    studies = _clinical_sources().subjects(rdflib.RDF.type, rdflib.URIRef(f"{CLINICAL}ClinicalApplicationStudy"))
+
+    assert {str(s) for s in studies if str(s).removeprefix(f"{CLINICAL}study-") in curated} == set()
 
 
 def test_the_clinical_sources_describe_only_clinical_subjects():
-    """`make gen-runtime-onto` replaces the clinical layer of `tvb-o.owl` by deleting every triple whose subject is in the clinical namespace before it merges the sources again (`ontology/clinical-premerge.ru`), so a triple the sources assert about any other subject would pile up on every rebuild."""
-    ontology = Path(__file__).parent.parent / "ontology"
-    graph = rdflib.Graph()
-    for name in ("tvb-o-clinical.ttl", "tvb-o-clinical-nmm.ttl"):
-        graph.parse(ontology / name)
-    foreign = {str(s) for s in graph.subjects() if not str(s).startswith(CLINICAL)}
-    assert not foreign, f"{sorted(foreign)} are described in the clinical sources but outside {CLINICAL}"
+    """`make gen-runtime-onto` replaces the clinical layer of `tvb-o.owl` by deleting every triple whose subject is in the clinical namespace or a clinical application study before it merges the sources again (`ontology/clinical-premerge.ru`), so a triple the sources assert about any other subject would pile up on every rebuild."""
+    graph = _clinical_sources()
+    studies = set(graph.subjects(rdflib.RDF.type, rdflib.URIRef(f"{CLINICAL}ClinicalApplicationStudy")))
+    foreign = {str(s) for s in graph.subjects() if not str(s).startswith(CLINICAL) and s not in studies}
+    assert not foreign, (
+        f"{sorted(foreign)} are described in the clinical sources but are neither clinical terms nor clinical studies"
+    )

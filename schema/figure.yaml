@@ -35,6 +35,7 @@ enums:
       table:     {description: "Numbers set as a table: one row per declared `rows` entry and one column per declared `columns` entry, each cell a format string filled with the values its row names, read from the bound container at the column's label. What a paper prints as a comparison of strategies or conditions, kept declarative so every number in it is read from the run. Built in."}
       network:   {description: "The connectome on the cortical surface: one sphere per region at its anatomical centre and a tube for each connection that survives `edge_percentile`, drawn with a translucent `plot_surf` cortex as bsplot draws a brain network. A layer with one value per region colours the spheres, so what the panel shows is a state living ON the network rather than beside it; a layer with one value per pair of regions (`node_i`, `node_j`) colours the tubes instead, so a connectome's weights or tract lengths are read on the brain. Geometry comes from the `network:` the panel names, or from the network a bound experiment ran on, which the run writes beside its result; values are placed BY LABEL through the node labels, and `projection` picks the side the brain is seen from. Needs no code_modules — the drawing is built in."}
       spring:    {description: "Masses on coil springs drawn where a layer's displacement puts them: one mass per entry along the layer's `color` dim, side by side on their own walls or joined into a chain or a ring (`spring:`). Under an animation the masses move with the frame, so the mechanism and its time series beside it are one picture. The rest position is read from the experiment's own dynamics. Needs no code_modules — the drawing is built in."}
+      equation:  {description: "The equations of the experiment a result was run with, typeset one per line from the recipe the run froze beside its container (`equation:`): its model written as a network, each state equation at a receiving node with the coupling that feeds it filled in, then the model's functions, so a model's equation printed in a figure is read from the run rather than typed. Built in."}
       image:     {description: "An external raster/vector file placed in the grid cell."}
       custom:    {description: "A registered callable fn(container, ax, **opts)."}
 
@@ -88,7 +89,7 @@ enums:
       repr: {description: "Each tick as Python prints the float, `str(float(x))`: `10.0, 0.01, 1e-05`. These are the labels seaborn draws for a heatmap indexed by floats, so a figure made that way keeps its ticks."}
 
   AxisSide:
-    description: "Which edge of the axes a label or tick row sits on."
+    description: "Which edge of a box: of the axes, where a label or tick row sits, or of a backdrop, which its tint fades toward."
     permissible_values:
       left: {description: "The left edge."}
       right: {description: "The right edge."}
@@ -251,12 +252,15 @@ enums:
     permissible_values:
       nearest: {description: "Each cell in one colour, its own value's: the cells read as the grid they are."}
       gouraud: {description: "The colours blended between neighbouring cell centres, so a field sampled on a grid reads as the smooth surface it samples."}
+      averaged: {description: "Drawn as an image whose printed pixels each take a weighted mean of the values of the cells around them, coloured after the averaging, as matplotlib 3.4's `imshow` drew every image. A matrix with more cells than its print has pixels then shows the structure of its cells, a band of thin stripes as stripes, where painting each cell keeps whichever cells a pixel lands on. A cell without a value blanks every pixel whose mean reaches it. The cells must be evenly spaced."}
 
   ColorRange:
     description: "Which values of a heatmap layer its colour scale spans where no limit is declared."
     permissible_values:
       drawn: {description: "The values the layer paints."}
       whole: {description: "Every value of the array the layer reads, the triangle a `triangle` layer masks included, so one half of a matrix is drawn on the scale of the whole."}
+      off_diagonal: {description: "The values off the diagonal of the square matrix the layer reads, for a connectivity or FC matrix whose diagonal holds each node's value with itself, a 1 or a 0 set rather than measured; the diagonal is drawn in the colour of the end it lies beyond."}
+      nonzero: {description: "The values of the array the layer reads that are not zero, for a sparse matrix whose absent connections are stored as zeros: its scale spans the weights it holds rather than the zeros that outnumber them."}
 
   OutlineEdge:
     description: "How the outline of a `triangle` layer runs along the diagonal."
@@ -286,12 +290,13 @@ enums:
       upper: {description: "The triangle above the diagonal."}
 
   Corner:
-    description: "A named corner for placing a panel number inside its axes — the four corners bsplot's add_panel_number anchors to. An enum so a typo is a validation error, not a silent fallback to the default corner."
+    description: "A named place for a panel number: one of the four corners inside its axes that bsplot's add_panel_number anchors to, or outside the axes at the panel's top-left. An enum so a typo is a validation error, not a silent fallback to the default corner."
     permissible_values:
       "upper left":  {description: "Top-left inside the axes (the bsplot default)."}
       "upper right": {description: "Top-right (many journals; Taher Fig 5)."}
       "lower left":  {description: "Bottom-left."}
       "lower right": {description: "Bottom-right."}
+      "outside upper left": {description: "Outside the axes at the panel's top-left, where most journals print panel letters: the letter is the axes' left title, so it stands on the panel's title line and the layout keeps room for it, and its left edge is the y axis label's. A long y label or a top tick label cannot reach it."}
 
   LayoutEngine:
     description: "Which matplotlib layout engine positions the mosaic's axes. Unset lets the backend pick (bsplot asks for 'compressed' and falls back to 'tight'), which is right for a plain grid of plots. A figure whose panels carry their own absolute geometry — a schematic stepped out in axes fractions, or a mosaic dense enough that the constrained solver reports cells collapsed to zero and silently falls back — has to say so, because an engine that gives up still leaves the figure laid out by a fallback nobody declared."
@@ -404,11 +409,11 @@ classes:
         description: "Python format string applied to each panel letter: '{}' -> 'a', '({})' -> '(a)', '{}.' -> 'a.'. Unset takes the theme's `panel_number_format`, then '{}'."
       panel_number_loc:
         range: Corner
-        description: "Which corner the panel letter sits in. Unset takes the theme's `panel_number_loc`, then bsplot's own placement on top of the left spine."
+        description: "Where the panel letter sits: one of the four corners inside its axes, or outside them at the panel's top-left. Unset takes the theme's `panel_number_loc`, then bsplot's own placement on top of the left spine."
       panel_number_offset:
         range: float
         multivalued: true
-        description: "[dx, dy] shift of every panel letter from its corner, in axes fractions. The default sits it on the axes corner, where a top y-tick label can reach it; a small negative dx clears the tick labels. Unset takes the theme's `panel_number_offset`."
+        description: "[dx, dy] shift of every panel letter from its corner, in axes fractions. The default sits it on the axes corner, where a top y-tick label can reach it; a small negative dx clears the tick labels. A letter `outside upper left` takes none: its place is measured from its panel. Unset takes the theme's `panel_number_offset`."
       panel_number_size:
         range: float
         description: "Panel-letter size in points. Unset scales it above the body font_size by the theme's `panel_number_scale`, the convention most journals follow — a letter set at the body size reads as a tick label rather than as the panel's name."
@@ -445,6 +450,22 @@ classes:
         range: string
         multivalued: true
         description: "Panel groups that share one y scale, each entry a comma-separated list of mosaic keys ('c,g,h'). Same rule as share_x."
+      share_color:
+        range: string
+        multivalued: true
+        description: "Panel groups that share one colour scale, each entry a comma-separated list of mosaic keys ('b,2'). Every heatmap layer in a group's panels, their grid cells and insets included, is drawn at limits read from the pooled values those layers paint, a `triangle` its half without the diagonal unless `color_range: whole`, and from the layers bound to the group's colour bars, and every colour bar in the group keys that scale. The limits follow the rule a single map follows: an end a member declares, as a colour bar's `vmin` or `vmax` or in a heatmap layer's `style.opts`, is honoured, a `symmetric` a member declares, as a colour bar or in a heatmap layer's `style.opts`, centres the scale on zero and a `percentile` clips it, and an end left open spans the pooled values. A `colormap` or `center` one member declares is every member's. A layer whose result is not on disk yet adds nothing, so a panel with a `placeholder` falls back to it alone. Two members declaring one of these differently are refused, as are a panel in two groups, a panel that draws no heatmap and holds no colour bar, and a panel a drawer paints (surface, volume, network, custom, spring, table or line3d), whose drawing takes no limits from a group. Declare it wherever a figure prints one colour bar for several maps, rather than typing in limits read off the results."
+      backdrops:
+        range: Backdrop
+        multivalued: true
+        inlined: true
+        inlined_as_list: true
+        description: "Tinted rectangles printed on the page behind the panels. See `Backdrop`."
+      connectors:
+        range: Connector
+        multivalued: true
+        inlined: true
+        inlined_as_list: true
+        description: "Lines drawn across the figure from a point of one panel to a point of another, each ending in an arrowhead: the arrow a paper draws from the cell of a parameter map where a simulation ran to the maps that simulation drew. See `Connector`. Drawn over the panels once the figure is composed."
       animation:
         range: Animation
         inlined: true
@@ -642,6 +663,10 @@ classes:
         range: Table
         inlined: true
         description: "Rows, columns and number formats of a `kind: table` panel. Refused on every other kind."
+      equation:
+        range: Equations
+        inlined: true
+        description: "The experiment a `kind: equation` panel typesets the equations of. Required of that kind and refused on every other."
       grid_lines:
         range: GridLines
         description: "Grid lines on this panel alone: `horizontal` at the y ticks, `vertical` at the x ticks, `both`, or `none` to clear a grid the theme draws on every panel. Drawn in the theme's grid colour, width and style. Unset leaves the panel as the theme draws it. Only on a `cartesian` or `heatmap` panel."
@@ -659,6 +684,14 @@ classes:
         range: AtlasStrip
         inlined: true
         description: "The colour of each node's region beside the node axis of a heatmap or cartesian panel, as the parcellation is drawn on the cortex. See `AtlasStrip`."
+      row_tree:
+        range: RowTree
+        inlined: true
+        description: "The tree of a hierarchical clustering of a `heatmap` panel's rows, drawn beside them with each leaf at the row it names, as a clustered matrix is printed. See `RowTree`."
+      row_groups:
+        range: RowGroups
+        inlined: true
+        description: "The groups a `heatmap` panel's rows fall into, each marked by a line of its colour and its name beside the rows' tick labels. See `RowGroups`."
       volume:
         range: Volume
         inlined: true
@@ -870,6 +903,10 @@ classes:
         range: Table
         inlined: true
         description: "Rows, columns and number formats of a `kind: table` panel. Refused on every other kind."
+      equation:
+        range: Equations
+        inlined: true
+        description: "The experiment a `kind: equation` panel typesets the equations of. Required of that kind and refused on every other."
       grid_lines:
         range: GridLines
         description: "Grid lines on this panel alone: `horizontal` at the y ticks, `vertical` at the x ticks, `both`, or `none` to clear a grid the theme draws on every panel. Drawn in the theme's grid colour, width and style. Unset leaves the panel as the theme draws it. Only on a `cartesian` or `heatmap` panel."
@@ -963,10 +1000,10 @@ classes:
         description: "Key this layer by its marker alone, without the line between its points: the entry for a series of medians drawn as dots joined by a faint line. Only on a `line` layer whose style declares a `marker`, with a `label`, in a panel that declares a `legend`."
       shading:
         range: HeatmapShading
-        description: "How a heatmap layer colours the plane between its cell centres. Unset, each cell is drawn in its own colour. Refused on any other mark; `gouraud` is refused beside `outline`, which traces cells a blended field does not show, and on a `triangle` layer, whose masked half has no values to blend toward."
+        description: "How a heatmap layer colours the plane between its cell centres. Unset, each cell is drawn in its own colour. Refused on any other mark; `gouraud` is refused beside `outline`, which traces cells a blended field does not show, and on a `triangle` layer, whose masked half has no values to blend toward; `averaged` is refused beside `outline`, since an image has no cells to trace, and on cells spaced unevenly."
       color_range:
         range: ColorRange
-        description: "Which values a heatmap layer's colour scale spans where its style declares no `vmin` or `vmax`. Unset, the values it paints. `whole` takes the whole array the layer reads, for a `triangle` layer drawn on the scale of the matrix it is half of; on any other layer, which paints the whole array already, it is refused."
+        description: "Which values a heatmap layer's colour scale spans where its style declares no `vmin` or `vmax`. Unset, the values it paints. `whole` takes the whole array the layer reads, for a `triangle` layer drawn on the scale of the matrix it is half of; on any other layer, which paints the whole array already, it is refused. `off_diagonal` takes the values off the matrix's diagonal, and is refused when the array it reads is not square. `nonzero` takes the values of the array that are not zero. A `percentile` or `symmetric` in the style's `opts` clips or centres the scale over these values as a colour bar's does: a sparse connectome scaled from zero to the median of its weights is `color_range: nonzero` with `opts: {vmin: 0, percentile: 50}`."
       twin:
         range: boolean
         description: "Draw this layer against the panel's second y axis, the one its `twin_y` describes, rather than its own: a second quantity over the same x on a scale of its own. Only on a `cartesian` panel."
@@ -1328,7 +1365,7 @@ classes:
         description: "The case panel letters are drawn in, whatever case the mosaic keys were typed in. Unset draws each key as typed."
       panel_number_loc:
         range: Corner
-        description: "Which corner a panel letter sits in. The default for a figure's own `panel_number_loc`."
+        description: "Where a panel letter sits, as `Corner` names the places. The default for a figure's own `panel_number_loc`."
       panel_number_offset:
         range: float
         multivalued: true
@@ -1423,7 +1460,7 @@ classes:
         description: "Centre the limits on zero, so zero is the map's midpoint. What a field of signed deviations needs — read on an off-centre scale it is misleading in a way no axis label catches."
       percentile:
         range: float
-        description: "Clip the limit to this percentile of the values (100 = no clipping), so one outlier region cannot wash the whole map out. Applies whether or not the scale is centred."
+        description: "Clip the scale to this percentile of the values (100 = no clipping), so one outlier region cannot wash the whole map out: a centred scale ends at this percentile of the magnitudes, any other at the `100 - percentile` and `percentile` percentiles, an end declared as `vmin` or `vmax` kept. Applies whether or not the scale is centred. Ends that leave no range over values that have one, as a percentile of 50 or below with neither end declared or a declared `vmin` above the clipped top, are refused."
 
   Colorbar:
     description: "The colour scale a panel prints beside its field. Declared as one object because nine loose `colorbar_*` options were nine chances to style a bar that is not drawn, and because a tick list written in an options bag is not a list of numbers to anything that reads it.\n\nA heatmap carries one unasked, since it is unreadable without one; a scatter shaded by a third quantity asks with `show: true`, because a row of them conventionally shares ONE bar. `kind: colorbar` is the standalone form — a bar occupying its own cell of the mosaic, keying the panels around it, and the only case that states its own `colormap` and limits rather than taking them from the field it sits beside."
@@ -1510,6 +1547,19 @@ classes:
       color:
         range: string
         description: "The colour of the axis label, its ticks and its tick numbers, as a palette role, a hue or any colour the backend reads; unset draws them as the panel's own axes."
+
+  Equations:
+    description: "What a `kind: equation` panel typesets: the equations of the experiment its result was run with, read from the recipe the run froze beside the container, never typed into the spec. They are the model's equations written as a network's (`tvbo.utils.report.network_equations_latex`): each state equation and derived variable at a receiving node `i`, the coupling that feeds its input filled in as a sum over the nodes `j` in the form the report's coupling equation prints, every quantity that varies over the nodes indexed by node, and every state read at its time where the coupling is delayed; the model's functions follow. A model no coupling feeds prints its own equations. Their terms stand in the order the recipe writes them unless `reorder` is set. Each is one line set in the figure's body size by matplotlib's mathtext, and an equation it cannot set, such as one written in branches, which the report typesets as cases, is refused with mathtext's own parse error. The block takes no part in the layout, and one that runs into another panel or off the figure is refused."
+    attributes:
+      used:
+        range: DataRef
+        inlined: true
+        required: true
+        slot_uri: prov:used
+        description: "The experiment whose equations are typeset, bound as a layer is bound to its data (`{experiment: 3}`), so a workflow kit's render rule waits for its run. It names only where the result is, so an `output`, `sel` or `transform` on it is refused. A result not on disk when the figure is drawn falls back to the panel's `placeholder`."
+      reorder:
+        range: boolean
+        description: "Print each equation's terms in SymPy's canonical order rather than in the order the recipe writes them, as the study report does when it is asked to reorder (`tvbo.utils.report.equation_latex`). Unset keeps the recipe's order."
 
   Table:
     description: "What a `kind: table` panel prints. The numbers are read from the container the panel's one layer binds, by label: a column is a label along `dimension`, and a row's `format` names the outputs it prints, so nothing is typed into the spec but labels and formats."
@@ -1812,6 +1862,160 @@ classes:
       trailing:
         range: string
         description: "Text written after the last cell, closing such an equation."
+      facet:
+        range: string
+        description: "A dimension of the grid's one layer, by NAME: the grid draws one cell per label along it, each the `cell:` template drawing the layer at that label and titled by it, so a gallery of fourteen maps is one layer and one word rather than fourteen cells. An axis without a coordinate is labelled by position. The labels are read when the figure's script is generated, since they decide how many cells there are; a grid whose container is not on disk then draws its `placeholder`, and without one is refused. Refused beside `cells:`, beside more than one layer, beside a `title` on the `cell:` template, which the labels replace, and on a layer that already selects along the dimension."
+      groups:
+        range: CellGroups
+        inlined: true
+        description: "The groups a faceted grid's cells fall into, read from a result. See `CellGroups`. Only beside `facet`."
+
+  RowTree:
+    description: "The dendrogram of a hierarchical clustering beside the rows of a `heatmap` panel, as seaborn's `clustermap` prints it: one line per merge, its leaves at the rows and its merges at their heights, all in one colour. The tree is read from a scipy linkage matrix a result holds, whose leaf `k` is the `k`-th of the rows' sorted labels, as the curated `HierarchicalClustering` numbers them: a row is named by its coordinate along the heatmap's row dimension, or by its position where that dimension has none. The leaves are taken in the order scipy's `dendrogram` draws them, and a heatmap whose rows run in another order is refused, naming the panel, since a tree beside rows in another order would join rows it did not cluster; the matrix is put in the tree's order by the analysis that clustered it. Drawn beside the rows of the panel's last layer, a heatmap layer, in the panel's own axes outside its frame, so it follows the rows wherever the axis puts them. Read when the figure is drawn."
+    attributes:
+      used:
+        range: DataRef
+        inlined: true
+        required: true
+        slot_uri: prov:used
+        description: "The linkage matrix, `(n - 1, 4)` as scipy's `linkage` returns it, for a heatmap of `n` rows."
+      side:
+        range: AxisSide
+        description: "The side of the rows the tree stands on, `left` or `right`; a tree above or below them is refused. Unset is `left`."
+      fraction:
+        range: float
+        description: "How far the highest merge stands from the leaves, as a fraction of the panel's width. Unset is 0.2."
+      pad:
+        range: float
+        description: "The gap between the panel's edge and the leaves, in the same fraction. Unset is 0."
+      color:
+        range: string
+        description: "The tree's colour, as a palette role, a hue or any colour the backend reads. Unset draws it in `ink`."
+      width:
+        range: float
+        description: "Line weight in points. Unset takes the axes' line weight, the theme's `axis_width`."
+
+  Groups:
+    description: "Groups read from a result: a one-dimensional array holding each entry's group, its entries labelled by its coordinate or, where it has none, by their position, so which entries belong together is computed by the analysis rather than typed into the spec. Each group's entries are contiguous in the order they are drawn; a group whose entries stand apart is refused, naming the panel, since one mark per group would then span entries of another. The groups are named and coloured in the order they first appear."
+    attributes:
+      used:
+        range: DataRef
+        inlined: true
+        required: true
+        slot_uri: prov:used
+        description: "The array of groups, one value per entry; an array of more than one dimension is refused."
+      labels:
+        range: string
+        multivalued: true
+        description: "One name per group, in the order the groups first appear. Unset names none. A list of another length than there are groups is refused."
+      colors:
+        range: string
+        multivalued: true
+        description: "One colour per group, in the same order, as a palette role, a hue or any colour the backend reads. Unset draws every group in `ink`. A list of another length than there are groups is refused."
+      label_size:
+        range: float
+        description: "Type size of the names in points. Unset takes the body size."
+
+  RowGroups:
+    is_a: Groups
+    description: "The groups the rows of a `heatmap` panel fall into, marked as a paper marks the clusters beside a clustered matrix: a line in the group's colour beside the rows' tick labels, on the side they are on (`ytick_side`), running across the group's rows to a quarter row short of their outer edges, so the lines of neighbouring groups stand apart, and the group's name set bold outside it, turned to read upwards and as far from the line as a tick label stands from its tick. The array is placed by label: each row takes the group the array holds at the row's label, its coordinate along the heatmap's rows or its position where they have none, and a row it holds no group for is refused. The groups first appear in the order the rows are stored, top to bottom on a matrix drawn with `invert_y`. Read when the figure is drawn."
+    attributes:
+      pad:
+        range: float
+        description: "How far the lines stand from the panel's edge, as a fraction of its width, clear of the tick labels. Unset is 0.1."
+      width:
+        range: float
+        description: "Line weight in points. Unset takes the axes' line weight, the theme's `axis_width`."
+
+  CellGroups:
+    is_a: Groups
+    description: "The groups the cells of a faceted `grid` fall into. The array's labels are the cells and the order it holds them in is theirs: it holds every label of the layer along the grid's `facet` dimension and no other, since a label it lacked would lose its cell. Each group starts a new row and wraps at `ncols` within itself, or, with `ncols` unset, stands in one row. Each group's name is written in the grid's left strip as a row label is, centred on the group's rows and set bold in its colour, the strip reserved as for row labels. Read when the figure's script is generated, as the cells are."
+    attributes:
+      opacity:
+        range: float
+        description: "Opacity of the band of its colour drawn behind each group, 0-1, across the panel's width from the bottom of the group's last row of cells up the gutter above its first row, where those cells' titles stand (see `gap`). Unset draws no band."
+      gap:
+        range: float
+        description: "Space left untinted between two groups' bands, as a fraction of the panel's height: each band stops this far short of the top of the gutter above its group's first row. Unset is half the gutter, `hspace / 2`."
+
+  Connector:
+    description: "A line drawn across a figure from a point of one panel to a point of another, ending in an arrowhead, as a paper draws an arrow from the cell of a parameter map to the maps simulated there. Its start and end are each a point of a mosaic panel or of one cell of a `grid` panel (`ConnectorEnd`), and between them it passes through its `via` points, so it can run around the panels it would otherwise cross. Each leg is straight and drawn with matplotlib's `ConnectionPatch` in the frames its two ends are stated in, so the line follows the panels wherever the layout puts them. A connector whose start or end stands on a panel or cell drawn as its `placeholder` is not drawn, since it would point at nothing that was drawn. Read when the figure is drawn."
+    attributes:
+      start:
+        range: ConnectorEnd
+        inlined: true
+        required: true
+        description: "Where the line starts."
+      end:
+        range: ConnectorEnd
+        inlined: true
+        required: true
+        description: "Where the line ends, at the tip of its arrowhead."
+      via:
+        range: Waypoint
+        multivalued: true
+        inlined: true
+        inlined_as_list: true
+        description: "The points the line passes through between its start and its end, in order. Unset draws one straight line."
+      color:
+        range: string
+        description: "The line's colour, as a palette role, a hue or any colour the backend reads. Unset draws it in `ink`."
+      width:
+        range: float
+        description: "Line weight in points. Unset takes the axes' line weight, the theme's `axis_width`."
+      head:
+        range: string
+        description: "The arrowhead at the end, as matplotlib's arrow style names it, with its parameters if any: `-|>` a filled head, `->` an open one, `-` none, `-|>,head_length=0.25,head_width=0.1` a filled head smaller than the default 0.4 and 0.2, its sizes in units of 10 pt. Unset is `-|>`. A style matplotlib does not know is refused."
+      dot:
+        range: float
+        description: "Diameter in points of a dot of the line's colour on its start, drawn without an edge, as a paper marks the cell an arrow leaves. Unset draws none."
+
+  ConnectorEnd:
+    description: "Where a connector starts or ends: a point of the mosaic panel `panel`, or of its grid cell `cell`, given either by a binding or in axes fractions. A binding places the point on the data, read from a result rather than typed: `used` selects one point of a result, and the values of its coordinates that the last layer of the panel or cell encodes as `x` and `y`, a heatmap's two axes for instance, after that layer's `display` conversion, are where it stands. An arrow from the cell of a sweep where a run was simulated thus reads that cell from the run's own container, which records each explored value as a coordinate of its `point` axis. Refused, naming the connector: a panel the figure does not have, a `cell` on a panel that is no grid or beyond its cells, an end stating a binding beside `x` or `y`, neither, or only one of `x` and `y`, and a binding on a panel or cell whose last layer does not encode both `x` and `y`; a binding whose coordinates hold more than one value is refused when the figure is drawn."
+    attributes:
+      panel:
+        range: string
+        required: true
+        description: "The mosaic key of the panel the point is on."
+      cell:
+        range: integer
+        description: "The cell of a `grid` panel the point is on, counted from 0 in the order the grid draws its cells. Unset, the point is on the panel itself."
+      used:
+        range: DataRef
+        inlined: true
+        slot_uri: prov:used
+        description: "One point of a result, standing where its coordinates named by the `x` and `y` encoding of the last layer of the panel or cell place it (see the class)."
+      x:
+        range: float
+        description: "x in axes fractions of the panel or cell: 0 its left edge, 1 its right, beyond them outside it."
+      y:
+        range: float
+        description: "y in axes fractions of the panel or cell: 0 its bottom edge, 1 its top."
+
+  Backdrop:
+    description: "A tinted rectangle printed on the page behind the panels, as a paper sets the panels of one stage of a schematic on a grey that fades into the page. Printed behind every panel, it takes no part in the layout; a panel standing on it keeps its own face, so the tint shows around the panels, behind their titles and labels, and inside a panel only where its face is transparent."
+    attributes:
+      bounds:
+        range: float
+        multivalued: true
+        required: true
+        description: "`[x0, y0, x1, y1]`: the lower-left and upper-right corners in fractions of the figure, 0 its left or bottom edge and 1 its right or top, as a `Waypoint` places a point. Refused unless it is four numbers between 0 and 1 with each upper corner past its lower one."
+      color:
+        range: string
+        description: "The tint, as a palette role, a hue or any colour the backend reads; anything else is refused. Unset takes the palette's `surface`."
+      fade:
+        range: AxisSide
+        description: "The edge the tint fades toward, fading out there in a straight ramp from the opposite edge, so the page shows through whatever its colour. Unset prints the tint flat."
+
+  Waypoint:
+    description: "A point a connector passes through, in fractions of the figure: 0 its left or bottom edge, 1 its right or top. A coordinate left unset is that of the point before it, the connector's start for the first, so `{y: 0.6}` after the start runs straight up or down from it and `{x: 0.4}` after that straight across: the elbows a paper's arrows take around the panels between their ends, without typing where a start bound to the data stands. A waypoint stating neither is refused."
+    attributes:
+      x:
+        range: float
+        description: "x in fractions of the figure's width. Unset keeps the x of the point before."
+      y:
+        range: float
+        description: "y in fractions of the figure's height. Unset keeps the y of the point before."
 
   Rule:
     description: "A straight reference line drawn across a panel: the zero a signal is measured from, the threshold a value has to clear, the agreement line of a target-versus-simulated plot. One object, so the line and the colour it is drawn in cannot be stated apart — as two loose panel options they could disagree, and a colour could be given to a rule that was never declared."

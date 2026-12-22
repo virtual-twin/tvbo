@@ -210,8 +210,8 @@ result.report("pdf", outputfile="report.pdf")
 
 The Generic 2-Dimensional Oscillator (G2D) is a phenomenological, coupled, nonlinear two-dimensional (i.e., two state-variables ('V', 'W')) oscillatory, neural mass model. The G2D is a generalization of the well-known FitzHugh-Nagumo model (FitzHugh, 1961; Nagumo et. al, 1962), adapted here for reproducing a wilder class of dynamical configurations of physiological phenomena as observed in neuronal population using phase-portrait method.
 
-$$\dot{V} = d \tau \left(I \gamma + V g + V \mathcal{lo}_{coupling} + W \alpha + c_{glob} \gamma + e V^{2} - f V^{3}\right) \tag{1}$$
-$$\dot{W} = \frac{d \left(a + V b + c V^{2} - W \beta\right)}{\tau} \tag{2}$$
+$$\dot{V} = d \tau \left(I \gamma - V^{3} f + V^{2} e + V g + V \mathcal{lo}_{coupling} + W \alpha + c_{glob} \gamma\right) \tag{1}$$
+$$\dot{W} = \frac{d}{\tau} \left(V^{2} c + V b - W \beta + a\right) \tag{2}$$
 
 | Symbol | Kind | Meaning | Value |
 |:--------|:-------------------------|:-------------------------------------------|--------:|
@@ -237,13 +237,13 @@ $$\dot{W} = \frac{d \left(a + V b + c V^{2} - W \beta\right)}{\tau} \tag{2}$$
 
 **Coupling: c\_glob**
 
-$$c = b + a \cdot \sum_{j=0}^{-1 + N} {V}_{j,t - {\tau}_{i,j}} \cdot {w}_{i,j} \tag{3}$$
+$$c_{glob} = a \sum_{j=0}^{n_{nodes} - 1} {w}_{i,j} V_{j}{\left(t - {\tau}_{i,j} \right)} + b \tag{3}$$
 
 Each source node contributes its own state unmodified; there is no pre-synaptic transformation.
 
 **Post-synaptic:**
 
-$$c_{\text{post}} = b + a \cdot gx \tag{4}$$
+$$c_{\text{post}} = a gx + b \tag{4}$$
 
 Incoming states: $V$; Conduction delays enabled; Symmetry: directed.
 

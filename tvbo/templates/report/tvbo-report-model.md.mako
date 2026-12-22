@@ -18,17 +18,19 @@ Order (mirrors a typical "Model" methods sub-section):
   8. References
 </%doc>
 <%
+import re
 from sympy import latex, Symbol
 from tvbo.utils import report
 
 derivative_notation = context.get('derivative_notation', 'd')
 mul_symbol = context.get('mul_symbol', None)
+reorder = context.get('reorder', False)
 
 # Display overrides passed to every sympy.latex call, so equations use the source's own notation (``w_plus`` as ``w_+``).
 symbol_names = {}
 
 def latex_equation(eq):
-    return report.equation_latex(eq, derivative_notation, symbol_names, mul_symbol)
+    return report.equation_latex(eq, derivative_notation, symbol_names, mul_symbol, reorder)
 
 if 'experiment' in context.keys():
     model = context.get('experiment').dynamics
@@ -42,7 +44,7 @@ symbol_names.update(model.symbol_map())
 _baseline = context.get('baseline', None)
 _delta = report.model_delta(model, _baseline) if _baseline is not None else None
 
-_equations = report.model_equation_groups(model, delta=_delta)
+_equations = report.model_equation_groups(model, delta=_delta, reorder=reorder)
 state_equations = _equations['state']
 derived_variables = _equations['derived']
 derived_parameters = _equations['derived_parameters']
@@ -132,7 +134,7 @@ _quarto_cites = ("[" + "; ".join("@" + n for n in ref_names) + "]") if (citeform
 **${model.name}**${' ' + _quarto_cites if _quarto_cites else ''}
 
 % if model.description:
-${model.description}
+${re.sub(r"(?<=\S)[ \t]*\n[ \t]*(?=\S)", " ", model.description)}
 
 % endif
 ${'; '.join(model_summary)}.
@@ -144,19 +146,19 @@ Shown **relative to the base model** (${_delta.base_label}) — only new or chan
 % if state_equations:
 **State Equations**
 
-${'\n'.join([f"$$\n{latex_equation(eq)}\n$$" for eq in state_equations])}
+${report.equation_block([latex_equation(eq) for eq in state_equations])}
 
 % endif
 % if derived_variables:
 where
 
-${'\n'.join([f"$$\n{latex_equation(eq)}\n$$" for eq in derived_variables])}
+${report.equation_block([latex_equation(eq) for eq in derived_variables])}
 
 % endif
 % if functions:
 with
 
-${'\n'.join([f"$$\n{latex_equation(eq)}\n$$" for eq in functions])}
+${report.equation_block([latex_equation(eq) for eq in functions])}
 
 % endif
 <%
@@ -199,11 +201,11 @@ ${'\n'.join(events_lines)}
 % if derived_parameters:
 **Derived Parameters**
 
-${'\n'.join([f"$$\n{latex_equation(eq)}\n$$" for eq in derived_parameters])}
+${report.equation_block([latex_equation(eq) for eq in derived_parameters])}
 
 % endif
 % if ref_names and citeformat != 'quarto':
 **References**
 
-${"\n\n".join([report.get_citation(n) for n in ref_names])}
+${"\n".join(f"- {citation}" for citation in sorted(report.get_citation(n) for n in ref_names))}
 % endif
