@@ -758,7 +758,7 @@ def refuse_kit_cells(experiment, frozen, networks) -> None:
 
 
 def refuse_unexpanded_run_cells(experiment) -> None:
-    """Raise where *experiment* still holds a run exploration, which no backend evaluates in one program: the one check rendering and every backend share."""
+    """Raise where *experiment* still holds a run exploration, which no backend evaluates in one program: the one check every backend and every format that integrates share. A format that only states the experiment, its YAML, its openMINDS record or its report, holds the exploration as declared."""
     names = [name for name, _ in run_explorations(experiment)]
     if names:
         raise ValueError(

@@ -1,0 +1,1 @@
+- **A kit carries a whole-run exploration of an experiment without a network.** `tvbo workflow snakemake` and `experiment.render("yaml")` or `render("report")` refused an experiment with an `each_cell: run` exploration as if a backend rendered it; only a format that integrates refuses one now.
