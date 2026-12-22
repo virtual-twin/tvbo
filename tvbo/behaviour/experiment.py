@@ -86,14 +86,9 @@ def _hoist_coupling_parameters(parameters) -> None:
 
 
 def _fill_network_couplings(network):
-    """Fill each of *network*'s couplings from the function it names, then give it the default post-expression where it still declares none.
-
-    An entry is keyed by its role in the network ('excitatory', 'delayed'), so the function it instantiates is what its ``iri`` states — written ``iri:`` or under the older spelling ``type:``, which the schema declares as an alias of it. One that already carries its expressions names nothing to fill. The default comes after the fill, so a curated function's own post-expression is the one its coupling takes (`Coupling.fill_post_expression`). A parameter nothing reads is refused where a backend reads the couplings (`BaseAdapter.resolve_couplings`), not here, so an experiment or result saved with one still loads.
-    """
+    """Fill each of *network*'s couplings from the function it names (`Coupling.filled`). A parameter nothing reads is refused where a backend reads the couplings (`BaseAdapter.resolve_couplings`), not here, so an experiment or result saved with one still loads."""
     for coup in network_couplings(network).values():
-        if not getattr(coup, "pre_expression", None):
-            coup.enrich()
-        coup.fill_post_expression()
+        coup.filled()
 
 
 def _resolve_coupling(experiment):
@@ -381,12 +376,16 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def settle(self) -> None:
         """Give this experiment what it runs with, from what it declares; idempotent.
 
-        Every addressed name is held to being a name, no observation or exploration takes a name the result already uses (`_refuse_written_names`). ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. An observation naming a curated model by ``iri`` takes that model's pipeline, parameters and class reference where it states none of its own, and the helper functions the model ships join the experiment's. A network is given where none is declared and settled against the recipe's directory, and then each of its couplings, the ones its file states among them, is filled from the function it names. An integrator is given where none is declared and populated from the ontology, so a loaded one ends up populated exactly like a defaulted one.
+        Every addressed name is held to being a name, no observation or exploration takes a name the result already uses (`_refuse_written_names`), each value an exploration axis lists as text that spells a number is read as one where the axis's slot is numeric (`tvbo.run.cells.numbers_from_text`), and an exploration the backend evaluates in one program lists numbers only (`tvbo.run.cells.refuse_whole_run_values`). ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. An observation naming a curated model by ``iri`` takes that model's pipeline, parameters and class reference where it states none of its own, and the helper functions the model ships join the experiment's. A network is given where none is declared and settled against the recipe's directory, and then each of its couplings, the ones its file states among them, is filled from the function it names. An integrator is given where none is declared and populated from the ontology, so a loaded one ends up populated exactly like a defaulted one.
 
         Coupling resolution (incoming states, the default network coupling) is deliberately left to `configure`, so it runs at the execution boundary across all backends and the resolved state is observable only once the experiment is explicitly prepared.
         """
+        from tvbo.run.cells import numbers_from_text, refuse_whole_run_values
+
         _reject_unnamed_members(self)
         _refuse_written_names(self)
+        numbers_from_text(self)
+        refuse_whole_run_values(self)
 
         if getattr(self, "model", None) and not getattr(self, "dynamics", None):
             self.dynamics = _dm().Dynamics(name=self.model)
@@ -1117,6 +1116,8 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         - `"autodiff"` / `"jax"`: the JAX `kernel` callable (JIT-compiled unless `jit=False`).
         - `"pde"` / `"pde-fem"` / `"pde-python"`: the generated namespace.
 
+        What it returns computes at the 64-bit setting JAX has in force where it is called, which the tvboptim script sets to the declared `execution.precision` when it is executed.
+
         Args:
             format: Backend identifier selecting what to build.
             rendered_code: Optional pre-rendered backend script to execute instead of calling `render_code(format)`. When given, no code is generated: the string is executed as-is, so a kit frozen once (via `render_code(format)`) runs on a stock tvbo runtime with no codegen step. Must match `format`. When `None` (default) the behaviour is unchanged — the code is rendered on the fly.
@@ -1728,7 +1729,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             initial_conditions: Optional history to seed the simulation (used by the JAX backend); defaults to conditions collected from the experiment.
             results_root: Directory under which sibling experiments' saved results are searched when this experiment's `initial_state.method == from_experiment` (see `_resolve_from_experiment_seed`). Defaults to the current directory; the CLI passes the run's output-directory parent.
             rendered_code: Optional pre-rendered backend script executed instead of generating code at run time (forwarded to `execute`). All orchestration around it — subject/dataset resolution, seeds, network observations, saving — is unchanged, so a frozen script and the from-spec render produce byte-identical results. `None` (default) keeps the render-at-runtime behaviour.
-            **kwargs: Backend-specific run options. A `duration` value is applied to the integration settings before running, `active_subject` and `active_session` name the subject the run is of and the session of that subject (`_activate_subject`), and other keys (e.g. `benchmark`, `mode`) are passed through to the backend runner.
+            **kwargs: Backend-specific run options. `enable_x64`, where given, decides whether the run computes in 64 bits in place of `execution.precision`. A `duration` value is applied to the integration settings before running, `active_subject` and `active_session` name the subject the run is of and the session of that subject (`_activate_subject`), and other keys (e.g. `benchmark`, `mode`) are passed through to the backend runner.
+
+        The run computes at the declared `execution.precision` whatever 64-bit setting JAX has where it is called, a caller's `enable_x64` context included, and leaves JAX's process-wide setting and the calling thread's own as it found them (`tvbo.utils.jax_precision.computing_at`), so what the process computes after a float32 run is not computed in float32.
 
         Returns:
             An `ExperimentResult` holding the integrated time series and any observations, with `source` set to this experiment.
@@ -1737,9 +1740,14 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         """
         from tvbo.adapters.base import require_observations
+        from tvbo.utils.jax_precision import computing_at
 
+        x64 = kwargs.pop("enable_x64", None)
         self._activate_subject(kwargs)
-        with self.references_bound(results_root, arguments=rendered_code is None):
+        with (
+            computing_at(self._declares_x64() if x64 is None else bool(x64)),
+            self.references_bound(results_root, arguments=rendered_code is None),
+        ):
             result = self._run_backend(format, initial_conditions, results_root, rendered_code, **kwargs)
             require_observations(self, result, self._backend(format))
         return result
@@ -1747,6 +1755,10 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def _backend(self, format=None) -> str:
         """The backend a run uses: *format*, else the experiment's declared ``execution.backend``, else tvboptim."""
         return format or getattr(getattr(self, "execution", None), "backend", None) or "tvboptim"
+
+    def _declares_x64(self) -> bool:
+        """Whether a run computes in 64 bits: its ``execution.precision`` is ``float64`` or unset, the schema's default."""
+        return str(getattr(self.execution, "precision", None) or "float64") == "float64"
 
     def _activate_subject(self, kwargs: dict) -> None:
         """Take the subject a run is of and the session of that subject out of its *kwargs*, so that every reference the run reads follows them and no backend runner receives either.
@@ -1991,12 +2003,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         elif format.lower() in ["autodiff", "jax"]:
             state = self.collect_state(initial_conditions=initial_conditions)
-            if kwargs.get("enable_x64", True):
-                jax.config.update("jax_enable_x64", True)
-                state = state.convert_dtype(target_dtype=jnp.float64)
-            else:
-                jax.config.update("jax_enable_x64", False)
-                state = state.convert_dtype(target_dtype=jnp.float32)
+            state = state.convert_dtype(target_dtype=jnp.float64 if jax.config.read("jax_enable_x64") else jnp.float32)
 
             jax_model, _jax_ns = self.execute(format="jax", _return_namespace=True, rendered_code=rendered_code, **kwargs)
             _run_fn = _jax_ns.get("run_experiment")

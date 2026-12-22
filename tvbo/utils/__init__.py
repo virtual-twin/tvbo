@@ -10,6 +10,7 @@ Plotting utilities (colors, colormaps, ``multiview``) have moved to ``tvbo.plot.
 Analysis functions (``per_window_fc``, ``ttest_correlation_strength``) have moved to ``tvbo.analysis``.
 """
 
+import json
 import numbers
 from os.path import abspath, dirname, join
 
@@ -500,6 +501,24 @@ def is_array_valued(value) -> bool:
 def is_int(value) -> bool:
     """Whether *value* is an int, a ``bool`` not counting as one."""
     return isinstance(value, numbers.Integral) and not isinstance(value, bool)
+
+
+def coerce_value(raw: str):
+    """A command-line value as the type it spells: a JSON list or object, a bool, an int, a float, else the string unchanged."""
+    text = raw.strip()
+    if text[:1] in ("[", "{"):
+        try:
+            return json.loads(text)
+        except ValueError:
+            return raw
+    if text.lower() in ("true", "false"):
+        return text.lower() == "true"
+    for cast in (int, float):
+        try:
+            return cast(text)
+        except ValueError:
+            pass
+    return raw
 
 
 def deep_merge(base: dict, override: dict, *, drop_null: bool = False) -> dict:

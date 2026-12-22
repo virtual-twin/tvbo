@@ -18,7 +18,7 @@ import typer
 from tvbo.run import study as _study_run
 from tvbo.run import workflow as _wf
 from tvbo.run.backends import list_backends
-from tvbo.utils import as_list
+from tvbo.utils import as_list, coerce_value
 
 from . import _common
 
@@ -53,7 +53,7 @@ _TEMPLATES = Path(__file__).resolve().parent.parent / "templates" / "workflow"
 def _parse_overrides(items: list[str]) -> dict[str, Any]:
     """Parse ``--set slurm.account=foo`` / ``--set container=img`` style strings.
 
-    Accepts both ``key=value`` and the same with a leading ``--`` (for convenience when users pipe things in). Dotted keys are nested, and each value is coerced by :func:`_common.coerce_value` (a JSON list or object such as a ``setup`` command list, a bool, an int, a float, else the raw string).
+    Accepts both ``key=value`` and the same with a leading ``--`` (for convenience when users pipe things in). Dotted keys are nested, and each value is coerced by :func:`tvbo.utils.coerce_value` (a JSON list or object such as a ``setup`` command list, a bool, an int, a float, else the raw string).
     """
     out: dict[str, Any] = {}
     records: list[dict[str, Any]] = []
@@ -64,7 +64,7 @@ def _parse_overrides(items: list[str]) -> dict[str, Any]:
         parts = k.split(".")
         for p in parts[:-1]:
             target = target.setdefault(p, {})
-        target[parts[-1]] = _common.coerce_value(v)
+        target[parts[-1]] = coerce_value(v)
     return {"merged": out, "records": records}
 
 
@@ -1498,6 +1498,17 @@ def _rule_key(name) -> str:
     return re.sub(r"[^0-9A-Za-z]", "_", str(name))
 
 
+def _refuse_kit_cells(experiment, frozen: Path, key: str, networks: list) -> None:
+    """Stop the emission where a whole-run cell of *experiment* would run otherwise from the spec the kit froze at *frozen* than from the study's own (:func:`tvbo.run.cells.refuse_kit_cells`), *networks* the network each cell built when its plan built it (:attr:`tvbo.run.workflow.WorkflowPlan.cell_networks`), naming the experiment by its *key*."""
+    from tvbo.classes.experiment import SimulationExperiment
+    from tvbo.run.cells import refuse_kit_cells
+
+    try:
+        refuse_kit_cells(experiment, SimulationExperiment.from_file(frozen), networks)
+    except _study_run.CELL_ERRORS as exc:
+        _common.die(f"experiment {key}: {exc}")
+
+
 def _emit_snakemake_study(
     *,
     spec: str,
@@ -1567,6 +1578,8 @@ def _emit_snakemake_study(
             )
             spec_relpath, select = f"spec/{key}/experiment.yaml", None
             _refuse_results_of_another_study(exp)
+            if _whole_run:
+                _refuse_kit_cells(exp, edir / "experiment.yaml", key, plan.cell_networks)
             reads_transform = _spec_reads_transform(edir)
             inputs = sorted(str(f.relative_to(out_dir)) for f in edir.rglob("*") if f.is_file())
             # Freeze the backend script that spec renders ALONGSIDE it, so the SAME kit runs either way: `--code-source frozen` runs `scripts/<key>.<ext>` with no codegen on the node. A render failure is non-fatal — the spec path still works; the rule falls back to it when the script is absent.
@@ -1583,6 +1596,7 @@ def _emit_snakemake_study(
                 _common.info(
                     f"experiment {key}: an argument reads the result of a rule of this kit or a value per subject → spec-mode (no frozen script)"
                 )
+        plan.cell_networks.clear()  # read by the kit's check alone, so the networks of every experiment's cells are not held to the end
         # Study-prefixed so the snakemake plugin's hardcoded `--comment=rule_<name>` still maps a queued job to its study+experiment (the slurm engine tags jobs directly; skip when standalone).
         exp_rule = _rule_key(key)
         exp_plans.append(
@@ -1601,8 +1615,8 @@ def _emit_snakemake_study(
                 # Whether the experiment's code binds an argument when it renders on the node, which needs a tvbo that binds and a place to stage what it binds.
                 "binds_arguments": bool(exp.bound_arguments()),
                 "select": select,
-                # The plan resolves an unset backend to the experiment's execution.backend (else tvboptim); emit that resolved name, never the raw None — otherwise the rule renders `--backend=None` and every cell dies at backend resolution.
-                "backend": plan.backend.name,
+                # The plan resolves an unset backend to the experiment's execution.backend (else tvboptim) and the rule passes that resolved name, never the raw None; a whole-run cell passes only the backend asked for, so a cell resolves its own once pinned.
+                "backend": backend if _whole_run else plan.backend.name,
                 # Smoke iteration cap threaded to the rule's `tvbo run --max-iterations` (None => uncapped).
                 "max_iterations": max_iterations,
                 # Snakemake's native `benchmark:` directive (a near-zero-overhead resource TSV per cell); on unless --no-benchmark / --set benchmark=false.
@@ -1616,6 +1630,7 @@ def _emit_snakemake_study(
                 "extras_venv": plan.container_extras_venv,
                 # Resources are declared per experiment (a per-subject fit and a group analysis need different walltime/memory), so each rule carries its own block rather than sharing one study-wide dict.
                 "block": plan.engine_block or {},
+                "cell_blocks": plan.cell_blocks,
                 # workflow.retries: re-run a failed cell N times, each attempt raising host time/mem (CPU) or shrinking the on-device batch (GPU).
                 "retries": int(getattr(plan, "retries", 0) or 0),
                 "axes": [{"name": ax.name, "parameter": ax.parameter, "values": list(ax.values)} for ax in plan.workflow_axes]
@@ -2376,6 +2391,7 @@ def finalize(
     Shards (``tvbo run --shard``) are concatenated by parameter value into the full grid a local run produces; pinned cells (``tvbo run --pin``) are stacked onto the axes they were pinned on, whose values the exploration of *spec* declares (the experiment *experiment* of it when it is a study). The result is written as ``<stem>.h5`` (keyed groups) plus the experiment's recipe as ``<stem>.yaml`` and its frozen network as ``<stem>`` with ``_network`` for ``_result``, written as a run of the whole sweep writes them. No manual post-processing is needed; emitted kits run this as the gather job that follows the parts.
     """
     from tvbo.data.types import reassemble_experiment_results, write_dataset_description
+    from tvbo.run.cells import axis_names
 
     sidecar = spec
     if sidecar is None:
@@ -2423,6 +2439,7 @@ def finalize(
             compress=compress,
             axes=(lambda: _gathered()[0]) if has_spec else None,
             whole_run=_gathered()[1] if has_spec else frozenset(),
+            names=axis_names(_declared()) if has_spec else None,
         )
         if has_spec:
             written += write_dataset_description(str(output), _declared())

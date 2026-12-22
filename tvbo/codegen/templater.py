@@ -138,6 +138,11 @@ def entry_point_name(model, format: str) -> str:
     return spec.entry or get_func_name(model, fallback=spec.unnamed_entry)
 
 
+def model_names(model) -> set[str]:
+    """The names, lower-cased, that the prefix of a parameter's path (``<model>.<parameter>``) may call *model* by: its ``name`` and its ``label`` in any case, and the class the tvboptim code binds it to (:func:`entry_point_name`). The axis classifier of the tvboptim template and a pin (:func:`tvbo.run.study._set_axis_parameter`) read this one set."""
+    return {str(n).lower() for n in (model.name, getattr(model, "label", None), entry_point_name(model, "tvboptim")) if n}
+
+
 def format_code(code: str, format: str = "python", use_black: bool = True) -> str:
     """Format generated *code* for the backend named by *format*.
 

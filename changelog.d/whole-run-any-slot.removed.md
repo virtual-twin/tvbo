@@ -1,0 +1,1 @@
+- **`tvbo.run.cells.run_cells` is removed.** It had no caller in the library; `cell_pins(run_cell_axes(experiment))` lists every whole-run cell as its `(parameter, label)` pins, and `built_cells(experiment)` builds each one as its run pins it.

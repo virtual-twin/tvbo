@@ -184,12 +184,14 @@ def run_lanes(
 ) -> xr.Dataset:
     """Every lane of the experiment's lane parameters run once from the settled state, every observation recorded.
 
-    `lanes` and `results_root` are as in `lane_parameters`. `observations` restricts the recorded observations (default: every declared one). `batch_size` lanes are vectorised together on each of `n_devices` devices; neither changes a lane's value. `namespace` is the experiment's rendered tvboptim module when the caller already holds it. Observations keep the precision the experiment computed in and come back as float64.
+    `lanes` and `results_root` are as in `lane_parameters`. `observations` restricts the recorded observations (default: every declared one). `batch_size` lanes are vectorised together on each of `n_devices` devices; neither changes a lane's value. `namespace` is the experiment's rendered tvboptim module when the caller already holds it. The lanes are computed at the experiment's `execution.precision` whatever 64-bit setting JAX has where they are run, which is left as found (:func:`tvbo.utils.jax_precision.computing_at`), and their observations come back as float64.
     """
     import jax
     import jax.numpy as jnp
     from tvboptim.execution import ParallelExecution
     from tvboptim.types import DataAxis, Space
+
+    from tvbo.utils.jax_precision import computing_at
 
     params = lane_parameters(experiment, lanes, results_root=results_root)
     labels = _node_labels(experiment)
@@ -203,32 +205,33 @@ def run_lanes(
     if not names:
         raise ValueError("the experiment declares no observation to record per lane")
 
-    ns = experiment.execute("tvboptim") if namespace is None else namespace
-    model_fn, state = settle(experiment, ns, build_network(experiment, ns))
-    obs_fn = jax.jit(
-        lambda st: tuple(ns._obs_data(getattr(ns.compute_all_observations(model_fn(st), st), name)) for name in names)
-    )
+    with computing_at(experiment._declares_x64()):
+        ns = experiment.execute("tvboptim") if namespace is None else namespace
+        model_fn, state = settle(experiment, ns, build_network(experiment, ns))
+        obs_fn = jax.jit(
+            lambda st: tuple(ns._obs_data(getattr(ns.compute_all_observations(model_fn(st), st), name)) for name in names)
+        )
 
-    def sweep(values: dict[str, np.ndarray]) -> list[np.ndarray]:
-        """Each observation stacked over the rows of `values`, one run per row."""
-        template = jax.tree_util.tree_map(lambda x: x, state)
-        for param in params:
-            getattr(template.external, param.event)[param.name] = DataAxis(jnp.asarray(values[param.key]))
-        n = next(iter(values.values())).shape[0]
-        result = ParallelExecution(
-            obs_fn, Space(template, mode="zip"), n_vmap=max(1, min(int(batch_size), n)), n_pmap=max(1, int(n_devices))
-        ).run()
-        return [np.stack([np.asarray(result[k][i], dtype=np.float64) for k in range(n)]) for i in range(len(names))]
+        def sweep(values: dict[str, np.ndarray]) -> list[np.ndarray]:
+            """Each observation stacked over the rows of `values`, one run per row."""
+            template = jax.tree_util.tree_map(lambda x: x, state)
+            for param in params:
+                getattr(template.external, param.event)[param.name] = DataAxis(jnp.asarray(values[param.key]))
+            n = next(iter(values.values())).shape[0]
+            result = ParallelExecution(
+                obs_fn, Space(template, mode="zip"), n_vmap=max(1, min(int(batch_size), n)), n_pmap=max(1, int(n_devices))
+            ).run()
+            return [np.stack([np.asarray(result[k][i], dtype=np.float64) for k in range(n)]) for i in range(len(names))]
 
-    driven = sweep({p.key: np.asarray(p.values.values, dtype=np.float64) for p in params})
-    lane_coords = {c: v for c, v in params[0].values.coords.items() if v.dims == (lane_dim,)}
-    variables: dict[str, Any] = {}
-    for name, values in zip(names, driven, strict=True):
-        dims = _observation_dims(ns._OBSERVATION_DIMS, name, values.shape[1:], len(labels))
-        variables[name] = xr.DataArray(values, dims=(lane_dim, *dims))
-    if baseline:
-        for name, values in zip(names, sweep({p.key: np.zeros((1, len(labels))) for p in params}), strict=True):
-            variables[name + BASELINE] = xr.DataArray(values[0], dims=variables[name].dims[1:])
+        driven = sweep({p.key: np.asarray(p.values.values, dtype=np.float64) for p in params})
+        lane_coords = {c: v for c, v in params[0].values.coords.items() if v.dims == (lane_dim,)}
+        variables: dict[str, Any] = {}
+        for name, values in zip(names, driven, strict=True):
+            dims = _observation_dims(ns._OBSERVATION_DIMS, name, values.shape[1:], len(labels))
+            variables[name] = xr.DataArray(values, dims=(lane_dim, *dims))
+        if baseline:
+            for name, values in zip(names, sweep({p.key: np.zeros((1, len(labels))) for p in params}), strict=True):
+                variables[name + BASELINE] = xr.DataArray(values[0], dims=variables[name].dims[1:])
     for param in params:
         variables[AXIS_POINTS + param.key] = xr.DataArray(
             np.asarray(param.values.values, dtype=np.float64), dims=(lane_dim, "node")
