@@ -1,0 +1,1 @@
+- **Figures in the documentation fit a phone's screen (#186).** Quarto leaves `.img-fluid` off an image that carries a height, which every retina cell output does, so on 83 of 173 pages a figure ran past the column; images now shrink to the column, a tap opens a figure full screen where it can be zoomed, and a wide table, code block or equation scrolls inside itself.

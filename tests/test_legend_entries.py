@@ -68,18 +68,16 @@ def test_a_label_reads_its_numbers_from_the_bound_result(study):
 
 
 def test_one_framed_annotation_prints_several_outputs(study):
-    """Named fields print several outputs of one result in one label, framed in the ink as a key is."""
-    import matplotlib.pyplot as plt
-
+    """Named fields print several outputs of one result in one label, framed in the ink and weight of the axes it stands on."""
     note = P.Annotation(
         text="$\\rho_P = {rho_p:.2f}$ $\\rho_S = {rho_s:.2f}$", used=P.DataRef(analysis="scores"), x=0.3, y=0.8, frame=True
     )
     ax = _axes(study, [_line()], annotations=[note])
     (text,) = [t for t in ax.texts if "rho" in t.get_text()]
     assert text.get_text() == "$\\rho_P = 0.60$ $\\rho_S = 0.55$"
-    box = text.get_bbox_patch()
-    assert to_rgba(box.get_edgecolor()) == pytest.approx(to_rgba(plt.rcParams["axes.edgecolor"]))
-    assert box.get_linewidth() == pytest.approx(plt.rcParams["axes.linewidth"])
+    box, spine = text.get_bbox_patch(), ax.spines["left"]
+    assert to_rgba(box.get_edgecolor()) == pytest.approx(to_rgba(spine.get_edgecolor()))
+    assert box.get_linewidth() == pytest.approx(spine.get_linewidth())
 
 
 def test_a_caption_reads_named_fields_as_the_panel_does(study):

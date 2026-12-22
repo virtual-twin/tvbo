@@ -107,13 +107,12 @@ def _beside_a_line(height):
 
 
 def test_the_heading_row_holds_its_headings_once_the_layout_has_placed_the_panel(study):
-    """The heading row is sized to the panel the layout leaves, so every heading keeps its margin of one line inside its cell."""
-    import matplotlib.pyplot as plt
-
+    """The heading row is sized to the panel the layout leaves each time the figure is drawn, so every heading keeps its margin of one line of its type inside its cell, measured on the draw that sized it."""
     fig = bsplot.render(_beside_a_line(35.0), str(study), str(study / "out.png"))
+    fig.canvas.draw()
     renderer = fig.canvas.get_renderer()
     (cells,) = [c.get_celld() for ax in fig.axes for c in ax.get_children() if isinstance(c, Table)]
-    margin = renderer.points_to_pixels(plt.rcParams["font.size"])
+    margin = renderer.points_to_pixels(cells[(0, 0)].get_text().get_fontsize())
     for column in range(len(COLUMNS)):
         heading = cells[(0, column)]
         room = heading.get_window_extent(renderer).height - heading.get_text().get_window_extent(renderer).height
@@ -127,13 +126,11 @@ def test_headings_taller_than_the_laid_out_panel_are_refused(study):
 
 
 def test_the_table_text_takes_its_declared_scale(study):
-    """`text_scale` sizes every cell's text as a multiple of the body size."""
-    import matplotlib.pyplot as plt
-
+    """`text_scale` sizes every cell's text as a multiple of the body size, the size of a table that declares none."""
+    body = {c.get_text().get_fontsize() for c in _cells(study)[0].values()}
     cells, _ = _cells(study, text_scale=0.75)
-    assert [c.get_text().get_fontsize() for c in cells.values()] == pytest.approx(
-        [0.75 * plt.rcParams["font.size"]] * len(cells)
-    )
+    assert len(body) == 1
+    assert [c.get_text().get_fontsize() for c in cells.values()] == pytest.approx([0.75 * body.pop()] * len(cells))
 
 
 def test_each_columns_body_cells_take_its_fill(study):

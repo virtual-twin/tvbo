@@ -14,6 +14,7 @@ Context Variables:
 - fmt: 'qmd' (Quarto anchors) or 'markdown' (\tag numbering)
 - eqs: a report.Equations carrying the numbering across the whole render
 - derivative_notation, mul_symbol: equation rendering, as for a single experiment
+- reorder: print each equation's terms in SymPy's canonical order rather than as written
 </%doc>
 <%
 from tvbo.utils import report
@@ -26,14 +27,14 @@ heading = '#' * max(1, int(level))
 own = '-supplementary' if part == 'supplementary' else ''
 %>\
 <%def name="equations(model, keys=None)">\
-% for name, ltx in report.model_equations(model, 'state', derivative_notation, mul_symbol):
+% for name, ltx in report.model_equations(model, 'state', derivative_notation, mul_symbol, reorder):
 % if keys is None or name in keys:
 ${eqs.block(ltx, model, name)}
 % endif
 % endfor
 </%def>\
 <%def name="derived(model, keys=None)">\
-<% items = report.model_equations(model, 'derived', derivative_notation, mul_symbol) %>\
+<% items = report.model_equations(model, 'derived', derivative_notation, mul_symbol, reorder) %>\
 % if items and (keys is None or any(n in keys for n, _ in items)):
 
 where
@@ -46,7 +47,7 @@ ${eqs.block(ltx, model, name)}
 % endif
 </%def>\
 <%def name="functions(model)">\
-% for name, ltx in report.model_functions(model, derivative_notation, mul_symbol):
+% for name, ltx in report.model_functions(model, derivative_notation, mul_symbol, reorder):
 
 ${eqs.block(ltx, model, name)}
 % endfor
@@ -78,13 +79,13 @@ ${derived(family.base.model)}\
 ${functions(family.base.model)}\
 % if report.slot(family.base.model, 'events', None):
 
-${report.captioned(report.event_table(report.slot(family.base.model, 'events'), derivative_notation, report.symbol_scope(family.base.model)),
+${report.captioned(report.event_table(report.slot(family.base.model, 'events'), derivative_notation, report.symbol_scope(family.base.model), reorder=reorder),
                    f"Events of the {family.label}: stimuli, resets and the conditions that fire them.",
                    f"events-{name}", fmt, eqs)}\
 % endif
 
 ${report.captioned(report.symbol_table(family.base.model, report.study_sweeps(family.experiments),
-                                       report.coupling_of(family.experiments), report.node_parameters(family.experiments)),
+                                       report.coupling_of(family.experiments), report.node_parameters(family.experiments), reorder),
                    f"Symbols of the {family.label}, including those its coupling introduces.",
                    f"model-{name}", fmt, eqs)}\
 % for variant in family.variants:
@@ -103,7 +104,7 @@ ${report.captioned(report.variant_parameter_table(family),
                    f"variants-{name}", fmt, eqs)}\
 % if report.coupling_of(family.experiments):
 
-${report.coupling_prose(family.experiments, eqs)}
+${report.coupling_prose(family.experiments, eqs, reorder)}
 % endif
 % endif
 
