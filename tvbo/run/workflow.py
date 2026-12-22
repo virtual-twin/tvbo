@@ -163,7 +163,13 @@ class WorkflowPlan:
 
     chunk: int = 1  # cells per array task when axes are fanned; the number of array shards when the sweep is fully vectorised
     engine_block: dict[str, Any] = field(default_factory=dict)
-    gpu: bool = False  # the run uses the node's GPU: the experiment declares `accelerator: gpu` or the engine block a GPU gres
+    gpu: bool = False  # the run uses the node's GPU: the experiment, or a cell of it, declares `accelerator: gpu`, or the engine block a GPU gres
+    cell_blocks: tuple[str, dict[str, dict[str, Any]]] | None = (
+        None  # (wildcard, {label: block}) of each whole-run cell, where an axis sets its accelerator (_read_cells)
+    )
+    cell_networks: list = field(
+        default_factory=list, repr=False, compare=False
+    )  # (pins, network) of each whole-run cell where an axis can change the network, read by the kit's check (_read_cells)
     overrides: list[dict[str, Any]] = field(default_factory=list)
     requirements: list[dict[str, Any]] = field(default_factory=list)  # normalized pip/conda deps
     source_spec: str = ""  # SPEC arg for `tvbo run` (recipe path / CURIE / DB name)
@@ -292,14 +298,10 @@ class WorkflowPlan:
 # Sweep extraction
 
 
-def _axis_values(ax) -> tuple[float | int | str, ...]:
-    """Materialise an ExplorationAxis into a tuple of values, its point count from :func:`tvbo.utils.range_point_count` as the generated grid counts it. The values an axis lists are kept as written where every one is an integer (:func:`tvbo.utils.is_int`), so a sweep over integers is laid out on integer coordinates; otherwise each number is a float and each string, the ``iri`` an analysis's axis over curated functions takes, is kept as written. An experiment's axis is never integer, since the datamodel reads its ``explored_values`` as floats."""
-    from tvbo.utils import is_int, range_point_count
+def domain_values(ax) -> tuple[float, ...]:
+    """The numbers the ``domain`` of *ax* spans, its point count from :func:`tvbo.utils.range_point_count` as the generated grid counts it; empty without a domain."""
+    from tvbo.utils import range_point_count
 
-    vals = list(getattr(ax, "explored_values", None) or [])
-    if vals:
-        integer = all(map(is_int, vals))
-        return tuple(v if integer or isinstance(v, str) else float(v) for v in vals)
     dom = getattr(ax, "domain", None)
     if dom is None:
         return ()
@@ -312,6 +314,20 @@ def _axis_values(ax) -> tuple[float | int | str, ...]:
     if log:
         return tuple(float(v) for v in np.logspace(np.log10(lo), np.log10(hi), n))
     return tuple(float(v) for v in np.linspace(lo, hi, n))
+
+
+def _axis_values(ax, whole_run: bool = False) -> tuple[float | int | str, ...]:
+    """The label of each point of an ExplorationAxis: the labels of the values it lists (:func:`tvbo.run.cells.axis_labels`), kept as written where every one is an integer (:func:`tvbo.utils.is_int`), so a sweep over integers is laid out on integer coordinates, and otherwise each number a float, except a boolean on the axis of a *whole_run* exploration, whose slot takes it as written, and each other label, such as an IRI, as written; else the numbers its ``domain`` spans (:func:`domain_values`). An axis reads the numbers it lists as floats (:class:`tvbo.behaviour.exploration.ExplorationAxisBehaviour`)."""
+    from tvbo.run.cells import axis_labels
+    from tvbo.utils import is_int
+
+    vals = axis_labels(ax) if getattr(ax, "explored_values", None) else []
+    if vals:
+        integer = all(map(is_int, vals))
+        return tuple(
+            v if integer or (whole_run and isinstance(v, bool)) or not isinstance(v, (int, float)) else float(v) for v in vals
+        )
+    return domain_values(ax)
 
 
 def experiment_key(exp: Any) -> str:
@@ -369,7 +385,7 @@ def _expands_per_node(experiment, path: str) -> bool:
 def extract_axes(experiment) -> list[SweepAxis]:
     """Collect every ExplorationAxis declared on *experiment*.
 
-    The axis kind is inferred from the parameter path (see :func:`tvbo.run.backends.axis_kind_of`); placement defaults to ``"auto"`` and is resolved by :func:`plan`. The axes of an exploration whose every cell is a whole run (:func:`tvbo.run.cells.runs_each_cell`) come last, sorted by parameter, and are placed on the workflow, except one that reads its point from a reference (``values``), which is one point every cell runs at (:func:`tvbo.run.cells.referenced_pins`) and fans nothing out; such ``values`` beside another source of points, or on the seed axis, is refused here (:func:`tvbo.behaviour.experiment.axis_values`).
+    The axis kind is inferred from the parameter path (see :func:`tvbo.run.backends.axis_kind_of`); placement defaults to ``"auto"`` and is resolved by :func:`plan`. The axes of an exploration whose every cell is a whole run (:func:`tvbo.run.cells.runs_each_cell`) come last, sorted by parameter, and are placed on the workflow, except one that reads its point from a reference (``values``), which is one point every cell runs at (:func:`tvbo.run.cells.referenced_pins`) and fans nothing out; such ``values`` beside another source of points, or on the seed axis, is refused here (:func:`tvbo.behaviour.experiment.axis_values`), and so is a ``name`` on an axis of any other exploration, whose dimension the backend names by the parameter.
     """
     from tvbo.behaviour.experiment import axis_values
     from tvbo.run.cells import runs_each_cell
@@ -404,6 +420,10 @@ def extract_axes(experiment) -> list[SweepAxis]:
         param = str(getattr(ax, "parameter", "") or "")
         if not param:
             continue
+        if not whole_run and getattr(ax, "name", None):
+            raise ValueError(
+                f"exploration axis {param!r} states the name {ax.name!r}, and a sweep the backend evaluates in one program names its dimension by the axis's parameter; only an axis of an exploration whose every cell is a whole run (`each_cell: run`) names its dimension in the container its cells are gathered into."
+            )
         name = _short_name(param)
         # Disambiguate clashing wildcard names.
         uniq = name
@@ -424,7 +444,7 @@ def extract_axes(experiment) -> list[SweepAxis]:
             SweepAxis(
                 name=uniq,
                 parameter=param,
-                values=() if runtime_sized else _axis_values(ax),
+                values=() if runtime_sized else _axis_values(ax, whole_run),
                 kind=axis_kind_of(param),
                 placement="workflow" if whole_run else "auto",
                 runtime_sized=runtime_sized,
@@ -435,7 +455,7 @@ def extract_axes(experiment) -> list[SweepAxis]:
 
 
 def gathered_axes(experiment) -> tuple[dict[str, tuple], frozenset[str]]:
-    """What a gather of *experiment*'s pinned cells places them by (:func:`tvbo.data.types.reassemble_experiment_results`): each exploration axis's declared values by parameter, empty for an axis sized at run time, and the parameters of the axes whose every cell is a whole run. A whole-run axis is labelled in the type of the slot its cells are pinned on (:func:`tvbo.run.cells.slot_type`), so a seed axis reads ``0, 1, …`` and a float parameter ``1.0, 2.0, …``."""
+    """What a gather of *experiment*'s pinned cells places them by (:func:`tvbo.data.types.reassemble_experiment_results`): each exploration axis's declared values by parameter, empty for an axis sized at run time, and the parameters of the axes whose every cell is a whole run. A whole-run axis on a numeric slot is labelled in the type of that slot (:func:`tvbo.run.cells.slot_type`), so a seed axis reads ``0, 1, …`` and a float parameter ``1.0, 2.0, …``; any other axis by the labels of its values (:func:`tvbo.run.cells.axis_labels`), such as the IRIs of the models a ``dynamics`` axis sets."""
     from tvbo.run.cells import slot_type
 
     axes = extract_axes(experiment)
@@ -443,7 +463,7 @@ def gathered_axes(experiment) -> tuple[dict[str, tuple], frozenset[str]]:
 
     def labels(ax):
         kind = slot_type(experiment, ax.parameter)
-        return tuple(kind(v) for v in ax.values) if ax.whole_run else ax.values
+        return tuple(kind(v) for v in ax.values) if ax.whole_run and kind in (int, float) else ax.values
 
     return {ax.parameter: labels(ax) for ax in axes}, whole_run
 
@@ -773,11 +793,37 @@ def host_block(block: dict[str, Any]) -> dict[str, Any]:
     return {**{k: v for k, v in block.items() if k not in ("gres", "options")}, "partition": ""}
 
 
-def rule_resources(block: dict[str, Any], retries: int = 0, caps_batch: bool = False) -> dict[str, Any]:
+_UNASKED = {"gres": '""', "nvmap_max": 0}
+"""What the job of a cell takes for a resource its own block asks none of, where another cell's does (:func:`rule_resources`): no ``gres``, and an uncapped batch."""
+
+_ATTEMPT = "lambda wildcards, attempt: "
+"""How a resource that rises with each attempt opens (:func:`rule_resources`)."""
+
+
+def rule_resources(
+    block: dict[str, Any],
+    retries: int = 0,
+    caps_batch: bool = False,
+    cells: tuple[str, dict[str, dict[str, Any]]] | None = None,
+) -> dict[str, Any]:
     """The Snakemake ``resources:`` of a rule allocated *block*, each ``{key: python literal}`` as the rule renders it.
 
-    The SLURM executor reads ``cpus_per_task``, ``mem_mb`` and ``runtime`` (:func:`mem_mb`, :func:`runtime_minutes`) plus ``slurm_partition`` and ``slurm_account``, which are per rule since an experiment or an analysis declares its own; the profile carries the study-wide default for a rule that declares none, and an empty partition (:func:`host_block`) overrides it with the cluster's default. A ``gres`` is the executor's own resource, since it builds ``--gres`` itself and rejects the flag in ``slurm_extra``, and ``options`` pass through verbatim: a number bare, any other value quoted. With *retries*, each attempt raises the rule's time and its memory, except that a rule holding a ``gres`` whose code *caps_batch* (an experiment's, which reads ``TVBO_NVMAP_MAX``) keeps its host memory and caps its on-device batch instead (``nvmap_max``, a resource, since Snakemake hands ``attempt`` to resource callables only).
+    The SLURM executor reads ``cpus_per_task``, ``mem_mb`` and ``runtime`` (:func:`mem_mb`, :func:`runtime_minutes`) plus ``slurm_partition`` and ``slurm_account``, which are per rule since an experiment or an analysis declares its own; the profile carries the study-wide default for a rule that declares none, and an empty partition (:func:`host_block`) overrides it with the cluster's default. A ``gres`` is the executor's own resource, since it builds ``--gres`` itself and rejects the flag in ``slurm_extra``. ``options`` pass through verbatim: a number bare, any other value quoted. With *retries*, each attempt raises the rule's time and its memory, except that a rule holding a ``gres`` whose code *caps_batch* (an experiment's, which reads ``TVBO_NVMAP_MAX``) keeps its host memory and caps its on-device batch instead (``nvmap_max``, a resource, since Snakemake hands ``attempt`` to resource callables only).
+
+    With *cells* (:attr:`WorkflowPlan.cell_blocks`), ``(wildcard, {label: block})``, each job takes the resources of its own cell's block in place of *block*'s, those of each cell computed as above: a resource every cell takes alike is that one, and any other is read by the job's wildcard, a cell whose block asks none of it taking :data:`_UNASKED`'s, so a cpu cell's memory rises with each attempt while a gpu cell keeps its memory and caps its batch.
     """
+    if cells:
+        wildcard, blocks = cells
+        each = {label: rule_resources(b, retries, caps_batch) for label, b in blocks.items()}
+        out = {}
+        for key in dict.fromkeys(k for resources in each.values() for k in resources):
+            values = {label: resources.get(key, _UNASKED.get(key)) for label, resources in each.items()}
+            if len(set(map(str, values.values()))) == 1:
+                out[key] = next(iter(values.values()))
+            else:
+                taken = ", ".join(f"{label!r}: {str(v).removeprefix(_ATTEMPT)}" for label, v in values.items())
+                out[key] = f"{_ATTEMPT}{{{taken}}}[wildcards.{wildcard}]"
+        return out
     out: dict[str, Any] = {}
     if block.get("cpus_per_task"):
         out["cpus_per_task"] = int(block["cpus_per_task"])
@@ -796,9 +842,9 @@ def rule_resources(block: dict[str, Any], retries: int = 0, caps_batch: bool = F
     if retries:
         capped = caps_batch and bool(block.get("gres"))
         for key in [k for k in out if k == "runtime" or (k == "mem_mb" and not capped)]:
-            out[key] = f"lambda wildcards, attempt: {out[key]} * attempt"
+            out[key] = f"{_ATTEMPT}{out[key]} * attempt"
         if capped:
-            out["nvmap_max"] = "lambda wildcards, attempt: 0 if attempt <= 1 else max(1, 8 // (attempt - 1))"
+            out["nvmap_max"] = f"{_ATTEMPT}0 if attempt <= 1 else max(1, 8 // (attempt - 1))"
     return out
 
 
@@ -1092,11 +1138,17 @@ def refuse_per_subject_reads_on_device(experiment, per_subject_experiments: Iter
 
 
 def _refuse_whole_run_placement(
-    experiment, whole_run: list[SweepAxis], workflow: list[SweepAxis], engine: str, vectorize: set
+    experiment, whole_run: list[SweepAxis], workflow: list[SweepAxis], engine: str, vectorize: set, backend: str | None
 ) -> None:
-    """Raise where the cells of an exploration whose every cell is a whole run (*whole_run*) cannot be fanned out and gathered into the experiment's one container: an axis of theirs named in ``distribute.vectorize`` (by parameter or short name), another axis fanned beside them (*workflow*: a dataset's subjects, or a plain sweep), which the gather of whole-run cells does not place, or an engine whose kit has no gather for them (Slurm and Nextflow; ``tvbo run`` and a Snakemake kit gather)."""
+    """Raise where the cells of an exploration whose every cell is a whole run (*whole_run*) cannot be fanned out and gathered into the experiment's one container: an axis that sets ``execution.backend`` (:func:`tvbo.run.cells.axis_setting`) beside a *backend* asked for every cell, an axis of theirs named in ``distribute.vectorize`` (by parameter or short name), another axis fanned beside them (*workflow*: a dataset's subjects, or a plain sweep), which the gather of whole-run cells does not place, or an engine whose kit has no gather for them (Slurm and Nextflow; ``tvbo run`` and a Snakemake kit gather)."""
+    from tvbo.run.cells import axis_setting
+
     eid = getattr(experiment, "id", None)
     axes = ", ".join(ax.parameter for ax in whole_run)
+    if backend and (setting := axis_setting([ax.parameter for ax in whole_run], ("execution", "backend"))):
+        raise ValueError(
+            f"Experiment {eid!r} sweeps execution.backend over whole runs on its axis {setting!r} (`each_cell: run`), and --backend {backend} would run every cell on one backend. Drop --backend; each cell runs on the backend it sets."
+        )
     named = [ax.parameter for ax in whole_run if ax.parameter in vectorize or ax.name in vectorize]
     if named:
         raise ValueError(
@@ -1258,7 +1310,7 @@ def plan(
     refuse_run_cell_slots(experiment)
     whole_run = [ax for ax in axes if ax.whole_run]
     if whole_run:
-        _refuse_whole_run_placement(experiment, whole_run, workflow, engine, set(distribute.get("vectorize") or []))
+        _refuse_whole_run_placement(experiment, whole_run, workflow, engine, set(distribute.get("vectorize") or []), backend)
 
     unsized = sorted(ax.parameter for ax in workflow if ax.runtime_sized)
     if unsized:
@@ -1279,6 +1331,7 @@ def plan(
     engine_block = engine_resources(spec, engine, experiment)
     if "array_chunk" in engine_block:
         chunk = int(engine_block["array_chunk"])
+    cell_blocks, cell_networks = _read_cells(experiment, spec, engine, whole_run)
 
     _reqs = required(study if study is not None else experiment, spec)
 
@@ -1305,7 +1358,10 @@ def plan(
         subject_selection=subject_selection,
         chunk=max(1, chunk),
         engine_block=engine_block,
-        gpu=_accelerator(experiment) == "gpu" or _requests_gpu(engine_block.get("gres")),
+        gpu=_accelerator(experiment) == "gpu"
+        or any(_requests_gpu(b.get("gres")) for b in [engine_block, *(cell_blocks[1].values() if cell_blocks else ())]),
+        cell_blocks=cell_blocks,
+        cell_networks=cell_networks,
         overrides=list(overrides or []),
         requirements=_reqs,
         source_spec=source_spec or "",
@@ -1323,6 +1379,32 @@ def run_container(spec: dict[str, Any], block: dict[str, Any]) -> str | None:
         logger.info(f"slurm.venv set ({venv}) → running in the venv; ignoring the declared container ({container})")
         return None
     return container
+
+
+def _read_cells(experiment, spec: dict[str, Any], engine: str, axes: list[SweepAxis]) -> tuple[tuple | None, list]:
+    """Build each whole-run cell of *experiment* once (:func:`tvbo.run.cells.built_cells`), so every cell is built before a kit is emitted, and keep of it only what the kit reads, each copy dropped once read: ``(wildcard, {label: block})`` where an axis among *axes* sets the cells' ``execution.accelerator``, the wildcard of the axis that decides it (:func:`tvbo.run.cells.axis_setting`), an axis over the whole ``execution`` record among them, and for each of its labels as a kit spells it (:func:`tvbo.run.cells.label_text`) the block of *engine* under the workflow *spec* (:func:`engine_resources`) the cell built there takes, else ``None``; and, where an axis can change the network (:func:`tvbo.run.cells.reaches_network`), ``(pins, network)`` for each cell, the network it builds (:func:`tvbo.run.cells.built_network`), which the kit compares with the one its frozen spec builds (:func:`tvbo.run.cells.refuse_kit_cells`), after reading the network the experiment builds pinned at no cell (:func:`tvbo.run.cells.unpinned_network`), else none.
+
+    Raises:
+        ValueError: A cell cannot be built or read, naming it, or the network an axis can change cannot be read.
+    """
+    from tvbo.run.cells import axis_setting, built_cells, built_network, label_text, reaches_network, unpinned_network
+
+    named = {ax.parameter: ax for ax in axes}
+    deciding = named.get(axis_setting(named, ("execution", "accelerator")))
+    reaching = [p for p in named if reaches_network(experiment, p)]
+    if reaching:
+        unpinned_network(experiment, reaching[0])
+
+    def read(run):
+        return engine_resources(spec, engine, run) if deciding else None, built_network(run) if reaching else None
+
+    blocks, networks = {}, []
+    for pins, (block, network) in built_cells(experiment, read):
+        if deciding:
+            blocks[label_text(dict(pins)[deciding.parameter])] = block
+        if reaching:
+            networks.append((pins, network))
+    return ((deciding.name, blocks) if deciding else None), networks
 
 
 def engine_resources(spec: dict[str, Any], engine: str, owner) -> dict[str, Any]:

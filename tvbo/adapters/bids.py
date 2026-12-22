@@ -168,6 +168,17 @@ def read_description(dataset: str | Path, simulation: str, subject: str | None =
     return read(description)
 
 
+def declared_model(experiment) -> str | None:
+    """The name of the model *experiment*'s dynamics declares, its name or label."""
+    dyn = getattr(experiment, "dynamics", None)
+    return (getattr(dyn, "name", None) or getattr(dyn, "label", None)) if dyn else None
+
+
+def stem_model(experiment) -> str | None:
+    """The model *experiment*'s result's ``model-`` entity names: the one it declared before a pin set another, none where it declared none, which :func:`tvbo.run.study.apply_axis_pins` keeps as ``_declared_model`` so every cell of a whole-run exploration writes under the experiment's one stem, else the one its dynamics declares (:func:`declared_model`)."""
+    return getattr(experiment, "_declared_model", declared_model(experiment))
+
+
 def result_entities(experiment, extension: str = ".h5") -> dict:
     """BIDS entities for an experiment's result, with alphanumeric values.
 
@@ -188,8 +199,7 @@ def result_entities(experiment, extension: str = ".h5") -> dict:
     eid = getattr(experiment, "id", None)
     if eid is not None:
         entities["experiment"] = _alnum(eid)
-    dyn = getattr(experiment, "dynamics", None)
-    model = (getattr(dyn, "name", None) or getattr(dyn, "label", None)) if dyn else None
+    model = stem_model(experiment)
     if model and _alnum(model):
         entities["model"] = _alnum(model)[:24]  # keep the entity compact
     return entities

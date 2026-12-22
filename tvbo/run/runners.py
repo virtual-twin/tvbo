@@ -214,14 +214,9 @@ def run_tvboptim(experiment, initial_conditions, results_root, rendered_code, **
 
 
 def run_jax(experiment, initial_conditions, results_root, rendered_code, **kwargs):
-    """Run *experiment* on the generated JAX module, from its collected opening state, in double precision unless `enable_x64` is false."""
+    """Run *experiment* on the generated JAX module, from its collected opening state, at the 64-bit setting in force."""
     state = experiment.collect_state(initial_conditions=initial_conditions)
-    if kwargs.get("enable_x64", True):
-        jax.config.update("jax_enable_x64", True)
-        state = state.convert_dtype(target_dtype=jnp.float64)
-    else:
-        jax.config.update("jax_enable_x64", False)
-        state = state.convert_dtype(target_dtype=jnp.float32)
+    state = state.convert_dtype(target_dtype=jnp.float64 if jax.config.read("jax_enable_x64") else jnp.float32)
 
     jax_model, _jax_ns = experiment.execute(format="jax", _return_namespace=True, rendered_code=rendered_code, **kwargs)
     _run_fn = _jax_ns.get("run_experiment")

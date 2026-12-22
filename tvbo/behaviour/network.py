@@ -1205,10 +1205,8 @@ class NetworkBehaviour(YamlDocument, Pytree):
         object.__setattr__(self, "_count_set", self.number_of_nodes)
 
     def _take_written_count(self) -> None:
-        """Take a ``number_of_nodes`` written on this network since its resolution or its invalidation last set it, such as a ``--set`` of it, as the count it states beside its source (:meth:`_keep_stated_count`). A network that lists its nodes counts them, so a count written on it states nothing."""
-        if not getattr(self, "_declares_its_nodes", False) and self.number_of_nodes != getattr(
-            self, "_count_set", self.number_of_nodes
-        ):
+        """Take a ``number_of_nodes`` written on this network since its resolution or its invalidation last set it, such as a ``--set`` of it, as the count it states beside its source (:meth:`_keep_stated_count`); a network neither has set yet, such as one a study constructs as written, states the count it holds, whatever is written there before its first resolution. A network that lists its nodes counts them, so a count written on it states nothing."""
+        if not getattr(self, "_declares_its_nodes", False) and self.number_of_nodes != getattr(self, "_count_set", None):
             object.__setattr__(self, "_stated_count", self.number_of_nodes or None)
 
     def _draws_a_subset(self) -> bool:

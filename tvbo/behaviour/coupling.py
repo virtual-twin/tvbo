@@ -300,6 +300,13 @@ class CouplingBehaviour(Catalogued):
             )
         return scalings[0] if scalings else None
 
+    def fill_function(self):
+        """Fill the coupling in place from the function it names, and return it.
+
+        A coupling is keyed by its role in the network ('excitatory', 'delayed'), so the function it instantiates is what its ``iri`` states, written ``iri:`` or under the older spelling ``type:``, else its ``name`` (:meth:`IriEnrichable.enrich`). One that already carries its pre-expression names nothing to fill.
+        """
+        return self if getattr(self, "pre_expression", None) else self.enrich()
+
     def fill_post_expression(self):
         """This coupling with the default post-expression where it declares none, as a new record (this one where it declares one), with a warning when its global scaling acts twice; this coupling is left as it is.
 

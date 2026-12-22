@@ -37,7 +37,7 @@ from tvbo.codegen.dims import (
     expression_dims,
     text_arguments,
 )
-from tvbo.codegen.templater import canonical_observation_ref
+from tvbo.codegen.templater import canonical_observation_ref, model_names
 from tvbo.export.registry import StartKind
 from tvbo.semantics.coupling import bind, is_list_expression, wiring
 from tvbo.semantics.elaborate import network_writers
@@ -6019,6 +6019,33 @@ def parameter_keypath(ref: Any, *, couplings: Any = (), coupling_key: Any = None
     if text == _RANDOM_SEED_SCOPE:
         return "dynamics._noise_seed"
     return f"dynamics.{leaf}"
+
+
+def axis_scope(ref: Any, *, couplings: Any = (), external: Any = (), model: Any = None) -> tuple[str | None, str | None, str]:
+    """The scope an exploration axis's dotted *ref* binds in, as ``(scope, key, leaf)``: the one reading of an axis's path that the axis classifier of a rendered sweep and a pin of the axis (:func:`tvbo.run.cells.pin_scope`) share, so a kit pins every axis a swept grid sweeps.
+
+    The reserved prefixes ``noise.``, ``network.`` and ``initial_conditions.`` are the scopes of that name, *leaf* the rest of the path; ``<prefix>.<leaf>`` is a ``coupling`` where *prefix* is one of *couplings*, an ``external`` input where it is one of the event names *external*, ``execution`` where it is ``execution``, and the ``dynamics`` where *model* answers to it (:func:`tvbo.codegen.templater.model_names`), *key* the prefix; a bare name is a parameter of the ``dynamics``, *key* ``None``. A prefix that names none of them has the scope ``None``.
+    """
+    text = str(ref)
+    for scope, prefix in (
+        ("noise", NOISE_SCOPE),
+        ("network", _NETWORK_SCOPE),
+        ("initial_conditions", _INITIAL_CONDITIONS_SCOPE),
+    ):
+        if text.startswith(prefix):
+            return scope, None, text[len(prefix) :]
+    if "." not in text:
+        return "dynamics", None, text
+    prefix, leaf = text.rsplit(".", 1)
+    if prefix in (couplings or ()):
+        return "coupling", prefix, leaf
+    if prefix in (external or ()):
+        return "external", prefix, leaf
+    if prefix == "execution":
+        return "execution", prefix, leaf
+    if model is not None and prefix.lower() in model_names(model):
+        return "dynamics", prefix, leaf
+    return None, prefix, leaf
 
 
 def _network_const_refs(experiment: Any, observer_params: bool = False) -> list:
