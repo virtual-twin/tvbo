@@ -2045,3 +2045,19 @@ def test_a_null_set_in_an_entry_that_keeps_its_curated_record_empties_the_slot(s
     assert (entry.iri, entry.name) == (before.iri, before.name)
     kept = {"description", "pipeline"} - {slot}
     assert all(getattr(entry, other) == getattr(before, other) for other in kept)
+
+
+@pytest.mark.parametrize("fmt", ["yaml", "report"])
+def test_a_format_that_states_the_experiment_holds_a_whole_run_exploration_which_a_backend_refuses(fmt):
+    experiment = _experiment(_axis("a", 1.0, 2.0))
+    assert "2.0" in experiment.render(fmt)
+    with pytest.raises(ValueError, match="'bench' runs each cell as a run of its own"):
+        experiment.render("tvboptim")
+
+
+def test_a_kit_carries_a_whole_run_exploration_of_an_experiment_without_a_network(tmp_path):
+    experiment = _experiment(_axis("a", 1.0, 2.0), network=None)
+    said = _kit(tmp_path, experiment)
+    assert said.exit_code == 0, said.output
+    (frozen,) = (tmp_path / "kit").rglob("experiment.yaml")
+    assert [run.dynamics.parameters["a"].value for _, run in built_cells(SimulationExperiment.from_file(frozen))] == [1.0, 2.0]

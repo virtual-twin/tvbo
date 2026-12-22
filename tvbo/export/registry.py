@@ -159,7 +159,6 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     """
     from tvbo.adapters.base import dynamics_library
     from tvbo.codegen.code import refuse_reserved_names
-    from tvbo.run.cells import refuse_unexpanded_run_cells
     from tvbo.utils import keyed_items
 
     fmt = resolve(fmt_key)
@@ -169,12 +168,13 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
         experiment = experiment.elaborate()
     if fmt.integrates:
         from tvbo.multiscale import lower
+        from tvbo.run.cells import refuse_unexpanded_run_cells
         from tvbo.semantics import refuse_unsupported
 
         experiment = lower(experiment)
         refuse_unsupported(experiment, fmt.key)
+        refuse_unexpanded_run_cells(experiment)
     refuse_undrawn_noise(experiment, fmt.key)
-    refuse_unexpanded_run_cells(experiment)
     network = getattr(experiment, "network", None)
     couplings = [coupling for _, coupling in keyed_items(getattr(network, "coupling", None), "coupling")]
     refuse_reserved_names([*dynamics_library(experiment).values(), *couplings, experiment], fmt.language)
