@@ -7,9 +7,9 @@ Each check returns the problems it found as lines a person can act on, and an em
 
 from __future__ import annotations
 
+import functools
 import re
 from collections import Counter
-from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
@@ -113,25 +113,76 @@ def names_a_run(ref) -> bool:
     return ref.experiment is not None or ref.analysis is not None
 
 
-def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
-    """Every container ``used:`` of an analysis argument, checked against the study and the containers present.
+def _not_on_disk(ref, context: dict, not_on_disk) -> bool:
+    """Whether a file the reference *ref* reads is located and is not on disk, which its argument waits for: the container of the run it names, located as its read locates it (:func:`tvbo.data.dataref.locate_container`), the files of a member of the cohort it names, which its read reads (:func:`tvbo.data.cohort.members_read`) once a label its ``sel`` takes from another reference is read as the run reads it (:func:`tvbo.data.dataref.with_referenced_labels`), the reference first asked of *not_on_disk*, none of them under the dataset that holds the cohort (:func:`tvbo.data.cohort.subject_sidecars`), and for the network it names (:func:`tvbo.data.dataref.names_a_network`) a file one of that network's own references reads, each asked of *not_on_disk*. A reference that names none of these, such as an ``iri`` that names nothing, waits for nothing: its read is tried, and what refuses it is listed, as is a member's file that its query does not find among the member's files on disk.
 
-    Every DataRef an argument reads is checked: its ``used``, and the ``used`` of each entry of a ``stack`` where the grammar has one (:func:`tvbo.data.analysis_io.argument_refs`). A reference, and each reference a ``sel`` of it reads a label from (:func:`tvbo.data.dataref.with_label_references`), must name an experiment or an analysis the study declares (:func:`undeclared_source`), and waits for its run while its container, or a label's, is not on disk, each located once. Once they are, the output it names must be one :func:`tvbo.data.dataref.output_array` finds there, its ``sel`` one the array takes and its ``coordinate`` one the selection carries, its labels read first (:func:`tvbo.data.dataref.with_referenced_labels`), each container opened lazily and once, so nothing is loaded but the labels; a label that names no run or analysis, such as a cohort's, is read as an analysis reads it (:func:`tvbo.data.analysis_io.reference_context`). Whatever stops a reference from being read is listed as its problem. Returns ``(problems, checked, waiting)``.
+    *context* is what the study's analyses read against (:func:`tvbo.data.analysis_io.reference_context`).
     """
-    import xarray as xr
-
-    from tvbo.data.analysis_io import _arg_items, analysis_name, argument_refs, reference_context, study_analyses
+    from tvbo.data.cohort import dataset_root, find_cohort, members_read, subject_sidecars
     from tvbo.data.dataref import (
-        _coordinate,
+        label_references,
         locate_container,
-        network_trial,
-        output_array,
+        names_a_container,
+        names_a_network,
         resolve_dataref,
-        sel_dict,
-        select_labeled,
         with_label_references,
         with_referenced_labels,
     )
+    from tvbo.data.network_io import load_declared_network
+
+    if ref.cohort is not None:
+        if any(not_on_disk(label) for label in with_label_references(label_references(ref))):
+            return True
+        ref = with_referenced_labels(ref, functools.partial(resolve_dataref, **context))
+        root = dataset_root(find_cohort(context["datasets"], ref.cohort)[0], context["source_dir"])
+        members, _ = members_read(ref, context["datasets"], source_dir=context["source_dir"])
+        return not all(subject_sidecars(root, member) for member in members)
+    network = names_a_network(ref, context["source_dir"])
+    if network is not None:
+        return any(not_on_disk(own) for own in load_declared_network(network).declared_references())
+    if not (names_a_run(ref) or names_a_container(ref.iri)):
+        return False
+    try:
+        locate_container(ref, results_root=context["results_root"])
+    except FileNotFoundError:
+        return True
+    return False
+
+
+class _Unread(Exception):
+    """The reads of an analysis's arguments that failed, as ``(name, failure)`` pairs, which are none where only an argument held back stopped what needs every argument read (:func:`_read_present`)."""
+
+
+def _read_present(held: set, readers: dict) -> dict:
+    """``{name: value}``: each argument of *readers*, ``{name: reader}``, read by its reader, every one tried but those among *held*, whose reference waits for a file or was listed; :class:`_Unread` raised once all are tried where a read failed or an argument is held, so nothing that needs every argument read is checked without one."""
+    values, failed = {}, []
+    for key, value_of in readers.items():
+        if key in held:
+            continue
+        try:
+            values[key] = value_of()
+        except Exception as error:  # noqa: BLE001 — a read that fails is this check's finding for its argument
+            failed.append((key, error))
+    if failed or held:
+        raise _Unread(failed)
+    return values
+
+
+def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
+    """Every reference an analysis argument reads, located, every argument read as its run reads it, and the run's calls prepared and none made (:func:`tvbo.data.analysis_io.prepare_calls`, which states what is not checked).
+
+    The references of an argument are its own (:func:`tvbo.data.analysis_io.argument_refs`), those the published side of a target quantity it reads reads (:func:`tvbo.analysis.targets.quantity_readings`) and those a ``sel`` takes a label from (:func:`tvbo.data.dataref.with_label_references`). One naming an experiment or an analysis the study does not declare is listed (:func:`undeclared_source`), as is whatever stops one from being located; the argument waits where a file one of them reads is not on disk (:func:`_not_on_disk`). Every other argument is read, each failure listed for it whatever the other arguments do, and any later refusal, a study module that calls ``sys.exit`` as it is imported included, is listed for the analysis. Returns ``(problems, checked, waiting)``: *checked* counts the references to a run located on disk, and *waiting* the references whose files are not.
+    """
+    from tvbo.analysis.targets import quantity_readings
+    from tvbo.data.analysis_io import (
+        _arg_items,
+        analysis_name,
+        argument_refs,
+        prepare_calls,
+        reference_context,
+        study_analyses,
+    )
+    from tvbo.data.dataref import with_label_references
 
     source = getattr(study, "_source_file", None)
     context = reference_context(
@@ -141,57 +192,49 @@ def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
         getattr(study, "targets", None),
     )
     declared = declared_sources(study)
-    located: dict[str, Path] = {}
-    containers: dict[Path, Any] = {}
+    absent: dict[str, bool] = {}
     problems, checked, waiting = [], 0, 0
-    with ExitStack() as opened:
 
-        def locate(ref) -> Path:
-            """The container *ref* names, located once per reference."""
-            key = ref.model_dump_json()
-            if key not in located:
-                located[key] = locate_container(ref, results_root=results_root)
-            return located[key]
+    def not_on_disk(ref) -> bool:
+        """Whether a file *ref* reads is located and is not on disk (:func:`_not_on_disk`), found once per reference."""
+        key = ref.model_dump_json()
+        if key not in absent:
+            absent[key] = _not_on_disk(ref, context, not_on_disk)
+        return absent[key]
 
-        def lazily(ref):
-            """The array *ref* reads, its labels read first: lazily from its container, opened once, where it names a run or an analysis, else as an analysis reads it."""
-            if not names_a_run(ref):
-                return resolve_dataref(ref, **context)
-            path = locate(ref)
-            if path not in containers:
-                containers[path] = opened.enter_context(xr.open_dataset(path, engine="h5netcdf"))
-            ref = with_referenced_labels(ref, lazily)
-            trial, sel = network_trial(ref.output, sel_dict(ref))
-            return _coordinate(select_labeled(output_array(containers[path], path, ref.output, trial), sel), ref)
-
-        for analysis in study_analyses(study):
-            for argument, value in _arg_items(analysis.arguments):
-                for used in argument_refs(value):
-                    if used is None or not names_a_run(used):
-                        continue
-                    label = f"analysis {analysis_name(analysis)}, argument {argument}"
-                    refs = [ref for ref in with_label_references([used]) if names_a_run(ref)]
-                    undeclared = next(filter(None, (undeclared_source(study, ref, declared) for ref in refs)), None)
-                    if undeclared is not None:
-                        problems.append(f"{label}: {undeclared}")
-                        continue
-                    try:
-                        path = [locate(ref) for ref in refs][0]
-                    except FileNotFoundError:
-                        waiting += 1
-                        continue
-                    except LookupError as error:
-                        problems.append(f"{label}: {error}")
-                        continue
+    for analysis in study_analyses(study):
+        name = analysis_name(analysis)
+        held = set()
+        for argument, value in _arg_items(analysis.arguments):
+            label = f"analysis {name}, argument {argument}"
+            for used in filter(None, argument_refs(value)):
+                refs = with_label_references(quantity_readings([used], context["targets"]))
+                undeclared = next(filter(None, (undeclared_source(study, r, declared) for r in refs)), None)
+                if undeclared is not None:
+                    problems.append(f"{label}: {undeclared}")
+                    held.add(argument)
+                    continue
+                try:
+                    waits = any(not_on_disk(ref) for ref in refs)
+                except Exception as error:  # noqa: BLE001 — whatever stops a reference from being located is this check's finding for its argument
+                    problems.append(f"{label}: {error}")
+                    held.add(argument)
+                    continue
+                if waits:
+                    waiting += 1
+                    held.add(argument)
+                elif names_a_run(used):
                     checked += 1
-                    if used.output is None:
-                        continue
-                    try:
-                        lazily(used)
-                    except Exception as error:  # noqa: BLE001 — a reference that cannot be read is this check's finding, whatever raised
-                        problems.append(
-                            f"{label}: {Path(path).name} does not give {used.output!r} ({type(error).__name__}: {error})"
-                        )
+        try:
+            prepare_calls(analysis, context, functools.partial(_read_present, held))
+        except _Unread as unread:
+            (failed,) = unread.args
+            problems += [
+                f"analysis {name}, argument {key}: cannot be read as its run reads it ({type(error).__name__}: {error})"
+                for key, error in failed
+            ]
+        except (Exception, SystemExit) as error:  # noqa: BLE001 — whatever stops the run from preparing its calls, a study module's `sys.exit` included, is this check's finding
+            problems.append(f"analysis {name}: cannot be prepared as its run prepares it ({type(error).__name__}: {error})")
     return problems, checked, waiting
 
 
