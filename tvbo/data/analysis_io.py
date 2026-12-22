@@ -41,6 +41,7 @@ __all__ = [
     "dependents_of",
     "environment_location",
     "interpreter_environment",
+    "prepare_calls",
     "render_command",
     "render_environment",
     "render_inprocess",
@@ -324,19 +325,27 @@ def _environment_digest(located: dict) -> str | None:
     return hashlib.sha256(image.encode()).hexdigest()[:16] if "@sha256:" in image else None
 
 
+def _taken_as_path(analysis, arg) -> bool:
+    """Whether the ``callable.command`` of *analysis* takes the argument *arg* as a path: one whose ``used:`` names a file or folder (:func:`tvbo.data.dataref.file_iri`)."""
+    return _slot(_slot(analysis, "callable"), "command") is not None and _dref.file_iri(_slot(arg, "used")) is not None
+
+
+def _command_path(arg, where: str, source_dir=None) -> Path:
+    """The path a command takes for the argument *arg* (:func:`tvbo.data.dataref.file_path`), the one place such a reference reads as a path, refused naming *where*."""
+    try:
+        return _dref.file_path(_slot(arg, "used"), source_dir)
+    except (FileNotFoundError, ValueError) as e:
+        raise type(e)(f"{where}: {e}") from e
+
+
 def command_paths(analysis, source_dir=None) -> dict:
-    """The arguments a ``callable.command`` takes as paths, by name: each whose ``used:`` names a file or folder (:func:`tvbo.data.dataref.file_path`), the one place such a reference reads as a path; none for an analysis that runs no command."""
-    if _slot(_slot(analysis, "callable"), "command") is None:
-        return {}
-    out = {}
-    for key, arg in _arg_items(_slot(analysis, "arguments")):
-        try:
-            path = _dref.file_path(_slot(arg, "used"), source_dir)
-        except (FileNotFoundError, ValueError) as e:
-            raise type(e)(f"analysis {analysis_name(analysis)!r}, argument {key!r}: {e}") from e
-        if path is not None:
-            out[key] = path
-    return out
+    """The arguments a ``callable.command`` takes as paths, by name, each as that path (:func:`_taken_as_path`, :func:`_command_path`); none for an analysis that runs no command."""
+    name = analysis_name(analysis)
+    return {
+        key: _command_path(arg, f"analysis {name!r}, argument {key!r}", source_dir)
+        for key, arg in _arg_items(_slot(analysis, "arguments"))
+        if _taken_as_path(analysis, arg)
+    }
 
 
 def foreign_files(analysis) -> list[str]:
@@ -699,7 +708,14 @@ def render_inprocess(analysis, kwargs):
 
 
 def _per_entry(analysis, invoke, kwargs: dict, mapped: list):
-    """*invoke* called once per cell of the axes *mapped*, every combination of their entries, each argument taken at that cell along the mapped axes it carries and whole along every other, the results stacked along *mapped* in the order named (:func:`_stacked_results`); an axis no argument labels stays unlabelled.
+    """*invoke* called once per cell of the axes *mapped*, every combination of their entries, on the arguments :func:`_entries` cuts for that cell, the results stacked along *mapped* in the order named (:func:`_stacked_results`); an axis no argument labels stays unlabelled."""
+    calls, labels, unlabelled = _entries(analysis, kwargs, mapped)
+    results = [invoke(**call) for call in calls]
+    return {key: value.drop_vars(unlabelled) for key, value in _stacked_results(analysis, results, labels).items()}
+
+
+def _entries(analysis, kwargs: dict, mapped: list) -> tuple:
+    """``(calls, labels, unlabelled)``: the arguments *kwargs* of *analysis* at each cell of the axes *mapped*, every combination of their entries, each argument taken at that cell along the mapped axes it carries and whole along every other, cut as the cell is reached; the labels of each mapped axis, its size where no argument labels it; and the mapped axes no argument labels. With no axis *mapped* the one call takes *kwargs* as they are.
 
     The arguments that carry one axis must label it alike, or hold as many entries along it where none labels it, since their entries are paired by position along it (:func:`_carriers`); arguments laid out by label first (``join``) satisfy that. An argument read from a container whose cells were padded onto one grid reaches each call trimmed to what its cell holds, its padding along the axes the analysis's function skips it along left as NaN (:func:`_cut`), and timing records of different machine classes are refused across the arguments of one call (:func:`_arguments_on_one_machine`).
     """
@@ -717,10 +733,9 @@ def _per_entry(analysis, invoke, kwargs: dict, mapped: list):
         return cut
 
     sizes = [range(firsts[d].sizes[d]) for d in mapped]
-    results = [invoke(**at(dict(zip(mapped, cell, strict=True)))) for cell in itertools.product(*sizes)]
+    calls = (at(dict(zip(mapped, cell, strict=True))) for cell in itertools.product(*sizes))
     labels = {d: firsts[d][d].values if d in firsts[d].coords else size for d, size in zip(mapped, sizes, strict=True)}
-    unlabelled = [d for d in mapped if d not in firsts[d].coords]
-    return {key: value.drop_vars(unlabelled) for key, value in _stacked_results(analysis, results, labels).items()}
+    return calls, labels, [d for d in mapped if d not in firsts[d].coords]
 
 
 def _cut(value, entry: Mapping, skipped: list):
@@ -1254,21 +1269,22 @@ def render_tvboptim(analysis, kwargs):
     """
     if _slot(analysis, "procedure") is not None:
         return _render_procedure(analysis, kwargs)
-    if any(_dref.carries_padding(value) for value in kwargs.values() if hasattr(value, "coords")):
+    if _padded_arguments(kwargs):
         return _per_cell(analysis, kwargs)
     return _render_equation(analysis, kwargs)[0]
 
 
+def _padded_arguments(kwargs: Mapping) -> bool:
+    """Whether an argument of *kwargs* carries the marks of cells padded onto one grid or timed on different machine classes (:func:`tvbo.data.dataref.carries_padding`), on which :func:`render_tvboptim` evaluates an equation one cell at a time."""
+    return any(_dref.carries_padding(value) for value in kwargs.values() if hasattr(value, "coords"))
+
+
 def _per_cell(analysis, kwargs) -> dict:
-    """The ``equation:`` of *analysis* evaluated once per cell of its mapped axes, each argument trimmed to its cell, and the results stacked as an in-process analysis's are (:func:`_per_entry`), shaped as the vectorised evaluation shapes them: each cell takes the declared ``dims`` but the mapped axes, and an ``aggregate`` over a mapped axis reduces the stacked cells, a read across them that reaches their padding refused (:func:`tvbo.data.dataref.trim_to_cell`), and so is one over an argument whose cells along that axis were timed on different machine classes (:func:`tvbo.data.dataref.refuse_machines_along`)."""
+    """The ``equation:`` of *analysis* evaluated once per cell of its mapped axes, each argument trimmed to its cell, and the results stacked as an in-process analysis's are (:func:`_per_entry`), shaped as the vectorised evaluation shapes them: each cell takes the declared ``dims`` but the mapped axes, and an ``aggregate`` over a mapped axis reduces the stacked cells, a read across them that reaches their padding refused (:func:`tvbo.data.dataref.trim_to_cell`), and so is one over an argument whose cells along that axis were timed on different machine classes (:func:`_refuse_machines_aggregated`)."""
     mapped = _mapped_axes(analysis)
     over, reduce = _aggregation(analysis)
     across = over in mapped
-    if across and reduce is not None:
-        for key, value in kwargs.items():
-            _dref.refuse_machines_along(
-                value, over, f"analysis {analysis_name(analysis)!r}, argument {key!r}, aggregated over {over!r}"
-            )
+    _refuse_machines_aggregated(analysis, kwargs)
     declared = [d for d in as_list(_slot(analysis, "dims")) if str(d) not in mapped]
     view = _Overlay(
         analysis, apply_on_dimension=None, dims=declared or None, aggregate=None if across else _slot(analysis, "aggregate")
@@ -1278,6 +1294,17 @@ def _per_cell(analysis, kwargs) -> dict:
         return stacked
     rest = [d for d in mapped if d != over]
     return {key: _dref.trim_to_cell(value, rest).reduce(reduce, dim=over) for key, value in stacked.items()}
+
+
+def _refuse_machines_aggregated(analysis, kwargs: Mapping) -> None:
+    """Refuse an argument of *kwargs* whose cells along the mapped axis the ``aggregate`` of *analysis* reduces were timed on different machine classes (:func:`tvbo.data.dataref.refuse_machines_along`), which :func:`_per_cell` would reduce together."""
+    over, reduce = _aggregation(analysis)
+    if over not in _mapped_axes(analysis) or reduce is None:
+        return
+    for key, value in kwargs.items():
+        _dref.refuse_machines_along(
+            value, over, f"analysis {analysis_name(analysis)!r}, argument {key!r}, aggregated over {over!r}"
+        )
 
 
 def _aggregation(analysis) -> tuple:
@@ -1847,16 +1874,38 @@ _DEFAULT_RENDERER = "inprocess"
 
 
 def _render(analysis, kwargs):
-    """Dispatch the declared invocation to the renderer its ``execution.backend`` names, after refusing a clash of forms (:func:`_refuse_beside`) and an argument nothing reads (:func:`_refuse_unread`), handing it the arguments its invocation reads (:func:`_invocation_reads`), a curated function's and a ``callable`` or ``class_call`` of its own alike: one only the analysis's own ``coords`` read labels the result (:func:`declared_coordinates`) and is no operand."""
+    """Dispatch the declared invocation to the renderer its ``execution.backend`` names (:func:`_renderer`), once what no renderer is handed is refused (:func:`_refuse_before_dispatch`), handing it its operands (:func:`_operands`)."""
+    _refuse_before_dispatch(analysis, list(kwargs))
+    return _renderer(analysis)(analysis, _operands(analysis, kwargs))
+
+
+def _refuse_before_dispatch(analysis, names: list) -> None:
+    """Refuse, in this order, an ``execution.timing`` on a backend that does not time what it runs (:data:`TIMED_RENDERERS`), a clash of forms (:func:`_refuse_beside`) and an argument of *names* that nothing reads (:func:`_refuse_unread`): what :func:`_render` refuses before it dispatches a call, and ``tvbo validate study`` before it prepares one (:func:`_calls`)."""
     if _slot(_slot(analysis, "execution"), "timing") is not None and _backend(analysis) not in TIMED_RENDERERS:
         raise NotImplementedError(
             f"analysis {analysis_name(analysis)!r} declares `execution.timing`, and only an analysis that runs a command (`execution.backend: command`) or in an `environment` times what it runs: any other timing record is a run's, declared under an experiment's `execution`."
         )
     _refuse_beside(analysis)
-    _refuse_unread(analysis, [analysis], list(kwargs))
+    _refuse_unread(analysis, [analysis], names)
+
+
+def _operands(analysis, kwargs: dict) -> dict:
+    """The entries of *kwargs* the invocation of *analysis* reads (:func:`_invocation_reads`), a curated function's and a ``callable`` or ``class_call`` of its own alike: one only the analysis's own ``coords`` read labels the result (:func:`declared_coordinates`) and is no operand."""
     reads = _invocation_reads(analysis, list(kwargs)) if _slot(analysis, "coords") else None
-    operands = kwargs if reads is None else {k: v for k, v in kwargs.items() if k in reads}
-    return _renderer(analysis)(analysis, operands)
+    return kwargs if reads is None else {k: v for k, v in kwargs.items() if k in reads}
+
+
+def _calls(analysis, kwargs: dict) -> Iterable[dict]:
+    """The arguments of each call the renderer of *analysis* would make on *kwargs* (:func:`_render`), none made, once what :func:`_render` refuses before it dispatches is refused (:func:`_refuse_before_dispatch`, :func:`_renderer`): its operands (:func:`_operands`) at each cell of the axes it maps over, cut as the cell is reached (:func:`_entries`), as in process and where the ``tvboptim`` renderer evaluates an equation one cell at a time (:func:`_per_cell`), there once an ``aggregate`` over cells of different machine classes is refused (:func:`_refuse_machines_aggregated`); and whole, for the one vectorised call of an equation or procedure that renderer lowers on arguments that carry no padding, once its mapped axes are checked as that call checks them (:func:`_carriers`). The renderer's own refusals of the form it is handed, and what lowering an equation or a procedure refuses, are not made."""
+    _refuse_before_dispatch(analysis, list(kwargs))
+    tvboptim = _renderer(analysis) is render_tvboptim
+    operands, mapped = _operands(analysis, kwargs), _mapped_axes(analysis)
+    if tvboptim:
+        if not _padded_arguments(operands):
+            _carriers(analysis, operands, mapped)
+            return [operands]
+        _refuse_machines_aggregated(analysis, operands)
+    return _entries(analysis, operands, mapped)[0]
 
 
 _TAKES_NONE = {
@@ -2106,27 +2155,33 @@ def reference_context(results_root=None, datasets=None, source_dir=None, targets
     }
 
 
-def _kwargs_of(analysis, refs: dict) -> dict:
-    """The analysis's arguments as kwargs — literals as written, ``used:`` refs resolved against *refs* (:func:`argument_value`, :func:`reference_context`).
+def _read_in_turn(readers: Mapping) -> dict:
+    """``{name: value}``: each argument of *readers*, ``{name: reader}``, read by its reader in declaration order, the first read that fails raising."""
+    return {key: value_of() for key, value_of in readers.items()}
 
-    A sourced argument arrives as a labelled ``xarray.DataArray`` (sliced by :func:`tvbo.data.dataref.resolve_dataref`), never a bare positional array, so the callable selects by name, the marks of a container whose cells were padded onto one grid kept along the axes the analysis maps over for each cell to be trimmed as it is taken (:func:`argument_value`), and one that declares a ``join`` on the labels of the argument it names (:func:`_joined`). Along the axes the analysis's function skips that padding along itself (:func:`_skipped_axes`) the marks are taken off and the padding left as NaN; an axis among those that no argument carries as an axis or a coordinate is refused, by the read where it reaches the padding along another axis (:func:`tvbo.data.dataref.trim_to_cell`), since which axes an argument carries is known only once it is read, and else once every argument is read. It arrives in its source's node order, a ``reconcile: by_label`` one included, which :func:`_on_one_node_order` lays out with the analysis's other ``by_label`` arguments. An argument a command takes as a path arrives as that path (:func:`command_paths`). Timing records of different machine classes are refused across arguments (:func:`_arguments_on_one_machine`), and those the analysis maps over across the arguments of each cell (:func:`_per_entry`); a ``stack`` labels its entries with theirs.
+
+def _kwargs_of(analysis, refs: Mapping, read=_read_in_turn) -> tuple[dict, dict]:
+    """``(kwargs, node_coords)``: the analysis's arguments as kwargs — literals as written, ``used:`` refs resolved against *refs* (:func:`argument_value`, :func:`reference_context`) — and the node order its ``by_label`` ones were laid out on (:func:`_on_one_node_order`).
+
+    Its arguments are read by *read*, handed ``{name: reader}``, each reader taking nothing and giving its argument, and giving ``{name: value}``: in turn by the run (:func:`_read_in_turn`), and by ``tvbo validate study`` every one it can, each failure kept, before any check across them (:func:`prepare_calls`). A sourced argument arrives as a labelled ``xarray.DataArray`` (sliced by :func:`tvbo.data.dataref.resolve_dataref`), never a bare positional array, so the callable selects by name, the marks of a container whose cells were padded onto one grid kept along the axes the analysis maps over for each cell to be trimmed as it is taken (:func:`argument_value`), and one that declares a ``join`` on the labels of the argument it names (:func:`_joined`). Along the axes the analysis's function skips that padding along itself (:func:`_skipped_axes`) the marks are taken off and the padding left as NaN; an axis among those that no argument carries as an axis or a coordinate is refused, by the read where it reaches the padding along another axis (:func:`tvbo.data.dataref.trim_to_cell`), since which axes an argument carries is known only once it is read, and else once every argument is read. It arrives in its source's node order, a ``reconcile: by_label`` one included, which :func:`_on_one_node_order` lays out with the analysis's other ``by_label`` arguments. An argument a command takes as a path arrives as that path, read by its own reader (:func:`_command_path`). Timing records of different machine classes are refused across arguments (:func:`_arguments_on_one_machine`), and those the analysis maps over across the arguments of each cell (:func:`_per_entry`); a ``stack`` labels its entries with theirs.
     """
-    name = analysis_name(analysis)
-    paths = command_paths(analysis, refs["source_dir"])
-    mapped, skipped = _mapped_axes(analysis), _skipped_axes(analysis)
-    kwargs = {
-        key: paths[key]
-        if key in paths
-        else argument_value(arg, f"analysis {name!r}, argument {key!r}", mapped, skipped, **refs)
-        for key, arg in _arg_items(_slot(analysis, "arguments"))
-    }
+    name, mapped, skipped = analysis_name(analysis), _mapped_axes(analysis), _skipped_axes(analysis)
+    readers = {}
+    for key, arg in _arg_items(_slot(analysis, "arguments")):
+        where = f"analysis {name!r}, argument {key!r}"
+        readers[key] = (
+            functools.partial(_command_path, arg, where, refs["source_dir"])
+            if _taken_as_path(analysis, arg)
+            else functools.partial(argument_value, arg, where, mapped, skipped, **refs)
+        )
+    kwargs = read(readers)
     unknown, carried = _dref.uncarried(skipped, *kwargs.values())
     if unknown:
         raise ValueError(
             f"analysis {name!r}: `skips_padding_along` names {', '.join(map(repr, unknown))}, neither an axis or coordinate an argument carries (they carry {carried}) nor an argument whose `value` writes one."
         )
     _arguments_on_one_machine(analysis, kwargs)
-    return _joined(analysis, kwargs)
+    return _on_one_node_order(analysis, _joined(analysis, kwargs))
 
 
 def _arguments_on_one_machine(analysis, kwargs: Mapping, cell: str = "") -> None:
@@ -2516,7 +2571,7 @@ def _curated_cells(analysis, axes) -> dict:
 
 
 def _cell(axes, point, invocations):
-    """``(view, kwargs, node_coords)`` of one cell at *point* of the sweep *axes*: the entry of *invocations* (:func:`_sweep`) for the function the value on the :data:`CURATED_AXIS` names, ``None`` where the sweep has no such axis, each swept argument set to its value in the type its axis and declaration give it (:func:`cell_value`), and a curated function handed its argument defaults beneath the analysis's own arguments and only the arguments it reads."""
+    """``(view, kwargs, node_coords)`` of one cell at *point* of the sweep *axes*: the entry of *invocations* (:func:`_invocations`) for the function the value on the :data:`CURATED_AXIS` names, ``None`` where the sweep has no such axis, each swept argument set to its value in the type its axis and declaration give it (:func:`cell_value`), and a curated function handed its argument defaults beneath the analysis's own arguments and only the arguments it reads."""
     iri = next((value for axis, value in zip(axes, point, strict=True) if axis.parameter == CURATED_AXIS), None)
     view, defaults, (kwargs, node_coords) = invocations[iri]
     cell_kwargs = {**defaults, **kwargs}
@@ -2528,17 +2583,37 @@ def _cell(axes, point, invocations):
     return view, cell_kwargs if reads is None else {k: v for k, v in cell_kwargs.items() if k in reads}, node_coords
 
 
+def _invocations(analysis, axes, read) -> dict:
+    """``{iri: (view, defaults, (kwargs, node_coords))}``: for each curated function the sweep *axes* of *analysis* invokes (:func:`_curated_cells`), and under ``None`` for the analysis's own invocation where it invokes none, its view of the analysis, the defaults of its arguments and the arguments *read* gives for that view (:func:`_kwargs_of`), read once for all the functions that skip the padding of cells along the same axes and alike run a command or not, since a command takes some of its arguments as paths."""
+    readings, invocations = {}, {}
+    for iri, (view, defaults) in (_curated_cells(analysis, axes) or {None: (analysis, {})}).items():
+        key = (tuple(_skipped_axes(view)), _slot(_slot(view, "callable"), "command") is not None)
+        if key not in readings:
+            readings[key] = read(view)
+        invocations[iri] = (view, defaults, readings[key])
+    return invocations
+
+
+def prepare_calls(analysis, refs: Mapping, read) -> None:
+    """Prepare the arguments of every call the run of *analysis* against the reference context *refs* would hand a renderer (:func:`run_analysis`, :func:`reference_context`), as the run prepares them up to dispatching a call, and make none, which is what ``tvbo validate study`` checks (:func:`tvbo.utils.study_checks.binding_problems`).
+
+    In the run's order: a clash of forms is refused (:func:`_refuse_beside`); its arguments are handed to *read* as :func:`_sweep` reads them, once for each way the functions of its sweep read them (:func:`_invocations`, :func:`_kwargs_of`), and checked across one another; then the arguments of each cell of its sweep, or of the analysis where it sweeps nothing (:func:`_cell`), have what :func:`_render` refuses before it dispatches a call refused, its callable imported to tell which arguments it reads (:func:`_reads`), and are cut to each cell of the axes it maps over (:func:`_calls`). What the run does past that is not done: a renderer's own refusals of the form it is handed, lowering a procedure or an equation and what that refuses, converting a table, and locating an interpreter ``environment`` (:func:`environment_location`). Each read loads the array it selects, so preparing takes the time and memory the run's reads take.
+    """
+    _refuse_beside(analysis)
+    axes = swept_axes(analysis)
+    invocations = _invocations(analysis, axes, functools.partial(_kwargs_of, refs=refs, read=read))
+    for point in _points(analysis, axes) if axes else [()]:
+        view, kwargs, _ = _cell(axes, point, invocations)
+        for _ in _calls(view, kwargs):
+            pass
+
+
 def _sweep(analysis, axes, read):
-    """*analysis* evaluated at every cell of its sweep *axes* (:func:`swept_axes`, :func:`_cell`), laid out by value, each cell's arguments read by *read* for the function it invokes (:func:`_curated_cells`), ``(kwargs, node_coords)`` as :func:`_on_one_node_order` gives them, before any cell is evaluated, and once for all the functions that skip the padding of cells along the same axes (:func:`_skipped_axes`) and alike run a command or not, a command taking an argument that names a file as its path (:func:`command_paths`).
+    """*analysis* evaluated at every cell of its sweep *axes* (:func:`swept_axes`, :func:`_cell`), laid out by value, each cell's arguments read by *read* for the function it invokes, ``(kwargs, node_coords)`` as :func:`_kwargs_of` gives them, before any cell is evaluated (:func:`_invocations`).
 
     The exploration's ``mode`` makes the cells: ``product`` the full grid, its dims the axes in declaration order, each holding its values in the order declared (:func:`_product_grid`), as an experiment lays out its grid (:func:`tvbo.data.types.point_grid`); ``zip`` the paired values on one ``point`` dim with each axis's value as a coordinate on it. An axis the cells label alike keeps its coordinate. An axis they label with floating-point numbers that differ between cells, the frequencies of spectra swept over their FFT length or sampling rate (:func:`tvbo.codegen.dims._frequencies`), is laid out by position on ``<axis>_index`` and padded with NaN at its end to the longest cell, its labels kept as the coordinate ``<axis>`` on that axis and the swept axes they differ along, so the sweep holds the cells' bins and not the union of their frequencies, and a selection on ``<axis>`` in one cell reads that cell's frequencies; any other labelled axis is joined by label. An axis without a coordinate is padded the same way, so an output whose length follows a swept value, a window, is kept whole in every cell, and an axis some cells label and others do not is refused (:func:`_padded`).
     """
-    reads, invocations = {}, {}
-    for iri, (view, defaults) in (_curated_cells(analysis, axes) or {None: (analysis, {})}).items():
-        key = (tuple(_skipped_axes(view)), _slot(_slot(view, "callable"), "command") is not None)
-        if key not in reads:
-            reads[key] = read(view)
-        invocations[iri] = (view, defaults, reads[key])
+    invocations = _invocations(analysis, axes, read)
     points = _points(analysis, axes)
     cells = [_evaluate(*_cell(axes, point, invocations)) for point in points]
     return _laid_out(analysis, axes, points, cells)
@@ -2689,10 +2764,7 @@ def run_analysis(
         ds = _gathered(analysis, axes, parts)
     else:
         refs = reference_context(results_root, datasets, source_dir, targets)
-
-        def read(reader):
-            return _on_one_node_order(reader, _kwargs_of(reader, refs))
-
+        read = functools.partial(_kwargs_of, refs=refs)
         view = analysis if located is None else _Overlay(analysis, environment=located)
         if table is not None:
             node_coords = read(analysis)[1]

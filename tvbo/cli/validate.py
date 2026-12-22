@@ -384,7 +384,7 @@ def study(
         _common.die(f"{len(problems)} problem(s) in {root}.")
     typer.echo(
         f"OK — {recipe.name} loads and {root} conforms to the layout ({n_spec} spec fragment(s), {n_results} result file(s))"
-        + (f"; {read} binding(s) read, {waiting} waiting for a container not produced yet" if read or waiting else "")
+        + (f"; {read} binding(s) read, {waiting} waiting for a container or file not on disk yet" if read or waiting else "")
         + ("; it is tvbo-native" if native else "")
         + "."
     )
