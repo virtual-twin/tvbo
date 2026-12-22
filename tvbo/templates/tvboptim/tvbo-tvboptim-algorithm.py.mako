@@ -275,10 +275,8 @@ def update_gate(src_algo, period, clock=False):
     return ' & '.join(_terms) or None
 %>
 % if has_algorithms:
-% if any(getattr(_a, 'wall_time_budget', None) is not None for _a in algorithms_list):
 from jax.experimental import io_callback
 from tvbo.templates.tvboptim.callbacks import WallClock
-% endif
 % if any(str(getattr(_a, 'window_fill', None)) == 'in_stage' for _a in algorithms_list):
 from tvbo.templates.tvboptim.utils import first_full_window
 
@@ -339,7 +337,7 @@ from tvbo.templates.tvboptim.utils import first_full_window
     wall_time_budget = float(algo.wall_time_budget) if getattr(algo, 'wall_time_budget', None) is not None else None
     # An algorithm that declares its history interval (Algorithm.save_every) hands on the iteration each record was taken at.
     keeps_iterations = getattr(algo, 'save_every', None) is not None
-    _wall_probe = state_param_accessor(get_target_name(all_update_rules_with_source[0][0])) if all_update_rules_with_source else '_i'
+    _rule_targets = list(dict.fromkeys(state_param_accessor(get_target_name(_r)) for _r, _, _ in all_update_rules_with_source))
     if sel_on:
         sel_criterion, sel_cmp, sel_from, sel_per_stage = _sel['criterion'], _sel['cmp'], _sel['from_iteration'], _sel['per_stage']
         sel_elig = '_i' if sel_per_stage else '_sel_gi'
@@ -536,7 +534,7 @@ def run_${algo_name}(
 % if wall_time_budget is not None:
     evaluate_on_stop: bool = False,  # evaluate the tuned model when the budget stops this call, as a staged caller asks of every stage
 % endif
-    raw: bool = False,  # vmap-safe: skip pre_tuning sim + AlgorithmResult wrapping, return a Bunch of raw JAX arrays (for jax.vmap over a subject cohort)
+    raw: bool = False,  # vmap-safe: skip pre_tuning sim, the wall clock and AlgorithmResult wrapping, return a Bunch of raw JAX arrays (for jax.vmap over a subject cohort)
 % if sel_on:
     selection: dict = None,  # best-iterate carry from the previous stage; None starts fresh
     restore_best: bool = True,  # restore the best iterate into the returned state; a scope-run caller passes False on every stage but the last
@@ -608,7 +606,13 @@ def run_${algo_name}(
     _${obs}_samples = []
 % endfor
 
-    pre_tuning = None if raw else model_fn(state)  # raw skips the diagnostic pre-sim; the host-side numpy wrap of a traced trajectory is not vmap-safe
+    if raw:
+        pre_tuning = None  # raw skips the diagnostic pre-sim; the host-side numpy wrap of a traced trajectory is not vmap-safe
+    else:
+        # The tracing of the per-period simulation is the algorithm's work, which the window fill reuses, so it runs before the pause.
+        model_fn.trace(state)
+        with _${algo_name}_clock.paused():  # the diagnostic simulation of the stage's starting point, compiled and run, is no part of the algorithm's time
+            pre_tuning = jax.block_until_ready(model_fn(state))
 
     # Monitors of the observations only a monitor computes (created once, reused in loop)
 <%
@@ -871,6 +875,7 @@ def run_${algo_name}(
         n_iterations=n_iterations,
         print_every=print_every,
         save_every=save_every,
+        timed=not raw,
         verbose=verbose,
 % if use_maxwin:
         use_ring=_use_ring,
@@ -941,8 +946,9 @@ def run_${algo_name}(
 % if keeps_iterations:
     _iterations = np.asarray(_rec_positions)  # the iteration each record was taken at, counted within this call
 % endif
+    if not raw:
+        result_history['wall_time'] = _ys_all[-1][_rec_idx]
 % if wall_time_budget is not None:
-    result_history['wall_time'] = _ys_all[${len(simulated_observations) + len(algo_functions) + len(collectible_observations)}][_rec_idx]
     # The budget halts the loop at a recorded iteration; the history and the collected samples end with it.
     if _stopped_at is not None:
         _n_kept = sum(_p <= _stopped_at for _p in _rec_positions)
@@ -1143,13 +1149,11 @@ def run_${algo_name}(
     )
 
 
-% if wall_time_budget is not None:
 _${algo_name}_clock = WallClock()  # started by the run before the algorithm's first stage
 
 
-% endif
 <%
-    _core_statics = ["model_fn", "n_iterations", "print_every", "save_every", "verbose"]
+    _core_statics = ["model_fn", "n_iterations", "print_every", "save_every", "timed", "verbose"]
     if use_maxwin:
         _core_statics.append("use_ring")
     _core_static_tuple = ", ".join("'%s'" % _s for _s in _core_statics)
@@ -1193,6 +1197,7 @@ def _${algo_name}_tuning_core_impl(
     n_iterations,
     print_every,
     save_every,
+    timed,
     verbose,
 % if use_maxwin:
     use_ring,
@@ -1327,9 +1332,8 @@ def _${algo_name}_tuning_core_impl(
     _rec_positions = [_ri for _ri in range(n_iterations) if (_ri + 1) % save_every == 0 or _ri == 0]
     _rec_idx = jnp.asarray(_rec_positions)
     _n_records = len(_rec_positions)
-% if wall_time_budget is not None:
     _wall_dtype = jnp.result_type(float)
-% endif
+    _no_wall = jnp.asarray(jnp.nan, _wall_dtype)
 % for rule, rule_source, arg_overrides in all_update_rules_with_source:
 <%
     _tn = str(rule.target_parameter.name) if hasattr(rule.target_parameter, 'name') else str(rule.target_parameter)
@@ -1749,15 +1753,8 @@ def _${algo_name}_tuning_core_impl(
                 return 0
             jax.lax.cond((_i + 1) % print_every == 0, _do_log, lambda: 0)
 % endif
-% if wall_time_budget is not None:
-        # The seconds since the algorithm began, read on the host at a recorded iteration once its update has been computed.
-        _wall = jax.lax.cond(
-            _do_rec,
-            lambda: io_callback(lambda *_probe: np.asarray(_${algo_name}_clock.elapsed(), _wall_dtype), jax.ShapeDtypeStruct((), _wall_dtype), ${_wall_probe}, ordered=True),
-            lambda: jnp.asarray(jnp.nan, _wall_dtype))
-% endif
-        # Per-step ys: obs-mean/function scalars (subsampled after) + collectible raw samples (kept in full for chaining)${' + the wall time' if wall_time_budget is not None else ''}.
-        _ys = (
+        # Per-step recorded values: obs-mean/function scalars (subsampled after) + collectible raw samples (kept in full for chaining); the per-step ys add the wall time.
+        _recorded = (
 % for obs in simulated_observations:
             ${recorded_mean(obs)},
 % endfor
@@ -1767,10 +1764,14 @@ def _${algo_name}_tuning_core_impl(
 % for cobs in collectible_observations:
             _${cobs}_collect,
 % endfor
-% if wall_time_budget is not None:
-            _wall,
-% endif
         )
+        # The seconds since the algorithm began, read on the host at a recorded iteration once the iteration's simulation, every update target and every recorded value have been computed: the callback takes the sum of all of them, which depends on every element and is defined on an empty array. A loop its caller batches (`timed` false, a trace-time gate) reads none, as vmap refuses an ordered host callback inside a cond.
+        _computed = [result.data, ${''.join('%s, ' % _t for _t in _rule_targets)}*_recorded]
+        _wall = jax.lax.cond(
+            _do_rec,
+            lambda: io_callback(lambda _after: np.asarray(_${algo_name}_clock.elapsed(), _wall_dtype), jax.ShapeDtypeStruct((), _wall_dtype), sum(jnp.sum(_x) for _x in jax.tree_util.tree_leaves(_computed)), ordered=True),
+            lambda: _no_wall) if timed else _no_wall
+        _ys = (*_recorded, _wall)
         _ls_out = {
             'state': state, 'key': key,
 % for src_obs in source_observations_needed:

@@ -2592,10 +2592,11 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                 )
 
     def _validate_fit_controls(self) -> None:
-        """Hold each algorithm's wall-time budget to a positive number of seconds, its budget to a caller that does not trace it (`tvbo.classes.optimization.refuse_budget_under_a_trace`), its history interval and stage history to an algorithm that keeps such a history (`refuse_unkept_history`), and each optimization's gradient clip, wall-time budget, history interval and multi-start declaration to what its fit honours (`tvbo.classes.optimization.refuse_unhonoured_fit_controls`)."""
+        """Hold each algorithm's wall-time budget to a positive number of seconds, its budget to a caller that does not trace it (`tvbo.classes.optimization.refuse_budget_under_a_trace`), its history interval and stage history to an algorithm that keeps such a history (`refuse_unkept_history`), its tracked quantities to names its history does not keep for itself (`refuse_reserved_tracks`), and each optimization's gradient clip, wall-time budget, history interval and multi-start declaration to what its fit honours (`tvbo.classes.optimization.refuse_unhonoured_fit_controls`)."""
         from tvbo.classes.optimization import (
             refuse_budget_under_a_trace,
             refuse_nonpositive_budget,
+            refuse_reserved_tracks,
             refuse_unhonoured_fit_controls,
             refuse_unkept_history,
         )
@@ -2606,6 +2607,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             refuse_nonpositive_budget(f"algorithm {name!r}", getattr(algorithm, "wall_time_budget", None))
         refuse_budget_under_a_trace(algorithms, explorations, self.dataset_on_device())
         refuse_unkept_history(algorithms, explorations, self.dataset_on_device())
+        refuse_reserved_tracks(algorithms)
         optimizations = keyed_items(self.optimizations, "optimizations")
         for name, optimization in optimizations:
             refuse_unhonoured_fit_controls(str(name), optimization, explorations, algorithms, len(optimizations))
