@@ -101,24 +101,6 @@ def listed_parts(listing: Path | None) -> list[Path]:
     return parts
 
 
-def coerce_value(raw: str) -> Any:
-    """A command-line value as the type it spells: a JSON list or object, a bool, an int, a float, else the string unchanged."""
-    text = raw.strip()
-    if text[:1] in ("[", "{"):
-        try:
-            return _json.loads(text)
-        except ValueError:
-            return raw
-    if text.lower() in ("true", "false"):
-        return text.lower() == "true"
-    for cast in (int, float):
-        try:
-            return cast(text)
-        except ValueError:
-            pass
-    return raw
-
-
 def _load_from_file(path: Path) -> tuple[str, Any]:
     """Best-effort type detection by reading the YAML's `class:` / shape."""
     import tvbo

@@ -694,10 +694,19 @@ def open_pinned_cells(paths: list[str], axes: dict[str, tuple]):
     return [ds for ds, _ in opened], pins, [parameter for parameter in axes if any(parameter in pinned for pinned in pins)]
 
 
+def label_hits(labels, value) -> np.ndarray:
+    """The positions among *labels* that name *value*: within a relative 1e-9 where both read as numbers, a label spelled as text such as ``1e-3`` included, since a value that round-tripped through a file or a command line need not compare equal to the label it was written from; by its text otherwise."""
+    labels = np.asarray(labels)
+    try:
+        return np.flatnonzero(np.isclose(labels.astype(float), float(value), rtol=1e-9, atol=0.0))
+    except (TypeError, ValueError):
+        return np.flatnonzero(labels.astype(str) == str(value))
+
+
 def place_pinned_cells(paths: list[str], pins: list[dict], fanned: list[str], axes: dict[str, tuple]) -> dict[tuple, int]:
     """``{point: i}``, the part ``paths[i]`` at the point of the grid its pins ``pins[i]`` (:func:`open_pinned_cells`) name, a point being the position of the pinned value among the declared values *axes* gives each *fanned* axis.
 
-    A pin and declared values that all read as numbers, a declared value spelled as text such as ``1e-3`` included, match within a relative 1e-9, since a pin that round-tripped through a file need not compare equal to its declared value; any other pin matches by its text.
+    A pin names its declared value as :func:`label_hits` matches them.
 
     Raises:
         ValueError: A part holds no pin and records none, is pinned on other axes than *fanned* or at a value its axis does not declare, two parts hold one point, or a point of the grid has no part. Each names the part or the point.
@@ -707,11 +716,7 @@ def place_pinned_cells(paths: list[str], pins: list[dict], fanned: list[str], ax
     declared = {p: np.asarray(axes[p]) for p in fanned}
 
     def _position(path, parameter, value) -> int:
-        values = declared[parameter]
-        try:
-            hits = np.flatnonzero(np.isclose(values.astype(float), float(value), rtol=1e-9, atol=0.0))
-        except (TypeError, ValueError):
-            hits = np.flatnonzero(values.astype(str) == str(value))
+        hits = label_hits(declared[parameter], value)
         if hits.size != 1:
             raise ValueError(
                 f"cell {path!r} is pinned at {parameter} = {value!r}, which is not one of the axis's declared values {list(axes[parameter])}."
@@ -744,12 +749,12 @@ def place_pinned_cells(paths: list[str], pins: list[dict], fanned: list[str], ax
     return cells
 
 
-def _stack_pinned_cells(paths: list[str], axes: dict[str, tuple], whole_run: frozenset[str] = frozenset()):
+def _stack_pinned_cells(paths: list[str], axes: dict[str, tuple], whole_run: frozenset[str] = frozenset(), names=None):
     """The cells at *paths*, each one point of the axes it was pinned on (:func:`open_pinned_cells`, :func:`place_pinned_cells`), joined on those axes into one grid.
 
-    The cells of an exploration whose every cell is a whole run (*whole_run*, the parameters of its axes) are pinned on exactly those axes, each holding the whole run, and are joined by :func:`_pad_whole_runs`; any other cells must agree on every axis they hold. Cells timed on different machine classes are all kept, the timing record naming each cell's machine over the pinned axes (:func:`tvbo.data.dataref.with_cell_machines`).
+    The cells of an exploration whose every cell is a whole run (*whole_run*, the parameters of its axes) are pinned on exactly those axes, each named in the grid by the name its axis states (*names*, by parameter) before anything below reads it, each holding the whole run, and are joined by :func:`_pad_whole_runs`; any other cells must agree on every axis they hold. Cells timed on different machine classes are all kept, the timing record naming each cell's machine over the pinned axes (:func:`tvbo.data.dataref.with_cell_machines`).
 
-    *axes* gives each exploration axis's declared values by parameter, in the order a run of the whole sweep lays them out. A pinned axis is a dimension named by its parameter, as a run of the whole sweep names it, and every point of the grid must be there exactly once. The exploration's outputs and its axis tables are those a run of the whole sweep writes. The base run's variables differ: each cell ran its own base run at its pinned values, so they carry the pinned axes too, one base run per cell, where a run of the whole sweep holds one at the declared values. Each cell's data is read once and joined, so the gather holds the cells and the grid joined from them, about three times the decompressed grid at its peak.
+    *axes* gives each exploration axis's declared values by parameter, in the order a run of the whole sweep lays them out. A pinned axis is a dimension of the grid, and every point of the grid must be there exactly once. The exploration's outputs and its axis tables are those a run of the whole sweep writes. The base run's variables differ: each cell ran its own base run at its pinned values, so they carry the pinned axes too, one base run per cell, where a run of the whole sweep holds one at the declared values. Each cell's data is read once and joined, so the gather holds the cells and the grid joined from them, about three times the decompressed grid at its peak.
 
     Raises:
         ValueError: The cells are pinned on every swept axis, or are not pinned on exactly the *whole_run* axes when those are given; a cell is not placed (:func:`place_pinned_cells`); or cells disagree on an axis table. Each names the file or the point.
@@ -765,6 +770,10 @@ def _stack_pinned_cells(paths: list[str], axes: dict[str, tuple], whole_run: fro
         )
     from tvbo.data.dataref import with_cell_machines
 
+    named = names or {}
+    datasets = [ds.rename({p: n for p, n in named.items() if p in ds.variables}) for ds in datasets]
+    pins = [{named.get(p, p): value for p, value in pin.items()} for pin in pins]
+    fanned, axes = [named.get(p, p) for p in fanned], {named.get(p, p): values for p, values in axes.items()}
     cells = place_pinned_cells(paths, pins, fanned, axes)
     positions = [dict(zip(fanned, point, strict=True)) for point, _ in sorted(cells.items(), key=lambda cell: cell[1])]
 
@@ -1036,6 +1045,7 @@ def reassemble_experiment_results(
     compress: bool = True,
     axes: Callable[[], dict[str, tuple]] | None = None,
     whole_run: frozenset[str] = frozenset(),
+    names: dict[str, str] | None = None,
 ):
     """Gather the parts an HPC run wrote, shards or pinned cells, into one keyed ``ExperimentResult`` artifact.
 
@@ -1053,6 +1063,7 @@ def reassemble_experiment_results(
         compress: whether the reassembled artifact is written compressed. A gathered sweep is the archival copy of a run that will not be repeated, so it is worth the write time by default.
         axes: gives each exploration axis's declared values by parameter, which pinned cells are placed on; called only for pinned cells, since shards carry their own points.
         whole_run: the parameters of the axes of an exploration whose every cell is a whole run; pinned cells on exactly those axes are padded where their runs differ in length (:func:`_pad_whole_runs`).
+        names: the name each whole-run axis states for its dimension and coordinate (:func:`tvbo.run.cells.axis_names`), by parameter; the gathered grid names it so from the start, where the cells name it by the parameter they were pinned on.
 
     Returns:
         List of written paths: ``<stem>.h5``, then ``<stem>.yaml`` when *recipe* is given. What *recipe* writes beside it, such as the frozen network, is not listed.
@@ -1088,7 +1099,7 @@ def reassemble_experiment_results(
         raise ValueError(
             f"the parts under {src!r} are pinned cells, which are placed on the exploration's axes; name the frozen spec that declares them."
         )
-    grid = _gather_shards(paths, point_dim) if all(sharded) else _stack_pinned_cells(paths, axes(), whole_run)
+    grid = _gather_shards(paths, point_dim) if all(sharded) else _stack_pinned_cells(paths, axes(), whole_run, names)
     grid.attrs.pop("is_shard", None)
     grid.attrs["tvbo_class"] = "tvbo:ExperimentResult"
     grid.attrs["gathered_parts"] = len(paths)  # marks the containers below as its inputs
@@ -3449,9 +3460,12 @@ class ExperimentResult:
                 )
             ds = xr.Dataset(data_vars, attrs=_attrs)
             # A run pinned on sweep axes is one point of them, and says which by a scalar coordinate per scalar pin, leaving its dimensions as an unpinned run's.
-            ds = ds.assign_coords(
-                {p: v for p, v in (getattr(self.source, "_pinned_axes", None) or {}).items() if np.ndim(v) == 0}
-            )
+            pins = {p: v for p, v in (getattr(self.source, "_pinned_axes", None) or {}).items() if np.ndim(v) == 0}
+            if clash := sorted(set(pins) & {str(name) for name in ds.data_vars}):
+                raise ValueError(
+                    f"the run is pinned on the axis {clash[0]!r}, which its result container records as a coordinate of that name, and it also writes the variable {clash[0]!r}, which that coordinate would replace; give the observation another name, or spell the axis by another path to its slot."
+                )
+            ds = ds.assign_coords(pins)
             # A counting axis with no coordinate is written by h5netcdf as a zero-filled placeholder scale, so a reader that opens the file finds the axis named and its index gone. Numbering it here by position makes an optimizer's step, an algorithm's iteration and a staged selection's stage selectable by name where the result did not hold the numbers themselves, as the continuation branch's own `step` already is.
             ds = ds.assign_coords(
                 {

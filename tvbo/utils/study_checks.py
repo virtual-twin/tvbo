@@ -1,6 +1,6 @@
 """The content checks of ``tvbo validate study``: what a study declares, against what it holds.
 
-The layout half of the command asks whether the tree has the shape the layout record gives it. These ask whether what the study states is whole and current: every fragment under ``spec/`` is part of the recipe, every ``used:`` an analysis binds names something that is there, no container was written from an older declaration, every published original a figure names is on disk, the report types no equation and narrates no history of its own drafting, and the replication pairs keep the portfolio contract. :func:`non_native` is the gate ``--native`` adds: the study holds no code of its own and calls no library outside tvbo.
+The layout half of the command asks whether the tree has the shape the layout record gives it. These ask whether what the study states is whole and current: every fragment under ``spec/`` is part of the recipe, every ``used:`` an analysis binds names something that is there, no container was written from an older declaration, every whole-run cell an experiment declares can be built, every published original a figure names is on disk, the report types no equation and narrates no history of its own drafting, and the replication pairs keep the portfolio contract. :func:`non_native` is the gate ``--native`` adds: the study holds no code of its own and calls no library outside tvbo.
 
 Each check returns the problems it found as lines a person can act on, and an empty list where the study passes, so the command reports every check in one pass.
 """
@@ -267,6 +267,21 @@ def pairs_problems(study, results_root: Path) -> list[str]:
     with h5py.File(path, "r") as container:
         missing = conforms(container)
     return [f"{path.name}: lacks the replication-pairs field(s) {missing}"] if missing else []
+
+
+def cell_problems(study) -> list[str]:
+    """Why an experiment's whole-run cells cannot run, as ``tvbo run`` and a kit's plan refuse them: its explorations declare what a whole run cannot (:func:`tvbo.run.cells.refuse_run_cell_slots`), or a cell, built as they build it, cannot be or runs as another does (:func:`tvbo.run.cells.built_cells`)."""
+    from tvbo.run.cells import built_cells, refuse_run_cell_slots
+
+    problems = []
+    for experiment in as_list(study.experiments):
+        try:
+            refuse_run_cell_slots(experiment)
+            for _ in built_cells(experiment):
+                pass
+        except ValueError as exc:
+            problems.append(f"experiment {experiment.id}: {exc}")
+    return problems
 
 
 def is_native_module(module: str) -> bool:

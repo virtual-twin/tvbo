@@ -10,6 +10,7 @@ Plotting utilities (colors, colormaps, ``multiview``) have moved to ``tvbo.plot.
 Analysis functions (``per_window_fc``, ``ttest_correlation_strength``) have moved to ``tvbo.analysis``.
 """
 
+import json
 import numbers
 from os.path import abspath, dirname, join
 
@@ -502,6 +503,24 @@ def is_int(value) -> bool:
     return isinstance(value, numbers.Integral) and not isinstance(value, bool)
 
 
+def coerce_value(raw: str):
+    """A command-line value as the type it spells: a JSON list or object, a bool, an int, a float, else the string unchanged."""
+    text = raw.strip()
+    if text[:1] in ("[", "{"):
+        try:
+            return json.loads(text)
+        except ValueError:
+            return raw
+    if text.lower() in ("true", "false"):
+        return text.lower() == "true"
+    for cast in (int, float):
+        try:
+            return cast(text)
+        except ValueError:
+            pass
+    return raw
+
+
 def deep_merge(base: dict, override: dict, *, drop_null: bool = False) -> dict:
     """Recursively merge ``override`` onto ``base``, returning a new dict.
 
@@ -509,7 +528,7 @@ def deep_merge(base: dict, override: dict, *, drop_null: bool = False) -> dict:
 
     This is the field-level precedence used when a spec sourced by ``iri`` is refined by inline metadata: the inline value supervenes and the source (registry entry / ontology default) fills the gaps.
 
-    With ``drop_null`` an override value of ``None`` removes the key at that level instead of setting it, which is how a variant declared as the difference from a curated record drops a slot it does not want (``optimizations: null``).
+    With ``drop_null`` an override value of ``None`` removes the key at that level instead of setting it, at every depth of the override, a mapping ``base`` does not hold included, which is how a variant declared as the difference from a curated record drops a slot it does not want (``optimizations: null``), and how a value an axis or a ``--set`` gives is read (:func:`tvbo.run.study.keyed_entry`).
     """
     out = dict(base)
     if not override:
@@ -519,6 +538,8 @@ def deep_merge(base: dict, override: dict, *, drop_null: bool = False) -> dict:
             out.pop(k, None)
         elif isinstance(v, dict) and isinstance(out.get(k), dict):
             out[k] = deep_merge(out[k], v, drop_null=drop_null)
+        elif isinstance(v, dict) and drop_null:
+            out[k] = deep_merge({}, v, drop_null=True)
         else:
             out[k] = v
     return out

@@ -113,6 +113,28 @@ def jax_float64():
         jax.config.update("jax_enable_x64", previous)
 
 
+@pytest.fixture
+def x64_against():
+    """``fn(context, compute)``: what *compute* returns, run inside JAX's ``enable_x64(context)`` with the process-wide 64-bit setting at the opposite, then the setting read inside that context and after it, so a computation that wrote either setting into the other shows; the process-wide setting is put back as it was once the test is done."""
+    import jax
+
+    from tvbo.utils.jax_precision import enable_x64
+
+    found = jax.config.read("jax_enable_x64")
+
+    def against(context: bool, compute):
+        jax.config.update("jax_enable_x64", not context)
+        with enable_x64(context):
+            computed = compute()
+            inside = jax.config.read("jax_enable_x64")
+        return computed, inside, jax.config.read("jax_enable_x64")
+
+    try:
+        yield against
+    finally:
+        jax.config.update("jax_enable_x64", found)
+
+
 @pytest.fixture(scope="session")
 def icosphere():
     """``fn(subdivisions, radius)`` -> a closed triangulated sphere ``(vertices, faces)``.

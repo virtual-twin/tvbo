@@ -44,7 +44,7 @@ from tvbo.templates.tvboptim.utils import (
     get_node_state_overrides, render_jax_default, get_mode_layout,
     get_all_observations_from_algo, get_transitive_observations_from_algo, get_include_info, get_all_hyperparams, network_axis_leaf, network_leaf_is_matrix,
     classify_network_obs_inputs, coupling_param_keys,
-    initial_conditions_axis_sv, noise_axis_param,
+    initial_conditions_axis_sv, noise_axis_param, axis_scope,
     graph_selection, observation_axes, parameter_keypath,
     has_host_pipeline, pipeline_stage_is_host, observation_closure, data_source_arrays, selection_settings, stage_clock_settings, stage_definitions, monitor_class_name,
     analysis_settings, set_literal, forward_traced_observations, functions_by_name,
@@ -693,8 +693,8 @@ for expl in exploration_list:
         # label uses this so grid coords are named consistently across backends, while
         # the grid state path below uses the bare `pname`.
         _axis_label = pname
-        # Check for dotted notation: ClassName.param_name
-        # If prefix matches a coupling key → coupling param, else dynamics param
+        # The scope the axis binds in, by the one rule a pin of the axis reads too, so a kit pins every axis this grid sweeps.
+        _scope, _scope_prefix, _scope_leaf = axis_scope(pname, couplings=all_couplings, external=external_input_keys, model=model)
         source_key = None
         is_coupling_param = False
         is_external_param = False
@@ -703,7 +703,7 @@ for expl in exploration_list:
         is_ic = False
         ic_row = None
         is_noise_param = False
-        if pname.startswith('noise.'):
+        if _scope == 'noise':
             # `noise.sigma` binds the amplitude leaf on the noise object directly — no wrapper, and `_axis_label` keeps the declared path so grid coords stay named as written.
             is_noise_param = True
             pname = noise_axis_param(pname)
@@ -722,13 +722,13 @@ for expl in exploration_list:
                     f"different question than the one declared. Sweep a scale factor, or "
                     f"declare one sigma shared by every targeted state variable."
                 )
-        elif pname.startswith('network.'):
+        elif _scope == 'network':
             # Split on the first dot so the remainder stays a full attribute path; rsplit would leave a prefix that no longer matches the scope and fall through as a wrong-scope write.
             is_network_param = True
             graph_leaf = network_axis_leaf(pname)
             # `pname` only names the axis' override kwarg, so sanitize it to an identifier; `_axis_label` keeps the declared dotted path for the grid coords.
             pname = re.sub(r'\W', '_', pname[len('network.'):])
-        elif pname.startswith('initial_conditions.'):
+        elif _scope == 'initial_conditions':
             # A deterministic IC ensemble, one trajectory per swept value, distinct from the stochastic n_trials ensemble.
             is_ic = True
             _ic_sv = initial_conditions_axis_sv(axis.parameter)
@@ -749,12 +749,11 @@ for expl in exploration_list:
             ic_row = state_names.index(_ic_state_key)
             pname = re.sub(r'\W', '_', _ic_sv)
         elif '.' in pname:
-            prefix, pname = pname.rsplit('.', 1)
-            is_coupling_param = (prefix in all_couplings)
-            is_external_param = (not is_coupling_param and prefix in external_input_keys)
+            prefix, pname = _scope_prefix, _scope_leaf
+            is_coupling_param = _scope == 'coupling'
+            is_external_param = _scope == 'external'
             # An unrecognised scope would fall through to the dynamics path with the prefix DISCARDED, so `nosie.sigma` silently sweeps a model's own `sigma` instead of the noise.
-            _known_dyn = {str(_n).lower() for _n in (model.name, getattr(model, 'label', None), dynamics_class) if _n}
-            if not is_coupling_param and not is_external_param and prefix.lower() not in _known_dyn and prefix != 'execution':
+            if _scope is None:
                 raise ValueError(
                     f"exploration axis '{axis.parameter}': unknown scope '{prefix}'. The reserved "
                     f"scopes are 'noise.', 'network.', 'initial_conditions.' and "
@@ -1304,9 +1303,8 @@ logger = logging.getLogger("tvbo.run")
 os.environ.setdefault("JAX_PLATFORMS", "${jax_platform}")  # from execution.accelerator=${accelerator}; 'auto' would let JAX detect
 % endif
 import jax
-% if enable_x64:
-jax.config.update("jax_enable_x64", True)  # Required for stable gradient computation
-% endif
+## Set on and off, so a run after another in one process does not compute at the precision of the one before.
+jax.config.update("jax_enable_x64", ${enable_x64})  # from execution.precision
 import jax.numpy as jnp
 import jax.scipy.signal
 import equinox as eqx

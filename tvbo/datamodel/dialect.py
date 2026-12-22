@@ -282,6 +282,13 @@ def _has_slot(cls_name: str, slot: str) -> bool:
     return slot in cls.model_fields
 
 
+def linkml_meta(field) -> dict:
+    """The LinkML metaslots the schema states for the generated Pydantic *field*, such as its ``annotations`` or the text it is ``deprecated`` with; empty for none."""
+    extra = getattr(field, "json_schema_extra", None)
+    meta = extra.get("linkml_meta") if isinstance(extra, dict) else None
+    return meta if isinstance(meta, dict) else {}
+
+
 @cache
 def identifier_field(model_cls) -> str | None:
     """Name of the slot a keyed collection's key maps onto, for a generated Pydantic model.
@@ -290,9 +297,7 @@ def identifier_field(model_cls) -> str | None:
     """
     fields = model_cls.model_fields
     for fname, info in fields.items():
-        extra = info.json_schema_extra
-        meta = extra.get("linkml_meta") if isinstance(extra, dict) else None
-        if isinstance(meta, dict) and "collection_key" in (meta.get("annotations") or {}):
+        if "collection_key" in (linkml_meta(info).get("annotations") or {}):
             return fname
     for candidate in ("name", "id"):
         if candidate in fields:
