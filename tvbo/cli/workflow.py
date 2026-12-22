@@ -1498,6 +1498,20 @@ def _rule_key(name) -> str:
     return re.sub(r"[^0-9A-Za-z]", "_", str(name))
 
 
+def _refuse_clashing_rules(exp_plans, kit_analyses: dict, figures) -> None:
+    """Stop the emission where two declarations of a study kit would render as one Snakemake rule: a rule name keeps only the letters and digits of what it is named for (:func:`_rule_key`) and a fanned rule's gather appends ``_gather``, so an experiment or analysis ``a-b`` meets ``a_b``, and the gather of ``x`` meets ``x_gather``."""
+    owners = [(ep, f"experiment {ep['key']}") for ep in exp_plans]
+    owners += [(r, f"analysis {name!r}") for name, r in kit_analyses.items() if r["rule_name"]]
+    rules = [(rule["rule_name"], what) for rule, what in owners]
+    rules += [(f"{rule['rule_name']}_gather", f"the gather of {what}") for rule, what in owners if _wf.gathers(rule)]
+    rules += [(f["rule_name"], f"figure {f['name']!r}") for f in figures]
+    seen: dict[str, str] = {}
+    for rule, what in rules:
+        if rule in seen:
+            _common.die(f"{seen[rule]} and {what} would both be the Snakemake rule {rule}; rename one of them.")
+        seen[rule] = what
+
+
 def _emit_snakemake_study(
     *,
     spec: str,
@@ -1698,6 +1712,7 @@ def _emit_snakemake_study(
             bundled_code=bundled_code,
             records=fig_records,
             kit_analyses=made,
+            profile=block,
         )
         figure_outputs = [c["output"] for c in fig_ctxs if c["kit_satisfiable"]]
         stranded = [c["name"] for c in fig_ctxs if not c["kit_satisfiable"]]
@@ -1720,6 +1735,7 @@ def _emit_snakemake_study(
     for rule in kit_analyses.values():
         rule["needs_env_layer"] = head is not None and replace(head, engine_block=rule["block"]).needs_env_layer
         rule["extras_venv"] = head.container_extras_venv if head else ""
+    _refuse_clashing_rules(exp_plans, kit_analyses, fig_ctxs if figs else [])
     text = _render_template(
         "snakemake/study.smk.mako",
         exp_plans=exp_plans,
@@ -1751,7 +1767,7 @@ def _emit_snakemake_study(
     (out_dir / "Snakefile").write_text(text, encoding="utf-8")
     _common.info(f"wrote Snakefile ({len(exp_plans)} experiment rule(s))")
     if head is not None:
-        _write_env_files(out_dir, head, setup=head.needs_env_layer)
+        _write_env_files(out_dir, head, setup=any(r["needs_env_layer"] for r in [*exp_plans, *kit_analyses.values()]))
         # A differing per-experiment image becomes that rule's own `container:` directive, but binds reach Apptainer through Snakemake's single `--apptainer-args`, which is per-run and cannot vary per rule, so say so rather than drop them silently.
         _declared = (head.container_binds, head.container_args)
         _divergent = sorted({p.experiment_key for p in plans[1:] if (p.container_binds, p.container_args) != _declared})

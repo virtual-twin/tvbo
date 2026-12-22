@@ -337,6 +337,8 @@ def run(
             _study_run.run_named_analyses(obj, spec, analysis, out_dir, reads=results_root, pins=pins, parts=parts)
         return
 
+    if experiment is not None and kind != "study":
+        _common.die(f"--experiment selects an experiment of a study; {spec} resolves to a {kind}, so drop --experiment.")
     options = _run_options(
         backend=backend,
         set_=set_,

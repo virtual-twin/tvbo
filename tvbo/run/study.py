@@ -12,7 +12,8 @@ import logging
 import re
 import shlex
 from collections.abc import Iterable, Sequence
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -297,6 +298,23 @@ def require_declared(*owners) -> None:
         raise StudyRunError(
             f"this environment lacks packages the spec declares: {listed}. Install them with `pip install {install}`, or pass `--container` an image that holds them."
         )
+
+
+_DECLARED_CHECKED: ContextVar[bool] = ContextVar("tvbo_declared_checked", default=False)
+
+
+@contextmanager
+def declared_checked(*owners):
+    """The scope of a run of *owners*, whose declared packages are checked on entry (:func:`require_declared`) unless a run enclosing it checked its own; nothing run inside asks again, since a study's ``workflow`` may replace the packages one of its experiments declares (:func:`tvbo.run.workflow.required`)."""
+    if _DECLARED_CHECKED.get():
+        yield
+        return
+    require_declared(*owners)
+    token = _DECLARED_CHECKED.set(True)
+    try:
+        yield
+    finally:
+        _DECLARED_CHECKED.reset(token)
 
 
 def _running(study, experiments: list, analyses: list):
@@ -758,12 +776,12 @@ def run_experiment(
     apply_axis_pins(experiment, options.pins)
     apply_max_iterations(experiment, options.max_iterations)
     # A study's run checks its packages and declares what its sample produces once, for every experiment it runs.
-    reading = nullcontext()
+    checked = reading = nullcontext()
     if owner is None:
-        require_declared(experiment)
+        checked = declared_checked(experiment)
         reading = _reading_sample(spec, out_dir, base, options, experiments=experiment_ids(experiment), analyses=())
     ctx = provenance_ctx(spec, experiment if owner is None else owner, out_dir, base=base)
-    with reading:
+    with checked, reading:
         _run_one(
             experiment,
             effective_backend(experiment, options.backend),
@@ -1201,19 +1219,19 @@ def run_named_analyses(
             f"--analysis {','.join(names)} reads {', '.join(absent)}, whose container is not under --results-root {read}. Produce it there first (`tvbo run {spec} --analysis {','.join(absent)} -o {read}`)."
         )
     ordered = [a for a in analyses if analysis_name(a) in needed]
-    require_declared(_running(study, [], ordered))
-    if len(ordered) > len(names):
-        logger.info(f"also producing {len(ordered) - len(names)} upstream analysis container(s) that do not exist yet")
-    _run_study_analyses(
-        study,
-        ordered,
-        spec,
-        read,
-        stage="named",
-        out_dir=out_dir,
-        write_root=write,
-        parts={names[0]: parts} if parts else None,
-    )
+    with declared_checked(_running(study, [], ordered)):
+        if len(ordered) > len(names):
+            logger.info(f"also producing {len(ordered) - len(names)} upstream analysis container(s) that do not exist yet")
+        _run_study_analyses(
+            study,
+            ordered,
+            spec,
+            read,
+            stage="named",
+            out_dir=out_dir,
+            write_root=write,
+            parts={names[0]: parts} if parts else None,
+        )
     if read == write and not pins:
         _rescore(study, spec, out_dir)
     warn_stale_analyses(analyses, spec, write, recomputed=needed, records=select_experiments(study))
@@ -1447,10 +1465,12 @@ def run_study(
         _refuse_reads_of_later_analyses(records, after)
     staged = before if whole else _transient_reads(study, before, records, base)
     running = staged + (after if whole else [])
-    require_declared(_running(study, records, running))
     produced = [analysis_name(a) for a in running]
     ran = [i for r in records for i in experiment_ids(r)]
-    with _reading_sample(spec, out_dir, base, options, experiments=ran, analyses=produced):
+    with (
+        declared_checked(_running(study, records, running)),
+        _reading_sample(spec, out_dir, base, options, experiments=ran, analyses=produced),
+    ):
         _run_study_analyses(study, staged, spec, root, stage="before", out_dir=out_dir, base=base)
         for record in records:
             logger.info(f"running experiment: {getattr(record, 'key', None) or getattr(record, 'label', None)}")
