@@ -54,6 +54,11 @@ def iri_scope(iri) -> tuple[str | None, str | None, str | None]:
     return (None, None, None)
 
 
+def names_a_container(iri) -> bool:
+    """Whether *iri* names a result container: by an ``exp/`` or ``ana/`` scope (:func:`iri_scope`), or by the experiment number it ends on (:func:`experiment_id`)."""
+    return iri_scope(iri)[0] is not None or experiment_id(iri) is not None
+
+
 def _source_id_int(value) -> int:
     """Numeric experiment id from an Experiment, an ``exp-N``/``N`` string, or an int.
 
@@ -519,7 +524,7 @@ def network_file(iri, source_dir=None) -> Path | None:
 
     A network is named by its sidecar on disk, as written or relative to the study that holds *source_dir*, or by the exact id of a curated one (``tvbo:<file stem>``). An ``exp/`` or ``ana/`` scope, a bare experiment number and any other existing file name a result container, which :func:`_where` resolves.
     """
-    if not iri or iri_scope(iri)[0] is not None or experiment_id(iri) is not None:
+    if not iri or names_a_container(iri):
         return None
     for path in _places(iri, source_dir):
         if path.is_file():

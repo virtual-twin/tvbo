@@ -460,6 +460,30 @@ def test_an_analysis_reducing_a_record_across_cells_of_two_machine_classes_is_re
         analysis_io.run_analysis(mean_wall_time[0](), out, write_root=tmp_path / "analyses")
 
 
+def test_validate_reads_a_record_of_two_machine_classes_as_the_run_does(sweep, tmp_path, mean_wall_time):
+    """`tvbo validate study` reads the record of cells timed on two machine classes through the run's reader: a ``coordinate`` read of it, which takes no timing, and an analysis mapped over its cells pass, and an analysis reducing it across the cells is listed, as its run is refused."""
+    from types import SimpleNamespace
+
+    from tvbo.utils import study_checks
+
+    out = _timed_cells(sweep, tmp_path, MIXED)
+    analysis = mean_wall_time[0]
+    study = SimpleNamespace(
+        experiments=[SimpleNamespace(id=200)],
+        analyses=[
+            analysis(coordinate="cell_machine__cpu_model").model_copy(update={"name": "machines"}),
+            analysis().model_copy(update={"name": "per_cell", "apply_on_dimension": ["Kuramoto.omega"]}),
+            analysis().model_copy(update={"name": "across"}),
+        ],
+    )
+    (problem,) = study_checks.binding_problems(study, out)[0]
+    assert problem.startswith("analysis across, argument x: cannot be read as its run reads it (ValueError: ")
+    assert re.search(REFUSED, problem)
+    analysis_io.run_analysis(study.analyses[1], out, write_root=tmp_path / "analyses")
+    with pytest.raises(ValueError, match=REFUSED):
+        analysis_io.run_analysis(study.analyses[2], out, write_root=tmp_path / "analyses")
+
+
 @pytest.mark.parametrize(
     "sel, machine",
     [
