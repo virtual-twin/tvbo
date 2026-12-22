@@ -463,10 +463,17 @@ def _rfftfreq(d, args):
 
 
 def _concatenated(d, args):
+    """``concatenate(x, y, ..., axis)``: the parts joined along *axis*, 0 where no literal gives it, each other axis labelled as an elementwise combination labels it (:func:`_merge_labels`). The joined axis is not followed, since the parts' labels end to end may repeat."""
     parts = [d(a) for a in args if not getattr(a, "is_Integer", False)]
     if not parts or any(p is None for p in parts) or len({_names(p) for p in parts}) > 1:
         return None
-    return tuple((name, None) for name in _names(parts[0]))
+    joined = _axis_of(
+        parts[0], next((a for a in args if getattr(a, "is_Integer", False)), sp.Integer(0)), "concatenate(x, ..., axis)"
+    )
+    return tuple(
+        (name, None if k == joined else _merge_labels(name, [p[k][1] for p in parts]))
+        for k, name in enumerate(_names(parts[0]))
+    )
 
 
 def _percentile(d, args):

@@ -1,0 +1,1 @@
+- `concatenate` in an equation keeps the labels of every axis it does not join where the parts agree on them and refuses parts that label such an axis differently, so an analysis that joins the components of several factorizations keeps its region coordinate.

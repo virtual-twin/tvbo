@@ -411,6 +411,20 @@ def test_a_figure_overrides_its_studys_rule_without_restating_it(tmp_path):
     assert len(axes["<colorbar>"].get_yticks()) > 3, "and its bar keeps the backend's round ticks"
 
 
+@pytest.mark.parametrize("outline", [True, False])
+def test_a_standalone_colour_bar_is_framed_as_the_theme_says(tmp_path, outline):
+    figure = dm.Figure(
+        name="bar",
+        layout="a",
+        panel_numbers=False,
+        theme={"colorbar_outline": outline},
+        panels={"a": dm.Panel(panel_key="a", kind="colorbar", colorbar={"colormap": "viridis", "vmin": 0.0, "vmax": 1.0})},
+    )
+    (slot,) = bsplot.render(figure, str(tmp_path), str(tmp_path / "bar.png")).axes
+    (bar,) = slot.child_axes
+    assert bar.spines["outline"].get_visible() is outline
+
+
 def test_a_panels_scientific_axis_writes_its_exponent_the_way_the_theme_does(tmp_path):
     figure = "    theme: {exponent_as_power: false}\n"
     root = _study(tmp_path, figure=figure)

@@ -68,13 +68,11 @@ def test_each_triangle_of_a_split_matrix_is_outlined_along_its_cells(study):
 
 def test_an_undeclared_colour_and_width_take_the_ink_and_the_axes_weight(study):
     """Unset, the outline is drawn in the palette's ink at the axes' line weight."""
-    import matplotlib.pyplot as plt
-
     from tvbo.plot import palette
 
     (rim,) = _outlines(study, [_layer(outline=P.Outline())])
     assert to_rgba(rim.get_colors()[0]) == pytest.approx(to_rgba(palette.color("ink")))
-    assert rim.get_linewidths()[0] == pytest.approx(plt.rcParams["axes.linewidth"])
+    assert rim.get_linewidths()[0] == pytest.approx(rim.axes.spines["left"].get_linewidth())
 
 
 def test_an_outline_on_a_layer_that_paints_no_cells_is_refused(study):

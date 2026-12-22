@@ -626,6 +626,26 @@ def test_each_cell_of_a_sweep_over_curated_functions_reads_the_padding_as_its_ow
         analysis_io.run_analysis(_curated_sweep("tvbo:functions/Reduce", skips_padding_along=["across"]), tmp_path / "out")
 
 
+def test_validate_reads_a_sweep_over_curated_functions_once_for_each_way_its_functions_read(tmp_path):
+    """`tvbo validate study` reads the arguments of a sweep over curated functions as its run does, in the reading of each function (:func:`tvbo.data.analysis_io.prepare_calls`): over the two seeds that stopped after 4 and 2 steps, a sweep over `SharedGridMedian`, which skips the padding along `across`, passes, and one with `Reduce` beside it, which declares nothing, is listed for each argument that reaches the padding, `values` and `times`, as its run is refused at the first."""
+    from types import SimpleNamespace
+
+    from tvbo.utils import study_checks
+
+    _gather(tmp_path, (0, 4, True), (3, 2, False))
+
+    def problems(*functions):
+        study = SimpleNamespace(experiments=[SimpleNamespace(id=2)], analyses=[_curated_sweep(*functions)])
+        return study_checks.binding_problems(study, tmp_path / "out")[0]
+
+    assert problems("tvbo:functions/SharedGridMedian") == []
+    listed = problems("tvbo:functions/SharedGridMedian", "tvbo:functions/Reduce")
+    assert [problem.partition(" (")[0] for problem in listed] == [
+        f"analysis median, argument {argument}: cannot be read as its run reads it" for argument in ("values", "times")
+    ]
+    assert all("(ValueError: " in problem and "hold 'step' at different extents" in problem for problem in listed)
+
+
 def test_a_curated_function_s_default_names_its_skipped_axis_in_a_sweep_as_alone(tmp_path, monkeypatch):
     """With `SharedGridMedian`'s `across` defaulting to the seeds, an analysis that leaves `across` to that default hands the function the ragged loss with NaN behind the shorter seed alike when it names the function by `iri` and when it sweeps over it."""
     from tvbo.analysis import statistics

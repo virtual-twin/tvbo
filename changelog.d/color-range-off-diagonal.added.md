@@ -1,0 +1,1 @@
+- `color_range: off_diagonal` scales a heatmap over the values off the diagonal of the square matrix it reads, for a connectivity or FC matrix whose diagonal holds each node's value with itself, a 1 or a 0 set rather than measured. It reaches a `share_color` group as the painted values do, and an array that is not square is refused.
