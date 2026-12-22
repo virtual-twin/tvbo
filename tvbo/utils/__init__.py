@@ -528,7 +528,7 @@ def deep_merge(base: dict, override: dict, *, drop_null: bool = False) -> dict:
 
     This is the field-level precedence used when a spec sourced by ``iri`` is refined by inline metadata: the inline value supervenes and the source (registry entry / ontology default) fills the gaps.
 
-    With ``drop_null`` an override value of ``None`` removes the key at that level instead of setting it, at every depth of the override, a mapping ``base`` does not hold included, which is how a variant declared as the difference from a curated record drops a slot it does not want (``optimizations: null``), and how a value an axis or a ``--set`` gives is read (:func:`tvbo.run.study.keyed_entry`).
+    With ``drop_null`` an override value of ``None`` removes the key at that level instead of setting it, which is how a variant declared as the difference from a curated record drops a slot it does not want (``optimizations: null``).
     """
     out = dict(base)
     if not override:
@@ -538,8 +538,6 @@ def deep_merge(base: dict, override: dict, *, drop_null: bool = False) -> dict:
             out.pop(k, None)
         elif isinstance(v, dict) and isinstance(out.get(k), dict):
             out[k] = deep_merge(out[k], v, drop_null=drop_null)
-        elif isinstance(v, dict) and drop_null:
-            out[k] = deep_merge({}, v, drop_null=True)
         else:
             out[k] = v
     return out
@@ -643,6 +641,8 @@ def format_pytree_as_string(
 ) -> str:
     """Recursively formats a JAX pytree structure as a string with Unicode box-drawing characters.
 
+    An object is shown by its attributes, leaving out the slots a record states as null (:data:`tvbo.datamodel.dialect.NULLS_ATTRIBUTE`), which are bookkeeping, not state.
+
     Args:
         pytree (Any): The pytree to format.
         name (str): The name of the current node.
@@ -734,7 +734,9 @@ def format_pytree_as_string(
 
         # If it's a dataclass or a custom class with __dict__ attribute
         elif hasattr(pytree, "__dict__"):
-            items = list(pytree.__dict__.items())
+            from tvbo.datamodel.dialect import NULLS_ATTRIBUTE
+
+            items = [(key, value) for key, value in pytree.__dict__.items() if key != NULLS_ATTRIBUTE]
             for i, (key, value) in enumerate(items):
                 child_result = format_pytree_as_string(
                     value,
@@ -816,7 +818,7 @@ def is_unset(value) -> bool:
 def record_dict(model) -> dict:
     """A generated Pydantic model as the mapping a record states it by.
 
-    The identifier first, then the schema's own slot order, which is the order the generated class declares its fields in. A slot holding ``None`` or an empty collection is omitted: a record states what it says, and a slot nobody wrote is not part of it. Nested models recurse, a date becomes its ISO form, and every other value is passed through — an ``inf`` bound stays ``inf`` rather than becoming the ``null`` a JSON round-trip makes of it.
+    The identifier first, then the schema's own slot order, which is the order the generated class declares its fields in. A slot holding ``None`` or an empty collection is omitted: a record states what it says, and a slot nobody wrote is not part of it. A slot the record states as null, which its recipe wrote as null over the value the curated record its ``iri`` names gives it or an override set to none over a value, is written as ``null`` while it holds none (:func:`tvbo.datamodel.dialect.stated_nulls`), so the record read back under that ``iri`` does not take the value again. Nested models recurse, a date becomes its ISO form, and every other value is passed through — an ``inf`` bound stays ``inf`` rather than becoming the ``null`` a JSON round-trip makes of it.
 
     The one place the Pydantic form of a record is turned into data, so `to_yaml` and any other consumer cannot disagree about what the record says.
     """
@@ -825,7 +827,7 @@ def record_dict(model) -> dict:
 
     from pydantic import BaseModel
 
-    from tvbo.datamodel.dialect import identifier_field
+    from tvbo.datamodel.dialect import identifier_field, stated_nulls
 
     def value_of(value):
         if isinstance(value, BaseModel):
@@ -845,10 +847,11 @@ def record_dict(model) -> dict:
     fields = type(model).model_fields
     identifier = identifier_field(type(model))
     names = ([identifier] if identifier in fields else []) + [n for n in fields if n != identifier]
+    nulls = stated_nulls(model)
     record = {}
     for name in names:
         stated = value_of(getattr(model, name, None))
-        if stated is None or (isinstance(stated, (list, dict)) and not stated):
+        if (stated is None and name not in nulls) or (isinstance(stated, (list, dict)) and not stated):
             continue
         record[fields[name].alias or name] = stated
     return record

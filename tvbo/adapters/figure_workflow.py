@@ -98,11 +98,20 @@ def _exp_key_of(iri, keys) -> str | None:
 
 
 def _panel_bindings(panel) -> list:
-    """Every ``DataRef`` a panel's render opens: each layer's ``used`` and ``label_used``, each annotation's ``used``, ``significance.used`` and ``tail_used``, and the ``used`` naming a surface's mesh, the panel's own and those of every grid cell (``cells:``) and inset it draws, which are drawn as panels are. A grid's ``cell:`` template adds only its surface's mesh, which every cell draws; its layers and annotations are not drawn."""
+    """Every ``DataRef`` a panel's render opens: each layer's ``used`` and ``label_used``, each annotation's ``used``, ``significance.used`` and ``tail_used``, the ``used`` naming a surface's mesh or an equation panel's experiment, and the ``used`` of a heatmap's ``row_tree`` and ``row_groups`` and of a faceted grid's ``groups``, the panel's own and those of every grid cell (``cells:``) and inset it draws, which are drawn as panels are. A grid's ``cell:`` template adds only its surface's mesh, which every cell draws; its layers and annotations are not drawn."""
     layers = getattr(panel, "layers", None) or []
     annotations = getattr(panel, "annotations", None) or []
-    surfaces = (getattr(panel, "surface", None), getattr(getattr(panel, "cell", None), "surface", None))
-    refs = [getattr(holder, "used", None) for holder in (*layers, *annotations, *surfaces)]
+    sources = (  # the meshes and the experiment a panel draws from
+        getattr(panel, "surface", None),
+        getattr(getattr(panel, "cell", None), "surface", None),
+        getattr(panel, "equation", None),
+    )
+    clusters = (
+        getattr(panel, "row_tree", None),
+        getattr(panel, "row_groups", None),
+        getattr(getattr(panel, "grid", None), "groups", None),
+    )
+    refs = [getattr(holder, "used", None) for holder in (*layers, *annotations, *sources, *clusters)]
     refs += [getattr(getattr(a, "significance", None), "used", None) for a in annotations]
     refs += [getattr(a, "tail_used", None) for a in annotations]
     refs += [getattr(layer, "label_used", None) for layer in layers]
@@ -110,10 +119,11 @@ def _panel_bindings(panel) -> list:
     return [ref for ref in refs if ref is not None] + [ref for part in drawn for ref in _panel_bindings(part)]
 
 
-def _figure_bindings(figure):
-    """Every ``DataRef`` the panels of *figure* open (:func:`_panel_bindings`)."""
-    for panel in as_list(getattr(figure, "panels", None)):
-        yield from _panel_bindings(panel)
+def _figure_bindings(figure) -> list:
+    """Every ``DataRef`` a figure's render opens: those of its panels (:func:`_panel_bindings`) and the ``used`` of each end of its ``connectors``."""
+    ends = [end for line in as_list(getattr(figure, "connectors", None)) for end in (line.start, line.end)]
+    panels = [ref for panel in as_list(getattr(figure, "panels", None)) for ref in _panel_bindings(panel)]
+    return panels + [end.used for end in ends if end.used is not None]
 
 
 def _kit_analysis_name(used, made: dict) -> str | None:
@@ -144,7 +154,7 @@ def _figure_inputs(figure, base_dir: Path, exp_plans_by_key: dict, made: dict) -
 
     A ``used`` edge to a KIT experiment resolves to that experiment's rule output (:func:`~tvbo.run.workflow.rule_output_expr`): a gathered sweep's one container, or the ``expand()`` over the files of a fan-out nothing gathers so the figure waits for every one, emitted RAW so Snakemake evaluates it, and one to an analysis the kit runs (*made*) to that analysis rule's output, or to the file the kit stages for a conversion no rule runs. A ``used`` edge to something the kit does not produce (an external/author-time container, or an analysis's own container) falls back to the single container path the ``plot.py`` reads, from the same ``bsplot._container_path`` with ``planned``, emitted as a quoted string: an analysis's container is that path whether or not the analysis has written it yet, so the rule names the file it waits for, and an experiment edge whose container does not resolve is dropped.
 
-    The reference is read through ``bsplot._used_ref``, so the short ``experiment:`` and ``analysis:`` forms register their dependency exactly as a full ``iri`` does. Every binding :func:`_panel_bindings` lists carries the same PROV edge, a layer's plotted result as much as an annotation's printed statistic, its significance or its arrow tail, so all are walked: a figure whose only binding to an experiment is a computed annotation still waits for that run.
+    The reference is read through ``bsplot._used_ref``, so the short ``experiment:`` and ``analysis:`` forms register their dependency exactly as a full ``iri`` does. Every binding :func:`_figure_bindings` lists carries the same PROV edge, a layer's plotted result as much as an annotation's printed statistic, its significance, its arrow tail or a connector's end, so all are walked: a figure whose only binding to an experiment is a computed annotation still waits for that run.
     """
     inputs, seen = [], set()
     for used in _figure_bindings(figure):

@@ -42,7 +42,7 @@ from tvbo.data.registry import (
     told_apart,
 )
 from tvbo.utils import edge_param, is_unset, keyed_items, normalize_params, to_dict, transform_target
-from tvbo.utils.pytree import Pytree, static_spec
+from tvbo.utils.pytree import Pytree, static_record, static_spec
 from tvbo.utils.source import constructing_as_written, current_source_dir
 from tvbo.utils.yaml_loader import resolve_edge_var_aliases
 
@@ -3233,9 +3233,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
 
         The arrays are installed as they arrive — tracers under a transformation — and `matrix` keeps a JAX array a JAX array, its declared transforms applied in ``jnp``, so what a traced computation reads is the leaf JAX gave it and never a pre-trace attribute.
         """
-        import json as _json
-
-        obj = cls(**_json.loads(static))
+        obj = static_record(cls, static)
         object.__setattr__(obj, "_arrays", dict(leaves))
         return obj
 

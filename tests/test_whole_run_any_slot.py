@@ -4,6 +4,7 @@ An axis is a dotted path into the experiment, and a cell is the experiment with 
 """
 
 import copy
+import json
 import re
 import subprocess
 import sys
@@ -2001,3 +2002,32 @@ def test_a_jax_run_computes_at_the_precision_its_enable_x64_asks_for_else_at_the
     asked = {} if x64 is None else {"enable_x64": x64}
     result = _experiment(network={"number_of_nodes": 2, "coupling": {"Linear": {}}}).run(format="jax", **asked)
     assert result.integration.data.dtype.name == dtype
+
+
+_UNBOUNDED = """
+dynamics:
+  iri: tvbo:models/ReducedWongWang
+  parameters:
+    w: {value: 0.5%s}
+integration: {duration: 10.0, step_size: 1.0}
+"""
+
+
+@pytest.mark.parametrize(
+    ("declared", "value"),
+    [(", domain: null", {"value": 0.6}), ("", {"value": 0.6, "domain": None}), (", domain: null", {"label": "weight"})],
+    ids=["the-recipe-states-it", "the-value-states-it", "both-kept-by-a-label"],
+)
+@pytest.mark.parametrize("set_by", ["set", "axis"])
+def test_a_parameter_a_recipe_or_a_value_leaves_unbounded_stays_unbounded_in_the_cell_and_read_back(declared, value, set_by):
+    experiment = SimulationExperiment.from_string(_UNBOUNDED % declared)
+    if set_by == "set":
+        study_run.apply_overrides(experiment, [("dynamics.parameters.w", value)])
+    else:
+        axis = {"explored_labels": ["one"], "explored_values": [value]}
+        space = {"w": {"each_cell": "run", "space": {"dynamics.parameters.w": axis}}}
+        experiment = SimulationExperiment.from_string(_UNBOUNDED % declared + f"explorations: {json.dumps(space)}\n")
+        ((_, experiment),) = built_cells(experiment)
+    experiment.settle()
+    assert experiment.dynamics.parameters["w"].domain is None
+    assert SimulationExperiment.from_string(experiment.to_yaml()).dynamics.parameters["w"].domain is None

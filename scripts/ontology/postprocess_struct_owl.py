@@ -7,12 +7,12 @@ LinkML's `gen-owl` emits a usable OWL file but stops short of the publication-re
 * `owl:versionIRI` pinned to the schema `version`;
 * `owl:versionInfo` mirroring `pav:version`;
 * `dcterms:created` / `dcterms:modified` / `dcterms:creator` / `dcterms:contributor` / `dcterms:description`;
-* an `rdfs:label` on every TVB-O class and property, its name qualified as `_qualify_labels` describes;
-* a class's `title` as its `rdfs:label` and `skos:prefLabel`, with its name as a `skos:altLabel`;
+* an `rdfs:label` in words on every TVB-O class, property and enum value, unique among the terms of the T-box, with the name the schema gives it as its `skos:notation`;
 * no triple for a LinkML annotation tag;
 * a slot's `equals_string` as the one-value data range it means;
-* the data range of a slot open beyond an enum as its datatypes alone;
-* a datatype as filler only of a datatype property;
+* a range that mixes data ranges with classes as the members its property's kind can take;
+* a union or intersection of one distinct member as that member;
+* one kind for every property, and fillers of that kind only;
 * a description of every schema module that terms are `skos:inScheme` of.
 
 We do this as a post-process rather than fighting LinkML's emitter so that future LinkML upgrades remain drop-in.
@@ -25,8 +25,11 @@ from __future__ import annotations
 import argparse
 import pathlib
 import sys
+from collections import Counter
+from urllib.parse import unquote
 
 import yaml
+from _schema import SCHEMA, phrase, term_label
 from canonical_ttl import write_canonical
 from linkml.generators.owlgen import OwlSchemaGenerator
 from linkml_runtime.utils.schemaview import SchemaView
@@ -35,7 +38,6 @@ from rdflib.collection import Collection
 from rdflib.namespace import DCTERMS, OWL, RDF, RDFS, SKOS, XSD
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-DEFAULT_SCHEMA = REPO / "schema" / "tvbo_datamodel.yaml"
 DEFAULT_OWL = REPO / "ontology" / "tvb-o-struct.owl"
 
 CANONICAL_IRI = URIRef("https://w3id.org/tvbo/struct")
@@ -87,55 +89,186 @@ def _equals_string_as_one_of(g: Graph, view: SchemaView) -> None:
         Collection(g, facets).clear()
         g.remove((filler, OWL.withRestrictions, None))
         g.remove((filler, OWL.onDatatype, None))
-        one_of = BNode()
-        Collection(g, one_of, [Literal(patterns[0])])
-        g.add((filler, OWL.oneOf, one_of))
+        _one_of(g, filler, patterns)
 
 
-def _data_ranges_hold_no_enum(g: Graph, enums: set[URIRef]) -> None:
-    """Write the data range of a slot that is open beyond an enum as its datatypes alone, and point the property at the enum with `rdfs:seeAlso`.
+def _one_of(g: Graph, data_range, values: list[str]) -> None:
+    """State that *data_range* holds exactly the strings *values*."""
+    members = BNode()
+    Collection(g, members, [Literal(value) for value in values])
+    g.add((data_range, OWL.oneOf, members))
 
-    `any_of: [{range: UnitEnum}, {range: string}]` makes a datatype property, and `gen-owl` writes its range and every `owl:allValuesFrom` on it as a union of the enum's class and `xsd:string`. A class is no data range, so OWLAPI reads the enum and each of its members as a datatype it cannot parse and mints `owlapi/error#ErrorN` for it. Every value of such a slot is a literal, so the datatypes that remain state the range exactly; one that remains alone replaces the union, which needs two members. A union with any member that is neither an enum nor a datatype is left as written.
+
+def _operands(g: Graph, node):
+    """The list node of the operands of *node* when it is a union or an intersection, else None."""
+    return g.value(node, OWL.unionOf) or g.value(node, OWL.intersectionOf)
+
+
+def _combinations(g: Graph) -> list:
+    """Every union and intersection in *g*, with the list node of its operands."""
+    return [(s, o) for p in (OWL.unionOf, OWL.intersectionOf) for s, o in g.subject_objects(p)]
+
+
+def _see_also_classes(g: Graph, prop: URIRef, node) -> None:
+    """Point the datatype property *prop* with `rdfs:seeAlso` at every named class *node* is or combines, which a data range cannot hold."""
+    for cls in _named_members(g, node):
+        if not _is_data_range(g, cls):
+            g.add((prop, RDFS.seeAlso, cls))
+
+
+def _is_data_range(g: Graph, node) -> bool:
+    """Whether the class expression or data range *node* is a data range: a datatype, a datatype restriction, a set of literals, or a union or intersection of data ranges."""
+    if isinstance(node, URIRef):
+        return node in XSD or node == RDFS.Literal or (node, RDF.type, RDFS.Datatype) in g
+    if (node, OWL.onDatatype, None) in g or (node, RDF.type, RDFS.Datatype) in g:
+        return True
+    one_of = g.value(node, OWL.oneOf)
+    if one_of is not None:
+        return all(isinstance(member, Literal) for member in g.items(one_of))
+    combined = _operands(g, node)
+    return combined is not None and all(_is_data_range(g, member) for member in g.items(combined))
+
+
+def _named_members(g: Graph, node) -> list:
+    """The named classes and datatypes *node* is or combines, through nested unions and intersections."""
+    if isinstance(node, URIRef):
+        return [node]
+    combined = _operands(g, node)
+    return [leaf for member in g.items(combined) for leaf in _named_members(g, member)] if combined is not None else []
+
+
+def _properties_holding(g: Graph, node) -> set:
+    """The properties whose `rdfs:range` or whose `owl:allValuesFrom` restriction holds the class expression *node*, directly or as a member of an enclosing union or intersection."""
+    found = set()
+    for holder, predicate in g.subject_predicates(node):
+        if predicate == RDFS.range:
+            found.add(holder)
+        elif predicate == OWL.allValuesFrom:
+            found.add(g.value(holder, OWL.onProperty))
+        elif predicate in (RDF.first, RDF.rest, OWL.unionOf, OWL.intersectionOf):
+            found |= _properties_holding(g, holder)
+    return found
+
+
+def _fillers(g: Graph, prop: URIRef) -> list:
+    """The ranges of *prop*: its `rdfs:range` and the filler of every `owl:allValuesFrom` restriction on it, with the holder and predicate that state each."""
+    found = [(prop, RDFS.range, rng) for rng in g.objects(prop, RDFS.range)]
+    for restriction in g.subjects(OWL.onProperty, prop):
+        found += [(restriction, OWL.allValuesFrom, filler) for filler in g.objects(restriction, OWL.allValuesFrom)]
+    return found
+
+
+def _drop_expression(g: Graph, node) -> None:
+    """Remove the anonymous class expression or data range *node* and every anonymous node it holds."""
+    if isinstance(node, URIRef):
+        return
+    for _, _, held in list(g.triples((node, None, None))):
+        _drop_expression(g, held)
+    g.remove((node, None, None))
+
+
+def _one_kind_per_property(g: Graph, enums: set[URIRef]) -> None:
+    """Declare every property `gen-owl` declares both an object and a datatype property as one of them: an object property where any class but an enum ranges it, a datatype property otherwise.
+
+    `gen-owl` mints one property per slot name, and the classes that declare an attribute of that name give it different ranges: `atlas` is a BrainAtlas in one and a string in another, `format` a `SparseFormat` in one and a string in another. OWL 2 DL holds a property to one kind. Where an object can be written, the literal beside it is the YAML dialect's way to name or abbreviate one (an atlas by name, a coupling by its key, a node by index), so the property is an object property; where none can, the values are literals and an enum lists the spellings they may take.
 
     Args:
         g: The parsed T-box, mutated in place.
         enums: The IRIs `gen-owl` gives the schema's enums.
     """
-    for union, members in list(g.subject_objects(OWL.unionOf)):
+    for prop in set(g.subjects(RDF.type, OWL.ObjectProperty)) & set(g.subjects(RDF.type, OWL.DatatypeProperty)):
+        leaves = [leaf for _, _, filler in _fillers(g, prop) for leaf in _named_members(g, filler)]
+        object_form = any(leaf not in enums and not _is_data_range(g, leaf) for leaf in leaves)
+        g.remove((prop, RDF.type, OWL.DatatypeProperty if object_form else OWL.ObjectProperty))
+
+
+def _expressions_match_property_kind(g: Graph) -> None:
+    """Reduce every union or intersection that mixes data ranges with classes to the members its property can take: the data ranges for a datatype property, which points at the classes with `rdfs:seeAlso`, the classes for an object property.
+
+    `any_of` lets a slot take a literal or an object: `unit` a `UnitEnum` value or any string, `Edge.coupling` an inline Coupling or the key of a declared one, `n_parallel` a `ScalarValue`, an integer or `auto`. `gen-owl` writes such a slot's range and every `owl:allValuesFrom` on it as a union of its `any_of` ranges, intersected with its `range` where it has one, so classes and data ranges meet in one expression. OWL 2 DL forbids that: OWLAPI reads a datatype in a class expression as a class, and from then on parses every `owl:allValuesFrom` on that datatype in the ontology as an object restriction, punning each datatype property it restricts. The property's kind says what its values are, an enum value or the individual a shorthand names, so the members of the other kind go and the expression is typed as what remains.
+
+    Args:
+        g: The parsed T-box, mutated in place.
+
+    Raises:
+        SystemExit: A mixed expression held by no property, or by properties of more than one kind.
+    """
+    for node, members in _combinations(g):
         items = list(g.items(members))
-        enum_members = [member for member in items if member in enums]
-        datatypes = [member for member in items if member in XSD or (member, RDF.type, RDFS.Datatype) in g]
-        if not enum_members or not datatypes or len(enum_members) + len(datatypes) != len(items):
+        data = [member for member in items if _is_data_range(g, member)]
+        classes = [member for member in items if member not in data]
+        if not data or not classes:
             continue
-        single = datatypes[0] if len(datatypes) == 1 else None
-        for holder, predicate in list(g.subject_predicates(union)):
-            prop = holder if predicate == RDFS.range else g.value(holder, OWL.onProperty)
-            if prop is not None:
-                for enum in enum_members:
-                    g.add((prop, RDFS.seeAlso, enum))
-            if single is not None:
-                g.remove((holder, predicate, union))
-                g.add((holder, predicate, single))
+        props = _properties_holding(g, node)
+        kinds = {kind for prop in props for kind in (OWL.DatatypeProperty, OWL.ObjectProperty) if (prop, RDF.type, kind) in g}
+        if len(kinds) != 1:
+            raise SystemExit(
+                f"An expression of {[str(m) for m in items]} holds values of {sorted(map(str, props))}, which are not properties of one kind."
+            )
+        data_property = kinds == {OWL.DatatypeProperty}
+        keep, drop = (data, classes) if data_property else (classes, data)
+        if data_property:
+            for prop in props:
+                for member in classes:
+                    _see_also_classes(g, prop, member)
         Collection(g, members).clear()
-        if single is not None:
-            g.remove((union, None, None))
-        else:
-            Collection(g, members, datatypes)
+        for member in drop:
+            _drop_expression(g, member)
+        Collection(g, members, keep)
+        g.remove((node, RDF.type, None))
+        g.add((node, RDF.type, RDFS.Datatype if data_property else OWL.Class))
 
 
-def _only_datatype_properties_take_a_datatype_filler(g: Graph) -> None:
-    """Remove every `owl:allValuesFrom` restriction that gives a datatype as filler to a property not declared a datatype property.
+def _collapse_one_member_expressions(g: Graph) -> None:
+    """Replace every union or intersection with one distinct member by that member.
 
-    A slot declared `implements: owl:ObjectProperty` over the range `uriorcurie` holds IRIs. `gen-owl` types its property accordingly and still writes the range's datatype, `xsd:anyURI`, as the filler of the property's restriction. A data range on any other kind of property is not OWL 2 DL: OWLAPI then declares the property a datatype property as well and can no longer read its values.
+    OWL 2 needs two operands in either, and `gen-owl` writes a slot's `range` beside its `any_of` as their intersection, so a slot whose `any_of` repeats its range, or narrows to it, yields `intersectionOf(X, X)`, which OWLAPI reads as a one-operand intersection.
 
     Args:
         g: The parsed T-box, mutated in place.
     """
-    for restriction, prop in list(g.subject_objects(OWL.onProperty)):
-        filler = g.value(restriction, OWL.allValuesFrom)
-        if filler in XSD and (prop, RDF.type, OWL.DatatypeProperty) not in g:
-            g.remove((None, None, restriction))
-            g.remove((restriction, None, None))
+    collapsed = True
+    while collapsed:
+        collapsed = False
+        for node, members in _combinations(g):
+            distinct = list(dict.fromkeys(g.items(members)))
+            if len(distinct) != 1 or (node, None, members) not in g:
+                continue
+            for holder, held_by in list(g.subject_predicates(node)):
+                g.remove((holder, held_by, node))
+                g.add((holder, held_by, distinct[0]))
+            Collection(g, members).clear()
+            g.remove((node, None, None))
+            collapsed = True
+
+
+def _fillers_match_property_kind(g: Graph, spellings: dict[URIRef, list[str]]) -> None:
+    """Give every range and `owl:allValuesFrom` restriction a filler of its property's kind: an enum on a datatype property becomes the set of its permissible values' spellings, any other filler of the other kind goes, and a datatype property points with `rdfs:seeAlso` at each class it loses.
+
+    `gen-owl` writes a slot's range as its filler whatever kind the property takes: `xsd:anyURI` for a slot that `implements: owl:ObjectProperty` over `uriorcurie`, an enum for a datatype property whose other classes take a string. Either is outside OWL 2 DL, and OWLAPI repairs it by declaring the property of the other kind as well, punning it.
+
+    Args:
+        g: The parsed T-box, mutated in place.
+        spellings: The permissible values of every enum, by the IRI `gen-owl` gives it.
+    """
+    for prop in {s for t in (OWL.ObjectProperty, OWL.DatatypeProperty) for s in g.subjects(RDF.type, t)}:
+        data_property = (prop, RDF.type, OWL.DatatypeProperty) in g
+        for holder, predicate, filler in _fillers(g, prop):
+            if _is_data_range(g, filler) == data_property:
+                continue
+            if data_property:
+                _see_also_classes(g, prop, filler)
+            g.remove((holder, predicate, filler))
+            if data_property and filler in spellings:
+                one_of = BNode()
+                g.add((one_of, RDF.type, RDFS.Datatype))
+                _one_of(g, one_of, spellings[filler])
+                g.add((holder, predicate, one_of))
+                continue
+            if predicate == OWL.allValuesFrom:
+                g.remove((None, None, holder))
+                g.remove((holder, None, None))
+            _drop_expression(g, filler)
 
 
 def _describe_schemes(g: Graph, view: SchemaView) -> None:
@@ -159,19 +292,14 @@ def _describe_schemes(g: Graph, view: SchemaView) -> None:
 
 
 def _split_scope(local: str) -> tuple[str | None, str]:
-    """Split a TVB-O local name into the scope it is nested in and its bare name.
-
-    The scope is the enum before `#` (`DimensionType#time`) or the module path before the last `/` (`study/role`), its own `/` written as `.`; a top-level term (`license`) has none.
+    """Split the local name of a TVB-O class or property into the module path it is nested in, its own `/` written as `.` (`study/role`: `study`, `role`), and its bare name; a top-level term (`license`) has no module.
 
     Args:
-        local: The IRI after `https://w3id.org/tvbo/`.
+        local: The IRI after `https://w3id.org/tvbo/`, without a `#` fragment.
 
     Returns:
-        The scope, or `None` for a top-level term, and the bare name.
+        The module, or `None` for a top-level term, and the bare name.
     """
-    if "#" in local:
-        scope, name = local.split("#", 1)
-        return scope, name
     head, _, tail = local.rpartition("/")
     return (head.replace("/", "."), tail) if head and tail else (None, local)
 
@@ -189,53 +317,46 @@ def _drop_annotation_tags(g: Graph) -> None:
         g.remove((None, predicate, None))
 
 
-def _qualify_labels(g: Graph) -> None:
-    """Label every TVB-O class and property by its name as written, qualified where the bare name could repeat another term's label, and keep the bare name as its `skos:notation`.
+def _label_terms(g: Graph, view: SchemaView) -> None:
+    """Label every TVB-O class, property and enum value in words, and keep the name the schema gives it as its `skos:notation`.
 
-    The qualifier answers two facts the code cannot show:
-
-    * **Local-name collisions.** A LinkML enum's permissible value, and a slot nested under a sub-namespace, both carry a bare local name that repeats across parents — `DimensionType#time` vs `EventType#time` vs `SamplingAxis#time`, or `tvb-o/dbs/scale` vs `tvb-o/software/scale`. The parent is the IRI fragment before `#`, or the path before the final `/`, and the label becomes `"<value> (<parent>)"`; an unscoped sibling such as `tvb-o/scale` is the canonical one and keeps its bare label.
-    * **Slot labels against imported classes.** A top-level TVBO property (`tvbo:x`, `tvbo:license`) shares its readable label with an InterLex or SANDS class of the same name. Only the TVBO side is qualified, to `"<name> (slot)"`; the imported class label is left untouched.
-
-    This applies both to a term whose label is its bare name and to one `gen-owl` leaves unlabeled, as it does every attribute that more than one class declares; a top-level class keeps, or gets, its bare name.
-
-    Args:
-        g: The parsed T-box, mutated in place.
-    """
-    properties = {s for t in SLOT_TYPES for s in g.subjects(RDF.type, t)}
-    for term in properties | set(g.subjects(RDF.type, OWL.Class)):
-        if not (isinstance(term, URIRef) and term.startswith(TVBO)):
-            continue
-        scope, name = _split_scope(term[len(TVBO) :])
-        qualifier = scope or ("slot" if term in properties else None)
-        bare = Literal(name)
-        labels = set(g.objects(term, RDFS.label))
-        if labels and (qualifier is None or bare not in labels):
-            continue
-        g.remove((term, RDFS.label, bare))
-        if qualifier:
-            g.add((term, SKOS.notation, bare))
-        g.add((term, RDFS.label, Literal(f"{name} ({qualifier})" if qualifier else name)))
-
-
-def _name_classes_by_title(g: Graph, view: SchemaView) -> None:
-    """Name every class that has a `title` by that title, as its `rdfs:label` and `skos:prefLabel`, and keep the class name as a `skos:altLabel`.
-
-    The class name is what code and specs write, the title the name a reader is shown: `Dynamics` is titled `DynamicalSystem`. `gen-owl` labels a class by its name and writes its title as `dcterms:title`, a document's title.
+    A property is labelled in lower case (`model type`), a class in sentence case (`Simulation experiment`, or its `title`: `Dynamical system` for `Dynamics`), and an enum value as written, a `_` as a space, followed by its enum (`neural mass (model type)`), since one value recurs across enums (`time` in `DimensionType`, `EventType` and `SamplingAxis`). Two terms of one label are told apart: one nested in a schema module adds the module (`description (sw)` beside the top-level `description`), and a top-level one that shares its label with a term of another vocabulary, such as the SANDS slot `x` from InterLex, adds `TVB-O`. `gen-owl` labels a class by its name and writes its title as `dcterms:title`, a document's title, which goes.
 
     Args:
         g: The parsed T-box, mutated in place.
         view: The LinkML schema with its imports, read for every class's `title`.
+
+    Raises:
+        SystemExit: Two top-level terms that only their IRIs tell apart.
     """
-    for cls in view.all_classes().values():
-        if not cls.title:
+    titles = {URIRef(view.get_uri(cls, expand=True)): cls.title for cls in view.all_classes().values() if cls.title}
+    properties = {s for t in SLOT_TYPES for s in g.subjects(RDF.type, t)}
+    labels, scopes = {}, {}
+    for term in properties | set(g.subjects(RDF.type, OWL.Class)):
+        if not (isinstance(term, URIRef) and term.startswith(TVBO)):
             continue
-        term, title = URIRef(view.get_uri(cls, expand=True)), Literal(cls.title)
+        local, _, value = term[len(TVBO) :].partition("#")
+        if value:
+            name = unquote(value)
+            labels[term] = f"{name.replace('_', ' ')} ({phrase(local)})"
+        else:
+            scopes[term], name = _split_scope(local)
+            labels[term] = term_label(name, titles.get(term), prop=term in properties)
         g.remove((term, RDFS.label, None))
-        g.remove((term, DCTERMS.title, title))
-        g.add((term, RDFS.label, title))
-        g.add((term, SKOS.prefLabel, title))
-        g.add((term, SKOS.altLabel, Literal(cls.name)))
+        g.remove((term, DCTERMS.title, None))
+        g.set((term, SKOS.notation, Literal(name)))
+    others = Counter(str(label) for label in g.objects(None, RDFS.label))
+    for nested in (True, False):
+        taken = others + Counter(labels.values())
+        for term, scope in scopes.items():
+            if bool(scope) is nested and taken[labels[term]] > 1:
+                labels[term] += f" ({scope or 'TVB-O'})"
+    taken = others + Counter(labels.values())
+    clashes = sorted({label for label in labels.values() if taken[label] > 1})
+    if clashes:
+        raise SystemExit(f"Terms of TVB-O share the labels {clashes}, though no module tells them apart.")
+    for term, label in labels.items():
+        g.add((term, RDFS.label, Literal(label)))
 
 
 def _augment(g: Graph, schema: dict) -> None:
@@ -339,7 +460,7 @@ def _augment(g: Graph, schema: dict) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--schema", type=pathlib.Path, default=DEFAULT_SCHEMA)
+    ap.add_argument("--schema", type=pathlib.Path, default=SCHEMA)
     ap.add_argument("--input", type=pathlib.Path, required=True, help="The Turtle `gen-owl` wrote for the schema")
     ap.add_argument("--owl", type=pathlib.Path, default=DEFAULT_OWL, help="Where to write the T-box, as RDF/XML")
     args = ap.parse_args()
@@ -354,12 +475,14 @@ def main() -> int:
     view = generator.schemaview
     _retype_float_facets(g)
     _equals_string_as_one_of(g, view)
-    _data_ranges_hold_no_enum(g, {generator._enum_uri(name) for name in view.all_enums()})
-    _only_datatype_properties_take_a_datatype_filler(g)
+    spellings = {generator._enum_uri(name): list(enum.permissible_values) for name, enum in view.all_enums().items()}
+    _one_kind_per_property(g, set(spellings))
+    _expressions_match_property_kind(g)
+    _collapse_one_member_expressions(g)
+    _fillers_match_property_kind(g, spellings)
     _describe_schemes(g, view)
     _drop_annotation_tags(g)
-    _qualify_labels(g)
-    _name_classes_by_title(g, view)
+    _label_terms(g, view)
     _augment(g, schema)
     write_canonical(g, args.owl, format="xml")
     print(f"\u2713 Augmented ontology header in {args.owl}")

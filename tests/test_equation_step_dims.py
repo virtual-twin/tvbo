@@ -134,6 +134,25 @@ def test_two_spectra_on_different_frequencies_are_refused_rather_than_paired_by_
         _frequencies(f"{WELCH} - welch(x, hann(128), 50.0, 64, 256, 1)", fs=100.0)
 
 
+def test_concatenate_keeps_the_labels_of_the_axes_it_does_not_join():
+    """Components of two factorizations joined along their component axis keep the regions both label; the joined axis, whose labels end to end may repeat, is not followed."""
+    regions = np.array(["a", "b", "c"])
+    env = {"x": (("component", np.arange(2)), ("node", regions)), "y": (("component", np.arange(3)), ("node", regions))}
+    axes = dict(expression_axes(_expr("concatenate(x, y, 0)", "x", "y"), env))
+    assert axes["component"] is None
+    np.testing.assert_array_equal(axes["node"], regions)
+
+
+def test_concatenate_refuses_parts_that_label_an_axis_it_does_not_join_differently():
+    """Parts whose regions differ would be stacked by position, so the join is refused naming the axis, as an elementwise combination is."""
+    env = {
+        "x": (("component", np.arange(2)), ("node", np.array(["a", "b", "c"]))),
+        "y": (("component", np.arange(3)), ("node", np.array(["a", "b", "d"]))),
+    }
+    with pytest.raises(ValueError, match="`node`"):
+        expression_axes(_expr("concatenate(x, y, 0)", "x", "y"), env)
+
+
 def test_every_axis_taking_primitive_has_a_rule_or_is_unknown():
     """The table must cover the vocabulary: a primitive that takes an axis either follows a rule or is explicitly unknown, so adding one to the parser cannot silently fall into the elementwise default."""
     for name in AXIS_ARGUMENTS:

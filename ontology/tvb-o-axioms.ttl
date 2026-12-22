@@ -354,7 +354,6 @@ tvbo:SparseDelayGraph a owl:Class ;
 #     `used:`, which the study records per instance.
 
 tvbo:Analysis
-    rdfs:label   "Analysis"@en ;
     rdfs:comment "A quantity obtained by analysing a model, its solve, a derived loss, simulated results, or empirical data — as opposed to transforming a recorded trajectory. Analysing a solve is named by Analysis.type (see AnalysisObservable); analysing saved data is named by the callable invoked over the arrays it used."@en .
 
 tvbo:AnalysisObservable a owl:Class ;
@@ -547,6 +546,36 @@ tvbo:criticalValue a owl:DatatypeProperty, owl:FunctionalProperty ;
     rdfs:range xsd:double ;
     rdfs:label "critical value"@en .
 
+# §4.3a Model types: one subclass of tvbo:Dynamics per `ModelType` value, which the reasoner assigns each record from its `model_type`.
+tvbo:NeuralMassModel a owl:Class ; rdfs:subClassOf tvbo:Dynamics ;
+    rdfs:label "Neural mass model"@en ;
+    skos:definition "A dynamical system whose state variables are the mean activity of neural populations, such as their mean membrane potential or firing rate, in place of the activity of their single neurons."@en .
+tvbo:MeanFieldModel a owl:Class ; rdfs:subClassOf tvbo:NeuralMassModel ;
+    rdfs:label "Mean-field model"@en ;
+    skos:definition "A neural mass model derived from a network of spiking neurons by a mean-field reduction, such as the Ott-Antonsen ansatz for quadratic integrate-and-fire neurons."@en .
+tvbo:SpikingNeuronModel a owl:Class ; rdfs:subClassOf tvbo:Dynamics ;
+    rdfs:label "Spiking neuron model"@en ;
+    skos:definition "A dynamical system of one neuron whose membrane potential spikes, such as a Hodgkin-Huxley, integrate-and-fire or Izhikevich neuron."@en .
+tvbo:PhaseOscillatorModel a owl:Class ; rdfs:subClassOf tvbo:Dynamics ;
+    rdfs:label "Phase oscillator model"@en ;
+    skos:definition "A phase-reduced or Kuramoto-type oscillator."@en .
+tvbo:PhenomenologicalModel a owl:Class ; rdfs:subClassOf tvbo:Dynamics ;
+    rdfs:label "Phenomenological model"@en ;
+    skos:definition "A dynamical system that reproduces macroscopic neural dynamics, such as the onset and offset of seizures, without a derivation from the biophysics that produces them."@en .
+tvbo:NeuralFieldModel a owl:Class ; rdfs:subClassOf tvbo:Dynamics ;
+    rdfs:label "Neural field model"@en ;
+    skos:definition "A dynamical system of neural activity distributed continuously over space, given by integro-differential or partial differential equations."@en .
+tvbo:GenericDynamicalSystem a owl:Class ; rdfs:subClassOf tvbo:Dynamics ;
+    rdfs:label "Generic dynamical system"@en ;
+    skos:definition "A dynamical system not specific to neural modelling, such as a normal form, a chaotic flow or an iterated map."@en .
+[ a owl:Class ; owl:intersectionOf ( tvbo:Dynamics [ a owl:Restriction ; owl:onProperty tvbo:model_type ; owl:hasValue <https://w3id.org/tvbo/ModelType#neural_mass> ] ) ] rdfs:subClassOf tvbo:NeuralMassModel .
+[ a owl:Class ; owl:intersectionOf ( tvbo:Dynamics [ a owl:Restriction ; owl:onProperty tvbo:model_type ; owl:hasValue <https://w3id.org/tvbo/ModelType#mean_field> ] ) ] rdfs:subClassOf tvbo:MeanFieldModel .
+[ a owl:Class ; owl:intersectionOf ( tvbo:Dynamics [ a owl:Restriction ; owl:onProperty tvbo:model_type ; owl:hasValue <https://w3id.org/tvbo/ModelType#spiking> ] ) ] rdfs:subClassOf tvbo:SpikingNeuronModel .
+[ a owl:Class ; owl:intersectionOf ( tvbo:Dynamics [ a owl:Restriction ; owl:onProperty tvbo:model_type ; owl:hasValue <https://w3id.org/tvbo/ModelType#phase_oscillator> ] ) ] rdfs:subClassOf tvbo:PhaseOscillatorModel .
+[ a owl:Class ; owl:intersectionOf ( tvbo:Dynamics [ a owl:Restriction ; owl:onProperty tvbo:model_type ; owl:hasValue <https://w3id.org/tvbo/ModelType#phenomenological> ] ) ] rdfs:subClassOf tvbo:PhenomenologicalModel .
+[ a owl:Class ; owl:intersectionOf ( tvbo:Dynamics [ a owl:Restriction ; owl:onProperty tvbo:model_type ; owl:hasValue <https://w3id.org/tvbo/ModelType#field> ] ) ] rdfs:subClassOf tvbo:NeuralFieldModel .
+[ a owl:Class ; owl:intersectionOf ( tvbo:Dynamics [ a owl:Restriction ; owl:onProperty tvbo:model_type ; owl:hasValue <https://w3id.org/tvbo/ModelType#generic> ] ) ] rdfs:subClassOf tvbo:GenericDynamicalSystem .
+
 #
 # ─────────────────────────────────────────────────────────────────
 # §4.4 Model features (intrinsic structural traits, distinct from
@@ -561,6 +590,21 @@ tvbo:ModelFeature a owl:Class ;
 tvbo:hasModelFeature a owl:ObjectProperty ;
     rdfs:range tvbo:ModelFeature ;
     rdfs:label "has model feature"@en .
+
+tvbo:hasParameter a owl:ObjectProperty ;
+    rdfs:range tvbo:Parameter ;
+    rdfs:label "has parameter"@en ;
+    rdfs:comment "Links a curated record, such as a model or a coupling function, to one of its parameters."@en .
+
+tvbo:hasStateVariable a owl:ObjectProperty ;
+    rdfs:range tvbo:StateVariable ;
+    rdfs:label "has state variable"@en ;
+    rdfs:comment "Links a curated model to one of its state variables."@en .
+
+tvbo:hasDerivedVariable a owl:ObjectProperty ;
+    rdfs:range tvbo:DerivedVariable ;
+    rdfs:label "has derived variable"@en ;
+    rdfs:comment "Links a curated model to one of its derived variables."@en .
 
 tvbo:requiresCoupling a owl:ObjectProperty ;
     rdfs:domain tvbo:Dynamics ;
@@ -597,7 +641,7 @@ tvbo:ExcitatoryInhibitorySubpopulations
     tvbo:requiresCoupling              <https://w3id.org/tvbo/coupling_functions/SigmoidalJansenRit> .
 
 <https://w3id.org/tvbo/models/Epileptor>
-    rdfs:label "Epileptor"@en ;
+    skos:prefLabel "Epileptor"@en ;
     tvbo:modelsAnatomicalRegion        UBERON:0002728 ;          # hippocampus (mesial temporal lobe)
     dcterms:subject                    MESH:D004827 ;            # Epilepsy
     tvbo:phaseSpaceDimension           6 ;
@@ -647,7 +691,6 @@ tvbo:ExcitatoryInhibitorySubpopulations
     tvbo:hasModelFeature               tvbo:ExcitatoryInhibitorySubpopulations .
 
 <https://w3id.org/tvbo/models/ReducedWongWangFunc>
-    rdfs:label     "Reduced Wong-Wang (functional)"@en ;
     skos:prefLabel "Reduced Wong-Wang (functional)"@en ;
     tvbo:modelsAnatomicalRegion        UBERON:0000956 ;
     tvbo:phaseSpaceDimension           1 ;
@@ -665,8 +708,6 @@ tvbo:ExcitatoryInhibitorySubpopulations
 
 # Jansen-Rit family — 6-D cortical column with sigmoid activation.
 <https://w3id.org/tvbo/models/Jansen1995>
-    rdfs:label     "Jansen 1995"@en ;
-    skos:prefLabel "Jansen 1995"@en ;
     tvbo:modelsAnatomicalRegion        UBERON:0000956 ;
     tvbo:modelsCellType                CL:0000598, CL:0000099 ;
     tvbo:modelsNeurotransmitterSystem  GO:0035249, GO:0007214 ;
@@ -680,7 +721,6 @@ tvbo:ExcitatoryInhibitorySubpopulations
     tvbo:hasModelFeature               tvbo:SigmoidActivation .
 
 <https://w3id.org/tvbo/models/JansenRit1995>
-    skos:prefLabel "Jansen-Rit 1995"@en ;
     tvbo:modelsAnatomicalRegion        UBERON:0000956 ;
     tvbo:phaseSpaceDimension           6 ;
     tvbo:exhibitsRegime                tvbo:Oscillatory, tvbo:Quiescent ;
@@ -770,7 +810,6 @@ tvbo:ExcitatoryInhibitorySubpopulations
     tvbo:hasTimescaleSeparation        false .
 
 <https://w3id.org/tvbo/models/Kuramoto2>
-    rdfs:label     "Kuramoto (extended)"@en ;
     skos:prefLabel "Kuramoto (extended)"@en ;
     tvbo:phaseSpaceDimension           2 ;
     tvbo:exhibitsRegime                tvbo:Oscillatory ;

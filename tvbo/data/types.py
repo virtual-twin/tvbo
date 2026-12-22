@@ -1420,6 +1420,10 @@ class SimulationResult:
         return f"SimulationResult{shape_str}{obs_str}"
 
 
+HISTORY_TRACKS = ("stage", "wall_time")
+"""The tracks an algorithm's history holds of its own beside the quantities it tracks: ``wall_time``, the wall-clock seconds of each record, and ``stage``, the stage of each record under ``history: all_stages`` (:meth:`AlgorithmResult.join_stages`). No tracked quantity takes one of these names (:func:`tvbo.classes.optimization.refuse_reserved_tracks`), and the convergence summary leaves them out."""
+
+
 def _first_finite_record(records) -> int:
     """Index of the first record, along the leading axis, whose entries are all finite; zero where fewer than two records are, or where the records are not numbers."""
     try:
@@ -1500,14 +1504,14 @@ class AlgorithmResult:
         self.convergence = self._compute_convergence()
 
     def _compute_convergence(self):
-        """Convergence metrics from history: for every recorded quantity its last record as `<quantity>_final` and, with more than one record, `<quantity>_delta`.
+        """Convergence metrics from history: for every recorded quantity, the history's own tracks (:data:`HISTORY_TRACKS`) aside, its last record as `<quantity>_final` and, with more than one record, `<quantity>_delta`.
 
         The delta is the last record minus the first finite one. A record that is not a number says the quantity was not defined yet, as a windowed quantity is before its first full window under `window_fill: in_stage`, so the delta spans the stretch over which the quantity is defined. With fewer than two finite records it is not a number, and so is a final record taken before the quantity was defined.
         """
         conv = Bunch()
         if self.history:
             for key, vals in self.history.items():
-                if hasattr(vals, "__len__") and len(vals) > 0:
+                if key not in HISTORY_TRACKS and hasattr(vals, "__len__") and len(vals) > 0:
                     conv[f"{key}_final"] = vals[-1] if hasattr(vals, "__getitem__") else vals
                     if len(vals) > 1:
                         conv[f"{key}_delta"] = vals[-1] - vals[_first_finite_record(vals)]
@@ -1517,14 +1521,7 @@ class AlgorithmResult:
         """Hold the records of every stage in *stages* in place of the last stage's, as `Algorithm.history: all_stages` declares.
 
         *stages* are the stages the run reached, in their declared order, each with the `history`, the `n_iterations` and, where the algorithm declares `save_every`, the `iterations` its run returned; the last of them is this result's own. Every track is joined along its records in stage order, the track `stage` names the stage of each record, counted from 0, and the iteration numbers are joined the same way, so they count within each stage. `n_iterations` becomes the sum over the stages, and the convergence is computed again over the joined history.
-
-        Raises:
-            ValueError: If the algorithm tracks a quantity named `stage`, which the stage track would replace.
         """
-        if "stage" in self.history:
-            raise ValueError(
-                f"algorithm {self.name!r} tracks a quantity named 'stage', which the stage track of `history: all_stages` would replace; rename the quantity."
-            )
         counts = [len(next(iter(stage.history.values()), ())) for stage in stages]
         self.history = Bunch(
             {track: np.concatenate([np.asarray(stage.history[track]) for stage in stages]) for track in self.history}

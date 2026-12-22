@@ -47,9 +47,9 @@ def _rows(table, order=None):
     return xr.DataArray(np.stack([table[k] for k in order]), dims=("component", "pair"), coords={"component": order})
 
 
-def _cluster(features, cut=0.7):
-    """``HierarchicalClustering`` of *features* along ``component``, cut at *cut*."""
-    return _curated("HierarchicalClustering")(features, dim="component", cut=cut)
+def _cluster(features, cut=0.7, lead=None):
+    """``HierarchicalClustering`` of *features* along ``component``, cut at *cut* and led by *lead*."""
+    return _curated("HierarchicalClustering")(features, dim="component", cut=cut, lead=lead)
 
 
 def test_two_separated_groups_give_two_clusters_each_kept_together_in_the_leaf_order(rng):
@@ -92,6 +92,39 @@ def test_ward_heights_of_four_rows_are_the_hand_computed_merges_of_their_correla
 def test_the_cut_keeps_the_merges_strictly_below_its_multiple_of_the_highest(cut, clusters):
     """In the leaf order d, c, a, b of ``FOUR`` the merges lie at 0.693, 1.713 and 3.456. At scipy's default 0.7 the cut is at 2.419: a, b and c are cluster 1, and d, joined to them only above it, is 0. At 1 the cut is the highest merge itself, which is not below it, so d stays 0. At 0.3 (1.037) only a and b join, and they are cluster 1 although two units joined to none come before them; at 1.5 (5.185) every merge is below and all four are one cluster."""
     assert _cluster(_rows(FOUR), cut=cut)["cluster"].values.tolist() == clusters
+
+
+@pytest.mark.parametrize("lead", ["a", "b"])
+def test_a_lead_puts_its_cluster_first_and_keeps_the_order_inside_it(lead):
+    """At 0.3 ``FOUR`` has one cluster, a and b, drawn after d and c. Led by either of its units, it comes first: the two merges above the cut are swapped and the one below, which orders a and b, is not, so the leaves run a, b, c, d whichever leads, every height stays, and the cluster keeps its members."""
+    plain, led = _cluster(_rows(FOUR), cut=0.3), _cluster(_rows(FOUR), cut=0.3, lead=lead)
+    assert led["leaf_order"]["component"].values.tolist() == ["a", "b", "c", "d"]
+    assert led["cluster"].values.tolist() == [1, 1, 0, 0]
+    np.testing.assert_array_equal(led["linkage"].sel(field="height"), plain["linkage"].sel(field="height"))
+    np.testing.assert_array_equal(led["linkage"].sel(field=["first", "second"]), [[0, 1], [4, 2], [5, 3]])
+
+
+def test_a_lead_in_the_cluster_scipy_draws_second_renumbers_the_two(rng):
+    """Two separated groups: led by a unit of the group scipy draws second, that group comes first as cluster 1, and each cluster keeps its members; led by a unit of the first, nothing changes."""
+    patterns = {"p": rng.standard_normal(200), "q": rng.standard_normal(200)}
+    names = ["q1", "p0", "q2", "p2", "p1", "q0"]
+    features = _rows({name: patterns[name[0]] + 0.1 * rng.standard_normal(200) for name in names}, names)
+    plain = _cluster(features)
+    leaves = plain["leaf_order"]["component"].values.tolist()
+    led = _cluster(features, lead=leaves[-1])
+    assert led["leaf_order"]["component"].values.tolist()[:3] == leaves[3:]
+    assert led["cluster"].sel(component=leaves[-1]).item() == 1
+    np.testing.assert_array_equal(led["cluster"].sel(component=leaves), 3 - plain["cluster"])
+    for key, value in _cluster(features, lead=leaves[0]).items():
+        xr.testing.assert_identical(plain[key], value)
+
+
+def test_a_lead_that_is_not_a_unit_is_refused():
+    """A lead names a unit of the clustered dimension; one that is not among its labels is refused naming them."""
+    with pytest.raises(
+        ValueError, match=r"`lead` is a unit of 'component' whose cluster comes first; 'e' is not one of 'a', 'b'"
+    ):
+        _cluster(_rows(FOUR), lead="e")
 
 
 def test_rows_without_labels_are_named_by_their_position():
@@ -155,3 +188,24 @@ def test_it_runs_as_a_study_analysis_and_stores_its_four_outputs_with_their_labe
         assert stored["field"].values.tolist() == ["first", "second", "height", "size"]
         for key, value in want.items():
             np.testing.assert_array_equal(stored[f"observation__{key}"].values, value.values)
+
+
+def test_a_study_names_the_lead_by_another_analysis(tmp_path):
+    """A study names the unit whose cluster comes first by what an analysis of its own picked, read as a ``used:`` value like any other argument."""
+    features = _rows(FOUR).transpose("pair", "component")
+    _seed(tmp_path, "factors", features)
+    _seed(tmp_path, "picked", xr.DataArray("b"))
+    analysis = Analysis(
+        name="component_clusters",
+        iri="tvbo:functions/HierarchicalClustering",
+        arguments={
+            "features": {"used": {"analysis": "factors", "output": "factors"}},
+            "dim": "component",
+            "cut": 0.3,
+            "lead": {"used": {"analysis": "picked", "output": "picked"}},
+        },
+    )
+    analysis_io.run_analysis(analysis, tmp_path)
+    with xr.open_dataset(analysis_io.container_path("component_clusters", tmp_path), engine="h5netcdf") as stored:
+        assert stored["component"].values.tolist() == ["a", "b", "c", "d"]
+        assert stored["observation__cluster"].values.tolist() == [1, 1, 0, 0]

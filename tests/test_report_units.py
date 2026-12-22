@@ -99,10 +99,10 @@ class TestDeclaredVersusDerived:
 
 class TestVerdictTable:
     def test_each_equation_is_named_in_the_reports_own_notation(self, jansen):
-        r"""`\dot{y_0}`, not `Derivative(y0(t), t)` and not `\dot{y_0(t)}`."""
+        r"""`\dot{y}_{0}`, not `Derivative(y0(t), t)` and not `\dot{y_0(t)}`."""
         table = report.unit_verdict_table(report.unit_verdicts(jansen))
 
-        assert r"$\dot{y_{0}}$" in table
+        assert r"$\dot{y}_{0}$" in table
         assert "Derivative" not in table
         assert r"\left(t \right)" not in table
 
@@ -141,3 +141,29 @@ def test_a_unit_is_typeset_upright(jansen):
 
     assert r"$\mathrm{mV}$" in table
     assert r"$\mathrm{ms}^{-1}$" in table
+
+
+@pytest.mark.parametrize(
+    ("base", "dotted"),
+    [
+        ("y_{0}", r"\dot{y}_{0}"),
+        (r"\nu_{max}", r"\dot{\nu}_{max}"),
+        ("V", r"\dot{V}"),
+        (r"\left(x + y\right)", r"\dot{\left(x + y\right)}"),
+    ],
+)
+def test_the_dot_sits_on_the_symbol_not_on_its_subscript(base, dotted):
+    assert report.derivative_latex(base, 1) == dotted
+
+
+def test_a_group_of_equations_is_one_block_aligned_at_the_equals_signs():
+    assert report.equation_block(["a = b", "c = d = e"]) == "$$\n\\begin{aligned}\na &= b \\\\\nc &= d = e\n\\end{aligned}\n$$"
+
+
+def test_rows_of_fractions_get_air_between_them():
+    assert r"\\[0.6em]" in report.equation_block([r"a = \frac{1}{2}", "b = c"])
+
+
+def test_a_whole_number_float_prints_as_an_integer():
+    a, y = sp.symbols("a y")
+    assert report.equation_latex(sp.Eq(y, 2.0 * a + 0.5)) == "y = 0.5 + 2 a"

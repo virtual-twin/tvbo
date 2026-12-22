@@ -395,11 +395,7 @@ body:has(.tvbo-home) #quarto-margin-sidebar { visibility: hidden; }
     color: var(--tvbo-slate-deep);
 }
 
-/* ── Overview cards ──────────────────────────────────────────────────────
-   Built by filters/cards.lua from the pipe table inside a `::: {.cards}`
-   div, so an overview page lists its pages as an editable table and the
-   reader gets a grid. A card whose row named no image gets a tile in the
-   target page's own phase colour instead. */
+/* ── Overview cards: built by filters/cards.lua from the pipe table inside a `::: {.cards}` div, so an overview page lists its pages as an editable table and the reader gets a grid; a row that names no image gets a tile in the target page's phase colour. */
 .tvbo-cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
@@ -415,16 +411,15 @@ body:has(.tvbo-home) #quarto-margin-sidebar { visibility: hidden; }
     border: 1px solid var(--tvbo-line);
     border-radius: 12px;
     color: var(--tvbo-ink);
-    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 .tvbo-card:hover,
 .tvbo-card:focus-visible {
-    transform: translateY(-3px);
     border-color: var(--tile, var(--tvbo-teal));
-    box-shadow: 0 14px 30px -18px rgba(22, 48, 47, 0.5);
     color: var(--tvbo-ink);
     text-decoration: none;
 }
+.tvbo-card:hover .tvbo-card__title { text-decoration: underline; }
+.tvbo-card:focus-visible { outline: 2px solid var(--tvbo-teal); outline-offset: 2px; }
 .tvbo-card__thumb {
     display: flex;
     align-items: center;
@@ -444,12 +439,21 @@ body:has(.tvbo-home) #quarto-margin-sidebar { visibility: hidden; }
 .tvbo-card__text { display: flex; flex-direction: column; gap: 0.3rem; padding: 0.8rem 0.9rem 0.95rem; }
 .tvbo-card__title {
     font-family: var(--tvbo-display);
-    font-size: 0.94rem;
+    font-size: 1rem;
     font-weight: 600;
     line-height: 1.3;
 }
-.tvbo-card__text p { font-size: 0.8rem; line-height: 1.45; color: var(--tvbo-muted); margin: 0; }
+.tvbo-card__text p { font-size: 0.875rem; line-height: 1.45; color: var(--tvbo-muted); margin: 0; }
 .tvbo-card__text code { background: var(--tvbo-mist); color: var(--tvbo-teal-deep); padding: 0.03em 0.32em; border-radius: 4px; font-size: 0.88em; font-weight: 600; }
+
+/* On a phone each card is one row, cover beside text, so a list of pages stays short enough to scan. */
+@media (max-width: 575.98px) {
+    .tvbo-cards { grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
+    .tvbo-card { flex-direction: row; }
+    .tvbo-card__thumb { position: relative; flex: 0 0 27%; min-height: 5rem; aspect-ratio: auto; background: #fff; border-bottom: 0; border-right: 1px solid var(--tvbo-line); }
+    .tvbo-card__thumb img { position: absolute; inset: 0; height: 5rem; padding: 0.3rem; object-position: top; }
+    .tvbo-card__text { min-width: 0; padding: 0.65rem 0.75rem 0.75rem; }
+}
 
 /* ── Quickstart tabs ─────────────────────────────────────────────────── */
 .tvbo-home + hr { margin-top: 1rem; }
@@ -634,4 +638,15 @@ body:has(.tvbo-home) .tvbo-phase { display: none; }
   padding-top: 0.5rem;
   font-size: 0.85rem;
   color: var(--bs-secondary-color, #6c757d);
+}
+
+/* ── Content fits the column on any screen: Quarto leaves `.img-fluid` off every image that carries a height, which every retina cell output does; on a phone a wide table, code block or equation scrolls inside itself. */
+:where(#quarto-document-content) img { max-width: 100%; }
+:where(#quarto-document-content) img[width] { height: auto; }
+@media (max-width: 767.98px) {
+    :where(#quarto-document-content) { overflow-wrap: break-word; }
+    :where(#quarto-document-content) :is(table, pre, mjx-container[display="true"]) { display: block; max-width: 100%; overflow-x: auto; }
+    :where(#quarto-document-content) code { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .tvbo-phase { flex-wrap: wrap; }
+    .page-navigation .nav-page { min-width: 0; }
 }

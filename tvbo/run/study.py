@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from tvbo.datamodel.dialect import slot_record, state_nulls
 from tvbo.run.backends import effective_backend, resolve_backend
 from tvbo.run.workflow import declared_requirements, dynamics_parameter, extract_axes, is_per_node, unmet_requirements
 from tvbo.utils import keyed_items
@@ -391,7 +392,7 @@ def _record_run(ctx: dict | None, experiment, saved) -> None:
 def apply_overrides(experiment, overrides: Iterable[tuple[str, Any]]) -> list:
     """Apply ``(dotted.path, value)`` overrides to a resolved experiment in place, and return what they invalidated.
 
-    Traverses attributes and keyed collections (LinkML keyed dicts) so one recipe can stay the single source of truth while a run uses test settings. A mapping set on a slot that holds one record class is built as that record (:func:`_record_for_slot`), and one set as an entry of a keyed collection as a record of the collection's class named by its key (:func:`set_slot`), as the recipe would have built either. Mutates the loaded object only — the recipe file is untouched.
+    Traverses attributes and keyed collections (LinkML keyed dicts) so one recipe can stay the single source of truth while a run uses test settings. A mapping set on a slot that holds one record class is built as that record (:func:`_record_for_slot`), and one set as an entry of a keyed collection as a record of the collection's class named by its key (:func:`set_slot`), as the recipe would have built either. A slot set to none over a value is one the record states as null (:func:`tvbo.datamodel.dialect.state_nulls`), so the record written out, a kit's frozen spec among them, says so instead of taking the curated value back. Mutates the loaded object only — the recipe file is untouched.
 
     Anything on the path that has already MATERIALISED from its declaration is invalidated before the value is written, and the path is then walked again, so what the invalidation puts back (the nodes and the count a node selection replaced) cannot overwrite the value and the rebuild starts from it. Without this an override of, say, a graph generator's connectome is reported and then ignored — the network resolved at load time and keeps the matrix it built — and the run completes, looks right, and is not the run that was asked for. An override of the experiment's ``execution.random_seed`` invalidates its network when the network drew a random subset of its source's nodes from it (:func:`_invalidate_drawn_network`), so the rebuild draws again. The invalidated objects are returned once each, in the order the overrides reached them, for :func:`rebuild_invalidated` to rebuild after every override has landed, since a declaration several overrides change together is consistent only at the end.
     """
@@ -428,7 +429,7 @@ def apply_overrides(experiment, overrides: Iterable[tuple[str, Any]]) -> list:
 
 
 def set_slot(chain: list, segs: list[str], value) -> None:
-    """Set *value* at the last of *segs* on ``chain[-1]``, what the segments before it name from ``chain[0]``: an entry of a keyed collection a record declares as the entry a recipe declaring the value there holds (:func:`keyed_entry`), by assigning the collection anew on that record, ``chain[-2]``, so the datamodel builds the entry, named by its key, and validates it as a recipe's does; a slot of a record by assignment; a key of any other mapping by item. Every coupling the value set is or holds, a whole network's and a network's ``coupling`` collection's included, is filled from the function it names as a loaded recipe's is (:meth:`tvbo.behaviour.coupling.CouplingBehaviour.filled`)."""
+    """Set *value* at the last of *segs* on ``chain[-1]``, what the segments before it name from ``chain[0]``: an entry of a keyed collection a record declares as the entry a recipe declaring the value there holds (:func:`keyed_entry`), by assigning the collection anew on that record, ``chain[-2]``, so the datamodel builds the entry, named by its key, and validates it as a recipe's does; a slot of a record by assignment, one set to none over a value stated as null (:func:`tvbo.datamodel.dialect.state_nulls`); a key of any other mapping by item. Every coupling the value set is or holds, a whole network's and a network's ``coupling`` collection's included, is filled from the function it names as a loaded recipe's is (:meth:`tvbo.behaviour.coupling.CouplingBehaviour.filled`)."""
     from tvbo.datamodel import Coupling, Network
     from tvbo.utils import network_couplings
 
@@ -440,8 +441,11 @@ def set_slot(chain: list, segs: list[str], value) -> None:
     elif isinstance(cur, dict):
         cur[leaf] = held = value
     elif hasattr(cur, leaf):
+        before = getattr(cur, leaf)
         setattr(cur, leaf, value)
         held = getattr(cur, leaf)
+        if value is None and before is not None and leaf in getattr(type(cur), "model_fields", {}):
+            state_nulls(cur, {leaf})
     else:
         try:
             cur[leaf] = held = value
@@ -455,14 +459,14 @@ def set_slot(chain: list, segs: list[str], value) -> None:
 
 
 def keyed_entry(owner, collection: str, key: str, value):
-    """*value* as the entry *key* of *owner*'s keyed *collection* holds it where a recipe declares *value* there: its shortcuts lifted as the loader lifts them, and, where it names the record the collection holds there or none (``iri``), merged over that entry as a recipe refining the record states it, a null dropping its key at every depth (:func:`tvbo.utils.deep_merge`), so ``dynamics.parameters.a: {value: 1.0}`` keeps the domain and description of ``a`` and ``algorithm: null`` leaves the slot at its default; a value naming another record, or set where the collection holds none, is a new record, which takes nothing from the held one and is built as a recipe builds it, its ``iri`` expanded before its nulls apply; *value* as given where it is a built record.
+    """*value* as the entry *key* of *owner*'s keyed *collection* holds it where a recipe declares *value* there: its shortcuts lifted as the loader lifts them, and, where it names the record the collection holds there or none (``iri``), merged over that entry as a recipe refining the record states it, a null dropping its key (:func:`tvbo.utils.deep_merge`) and stated as null by the entry, beside the nulls the held one states (:func:`tvbo.datamodel.dialect.restate_nulls`), so ``dynamics.parameters.a: {value: 1.0}`` keeps the domain and description of ``a``, ``domain: null`` leaves it unbounded, and ``algorithm: null`` leaves the slot at its default; a value naming another record, or set where the collection holds none, is a new record, which takes nothing from the held one and is built as a recipe builds it, its ``iri`` expanded before its nulls apply; *value* as given where it is a built record.
 
     Raises:
         ValueError: *value* states a name other than *key*, naming both.
     """
     from tvbo.behaviour._enrich import _schema_class
-    from tvbo.datamodel.dialect import KEYED_COLLECTIONS, fold_aliases, lift_shortcuts
-    from tvbo.utils import deep_merge
+    from tvbo.datamodel.dialect import KEYED_COLLECTIONS, fold_aliases, lift_shortcuts, restate_nulls
+    from tvbo.utils import deep_merge, record_dict
 
     schema_class = _schema_class(type(owner))
     identifier = KEYED_COLLECTIONS.get(schema_class, {}).get(collection)
@@ -477,16 +481,19 @@ def keyed_entry(owner, collection: str, key: str, value):
     iri = getattr(held, "iri", None)
     if held is None or not isinstance(stated, dict) or stated.get("iri", iri) != iri:
         return stated
-    return deep_merge(held.model_dump(), stated, drop_null=True)
+    member = _schema_class(type(held))
+    merged = deep_merge(restate_nulls(member, record_dict(held)), stated, drop_null=True)
+    return restate_nulls(member, merged, stated)
 
 
 def _record_for_slot(holder, leaf: str, value):
-    """*value* as the datamodel record the slot *leaf* of *holder* holds, built as a recipe builds it, its ``iri`` expanded before its nulls apply, when *value* is a mapping and the slot's type names one record class (``node_selection``, ``graph_generator``, :func:`tvbo.run.cells._record_class`); any other value unchanged, a keyed collection included."""
-    from tvbo.run.cells import _record_class
+    """*value* as the datamodel record the slot *leaf* of *holder* holds, built as a recipe builds it, its ``iri`` expanded before its nulls apply, when *value* is a mapping and the slot holds one record class (:func:`~tvbo.datamodel.dialect.slot_record`), such as ``node_selection`` or ``graph_generator``; any other value unchanged, a keyed collection included."""
+    from tvbo.behaviour._enrich import _schema_class
 
-    field = getattr(type(holder), "model_fields", {}).get(leaf)
-    record = _record_class(field) if isinstance(value, dict) and field is not None else None
-    return record(**value) if record is not None else value
+    if not isinstance(value, dict):
+        return value
+    record, keyed = slot_record(_schema_class(type(holder)), leaf)
+    return record(**value) if record is not None and not keyed else value
 
 
 def _invalidate_on_path(chain: list):
