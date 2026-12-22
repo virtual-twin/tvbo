@@ -36,7 +36,7 @@ def container(tmp_path):
     v = np.gradient(x, t, axis=0)
     data = np.stack([x, v], axis=1)
     ds = xr.Dataset(
-        {"integration": (("time", "variable", "node"), data)},
+        {"integration__trajectory": (("time", "variable", "node"), data)},
         coords={"time": t, "variable": ["x", "v"], "node": ["far", "near"]},
         attrs={"sidecar_file": "exp-1_result.yaml"},
     )
@@ -75,8 +75,8 @@ def test_the_model_is_read_from_the_result_sidecar(container):
     assert field.dynamics_of(container).name == "DampedSpring"
     import xarray as xr
 
-    x = xr.open_dataset(container)["integration"].sel(variable="x")
-    (lo, hi), _ = field.window(container, "integration", "x", "v")
+    x = xr.open_dataset(container)["integration__trajectory"].sel(variable="x")
+    (lo, hi), _ = field.window(container, "integration__trajectory", "x", "v")
     assert lo < float(x.min()) and hi > float(x.max()), "the window spans the run's orbits with a margin"
     assert field.experiment_rest(str(container), ())["x"] == pytest.approx(0.3)
 
@@ -88,7 +88,7 @@ def test_a_state_variable_off_the_model_is_refused():
 
 def _figure(container, animation=None):
     """A spring panel beside a phase plane: the masses, and their orbits over the model's own field."""
-    used = dict(iri=str(container), output="integration")
+    used = dict(iri=str(container), output="integration__trajectory")
     return P.Figure(
         name="mechanics",
         layout="ab",

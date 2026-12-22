@@ -32,7 +32,7 @@ def param(exp_id, name):
 def peak_rate(exp_id):
     """One study-specific metric, as an example: open the container a run produced, return a number."""
     ds = open_result(RESULTS, str(exp_id))
-    return None if ds is None else float(ds["integration"].sel(variable="V").max())
+    return None if ds is None else float(ds["integration__trajectory"].sel(variable="V").max())
 
 
 M = dict(

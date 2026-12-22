@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from tvbo.classes.software import Backend
+from tvbo.datamodel.dialect import slot_record, state_nulls
 from tvbo.run.backends import effective_backend
 from tvbo.run.workflow import declared_requirements, dynamics_parameter, extract_axes, is_per_node, unmet_requirements
 
@@ -386,7 +387,7 @@ def _record_run(ctx: dict | None, experiment, saved) -> None:
 def apply_overrides(experiment, overrides: Iterable[tuple[str, Any]]) -> list:
     """Apply ``(dotted.path, value)`` overrides to a resolved experiment in place, and return what they invalidated.
 
-    Traverses attributes and keyed collections (LinkML keyed dicts) so one recipe can stay the single source of truth while a run uses test settings. A mapping set on a slot that holds one record class is built as that record (:func:`_record_for_slot`), as the recipe would have built it. Mutates the loaded object only — the recipe file is untouched.
+    Traverses attributes and keyed collections (LinkML keyed dicts) so one recipe can stay the single source of truth while a run uses test settings. A mapping set on a slot that holds one record class is built as that record (:func:`_record_for_slot`), as the recipe would have built it, and a slot set to none over a value is one the record states as null (:func:`tvbo.datamodel.dialect.state_nulls`), so the record written out, a kit's frozen spec among them, says so instead of taking the curated value back. Mutates the loaded object only — the recipe file is untouched.
 
     Anything on the path that has already MATERIALISED from its declaration is invalidated before the value is written, and the path is then walked again, so what the invalidation puts back (the nodes and the count a node selection replaced) cannot overwrite the value and the rebuild starts from it. Without this an override of, say, a graph generator's connectome is reported and then ignored — the network resolved at load time and keeps the matrix it built — and the run completes, looks right, and is not the run that was asked for. An override of the experiment's ``execution.random_seed`` invalidates its network when the network drew a random subset of its source's nodes from it (:func:`_invalidate_drawn_network`), so the rebuild draws again. The invalidated objects are returned once each, in the order the overrides reached them, for :func:`rebuild_invalidated` to rebuild after every override has landed, since a declaration several overrides change together is consistent only at the end.
     """
@@ -416,6 +417,7 @@ def apply_overrides(experiment, overrides: Iterable[tuple[str, Any]]) -> list:
             value = _record_for_slot(cur, leaf, value)
         except (TypeError, ValueError) as exc:
             raise StudyRunError(f"--set {path}: {exc}") from exc
+        held = None if isinstance(cur, dict) else getattr(cur, leaf, None)
         if isinstance(cur, dict):
             cur[leaf] = value
         elif hasattr(cur, leaf):
@@ -425,6 +427,8 @@ def apply_overrides(experiment, overrides: Iterable[tuple[str, Any]]) -> list:
                 cur[leaf] = value
             except Exception:
                 setattr(cur, leaf, value)
+        if value is None and held is not None and leaf in getattr(type(cur), "model_fields", {}):
+            state_nulls(cur, {leaf})
         if target is not None:
             invalidated.setdefault(id(target), target)
         logger.info(
@@ -434,17 +438,13 @@ def apply_overrides(experiment, overrides: Iterable[tuple[str, Any]]) -> list:
 
 
 def _record_for_slot(holder, leaf: str, value):
-    """*value* as the datamodel record the slot *leaf* of *holder* holds, built as a recipe builds it, when *value* is a mapping and the slot's type names one record class (``node_selection``, ``graph_generator``); any other value unchanged, a keyed collection included."""
-    import typing
+    """*value* as the datamodel record the slot *leaf* of *holder* holds, built as a recipe builds it, when *value* is a mapping and the slot holds one record class (:func:`~tvbo.datamodel.dialect.slot_record`), such as ``node_selection`` or ``graph_generator``; any other value unchanged, a keyed collection included."""
+    from tvbo.behaviour._enrich import _schema_class
 
-    from pydantic import BaseModel
-
-    field = getattr(type(holder), "model_fields", {}).get(leaf)
-    if not isinstance(value, dict) or field is None:
+    if not isinstance(value, dict):
         return value
-    hint = field.annotation
-    records = [t for t in typing.get_args(hint) or (hint,) if isinstance(t, type) and issubclass(t, BaseModel)]
-    return records[0](**value) if len(records) == 1 else value
+    record, keyed = slot_record(_schema_class(type(holder)), leaf)
+    return record(**value) if record is not None and not keyed else value
 
 
 def _invalidate_on_path(chain: list):

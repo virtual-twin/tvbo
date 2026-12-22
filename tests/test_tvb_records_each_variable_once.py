@@ -76,7 +76,7 @@ def test_the_observer_computes_only_the_derived_outputs():
     code = SimulationExperiment.from_string(spec).execute("tvb").model.observe.code
     assert re.search(r"^\s+s = ", code, re.M)
     assert not re.search(r"^\s+[xy] = ", code, re.M)
-    trace = SimulationExperiment.from_string(spec).run("tvb").integration.data.isel(mode=0)
+    trace = SimulationExperiment.from_string(spec).run("tvb").integration.data
     np.testing.assert_allclose(trace.sel(variable="s").values, 2 * trace.sel(variable="x").values, rtol=1e-12)
 
 
@@ -131,7 +131,7 @@ def test_an_observed_derived_variable_reading_the_coupling_is_kept_from_the_step
     spec = copy.deepcopy(COUPLED)
     spec["integration"].update(method=method, number_of_stages=stages)
     experiment = SimulationExperiment(**spec)
-    trace = experiment.run("tvb").integration.data.isel(mode=0)
+    trace = experiment.run("tvb").integration.data
     assert [str(name) for name in trace["variable"].values] == ["x", "drive"]
     x = trace.sel(variable="x").transpose("time", "node").values
     drive = trace.sel(variable="drive").transpose("time", "node").values

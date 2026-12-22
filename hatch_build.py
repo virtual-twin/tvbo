@@ -284,12 +284,17 @@ _DIALECT_BASE = '''from contextvars import ContextVar as _ContextVar
 
 from pydantic import model_validator as _model_validator
 
+from tvbo.datamodel.dialect import STATED_NULLS as _STATED_NULLS
 from tvbo.datamodel.dialect import fold_slot as _fold_slot
 from tvbo.datamodel.dialect import normalize as _normalize_dialect
+from tvbo.datamodel.dialect import state_nulls as _state_nulls
 from tvbo.datamodel.dialect import unknown_keys as _unknown_keys
 
 _ASSIGNING = _ContextVar("_ASSIGNING", default=False)
 """Whether the next dialect validator to run is the one Pydantic calls on the record being assigned to."""
+
+_BUILT_NULLS = _ContextVar("_BUILT_NULLS", default=None)
+"""The stated nulls of the record being built, to which its fold adds those its own merge finds."""
 
 
 class _DialectBase(BaseModel):
@@ -297,10 +302,29 @@ class _DialectBase(BaseModel):
 
     The validator runs before validation, once per constructed model, so Pydantic's own recursion reaches every nested member; it only ever handles its own level, and refuses a key that names no slot of its class with the closest slot it may mean. Pydantic validates an assignment against the value assigned, not against the mapping the validator returns, so ``__setattr__`` folds that value first. On an assignment Pydantic hands the validator the whole record and keeps the mapping it returns as the record's other slots, unvalidated, so there the validator only checks the record and returns it as it was: folding it again would merge the curated entry its ``iri`` names back over slots already built, as raw mappings.
 
+    The slots the recipe writes as null over a value the curated record its ``iri`` names gives them are kept on the record built (`tvbo.datamodel.dialect.state_nulls`), and a copy keeps them; `tvbo.utils.record_dict` writes each back as null while it holds none. The merge that finds them lists them on the mapping of the level they belong to, under a key no document can write (`tvbo.datamodel.dialect.STATED_NULLS`), which the validator around the fold takes off before the fold reads it; those of the record's own level the fold hands it through :data:`_BUILT_NULLS`, since the record does not exist yet.
+
     A number in a text slot is read as its text, as YAML reads a recipe's unquoted identifier ``7``, and a path as its text (`tvbo.datamodel.dialect.paths_as_text`); a mapping or a list there is refused.
     """
 
     model_config = ConfigDict(coerce_numbers_to_str=True)
+
+    @_model_validator(mode="wrap")
+    @classmethod
+    def _keep_stated_nulls(cls, data, handler):
+        if not isinstance(data, dict):
+            return handler(data)
+        stated = set()
+        if _STATED_NULLS in data:
+            data = dict(data)
+            stated.update(data.pop(_STATED_NULLS))
+        token = _BUILT_NULLS.set(stated)
+        try:
+            record = handler(data)
+        finally:
+            _BUILT_NULLS.reset(token)
+        _state_nulls(record, stated)
+        return record
 
     @_model_validator(mode="before")
     @classmethod
@@ -312,6 +336,8 @@ class _DialectBase(BaseModel):
         folded = _normalize_dialect(cls.__name__, dict(data))
         if assigning:
             return data
+        if (own := folded.pop(_STATED_NULLS, None)) and (built := _BUILT_NULLS.get()) is not None:
+            built.update(own)
         if unknown := sorted(str(key) for key in folded if key not in cls.model_fields):
             raise ValueError(_unknown_keys(cls, unknown, frozenset(cls.model_fields)))
         return folded

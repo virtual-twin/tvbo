@@ -148,6 +148,38 @@ def _reject_unnamed_members(experiment) -> None:
                 _reject_unnamed(kind, entries)
 
 
+def _refuse_written_names(experiment) -> None:
+    """Refuse an observation or exploration of *experiment* whose name, its key or its ``name``, meets in the result container a name tvbo gives a meaning there or the name of another entry, each as the container spells it (`tvbo.data.experiment_result_io.container_name`).
+
+    An observation is stored under its bare key at the top of a sweep's container and beside what tvbo writes under the integration, an exploration and an algorithm, so it may take no name of `tvbo.data.experiment_result_io.WRITTEN_NAMES` and no slot of the experiment. An exploration's name is only the first segment of its outputs (``<exploration>__results``) and a part of the timing record, whose forward run is the part ``integration``, and the container's tree reads its outputs as a group of that name, so it may take no name of `tvbo.data.experiment_result_io.PART_NAMES` or `tvbo.data.experiment_result_io.AXIS_NAMES` and no slot of the experiment. Two entries of one section, observations, explorations, algorithms, optimizations, inferences or continuations, spelled alike in the container (``x_mean`` and ``x__mean``) would write one variable, since each key leads the names of its outputs.
+
+    Raises:
+        ValueError: Naming the entries and the name they take.
+    """
+    from tvbo.data.experiment_result_io import AXIS_NAMES, PART_NAMES, WRITTEN_NAMES, container_name
+
+    slots = set(type(experiment).model_fields)
+    who = getattr(experiment, "label", None) or getattr(experiment, "id", None)
+    for slot, taken, listed in (
+        ("observations", slots | WRITTEN_NAMES, "WRITTEN_NAMES"),
+        ("explorations", slots | PART_NAMES | AXIS_NAMES, "PART_NAMES` or `AXIS_NAMES"),
+        *((slot, frozenset(), "") for slot in ("algorithms", "optimizations", "inferences", "continuations")),
+    ):
+        spelled: dict[str, str] = {}
+        for key, entry in keyed_items(getattr(experiment, slot, None), slot):
+            for name in dict.fromkeys(str(n) for n in (key, getattr(entry, "name", None)) if n is not None):
+                written = container_name(name)
+                if written in taken:
+                    raise ValueError(
+                        f"{slot} {name!r} of experiment {who!r} would take a name the result already uses, {written!r}, a slot of the experiment or a name tvbo writes into the result container itself (`tvbo.data.experiment_result_io.{listed}`); give it a name of its own."
+                    )
+                first = spelled.setdefault(written, str(key))
+                if first != str(key):
+                    raise ValueError(
+                        f"{slot} {first!r} and {str(key)!r} of experiment {who!r} are both written to the result container as {written!r}, which collapses a run of underscores; give them names that differ there."
+                    )
+
+
 def axis_values(axis):
     """The reference an exploration *axis* reads its points from, its ``values``, else ``None``.
 
@@ -305,11 +337,12 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def settle(self) -> None:
         """Give this experiment what it runs with, from what it declares; idempotent.
 
-        Every addressed name is held to being a name. ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. The network, which the schema gives an experiment that declares none, as it does the integrator, is settled against the recipe's directory.
+        Every addressed name is held to being a name, and no observation or exploration takes a name the result already uses (`_refuse_written_names`). ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. The network, which the schema gives an experiment that declares none, as it does the integrator, is settled against the recipe's directory.
 
         What the record leaves implicit is left to `elaborate`, which states it in a new record that every render and run reads: the helper functions a curated observation model ships, the expressions the ontology gives the coupling function a coupling names, its incoming states and default post-expression, the default network coupling, the integrator's update step from the ontology, and the checks of an optimization's observations, loss and fit controls.
         """
         _reject_unnamed_members(self)
+        _refuse_written_names(self)
 
         if getattr(self, "model", None) and not getattr(self, "dynamics", None):
             self.dynamics = _dm().Dynamics(name=self.model)
@@ -1852,10 +1885,11 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                 )
 
     def _validate_fit_controls(self) -> None:
-        """Hold each algorithm's wall-time budget to a positive number of seconds, its budget to a caller that does not trace it (`tvbo.classes.optimization.refuse_budget_under_a_trace`), its history interval and stage history to an algorithm that keeps such a history (`refuse_unkept_history`), and each optimization's gradient clip, wall-time budget, history interval and multi-start declaration to what its fit honours (`tvbo.classes.optimization.refuse_unhonoured_fit_controls`)."""
+        """Hold each algorithm's wall-time budget to a positive number of seconds, its budget to a caller that does not trace it (`tvbo.classes.optimization.refuse_budget_under_a_trace`), its history interval and stage history to an algorithm that keeps such a history (`refuse_unkept_history`), its tracked quantities to names its history does not keep for itself (`refuse_reserved_tracks`), and each optimization's gradient clip, wall-time budget, history interval and multi-start declaration to what its fit honours (`tvbo.classes.optimization.refuse_unhonoured_fit_controls`)."""
         from tvbo.classes.optimization import (
             refuse_budget_under_a_trace,
             refuse_nonpositive_budget,
+            refuse_reserved_tracks,
             refuse_unhonoured_fit_controls,
             refuse_unkept_history,
         )
@@ -1866,6 +1900,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             refuse_nonpositive_budget(f"algorithm {name!r}", getattr(algorithm, "wall_time_budget", None))
         refuse_budget_under_a_trace(algorithms, explorations, self.dataset_on_device())
         refuse_unkept_history(algorithms, explorations, self.dataset_on_device())
+        refuse_reserved_tracks(algorithms)
         optimizations = keyed_items(self.optimizations, "optimizations")
         for name, optimization in optimizations:
             refuse_unhonoured_fit_controls(str(name), optimization, explorations, algorithms, len(optimizations))

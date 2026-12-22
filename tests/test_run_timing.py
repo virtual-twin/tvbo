@@ -296,7 +296,7 @@ def test_the_record_reaches_the_container_and_a_used_reference_reads_it(tmp_path
             f"timing__{name}" for name in PARTS | MACHINE
         }
         assert ds["timing__wall_time"].dims == ("evaluation",) and ds["timing__part_wall_time"].dims == ("part", "evaluation")
-        assert "integration" in ds.data_vars, "a timed forward run still stores its trajectory"
+        assert "integration__trajectory" in ds.data_vars, "a timed forward run still stores its trajectory"
 
     def read(output, **sel):
         ref = SimpleNamespace(
@@ -369,13 +369,9 @@ def test_a_run_whose_algorithms_replace_the_forward_run_and_that_explores_nothin
         refuse_untimed_parts([], forward_run=False)
 
 
-@pytest.mark.backend_tvboptim
-def test_an_exploration_named_as_the_forward_run_part_is_refused():
-    pytest.importorskip("tvboptim")
-    with pytest.raises(NotImplementedError, match=r"execution\.timing.*`integration`"):
-        _probe(timing={"repeats": 2}, explorations={"integration": SWEEP["sweep"] | {"name": "integration"}}).render(
-            "tvboptim"
-        )
+def test_an_exploration_named_as_the_forward_run_part_is_refused_at_load():
+    with pytest.raises(ValueError, match=r"explorations 'integration' .* take a name the result already uses"):
+        _probe(timing={"repeats": 2}, explorations={"integration": SWEEP["sweep"] | {"name": "integration"}})
 
 
 @pytest.mark.backend_tvboptim

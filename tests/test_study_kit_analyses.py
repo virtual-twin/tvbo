@@ -41,7 +41,7 @@ analyses:
   - name: mean
     callable: {module: stats, name: mean}
     arguments:
-      x: {used: {experiment: 1, output: integration}}
+      x: {used: {experiment: 1, output: integration__trajectory}}
   - name: doubled
     persist: false
     callable: {module: stats, name: twice}
@@ -58,7 +58,7 @@ analyses:
   - name: by_label
     callable: {module: stats, name: mean}
     arguments:
-      x: {used: {experiment: decay, output: integration}}
+      x: {used: {experiment: decay, output: integration__trajectory}}
 """
 
 STATS = '''"""The callables of the kit study."""
@@ -151,7 +151,7 @@ targets:
     label: The number the kit's analysis reads
     tier: core
     quantities:
-      - {name: q, published: {used: {experiment: 1, output: integration}, provenance: released_array, locus: Source Data}}
+      - {name: q, published: {used: {experiment: 1, output: integration__trajectory}, provenance: released_array, locus: Source Data}}
 """
 """An analysis `scored` reading the quantity `q`, whose published side reads experiment 1, appended to the study's analyses."""
 
@@ -262,7 +262,7 @@ analyses:
   - name: mean
     callable: {module: stats, name: mean}
     arguments:
-      x: {used: {experiment: 1, output: integration}}
+      x: {used: {experiment: 1, output: integration__trajectory}}
   - name: scaled
     callable: {module: stats, name: scale}
     arguments:
@@ -324,7 +324,7 @@ analyses:
   - name: mean
     callable: {module: stats, name: mean}
     arguments:
-      x: {used: {experiment: 1, output: integration}}
+      x: {used: {experiment: 1, output: integration__trajectory}}
   - name: scaled
     callable: {module: stats, name: scale}
     arguments:
@@ -616,7 +616,7 @@ LABELLED_STUDY = _table_study(
     """  - name: labeller
     callable: {module: stats, name: mean}
     arguments:
-      x: {used: {experiment: 1, output: integration}}
+      x: {used: {experiment: 1, output: integration__trajectory}}
   - name: grid
     table:
       source: sourcedata/sheet.csv

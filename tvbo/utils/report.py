@@ -889,21 +889,22 @@ class Scorecard:
 
 
 def published_values_table(study, results_root, source_dir=None, digits: int = 4) -> str:
-    """Every published number *study*'s ``targets:`` declare, beside the reproduced one, both read now from the containers under *results_root* (:func:`tvbo.analysis.targets.pairs`).
+    """Every published number the scored targets of *study*'s ``targets:`` declare (:func:`tvbo.analysis.targets.scored`), beside the reproduced one, both read now from the containers under *results_root* (:func:`tvbo.analysis.targets.pairs`).
 
     One row per quantity with a published side, in declaration order: its target, the published value (a literal as printed, a reading as read, ``pending`` while its container is missing), the unit, where it is published, its provenance, and the reproduced value with its relative deviation (:func:`tvbo.analysis.replication.pairs_payload`), or ``pending`` while a container either side reads is missing, ``unsourced`` where no reproduced side is declared and ``unreadable`` where a side cannot be read as one number. Numbers keep *digits* significant digits.
     """
     from tvbo.analysis.replication import pairs_payload
     from tvbo.analysis.targets import _text, pairs, quantities
 
-    rows, _, unsourced, unreadable = pairs(study, results_root, source_dir)
+    rows, pending, unsourced, unreadable = pairs(study, results_root, source_dir)
     deviations = pairs_payload(rows)["deviation"] if rows else []
     joined = {r["quantity"]: (r, d) for r, d in zip(rows, deviations, strict=True)}
+    listed = {*joined, *pending, *unsourced, *unreadable}
     body = []
-    for name, (target, q) in quantities(study).items():
-        published = q.published
-        if published is None:
+    for name, (target, q) in quantities(study.targets).items():
+        if name not in listed:
             continue
+        published = q.published
         row, deviation = joined.get(name, (None, None))
         number = row["published"] if row is not None else published.value
         state = "unsourced" if name in unsourced else "unreadable" if name in unreadable else "pending"

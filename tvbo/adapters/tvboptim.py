@@ -539,7 +539,7 @@ def to_heterogeneous_network(
 def _heterogeneous_solution_to_dataarray(sol, het, network):
     """Assemble a ``HeterogeneousSolution`` into ONE labeled xarray ``DataArray``.
 
-    Groups carry different state variables, so the ``variable`` axis is the ordered UNION of every group's variable names and a node holds ``NaN`` for variables its group lacks. Dims and coords are written directly in the canonical tvbo layout ``(time, variable, node, mode)`` — the final container is correctly keyed at assembly time, with no positional reshaping or ``TimeSeries`` round-trip downstream.
+    Groups carry different state variables, so the ``variable`` axis is the ordered UNION of every group's variable names and a node holds ``NaN`` for variables its group lacks. Dims and coords are written directly as ``(time, variable, node)``, the layout a forward run has on every backend for models without modes, so the result is keyed at assembly time, with no positional reshaping or ``TimeSeries`` round-trip downstream.
 
     ``sol.to_graph`` owns the group -> graph-node scatter and its NaN fill, so the ordering contract stays on the tvboptim side. Variables are written into a preallocated container rather than stacked, which would hold a second full copy of the result while it copies.
     """
@@ -554,15 +554,15 @@ def _heterogeneous_solution_to_dataarray(sol, het, network):
     ts = np.asarray(sol.ts)
     first = np.asarray(sol.to_graph(var_order[0]))
     n_time, n_nodes = first.shape
-    data = np.empty((n_time, len(var_order), n_nodes, 1), dtype=first.dtype)
-    data[:, 0, :, 0] = first
+    data = np.empty((n_time, len(var_order), n_nodes), dtype=first.dtype)
+    data[:, 0, :] = first
     for k, v in enumerate(var_order[1:], 1):
-        data[:, k, :, 0] = np.asarray(sol.to_graph(v))
+        data[:, k, :] = np.asarray(sol.to_graph(v))
     node_labels = [str(x) for x in (network.node_labels or list(range(n_nodes)))]
     return xr.DataArray(
         data=data,
-        dims=["time", "variable", "node", "mode"],
-        coords={"time": ts, "variable": var_order, "node": node_labels, "mode": [0]},
+        dims=["time", "variable", "node"],
+        coords={"time": ts, "variable": var_order, "node": node_labels},
         name="HeterogeneousSolution",
     )
 

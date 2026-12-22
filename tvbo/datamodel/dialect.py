@@ -12,8 +12,11 @@ from __future__ import annotations
 import copy
 import difflib
 import os
+import typing
 import warnings
 from functools import cache
+
+from pydantic import BaseModel
 
 from tvbo.datamodel.dialect_tables import (
     KEYED_COLLECTIONS,
@@ -28,6 +31,7 @@ __all__ = [
     "identifier_field",
     "KEYED_COLLECTIONS",
     "LIST_SLOTS",
+    "NULLS_ATTRIBUTE",
     "RETIRED_SLOTS",
     "SCALAR_SHORTCUTS",
     "SEMANTIC_FOLDS",
@@ -44,11 +48,46 @@ __all__ = [
     "lift_shortcuts",
     "normalize",
     "paths_as_text",
+    "record_class",
     "refuse_dotted_parent",
     "refuse_retired",
+    "restate_nulls",
+    "slot_record",
+    "state_nulls",
+    "stated_nulls",
 ]
 
 _SCALARS = (str, int, float, bool)
+
+
+class _StatedNullsKey:
+    """The type of :data:`STATED_NULLS`, an object no document can write as a key; copied and pickled as that one object."""
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return "STATED_NULLS"
+
+    def __reduce__(self) -> str:
+        return "STATED_NULLS"
+
+
+STATED_NULLS = _StatedNullsKey()
+"""The key a level of a merged mapping lists the slots its recipe writes as null over a curated value under (:func:`_mark_stated_nulls`), and which the record built from that level takes off and keeps (:func:`state_nulls`). No document can write it, so a recipe's own ``_stated_nulls`` is an unknown key like any other."""
+
+NULLS_ATTRIBUTE = "_stated_nulls"
+"""The attribute of a record that holds the slots it states as null, which a copy of the record keeps."""
+
+
+def stated_nulls(record) -> frozenset[str]:
+    """The slots *record* states as null: those its recipe wrote as null over the value the curated record its ``iri`` names gives them, and those an override set to none over a value. :func:`tvbo.utils.record_dict` writes each as null while it holds none, so the record read back does not take the curated value again."""
+    return vars(record).get(NULLS_ATTRIBUTE, frozenset())
+
+
+def state_nulls(record, slots) -> None:
+    """Add *slots* to those *record* states as null (:func:`stated_nulls`)."""
+    if slots:
+        object.__setattr__(record, NULLS_ATTRIBUTE, stated_nulls(record) | frozenset(slots))
 
 
 def is_literal(value) -> bool:
@@ -152,6 +191,8 @@ def expand_iri(cls_name: str, data: dict) -> dict:
 
     An invocation names what it invokes the same way (:func:`_invoked_class`): a ``FunctionCall``, and every class that is one, written with ``iri: tvbo:functions/<name>`` takes every slot of that curated function it declares itself except the name, its equation or callable and its arguments among them, and states only its own arguments beside it. Its ``iri`` is read as a ``Function`` reads its own, so every other spelling :func:`~tvbo.data.registry.curated_key` accepts for a function names it too, the unscoped ``tvbo:<name>`` among them. A scoped ``iri`` naming no curated function is an error, since the scope says a function was meant and the invocation would have nothing to invoke. An unscoped one naming none merges nothing, as everywhere else, and is an error only where the invocation states no ``equation``, ``callable``, ``class_call``, ``function`` or ``type`` of its own either, since it would then run nothing; ``type`` is how an ``Analysis`` of the solve names what it runs. An invocation runs one thing, so one that names a curated function and also states an ``equation``, ``callable``, ``class_call`` or ``function`` of a kind that function does not record is refused rather than left with two.
 
+    A null the recipe writes over a curated value removes it, and the record keeps the slot as one it states as null (:func:`_mark_stated_nulls`), so the record written out says so and the ``iri`` read back does not merge the value in again: ``domain: null`` on a parameter of a curated model leaves it unbounded.
+
     Once an ``iri`` has expanded, it survives only for a class that keeps one as a slot, where it is grounding worth recording. ``Network`` does not: its curated record is reached through ``iri`` but its own connectivity is the ``data_file`` the expansion just merged in, so keeping the key would hand ``Network.__init__`` a keyword it has no slot for.
     """
     from tvbo.data.registry import curated_key
@@ -171,12 +212,76 @@ def expand_iri(cls_name: str, data: dict) -> dict:
         if data.get("name") is None and _has_slot(cls_name, "name"):
             data["name"] = key
         return data
-    merged = deep_merge(entry, lift_shortcuts(cls_name, fold_aliases(cls_name, data)))
+    recipe = lift_shortcuts(cls_name, fold_aliases(cls_name, data))
+    merged = deep_merge(entry, recipe)
+    _mark_stated_nulls(cls_name, merged, recipe, entry)
     if not _has_slot(cls_name, "iri"):
         merged.pop("iri", None)
     data.clear()
     data.update(merged)
     return data
+
+
+def _mark_stated_nulls(cls_name: str, merged: dict, recipe: dict, curated: dict | None = None) -> None:
+    """List on each level of *merged*, under :data:`STATED_NULLS`, the slots *recipe* writes as null over a value *curated* states there, or every slot it writes as null where no *curated* is given, in place.
+
+    The walk follows the merge (:func:`tvbo.utils.deep_merge`) down every slot of *cls_name* that holds a record or a keyed collection of records (:func:`slot_record`) and that both sides write as a mapping, so each list sits on a level a record is built from, and that record keeps it, together with the list its own merge makes. Without *curated* it walks *recipe* alone (:func:`restate_nulls`).
+    """
+    from tvbo.datamodel import pydantic
+
+    cls = getattr(pydantic, cls_name, None)
+    if cls is None:
+        return
+    over = recipe if curated is None else curated
+    nulls = {
+        slot
+        for slot, value in recipe.items()
+        if value is None and slot in cls.model_fields and (curated is None or over.get(slot) is not None)
+    }
+    if nulls:
+        merged[STATED_NULLS] = merged.get(STATED_NULLS, frozenset()) | nulls
+    for slot, value in list(recipe.items()):
+        below = over.get(slot)
+        if not (isinstance(value, dict) and isinstance(below, dict)):
+            continue
+        member, keyed = slot_record(cls_name, slot)
+        if member is None:
+            continue
+        if not keyed:
+            _mark_stated_nulls(member.__name__, merged[slot], value, None if curated is None else below)
+            continue
+        for key, written in value.items():
+            if isinstance(written, dict) and isinstance(below.get(key), dict):
+                _mark_stated_nulls(member.__name__, merged[slot][key], written, None if curated is None else below[key])
+
+
+def restate_nulls(cls_name: str, data: dict) -> dict:
+    """*data*, the fields of a *cls_name* record as :func:`tvbo.utils.record_dict` wrote them, with each level listing under :data:`STATED_NULLS` the slots it writes as null, in place: ``record_dict`` writes null for exactly the slots a record states as null, so the record built from *data* states the same ones."""
+    _mark_stated_nulls(cls_name, data, data)
+    return data
+
+
+@cache
+def slot_record(cls_name: str, slot: str) -> tuple[type | None, bool]:
+    """The one record class the slot *slot* of the datamodel class *cls_name* holds (:func:`record_class`), alone or as the members of a keyed collection (:data:`KEYED_COLLECTIONS`), and whether it is that collection; ``(None, False)`` for a slot that holds no record or records of more than one class."""
+    from tvbo.datamodel import pydantic
+
+    field = getattr(getattr(pydantic, cls_name, None), "model_fields", {}).get(slot)
+    record = None if field is None else record_class(field.annotation)
+    return (record, slot in KEYED_COLLECTIONS.get(cls_name, {})) if record is not None else (None, False)
+
+
+def record_class(annotation) -> type | None:
+    """The one datamodel class *annotation* admits, through ``Optional``, unions, lists and dicts, or ``None`` when it admits none or several."""
+    found = set(_record_classes(annotation))
+    return found.pop() if len(found) == 1 else None
+
+
+def _record_classes(annotation) -> list[type]:
+    """Every datamodel class *annotation* admits."""
+    if isinstance(annotation, type):
+        return [annotation] if issubclass(annotation, BaseModel) else []
+    return [record for arg in typing.get_args(annotation) for record in _record_classes(arg)]
 
 
 INVOCATION_FORMS = ("equation", "callable", "class_call", "function")
