@@ -214,6 +214,33 @@ def test_an_animated_triangle_in_a_group_is_scaled_by_what_every_frame_paints(st
     np.testing.assert_allclose(_bar_limits(slot), [painted.min(), painted.max()])
 
 
+def test_an_animated_matrix_scaled_off_its_diagonal_in_a_group_is_scaled_by_every_frame_s_values_off_it(study):
+    """The frames stored last, as a course of FC matrices often is: each frame's diagonal is left out as the mesh orients it, and the values off it are pooled across frames."""
+    from tvbo.data.dataref import analysis_container_path
+    from tvbo.utils.study_layout import study_path
+
+    course = np.stack([TRI, -TRI, 2 * TRI], axis=-1)
+    coords = {"i": np.arange(3), "j": np.arange(3), "t": np.arange(3)}
+    xr.Dataset({"v": (("i", "j", "t"), course)}, coords=coords).to_netcdf(
+        analysis_container_path(study_path("results", root=study), "course"), engine="h5netcdf"
+    )
+    layer = P.Layer(
+        used=P.DataRef(analysis="course", output="v"), encoding=P.Encoding(x="j", y="i"), color_range="off_diagonal"
+    )
+    figure = P.Figure(
+        name="course",
+        layout="ab",
+        panel_numbers=False,
+        animation=P.Animation(over="t", frames=2),
+        panels={"a": P.Panel(panel_key="a", kind="heatmap", colorbar={"show": False}, layers=[layer]), "b": _bar("b")},
+        share_color=["a,b"],
+    )
+    cell, slot = bsplot.render(figure, str(study), str(study / "course.png")).axes
+    off = np.moveaxis(course, -1, 0)[:, ~np.eye(3, dtype=bool)]
+    np.testing.assert_allclose(_mesh_limits(cell), [off.min(), off.max()])
+    np.testing.assert_allclose(_bar_limits(slot), [off.min(), off.max()])
+
+
 def _late(key):
     """A heatmap panel reading an analysis that has not run, with a placeholder in its place."""
     return P.Panel(panel_key=key, kind="heatmap", placeholder="not run yet", colorbar={"show": False}, layers=[_layer("late")])

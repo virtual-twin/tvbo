@@ -24,12 +24,13 @@ from tvbo.utils import report
 
 derivative_notation = context.get('derivative_notation', 'd')
 mul_symbol = context.get('mul_symbol', None)
+reorder = context.get('reorder', False)
 
 # Display overrides passed to every sympy.latex call, so equations use the source's own notation (``w_plus`` as ``w_+``).
 symbol_names = {}
 
 def latex_equation(eq):
-    return report.equation_latex(eq, derivative_notation, symbol_names, mul_symbol)
+    return report.equation_latex(eq, derivative_notation, symbol_names, mul_symbol, reorder)
 
 if 'experiment' in context.keys():
     model = context.get('experiment').dynamics
@@ -43,7 +44,7 @@ symbol_names.update(model.symbol_map())
 _baseline = context.get('baseline', None)
 _delta = report.model_delta(model, _baseline) if _baseline is not None else None
 
-_equations = report.model_equation_groups(model, delta=_delta)
+_equations = report.model_equation_groups(model, delta=_delta, reorder=reorder)
 state_equations = _equations['state']
 derived_variables = _equations['derived']
 derived_parameters = _equations['derived_parameters']

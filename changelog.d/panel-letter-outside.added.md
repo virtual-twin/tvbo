@@ -1,0 +1,1 @@
+- `panel_number_loc: "outside upper left"` sets a panel letter outside its axes at the panel's top-left, where most journals print it, aligned with the y axis label, so a long y label or a top tick label cannot reach it.

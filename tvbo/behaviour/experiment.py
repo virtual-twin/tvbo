@@ -681,23 +681,31 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         """
         return next(iter(network_couplings(self.network).values()), None)
 
-    def symbolic(self, integrate=False, indexed=False, delays=False):
+    def couplings_by_input(self) -> dict:
+        """Each coupling input of the model mapped to the coupling of the network that feeds it, by the wiring the reference backend runs (:func:`tvbo.templates.tvboptim.utils.resolve_coupling_input_map`): the input's declared ``source``, else the coupling of its name, else the one coupling no input names, or the unnamed couplings in turn where there are as many as unnamed inputs; a local input is fed by none."""
+        from tvbo.templates.tvboptim.utils import normalize_coupling_aliases, resolve_coupling_input_map
+
+        couplings = normalize_coupling_aliases(network_couplings(self.network), self.dynamics)
+        wiring, _ = resolve_coupling_input_map(self.dynamics, couplings)
+        return {name: coupling for name, (_, coupling) in wiring.items()}
+
+    def symbolic(self, integrate=False, indexed=False, delays=False, evaluate=True):
         """Symbolic representation of the full experiment equations.
 
-        Produces different styles of mathematical output depending on the combination of flags:
+        Without flags the dynamics stand apart, each coupling term a free symbol and each coupling under ``'coupling'``, keyed by the input it feeds. *integrate* substitutes each coupling for its input in the dynamics. *indexed* writes the model at a receiving node ``i``: its state and derived variables in the coupling's own form of a state at that node, and each parameter that takes a value per node, by its declared layout or a node of the network setting it, as ``p[i]``, with every derived parameter that reads one. *delays* reads every state at its time, the incoming ones delayed, ``theta_j(t - tau[i, j])`` and ``theta_i(t)`` (:meth:`Coupling._edge_indexing`); it implies *indexed*. All three together are a network's equation as a paper prints it. Without *evaluate* the dynamics are the model's equations as written (:meth:`Dynamics.get_equations`), their terms in the recipe's order and every variable a plain symbol, where by default they are its analysis view (:attr:`Dynamics.symbolic`), each state a function of time.
 
-        +----------+--------+-------+--------------------------------------------+ | integrate| indexed| delays| Description                                | +==========+========+=======+============================================+ | False    | False  | False | Dynamics separated, coupling terms as free | |          |        |       | symbols.  Coupling equations shown in      | |          |        |       | ``'coupling'`` dict.                       | +----------+--------+-------+--------------------------------------------+ | True     | False  | False | Coupling substituted into dynamics.        | |          |        |       | State vars remain ``y0(t)``.               | +----------+--------+-------+--------------------------------------------+ | False    | True   | False | State vars indexed ``y0_i(t)``.            | |          |        |       | Coupling shown separately with ``[i],[j]``. | +----------+--------+-------+--------------------------------------------+ | True     | True   | False | Fully integrated with node indices.        | |          |        |       | Ready for network presentation.            | +----------+--------+-------+--------------------------------------------+ | *        | (True) | True  | Like above but incoming states carry       | |          |        |       | ``y1[j, t - tau[i,j]]`` time delay.        | |          |        |       | ``delays=True`` implies ``indexed=True``.  | +----------+--------+-------+--------------------------------------------+
-
-        Every symbol substituted here — the node index `y0(t)` → `y0_i(t)`, the coupling terms, `t` — is taken from the model's own table rather than rebuilt. The table's symbols carry assumptions, `Function("y0") != Function("y0", real=True)`, and `subs` across that mismatch replaces nothing at all instead of raising.
+        Every symbol substituted away, a state ``y0(t)``, a parameter, a coupling term, is taken from the model's own table rather than rebuilt. The table's symbols carry assumptions, `Function("y0") != Function("y0", real=True)`, and `subs` across that mismatch replaces nothing at all instead of raising.
 
         Parameters
         ----------
         integrate : bool
             Substitute coupling expressions into state equations.
         indexed : bool
-            Add node index ``_i`` to state / derived variables.
+            Write the model at a receiving node ``i``.
         delays : bool
-            Show time delays on incoming coupling states. Implies ``indexed=True``.
+            Read every state at its time, the incoming ones delayed. Implies ``indexed=True``.
+        evaluate : bool
+            Start from the analysis view rather than from the equations as written.
 
         Returns:
         -------
@@ -705,28 +713,16 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             Keys: ``'state'``, ``'coupling'``, ``'functions'``, ``'derived_parameters'``, ``'derived'``, ``'parameters'``.
         """
         import sympy as sp
-        from sympy import Function
+        from sympy import IndexedBase
 
-        from tvbo.parse.symbols import assumptions_of, symbol_in
+        from tvbo.parse.symbols import symbol_in
 
         if delays:
             indexed = True
 
-        # Start from local dynamics
-        dyn_sym = self.dynamics.symbolic
+        dyn_sym = self.dynamics.symbolic if evaluate else self._written_dynamics()
 
-        # Collect coupling input → _dm().Coupling object mapping
-        coupling_map = {}
-        net_coup = network_couplings(self.network)
-        dyn_ci = getattr(self.dynamics, "coupling_inputs", {}) or {}
-
-        # A network's one coupling serves every input; several must be named to be used.
-        only = next(iter(net_coup.values())) if len(net_coup) == 1 else None
-        for ci_name in dyn_ci:
-            if ci_name in net_coup:
-                coupling_map[ci_name] = net_coup[ci_name]
-            elif only is not None and str(getattr(only, "name", "")) != "Linear":
-                coupling_map[ci_name] = only
+        coupling_map = self.couplings_by_input()
 
         # If no coupling to resolve, return dynamics as-is
         if not coupling_map:
@@ -736,18 +732,20 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         # Build coupling symbolic expressions
         coupling_exprs = {}
         for ct_name, coup in coupling_map.items():
-            coupling_exprs[ct_name] = coup.symbolic(delays=delays)
+            coupling_exprs[ct_name] = coup.symbolic(delays=delays, states=self._coupled_states(coup))
 
         subs_index = {}
         subs_coupling = {}
 
-        scope = self.dynamics.get_symbolic_elements(time_dependent=True)
-        t = symbol_in(scope, "t")
+        scope = self.dynamics.get_symbolic_elements(time_dependent=evaluate)
         if indexed:
+            from tvbo.behaviour.coupling import CouplingBehaviour
+
+            i, _, _, _, local = CouplingBehaviour._edge_indexing(delays)
             indexable = list(self.dynamics.state_variables) + list(self.dynamics.derived_variables)
-            subs_index = {
-                scope[str(name)]: Function(f"{name}_i", **assumptions_of())(t) for name in indexable if str(name) in scope
-            }
+            subs_index = {scope[str(name)]: local(str(name)) for name in indexable if str(name) in scope}
+            per_node = self._node_varying(dyn_sym["derived_parameters"])
+            subs_index |= {scope[name]: IndexedBase(name)[i] for name in per_node if name in scope}
 
         # _dm().Coupling substitution: Symbol(ct_name) → Sum(...)
         if integrate:
@@ -765,7 +763,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
             state_eqs = [_apply_subs(eq) for eq in dyn_sym["state"]]
             dv_eqs = [_apply_subs(eq) for eq in dyn_sym["derived"]]
-            dp_eqs = list(dyn_sym["derived_parameters"])  # no state vars here
+            dp_eqs = [_apply_subs(eq) for eq in dyn_sym["derived_parameters"]]
             func_eqs = list(dyn_sym["functions"])  # no state vars here
 
         return {
@@ -776,6 +774,41 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             "derived": dv_eqs,
             "parameters": dyn_sym["parameters"],
         }
+
+    def _coupled_states(self, coupling) -> list[str]:
+        """The states *coupling* reads where it declares none, as the reference backend resolves them (:func:`tvbo.templates.tvboptim.utils.resolve_coupling_spec`): the model's states its pre-expression names, else its coupling variables."""
+        from tvbo.templates.base.utils import referenced
+
+        states = {str(name): state for name, state in self.dynamics.state_variables.items()}
+        pre = getattr(coupling.pre_expression, "rhs", None)
+        named = [name for name in states if referenced([name, f"{name}_i", f"{name}_j"], pre)]
+        return named or [name for name, state in states.items() if getattr(state, "coupling_variable", False)]
+
+    def _written_dynamics(self) -> dict:
+        """The model's equations as written (:meth:`Dynamics.get_equations` without evaluation), under the keys of its analysis view (:attr:`Dynamics.symbolic`)."""
+        form = self.dynamics.get_equations(format="dict", evaluate=False)
+        return {
+            "state": form["state-equations"],
+            "functions": form["functions"],
+            "derived_parameters": form["derived-parameters"],
+            "derived": form["derived-variables"],
+            "parameters": self.dynamics.keyed_parameters,
+        }
+
+    def _node_varying(self, derived_parameters) -> set[str]:
+        """The names of the model's parameters that take a value per node, by their declared layout (:func:`tvbo.classes.optimization.layout`) or a node of the network setting them, and of every derived parameter among *derived_parameters* that reads one."""
+        from tvbo.classes.optimization import layout
+        from tvbo.codegen.dims import N_NODES
+
+        varying = {str(name) for name, p in (self.dynamics.parameters or {}).items() if layout(p)[:1] == (N_NODES,)}
+        varying |= {
+            str(name)
+            for node in (getattr(self.network, "nodes", None) or [])
+            for name in (getattr(node, "parameters", None) or {})
+        }
+        while reads := {str(eq.lhs) for eq in derived_parameters if {str(s) for s in eq.rhs.free_symbols} & varying} - varying:
+            varying |= reads
+        return varying
 
     @property
     def noise_sigma_array(self) -> np.ndarray:
@@ -3434,6 +3467,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         outputfile: str | None = None,
         derivative_notation: str = "dot",
         mul_symbol: str | None = None,
+        reorder: bool = False,
     ) -> str:
         r"""Render a human-readable report for this experiment.
 
@@ -3446,6 +3480,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         - outputfile: optional path to write the rendered report; when provided, extension defines output format (.md or .pdf)
         - derivative_notation: 'dot' for `\\dot{x}`, anything else for `dx/dt`
         - mul_symbol: how products are written in the rendered equations — ``None`` (default) for implicit juxtaposition, or any symbol ``sympy.latex`` accepts (``'dot'``, ``'times'``, ``'*'``)
+        - reorder: print each equation's terms in SymPy's canonical order rather than as the recipe writes them (:func:`tvbo.utils.report.equation_latex`)
         """
         normalized_format = format.lower() if isinstance(format, str) else None
 
@@ -3467,7 +3502,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             raise ValueError("format must be one of: markdown, pdf")
 
         md_template = templates.lookup.get_template(f"report/{template_name}.md.mako")
-        md_render = md_template.render(experiment=self, derivative_notation=derivative_notation, mul_symbol=mul_symbol)
+        md_render = md_template.render(
+            experiment=self, derivative_notation=derivative_notation, mul_symbol=mul_symbol, reorder=reorder
+        )
 
         render = md_render
 

@@ -1101,28 +1101,67 @@ _STATE_VAR_FLAGS = [("coupling_variable", "coupling"), ("stimulation_variable", 
 _PARAM_FLAGS = [("heterogeneous", "heterogeneous")]
 
 
-def equation_latex(eq, derivative_notation="dot", symbol_names=None, mul_symbol=None):
+def equation_latex(eq, derivative_notation="dot", symbol_names=None, mul_symbol=None, reorder=False):
     r"""One SymPy equation as LaTeX, with the derivative written the report's way and a float that holds a whole number written as that number.
 
     Takes an already-parsed ``Eq`` — never a source string. Re-parsing an authored right-hand side needs a symbol vocabulary assembled by hand, and every symbol the assembler forgets (an event's name, a coupling term) turns into a silent fall-back to raw Python in the middle of the Methods section. ``Dynamics.get_equations()`` has already done that resolution against the model's own scope, so this only prints.
 
+    The terms stand in the order *eq* holds them, which is the recipe's for an equation parsed unevaluated (:func:`as_written`); *reorder* prints an evaluated one in SymPy's canonical order instead. Either way it is set by :data:`PRINTING`.
+
     Args:
-        eq: A SymPy ``Eq``; a derivative left-hand side gets dot notation.
+        eq: A SymPy ``Eq`` or expression, parsed unevaluated unless *reorder*; a derivative left-hand side gets dot notation, over the state alone where the state is written as a function of time.
         derivative_notation: ``"dot"`` for ``\\dot{x}``, anything else for ``dx/dt``.
         symbol_names: ``{Symbol: latex}`` display overrides (``Dynamics.symbol_map()``).
         mul_symbol: Passed through to ``sympy.latex``.
+        reorder: Print the terms in SymPy's canonical order rather than as written.
     """
-    from sympy import Derivative, Eq, Float, Integer, latex
+    from sympy import Derivative, Eq, Float, Integer, Symbol, evaluate, latex
+    from sympy.core.function import AppliedUndef
 
-    symbol_names = symbol_names or {}
-    # 2.0 prints as 2, as a paper writes it
-    eq = eq.xreplace({number: Integer(int(number)) for number in eq.atoms(Float) if float(number).is_integer()})
+    settings = {**PRINTING, "order": None if reorder else "none", "mul_symbol": mul_symbol, "symbol_names": symbol_names or {}}
+    with evaluate(reorder):
+        # 2.0 prints as 2, as a paper writes it
+        eq = eq.xreplace({number: Integer(int(number)) for number in eq.atoms(Float) if float(number).is_integer()})
+    if not reorder:
+        eq = as_written(eq)
     if derivative_notation == "dot" and isinstance(eq, Eq) and isinstance(eq.lhs, Derivative):
         deriv = eq.lhs
-        base = latex(deriv.expr, mul_symbol=mul_symbol, symbol_names=symbol_names)
-        lhs = derivative_latex(base, time_order(deriv))
-        return f"{lhs} = {latex(eq.rhs, mul_symbol=mul_symbol, symbol_names=symbol_names)}"
-    return latex(eq, mul_symbol=mul_symbol, symbol_names=symbol_names)
+        state = Symbol(deriv.expr.func.__name__) if isinstance(deriv.expr, AppliedUndef) else deriv.expr
+        lhs = derivative_latex(latex(state, **settings), time_order(deriv))
+        return f"{lhs} = {latex(eq.rhs, **settings)}"
+    return latex(eq, **settings)
+
+
+PRINTING = {"long_frac_ratio": 2}
+r"""How every equation is set, beside the order of its terms: a fraction whose numerator runs long splits after its leading factors, ``\frac{a}{N} \sum_j …`` and ``\frac{2 \pi}{1000} \left(…\right)``, where SymPy stands the whole product over the denominator."""
+
+
+def as_written(expr):
+    r"""*expr*, parsed unevaluated, in the form SymPy's printer sets as written: nested sums and products flattened in their order, and the numbers of a product folded into one leading coefficient, left out where it is one.
+
+    SymPy prints an unevaluated product that holds a number past its first factor factor by factor, ``\left(…\right) 2 \pi \frac{1}{1000}``, and a coefficient of one as ``1 x``; the order of the terms of a sum, which is what the recipe's author chose, is kept. Every other node is kept as it stands, and rebuilt unevaluated where one of its arguments changed, since evaluating would turn ``\sin(\theta_j - \theta_i)`` into ``-\sin(\theta_i - \theta_j)``; a constructor that alters its arguments even then, as a ``Sum`` puts a factor of one before its summand, is bypassed.
+    """
+    from sympy import Basic, Mul, evaluate
+    from sympy.concrete.expr_with_limits import ExprWithLimits
+
+    args = [as_written(arg) for arg in expr.args]
+    if expr.is_Add or expr.is_Mul:
+        args = [term for arg in args for term in (arg.args if arg.func is expr.func else (arg,))]
+    if expr.is_Mul:
+        coefficient = Mul(*(arg for arg in args if arg.is_Number))
+        args = [*([] if coefficient == 1 else [coefficient]), *(arg for arg in args if not arg.is_Number)]
+        if len(args) < 2:
+            return args[0] if args else coefficient
+    if len(args) == len(expr.args) and all(new is old for new, old in zip(args, expr.args, strict=True)):
+        return expr
+    with evaluate(False):
+        rebuilt = expr.func(*args)
+    if rebuilt.args == tuple(args):
+        return rebuilt
+    kept = Basic.__new__(expr.func, *args)
+    if isinstance(expr, ExprWithLimits):
+        kept.is_commutative = expr.is_commutative  # its constructor sets it, and a product holding it reads it
+    return kept
 
 
 def time_order(derivative):
@@ -1134,11 +1173,11 @@ def time_order(derivative):
 
 
 def derivative_latex(base, order):
-    r"""``base`` under ``order`` time derivatives, dotted where dots exist, the dot on the symbol and not on its subscript (``\dot{y}_{0}``)."""
+    r"""``base`` under ``order`` time derivatives, dotted where dots exist, the dot on the symbol and not on its subscript (``\dot{y}_{0}``, and ``\dot{\theta}_{i}`` for a state indexed by node, which prints ``{\theta}_{i}``)."""
     dots = {1: "dot", 2: "ddot", 3: "dddot"}.get(order)
     if not dots:
         return f"\\frac{{d^{order}}}{{d t^{order}}} {base}"
-    symbol = re.fullmatch(r"(\\?[A-Za-z]+)(_\{.*\}|_\w)?", base)
+    symbol = re.fullmatch(r"\{?(\\?[A-Za-z]+)\}?(_\{.*\}|_\w)?", base)
     return f"\\{dots}{{{symbol[1]}}}{symbol[2] or ''}" if symbol else f"\\{dots}{{{base}}}"
 
 
@@ -1167,16 +1206,17 @@ def equation_name(eq):
     return lhs.name if isinstance(lhs, Symbol) else type(lhs).__name__
 
 
-def model_equation_groups(model, delta=None):
-    """Every equation a model states, grouped for display and already parsed.
+def model_equation_groups(model, delta=None, reorder=False):
+    """Every equation a model states, grouped for display and already parsed, as written unless *reorder* (:func:`equation_latex`).
 
     One call to :meth:`Dynamics.get_equations`, which resolves each equation against the model's own scope and folds conditional branches into a ``Piecewise``. A template that rebuilds any of these groups from ``equation.rhs`` instead re-parses without that scope — the mistake :func:`equation_latex` exists to prevent — and drops outright every equation written purely as branches, whose ``rhs`` is ``None``.
 
     Args:
         model: The `Dynamics` to read.
         delta: Optional `model_delta` result; state and derived variables are narrowed to the ones it reports as changed, so a derived model shows only its own additions.
+        reorder: Parse them evaluated, for SymPy's canonical order, rather than as written.
     """
-    groups = model.get_equations(format="dict")
+    groups = model.get_equations(format="dict", evaluate=reorder)
     equations = {name: list(groups.get(key, [])) for name, key in EQUATION_GROUPS.items()}
     if delta is not None:
         equations["state"] = [eq for eq in equations["state"] if equation_name(eq) in delta.eq_svars]
@@ -1184,8 +1224,8 @@ def model_equation_groups(model, delta=None):
     return equations
 
 
-def model_equations(model, kind="state", derivative_notation="dot", mul_symbol=None):
-    """``(name, latex)`` for a model's equations of one kind, from its symbolic form.
+def model_equations(model, kind="state", derivative_notation="dot", mul_symbol=None, reorder=False):
+    """``(name, latex)`` for a model's equations of one kind, from its symbolic form, as written unless *reorder* (:func:`equation_latex`).
 
     ``kind`` selects ``state`` (state variables) or ``derived`` (derived variables). The equations come from :meth:`Dynamics.get_equations`, so the report shows the same expressions the backend integrates. The *name* comes back with the LaTeX because a numbered report has to anchor each equation on the variable it defines, and because a variant prints only the subset its delta names.
     """
@@ -1193,15 +1233,15 @@ def model_equations(model, kind="state", derivative_notation="dot", mul_symbol=N
     members = getattr(model, collection, None) or {}
     symbol_names = model.symbol_map() if hasattr(model, "symbol_map") else {}
     return [
-        (name, equation_latex(eq, derivative_notation, symbol_names, mul_symbol))
-        for name, eq in _equations_of(model).items()
+        (name, equation_latex(eq, derivative_notation, symbol_names, mul_symbol, reorder))
+        for name, eq in _equations_of(model, evaluate=reorder).items()
         if name in members
     ]
 
 
-def model_equations_latex(model, kind="state", derivative_notation="dot", mul_symbol=None):
+def model_equations_latex(model, kind="state", derivative_notation="dot", mul_symbol=None, reorder=False):
     """A model's equations of one kind, each as LaTeX (names dropped)."""
-    return [ltx for _, ltx in model_equations(model, kind, derivative_notation, mul_symbol)]
+    return [ltx for _, ltx in model_equations(model, kind, derivative_notation, mul_symbol, reorder)]
 
 
 def _model_vocabulary(model):
@@ -1212,8 +1252,8 @@ def _model_vocabulary(model):
     return names, [n for n, _ in name_items(slot(model, "functions", None))]
 
 
-def model_functions(model, derivative_notation="dot", mul_symbol=None):
-    """``(name, latex)`` for a model's named functions, written ``f(args) = rhs``.
+def model_functions(model, derivative_notation="dot", mul_symbol=None, reorder=False):
+    """``(name, latex)`` for a model's named functions, written ``f(args) = rhs``, as written unless *reorder* (:func:`equation_latex`).
 
     Unlike the state equations these are not in ``get_equations()``, so the authored right-hand side is parsed against the model's own vocabulary — assembled from the model rather than by hand, so a symbol the assembler would have forgotten cannot fall back to raw Python in the middle of the Methods.
     """
@@ -1227,9 +1267,8 @@ def model_functions(model, derivative_notation="dot", mul_symbol=None):
             continue
         args = [str(slot(a, "name", a)) for a in as_list(slot(func, "arguments", None) or None)]
         try:
-            body = equation_latex(
-                parse_eq(str(rhs), parameters=symbols + args, functions=functions), derivative_notation, None, mul_symbol
-            )
+            parsed = parse_eq(str(rhs), parameters=symbols + args, functions=functions, evaluate=reorder)
+            body = equation_latex(parsed, derivative_notation, None, mul_symbol, reorder)
         except Exception:
             body = str(rhs)
         out.append((name, f"\\operatorname{{{name}}}({', '.join(args)}) = {body}"))
@@ -1281,16 +1320,75 @@ def variant_sentence(variant, equations, baseline):
     return f"Experiment{'s' if many else ''} {ids} use{'' if many else 's'} {subject} {changes}{against}."
 
 
+def _coupling_key(cpl) -> str:
+    """What makes two experiments' couplings one coupling of the report: its name, else its label."""
+    return str(slot(cpl, "name", None) or slot(cpl, "label", None) or id(cpl))
+
+
 def coupling_of(experiments):
     """The distinct couplings these experiments use, in declared order."""
     seen, out = set(), []
     for exp in experiments:
         for cpl in as_list(slot(exp, "coupling", None) or slot(slot(exp, "network"), "coupling", None)):
-            key = str(slot(cpl, "name", None) or slot(cpl, "label", None) or id(cpl))
+            key = _coupling_key(cpl)
             if key not in seen:
                 seen.add(key)
                 out.append(cpl)
     return out
+
+
+def network_equations_latex(experiment, reorder=False) -> list[str]:
+    r"""The equations of *experiment* as a network of its nodes, each as LaTeX, one line per state variable as a paper prints its network model, as written unless *reorder* (:func:`equation_latex`).
+
+    The model's state equations and derived variables are written at a receiving node with each coupling substituted for the input it feeds (:meth:`SimulationExperiment.couplings_by_input`), every quantity that varies over the nodes indexed by node and every state read at its time where a coupling is delayed (:meth:`SimulationExperiment.symbolic`); the model's functions follow. A symbol the model declares for display (``Dynamics.symbol_map()``) prints as it does in the report's own equations. A model no coupling feeds is a single node, and prints its own equations.
+    """
+    model = experiment.dynamics
+    functions = [latex for _, latex in model_functions(model, reorder=reorder)]
+    feeds = experiment.couplings_by_input()
+    names = model.symbol_map()
+    if not feeds:
+        state, derived = (model_equations_latex(model, kind, reorder=reorder) for kind in ("state", "derived"))
+        return [*state, *derived, *functions]
+    delays = any(slot(c, "delayed", False) for c in feeds.values())
+    system = experiment.symbolic(integrate=True, indexed=True, delays=delays, evaluate=reorder)
+    equations = (_named_at_node(eq, names) for eq in (*system["state"], *system["derived"]))
+    return [*(equation_latex(eq, symbol_names=shown, reorder=reorder) for eq, shown in equations), *functions]
+
+
+def _named_at_node(eq, names) -> tuple:
+    """*eq*, an equation of a network whose states are functions of time (``theta_i(t)``), with the display overrides *names* (``Dynamics.symbol_map()``) reaching them: each state one names is a symbol standing for it, returned in the overrides beside the equation, since SymPy prints a function by its own name."""
+    from sympy import Symbol, evaluate, latex
+    from sympy.core.function import AppliedUndef
+
+    shown, stand_in = dict(names), {}
+    for read in eq.atoms(AppliedUndef):
+        state, _, node = read.func.__name__.rpartition("_")
+        if Symbol(state) in names:
+            stand_in[read] = Symbol(str(read))
+            shown[stand_in[read]] = (
+                rf"{{{names[Symbol(state)]}}}_{{{node}}}{{\left({latex(read.args[0], **PRINTING)} \right)}}"
+            )
+    with evaluate(False):
+        return eq.xreplace(stand_in), shown
+
+
+def coupling_latex(coupling, inputs=(), reorder=False) -> str:
+    r"""The assembled equation of *coupling* as the report prints it: ``c_{glob} = …``, named by the model *inputs* it feeds (:meth:`SimulationExperiment.couplings_by_input`), its right-hand side alone when it feeds none, or empty when it cannot be assembled.
+
+    The symbolic form (:meth:`Coupling.symbolic`) reads every state at its time where the coupling declares ``delayed``, so a delayed coupling does not read as its instantaneous twin, and is printed as written unless *reorder* (:func:`equation_latex`), as a network's equation (:func:`network_equations_latex`) prints the coupling it substitutes; a coupling it cannot build falls back to :attr:`Coupling.equation`, and one neither can build prints no equation.
+    """
+    from sympy import Symbol, latex
+
+    try:
+        assembled = coupling.symbolic(delays=bool(getattr(coupling, "delayed", False)))
+        rhs = "" if assembled is None else equation_latex(assembled, reorder=reorder)
+    except Exception:
+        try:
+            assembled = coupling.equation
+            rhs = "" if assembled is None else latex(assembled)
+        except Exception:
+            rhs = ""
+    return " = ".join([*(latex(Symbol(name)) for name in inputs), rhs]) if rhs else ""
 
 
 def node_parameters(experiments):
@@ -1318,17 +1416,29 @@ def node_parameters(experiments):
     return {name: f"per region, {format_number(min(v))} to {format_number(max(v))}" for name, v in values.items()}
 
 
-def coupling_prose(experiments, equations=None):
+def coupling_prose(experiments, equations=None, reorder=False):
     """Each distinct coupling a family uses, rendered by the coupling's own report.
 
     ``Coupling.report`` already writes this block — equation, pre/post decomposition and incoming states — so the study report calls it rather than carrying a second rendering of the same object that could drift from it. Its parameter table is suppressed: :func:`symbol_table` lists those symbols with the model's, where they are captioned and numbered, and most of them are the model's own.
 
-    Pass the report's *equations* so the coupling equation is numbered into the same sequence as the state equations. Without it the coupling is the one display equation on the page a reader cannot cite — eleven of them across ten studies, and in every case the equation that joins the nodes into a network.
+    Each coupling is named by the model inputs it feeds in these experiments, so its equation and the state equations that read it use one symbol, and printed as written unless *reorder* (:func:`equation_latex`). Pass the report's *equations* so the coupling equation is numbered into the same sequence as the state equations. Without it the coupling is the one display equation on the page a reader cannot cite — eleven of them across ten studies, and in every case the equation that joins the nodes into a network.
     """
+    fed = {}
+    for exp in experiments:
+        for name, cpl in exp.couplings_by_input().items():
+            fed.setdefault(_coupling_key(cpl), {})[name] = None
     blocks = []
     for cpl in coupling_of(experiments):
         try:
-            blocks.append(cpl.report("markdown", parameters=False, equations=equations).strip())
+            blocks.append(
+                cpl.report(
+                    "markdown",
+                    parameters=False,
+                    equations=equations,
+                    inputs=tuple(fed.get(_coupling_key(cpl), ())),
+                    reorder=reorder,
+                ).strip()
+            )
         except Exception:
             label = slot(cpl, "label", None) or slot(cpl, "name", "coupling")
             blocks.append(f"**Coupling: {label}**")
@@ -1346,22 +1456,22 @@ def symbol_scope(model=None):
     return BUILTIN_SHADOW if system is None else BUILTIN_SHADOW.extend(system.scope())
 
 
-def _parse(text, scope=None):
-    """*text* parsed in *scope* — any mapping of names, the builtin shadow when none is given. `parse_eq` copies the mapping before SymPy writes into it, so a caller's scope is never mutated."""
+def _parse(text, scope=None, evaluate=True):
+    """*text* parsed in *scope* — any mapping of names, the builtin shadow when none is given — evaluated or as written. `parse_eq` copies the mapping before SymPy writes into it, so a caller's scope is never mutated."""
     from tvbo.parse.expression import parse_eq
     from tvbo.parse.symbols import BUILTIN_SHADOW
 
-    return parse_eq(str(text), local_dict=BUILTIN_SHADOW if scope is None else scope)
+    return parse_eq(str(text), local_dict=BUILTIN_SHADOW if scope is None else scope, evaluate=evaluate)
 
 
-def event_table(events, derivative_notation="dot", scope=None, shown_above=()):
+def event_table(events, derivative_notation="dot", scope=None, shown_above=(), reorder=False):
     """Markdown table of a model's events (spike conditions, stimuli, resets).
 
     An event is part of the model's definition — a stimulus protocol is not decoration — so it belongs in the report beside the state equations. Its condition and effect are rendered symbolically like every other equation, parsed in *scope* — the owning model's, from `symbol_scope` — or in the builtin shadow when none is given.
 
     A continuous event may declare ``affect_negative``, a separate effect for the downcrossing; it gets its own column, which drops out for the usual case where one effect serves both crossings.
 
-    An event named in *shown_above* has its effect left out of its row, for a report that writes it as a display equation above the table (`event_equations`).
+    An event named in *shown_above* has its effect left out of its row, for a report that writes it as a display equation above the table (`event_equations`). Each expression is printed as written unless *reorder* (:func:`equation_latex`).
     """
 
     def _expr(obj, *names):
@@ -1373,7 +1483,7 @@ def event_table(events, derivative_notation="dot", scope=None, shown_above=()):
             if rhs in (None, ""):
                 continue
             try:
-                return f"${equation_latex(_parse(rhs, scope), derivative_notation)}$"
+                return f"${equation_latex(_parse(rhs, scope, reorder), derivative_notation, reorder=reorder)}$"
             except Exception:
                 return f"`{rhs}`"
         return ""
@@ -1415,14 +1525,14 @@ def _targets(event) -> str:
     return f"nodes {listed} with weights {', '.join(format_number(w) for w in weights)}" if weights else f"nodes {listed}"
 
 
-def event_equations(events, stimuli, derivative_notation="dot", scope=None) -> str:
-    """The events named in *stimuli* as display equations, one ``name(t) = ...`` per event.
+def event_equations(events, stimuli, derivative_notation="dot", scope=None, reorder=False) -> str:
+    """The events named in *stimuli* as display equations, one ``name(t) = ...`` per event, as written unless *reorder* (:func:`equation_latex`).
 
     *stimuli* are the stimulus waveforms the run's container holds (`tvbo.data.types.stimulus_waveforms`), so the report states a drive exactly when the container records it. A stimulus is a function of time added to the port it is named after; written as a display equation it reads like the state equations beside it, where the row of `event_table` can only hold it inline.
     """
     by_name = dict(name_items(events))
     return "\n".join(
-        f"$${name}(t) = {equation_latex(_parse(slot(by_name[name], 'equation').rhs, scope), derivative_notation)}$$"
+        f"$${name}(t) = {equation_latex(_parse(slot(by_name[name], 'equation').rhs, scope, reorder), derivative_notation, reorder=reorder)}$$"
         for name in stimuli
     )
 
@@ -1701,19 +1811,19 @@ def experiment_models(experiment):
     return out or list(catalogue.values())
 
 
-def _equations_of(model):
-    """A model's symbolic equations, however it was built.
+def _equations_of(model, evaluate=True):
+    """A model's symbolic equations, however it was built, evaluated or as written (:meth:`Dynamics.get_equations`).
 
     Every ``Dynamics`` answers ``get_equations`` — the generated class carries it from ``DynamicsBehaviour`` — so a per-node model on a heterogeneous network is read where it stands, against the same parse the backend integrates. Treating it as "no equations" printed a Methods section with **no mathematics at all** for every heterogeneous study: Mongillo2008's twenty-nine experiments got symbol tables and nothing else, and Deco2014 lost both of its spiking families.
 
     The promotion below is for something that is not a ``Dynamics`` at all: the authored right-hand sides must not be re-parsed here against a hand-assembled vocabulary (see :func:`equation_latex`), so ``Dynamics.from_datamodel`` gives back the same resolution instead. A model that still cannot resolve is a legitimate miss, not a crash.
     """
     if hasattr(model, "get_equations"):
-        return model.get_equations() or {}
+        return model.get_equations(evaluate=evaluate) or {}
     try:
         from tvbo.classes.dynamics import Dynamics
 
-        return Dynamics.from_datamodel(model).get_equations() or {}
+        return Dynamics.from_datamodel(model).get_equations(evaluate=evaluate) or {}
     except Exception:
         return {}
 
@@ -1832,7 +1942,7 @@ def _meaning(obj, name=""):
     return str(slot(obj, "description", "") or slot(obj, "definition", "") or slot(obj, "label", "") or "")
 
 
-def symbol_table(model, swept=None, couplings=(), per_node=None):
+def symbol_table(model, swept=None, couplings=(), per_node=None, reorder=False):
     """One dense glossary of every symbol in a model: state, parameters, derived, coupling.
 
     ``Symbol | Kind | Meaning | Value | Unit``, where every row fills every cell — a state variable contributes the value it starts at, a parameter its value (or the range a sweep gives it), a derived parameter its defining expression. Replaces the three separate tables (state variables, parameters, derived parameters), whose column sets do not overlap and which therefore cannot be merged without leaving most of the grid empty. Derived *variables* are deliberately absent: they are equations and appear as equations, so listing them here would print each one twice.
@@ -1844,6 +1954,7 @@ def symbol_table(model, swept=None, couplings=(), per_node=None):
         swept: Optional ``{parameter name: range text}``, so a parameter an experiment sweeps shows the range it takes rather than a single value it never holds.
         couplings: Couplings whose parameters belong to the same system.
         per_node: Optional ``{parameter name: range text}`` from :func:`node_parameters`, so a parameter the network sets region by region shows that span rather than the model's value.
+        reorder: Print a derived parameter's expression in SymPy's canonical order rather than as written (:func:`equation_latex`).
     """
     swept = swept or {}
     per_node = per_node or {}
@@ -1886,7 +1997,7 @@ def symbol_table(model, swept=None, couplings=(), per_node=None):
                 f"${display_symbol(dp, name)}$",
                 "derived",
                 _meaning(dp, name),
-                f"${_safe_latex(rhs, scope)}$" if rhs != "" else "",
+                f"${_safe_latex(rhs, scope, reorder)}$" if rhs != "" else "",
                 unit_text(slot(dp, "unit")),
             ]
         )
@@ -1911,10 +2022,10 @@ def symbol_table(model, swept=None, couplings=(), per_node=None):
     return table_or_prose(["Symbol", "Kind", "Meaning", "Value", "Unit"], rows, aligns=["l", "l", "l", "r", "l"])
 
 
-def _safe_latex(expression, scope=None):
-    """A derived parameter's right-hand side as LaTeX, parsed in *scope* (the builtin shadow when none is given), falling back to its source text."""
+def _safe_latex(expression, scope=None, reorder=False):
+    """A derived parameter's right-hand side as LaTeX, parsed in *scope* (the builtin shadow when none is given) and printed as written unless *reorder* (:func:`equation_latex`), falling back to its source text."""
     try:
-        return equation_latex(_parse(expression, scope))
+        return equation_latex(_parse(expression, scope, reorder), reorder=reorder)
     except Exception:
         return str(expression)
 

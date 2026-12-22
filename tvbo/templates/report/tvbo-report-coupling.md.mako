@@ -20,6 +20,8 @@ Context variables:
     lists these symbols, e.g. a study's own glossary)
   - equations: a report.Equations to number and anchor the coupling equation with,
     or None to emit it bare (standalone rendering, which has nothing to number into)
+  - inputs: the model inputs the coupling feeds, which name its equation
+  - reorder: print the terms in SymPy's canonical order rather than as written
 </%doc>
 <%
 from sympy import latex, Symbol
@@ -57,10 +59,11 @@ extra_syms = (
 )
 
 def _safe_latex(rhs):
+    """*rhs* printed as the coupling equation is (`report.equation_latex`)."""
     if not rhs:
         return ""
     try:
-        return latex(parse_eq(str(rhs), parameters=extra_syms), mul_symbol="dot")
+        return report.equation_latex(parse_eq(str(rhs), parameters=extra_syms, evaluate=reorder), reorder=reorder)
     except Exception:
         return str(rhs)
 
@@ -81,20 +84,7 @@ for attr, label in (
     if value:
         coupling_meta.append(f"{label}: {value}")
 
-# Pass the coupling's own `delayed` flag through, or a delayed coupling reads identically to its instantaneous twin.
-full_latex = ""
-try:
-    sym = cpl.symbolic(delays=bool(getattr(cpl, "delayed", False)))
-    if sym is not None:
-        # order="none" keeps the constructed term order instead of sympy's canonical reordering.
-        full_latex = latex(sym, mul_symbol="dot", order="none")
-except Exception:
-    try:
-        eq = cpl.equation
-        if eq is not None:
-            full_latex = latex(eq, mul_symbol="dot")
-    except Exception:
-        full_latex = ""
+full_latex = report.coupling_latex(cpl, inputs, reorder)
 
 # Define gx_k = Sum_j w_ij (c_pre)_k so a factored coupling's gx_0, gx_1, ... are precise rather than bare symbols.
 try:
@@ -102,7 +92,7 @@ try:
 except Exception:
     gx_defs = []
 gx_line = ", ".join(
-    f"${latex(g)} = {latex(s, mul_symbol='dot', order='none')}$" for g, s in gx_defs
+    f"${latex(g)} = {report.equation_latex(s, reorder=reorder)}$" for g, s in gx_defs
 )
 
 
@@ -118,7 +108,7 @@ def _summed_inputs():
     if not equations:
         return f"with {gx_line}, {aside}."
     blocks = "\n".join(
-        equations.block(f"{latex(g)} = {latex(s, mul_symbol='dot', order='none')}", cpl, f"gx-{i}")
+        equations.block(f"{latex(g)} = {report.equation_latex(s, reorder=reorder)}", cpl, f"gx-{i}")
         for i, (g, s) in enumerate(gx_defs))
     return f"with {aside}:\n\n{blocks}"
 
@@ -145,7 +135,7 @@ ${cpl_desc.strip()}
 
 % endif
 % if full_latex:
-${equations.block("c = " + full_latex, cpl, "c") if equations else "$$c = " + full_latex + "$$"}
+${equations.block(full_latex, cpl, "c") if equations else "$$" + full_latex + "$$"}
 
 % endif
 % if coupling_meta:
