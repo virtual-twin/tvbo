@@ -932,7 +932,7 @@ ${ind}    fig.set_layout_engine("tight")
     _da = _output_array(_ds, ${repr(L['container'])}, ${repr(L['output'])}${', %r' % _trial if _trial is not None else ''})
 % endif
 % if L['transform']:
-    _refuse_padding(_da, ${repr(_sel)})   # the transform reads the array whole, so a selection reaching a gather's padding is refused before it
+    _refuse_padding(_da, ${repr(_sel)})   # the transform reads the array whole, before `sel`, so padding or mixed machine classes anywhere in it are refused
     _da = _registered(_TF, ${repr(L['transform'])}, "transform")(_da)
 % endif
     _da = _select(_da, ${repr(_sel)})

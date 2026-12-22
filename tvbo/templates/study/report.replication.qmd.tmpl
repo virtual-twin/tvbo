@@ -53,7 +53,7 @@ def param(exp_id, name):
 def peak_rate(exp_id):
     """The quantity the paper reports, straight out of the run that produced it."""
     ds = open_result(RESULTS, str(exp_id))
-    return None if ds is None else float(ds["integration"].sel(variable="V").max())
+    return None if ds is None else float(ds["integration__trajectory"].sel(variable="V").max())
 
 
 def grid_counts():

@@ -1075,7 +1075,6 @@ for expl in exploration_list:
     exp_info['sweep_direction'] = str(getattr(expl, 'sweep_direction', None) or 'up')
     if exp_info['strategy'] == 'nsga2':
         assert exp_info['objectives'], f"nsga2 exploration '{exp_info['name']}' requires objectives"
-        assert 'hypervolume' not in exp_info['objectives'], f"nsga2 exploration '{exp_info['name']}' stores the hypervolume of each generation as `hypervolume`, so no objective can take that name"
         # Resolve each decision axis to a tvboptim state path (+ optional log10 decode).
         _nsga_axes = []
         for _axis in axes_list:
@@ -2274,6 +2273,11 @@ def run_simulation(
     % if stochastic_param_info:
     _inject_stochastic_trajectories(state, ${f'{transient_time} + ' if has_transient else ''}t1, dt, key=jax.random.key(${list(stochastic_param_info.values())[0]['seed']}))
     % endif
+    % if has_noise:
+    # Keyed whether or not `run_main` integrates the window, since a fit integrates the state handed back.
+    if getattr(state, 'noise', None) is not None:
+        state.noise.key = _noise_key
+    % endif
 
     result = None
     observations = None
@@ -2281,10 +2285,6 @@ def run_simulation(
     _stream_fn = None   # bound below only when run_main; keep the return's stream_fn= safe otherwise
 % endif
     if run_main:
-        % if has_noise:
-        if getattr(state, 'noise', None) is not None:
-            state.noise.key = _noise_key
-        % endif
 % if _base_stream:
         _stream_fn, _ = prepare(   # folds in-carry over ${_base_bs}-step blocks; no trajectory
             network, get_solver(block_size=${_base_bs}),
@@ -4756,9 +4756,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
                     """*_monitors* with every history dropped (`cold`, which a monitor with memory defines), so the loop reopens each on its cold start as it opens a monitor of its own."""
                     return None if _monitors is None else {_k: _mon.cold() if hasattr(_mon, 'cold') else _mon for _k, _mon in _monitors.items()}
 % endif
-% if getattr(algo, 'wall_time_budget', None) is not None:
                 _${algo_name}_clock.start()   # the tuning loop reads the seconds since here
-% endif
 % if use_cohort:
                 # One vectorised ${algo_name} fit over the whole target batch instead of a workflow job per subject, the host unstacking it after run().
                 algo_result = Bunch(

@@ -48,6 +48,7 @@ plt = _Lazy("matplotlib.pyplot")
 query = _Lazy("tvbo.ontology.query")
 report = _Lazy("tvbo.utils.report")
 templater = _Lazy("tvbo.codegen.templater")
+codegen = _Lazy("tvbo.codegen.code")
 templates = _Lazy("tvbo.templates")
 utils = _Lazy("tvbo.utils")
 yaml_loader = _Lazy("tvbo.utils.yaml_loader")
@@ -978,8 +979,9 @@ class DynamicsRuntime(Catalogued, Copyable):
             The generated code as a formatted string.
 
         Raises:
-            ValueError: If `format` is not a supported backend, or is one that emits a right-hand side per state variable and this model declares no state variable.
+            ValueError: If `format` is not a supported backend, or is one that emits a right-hand side per state variable and this model declares no state variable, or this model declares a name its output language reserves (`refuse_reserved_names`).
         """
+        codegen.refuse_reserved_names([self], templater.source_language(format))
         spec = templater.code_format(format)
         if spec is not None and spec.template:
             if not self.state_variables:
