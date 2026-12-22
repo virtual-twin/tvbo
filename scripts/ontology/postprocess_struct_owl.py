@@ -10,9 +10,11 @@ LinkML's `gen-owl` emits a usable OWL file but stops short of the publication-re
 * an `rdfs:label` in words on every TVB-O class, property and enum value, unique among the terms of the T-box, with the name the schema gives it as its `skos:notation`;
 * no triple for a LinkML annotation tag;
 * a slot's `equals_string` as the one-value data range it means;
+* a slot's `pattern` without the anchors XML Schema reads as characters;
 * a range that mixes data ranges with classes as the members its property's kind can take;
 * a union or intersection of one distinct member as that member;
 * one kind for every property, and fillers of that kind only;
+* a property's range only where every class that restricts the property stays within it;
 * a description of every schema module that terms are `skos:inScheme` of.
 
 We do this as a post-process rather than fighting LinkML's emitter so that future LinkML upgrades remain drop-in.
@@ -92,6 +94,18 @@ def _equals_string_as_one_of(g: Graph, view: SchemaView) -> None:
         _one_of(g, filler, patterns)
 
 
+def _patterns_without_anchors(g: Graph) -> None:
+    """Write every `xsd:pattern` facet without the `^` it starts with and the `$` it ends with.
+
+    An XML Schema pattern always matches the whole value and reads `^` and `$` as the characters themselves, so the schema's `^tvbo:[A-Z][A-Za-z0-9]*$`, which `gen-owl` copies as it stands, holds no `tvbo:Network`.
+
+    Args:
+        g: The parsed T-box, mutated in place.
+    """
+    for facet, pattern in list(g.subject_objects(XSD.pattern)):
+        g.set((facet, XSD.pattern, Literal(pattern.removeprefix("^").removesuffix("$"), datatype=pattern.datatype)))
+
+
 def _one_of(g: Graph, data_range, values: list[str]) -> None:
     """State that *data_range* holds exactly the strings *values*."""
     members = BNode()
@@ -130,9 +144,13 @@ def _is_data_range(g: Graph, node) -> bool:
 
 
 def _named_members(g: Graph, node) -> list:
-    """The named classes and datatypes *node* is or combines, through nested unions and intersections."""
+    """The named classes and datatypes *node* is, restricts or combines, through nested unions and intersections, a set of literals by their datatypes."""
     if isinstance(node, URIRef):
         return [node]
+    if (base := g.value(node, OWL.onDatatype)) is not None:
+        return [base]
+    if (one_of := g.value(node, OWL.oneOf)) is not None:
+        return [member.datatype or XSD.string for member in g.items(one_of) if isinstance(member, Literal)]
     combined = _operands(g, node)
     return [leaf for member in g.items(combined) for leaf in _named_members(g, member)] if combined is not None else []
 
@@ -269,6 +287,23 @@ def _fillers_match_property_kind(g: Graph, spellings: dict[URIRef, list[str]]) -
                 g.remove((None, None, holder))
                 g.remove((holder, None, None))
             _drop_expression(g, filler)
+
+
+def _range_holds_in_every_class(g: Graph) -> None:
+    """Drop the `rdfs:range` of every property that some class restricts to a class or datatype outside it, and leave the restriction each class states for itself.
+
+    `gen-owl` mints one property per slot name and ranges it by the slot of that name, while a class that declares its own attribute of the name restricts it to another range: `id` is an integer slot, and a string in `ReplicationTarget`. A range holds of every use of the property, so a class that requires such a value could have no instance.
+
+    Args:
+        g: The parsed T-box, mutated in place.
+    """
+    for prop, rng in list(g.subject_objects(RDFS.range)):
+        within = set(_named_members(g, rng))
+        members = [member for _, _, filler in _fillers(g, prop) for member in _named_members(g, filler)]
+        if all(within & set(g.transitive_objects(member, RDFS.subClassOf)) for member in members):
+            continue
+        g.remove((prop, RDFS.range, rng))
+        _drop_expression(g, rng)
 
 
 def _describe_schemes(g: Graph, view: SchemaView) -> None:
@@ -475,11 +510,13 @@ def main() -> int:
     view = generator.schemaview
     _retype_float_facets(g)
     _equals_string_as_one_of(g, view)
+    _patterns_without_anchors(g)
     spellings = {generator._enum_uri(name): list(enum.permissible_values) for name, enum in view.all_enums().items()}
     _one_kind_per_property(g, set(spellings))
     _expressions_match_property_kind(g)
     _collapse_one_member_expressions(g)
     _fillers_match_property_kind(g, spellings)
+    _range_holds_in_every_class(g)
     _describe_schemes(g, view)
     _drop_annotation_tags(g)
     _label_terms(g, view)
