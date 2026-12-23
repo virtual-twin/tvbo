@@ -17,6 +17,7 @@ from typing import Any
 import sympy as sp
 
 from tvbo.parse.expression import parse_eq
+from tvbo.parse.text import sympify
 
 _SAMPLERS: dict[str, tuple[str, tuple[tuple[str, float], ...]]] = {
     "normal": ("sample_normal", (("mean", 0.0), ("std", 1.0))),
@@ -85,7 +86,7 @@ def _number(value: Any, step: str, field: str) -> sp.Expr:
         if token in ("-inf", "-infinity"):
             return -sp.oo
     try:
-        return _literal(value) if isinstance(value, str) else sp.sympify(value)
+        return _literal(value) if isinstance(value, str) else sympify(value)
     except (TypeError, ValueError) as exc:
         raise ProceduralError(f"step {step!r}: field {field!r} must be a number, got {value!r}.") from exc
 

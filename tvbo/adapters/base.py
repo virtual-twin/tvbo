@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 from tvbo.adapters.smallscale.lowering import node_dynamics_name
 from tvbo.export.registry import StartKind
+from tvbo.parse.text import sympify
 from tvbo.templates.base.utils import (
     collect_param_distributions,
     collect_sv_distributions,
@@ -368,7 +369,7 @@ def unapplied_event_reason(event, assignments, states, readable, kinds: str) -> 
     condition = getattr(getattr(event, "condition", None), "rhs", None)
     if not condition:
         return "it declares no condition"
-    parsed = sp.sympify(str(condition), locals=readable)
+    parsed = sympify(str(condition), locals=readable)
     if not isinstance(parsed, sp.core.relational.Relational):
         return f"its condition {condition} is not a comparison"
     if getattr(getattr(event, "affect_negative", None), "rhs", None):
@@ -376,7 +377,7 @@ def unapplied_event_reason(event, assignments, states, readable, kinds: str) -> 
     unassignable = [lhs for lhs, _ in assignments if lhs not in states]
     if unassignable:
         return f"it assigns {', '.join(unassignable)}, which is not a state variable"
-    read = parsed.free_symbols.union(*(sp.sympify(rhs, locals=readable).free_symbols for _, rhs in assignments))
+    read = parsed.free_symbols.union(*(sympify(rhs, locals=readable).free_symbols for _, rhs in assignments))
     unread = sorted({s.name for s in read} - set(readable))
     if unread:
         return f"it reads {', '.join(unread)}, which is not {kinds}"
@@ -1105,6 +1106,9 @@ class ContinuationAdapter(BaseAdapter):
     HOLDS_PARAMETERS = False
     """Whether the backend continues a system in which a continuation's ``held_parameters`` are unknowns held to their targets."""
 
+    CONTINUES_FROM_CYCLES = False
+    """Whether the backend runs the branches of a periodic-orbit branch (`cycle_branches`): its folds continued in two parameters, and its cycles continued in a second parameter."""
+
     RENDERS_A_CONTINUATION = True
     """Whether the backend's source is a continuation's workflow, which `render_code` refuses to render for an experiment that declares none; `False` where the source is the model alone."""
 
@@ -1175,7 +1179,7 @@ class ContinuationAdapter(BaseAdapter):
         freed = as_list(getattr(continuation, "free_parameters", None))
         nested = [
             fp
-            for branch in as_list(getattr(continuation, "branches", None))
+            for branch in cls.declared_branches(continuation)
             for fp in as_list(getattr(getattr(branch, "continuation", None), "free_parameters", None))
         ]
         declared = list(getattr(model, "parameters", None) or {})
@@ -1218,6 +1222,15 @@ class ContinuationAdapter(BaseAdapter):
                 second = cls.codim2_parameter(branch, continuation)
                 if second is not None:
                     cls.parameter_bounds(second, model, f"branch {branch_name!r}")
+                for below_name, below in cls.cycle_branches(branch, continuation).items():
+                    cls.bothside(below)
+                    cls.parameter_bounds(cls.codim2_parameter(below, continuation), model, f"branch {below_name!r}")
+                    at = cls.source_value(below)
+                    lo, hi = cls.parameter_bounds(freed[0], model, f"continuation {label!r}")
+                    if at is not None and not lo <= at <= hi:
+                        raise ValueError(
+                            f"branch {below_name!r} starts at {freed[0].name} = {at:g}, outside the range from {lo:g} to {hi:g} its continuation covers."
+                        )
             except ValueError as error:
                 raise ValueError(f"continuation {label!r}: {error}") from error
 
@@ -1228,6 +1241,12 @@ class ContinuationAdapter(BaseAdapter):
         if isinstance(branches, dict):
             return dict(branches)
         return {getattr(branch, "name", None) or f"branch_{i}": branch for i, branch in enumerate(branches)}
+
+    @classmethod
+    def declared_branches(cls, continuation) -> list:
+        """Every branch *continuation* declares: its own, then those of its branches' nested continuations."""
+        own = list(cls.branches_of(continuation).values())
+        return own + [below for branch in own for below in cls.branches_of(getattr(branch, "continuation", None)).values()]
 
     @staticmethod
     def setting(slot: str, continuation, parent=None, read=None):
@@ -1517,6 +1536,60 @@ class ContinuationAdapter(BaseAdapter):
                 "equilibrium directly by starting at it (`initial_state: {method: given}`) or near it (`{method: newton}`)."
             )
         return index
+
+    @classmethod
+    def source_value(cls, branch) -> float | None:
+        """The value of its parent's free parameter that *branch* starts from, where its `source_point` is ``at:<value>``; ``None`` for a branch that starts from special points.
+
+        Raises:
+            ValueError: If what follows ``at:`` is not a number.
+        """
+        kind, _, value = str(getattr(branch, "source_point", None) or "").partition(":")
+        if kind.strip().lower() != "at":
+            return None
+        try:
+            return float(value)
+        except ValueError:
+            raise ValueError(
+                f"branch {getattr(branch, 'name', '?')!r} declares source_point {branch.source_point!r}; after 'at:' stands the value of the parent's free parameter the branch starts from, as 'at:0.15'."
+            ) from None
+
+    @classmethod
+    def cycle_branches(cls, branch, parent) -> dict:
+        """The branches of the periodic-orbit *branch* of the continuation *parent*, keyed by name: those its nested continuation declares.
+
+        Each frees a second parameter in its own nested continuation, and its `source_point` says what it continues. From ``at:<value>`` it is the limit cycle found where *parent*'s free parameter takes that value, continued in the second parameter alone with the first held there (`source_value`). From the folds of the periodic-orbit branch (``fold:<n>``, ``fold:all``) it is the fold of limit cycles, continued in both parameters.
+
+        Raises:
+            ValueError: If *branch* is itself two-parameter, since no backend continues from a point of a two-parameter curve; if the backend runs no branch of a periodic-orbit branch (`CONTINUES_FROM_CYCLES`); if one of the branches frees no second parameter, starts from a special point other than a fold, or declares branches of its own.
+        """
+        below = cls.branches_of(getattr(branch, "continuation", None))
+        if not below:
+            return {}
+        owner = f"branch {getattr(branch, 'name', '?')!r}"
+        names = ", ".join(map(repr, below))
+        if cls.is_codim2(branch, parent):
+            raise ValueError(
+                f"two-parameter {owner} declares the branches {names}, and no continuation backend continues from a point of a two-parameter curve."
+            )
+        if not cls.CONTINUES_FROM_CYCLES:
+            raise ValueError(
+                f"periodic-orbit {owner} declares the branches {names}, and {cls.__name__} runs no branch of a periodic-orbit branch; continue it on auto-07p."
+            )
+        for name, declared in below.items():
+            if cls.codim2_parameter(declared, parent) is None:
+                raise ValueError(
+                    f"branch {name!r} of periodic-orbit {owner} frees no second parameter, and a branch of a periodic-orbit branch continues its cycles, or their folds, in one: free it in the `free_parameters` of the nested `continuation`."
+                )
+            if cls.source_value(declared) is None and cls.codim2_source(declared)[0] != "LP":
+                raise ValueError(
+                    f"branch {name!r} of periodic-orbit {owner} declares source_point {declared.source_point!r}, and a branch of a periodic-orbit branch starts from its folds ('fold:<n>', 'fold:all') or from the cycle at a value of the continuation's free parameter ('at:<value>')."
+                )
+            if cls.branches_of(declared.continuation):
+                raise ValueError(
+                    f"branch {name!r} of periodic-orbit {owner} declares branches of its own, which no continuation backend continues."
+                )
+        return below
 
     @classmethod
     def is_codim2(cls, branch, parent) -> bool:

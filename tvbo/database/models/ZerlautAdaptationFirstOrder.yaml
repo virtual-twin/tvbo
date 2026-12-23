@@ -640,7 +640,7 @@ state_variables:
       rhs: I*b_i - W_i/tau_w_i + a_i*(-E_L_i + mu_V_i)/tau_w_i
       latex: false
     coupling_variable: false
-    initial_value: 0.1
+    initial_value: 0.0
   ou_drift:
     domain:
       lo: 0.0
@@ -650,5 +650,5 @@ state_variables:
       rhs: -ou_drift/tau_OU
       latex: false
     coupling_variable: false
-    initial_value: 0.1
+    initial_value: 0.0
 number_of_modes: 1

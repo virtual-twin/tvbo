@@ -13,7 +13,7 @@ For standalone mathematical functions, use base/function-def.mako directly.
 <%namespace name="fn" file="/base/function-def.mako"/>
 <%!
 from tvbo.codegen import render_expression
-from tvbo.templates.base.utils import docstring_text, get_source_code, retime, time_series_inputs
+from tvbo.templates.base.utils import argument_literal, docstring_text, get_source_code, retime, time_series_inputs
 %>
 <%def name="generate_function(func, func_name, supplied=())" filter="trim">
 <%
@@ -27,9 +27,7 @@ from tvbo.templates.base.utils import docstring_text, get_source_code, retime, t
             if arg.name not in ['in1', 'in2', 'in3']:
                 value = arg.value if hasattr(arg, 'value') else None
                 if value is not None:
-                    if isinstance(value, str) and not value.replace('.','').replace('-','').isdigit():
-                        value = f"'{value}'"
-                    params[arg.name] = value
+                    params[arg.name] = argument_literal(value)
                 else:
                     params_required.append(arg.name)
     if getattr(func, 'equation', None) and hasattr(func.equation, 'parameters') and func.equation.parameters:

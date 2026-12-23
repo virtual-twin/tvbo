@@ -20,7 +20,7 @@ from tvbo.adapters.smallscale.lowering import node_dynamics_name
 from tvbo.codegen.code import inline_functions
 
 # Single source of truth (forward map + derived reverse) lives in tvbo/codegen/pyrates.py; re-imported here and used by the model template so the rename mapping is defined exactly once. See PYRATES_REPL there.
-from tvbo.codegen.pyrates import PYRATES_REPL  # noqa: F401
+from tvbo.codegen.pyrates import PYRATES_REPL, circuit_label  # noqa: F401
 from tvbo.parse.expression import function_bodies, parse_eq, states_an_expression
 from tvbo.utils import as_list, is_array_valued
 
@@ -594,7 +594,7 @@ class PyRatesAdapter(BaseAdapter):
             # Schema-based Network: each node declares its dynamics
             default_dyn = next(iter(dynamics_dict), None)
             for node in network.nodes:
-                label = str(getattr(node, "label", None) or f"node_{node.id}").replace(" ", "_").replace("-", "_")
+                label = circuit_label(getattr(node, "label", None) or f"node_{node.id}")
                 dyn_name = node_dynamics_name(node, default_dyn)
                 if dyn_name:
                     nmap.setdefault(dyn_name, {"op": f"{dyn_name}_op", "nodes": []})
@@ -606,9 +606,9 @@ class PyRatesAdapter(BaseAdapter):
             if weights is not None:
                 n_nodes = weights.shape[0]
             if hasattr(network, "node_labels") and network.node_labels:
-                labels = [str(lbl).replace(" ", "_").replace("-", "_") for lbl in network.node_labels]
+                labels = [circuit_label(lbl) for lbl in network.node_labels]
             elif hasattr(network, "region_labels") and network.region_labels:
-                labels = [str(lbl).replace(" ", "_").replace("-", "_") for lbl in network.region_labels]
+                labels = [circuit_label(lbl) for lbl in network.region_labels]
             else:
                 labels = [f"node_{i}" for i in range(n_nodes)]
             dyn_name = next(iter(dynamics_dict))
@@ -657,7 +657,7 @@ class PyRatesAdapter(BaseAdapter):
         dynamics = getattr(exp, "dynamics", None)
 
         if network is not None:
-            circuit_name = getattr(network, "label", None) or getattr(network, "name", None) or "tvbo_circuit"
+            circuit_name = circuit_label(getattr(network, "label", None) or getattr(network, "name", None) or "tvbo_circuit")
         elif dynamics is not None:
             model_name = getattr(dynamics, "name", None) or "tvbo_model"
             circuit_name = f"{model_name}_circuit"
@@ -695,7 +695,7 @@ class PyRatesAdapter(BaseAdapter):
         if hasattr(network, "nodes") and network.nodes:
             for node in network.nodes:
                 label = getattr(node, "label", None) or f"node_{node.id}"
-                node_labels.append(str(label).replace(" ", "_").replace("-", "_"))
+                node_labels.append(circuit_label(label))
         else:
             n_nodes = network.matrix("weight").shape[0]
             node_labels = [f"node_{i}" for i in range(n_nodes)]
@@ -791,7 +791,7 @@ class PyRatesAdapter(BaseAdapter):
         if network is not None and hasattr(network, "nodes") and network.nodes:
             for node in network.nodes:
                 node_label = getattr(node, "label", None) or f"node_{node.id}"
-                safe_label = str(node_label).replace(" ", "_").replace("-", "_")
+                safe_label = circuit_label(node_label)
                 node_map[safe_label] = node
                 node_map[node.id] = node
 
@@ -803,7 +803,7 @@ class PyRatesAdapter(BaseAdapter):
         if network is not None and hasattr(network, "nodes") and network.nodes:
             for node in network.nodes:
                 node_label = getattr(node, "label", None) or f"node_{node.id}"
-                safe_label = str(node_label).replace(" ", "_").replace("-", "_")
+                safe_label = circuit_label(node_label)
                 prefix = f"{safe_label}_"
 
                 dyn_name = node_dynamics_name(node, None)
@@ -836,8 +836,8 @@ class PyRatesAdapter(BaseAdapter):
 
             src_label = getattr(src_node, "label", None) or f"node_{src_id}"
             tgt_label = getattr(tgt_node, "label", None) or f"node_{tgt_id}"
-            src_safe = str(src_label).replace(" ", "_").replace("-", "_")
-            tgt_safe = str(tgt_label).replace(" ", "_").replace("-", "_")
+            src_safe = circuit_label(src_label)
+            tgt_safe = circuit_label(tgt_label)
 
             src_var = getattr(edge, "source_var", None) or getattr(edge, "source_variable", None) or "r"
             tgt_var = getattr(edge, "target_var", None) or getattr(edge, "target_variable", None) or "r_in"
@@ -970,7 +970,7 @@ class PyRatesAdapter(BaseAdapter):
 
                 node = nodes[region_idx]
                 node_label = getattr(node, "label", None) or f"node_{node.id}"
-                safe_label = str(node_label).replace(" ", "_").replace("-", "_")
+                safe_label = circuit_label(node_label)
 
                 inline = None if isinstance(node.dynamics, str) else node.dynamics
                 dyn_name = node_dynamics_name(node, None)
@@ -1019,7 +1019,7 @@ class PyRatesAdapter(BaseAdapter):
         if network is not None and hasattr(network, "nodes") and network.nodes:
             for node in network.nodes:
                 node_label = getattr(node, "label", None) or f"node_{node.id}"
-                safe_label = str(node_label).replace(" ", "_").replace("-", "_")
+                safe_label = circuit_label(node_label)
                 known_node_labels.append(safe_label)
 
         # Parse columns

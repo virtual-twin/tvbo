@@ -8,73 +8,73 @@ from tvb.simulator.models.base import Model
 class StefanescuJirsa3D(Model):
 
     r = NArray(
-        label=r":math:`r`",
+        label=":math:`r`",
         default=np.array([0.006]),
         domain=Range(lo=0.0, hi=0.1, step=0.0005),
         doc="""Adaptation parameter (Hindmarsh-Rose r).""",
     )
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([1.0]),
         domain=Range(lo=0.0, hi=1.0, step=0.01),
         doc="""Hindmarsh-Rose dimensionless coefficient a.""",
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([3.0]),
         domain=Range(lo=0.0, hi=3.0, step=0.01),
         doc="""Hindmarsh-Rose dimensionless coefficient b.""",
     )
     c = NArray(
-        label=r":math:`c`",
+        label=":math:`c`",
         default=np.array([1.0]),
         domain=Range(lo=0.0, hi=1.0, step=0.01),
         doc="""Hindmarsh-Rose dimensionless coefficient c.""",
     )
     d = NArray(
-        label=r":math:`d`",
+        label=":math:`d`",
         default=np.array([5.0]),
         domain=Range(lo=2.5, hi=7.5, step=0.01),
         doc="""Hindmarsh-Rose dimensionless coefficient d.""",
     )
     s = NArray(
-        label=r":math:`s`",
+        label=":math:`s`",
         default=np.array([4.0]),
         domain=Range(lo=2.0, hi=6.0, step=0.01),
         doc="""Adaptation feedback parameter.""",
     )
     x_0 = NArray(
-        label=r":math:`x_0`",
+        label=":math:`x_0`",
         default=np.array([-1.6]),
         domain=Range(lo=-2.4, hi=-0.8, step=0.01),
         doc="""Leftmost equilibrium point of x in the Hindmarsh-Rose oscillator.""",
     )
     K_11 = NArray(
-        label=r":math:`K_11`",
+        label=":math:`K_11`",
         default=np.array([0.5]),
         domain=Range(lo=0.0, hi=1.0, step=0.01),
         doc="""Internal coupling, excitatory to excitatory.""",
     )
     K_12 = NArray(
-        label=r":math:`K_12`",
+        label=":math:`K_12`",
         default=np.array([0.1]),
         domain=Range(lo=0.0, hi=1.0, step=0.01),
         doc="""Internal coupling, inhibitory to excitatory.""",
     )
     K_21 = NArray(
-        label=r":math:`K_21`",
+        label=":math:`K_21`",
         default=np.array([0.15]),
         domain=Range(lo=0.0, hi=1.0, step=0.01),
         doc="""Internal coupling, excitatory to inhibitory.""",
     )
     sigma = NArray(
-        label=r":math:`sigma`",
+        label=":math:`sigma`",
         default=np.array([0.3]),
         domain=Range(lo=0.0, hi=1.0, step=0.01),
         doc="""Standard deviation of the Gaussian heterogeneity distribution.""",
     )
     mu = NArray(
-        label=r":math:`mu`",
+        label=":math:`mu`",
         default=np.array([3.3]),
         domain=Range(lo=1.1, hi=3.3, step=0.01),
         doc="""Mean of the Gaussian heterogeneity distribution.""",

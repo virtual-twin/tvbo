@@ -8,7 +8,7 @@ from tvb.simulator.models.base import Model
 class TowelMap(Model):
 
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([0.2]),
         doc="""Coupling coefficient b in z-update.""",
     )

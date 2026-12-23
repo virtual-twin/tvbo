@@ -475,7 +475,7 @@ def _record_run(ctx: dict | None, experiment, saved) -> None:
 def apply_overrides(experiment, overrides: Iterable[tuple[str, Any]]) -> list:
     """Apply ``(dotted.path, value)`` overrides to a resolved experiment in place, and return what they invalidated.
 
-    Traverses attributes and keyed collections (LinkML keyed dicts) so one recipe can stay the single source of truth while a run uses test settings. A mapping set on a slot that holds one record class is built as that record (:func:`_record_for_slot`), and one set as an entry of a keyed collection as a record of the collection's class named by its key (:func:`set_slot`), as the recipe would have built either. A slot set to none over a value is one the record states as null (:func:`tvbo.datamodel.dialect.state_nulls`), so the record written out, a kit's frozen spec among them, says so instead of taking the curated value back. Mutates the loaded object only — the recipe file is untouched.
+    Traverses attributes and keyed collections (LinkML keyed dicts) so one recipe can stay the single source of truth while a run uses test settings. A key of a mapping may itself hold dots (`explorations.sweep.space.Model.g.domain.n`). A mapping set on a slot that holds one record class is built as that record (:func:`_record_for_slot`), and one set as an entry of a keyed collection as a record of the collection's class named by its key (:func:`set_slot`), as the recipe would have built either. A slot set to none over a value is one the record states as null (:func:`tvbo.datamodel.dialect.state_nulls`), so the record written out, a kit's frozen spec among them, says so instead of taking the curated value back. Mutates the loaded object only — the recipe file is untouched.
 
     Anything on the path that has already MATERIALISED from its declaration is invalidated before the value is written, and the path is then walked again, so what the invalidation puts back (the nodes and the count a node selection replaced) cannot overwrite the value and the rebuild starts from it. Without this an override of, say, a graph generator's connectome is reported and then ignored — the network resolved at load time and keeps the matrix it built — and the run completes, looks right, and is not the run that was asked for. An override of the experiment's ``execution.random_seed`` invalidates its network when the network drew a random subset of its source's nodes from it (:func:`_invalidate_drawn_network`), so the rebuild draws again. The invalidated objects are returned once each, in the order the overrides reached them, for :func:`rebuild_invalidated` to rebuild after every override has landed, since a declaration several overrides change together is consistent only at the end.
     """
@@ -493,9 +493,22 @@ def apply_overrides(experiment, overrides: Iterable[tuple[str, Any]]) -> list:
             chain.append(_step(chain[-1], seg))
         return chain
 
+    def _keys(path: str) -> list[str]:
+        """The keys *path* names, a mapping's key taken as the longest run of segments that is one of its keys (an exploration axis is keyed `Model.g`)."""
+        parts, keys, cur = [p for p in path.split(".") if p], [], experiment
+        while parts:
+            take = 1
+            if isinstance(cur, dict):
+                take = next((n for n in range(len(parts), 1, -1) if ".".join(parts[:n]) in cur), 1)
+            keys.append(".".join(parts[:take]))
+            parts = parts[take:]
+            if parts:
+                cur = _step(cur, keys[-1])
+        return keys
+
     invalidated: dict[int, Any] = {}
     for path, value in overrides:
-        segs = [p for p in path.split(".") if p]
+        segs = _keys(path)
         target = _invalidate_on_path(_walk(segs[:-1])) or _invalidate_drawn_network(experiment, segs)
         chain = _walk(segs[:-1])
         try:
@@ -1593,13 +1606,6 @@ def render_figures(figures, base_dir: Path, out_dir: Path, origins: dict[str, Pa
         logger.info(f"wrote {outfile}")
         logger.info(f"wrote {script_path}")
         written.append(outfile)
-        # Caption partial beside the image, for `{{< include >}}` in the prose.
-        try:
-            cap = bsplot.write_caption(figure, out_dir, name=name, base_dir=base) if bsplot.compose_caption(figure) else None
-            if cap:
-                logger.info(f"wrote {cap}")
-        except Exception as e:  # noqa: BLE001 — a caption must never lose a rendered figure
-            logger.info(f"caption for {name} not written ({type(e).__name__}: {e})")
     if failed:
         raise RuntimeError("{} of {} figures did not render:\n  {}".format(len(failed), attempted, "\n  ".join(failed)))
     return written

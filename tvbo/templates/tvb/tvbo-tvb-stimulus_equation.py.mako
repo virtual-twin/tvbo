@@ -34,12 +34,12 @@ class ${stimulus_ident + 'Equation'}(TemporalApplicableEquation):
     ${docstring_text(stimulus.description or '')}
     """
     equation=Final(
-        label="${stimulus_label}",
+        label=${repr(str(stimulus_label))},
         default="${default_expression}",
     )
 
     parameters=Attr(
         field_type=dict,
-        label="Parameters for ${stimulus_label}",
+        label=${repr(f"Parameters for {stimulus_label}")},
         default=lambda: ${{p.name: p.value for p in stimulus.parameters.values()}}
     )

@@ -8,17 +8,17 @@ from tvb.simulator.models.base import Model
 class Roessler(Model):
 
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([0.2]),
         doc="""Linear dissipation parameter in y equation.""",
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([0.2]),
         doc="""Constant drive term in z equation.""",
     )
     c = NArray(
-        label=r":math:`c`",
+        label=":math:`c`",
         default=np.array([5.7]),
         doc="""Z-scaling parameter setting folding scale.""",
     )

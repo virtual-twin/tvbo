@@ -8,32 +8,32 @@ from tvb.simulator.models.base import Model
 class GuckenheimerHolmes(Model):
 
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([0.5]),
         doc="""Linear growth/damping parameter in x-equation.""",
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([0.5]),
         doc="""Linear growth/damping parameter in y-equation.""",
     )
     c = NArray(
-        label=r":math:`c`",
+        label=":math:`c`",
         default=np.array([0.5]),
         doc="""Linear growth/damping parameter in z-equation.""",
     )
     d = NArray(
-        label=r":math:`d`",
+        label=":math:`d`",
         default=np.array([1.0]),
         doc="""Nonlinear coupling parameter for x.""",
     )
     e = NArray(
-        label=r":math:`e`",
+        label=":math:`e`",
         default=np.array([1.0]),
         doc="""Nonlinear coupling parameter for y.""",
     )
     f = NArray(
-        label=r":math:`f`",
+        label=":math:`f`",
         default=np.array([1.0]),
         doc="""Nonlinear coupling parameter for z.""",
     )

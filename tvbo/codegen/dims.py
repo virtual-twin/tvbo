@@ -16,6 +16,8 @@ from functools import cache
 import numpy as np
 import sympy as sp
 
+from tvbo.parse.text import sympify
+
 Dims = tuple[str, ...]
 
 Calls = Mapping[str, Callable[[list], Dims | None]]
@@ -337,7 +339,7 @@ def _without(x: Axes | None, axis, signature: str) -> Axes | None:
 
 def is_static(expr) -> bool:
     """Whether *expr* is known when the code is generated: built from literals and ``shape(x, axis)`` calls by arithmetic and SymPy's own functions (``Min``, ``Max``, ``floor``), with no symbol and no other array function. Every value in it is a number or the length of an axis, a Python number under ``jit``, so it can set a shape or a slice bound; the printers keep it one, and a dims rule reads its value (:func:`_bound`)."""
-    expr = sp.sympify(expr)
+    expr = sympify(expr)
     if getattr(expr.func, "__name__", "") == "shape":
         return True
     if expr.is_Symbol or isinstance(expr, sp.core.function.AppliedUndef):
@@ -358,7 +360,7 @@ def _value(d, node):
             if size is None:
                 return None
             sizes[term] = sp.Integer(size)
-    value = sp.sympify(node).xreplace(sizes)
+    value = sympify(node).xreplace(sizes)
     return value if value.is_Number and value.is_finite else None
 
 
@@ -793,7 +795,7 @@ def broadcast_by_name(expr, env: Mapping[str, Dims | None], calls: Calls | None 
             args = laid(args, _truth_operands(node))
         return node if _same_parts(args, node.args) else built(node.func, args)
 
-    return rewrite(sp.sympify(expr))
+    return rewrite(sympify(expr))
 
 
 def _truth_operands(node) -> list[bool]:

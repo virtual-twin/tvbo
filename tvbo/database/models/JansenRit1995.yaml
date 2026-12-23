@@ -121,7 +121,8 @@ coupling_inputs:
 # ---------------------------------------------------------------------------
 state_variables:
   y0:
-    label: "Pyramidal membrane potential (position)"
+    label: "EPSP from the pyramidal cells"
+    description: "Acts on the excitatory and the inhibitory interneurons."
     equation:
       rhs: y3
     unit: mV
@@ -133,7 +134,8 @@ state_variables:
     unit: mV_per_s
     # md:L97 — ẏ₃ = Aa·Sigm[y₁-y₂] - 2a·y₃ - a²·y₀
   y1:
-    label: "Excitatory interneuron membrane potential (position)"
+    label: "EPSP from the excitatory interneurons and external input"
+    description: "Acts on the pyramidal cells, whose membrane potential is y1 - y2."
     equation:
       rhs: y4
     unit: mV
@@ -146,7 +148,8 @@ state_variables:
     coupling_variable: true
     # md:L99-100 — ẏ₄ = Aa{p(t) + C₂·Sigm[C₁·y₀(t)] + coupling} - 2a·y₄ - a²·y₁
   y2:
-    label: "Inhibitory interneuron membrane potential (position)"
+    label: "IPSP from the inhibitory interneurons"
+    description: "Acts on the pyramidal cells, whose membrane potential is y1 - y2."
     equation:
       rhs: y5
     unit: mV

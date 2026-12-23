@@ -8,13 +8,13 @@ from tvb.simulator.models.base import Model
 class ZaslavskiiMap(Model):
 
     eps = NArray(
-        label=r":math:`eps`", default=np.array([5.0]), doc="""Forcing amplitude ε."""
+        label=":math:`eps`", default=np.array([5.0]), doc="""Forcing amplitude ε."""
     )
     nu = NArray(
-        label=r":math:`nu`", default=np.array([0.2]), doc="""Coupling strength ν."""
+        label=":math:`nu`", default=np.array([0.2]), doc="""Coupling strength ν."""
     )
     r = NArray(
-        label=r":math:`r`", default=np.array([2.0]), doc="""Damping parameter r."""
+        label=":math:`r`", default=np.array([2.0]), doc="""Damping parameter r."""
     )
 
     _nvar = 2

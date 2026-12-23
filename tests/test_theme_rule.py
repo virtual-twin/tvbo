@@ -310,6 +310,48 @@ def test_an_enum_slot_reaches_the_backend_as_its_value():
         matplotlib.rcParams.update(rc)
 
 
+def test_a_theme_and_a_figure_place_the_panels_on_the_page():
+    """The strips kept free at the page's edges and the gaps between panels are the study's, and the figure's own win."""
+    theme = dm.Theme(
+        margins={"left": 0.1, "right": 0.2, "top": 0.05}, wspace=0.3, hspace=0.4, panel_pad=[0.01, 0.02], text_hinting=False
+    )
+    figure = bsplot.adopt_theme(dm.Figure(name="f", layout_engine="none", hspace=0.0), theme)
+    rc = bsplot.theme_rcparams(bsplot.theme_spec(figure))
+    assert (rc["figure.subplot.left"], rc["figure.subplot.right"], rc["figure.subplot.top"]) == (0.1, 0.8, 0.95)
+    assert "figure.subplot.bottom" not in rc, "a side left unset keeps the backend's own margin"
+    assert (rc["figure.subplot.wspace"], rc["figure.subplot.hspace"]) == (0.3, 0.0)
+    assert (rc["figure.constrained_layout.w_pad"], rc["figure.constrained_layout.h_pad"]) == (0.01, 0.02)
+    assert rc["text.hinting"] == "none"
+    with matplotlib.rc_context(rc):
+        box = matplotlib.pyplot.figure().add_gridspec(1, 1)[0].get_position(matplotlib.pyplot.gcf())
+        matplotlib.pyplot.close()
+    assert (round(box.x0, 6), round(box.x1, 6), round(box.y1, 6)) == (0.1, 0.8, 0.95)
+
+
+def test_broken_lines_end_as_the_theme_says_and_like_solid_ones_otherwise():
+    assert bsplot.theme_rcparams({"line_cap": "round"})["lines.dash_capstyle"] == "round"
+    apart = bsplot.theme_rcparams({"dash_cap": "butt", "line_cap": "round"})
+    assert (apart["lines.solid_capstyle"], apart["lines.dash_capstyle"]) == ("round", "butt")
+
+
+def test_a_spine_stood_off_the_plot_leaves_its_tick_labels_as_they_were_set():
+    """Moving a spine rebuilds the tick labels, and a slanted name centred under its tick runs into the next one."""
+    fig, ax = plt.subplots()
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.set_xticks([0, 1, 2], ["alpha", "beta", "gamma"], rotation=45, rotation_mode="anchor", ha="right", fontsize=5)
+    axis_rule.frame(fig, {"spine_offset": 0.02})
+    fig.canvas.draw()
+    assert ax.spines["bottom"].get_position() == ("axes", -0.02)
+    for label in ax.get_xticklabels():
+        assert (label.get_rotation(), label.get_rotation_mode(), label.get_ha(), label.get_size()) == (
+            45,
+            "anchor",
+            "right",
+            5,
+        )
+    plt.close(fig)
+
+
 def test_type_sizes_are_multiples_of_one_body_size():
     sized = bsplot.type_scales({"font_size": 7, "label_scale": 1.15})
     assert sized["font.size"] == 1.0 and sized["axes.labelsize"] == 1.15 and sized["xtick.labelsize"] == 1.0
@@ -376,6 +418,22 @@ def test_a_study_with_no_theme_draws_its_axes_as_the_backend_places_them(tmp_pat
     assert [t.get_text() for t in axes["<colorbar>"].get_yticklabels()][:2] == ["0.0", "0.2"], (
         "a bar's declared decimals hold with no rule in force"
     )
+
+
+@pytest.mark.parametrize(
+    ("bar", "written"),
+    [
+        ("{}", ["0.003", "0.500", "0.997"]),
+        ("{decimals: 1}", ["0.0", "0.5", "1.0"]),
+        ("{ticks: [0.25, 0.5]}", ["0.25", "0.5"]),
+    ],
+)
+def test_a_theme_states_the_decimals_of_every_colour_bar_that_states_none(tmp_path, bar, written):
+    root = _study(tmp_path, "iri: tvbo:themes/bsplot\ncolorbar_decimals: 3\n")
+    spec = root / "Tiny.yaml"
+    spec.write_text(spec.read_text().replace("colorbar: {decimals: 1}", f"colorbar: {bar}"))
+    _, _, axes = _render(root, tmp_path)
+    assert [t.get_text() for t in axes["<colorbar>"].get_yticklabels()] == written
 
 
 def test_a_study_states_its_rule_once_in_a_theme_file_and_every_figure_follows_it(tmp_path):
@@ -492,3 +550,20 @@ def test_a_nested_study_takes_its_parents_theme_unless_it_states_its_own(tmp_pat
     hand_down_theme(parent)
     rule = {f.name: _rule(f).get("ticks") for s in (parent, *parent.studies) for f in s.figures}
     assert rule == {"own": "round", "inherits": "round", "keeps": "declared"}
+
+
+@pytest.mark.parametrize(
+    ("ticks", "written"),
+    [
+        ((-1.0, 0.0, 1.0), ["-1", "0", "1"]),
+        ((0.00737, 0.2209, 0.4345), ["0.01", "0.22", "0.43"]),
+        ((1.03, 2.97, 4.899), ["1.03", "2.97", "4.90"]),
+        ((1.1e-4, 2.2e-4, 3.3e-4), ["0.00011", "0.00022", "0.00033"]),
+        ((-0.00049, 0.00386), ["-0.0005", "0.0039"]),
+        ((8.564, 8.571, 8.578), ["8.56", "8.57", "8.58"]),
+        ((-0.001, 0.0, 100.0), ["-0.001", "0", "100.000"]),
+    ],
+)
+def test_the_decimals_of_a_theme_are_the_most_a_colour_bar_writes(ticks, written):
+    text = axis_rule.at_most(2, ticks)
+    assert [text(t, None) for t in ticks] == written

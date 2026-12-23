@@ -18,7 +18,8 @@ from typing import Any
 
 import sympy as sp
 
-from tvbo.utils.units import unit_expression
+from tvbo.parse.text import sympify
+from tvbo.utils.units import DECLARING_SLOTS, unit_expression
 
 CONSISTENT = "consistent"
 INCONSISTENT = "inconsistent"
@@ -128,7 +129,7 @@ class _Propagator:
             raise TypeError(
                 f"unit_of takes a parsed expression, not text ({expression!r}). Parse it in the model's scope first — `model.symbolic_system.scope()` — so its own names are not read as SymPy's."
             )
-        expression = sp.sympify(expression)
+        expression = sympify(expression)
 
         if expression.is_number:
             return sp.Integer(1)
@@ -250,16 +251,9 @@ def declared_units(model, scope: dict | None = None) -> dict:
     """
     if scope is None:
         scope = model.get_symbolic_elements(time_dependent=True)
-    collections = (
-        getattr(model, "parameters", None) or {},
-        getattr(model, "state_variables", None) or {},
-        getattr(model, "derived_variables", None) or {},
-        getattr(model, "derived_parameters", None) or {},
-        getattr(model, "coupling_inputs", None) or {},
-    )
     units = {}
-    for collection in collections:
-        for name, member in collection.items():
+    for slot in DECLARING_SLOTS:
+        for name, member in (getattr(model, slot, None) or {}).items():
             symbol = scope.get(str(name))
             if symbol is None:
                 continue

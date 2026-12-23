@@ -8,12 +8,12 @@ from tvb.simulator.models.base import Model
 class Lorenz96(Model):
 
     F = NArray(
-        label=r":math:`F`",
+        label=":math:`F`",
         default=np.array([0.01]),
         doc="""Constant large-scale forcing.""",
     )
     N = NArray(
-        label=r":math:`N`",
+        label=":math:`N`",
         default=np.array([10]),
         doc="""Number of state variables (dimension explicitly expanded below).""",
     )

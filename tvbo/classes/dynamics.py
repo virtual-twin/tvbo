@@ -184,9 +184,10 @@ def class2metadata(ontoclass: Any, metadata: Any):
     # Update parameters AFTER state_variables are populated so that update_parameters can parse their equations and determine which ontology parameters are actually used.
     update_parameters(metadata, ontoclass)
 
-    from sympy import Symbol, sympify
+    from sympy import Symbol
 
     from tvbo.parse.expression import array_syntax
+    from tvbo.parse.text import sympify
 
     # First pass: collect all known symbol names to build local_dict
     known_names = (
@@ -289,7 +290,7 @@ def update_parameters(metadata, ontoclass, verbose=0, only_used=True, **kwargs):
     # Collect all symbols used in equations if only_used=True
     used_symbols = set()
     if only_used:
-        from sympy.parsing.sympy_parser import parse_expr
+        from tvbo.parse.text import parse_expr
 
         all_names: set[str] = set()
         eq_dicts = [

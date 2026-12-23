@@ -95,6 +95,22 @@ def pyrates_names(model, fortran: bool = False) -> dict[str, str]:
     return {**PYRATES_REPL, **{key: fortran_safe[name] for key, name in safe.items()}}
 
 
+def circuit_label(label) -> str:
+    """The name a node or a circuit labelled *label* has in a PyRates circuit: each character that is neither part of a word nor a dot becomes an underscore, so the label can neither end the YAML key it is written as nor split the ``node/operator/variable`` path that addresses it."""
+    return re.sub(r"[^\w.]", "_", str(label))
+
+
+def refuse_shared_circuit_labels(network) -> None:
+    """Raise where two nodes of *network* carry different labels that `circuit_label` spells alike: a circuit keys its nodes by that name, so one node would take the place of the other."""
+    spelled: dict[str, str] = {}
+    for label in (str(node.label) for node in getattr(network, "nodes", None) or [] if getattr(node, "label", None)):
+        first = spelled.setdefault(circuit_label(label), label)
+        if first != label:
+            raise ValueError(
+                f"nodes {first!r} and {label!r} are both named {circuit_label(label)!r} in a PyRates circuit, which keeps letters, digits, underscores and dots of a label; give one a label that differs in those."
+            )
+
+
 def _unrename_pyrates(name: str) -> str:
     """Reverse PYRATES_REPL: restore original TVBO name from PyRates-safe name."""
     return _PYRATES_REPL_REVERSE.get(name, name)
@@ -252,7 +268,8 @@ def operator_template(
     for key in getattr(model, "coupling_inputs", None) or {}:
         variables[repl.get(key, key)] = "input"
 
-    description = (model.description or f"TVBO model: {name}").replace("\\", "\\\\").replace('"', "'")
+    described = " ".join((model.description or f"TVBO model: {name}").split())
+    description = "".join(filter(str.isprintable, described)).replace("\\", "\\\\").replace('"', "'")
     return {
         "op_name": op_name or f"{name}_op",
         "description": description,
@@ -319,6 +336,7 @@ def to_pyrates_network_yaml(
     from tvbo import templates
     from tvbo.adapters.base import refuse_declared_delays
 
+    refuse_shared_circuit_labels(network)
     refuse_declared_delays(network, "pyrates-yaml", delayed=True)
     template = templates.lookup.get_template("tvbo-pyrates-network.yaml.mako")
     yaml_str = str(template.render(model=dynamics, network=network))
@@ -370,6 +388,7 @@ def to_pyrates_yaml_string(
     from tvbo.adapters.base import refuse_declared_delays
     from tvbo.utils import edge_param
 
+    refuse_shared_circuit_labels(network)
     if edges:
         refuse_declared_delays(network, "pyrates-yaml", delayed=True)
     listed = list(getattr(network, "edges", None) or []) if edges else []

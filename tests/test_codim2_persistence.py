@@ -72,6 +72,37 @@ def test_each_curve_of_a_branch_continued_from_every_fold_is_stored_apart(tmp_pa
         assert ds[f"{PREFIX}__fold_I_o_w_LP2__w"].values[-1] == pytest.approx(20.71)
 
 
+def test_a_curve_of_cycles_and_the_cycles_below_a_periodic_orbit_are_stored_with_their_profiles(tmp_path):
+    """A fold of limit cycles is a curve of periodic solutions, and a cycle continued in a second parameter hangs off the periodic-orbit branch it starts from."""
+    model = SimpleNamespace(state_variables={"S": None})
+    profiles = np.arange(15.0).reshape(3, 5, 1)
+    fold = _fold_curve("po_HB1_folds", [0.884, 2.0, 2.92])
+    fold.orbit_profiles, fold.model = profiles, model
+    along_w = BifurcationResult(
+        branch=_branch(param=[1.0, 1.5, 2.0], stable=[True, True, False], specialpoint=["", "fold", ""]),
+        ICS="w",
+        name="along_w_1",
+        orbit_profiles=profiles,
+        model=model,
+    )
+    orbit = BifurcationResult(
+        branch=_branch(param=[0.3, 0.35, 0.4], stable=[True, True, True], specialpoint=["", "", ""]),
+        ICS="I_o",
+        periodic_orbits=[along_w],
+    )
+    equilibria = _equilibria(fold)
+    equilibria.periodic_orbits = [orbit]
+    with _saved(tmp_path, equilibria) as ds:
+        below = f"{PREFIX}__po0__along_w_1"
+        assert ds[f"{below}__w"].values.tolist() == pytest.approx([1.0, 1.5, 2.0])
+        assert ds[f"{below}__specialpoint"].values.tolist() == ["", "fold", ""]
+        for stored in (below, f"{PREFIX}__po_HB1_folds"):
+            assert ds[f"{stored}__profile"].dims == (f"{stored}__step", f"{stored}__phase", f"{stored}__var")
+            assert ds[f"{stored}__profile"].values == pytest.approx(profiles)
+            assert ds[f"{stored}__var"].values.tolist() == ["S"]
+        assert f"{PREFIX}__po0__profile" not in ds
+
+
 @pytest.mark.parametrize(
     ("source_point", "stored"), [("fold:1", "fold_I_o_w"), ("fold:-1", "fold_I_o_w"), ("fold:all", "fold_I_o_w_LP2")]
 )

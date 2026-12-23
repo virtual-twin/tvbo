@@ -133,6 +133,16 @@ d.plot_dependency_tree(ax=ax)
 plt.show()
 ```
 
+`style="graph"` draws the same dependencies as a graph of the variables. Each derivative is merged with its state, so the feedback between the states is visible, and the parameters stand small beside what they enter:
+
+```{python}
+#| label: fig-equation-graph
+#| fig-cap: "The Generic2dOscillator's equation graph: its variables in boxes, its parameters and inputs beside the variables they enter."
+d.plot_dependency_tree(style="graph")
+```
+
+With `coupling=network.coupling` the input a network fills is drawn with what it is made of, and `places`, `colors`, `names` and `filled` set the arrangement and mark symbols.
+
 `plot_ontology()` shows the model's place in the ontology, each parameter and state variable linked to the terms it is defined by:
 
 ```{python}

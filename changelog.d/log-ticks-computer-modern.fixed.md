@@ -1,0 +1,1 @@
+- A log axis under `Theme.math_font: cm` prints the minus of its powers of ten: matplotlib sets them in a font that has no minus sign under that font set, so `10^{-1}` showed a dummy symbol.
