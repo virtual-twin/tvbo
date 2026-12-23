@@ -16,6 +16,7 @@ Functions:
 ----------
 """
 
+import math
 import operator
 import re
 from collections.abc import Sequence
@@ -25,7 +26,7 @@ from typing import Any, NamedTuple
 
 from tvbo.codegen.dims import shape_terms
 from tvbo.data import db
-from tvbo.data.dataref import reference_text
+from tvbo.data.dataref import reference_source
 from tvbo.utils import as_list, delay_declaration, keyed_items, normalize_params
 from tvbo.utils.yaml_loader import looks_like_path
 
@@ -38,6 +39,12 @@ _CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 _MATHRM_RE = re.compile(r"\\mathrm\{([^}]*)\}")
 _CMD_RE = re.compile(r"\\[a-zA-Z]+")
 _MARKUP_RE = re.compile(r"[{}\\_^$]")
+_WORD_RE = re.compile(r"\$[^$]*\$|[_-]*[^\s_-]+[_-]*|[_-]+")
+_WIDE_RE = re.compile(r"[A-Zmw]")
+_LINE, _GAP = 96, 2.4
+"""The digits one line of a table and the gap between two of its columns hold, at the size and margins the study templates set."""
+_RULE = 3
+"""The characters of the shortest rule pandoc reads as one, aligned to both sides."""
 
 
 def _visual_width(cell: Any) -> int:
@@ -49,6 +56,27 @@ def _visual_width(cell: Any) -> int:
     s = _CMD_RE.sub("x", s)
     s = _MARKUP_RE.sub("", s)
     return max(len(s.strip()), 1)
+
+
+def _longest_word(cell: Any) -> int:
+    """The width, in digits, of the longest piece of a cell that a line cannot break: a formula, or a word, which ends at a space or after an underscore or hyphen. A capital or an m or w is half as wide again as a digit."""
+    words = _WORD_RE.findall(str(cell))
+    return max((_visual_width(word) + math.ceil(len(_WIDE_RE.findall(word)) / 2) for word in words), default=1)
+
+
+def _column_widths(columns: Sequence[Sequence[str]], cap: int, floor: int) -> list[int]:
+    """The characters of each column's rule, from which pandoc takes its share of the PDF's line, less the gaps between the columns.
+
+    A column asks for its widest cell, clamped to ``[floor, cap]``, and for no less than its longest word, below which its cells run into the next column. Where the columns together ask for more than the line holds, each keeps its longest word, and what is left goes to them in proportion to what they still ask for.
+    """
+    line = _LINE - math.ceil(_GAP * (len(columns) - 1))
+    kept = [min(max(_RULE, *map(_longest_word, column)), cap) for column in columns]
+    asked = [max(floor, keep, min(max(map(_visual_width, column)), cap)) for column, keep in zip(columns, kept, strict=True)]
+    if sum(asked) <= line:
+        return asked
+    wanting = [ask - keep for ask, keep in zip(asked, kept, strict=True)]
+    share = max(line - sum(kept), 0) / (sum(wanting) or 1)
+    return [keep + round(share * want) for keep, want in zip(kept, wanting, strict=True)]
 
 
 def _as_prose(headers: Sequence[str], rows: Sequence[Sequence[str]], keep: Sequence[int]) -> str:
@@ -90,7 +118,7 @@ def md_table(
         aligns: Per-column alignment, ``'l'``/``'r'``/``'c'``; defaults to left.
         empty: Placeholder rendered for an empty cell in a kept column.
         col_cap: Width above which a column stops earning more of the page.
-        col_floor: Width below which a column stops giving it up, so a short column keeps enough room to typeset its own cells.
+        col_floor: Width below which a column stops giving it up, while the columns fit the line; past it, a column keeps the width of its longest word.
 
     Returns:
         The markdown table — header, rule, and body rows — or the surviving column's values as a list when fewer than two columns carry data.
@@ -107,10 +135,12 @@ def md_table(
 
     aligns = list(aligns) if aligns else ["l"] * n
 
-    # Size each kept column's separator to its rendered content width, clamped to [col_floor, col_cap], so pandoc/LaTeX allocates PDF column widths *proportional to content* instead of equally: a lone name column no longer hogs space while a long description is squished. The floor matters as much as the cap -- a 3-character `ID` column beside two 44-character prose columns gets ~3 % of the text width, which is narrower than the word it holds, so its cells collide with the next column.
+    widths = dict(
+        zip(keep, _column_widths([[headers[j], *(r[j] for r in norm)] for j in keep], col_cap, col_floor), strict=True)
+    )
+
     def _sep(j):
-        widths = [_visual_width(headers[j])] + [_visual_width(r[j]) for r in norm]
-        width = max(col_floor, min(max(widths), col_cap))
+        width = widths[j]
         a = aligns[j] if j < len(aligns) else "l"
         if a == "r":
             return "-" * (width - 1) + ":"
@@ -988,13 +1018,31 @@ def display_symbol(obj, name):
     return _symbol_latex(sym) if sym else _symbol_latex(name)
 
 
+_LISTED = 8
+"""How many values a report cell lists before it says how many there are."""
+
+
+def _told_by_span(value) -> bool:
+    """Whether a report cell tells *value* by its count and span: it is a list of more than :data:`_LISTED` numbers."""
+    return (
+        isinstance(value, (list, tuple))
+        and len(value) > _LISTED
+        and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value)
+    )
+
+
 def format_number(value, decimals=4):
     """APA-style numeric formatting for report-table cells.
 
-    Rounds to at most ``decimals`` decimal places and strips trailing zeros, so raw floats render publication-clean — ``0.8333333333`` → ``0.8333``, ``314.1592653589793`` → ``314.1593``, ``40000.0`` → ``40000``, ``0.0`` → ``0`` — while very large or very small magnitudes fall back to scientific notation (``1e-06``). Non-numeric values (strings, symbolic expressions, arrays) and booleans pass through unchanged.
+    Rounds to at most ``decimals`` decimal places and strips trailing zeros, so raw floats render publication-clean — ``0.8333333333`` → ``0.8333``, ``314.1592653589793`` → ``314.1593``, ``40000.0`` → ``40000``, ``0.0`` → ``0`` — while very large or very small magnitudes fall back to scientific notation (``1e-06``). A list of more than ``_LISTED`` numbers is told by their count and span, since a cell holding all of them runs over pages. Other values (strings, symbolic expressions, shorter lists) and booleans pass through unchanged.
     """
     if isinstance(value, bool):
         return value
+    if _told_by_span(value):
+        finite = [v for v in value if math.isfinite(v)]
+        span = f"{format_number(min(finite), decimals)} to {format_number(max(finite), decimals)}" if finite else "none finite"
+        missing = f", {len(value) - len(finite)} not finite" if finite and len(finite) < len(value) else ""
+        return f"{len(value)} values, {span}{missing}"
     try:
         x = float(value)
     except (TypeError, ValueError):
@@ -1025,13 +1073,14 @@ def unit_text(unit):
 
 
 def range_text(range_obj):
-    """One-line summary of an explored range / domain (values, ``[lo, hi]``, step, n)."""
+    """One-line summary of an explored range / domain (the labels of its values, ``[lo, hi]``, step, n)."""
+    from tvbo.run.cells import axis_labels
+
     if not range_obj:
         return ""
-    values = slot(range_obj, "explored_values", None)
+    values = [str(format_number(v)) for v in axis_labels(range_obj)]
     if values:
-        values = [str(format_number(v)) for v in values]
-        return "{" + ", ".join(values[:8]) + ("..." if len(values) > 8 else "") + "}"
+        return "{" + ", ".join(values[:_LISTED]) + ("..." if len(values) > _LISTED else "") + "}"
     lo, hi = slot(range_obj, "lo"), slot(range_obj, "hi")
     step, n_points = slot(range_obj, "step"), slot(range_obj, "n")
     parts = []
@@ -1910,16 +1959,19 @@ def _initial_text(sv):
     return str(format_number(initial_value(sv)))
 
 
+def _source_name(used):
+    """What a reader knows the source of a stored value by: its experiment's number, its cohort's or analysis' name, or its IRI."""
+    source, name = reference_source(used) or ("", "another run")
+    return {"experiment": f"exp {name}", "cohort": f"cohort {name}"}.get(source, str(name))
+
+
 def _sourced_text(p):
     """Where a parameter read from another run's result takes its value, or '' for one the recipe sets itself.
 
     A sourced parameter's declared `value` is a placeholder the run replaces, so printing it would state a number that never ran.
     """
     used = slot(p, "used")
-    if not present(used):
-        return ""
-    experiment = slot(used, "experiment")
-    return f"from exp {experiment}" if present(experiment) else f"from {slot(used, 'analysis', None) or 'another run'}"
+    return f"from {_source_name(used)}" if present(used) else ""
 
 
 def _value_text(p, swept=None):
@@ -2043,7 +2095,8 @@ def _axis_range(axis):
         return text
     values = slot(axis, "values", None)
     if present(values):
-        return f"the values read from {reference_text(values)}"
+        output = slot(values, "output")
+        return f"output `{output}` of {_source_name(values)}" if present(output) else f"the values of {_source_name(values)}"
     builder = slot(axis, "builder", None)
     if present(builder):
         name = slot(builder, "name", None) or slot(slot(builder, "callable", None), "name", None)
@@ -2160,12 +2213,14 @@ def _run_frame(experiment):
     return net, integ, _integration_unit(integ), nodes
 
 
-def experiment_facts(experiment, shared_parameters=()):
+def experiment_facts(experiment, shared_parameters=(), told=None):
     """Ordered ``{column: cell}`` of everything an experiment can differ from its siblings in.
 
     Spans the model parameters the family shares, the network, the integrator and the sweep — because the differences that matter are rarely all of one kind: Jansen1995's seven experiments differ in node count, delay and duration and in **not one** model parameter, so a parameters-only comparison would come out blank.
 
     Only parameters *every* member of the family defines are included. A parameter a variant introduces has no counterpart in the base and would leave a hole in the column, which is the one thing a merged table must not do; the variant's own delta describes it instead.
+
+    A cell that gives only the count and span of a long list reads alike for different lists, so a caller that compares cells passes a *told* mapping, which receives every number of such a list under its column.
     """
     net, integ, unit, nodes = _run_frame(experiment)
     swept = sweep_axes(experiment)
@@ -2179,7 +2234,10 @@ def experiment_facts(experiment, shared_parameters=()):
 
     params = dict(name_items(slot(slot(experiment, "dynamics"), "parameters", {})))
     for name in sorted(shared_parameters):
-        facts[f"${_symbol_latex(name)}$"] = _value_text(params[name], swept.get(name)) if name in params else ""
+        column, value = f"${_symbol_latex(name)}$", slot(params.get(name), "value")
+        facts[column] = _value_text(params[name], swept.get(name)) if name in params else ""
+        if told is not None and name not in swept and _told_by_span(value):
+            told[column] = tuple(value)
     for axis, extent in swept.items():
         if axis in params:
             continue
@@ -2195,12 +2253,14 @@ def experiment_table(experiments, shared_parameters=(), orient="auto", caption_o
 
     Orientation is chosen to keep the table narrow, because columns are the axis that cannot be paged: whichever of the two axes is shorter becomes the columns, ties going to experiments-as-rows (the conventional study-design layout). Pass ``orient`` as ``"rows"`` or ``"columns"`` — meaning where the *experiments* go — to pin it, so a study's Methods keeps its shape when a seventh experiment lands.
     """
-    facts = [experiment_facts(exp, shared_parameters) for exp in experiments]
+    lists = [{} for _ in experiments]
+    facts = [experiment_facts(exp, shared_parameters, told) for exp, told in zip(experiments, lists, strict=True)]
     if not facts:
         return ""
     keys = list(facts[0])
     if caption_only_varying:
-        keys = [k for k in keys if k in ("Exp",) or len({f.get(k, "") for f in facts}) > 1]
+        settings = {k: {(f.get(k, ""), told.get(k)) for f, told in zip(facts, lists, strict=True)} for k in keys}
+        keys = [k for k in keys if k == "Exp" or len(settings[k]) > 1]
     if len(keys) < 2:
         return ""
     if orient == "auto":

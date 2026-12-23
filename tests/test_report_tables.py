@@ -459,6 +459,47 @@ def test_a_swept_axis_reaches_the_report():
     assert "n=50" in axes["network.conduction_speed"]
 
 
+def test_a_crowded_table_gives_each_column_the_width_of_its_longest_word():
+    """Many columns beside a long text share one line: none is narrower than a word it holds, which would run into the next column, and the text takes what is left."""
+    headers = ["Exp", "Figure", "Duration", "Transient", "Step", "Nodes", "Seed", "Name"]
+    row = [
+        "63130",
+        "Fig. 6d, Methods: Performance benchmark design",
+        "600000 ms",
+        "90000 ms",
+        "4 ms",
+        "84",
+        "0",
+        "rww_random_final_loss",
+    ]
+    rule = md_table(headers, [row] * 3).splitlines()[1].strip("|").split("|")
+    widths = dict(zip(headers, map(len, rule), strict=True))
+    assert widths["Duration"] > len("Duration") and widths["Name"] > len("random_"), widths
+    assert widths["Figure"] == max(widths.values())
+    assert 75 <= sum(widths.values()) <= 83, "the rules add up to one line less the seven gaps"
+    narrow = md_table([*headers, "a"], [[*(name.replace(" ", "") * 3 for name in headers), "2"]], aligns=["c"] * 9)
+    assert narrow.splitlines()[1].endswith("|:-:|"), "a column of single characters keeps a rule pandoc reads"
+
+
+def test_a_sweep_over_whole_records_reports_their_labels():
+    """An axis whose values are records prints the label of each, in the settings sentence and in the experiment's own report, and never the records."""
+    from tvbo import SimulationExperiment
+    from tvbo.utils import report
+
+    methods = [{"method": "Heun", "step_size": step, "duration": 5.0} for step in (0.5, 0.1)]
+    axis = {"parameter": "integration", "explored_values": methods, "explored_labels": ["coarse", "fine"]}
+    exp = SimulationExperiment(
+        id=9,
+        label="any",
+        dynamics={"iri": "tvbo:dynamics/Generic2dOscillator"},
+        integration=methods[0],
+        explorations={"steps": {"name": "steps", "each_cell": "run", "space": {"integration": axis}}},
+    )
+    assert report.sweep_axes(exp) == {"integration": "{coarse, fine}"}
+    rendered = exp.render("markdown")
+    assert "{coarse, fine} | 2 |" in rendered and "explored_values" not in rendered and "'step_size'" not in rendered
+
+
 @pytest.mark.parametrize(
     "name,expected",
     [

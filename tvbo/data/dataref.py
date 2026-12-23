@@ -1225,18 +1225,18 @@ def refuse_whole_run_source(ds, source) -> None:
 # --------------------------------------------------------------------------- RECONCILE
 
 
+def reference_source(ref) -> tuple[str, Any] | None:
+    """The slot naming what a reference reads from, and its value; ``None`` for a reference that names none."""
+    named = ((slot, getattr(ref, slot, None)) for slot in ("experiment", "analysis", "cohort", "iri"))
+    return next(((slot, value) for slot, value in named if value is not None), None)
+
+
 def reference_text(ref) -> str:
     """How an error names a reference: what it reads from and the ``output`` it takes."""
-    where = next(
-        (
-            f"{slot} {str(getattr(ref, slot))!r}"
-            for slot in ("experiment", "analysis", "cohort", "iri")
-            if getattr(ref, slot, None) is not None
-        ),
-        None,
-    )
+    if (source := reference_source(ref)) is None:
+        return "a reference"
     output = getattr(ref, "output", None)
-    return f"the reference to {where}" + (f", output {str(output)!r}" if output else "") if where else "a reference"
+    return f"the reference to {source[0]} {str(source[1])!r}" + (f", output {str(output)!r}" if output else "")
 
 
 def node_axes(da) -> list:
