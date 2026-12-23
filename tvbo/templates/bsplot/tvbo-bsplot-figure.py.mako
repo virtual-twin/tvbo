@@ -20,7 +20,7 @@ from tvbo.adapters.bsplot import (TRANSFORMS as _TF, CUSTOM_PANELS as _CP,
                                   load_scalar as _load_scalar, format_fields as _format_fields, registered as _registered,
                                   significance_marks as _significance_marks,
                                   scale_colormap as _scale_cmap, heatmap_orientation as _orient,
-                                  to_display as _display, label_colorbar as _label_colorbar,
+                                  to_display as _display, cut_to as _cut_to, label_colorbar as _label_colorbar,
                                   atlas_strip as _atlas_strip, triangle as _triangle, spanned_values as _spanned_values,
                                   refuse_colliding_blocks as _refuse_colliding_blocks, saved_kwargs as _saved_kwargs,
                                   spanned_limits as _spanned_limits, averaged_image as _averaged_image,
@@ -697,19 +697,6 @@ def _parts(da, detail, output):
     return [da.isel({dim: i}) for i in range(da.sizes[dim])]
 
 
-def _cut_to(arr, coords):
-    """*arr* at the plotted array's own place on every axis the two share, so a quantity read beside the plotted one is the one recorded with it.
-
-    A scalar coord (its node, its trial, the frame an animation shows) picks its entry, and a 1-D coord picks the entries it holds (the trail of an animation, the same nodes in another order) unless its values are *arr*'s own on that axis, which are already aligned. The ``time`` axis takes the nearest sample within half of *arr*'s widest sampling step, so a frame lands on the sample recorded at it; every other axis takes the exact entry, so a sibling recorded on a subset of nodes, trials or sweep values raises ``KeyError`` rather than pairing with a neighbour."""
-    for k, v in coords.items():
-        if k not in arr.dims or v.dims not in ((), (k,)) or (v.dims and np.array_equal(v.values, arr[k].values)):
-            continue
-        steps = np.abs(np.diff(arr[k].values)) if k == "time" else []
-        near = {"method": "nearest", "tolerance": steps.max() / 2} if len(steps) else {}
-        arr = arr.sel({k: v.values}, **near)
-    return arr
-
-
 def _component_dim(arr, name):
     """The axis of *arr* along which a string coordinate holds *name* as one of its labels (the ``var`` axis holding ``E`` in ``var=[E, x, u]``), or ``None``."""
     for c, coord in getattr(arr, "coords", {}).items():
@@ -940,7 +927,7 @@ ${ind}    fig.set_layout_engine("tight")
     _da = _registered(_TF, ${repr(L['ref_transform'])}, "transform")(_da)
 % endif
 % if L['display']:
-    _da = _display(_da, ${repr(L['display'])})   # the values the axes show; `sel` above read the stored ones
+    _da = _display(_da, ${repr(L['display'])}, _ds)   # the values the axes show; `sel` above read the stored ones
 % endif
 % if animation and L['frame'] not in ('static', 'cursor'):
     _da = _at(_da, ${repr(animation['over'])}, _pos, ${repr(L['frame'] == 'trail')})

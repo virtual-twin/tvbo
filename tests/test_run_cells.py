@@ -772,6 +772,56 @@ def test_a_variable_on_different_axes_in_different_cells_is_not_gathered(tmp_pat
         reassemble_experiment_results(parts, str(tmp_path / "out"), axes=lambda: declared, whole_run=whole_run)
 
 
+def _gathered_fits(tmp_path, *cells):
+    """The gather of one whole-run cell per dataset of *cells*, at seeds 0 and 3."""
+    parts = []
+    for seed, cell in zip((0, 3), cells, strict=True):
+        path = tmp_path / str(seed) / "r.h5"
+        path.parent.mkdir(parents=True)
+        cell.assign_coords({_SEED: seed}).to_netcdf(path, engine="h5netcdf")
+        parts.append(str(path))
+    declared, whole_run = gathered_axes(_rww(0, 3))
+    out = reassemble_experiment_results(parts, str(tmp_path / "out"), axes=lambda: declared, whole_run=whole_run)
+    with xr.open_dataset(out[0] if isinstance(out, (list, tuple)) else out, engine="h5netcdf") as grid:
+        return grid.load()
+
+
+def test_a_parameter_one_cell_fits_as_one_value_and_another_per_node_is_gathered_on_the_nodes(tmp_path):
+    fitted, history = "optimization__fit__fitted__dynamics__w", "optimization__fit__history__dynamics.w"
+    selected, start = "optimization__fit__selected__dynamics__w", "optimization__fit__start__dynamics__w"
+    nodes = {"node": ["a", "b", "c"]}
+    shared = xr.Dataset({fitted: ((), 0.5), history: ("step", [0.4, 0.5]), "rate": ("node", np.ones(3))}, coords=nodes)
+    shared = shared.assign({selected: ((), 0.6), start: ("start", [0.1, 0.2])})
+    own = xr.Dataset(
+        {fitted: ("node", [1.0, 2.0, 3.0]), history: (("step", "node"), np.arange(6.0).reshape(2, 3))}, coords=nodes
+    )
+    own = own.assign({selected: ("node", [4.0, 5.0, 6.0]), start: (("start", "node"), np.ones((2, 3)))})
+    grid = _gathered_fits(tmp_path, shared, own)
+    assert grid[fitted].dims == (_SEED, "node")
+    np.testing.assert_array_equal(grid[fitted], [[0.5, 0.5, 0.5], [1.0, 2.0, 3.0]])
+    np.testing.assert_array_equal(grid[history].sel({_SEED: 0}), [[0.4] * 3, [0.5] * 3])
+    np.testing.assert_array_equal(grid[history].sel({_SEED: 3}), own[history])
+    np.testing.assert_array_equal(grid[selected], [[0.6] * 3, [4.0, 5.0, 6.0]])
+    np.testing.assert_array_equal(grid[start].sel({_SEED: 0}), [[0.1] * 3, [0.2] * 3])
+
+
+def test_a_parameter_fitted_as_one_value_lies_on_the_nodes_its_own_cell_holds(tmp_path):
+    fitted = "optimization__fit__fitted__dynamics__w"
+    shared = xr.Dataset({fitted: ((), 0.5), "rate": ("node", np.ones(2))}, coords={"node": ["a", "b"]})
+    own = xr.Dataset({fitted: ("node", [1.0, 2.0, 3.0])}, coords={"node": ["a", "b", "c"]})
+    np.testing.assert_array_equal(_gathered_fits(tmp_path, shared, own)[fitted], [[0.5, 0.5, np.nan], [1.0, 2.0, 3.0]])
+
+
+@pytest.mark.parametrize(
+    "name, axis",
+    [("optimization__fit__fitted__dynamics__w", "start"), ("observation__rate", "node")],
+    ids=["starts", "observation"],
+)
+def test_only_a_free_parameter_is_laid_on_the_nodes(name, axis, tmp_path):
+    with pytest.raises(ValueError, match=f"store '{name}' on the axes"):
+        _gathered_fits(tmp_path, xr.Dataset({name: ((), 0.5)}), xr.Dataset({name: (axis, [1.0, 2.0])}))
+
+
 def test_cells_that_label_an_axis_and_cells_that_hold_it_by_position_are_not_gathered(tmp_path):
     labelled = _cell_container(tmp_path / "0" / "r.h5", 2, stopped=False, seed=0)
     bare = tmp_path / "3" / "r.h5"

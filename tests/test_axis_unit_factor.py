@@ -129,6 +129,41 @@ def test_a_colour_bar_keying_a_converted_field_prints_the_converted_numbers(tmp_
     np.testing.assert_allclose(np.sort(np.asarray(ax.collections[0].get_array()).ravel()), np.sort(100.0 * V.ravel()))
 
 
+def test_a_variable_recorded_beside_the_values_is_converted_like_a_coordinate(tmp_path):
+    """Pille2026 Fig. 4a: each repetition's loss against its own wall time, stored in seconds as a variable of the same container and drawn in minutes, one line per repetition, also where `sel` keeps some of them."""
+    from tvbo.data.dataref import analysis_container_path
+    from tvbo.utils.study_layout import study_path
+
+    wall = np.array([[60.0, 120.0, 180.0], [90.0, 150.0, 240.0], [30.0, 300.0, 600.0]])
+    loss = np.array([[3.0, 2.0, 1.0], [6.0, 5.0, 4.0], [9.0, 8.0, 7.0]])
+    ds = xr.Dataset({"loss": (("seed", "step"), loss), "wall": (("seed", "step"), wall)}, coords={"seed": [1, 2, 3]})
+    study_path("results", root=tmp_path).mkdir(parents=True)
+    ds.to_netcdf(analysis_container_path(study_path("results", root=tmp_path), "sweep"), engine="h5netcdf")
+    encoding = {"x": "wall", "detail": "seed", "display": {"x": {"factor": 1.0 / 60.0}}}
+    for sel, kept in ((None, [0, 1, 2]), ({"seed": [1, 3]}, [0, 2])):
+        _, ax = _render(_figure("cartesian", "loss", encoding, sel=sel), tmp_path)
+        np.testing.assert_allclose([line.get_xdata() for line in ax.lines], wall[kept] / 60.0)
+        np.testing.assert_allclose([line.get_ydata() for line in ax.lines], loss[kept])
+
+
+def test_a_variable_whose_axis_the_container_prefixes_is_converted_on_the_declared_axis(tmp_path):
+    """A result holding another variable at a different number of steps stores each one's steps under its own name; the loss and its wall time are read on `step` and pair up."""
+    path = tmp_path / "result.h5"
+    stored = {"loss": ("loss__step", [3.0, 2.0]), "wall": ("wall__step", [60.0, 120.0]), "rate": ("rate__step", [1.0] * 5)}
+    xr.Dataset(stored).to_netcdf(path, engine="h5netcdf")
+    display = {"x": {"name": "wall", "factor": 1.0 / 60.0, "values": False}}
+    da = bsplot.load_layer({"container": str(path), "output": "loss", "display": display})
+    assert da["wall"].dims == da.dims == ("step",)
+    np.testing.assert_allclose(da["wall"].values, [1.0, 2.0])
+
+
+def test_a_name_no_variable_of_the_container_settles_is_refused(container):
+    """The refusal names the channel and lists what the container holds."""
+    display = {"x": {"name": "wall", "factor": 2.0, "values": False}}
+    with pytest.raises(ValueError, match=r"`display\.x`: 'wall' is not a coordinate .* no one variable beside it"):
+        bsplot.load_layer({"container": str(container), "output": "trace", "display": display})
+
+
 @pytest.mark.parametrize("factor", [0.0, -1000.0])
 def test_a_factor_that_is_not_positive_is_refused_by_name(tmp_path, container, factor):
     figure = _figure("cartesian", "v", {"x": "K", "display": {"x": {"factor": factor}}}, sel={"speed": 2.0})
