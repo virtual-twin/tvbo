@@ -127,7 +127,7 @@ docs = [
     "pybtex>=0.24.0",
     "pypdf>=5.1.0",
     "nbclient>=0.10.0",
-    # Specification/Network.qmd calls mne.datasets.fetch_fsaverage with an unguarded import, so the page needs mne to execute.
+    # 2-specify/Networks/Network.qmd draws the fsaverage head surface that mne ships in its package.
     "mne>=1.6.0",
     # Networks/PDESimulation.qmd runs the FEM PDE backend end-to-end, so the doc build needs the pde extra.
     "tvbo[pde]",
