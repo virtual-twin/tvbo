@@ -1033,7 +1033,7 @@ def cell_labels(grid, where: Mapping[str, int]) -> dict:
     labels = {}
     for dim, i in where.items():
         coords = [dim] if dim in grid.indexes else [str(n) for n, c in grid.coords.items() if c.dims == (dim,)]
-        labels.update({name: grid[name].values[i].item() for name in coords})
+        labels.update({name: grid[name][i].item() for name in coords})
     return labels
 
 

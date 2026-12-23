@@ -1634,7 +1634,6 @@
     <!-- https://w3id.org/tvbo/domain -->
 
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/domain">
-        <rdfs:range rdf:resource="https://w3id.org/tvbo/Range"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>domain</rdfs:label>
         <skos:altLabel>boundaries</skos:altLabel>
@@ -1836,7 +1835,6 @@
     <!-- https://w3id.org/tvbo/equation -->
 
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/equation">
-        <rdfs:range rdf:resource="https://w3id.org/tvbo/Equation"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>equation</rdfs:label>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
@@ -3220,7 +3218,6 @@
     <!-- https://w3id.org/tvbo/parameters -->
 
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/parameters">
-        <rdfs:range rdf:resource="https://w3id.org/tvbo/Parameter"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>parameters</rdfs:label>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
@@ -3398,7 +3395,6 @@
     <!-- https://w3id.org/tvbo/provenance -->
 
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/provenance">
-        <rdfs:range rdf:resource="https://w3id.org/tvbo/Provenance"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>provenance</rdfs:label>
         <skos:closeMatch rdf:resource="http://www.w3.org/ns/prov#wasGeneratedBy"/>
@@ -7864,7 +7860,6 @@
     <!-- https://w3id.org/tvbo/id -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/id">
-        <rdfs:range rdf:resource="http://www.w3.org/2001/XMLSchema#integer"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>id</rdfs:label>
         <skos:definition>Surrogate integer key.</skos:definition>
@@ -9831,7 +9826,6 @@
     <!-- https://w3id.org/tvbo/record -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/record">
-        <rdfs:range rdf:resource="http://www.w3.org/2001/XMLSchema#boolean"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>record</rdfs:label>
         <skos:definition>Names of observations to compute and record at EACH grid point, stacked over the sweep into one array per name. Entries may be derived observations (e.g. `loss`) or `analysis` diagnostics (e.g. `ad_gradient`, `fd_gradient`, `lyapunov`) — this is how a sweep of the diagnostics themselves is declared, replacing any per-point Python driver. Complementary to `observable` (a single scalar reduction); when both are absent the full observation Bunch is recorded.</skos:definition>
@@ -10409,7 +10403,6 @@
     <!-- https://w3id.org/tvbo/size -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/size">
-        <rdfs:range rdf:resource="http://www.w3.org/2001/XMLSchema#integer"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>size</rdfs:label>
         <skos:definition>Number of identical cells this node represents as a population. The default (1) is a single unit; size&gt;1 makes the node a population of N cells sharing this node&apos;s dynamics, addressed by index 0..N-1 when a connectivity rule on an incident Edge is expanded. Maps to a NeuroML &lt;population size=&quot;N&quot;&gt;. Backend-independent: it states the population&apos;s cardinality, not a storage layout.</skos:definition>
@@ -10435,7 +10428,6 @@
     <!-- https://w3id.org/tvbo/source -->
 
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/source">
-        <rdfs:range rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>source</rdfs:label>
         <rdfs:seeAlso rdf:resource="https://w3id.org/tvbo/Observation"/>
@@ -11315,7 +11307,7 @@
                         <owl:onDatatype rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
                         <owl:withRestrictions rdf:parseType="Collection">
                             <rdf:Description>
-                                <xsd:pattern>^tvbo:[A-Z][A-Za-z0-9]*$</xsd:pattern>
+                                <xsd:pattern>tvbo:[A-Z][A-Za-z0-9]*</xsd:pattern>
                             </rdf:Description>
                         </owl:withRestrictions>
                     </rdfs:Datatype>
@@ -22126,7 +22118,7 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
                                 <owl:onDatatype rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
                                 <owl:withRestrictions rdf:parseType="Collection">
                                     <rdf:Description>
-                                        <xsd:pattern>^tvbo:[A-Z][A-Za-z0-9]*$</xsd:pattern>
+                                        <xsd:pattern>tvbo:[A-Z][A-Za-z0-9]*</xsd:pattern>
                                     </rdf:Description>
                                 </owl:withRestrictions>
                             </rdfs:Datatype>
@@ -67173,11 +67165,11 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
     </owl:NamedIndividual>
     <rdf:Description rdf:nodeID="genid6135">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
     <rdf:Description rdf:nodeID="genid6136">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
     
 
@@ -68397,11 +68389,11 @@ bursts separated by quiescent phases.</terms:description>
     </owl:NamedIndividual>
     <rdf:Description rdf:nodeID="genid6142">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
     <rdf:Description rdf:nodeID="genid6143">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
     
 
@@ -69482,11 +69474,11 @@ Note:
     </owl:NamedIndividual>
     <rdf:Description rdf:nodeID="genid6145">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
     <rdf:Description rdf:nodeID="genid6146">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
     
 
@@ -100530,14 +100522,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T3D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>S.cm-2</qudt:ucumCode>
@@ -100551,14 +100543,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T3D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>S.m-2</qudt:ucumCode>
@@ -100629,14 +100621,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T3D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliS"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliS"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mS.cm-2</qudt:ucumCode>
@@ -100671,14 +100663,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E-1L2I0M1H0T-4D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mV.s-1</qudt:ucumCode>
@@ -100740,12 +100732,6 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
-            </rdf:Description>
-        </qudt:hasFactorUnit>
-        <qudt:hasFactorUnit>
-            <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
             </rdf:Description>
@@ -100754,6 +100740,12 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
             <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/A"/>
+            </rdf:Description>
+        </qudt:hasFactorUnit>
+        <qudt:hasFactorUnit>
+            <rdf:Description>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mol.m-1.A-1.s-1</qudt:ucumCode>
@@ -100855,14 +100847,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E0L0I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/RAD"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/RAD"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>rad.ms-1</qudt:ucumCode>

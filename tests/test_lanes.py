@@ -172,3 +172,26 @@ def test_two_node_axis_spellings_in_one_declaration_raise():
     """`(region, node)` would fold into a duplicate `node` axis; the declaration is named, not xarray's duplicate-dimension error."""
     with pytest.raises(ValueError, match=r"\['region', 'node'\] all name the node axis"):
         lanes._observation_dims({"fc": ("region", "node")}, "fc", (3, 3), 3)
+
+
+@pytest.mark.parametrize("precision, context", [("float32", True), ("float64", False)])
+def test_lanes_compute_at_the_experiment_s_precision_inside_a_context_setting_another_and_leave_both_settings(
+    precision, context, tmp_path, monkeypatch, x64_against
+):
+    """The lanes start from the state settled where they are run, so the setting read there is the one they compute at."""
+    import jax
+
+    from tvbo.datamodel import ExecutionConfig
+
+    path = _container(tmp_path / "drive.h5")
+    experiment = _experiment(tmp_path, used=f"{{iri: {path}, output: amplitude, reconcile: by_label}}")
+    experiment.execution = ExecutionConfig(precision=precision)
+    computed, real = [], lanes.settle
+
+    def _recorded(*args, **kwargs):
+        computed.append(jax.config.read("jax_enable_x64"))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(lanes, "settle", _recorded)
+    _, inside, after = x64_against(context, lambda: lanes.run_lanes(experiment, baseline=False))
+    assert (computed, inside, after) == ([precision == "float64"], context, not context)

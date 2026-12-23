@@ -2054,14 +2054,23 @@ def _axis_range(axis):
 def sweep_axes(experiment):
     """``{axis name: range text}`` for every parameter an experiment explores.
 
-    Axis names are scoped (``network.G``, ``execution.random_seed``); a bare name is a model parameter, which is what lets a swept parameter show its *range* in the symbol and experiment tables instead of a single value it never actually holds.
+    Axis names are scoped (``network.G``, ``execution.random_seed``); an axis over a model parameter, however its path spells it, is keyed by the parameter's bare name, which is what lets a swept parameter show its *range* in the symbol and experiment tables instead of a single value it never actually holds.
 
     Reads ``space``, which is what an exploration sweeps. ``parameters`` is the exploration's own hyper-parameters — tolerances, sampler settings — and reading those returned nothing for every curated recipe, so no report ever showed a range; where an exploration did declare one, its domain would have been printed as if it were swept.
 
     ``explorations`` is keyed by name, so iterate the values: iterating the mapping walks the keys, and a string has no slots, which is the other half of why this was empty.
     """
+    from tvbo.run.cells import slots_written
+
+    def swept(path):
+        match slots_written(experiment, path):
+            case [("dynamics", "parameters", name, "value")]:
+                return name
+            case _:
+                return path
+
     return {
-        slot(axis, "name", None) or str(name): _axis_range(axis)
+        swept(str(slot(axis, "parameter", None) or name)): _axis_range(axis)
         for exploration in as_list(slot(experiment, "explorations", None))
         for name, axis in name_items(slot(exploration, "space", None))
     }

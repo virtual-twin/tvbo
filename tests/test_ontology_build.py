@@ -191,6 +191,51 @@ def test_a_datatype_property_restricted_to_an_enum_takes_the_spellings_of_its_va
     assert list(g.objects(TVBO.mode, RDFS.seeAlso)) == [TVBO.SelectionMode]
 
 
+def test_a_property_keeps_its_range_only_where_every_class_stays_within_it():
+    g = _parse(
+        """
+        tvbo:id a owl:DatatypeProperty ; rdfs:range xsd:integer .
+        tvbo:source a owl:ObjectProperty ; rdfs:range tvbo:Exploration .
+        tvbo:AnalysisExploration rdfs:subClassOf tvbo:Exploration .
+        tvbo:Node rdfs:subClassOf
+            [ a owl:Restriction ; owl:onProperty tvbo:id ; owl:allValuesFrom xsd:integer ],
+            [ a owl:Restriction ; owl:onProperty tvbo:source ; owl:allValuesFrom tvbo:AnalysisExploration ] .
+        tvbo:ReplicationTarget rdfs:subClassOf
+            [ a owl:Restriction ; owl:onProperty tvbo:id ; owl:allValuesFrom xsd:string ] .
+        """
+    )
+
+    postprocess_struct_owl._range_holds_in_every_class(g)
+
+    assert not set(g.objects(TVBO.id, RDFS.range))
+    assert set(g.objects(TVBO.source, RDFS.range)) == {TVBO.Exploration}
+    assert set(g.objects(None, OWL.allValuesFrom)) == {XSD.integer, XSD.string, TVBO.AnalysisExploration}
+
+
+def test_a_range_by_pattern_holds_the_values_and_the_pattern_its_classes_state():
+    pattern = '[ a rdfs:Datatype ; owl:onDatatype xsd:string ; owl:withRestrictions ( [ xsd:pattern "^tvbo:[A-Z][a-z]*$" ] ) ]'
+    g = _parse(
+        f"""
+        tvbo:tvbo_class a owl:DatatypeProperty ; rdfs:range {pattern} .
+        tvbo:Document rdfs:subClassOf [ a owl:Restriction ; owl:onProperty tvbo:tvbo_class ; owl:allValuesFrom {pattern} ] .
+        tvbo:Network rdfs:subClassOf
+            [ a owl:Restriction ; owl:onProperty tvbo:tvbo_class ; owl:allValuesFrom [ a rdfs:Datatype ; owl:oneOf ( "tvbo:Network" ) ] ] .
+        """
+    )
+
+    postprocess_struct_owl._patterns_without_anchors(g)
+    postprocess_struct_owl._range_holds_in_every_class(g)
+
+    assert len(set(g.objects(TVBO.tvbo_class, RDFS.range))) == 1
+    assert set(g.objects(None, XSD.pattern)) == {Literal("tvbo:[A-Z][a-z]*")}
+
+
+def test_the_merged_ontology_states_no_anchored_pattern(merged):
+    patterns = [str(pattern) for pattern in merged.objects(None, XSD.pattern)]
+    assert patterns
+    assert not [pattern for pattern in patterns if pattern.startswith("^") or pattern.endswith("$")]
+
+
 def test_the_a_box_names_an_enum_value_by_the_iri_gen_owl_declares_for_it():
     """An enum of an imported module is named in the root schema's namespace, as `gen-owl` names it, and a value with a `meaning` by that meaning."""
     assert gen_abox.enum_value("SoftwareInterface", "kind", "call") == TVBO["InterfaceKind#call"]
