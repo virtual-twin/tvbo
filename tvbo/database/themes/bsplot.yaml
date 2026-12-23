@@ -32,4 +32,4 @@ grid_width: 0.5
 
 dpi: 300
 pad: 0.05
-opts: {grid.color: grey, grid.alpha: 0.3, figure.figsize: [7.2, 5.0]}
+opts: {grid.color: grey, grid.alpha: 0.3, figure.figsize: {value: [7.2, 5.0]}}
