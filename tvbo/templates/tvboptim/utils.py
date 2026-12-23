@@ -618,7 +618,7 @@ def resolve_optimization_starts(
 
     *stage* is its one parsed stage (`parse_free_param` entries under ``free_parameters``), *explorations* the parsed explorations by name, *keypath* the experiment's `parameter_keypath`. The result holds the optimization's ``name``, the start ``source`` (``exploration``: the best cells of the grid exploration ``exploration``, by ``criterion``, ``mode`` and ``count`` or ``fraction``, with ``ranks_observable`` true where the criterion is the exploration's observable, which its result holds under its own label; ``uniform``: ``count`` draws over every free parameter's bounds; ``declared``: one start at the declared values), ``repetitions``, ``n_parallel`` and the ``free_parameters``, each with its ``path``, ``name``, bounds (``lo``, ``hi``) and for an exploration the ``axis`` whose cell values start it, or None where it keeps its declared start.
 
-    Refused: an exploration axis that is no scalar sweep of one of the free parameters, a draw for a free parameter without finite bounds, and repetitions on an experiment without noise, where every repetition would integrate the same trajectory.
+    Refused: an exploration axis that does not sweep one of the free parameters whole, a draw for a free parameter without finite bounds, and repetitions on an experiment without noise, where every repetition would integrate the same trajectory.
     """
     from tvbo.classes.optimization import seed_name
 
@@ -652,14 +652,11 @@ def resolve_optimization_starts(
     if exploration is not None:
         for axis in exploration["axes"]:
             label = axis.get("label", axis["name"])
-            scalar = (
-                not any(axis.get(flag) for flag in ("builder_expr", "is_seed", "is_ic", "is_branch"))
-                and axis.get("element_idx") is None
-            )
-            path = axis_keypath(axis) if scalar else None
+            whole = not any(axis.get(flag) for flag in ("is_seed", "is_ic", "is_branch")) and axis.get("element_idx") is None
+            path = axis_keypath(axis) if whole else None
             if path not in by_path:
                 raise ValueError(
-                    f"optimization {name!r} starts from the cells of exploration {seed!r}, and its axis {label!r} is not a free parameter of the fit swept one value per cell; sweep only free parameters, or fit the axis's parameter too."
+                    f"optimization {name!r} starts from the cells of exploration {seed!r}, and its axis {label!r} does not sweep a whole free parameter of the fit; sweep only free parameters, or fit the axis's parameter too."
                 )
             by_path[path]["axis"] = label
         return {

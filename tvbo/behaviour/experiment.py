@@ -1618,15 +1618,20 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         Returns:
             An `ExperimentResult` holding the integrated time series and any observations, with `source` set to the elaborated experiment the run read (`elaborate`).
 
+        Raises:
+            StudyRunError: The experiment declares a package this environment lacks or holds at a version it excludes; a run inside one that checked its own packages already, a study's or a sweep's, asks for none (:func:`tvbo.run.study.declared_checked`).
+
         Everything the backend needs but the spec does not carry inline is resolved just before the call: network-sourced observations such as an empirical FC target, this subject's dataset-sourced targets reconciled to the model's node labels, parameters sourced from another experiment's operating point (injected as `seed_params`), exploration-builder arguments sourced from another experiment (injected as `builder_data`), and, against *results_root*, the network's ``used:`` references and the arguments bound to another run's or an analysis's output, which the rendered code carries as literals (`references_bound`). Each is set only when present, so an experiment declaring none is unaffected.
 
         """
         from tvbo.adapters.base import require_observations
+        from tvbo.run.study import declared_checked
         from tvbo.utils.jax_precision import computing_at
 
         x64 = kwargs.pop("enable_x64", None)
         self._activate_subject(kwargs)
         with (
+            declared_checked(self),
             computing_at(self._declares_x64() if x64 is None else bool(x64)),
             self.references_bound(results_root, arguments=rendered_code is None),
         ):

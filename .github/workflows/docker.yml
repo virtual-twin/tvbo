@@ -381,8 +381,9 @@ jobs:
           echo "Version $PKG_VERSION is consistent."
 
       - name: Verify package installs cleanly from wheel
+        working-directory: ${{ runner.temp }}
         run: |
-          uv pip install dist/*.whl
+          uv pip install "$GITHUB_WORKSPACE"/dist/*.whl
           python -c "from tvbo import Dynamics, SimulationExperiment; print('Import OK')"
 
       - name: Upload release-ready artifacts

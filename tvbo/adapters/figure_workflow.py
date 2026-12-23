@@ -27,60 +27,12 @@ _RULE_TEMPLATE = "tvbo-figure-rule.smk.mako"
 # --------------------------------------------------------------------------- helpers
 
 
-def _figure_block(workflow, overrides, engine: str = "snakemake"):
-    """Merge ``figure.workflow_overrides`` over the study ``workflow`` -> (spec, block).
-
-    Reuses the ``_workflow`` merge machinery so the semantics match the experiment emitter exactly: name-keyed engine slots (env/options) merge by name, and the engine block inherits the engine-agnostic resource keys (and, for Snakemake, the SLURM scheduler identity) from the ``slurm`` block when it does not set them — unset falls back, an override wins only where it names a key.
-
-    ``gres`` is NOT among the inherited keys: it is accelerator-scoped and a figure render is CPU, so an inherited GPU ``gres`` would land on a ``medium``-partition rule the executor plugin then rejects. A figure that wants one declares it itself.
-    """
-    base = _wf._canonicalize_engine_maps(_wf._as_plain_dict(workflow))
-    over = _wf._canonicalize_engine_maps(_wf._as_plain_dict(overrides))
-    spec = deep_merge(base, over)
-
-    block = dict(spec.get(engine) or {})
-    shared = ["cpus_per_task", "mem", "time", "modules", "venv", "env", "setup"]
-    if engine == "snakemake":
-        shared += ["partition", "account"]  # not gres — see docstring
-    slurm = spec.get("slurm") or {}
-    for k in shared:
-        if k not in block and k in slurm:
-            block[k] = slurm[k]
-    if "env" in block:
-        block["env"] = _wf._normalize_env(block["env"])
-    if "options" in block:
-        block["options"] = _wf._normalize_directives(block["options"])
-    if "setup" in block:
-        block["setup"] = _wf._as_lines(block["setup"])
-    return spec, block
-
-
-def _rule_resources(block: dict) -> dict:
-    """Lower a merged engine block into a Snakemake ``resources:`` map.
-
-    Returns ``{key: python-literal-string}`` (already repr'd so the template emits ``key=<literal>`` verbatim). ``cpus_per_task``/``mem_mb``/``runtime`` map across engines; the SLURM scheduler identity (partition/account) is surfaced as the executor's ``slurm_partition``/``slurm_account`` resources, and a per-figure ``gres`` as the executor's NATIVE ``gres`` resource (never ``slurm_extra='--gres='``, which the modern slurm executor plugin rejects — it manages GRES itself). ``options`` pass through verbatim.
-    """
-    r: dict = {}
-    if block.get("cpus_per_task"):
-        r["cpus_per_task"] = str(int(block["cpus_per_task"]))
-    # `is not None`, not truthiness: a declared 0 is a value the figure chose, and dropping it silently hands the job the partition default instead.
-    mb = _wf.mem_mb(block.get("mem"))
-    if mb is not None:
-        r["mem_mb"] = str(mb)
-    rt = _wf.runtime_minutes(block.get("time"))
-    if rt is not None:
-        r["runtime"] = str(rt)
-    if block.get("partition"):
-        r["slurm_partition"] = repr(str(block["partition"]))
-    if block.get("account"):
-        r["slurm_account"] = repr(str(block["account"]))
-    if block.get("gres"):
-        r["gres"] = repr(str(block["gres"]))
-    for opt in block.get("options") or []:
-        v = str(opt["value"])
-        # numeric -> bare int literal; else a repr'd (safely escaped) string literal
-        r[opt["name"]] = v if v.lstrip("-").isdigit() else repr(v)
-    return r
+def _figure_block(workflow, overrides, profile=None):
+    """The ``(spec, block)`` of a figure's render rule: the study's *workflow* refined by the figure's ``workflow_overrides`` *overrides*, and its Snakemake block (:func:`tvbo.run.workflow.engine_resources`), which holds a GPU only where the overrides ask for one, under the kit's *profile* (:func:`tvbo.run.workflow.gpu_where_asked`), since a render computes on the host."""
+    own = _wf._canonicalize_engine_maps(_wf._as_plain_dict(overrides))
+    spec = deep_merge(_wf._canonicalize_engine_maps(_wf._as_plain_dict(workflow)), own)
+    block = _wf.engine_resources(spec, "snakemake", None)
+    return spec, _wf.gpu_where_asked(block, _wf.engine_resources(own, "snakemake", None), profile)
 
 
 def _exp_key_of(iri, keys) -> str | None:
@@ -229,7 +181,7 @@ def _plot_script(name: str, frozen: bool, kit_out: str | None) -> str | None:
 
 
 def _figure_context(
-    figure, base_dir, workflow, exp_plans_by_key, bundled_code, records, kit_out: str | None, made: dict
+    figure, base_dir, workflow, exp_plans_by_key, bundled_code, records, kit_out: str | None, made: dict, profile=None
 ) -> dict:
     """Resolve one ``Figure`` into the template context for its render rule; a figure among *records* has a frozen declaration, which its rule renders and depends on.
 
@@ -241,7 +193,7 @@ def _figure_context(
     name = figure.name or "figure"
     frozen = name in (records or {})
     fmt = bsplot.output_format(figure)
-    _spec, block = _figure_block(workflow, getattr(figure, "workflow_overrides", None))
+    _spec, block = _figure_block(workflow, getattr(figure, "workflow_overrides", None), profile)
     inputs = _figure_inputs(figure, base_dir, exp_plans_by_key, made)
     script = _plot_script(name, frozen, kit_out)
     if frozen:
@@ -260,7 +212,7 @@ def _figure_context(
         else f"tvbo figure render {_spec_relpath(name).as_posix()} --base-dir . -o figures",
         "pythonpath_code": bool(bundled_code),
         "threads": int(block.get("cpus_per_task") or block.get("cores") or 1),
-        "resources": _rule_resources(block),
+        "resources": _wf.rule_resources(block),
         "container": _spec.get("container"),
         # Activation runs in the rule shell before plot.py, exactly as the experiment rules do: a fresh compute-node shell inherits nothing, so `modules`/`venv` must be put in place or `python`/`bsplot` is the wrong (system) interpreter and the render fails.
         "activation": _activation_lines(block),
@@ -277,12 +229,15 @@ def _activation_lines(block: dict) -> list[str]:
 
 
 def figure_contexts(
-    figures, base_dir=".", workflow=None, exp_plans=None, bundled_code=False, records=None, kit_analyses=None
+    figures, base_dir=".", workflow=None, exp_plans=None, bundled_code=False, records=None, kit_analyses=None, profile=None
 ) -> list[dict]:
-    """Per-figure template contexts (fan-aware inputs). ``exp_plans`` are the emitter's per-experiment dicts and ``kit_analyses`` the rule of each analysis it runs or stages by name (:func:`tvbo.cli.workflow._kit_analyses`); without them (author-time render) inputs fall back to the author's own result containers. ``records`` (:func:`figure_records`) names the figures whose declaration the kit freezes, so their rule runs ``tvbo figure render``. Public so the study emitter can read the figure outputs it must add to the default target before it renders the Snakefile."""
+    """Per-figure template contexts (fan-aware inputs). ``exp_plans`` are the emitter's per-experiment dicts and ``kit_analyses`` the rule of each analysis it runs or stages by name (:func:`tvbo.cli.workflow._kit_analyses`); without them (author-time render) inputs fall back to the author's own result containers. ``records`` (:func:`figure_records`) names the figures whose declaration the kit freezes, so their rule runs ``tvbo figure render``, and *profile* is the block the kit's profile takes its defaults from (:func:`_figure_block`). Public so the study emitter can read the figure outputs it must add to the default target before it renders the Snakefile."""
     keys = {ep["key"]: ep for ep in (exp_plans or [])}
     made = kit_analyses or {}
-    return [_figure_context(f, base_dir, workflow, keys, bundled_code, records, _kit_out(exp_plans), made) for f in figures]
+    return [
+        _figure_context(f, base_dir, workflow, keys, bundled_code, records, _kit_out(exp_plans), made, profile)
+        for f in figures
+    ]
 
 
 # --------------------------------------------------------------------------- emit

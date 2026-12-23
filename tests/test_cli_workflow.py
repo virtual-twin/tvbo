@@ -2179,9 +2179,10 @@ def test_a_constant_missing_on_this_machine_is_reported_not_dropped(tmp_path, ca
     assert "target.h5" in caplog.text
 
 
-def test_figure_rule_does_not_inherit_the_accelerators_gres():
-    """A figure render is CPU: it inherits the run identity (venv/partition/account) from the study workflow but NOT the accelerator's ``gres`` — an inherited GPU gres would land on the ``medium``-partition figure rule, which the modern slurm executor plugin rejects. A gres the figure declares itself is emitted as the NATIVE ``gres`` resource, never ``slurm_extra``."""
-    from tvbo.adapters.figure_workflow import _figure_block, _rule_resources
+def test_a_figure_render_holds_no_gpu_it_does_not_ask_for():
+    """A figure render computes on the host: under a GPU study block it keeps the run identity (venv, account) but neither the ``gres``, the GPU partition nor the options declared with them, and takes its own partition or the cluster's default. A ``gres`` the figure declares itself is emitted as the executor's native ``gres`` resource, never ``slurm_extra``."""
+    from tvbo.adapters.figure_workflow import _figure_block
+    from tvbo.run.workflow import rule_resources
 
     study_wf = {
         "slurm": {
@@ -2192,19 +2193,29 @@ def test_figure_rule_does_not_inherit_the_accelerators_gres():
             "cpus_per_task": 2,
             "mem": "128G",
             "time": "12:00:00",
-        }
+        },
+        "snakemake": {"options": [{"name": "constraint", "value": "h200"}]},
     }
-    _, block = _figure_block(study_wf, {"snakemake": {"partition": "medium", "cpus_per_task": 4}}, engine="snakemake")
-    assert "gres" not in block  # accelerator gres NOT inherited by a CPU render
-    assert block.get("venv") == "/w/tvbo-cuda"  # run identity IS inherited
-    assert block.get("partition") == "medium"
-    res = _rule_resources(block)
-    assert "gres" not in res and "slurm_extra" not in res
+    _, block = _figure_block(study_wf, {"snakemake": {"partition": "medium", "cpus_per_task": 4}})
+    assert "gres" not in block and "options" not in block
+    assert block["venv"] == "/w/tvbo-cuda" and block["account"] == "acct"
+    assert block["partition"] == "medium"
+    assert "gres" not in rule_resources(block) and "slurm_extra" not in rule_resources(block)
+    assert _figure_block(study_wf, None)[1]["partition"] == ""
 
-    _, gblock = _figure_block(study_wf, {"snakemake": {"partition": "gpu", "gres": "gpu:1"}}, engine="snakemake")
-    gres = _rule_resources(gblock)
-    assert gres.get("gres") == repr("gpu:1")  # native gres resource, not slurm_extra
-    assert "slurm_extra" not in gres
+    _, gblock = _figure_block(study_wf, {"snakemake": {"partition": "gpu", "gres": "gpu:1"}})
+    resources = rule_resources(gblock)
+    assert resources["gres"] == '"gpu:1"' and resources["slurm_partition"] == '"gpu"'
+    assert "slurm_extra" not in resources
+
+
+def test_a_figure_render_stays_off_the_gpu_partition_the_kit_profile_defaults_to():
+    """Where only an experiment asks for a GPU, the kit profile's default partition is its GPU one; a render that names no partition takes the cluster's default instead."""
+    from tvbo.adapters.figure_workflow import _figure_block
+
+    profile = {"partition": "gpu", "gres": "gpu:1"}
+    assert _figure_block({"slurm": {"mem": "4G"}}, None, profile)[1]["partition"] == ""
+    assert _figure_block({"slurm": {"mem": "4G"}}, {"slurm": {"partition": "medium"}}, profile)[1]["partition"] == "medium"
 
 
 # --- shipped SLURM profile: the concurrent-jobs cap ---------------------------

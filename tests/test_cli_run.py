@@ -475,6 +475,7 @@ def _run_kwargs(**over):
         skip=[],
         dry_run=False,
         manifest_only=False,
+        parts_from=None,
     )
     base.update(over)
     return base
@@ -536,6 +537,16 @@ def test_analysis_is_refused_when_the_spec_is_an_experiment(monkeypatch, tmp_pat
 
     with pytest.raises(SystemExit, match="needs a study"):
         run_cli.run(str(tmp_path / "exp-3.yaml"), analysis="spectrum", **_run_kwargs())
+
+
+def test_an_experiment_is_not_selected_out_of_an_experiment_spec(monkeypatch, tmp_path: Path):
+    """An experiment spec is the one experiment its run runs, so `--experiment` could only be ignored."""
+    _die_raises(monkeypatch)
+    monkeypatch.setattr("tvbo.cli._common.resolve_spec", lambda spec: ("experiment", SimpleNamespace(name="e")))
+    monkeypatch.setattr(study_run, "run_experiment", lambda *a, **k: pytest.fail("ran"))
+
+    with pytest.raises(SystemExit, match="--experiment selects an experiment of a study"):
+        run_cli.run(str(tmp_path / "exp-3.yaml"), analysis=None, **_run_kwargs(experiment="2"))
 
 
 # ------------------------------------------- flags that must not be silently ignored
