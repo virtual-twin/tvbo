@@ -264,9 +264,9 @@ def refuse_undrawn_noise(experiment, key: str) -> None:
 _QUOTED = frozenset(
     "label description definition comment acronym alternateName author reference references how_to_acknowledge symbol unit units output_variable_name region color diagnosis "
     "source_code pycode "
-    "path bids_dir bids_root data_file dataLocation data_source mesh_file members_file subjects_file phenotype_file iri grounding url source_url".split()
+    "path bids_dir bids_root data_file dataLocation data_source mesh_file members_file subjects_file phenotype_file iri grounding url source_url doi dtype".split()
 )
-"""The slots whose text may hold any character: prose, source code, and paths and addresses. A template that writes one quotes it."""
+"""The slots whose text may hold any character: prose, source code, paths and addresses, and the type an array is stored as (`|S15`). A template that writes one quotes it."""
 
 _EQUATIONS = frozenset({"lhs", "rhs", "condition", "expression"})
 """The slots that state an equation, or a condition or a case of one."""
@@ -274,18 +274,29 @@ _EQUATIONS = frozenset({"lhs", "rhs", "condition", "expression"})
 
 @cache
 def _equation_functions() -> frozenset[str]:
-    """The functions any equation may call beside those of mathematics: the array vocabulary and NumPy's element-wise functions."""
+    """The functions any equation may call beside those of mathematics: the array vocabulary, NumPy's element-wise functions and the differential operators of a field equation."""
     import numpy as np
 
     from tvbo.codegen.code import _MODULE_ARRAY_FUNCTIONS
     from tvbo.parse.expression import ARRAY_FUNCTIONS
+    from tvbo.templates.pde.utils import _OPERATOR_NAMES
 
     elementwise = {name for name, function in vars(np).items() if isinstance(function, np.ufunc)}
-    return frozenset({*ARRAY_FUNCTIONS, *_MODULE_ARRAY_FUNCTIONS, *elementwise, "iround", "cross", "norm", "bandpass"})
+    named = {*ARRAY_FUNCTIONS, *_MODULE_ARRAY_FUNCTIONS, *_OPERATOR_NAMES, *elementwise}
+    return frozenset({*named, "iround", "cross", "norm", "bandpass"})
 
 
-_BACKEND_NAMES = frozenset("t dt X X_ dX0 noise stimulus tau u p v_src v_dst e_dst obsout".split())
-"""What the code around an equation written as it stands defines besides the record's own names: the time, the state and first slope of an integration step, the time since an event fired, and the arguments of an event or an edge in Julia."""
+_STEP_NAMES = frozenset("t dt X X_ dX dX0 noise stimulus".split())
+"""What the code around an integration step defines: the time and its step, the state, its change over the step, its first slope, and the noise and stimulus of the step."""
+
+_EDGE_NAMES = frozenset("t x_i x_j gx v_src v_dst e_dst obsout".split())
+"""What the code around a coupling's equations defines besides its parameters: the time, the states at both ends of an edge, the summed input, and in a Julia edge function its arguments."""
+
+_EVENT_NAMES = frozenset("t tau u p".split())
+"""What the code around an event defines: the time, the time since the event fired, and in Julia the states and parameters of its component, read by name as in `u[:P]`."""
+
+_GIVEN = frozenset("t dt X data fs i j k n".split())
+"""What an equation a parser reads may hand to a function without its record declaring it: the time and its step, the signal an observation or a step of it reads and its sampling rate, and the indices of a sum."""
 
 _STATEMENTS = re.compile(r"[;\n\r]|^[^(=]*(?<![<>!])=(?!=)")
 """What an equation holds that is written for one backend, more than one statement or an assignment."""
@@ -303,8 +314,38 @@ def _slots(kind: type) -> tuple[tuple[str, bool], ...]:
     return tuple((slot, slot in quoted) for slot in kind.model_fields)
 
 
-def refuse_code_in_record(record, key: str) -> None:
-    """Raise where text of *record*, an experiment or a part of one that writes code of its own, could act in the code the backend *key* generates (:func:`tvbo.parse.text.require_writable`): a name, a value or a reference that holds a quote, a call or a line break. Every slot is checked but those a template quotes (``_QUOTED``). An equation (``_EQUATIONS``) may hold more, since a backend writes some as they stand, and call the functions the record declares and those of the array vocabulary (:func:`tvbo.parse.text.require_inert`).
+_VARIABLES = ("parameters", "derived_parameters", "derived_variables", "coupling_inputs", "state_variables", "arguments")
+"""The slots under which a record declares the variables the code of its equations defines."""
+
+
+def _variables(node) -> set[str]:
+    """The names of the variables *node* declares in its own slots (``_VARIABLES``), with those of the model an experiment runs."""
+    slots = getattr(type(node), "model_fields", ())
+    held = [getattr(node, slot) for slot in _VARIABLES if slot in slots]
+    names = {str(name) for variables in held if isinstance(variables, dict) for name in variables}
+    models = getattr(node, "dynamics", None) or {} if "dynamics" in slots else {}
+    for model in models.values() if isinstance(models, dict) else [models]:
+        names |= _variables(model)
+    return names
+
+
+def _mentions(node) -> set[str]:
+    """The names *node* gives or refers to outside its equations: the keys of its mappings and the words of its checked texts, such as its `name` or the `source` of an observation."""
+    names = set()
+    for slot, quoted in _slots(type(node)):
+        item = getattr(node, slot)
+        if isinstance(item, dict):
+            names.update(map(str, item))
+        elif not quoted and slot not in _EQUATIONS:
+            texts = [item] if isinstance(item, str) else item if isinstance(item, list | tuple) else ()
+            names.update(*(re.findall(r"[^\W\d]\w*", text) for text in texts if isinstance(text, str)))
+    return names
+
+
+def refuse_code_in_record(record, key: str, functions: Iterable[str] = ()) -> None:
+    """Raise where text of *record*, an experiment or a part of one that writes code of its own, could act in the code the backend *key* generates (:func:`tvbo.parse.text.require_writable`): a name, a value or a reference that holds a quote, a call or a line break. Every slot is checked but those a template quotes (``_QUOTED``). An equation (``_EQUATIONS``) may hold more, since a backend writes some as they stand, and call the functions the record declares, the *functions* its caller defines beside it, the arguments of the function it is the body of and the array vocabulary (:func:`tvbo.parse.text.require_inert`). An equation a parser would read is not checked where Python code is written and the record gives its own `pycode` in its place.
+
+    A name the code around an equation does not define would be whatever the language defines under it, such as a function. So an equation written as it stands names, and any other equation hands to a function that could apply it, only what the records around it declare and what their code gives, the time `t` everywhere. In a model, a coupling or an integrator, whose equations become functions of their own, that is the variables (``_VARIABLES``) of the records from there down, beside ``_EDGE_NAMES`` in a coupling and ``_STEP_NAMES`` and the stages in an integration step. Elsewhere it is also what those records mention (:func:`_mentions`). An event adds ``_EVENT_NAMES``, and an equation a parser reads ``_GIVEN`` and the variables of the experiment's model, which a coupling may read by name. The condition and the effect of an event of the experiment are Julia's own where the code is Julia: they read every value by name from `u` and `p`, and name nothing of the record.
 
     The one check `render`, the run path and the code a part writes on its own share. A parameter of a node or an edge may be a mere property of the region, such as its colour, so it is checked where a model or a coupling declares one of its name, whose value it then replaces. A format whose ``parameter_starts`` is None writes a declaration, not code, and is not checked.
     """
@@ -318,7 +359,7 @@ def refuse_code_in_record(record, key: str) -> None:
         return
     calls, owners, places = (dm.Function, dm.FunctionCall), (dm.Dynamics, dm.Coupling, dm.Integrator), (dm.Node, dm.Edge)
     records, sequences = (BaseModel, dict), (str, list, tuple)
-    declared, placed, equations, texts, functions = set(), [], [], set(), set()
+    declared, placed, equations, texts, functions = set(), [], [], set(), set(functions)
 
     def refuse(rule, text: str, path: tuple, *known) -> None:
         try:
@@ -326,17 +367,35 @@ def refuse_code_in_record(record, key: str) -> None:
         except NotMathematicsError as error:
             raise NotMathematicsError(f"{'/'.join(map(str, path))}: {error}") from None
 
-    def check(node, path: tuple, own: frozenset | None = None, as_written: bool = False) -> None:
+    language = getattr(fmt, "language", None)
+
+    def defined(around: tuple, as_it_stands: bool) -> frozenset[str]:
+        """The names the code around an equation defines, given the records `around` it from its model, coupling or integrator, or else from *record*, down."""
+        first, event = around[0], any(isinstance(node, dm.Event) for node in around)
+        if as_it_stands and event and not isinstance(first, owners) and language == "julia":
+            return _EVENT_NAMES
+        stages = getattr(first, "intermediate_expressions", None) or () if isinstance(first, dm.Integrator) else ()
+        names = {"t", *stages, *(f"d{stage}" for stage in stages), *(_STEP_NAMES if isinstance(first, dm.Integrator) else ())}
+        names |= (_EDGE_NAMES if isinstance(first, dm.Coupling) else set()) | (_EVENT_NAMES if event else set())
+        for node in around:
+            names |= _variables(node) if isinstance(first, owners) else _variables(node) | _mentions(node)
+        return frozenset(names if as_it_stands else names | _GIVEN | _variables(record))
+
+    def check(node, path: tuple, own: frozenset | None = None, around: tuple = (), as_written: bool = False) -> None:
         if isinstance(node, str):
             if node not in texts:
                 refuse(require_writable, node, path)
                 texts.add(node)
         elif isinstance(node, BaseModel):
+            around = (*around, node)
             if isinstance(node, calls):
                 functions.add(str(node.name))
             elif isinstance(node, owners):
-                own, as_written = frozenset(getattr(node, "functions", None) or ()), isinstance(node, dm.Integrator)
-                texts.update(f"d{stage}" for stage in getattr(node, "intermediate_expressions", None) or ())
+                own, around, as_written = (
+                    frozenset(getattr(node, "functions", None) or ()),
+                    (node,),
+                    isinstance(node, dm.Integrator),
+                )
             for slot, quoted in _slots(type(node)):
                 item = getattr(node, slot)
                 if item is None:
@@ -348,27 +407,26 @@ def refuse_code_in_record(record, key: str) -> None:
                     declared.update(item)
                 if slot in _EQUATIONS and isinstance(item, str):
                     as_it_stands = as_written or slot == "condition" or bool(_STATEMENTS.search(item.strip()))
-                    equations.append((item, (*path, slot), own, as_it_stands))
+                    if as_it_stands or language != "python" or not getattr(node, "pycode", None):
+                        equations.append((item, (*path, slot), own, around, as_it_stands))
                 elif isinstance(item, records) or not quoted and isinstance(item, sequences):
                     acts = isinstance(node, dm.Event) and slot in ("condition", "affect", "affect_negative")
-                    check(item, (*path, slot), own or frozenset() if acts else own, as_written or acts)
+                    check(item, (*path, slot), own or frozenset() if acts else own, around, as_written or acts)
         elif isinstance(node, dict):
             for name, item in node.items():
                 check(name, (*path, name))
-                check(item, (*path, name), own, as_written)
+                check(item, (*path, name), own, around, as_written)
         elif isinstance(node, list | tuple):
             for at, item in enumerate(node):
-                check(item, (*path, at), own, as_written)
+                check(item, (*path, at), own, around, as_written)
 
     check(record, ())
     for parameters, path in placed:
         check({name: item for name, item in parameters.items() if name in declared}, path)
-    names = (
-        _BACKEND_NAMES.union(*(re.findall(r"[^\W\d]\w*", text) for text in texts)) if any(e[-1] for e in equations) else None
-    )
-    for equation, path, own, as_it_stands in equations:
-        known = _equation_functions() | (functions if own is None else own)
-        refuse(require_inert, equation, path, names if as_it_stands else None, known)
+    for equation, path, own, around, as_it_stands in equations:
+        passed = {name for node in around if isinstance(node, dm.Function) for name in node.arguments or ()}
+        known = _equation_functions() | (functions if own is None else own) | passed
+        refuse(require_inert, equation, path, defined(around, as_it_stands), known, as_it_stands)
 
 
 def render(experiment, fmt_key: str, **kwargs) -> str:

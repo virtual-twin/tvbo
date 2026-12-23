@@ -245,7 +245,7 @@ class FunctionBehaviour(Catalogued):
         from tvbo.codegen.functions import generate_function
         from tvbo.export import refuse_code_in_record
 
-        refuse_code_in_record(self, format)
+        refuse_code_in_record(self, format, user_functions or ())
         return generate_function(
             self,
             format=format,
@@ -558,7 +558,7 @@ class LossFunctionBehaviour(FunctionBehaviour):
         from tvbo.codegen.functions import generate_loss_function
         from tvbo.export import refuse_code_in_record
 
-        refuse_code_in_record(self, format)
+        refuse_code_in_record(self, format, user_functions or ())
         return generate_loss_function(
             self,
             format=format,

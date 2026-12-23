@@ -163,45 +163,67 @@ def _statements(equation: str) -> Iterator[list[tuple[str, str, int]]]:
     yield statement
 
 
-def require_inert(equation: str, names: Collection[str] | None = None, functions: Collection[str] = ()) -> None:
+def require_inert(
+    equation: str, names: Collection[str] | None = None, functions: Collection[str] = (), as_written: bool = True
+) -> None:
     """Raises [`NotMathematicsError`](#NotMathematicsError) when `equation` could act in generated code. It may hold what a backend's own equations hold and SymPy cannot read, such as the assignments of an event (`v = reset; w = w + b`), several lines or an index by name (`u[:P]`).
 
-    A function stands directly before its arguments and nowhere else, and is one of mathematics or of `functions`. A statement assigns one name or one entry of it, never a function. With `names`, for an equation written into the code as it stands, every other word is one of them, a name an earlier statement assigned or a constant. Without, for one a parser reads first, it is any name that is no function of Python and none of `_COMMANDS`, and a quoted word may be a whole argument, as in `get_window('hann', 16)`.
+    A function stands directly before its arguments and nowhere else, and is one of mathematics or of `functions`; a name the equation assigns is never called. A statement assigns one name or one entry of it. `names` are the names the code around the equation defines; any other would be whatever the language defines under it, such as a function. An equation written into the code as it stands (`as_written`) holds no other word but a name an earlier statement assigned, a constant or the name of an index (`:P`); it assigns nothing inside brackets, and a name Python or Julia defines (`_COMMANDS`, Python's builtins) stands only where it is computed with, never as a whole argument. One a parser reads first may compute with any name that is none of those and may give a quoted word as a whole argument, as in `get_window('hann', 16)`; where a function could apply an argument, as the first of several (`mean(f, x)` in Julia) or the value of a keyword (`key=f`), it is given only one of `names`. Without `names` no name is asked for.
     """
 
     def refuse(reason: str):
         raise _refusal(equation, reason)
 
     def is_function(name: str) -> bool:
-        return _calls_mathematics(name) or (name in functions and name not in _COMMANDS and name not in vars(builtins))
+        return _calls_mathematics(name) or (name in functions and name not in reserved)
 
-    def is_known(name: str) -> bool:
-        return name in _CONSTANTS or (name not in reserved if names is None else name in names or name in assigned)
+    def is_defined(name: str) -> bool:
+        return name in _CONSTANTS or name in names or name in assigned
 
+    def assignments(texts: list[str]) -> list[int]:
+        return [at for at, text in enumerate(texts) if text == "=" and not {texts[at - 1], texts[at + 1]} & set("=<>!")]
+
+    written = as_written and names is not None
     reserved, assigned = {*_COMMANDS, *vars(builtins)}, set()
-    for statement in _statements(unicodedata.normalize("NFKC", equation)):
-        texts = ["", "", *(text for _, text, _ in statement), "", ""]
+    statements = [
+        (statement, ["", "", *(text for _, text, _ in statement), "", ""])
+        for statement in _statements(unicodedata.normalize("NFKC", equation))
+    ]
+    bound = {texts[at - 1] for _, texts in statements for at in assignments(texts)}
+    for statement, texts in statements:
         kinds = ["", "", *(kind for kind, _, _ in statement), "", ""]
-        assigns = [at for at, text in enumerate(texts) if text == "=" and not {texts[at - 1], texts[at + 1]} & set("=<>!")]
+        assigns = assignments(texts)
         outer = [at for at in assigns if not statement[at - 2][2]]
         target = [text for _, text, depth in statement[: outer[0] - 2] if not depth] if outer else []
         if outer and (len(outer) > 1 or statement[0][0] != "name" or "".join(target[1:]) not in ("", "[]", *"+-*/")):
             refuse("it assigns more than one name")
-        for at, (kind, text, _) in enumerate(statement, 2):
+        if len(assigns) > len(outer) and (written or any(texts[at - 1] == ":" for at in assigns)):
+            refuse("it assigns inside brackets")
+        for at, (kind, text, depth) in enumerate(statement, 2):
             before, after = texts[at - 1], texts[at + 1]
+            whole = before in ("", "(", ",", "[") and after in ("", ")", ",", "]")
+            handed = depth and ((before == "(" and after == ",") or (before == "=" and after in (")", ",")))
             if kind == "name" and text not in _CONSTANTS and (after == "(" or (after == "." and texts[at + 2] == "(")):
-                if not is_function(text):
+                if not is_function(text) or text in bound:
                     refuse(f"it calls {text!r}, which is no known function")
             elif kind == "name" and at + 1 in assigns:
                 if is_function(text) and text not in (names or ()):
                     refuse(f"it gives the function {text!r} another meaning")
             elif kind == "name" and kinds[at + 1] == "name" and not {text, after} & _CONSTANTS:
                 refuse(f"it puts the words {text!r} and {after!r} in a row")
-            elif kind == "name" and (not is_known(text) or before == "."):
+            elif kind == "name" and before == ":" and texts[at - 2] in ("[", ","):
+                continue
+            elif kind == "name" and (
+                before == "." or not (is_defined(text) if written else text in _CONSTANTS or text not in reserved)
+            ):
                 refuse(f"it names {text!r}, which nothing declares")
-            elif kind == "word" and not (names is None and before in ("(", ",", "=") and after in (")", ",")):
+            elif kind == "name" and names is not None and handed and not is_defined(text):
+                refuse(f"it hands {text!r} to a function that could apply it, and nothing declares it")
+            elif kind == "name" and written and whole and text not in _CONSTANTS and (text in reserved or text[:2] == "__"):
+                refuse(f"it hands on {text!r}, which Python or Julia defines")
+            elif kind == "word" and not (not written and before in ("(", ",", "=") and after in (")", ",")):
                 refuse(f"it holds {text}")
-            elif (text == "(" and before in (")", "]", "}")) or (
+            elif (text == "(" and before in (")", "]", "}", ":")) or (
                 text == "!" and after != "=" and before not in ("", *"(,&|=")
             ):
                 refuse(f"it calls {before + text!r}, which is no known function")

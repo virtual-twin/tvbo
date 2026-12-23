@@ -10,7 +10,7 @@ import pytest
 import yaml
 from pydantic import BaseModel
 
-from tvbo import Dynamics, Function, Network, SimulationExperiment
+from tvbo import Dynamics, Function, Network, SimulationExperiment, SimulationStudy
 from tvbo.export import registry
 from tvbo.ontology import owl
 from tvbo.parse.text import require_inert, require_writable
@@ -237,6 +237,28 @@ def test_an_equation_written_as_it_stands_reads_names_and_what_it_assigned():
     require_inert("d = sqrt(x^2 +\n y^2)\nobs[1] = d; y += 1e-3*d", {"x", "y", "obs"})
 
 
+REBOUND = [
+    "[(y := x), y][1]",
+    "max(x, y, key=x)",
+    "exp = x; exp(y)",
+    "y = exp(x); exp = x",
+    "max(open, y)",
+    "max(__doc__, y)",
+    "[:(x)]",
+]
+
+
+@pytest.mark.parametrize("equation", REBOUND)
+def test_an_equation_written_as_it_stands_binds_nothing_it_calls_and_hands_on_no_function(equation):
+    """A record may declare variables named like functions, such as `exp` or `open`, which the code around the equation may not define."""
+    with pytest.raises(ValueError, match="is not a mathematical expression"):
+        require_inert(equation, {"x", "y", "exp", "open", "__doc__"})
+
+
+def test_an_equation_written_as_it_stands_computes_with_a_variable_named_like_a_function():
+    require_inert("open > 0.5 and u[:P] < exp(x); gamma = open", {"open", "u", "x", "gamma"})
+
+
 @pytest.mark.parametrize("equation", EQUATIONS)
 def test_an_equation_only_a_backend_reads_is_inert(equation):
     require_inert(equation, functions={"sigm", "get_window"})
@@ -412,6 +434,90 @@ def test_every_equation_of_a_record_is_checked(plant):
         registry.refuse_code_in_record(planted, "networkdynamics")
 
 
+def test_an_equation_a_parser_reads_hands_a_function_only_what_is_declared():
+    """`mean(f, xs)` applies `f` in Julia, so an undeclared `free` there would be whatever Julia defines under that name."""
+    require_inert(
+        "mean(x, 0) + free * exp(-t) + sin(free) + sum_axis(x, free)", {"x", "t"}, {"mean", "sum_axis"}, as_written=False
+    )
+    for applied in ("mean(free, x)", "max(x, 1, key=free)"):
+        with pytest.raises(ValueError, match="it hands 'free' to a function"):
+            require_inert(applied, {"x"}, {"mean"}, as_written=False)
+
+
+def test_a_models_equation_hands_a_function_the_models_variables_and_no_other_of_the_record():
+    """The model's code defines `a`; `gain`, a parameter of the coupling, it does not."""
+    planted = _experiment()
+    planted.network.coupling["c"].parameters["gain"] = {"value": 1.0}
+    planted.dynamics.state_variables["x"].equation.rhs = "-a*x + c + mean(a, x)"
+    registry.refuse_code_in_record(planted, "julia")
+    planted.dynamics.state_variables["x"].equation.rhs = "-a*x + c + mean(gain, x)"
+    with pytest.raises(ValueError, match="dynamics/state_variables/x/equation/rhs: .*it hands 'gain' to a function"):
+        registry.refuse_code_in_record(planted, "julia")
+
+
+def test_an_observations_step_hands_a_function_what_the_observation_reads():
+    step = {"name": "level", "equation": {"rhs": "mean(trace, 0) + sum_axis(data, time)"}}
+    registry.refuse_code_in_record(_experiment(observations={"o": {"source": ["trace"], "pipeline": [step]}}), "tvboptim")
+    with pytest.raises(ValueError, match="observations/o/pipeline/0/equation/rhs: .*it hands 'trace' to a function"):
+        registry.refuse_code_in_record(_experiment(observations={"o": {"pipeline": [step]}}), "tvboptim")
+
+
+def test_a_condition_reads_the_time_wherever_it_stands():
+    timed = {
+        "conditionals": [{"condition": "(t >= a) & (t < a + 1)", "expression": "a"}, {"condition": "True", "expression": "0"}]
+    }
+    registry.refuse_code_in_record(
+        Dynamics(name="P", parameters={"a": {"value": 1.0}}, derived_variables={"d": {"equation": timed}}), "tvb"
+    )
+
+
+def test_a_couplings_equation_hands_a_function_a_variable_of_the_model():
+    read = _experiment()
+    read.network.coupling["c"].pre_expression.rhs = "mean(x, 0) * sin(x_j)"
+    registry.refuse_code_in_record(read, "tvboptim")
+
+
+def _stepped(rhs: str):
+    """An experiment whose model declares `key` and `stage`, with `rhs` as its integration step."""
+    stepped = _experiment()
+    stepped.dynamics.parameters |= {name: {"value": 1.0} for name in ("key", "stage")}
+    stepped.integration.update_expression = {"name": "dX", "equation": {"lhs": "X_{t+1}", "rhs": rhs}}
+    return stepped
+
+
+def test_an_integration_step_names_what_its_code_defines_and_nothing_the_record_declares():
+    """The step is written into a function that holds the state and its slopes, not the model's variables, so `key` there would be whatever Python finds under that name."""
+    registry.refuse_code_in_record(_stepped("dX0 * dt + noise + stimulus * dt"), "jax")
+    with pytest.raises(ValueError, match="integration/update_expression/equation/rhs: .*it names 'key'"):
+        registry.refuse_code_in_record(_stepped("dX0 * dt + key"), "jax")
+
+
+@pytest.mark.parametrize(("format", "known"), [("tvboptim", True), ("networkdynamics", False)])
+def test_an_event_of_the_experiment_names_a_models_variable_only_where_the_code_defines_it(format, known):
+    """A Julia event reads its values by name from `u` and `p`; elsewhere the condition is an expression over the model's variables."""
+    armed = _experiment()
+    armed.events = {"burst": {"event_type": "continuous", "condition": {"rhs": "x - 0.05"}, "affect": {"rhs": "a * tau"}}}
+    if known:
+        registry.refuse_code_in_record(armed, format)
+    else:
+        with pytest.raises(ValueError, match="events/burst/condition/rhs: .*it names 'x'"):
+            registry.refuse_code_in_record(armed, format)
+    armed.events["burst"].condition.rhs, armed.events["burst"].affect.rhs = "abs(u[:x]) - p[:a]", "p[:a] = 0"
+    registry.refuse_code_in_record(armed, format)
+    pulse = {"equation": {"rhs": "Piecewise((height, t >= 1), (0.0, True))"}, "parameters": {"height": {"value": 1.0}}}
+    armed.events = {"pulse": pulse}
+    registry.refuse_code_in_record(armed, format)
+
+
+def test_an_edge_body_names_its_couplings_parameters_and_not_the_models():
+    edged = _experiment()
+    edged.network.coupling["c"].pre_expression.rhs = "d = v_dst[1] - v_src[1]\ne_dst[1] = k * d"
+    registry.refuse_code_in_record(edged, "networkdynamics")
+    edged.network.coupling["c"].pre_expression.rhs = "d = v_dst[1] - v_src[1]\ne_dst[1] = a * d"
+    with pytest.raises(ValueError, match="pre_expression/rhs: .*it names 'a'"):
+        registry.refuse_code_in_record(edged, "networkdynamics")
+
+
 def test_a_time_unit_stays_text_in_the_log_line():
     planted = _experiment()
     planted.integration.unit = "ms{run()}"
@@ -457,6 +563,46 @@ def test_an_atlas_and_a_dataset_describe_and_are_not_checked():
     cohort = {"cohort_id": "c", "diagnosis": "Alzheimer's disease (mild)"}
     declared = {"network": network, "dataset": {"dataset_id": "D", "cohorts": {"c": cohort}}}
     registry.refuse_code_in_record(SimulationExperiment.from_dict({"label": "p", **declared}), "tvb")
+
+
+def test_a_function_calls_its_arguments_what_its_caller_defines_and_a_field_equations_operators():
+    shaped = Function.from_string("name: shaped\nequation: {rhs: 'kernel(x) + laplacian(x)'}\narguments: {kernel: {}, x: {}}")
+    registry.refuse_code_in_record(shaped, "tvboptim")
+    shaped.equation.rhs = "rmse(x, x)"
+    registry.refuse_code_in_record(shaped, "tvboptim", {"rmse"})
+    with pytest.raises(ValueError, match="it calls 'rmse'"):
+        registry.refuse_code_in_record(shaped, "tvboptim")
+    shaped.arguments["run"] = {}
+    shaped.equation.rhs = "run(x)"
+    with pytest.raises(ValueError, match="it calls 'run'"):
+        registry.refuse_code_in_record(shaped, "tvboptim", {"run"})
+
+
+@pytest.mark.parametrize(("format", "checked"), [("tvb", False), ("julia", True)])
+def test_an_equation_beside_authored_python_is_checked_where_the_code_is_not_python(format, checked):
+    """`pycode` stands in for an equation tvbo cannot parse, in Python only; a step of an integrator is written as it stands whatever stands beside it."""
+    authored = _experiment()
+    authored.dynamics.state_variables["x"].equation = {"rhs": "unparsed(x, ??)", "pycode": "-a * x"}
+    if checked:
+        with pytest.raises(ValueError, match="dynamics/state_variables/x/equation/rhs"):
+            registry.refuse_code_in_record(authored, format)
+    else:
+        registry.refuse_code_in_record(authored, format)
+    stepped = _stepped("dX0 * dt + key")
+    stepped.integration.update_expression.equation.pycode = "dX0 * dt"
+    with pytest.raises(ValueError, match="integration/update_expression/equation/rhs: .*it names 'key'"):
+        registry.refuse_code_in_record(stepped, format)
+
+
+def test_the_type_an_array_is_stored_as_is_not_checked():
+    labelled = _experiment()
+    labelled.network.parameters = {"labels": {"dtype": "|S15"}}
+    registry.refuse_code_in_record(labelled, "tvb")
+
+
+def test_a_doi_is_an_address_and_not_checked():
+    cited = SimulationStudy(label="s", doi="10.1175/1520-0469(1963)020<0130:DNF>2.0.CO;2")
+    registry.refuse_code_in_record(cited, "tvboptim")
 
 
 def test_a_value_that_is_code_can_still_be_saved():

@@ -259,7 +259,7 @@ def function_to_callable(
     """
     from tvbo.export import refuse_code_in_record
 
-    refuse_code_in_record(func, format)
+    refuse_code_in_record(func, format, user_functions or ())
     code = generate_function(func, format=format, user_functions=user_functions)
     return callable_from_code(code, str(func.name), format=format, namespace=namespace)
 
