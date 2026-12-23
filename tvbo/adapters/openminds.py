@@ -13,12 +13,15 @@ The graph is built and validated with openMINDS' own library, ``openminds`` (the
 from __future__ import annotations
 
 import json
+import logging
 import os
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 __all__ = ["to_openminds", "study_from_openminds", "experiment_from_openminds", "load_openminds"]
 
@@ -71,6 +74,8 @@ def to_openminds(owner, filepath: str | os.PathLike | None = None, results: str 
         sources = _sources(owner, spec, results, study)
         iri = None if study else experiment_iri(getattr(owner, "_study_id", None) or study_id(owner, str(spec)), owner)
     runs = _runs(sources, iri, what, spec)
+    if own is not None:
+        runs = [run for run in runs if run.sidecar.resolve() == spec]
     _verify(runs, spec)
     frame = Path(filepath).resolve().parent if filepath is not None else sources[0][1].parent
     computations = _computations(runs, frame)
@@ -125,7 +130,7 @@ class _Run:
 
 
 def _sources(owner, spec: Path, results, study: bool) -> list[tuple[Path, Path]]:
-    """Where the runs of *owner*, loaded from *spec*, are recorded: ``(results directory, document)`` once per place, *owner*'s first, then, for a study, each nested study's where :func:`tvbo.run.study.run_tree` ran it (:func:`tvbo.run.study.nested_places`)."""
+    """Where the runs of *owner*, loaded from *spec*, are recorded: ``(results directory, document)`` once per place, *owner*'s first, then, for a study, each nested study's where :func:`tvbo.run.study.run_tree` ran it (:func:`tvbo.run.study.nested_places`): below the root *results* belongs to, or, where no results are there, as under ``tvbo run -o``, which moves *owner*'s own results alone, in its own directory."""
     from tvbo.run.study import nested_places, results_root
     from tvbo.utils.study_layout import role_root
 
@@ -133,7 +138,10 @@ def _sources(owner, spec: Path, results, study: bool) -> list[tuple[Path, Path]]
     base = role_root("results", redirected) if redirected is not None else None
     places = [(str(spec), None if base is not None else redirected, base)]
     if study:
-        places += [(source, None, root) for _, _, source, root in nested_places(owner, str(spec), base)]
+        places += [
+            (source, None, root if root is not None and results_root(source, None, base=root).is_dir() else None)
+            for _, _, source, root in nested_places(owner, str(spec), base)
+        ]
     return list(dict.fromkeys((results_root(source, out, base=at), Path(source).resolve()) for source, out, at in places))
 
 
@@ -157,28 +165,42 @@ def _own_run(experiment, spec: Path) -> tuple[Path, str] | None:
 
 
 def _runs(sources: list, iri: str | None, what: str, spec: Path) -> list[_Run]:
-    """The recorded runs of *sources* (:func:`_sources`): the records whose plan is the document of their place, narrowed to the run IRI *iri* where it is given.
+    """The recorded runs of *sources* (:func:`_sources`): the records whose plan is the document of their place, narrowed to the run IRI *iri* where it is given. Without *iri*, a study's, what is there and cannot be told to be its run is logged as left out: a record naming no document, and a container holding no record, as the gather of a workflow kit (``tvbo workflow finalize``) writes none.
 
     Raises:
         FileNotFoundError: A document is not where its records name it.
         ValueError: No run was recorded; the message names what the records there followed instead, and where runs sampled with ``--limit`` went.
     """
-    from tvbo.data.provenance import read_records
+    from tvbo.data.provenance import placed, read_records
     from tvbo.run.study import sampled_roots
 
-    runs, others, unplanned = [], set(), 0
+    runs, others, unplanned, unrecorded = [], set(), set(), set()
     for results_dir, document in sources:
         if not document.is_file():
             raise FileNotFoundError(f"the runs of {what} followed {document}, which is not there.")
-        for label, record in read_records(results_dir, results_dir).items():
-            run = _Run.of(label, record, results_dir)
-            if run.plan == document and iri in (None, record["ent"]["produced_by"]):
+        found = [_Run.of(label, record, results_dir) for label, record in read_records(results_dir, results_dir).items()]
+        unrecorded |= {placed(path) for path in results_dir.glob("*_result.h5")} - {run.container for run in found}
+        for run in found:
+            if run.plan == document and iri in (None, run.record["ent"]["produced_by"]):
                 runs.append(run)
             elif run.plan is None:
-                unplanned += 1
+                unplanned.add(run.sidecar)
             elif run.plan != document:
                 others.add(str(run.plan))
+    unattributed = []
+    if unplanned:
+        unattributed.append(
+            f"{len(unplanned)} record(s) there name no document their run followed, as records written before runs named one do not: rerun them."
+        )
+    if unrecorded:
+        unattributed.append(
+            f"{', '.join(sorted(path.name for path in unrecorded))} there hold no record of a run, as a container `tvbo workflow finalize` gathered holds none."
+        )
     if runs:
+        if iri is None and unattributed:
+            logger.warning(
+                f"the openMINDS graph of {what} leaves out results it cannot attribute to a run. {' '.join(unattributed)}"
+            )
         return runs
     searched = sorted({results_dir for results_dir, _ in sources})
     sampled = [str(found) for where in searched for found in sampled_roots(where)]
@@ -187,10 +209,7 @@ def _runs(sources: list, iri: str | None, what: str, spec: Path) -> list[_Run]:
     ]
     if others:
         notes.append(f"The runs recorded there followed {', '.join(sorted(others))}: export that document.")
-    if unplanned:
-        notes.append(
-            f"{unplanned} record(s) there name no document their run followed, as records written before runs named one do not: rerun them."
-        )
+    notes += unattributed
     if sampled:
         notes.append(
             f"{', '.join(sampled)} holds runs sampled with `--limit`, which ran part of the experiment and are not runs of it."
@@ -242,7 +261,9 @@ def _verify(runs: list[_Run], spec: Path) -> None:
 
 def _located(name: str, root: Path) -> Path:
     """The file a record names *name*: relative to the dataset *root*, or absolute (:func:`tvbo.data.provenance.entity_name`)."""
-    return (Path(name) if Path(name).is_absolute() else root / name).resolve()
+    from tvbo.data.provenance import placed
+
+    return placed(root / name)
 
 
 def _relative(path: Path, frame: Path) -> str:

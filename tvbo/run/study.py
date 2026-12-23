@@ -424,6 +424,24 @@ def _analysis_inputs(analysis, root, ctx: dict | None, targets=None):
     return input_containers(analysis_refs(analysis, targets), results_root=root, study_root=ctx["study_root"])
 
 
+def _experiment_inputs(experiment, spec: str, root, ctx: dict, subject: str | None) -> list[str]:
+    """The containers *experiment*, a run of *spec* for *subject*, reads from *root*, as its record names them: those its ``used:`` references name (:meth:`SimulationExperiment.declared_references`), a network's file left out, and the results of the experiments it starts from or sources (:func:`tvbo.run.workflow.result_dependencies`); none, with a warning, when they cannot be told, since bookkeeping never stops a run."""
+    from tvbo.data.dataref import names_a_network
+    from tvbo.data.provenance import input_containers
+    from tvbo.datamodel import DataRef
+    from tvbo.run.workflow import result_dependencies
+
+    try:
+        refs = [ref for ref in experiment.declared_references() if not names_a_network(ref, spec_base(spec))]
+        refs += [DataRef(experiment=source) for source in result_dependencies(experiment, spec)]
+        return input_containers(refs, results_root=root, study_root=ctx["study_root"], subject=subject)
+    except Exception as e:  # noqa: BLE001 — the run goes ahead; only its record lacks the inputs
+        logger.warning(
+            f"the record of experiment {getattr(experiment, 'id', '?')} will name no container it read ({type(e).__name__}: {e})"
+        )
+        return []
+
+
 def _container_vars(path: Path) -> list[str]:
     """The data variables a written container actually holds, read back from it."""
     import xarray as xr
@@ -446,7 +464,9 @@ def _record_run(ctx: dict | None, experiment, saved) -> None:
         Path(p) for p in ([saved] if isinstance(saved, (str, Path)) else list(saved or [])) if str(p).endswith(".h5")
     ]
     for container in containers:
-        _emit_provenance(ctx, container, experiment_iri(ctx["study"], experiment), _container_vars(container))
+        _emit_provenance(
+            ctx, container, experiment_iri(ctx["study"], experiment), _container_vars(container), ctx.get("used", ())
+        )
 
 
 # One experiment
@@ -958,8 +978,10 @@ def run_experiment(
         base=base,
         experiment=experiment if options.as_declared else None,
     )
+    root = results_root(spec, out_dir, base=base, sample=options.sample)
     with checked, reading:
-        _run_one(experiment, results_root(spec, out_dir, base=base, sample=options.sample), options, ctx)
+        ctx["used"] = _experiment_inputs(experiment, spec, _source_root(options, root), ctx, options.subject)
+        _run_one(experiment, root, options, ctx)
 
 
 def pin_run(experiment, pins, results_root) -> list[tuple[str, Any]]:
@@ -984,11 +1006,18 @@ def _run_one(experiment, out_dir: Path, options: RunOptions, prov_ctx: dict | No
     The backend that builds the sweep slices it (:func:`tvbo.templates.tvboptim.callbacks.sweep_slice`) and counts its cells, so an axis expanded per element or sized by a builder at run time is counted as what it runs; the counts are logged from the result. A shard past the last cell of a sweep sized at run time runs none of it and writes no container, so every array task of a kit succeeds whatever the sweep's size and the gather job reassembles the shards that hold cells. A backend that does not vectorise a swept axis refuses the slice by name: it runs a sweep only through a workflow kit, whose tasks run one cell each. An experiment with an exploration whose every cell is a whole run, still once pinned, runs its cells through :func:`_run_cells`.
 
     Raises:
+        StudyRunError: ``--duration`` is given beside a pin or a whole-run axis that sets ``integration.duration``, the whole ``integration`` record included (:func:`tvbo.run.cells.axis_setting`), which would replace it.
         ValueError: An exploration whose every cell is a whole run declares what only a sweep evaluated in one program reads (:func:`tvbo.run.cells.refuse_run_cell_slots`), whether its axes are static or read a reference.
     """
-    from tvbo.run.cells import refuse_run_cell_slots, run_explorations
+    from tvbo.run.cells import axis_setting, refuse_run_cell_slots, run_cell_axes, run_explorations
 
     refuse_run_cell_slots(experiment)
+    if options.duration is not None:
+        set_by_cell = [*dict(options.pins), *(axis.parameter for axis in run_cell_axes(experiment))]
+        if setting := axis_setting(set_by_cell, ("integration", "duration")):
+            raise StudyRunError(
+                f"--duration does not apply to experiment {getattr(experiment, 'id', None)!r}, whose pin or whole-run axis {setting!r} sets the duration of each cell; state the duration in the values of {setting!r} instead."
+            )
     shared = pin_run(experiment, options.pins, _source_root(options, out_dir))
     if run_explorations(experiment):
         _run_cells(experiment, out_dir, options, prov_ctx, shared)
@@ -1715,8 +1744,8 @@ def nested_root(base: Path, recipe_dir: Path, label: str) -> Path | None:
 
 
 def nested_places(inv, spec: str, base: Path | None = None, studies=None) -> list[tuple[str, Any, str, Path | None]]:
-    """``(label, study, recipe, root)`` for each nested study a tree run of *inv*, the study at *spec*, runs: *studies* as :func:`_tree_to_run` keeps them, by default every one, depth first. A nested study runs from its own recipe, which a sub-study written inline shares with *spec*, and writes into the root :func:`nested_root` gives it under *base*, the root the tree writes into (by default the recipe's directory); ``None`` is the nested study's own directory."""
-    recipe_dir = Path(spec).resolve().parent
+    """``(label, study, recipe, root)`` for each nested study a tree run of *inv*, the study at *spec*, runs: *studies* as :func:`_tree_to_run` keeps them, by default every one, depth first. A nested study runs from its own recipe, which a sub-study written inline shares with *inv*, and writes into the root :func:`nested_root` gives it under *base*, the root the tree writes into (by default the directory of the file *inv* was loaded from, which a *spec* naming a curated study is not); ``None`` is the nested study's own directory."""
+    recipe_dir = Path(getattr(inv, "_source_file", None) or spec).resolve().parent
     base = Path(base).resolve() if base is not None else recipe_dir
     return [
         (label, nested, str(getattr(nested, "_source_file", None) or spec), nested_root(base, recipe_dir, label))

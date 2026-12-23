@@ -367,6 +367,63 @@ def test_a_study_of_studies_run_elsewhere_round_trips_given_its_results(tmp_path
     _round_trips(study, elsewhere / "Outer.jsonld", results=results)
 
 
+def test_a_study_of_studies_redirected_with_o_keeps_its_sub_study_whatever_the_folder_is_called(tmp_path):
+    """``-o`` moves the holder's own results alone, so its sub-study's are read from their own directory even where the folder named is spelled as the results directory of another root."""
+    _needs_runs()
+    (tmp_path / "recipe").mkdir()
+    spec, out = _write_tree(tmp_path / "recipe"), study_path("results", root=tmp_path / "elsewhere")
+    _cli("run", spec, "-o", out)
+    graph = tvbo.SimulationStudy.from_file(str(spec)).to_openminds(tmp_path / "Tree.jsonld", results=out)
+    assert sorted(node["@id"].rsplit("/", 2)[1] for node in _nodes(graph, "Simulation")) == ["Sub", "Tree"]
+
+
+def test_an_experiment_that_reads_another_experiments_result_is_informed_by_its_run(tmp_path):
+    _needs_runs()
+    spec = _write_tree(tmp_path)
+    reader = _EXPERIMENT.replace("  - id: 3\n", "  - id: 6\n").replace(
+        "a: {value: 0.01}",
+        "a: {used: {experiment: 5, output: integration__trajectory, sel: {time: 1.0, node: r0, variable: theta}}}",
+    )
+    spec.write_text(spec.read_text(encoding="utf-8").replace("analyses:\n", reader + "analyses:\n"), encoding="utf-8")
+    _cli("run", spec)
+    study = tvbo.SimulationStudy.from_file(str(spec))
+    graph = study.to_openminds(tmp_path / "Tree.jsonld")
+    runs = {node["@id"].rsplit("/", 1)[1]: node for node in _nodes(graph, "Simulation")}
+    assert runs["exp-6"]["wasInformedBy"] == {"@id": runs["exp-5"]["@id"]}
+    assert _paths(graph, runs["exp-5"], "output")[0] in _paths(graph, runs["exp-6"], "input")
+    _round_trips(study, tmp_path / "Tree.jsonld")
+
+
+def test_a_container_git_annex_holds_keeps_its_name_in_the_dataset(tmp_path):
+    """git-annex replaces a saved container by a link into its store, and the graph still names the file of the dataset."""
+    _needs_runs()
+    spec = _write_tree(tmp_path)
+    _cli("run", spec)
+    study = tvbo.SimulationStudy.from_file(str(spec))
+    study.to_openminds(tmp_path / "before.jsonld")
+    store = tmp_path / ".git" / "annex" / "objects"
+    store.mkdir(parents=True)
+    for container in study_path("results", root=tmp_path).glob("*_result.h5"):
+        container.rename(store / f"MD5E-{container.name}")
+        container.symlink_to(store / f"MD5E-{container.name}")
+    study.to_openminds(tmp_path / "after.jsonld")
+    assert _same(tmp_path / "before.jsonld", tmp_path / "after.jsonld")
+
+
+def test_a_container_without_a_record_is_named_as_left_out_of_the_graph(tmp_path, caplog):
+    """The gather of a workflow kit records no run in the container it writes, so a study's graph cannot hold it and says which it is."""
+    _needs_runs()
+    spec = _write_tree(tmp_path)
+    _cli("run", spec)
+    (sidecar,) = study_path("results", root=tmp_path).glob("*exp-5*_result.yaml")
+    recipe = yaml.safe_load(sidecar.read_text(encoding="utf-8"))
+    del recipe["provenance"]
+    sidecar.write_text(yaml.safe_dump(recipe, sort_keys=False), encoding="utf-8")
+    graph = tvbo.SimulationStudy.from_file(str(spec)).to_openminds(tmp_path / "Tree.jsonld")
+    assert [node["@id"].rsplit("/", 2)[1] for node in _nodes(graph, "Simulation")] == ["Sub"]
+    assert f"{sidecar.stem}.h5 there hold no record of a run" in caplog.text
+
+
 def test_a_document_that_no_longer_declares_what_ran_is_refused_both_ways(tmp_path):
     """Changing the fragment experiment 3 takes its dynamics from changes the experiment without touching its document: the run is no longer exported, and the experiment read from a graph written before is refused until the fragment is back."""
     _needs_runs()
@@ -401,6 +458,28 @@ def test_a_run_given_another_duration_is_not_the_experiment_its_document_declare
     _cli("run", spec, "--duration", "3")
     with pytest.raises(ValueError, match="not the one this run ran"):
         tvbo.SimulationExperiment.from_file(str(spec)).to_openminds()
+
+
+_SWEPT_ANALYSIS = (
+    "tvbo_class: tvbo:SimulationStudy\ncitekey: Swept\ntitle: A swept analysis\nexperiments: []\n"
+    "analyses:\n  - name: square\n    equation: {rhs: 'x**2'}\n    execution: {backend: tvboptim}\n"
+    "    arguments:\n      x: {value: 1.0}\n"
+    "    explorations:\n      steps:\n        space:\n          arguments.x: {parameter: arguments.x, explored_values: [1.0, 2.0]}\n"
+)
+"""A study of one analysis, swept over two values of its argument."""
+
+
+def test_a_cell_of_a_swept_analysis_is_not_a_run_of_it(tmp_path):
+    """``--pin`` computes one cell of the sweep, which the export refuses as the analysis; the whole sweep is exported."""
+    _needs_runs()
+    spec, cell = tmp_path / "Swept.yaml", tmp_path / "cell"
+    spec.write_text(_SWEPT_ANALYSIS, encoding="utf-8")
+    study = tvbo.SimulationStudy.from_file(str(spec))
+    _cli("run", spec, "--analysis", "square", "--pin", "arguments.x=2.0", "-o", cell)
+    with pytest.raises(ValueError, match=r"holds one cell of its sweep, pinned at arguments\.x = 2\.0"):
+        study.to_openminds(tmp_path / "Swept.jsonld", results=cell)
+    _cli("run", spec, "--analysis", "square")
+    assert len(_nodes(study.to_openminds(tmp_path / "Swept.jsonld"), "DataAnalysis")) == 1
 
 
 def test_a_run_of_part_of_an_experiment_is_not_a_run_of_it(tmp_path):
@@ -460,6 +539,9 @@ def test_a_cohort_experiment_run_per_subject_comes_back_as_one_experiment(cohort
         "sub-02_exp-1_model-Relaxation_result",
     ]
     _round_trips(experiment, cohort.parent / "exp-1.jsonld")
+    (sidecar,) = study_path("results", root=cohort.parent).glob("sub-01_*_result.yaml")
+    (own,) = _nodes(tvbo.SimulationExperiment.from_file(str(sidecar)).to_openminds(), "Simulation")
+    assert own["@id"].endswith("/sub-01_exp-1_model-Relaxation_result")
     assert "loaded SimulationExperiment" in _cli("import", cohort.parent / "exp-1.jsonld")
 
 

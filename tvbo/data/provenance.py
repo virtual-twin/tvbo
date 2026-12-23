@@ -155,12 +155,18 @@ def _invocation() -> str:
     return " ".join([Path(sys.argv[0]).name, *sys.argv[1:]])
 
 
+def placed(path) -> Path:
+    """The file *path* as an absolute path, its directory resolved and its own name kept, so a container git-annex replaced by a link into its store is still the file of that name in the dataset."""
+    path = Path(path)
+    return path.parent.resolve() / path.name
+
+
 def entity_name(path, root) -> str:
-    """*path* named relative to the study *root* when it lies inside it, else absolutely — both resolved first.
+    """*path* (:func:`placed`) named relative to the resolved study *root* when it lies inside it, else absolutely.
 
     The one spelling a record names every file by, both ends of a ``prov:used`` edge included, so the graph cannot read one artifact as two.
     """
-    path, root = Path(path).resolve(), Path(root).resolve()
+    path, root = placed(path), Path(root).resolve()
     try:
         return str(path.relative_to(root))
     except ValueError:
@@ -227,10 +233,10 @@ def emit(
     return path
 
 
-def input_containers(refs, *, results_root, study_root) -> list[str]:
+def input_containers(refs, *, results_root, study_root, subject=None) -> list[str]:
     """The containers a set of ``used:`` DataRefs point at, named the way an entity record names its own.
 
-    Both ends of a ``prov:used`` edge have to spell a container identically or the graph reads one artifact as two, so this relativises against the study root exactly as :func:`read_records` names the entity it produced. A reference that cannot be resolved is dropped rather than raising: provenance describes a run that already succeeded, and a binding this run never had to read is not a reason to fail it.
+    Both ends of a ``prov:used`` edge have to spell a container identically or the graph reads one artifact as two, so this relativises against the study root exactly as :func:`read_records` names the entity it produced. A reference that cannot be resolved is dropped rather than raising: provenance describes a run that already succeeded, and a binding this run never had to read is not a reason to fail it. *subject* is the reading run's own, whose shard a reference to a per-subject cohort reads.
     """
     from tvbo.data import dataref
     from tvbo.utils import as_list
@@ -240,7 +246,7 @@ def input_containers(refs, *, results_root, study_root) -> list[str]:
         if ref is None:
             continue
         try:
-            path = dataref.locate_container(ref, results_root=results_root)
+            path = dataref.locate_container(ref, results_root=results_root, subject=subject)
         except Exception:  # noqa: BLE001 — an unresolvable binding is a missing edge, never a failed run
             continue
         name = entity_name(path, study_root)

@@ -642,6 +642,19 @@ def test_a_manifest_is_not_written_when_an_analysis_stage_failed(tmp_path, monke
     assert not emitted, "the manifest was written from a failed run"
 
 
+def test_a_tree_named_by_curie_runs_its_nested_studies_in_their_own_directories(tmp_path):
+    """A curated study is run by name (``study:<name>``), which is no path, so where its nested studies write is decided by the file it was loaded from."""
+    from tvbo.run.study import nested_places
+
+    (tmp_path / "nested").mkdir()
+    (tmp_path / "nested" / "toy.yaml").write_text("title: Toy\nexperiments: []\n")
+    spec = tmp_path / "collection.yaml"
+    spec.write_text("title: Demo\nstudies:\n  - !include nested/toy.yaml\n")
+    obj = tvbo.SimulationStudy.from_file(str(spec))
+    for name in ("study:collection", f"file://{spec}", str(spec)):
+        assert [root for *_, root in nested_places(obj, name, tmp_path)] == [None]
+
+
 @pytest.mark.parametrize("results, written", [("", False), ("results:\n  - {key: parcels, value: '379', source: s}\n", True)])
 def test_only_a_study_that_declares_results_writes_a_manifest(tmp_path, monkeypatch, results, written):
     """A study of studies with no `results:` has nothing for a manuscript to read, and an earlier run's manifest is removed rather than left reporting keys the recipe dropped."""
