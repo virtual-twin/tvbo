@@ -439,9 +439,10 @@ def stimulus_waveforms(experiment) -> dict:
 
     The candidates are the events the run integrates as time-domain inputs (:func:`~tvbo.templates.tvboptim.utils.active_stimulus_events`), so the target of a ``fisher`` analysis, which is never integrated, is not among them. Of those, a condition-triggered (``continuous``/``discrete``) event fires on the state and a data-driven one (``dataLocation``) is already a file, so both are left out. Each remaining equation has its scalar parameters substituted, and one that still keeps a symbol other than ``t`` (an unset or per-node parameter) has no single signal in ``t`` and is left out too. The waveform is the event's shape before its per-node ``weights``. :func:`stimulus_signals` writes exactly these, and the experiment report shows the same set as display equations.
     """
-    from sympy import Symbol, sympify
+    from sympy import Symbol
 
     from tvbo.parse.expression import array_syntax
+    from tvbo.parse.text import sympify
     from tvbo.templates.tvboptim.utils import active_stimulus_events, is_data_driven_event
 
     t = Symbol("t")

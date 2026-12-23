@@ -24,7 +24,7 @@ tstops, \
 **kwargs"/>
 <%!
 from tvbo.codegen import render_expression
-from sympy.parsing.sympy_parser import parse_expr as _parse_expr
+from tvbo.parse.text import parse_expr as _parse_expr
 from tvbo.adapters.base import run_seed
 from tvbo.adapters.julia_model import (
     equation_rhs_text, initial_state_stream, julia_ode_package, make_renderer, needs_special_functions, symbol_names,

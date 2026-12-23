@@ -918,8 +918,9 @@ def _parse(rhs: str, symbols, literals=None):
     import sympy as sp
 
     from tvbo.parse.expression import ARRAY_FUNCTIONS, array_syntax
+    from tvbo.parse.text import sympify
 
-    return sp.sympify(
+    return sympify(
         array_syntax(rhs), locals={**ARRAY_FUNCTIONS, "pi": sp.pi, **{n: sp.Symbol(n) for n in symbols}, **(literals or {})}
     )
 

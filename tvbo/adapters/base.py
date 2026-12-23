@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 from tvbo.adapters.smallscale.lowering import node_dynamics_name
 from tvbo.export.registry import StartKind
+from tvbo.parse.text import sympify
 from tvbo.templates.base.utils import (
     collect_param_distributions,
     collect_sv_distributions,
@@ -368,7 +369,7 @@ def unapplied_event_reason(event, assignments, states, readable, kinds: str) -> 
     condition = getattr(getattr(event, "condition", None), "rhs", None)
     if not condition:
         return "it declares no condition"
-    parsed = sp.sympify(str(condition), locals=readable)
+    parsed = sympify(str(condition), locals=readable)
     if not isinstance(parsed, sp.core.relational.Relational):
         return f"its condition {condition} is not a comparison"
     if getattr(getattr(event, "affect_negative", None), "rhs", None):
@@ -376,7 +377,7 @@ def unapplied_event_reason(event, assignments, states, readable, kinds: str) -> 
     unassignable = [lhs for lhs, _ in assignments if lhs not in states]
     if unassignable:
         return f"it assigns {', '.join(unassignable)}, which is not a state variable"
-    read = parsed.free_symbols.union(*(sp.sympify(rhs, locals=readable).free_symbols for _, rhs in assignments))
+    read = parsed.free_symbols.union(*(sympify(rhs, locals=readable).free_symbols for _, rhs in assignments))
     unread = sorted({s.name for s in read} - set(readable))
     if unread:
         return f"it reads {', '.join(unread)}, which is not {kinds}"

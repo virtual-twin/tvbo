@@ -30,7 +30,7 @@ def lems_model_info(model):
         k: dict(
             description=v.symbol,  # v.description,  # TODO: fix hack
             symbol=k,
-            value=eval(v.value) if v.value else v.numeric_value,
+            value=ontology.read_number(v.value) if v.value else v.numeric_value,
             range=ontology.get_range(v.dimension),
         )
         for k, v in derivatives.constants.items()

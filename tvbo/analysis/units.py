@@ -18,6 +18,7 @@ from typing import Any
 
 import sympy as sp
 
+from tvbo.parse.text import sympify
 from tvbo.utils.units import unit_expression
 
 CONSISTENT = "consistent"
@@ -128,7 +129,7 @@ class _Propagator:
             raise TypeError(
                 f"unit_of takes a parsed expression, not text ({expression!r}). Parse it in the model's scope first — `model.symbolic_system.scope()` — so its own names are not read as SymPy's."
             )
-        expression = sp.sympify(expression)
+        expression = sympify(expression)
 
         if expression.is_number:
             return sp.Integer(1)

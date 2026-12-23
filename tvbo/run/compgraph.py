@@ -148,11 +148,12 @@ def integration_step(integration):
     Raises:
         ValueError: The method has no symbolic update expression, as an adaptive solver a backend supplies (Dopri5, VODE, Tsit5) has none.
     """
-    from sympy import Symbol, lambdify, sympify
+    from sympy import Symbol, lambdify
 
     from tvbo.adapters.base import BaseAdapter
     from tvbo.datamodel import Integrator
     from tvbo.parse.expression import array_syntax
+    from tvbo.parse.text import sympify
 
     scheme = (
         integration if integration is not None else Integrator(method=BaseAdapter.declared_integration(None, "method"))

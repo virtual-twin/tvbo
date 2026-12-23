@@ -106,6 +106,7 @@ def _derive_from_dynamics(dynamics, coupling_symbols, long_range_synapse, synaps
     import sympy as sp
 
     from tvbo.parse.expression import array_syntax
+    from tvbo.parse.text import sympify
 
     svs = list(dynamics.state_variables.keys())
     derived = dict(getattr(dynamics, "derived_variables", {}) or {})
@@ -114,7 +115,7 @@ def _derive_from_dynamics(dynamics, coupling_symbols, long_range_synapse, synaps
 
     def _rhs(obj):
         eq = getattr(obj, "equation", obj)
-        return sp.sympify(array_syntax(str(getattr(eq, "rhs", getattr(obj, "rhs", obj)))), locals=syms)
+        return sympify(array_syntax(str(getattr(eq, "rhs", getattr(obj, "rhs", obj)))), locals=syms)
 
     dvals = {syms[n]: _rhs(d) for n, d in derived.items()}
     for _ in range(len(derived) + 1):
