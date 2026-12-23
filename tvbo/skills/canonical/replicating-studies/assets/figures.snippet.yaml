@@ -1,18 +1,15 @@
-# Paste this `figures:` block into <Study>.yaml beside `experiments:`, one entry per paper figure; SKILL.md (Phase 5) and assets/figures.md state the rules.
+# Paste this `figures:` block into <Study>.yaml beside `experiments:`, one entry per paper figure; SKILL.md (Phase 5) and assets/figures.md state the rules. The look (type, ink, spines, ticks, panel letters, dpi) is the study's one theme, `theme: !include spec/desc-published_theme.yaml`, so a figure states layout and data only.
 
 figures:
 
   # ── A GRAMMAR figure — zero plotting code ────────────────────────────────────────────
   - name: <Study>_Fig2_sweep
     description: "K-sweep: order parameter (heatmap) and the mean branch (line)."
+    reference_image: sourcedata/original_study/img/fig02.png   # the uncut published figure the A/B sets ours against
     layout: aab/ccb              # a spans top-left, b is a tall right column, c bottom-left
-    style: [code/figures/<study>.mplstyle]
-    width: 96.0                  # physical print size in mm; font_size is in points, independent
+    width: 96.0                  # physical print size in mm, measured off the original
     height: 76.0
-    dpi: 200
-    font_size: 8.0
-    panel_numbers: true
-    panel_number_format: "({})"  # -> (a), (b), … ; match the journal
+    trim_margins: false          # keeps the declared aspect
     height_ratios: [1.2, 1.0]
     panels:
       a:                         # heatmap: mark is implied by the kind; a colorbar is drawn automatically
@@ -46,16 +43,16 @@ figures:
   # ── A figure needing a BESPOKE panel — one custom interior, code in code_modules ─────
   - name: <Study>_Fig5_bespoke
     description: "Bifurcation branch with a twin-axis Lyapunov overlay (grammar can't do twin axes)."
+    reference_image: sourcedata/original_study/img/fig05.png
     layout: a
-    style: [code/figures/<study>.mplstyle]
     width: 90.0
     height: 70.0
-    font_size: 8.0
+    trim_margins: false
     code_modules: [<study>_figures]        # the module registering the panel below
     panels:
       a:
         kind: custom
-        label: "λ₁ vs K"
+        label: "$\\lambda_1$ against $K$"
         render: lyapunov_vs_k              # a @bsplot.register_panel callable fn(fig, ax, ctx)
         xlabel: "coupling K"
         opts:                              # the callable's own keywords, passed as ctx["opts"]

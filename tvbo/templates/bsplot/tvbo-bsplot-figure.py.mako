@@ -6,6 +6,7 @@ Self-contained: opens the result containers, draws each panel, saves the figure.
 from __future__ import annotations
 
 import functools
+from decimal import Decimal
 
 import numpy as np
 import matplotlib
@@ -95,7 +96,7 @@ def _true_ticks(fig):
 
     A label misstates its tick in two ways. Two neighbouring ticks can print the same number ("0.00113, 0.00113"): two marks, one number, no scale. Or a label can round its tick by a visible share of the spacing: a format pass that picks its decimals from evenly spaced values and then places ticks rounded to a step labels a tick at 2.2 as "2", so every value read off the axis is wrong. The axis then carries the fewest decimals that keep its labels distinct and place each tick within 2 % of the tick spacing.
 
-    It judges the DRAWN labels, which is why it is a pass over the finished figure rather than one more directive in ``_apply_axopts``: a tick formatter carries state a draw establishes, so asking one for a string before then answers for every axis alike and would re-round the axes that were already fine. It runs whatever the theme's rule says, because a custom drawer or a style sheet can install a formatter no rule placed. A colourbar is left alone, since its own pass has already written the precision the spec asked for, and so is an axis whose labels are not numbers, or whose distinct labels sit half a spacing or more from their ticks: those are on another scale (an offset or a mantissa beside an exponent), which is not a rounding error.
+    It judges the DRAWN labels, which is why it is a pass over the finished figure rather than one more directive in ``_apply_axopts``: a tick formatter carries state a draw establishes, so asking one for a string before then answers for every axis alike and would re-round the axes that were already fine. It runs whatever the theme's rule says, because a custom drawer or a style sheet can install a formatter no rule placed. A colourbar is left alone, since its own pass has already written the precision the spec asked for, and so is an axis whose labels are not numbers or are on another scale, which is not a rounding error: distinct labels half a spacing or more from their ticks (an offset, a mantissa beside an exponent, a number naming a bin), or repeated labels a whole unit or more of their last printed place away (two blocks that each count from 0).
     """
     from matplotlib.ticker import FormatStrFormatter
 
@@ -117,8 +118,11 @@ def _true_ticks(fig):
             vals = [v for v, _ in shown]
             spacing = min(b - a for a, b in zip(vals, vals[1:]))
             errors = [abs(_number(s) - v) for v, s in shown]
-            distinct = len({s for _, s in shown}) == len(shown)
-            if spacing <= 0 or (distinct and not 0.02 * spacing < max(errors) < 0.5 * spacing):
+            if len({s for _, s in shown}) == len(shown):
+                misstated = 0.02 * spacing < max(errors) < 0.5 * spacing
+            else:
+                misstated = all(error < _last_place(s) for error, (_, s) in zip(errors, shown))
+            if spacing <= 0 or not misstated:
                 continue
             for d in range(0, 12):
                 labels = [f"%.{d}f" % v for v in vals]
@@ -132,13 +136,17 @@ def _number(text):
     return float(text.replace("\N{MINUS SIGN}", "-"))
 
 
+def _last_place(text):
+    """One unit of the last place a drawn tick label prints: 0.1 for "0.5", 1 for "2", 10 for "1.23e+03"."""
+    return 10.0 ** Decimal(text.replace("\N{MINUS SIGN}", "-")).as_tuple().exponent
+
+
 def _numeric_text(text):
     """True when a drawn tick label is a number, minus signs and all."""
     try:
-        _number(text)
+        return bool(np.isfinite(_number(text)))
     except ValueError:
         return False
-    return True
 
 
 def _ticks_in_scale(cb, ticks):
@@ -1390,6 +1398,9 @@ def _compose(fig, axd, _pos=None, _pinned=None, _settled=None):
 
 
 def main():
+% if not style:
+    plt.rcdefaults()   # the theme alone decides the look: nothing an import or an earlier figure set stays in force
+% endif
 % for s in style:
 % if s['kind'] == 'named':
     bsplot.style.use(${repr(s['value'])})

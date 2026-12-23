@@ -4468,7 +4468,7 @@
         <skos:definition>The linkage matrix, `(n - 1, 4)` as scipy&apos;s `linkage` returns it, for a heatmap of `n` rows.</skos:definition>
         <skos:definition>The p-value, a scalar in a result container (same reference form a Layer uses, and the same PROV edge).</skos:definition>
         <skos:definition>The result whose `vertices` (V, 3) and `faces` (F, 3) are the mesh, for one an analysis derived (a parcel mesh, a reconstructed surface), bound as a layer is bound to its data rather than written out to a file by hand. It names only where the result is, since a mesh is both arrays together. When the vertices carry a label coordinate, a layer&apos;s values are placed on them by label, and a vertex the layer holds no value for is drawn as missing.</skos:definition>
-        <skos:definition>WHERE + WHICH + SLICE for a template edge whose whole matrix is read rather than stored or computed: another network&apos;s layer, an analysis result, or a cohort member&apos;s own connectome (``used: {cohort: &lt;id&gt;, query: {...}, output: weight, reconcile: by_label}``). Inside a per-subject run a cohort reference resolves to that run&apos;s subject, which is what binds a model network to each subject&apos;s own connectivity. ``reconcile: by_label`` aligns the read matrix to this network&apos;s node order through its atlas aliases. Resolved lazily and never inlined, and it wins over a same-named layer in the companion file. Mutually exclusive with ``producer:``.</skos:definition>
+        <skos:definition>WHERE + WHICH + SLICE for a template edge whose whole matrix is read rather than stored or computed: another network&apos;s layer, an analysis result, or a cohort member&apos;s own connectome (``used: {cohort: &lt;id&gt;, query: {...}, output: weight}``). Inside a per-subject run a cohort reference resolves to that run&apos;s subject, which is what binds a model network to each subject&apos;s own connectivity. The read matrix is laid out on this network&apos;s nodes by name, through its atlas aliases, unless the reference declares ``reconcile: none``. Resolved lazily and never inlined, and it wins over a same-named layer in the companion file. Mutually exclusive with ``producer:``.</skos:definition>
         <skos:definition>WHERE + WHICH + SLICE in one edge — this parameter&apos;s array sourced from another experiment&apos;s result (an operating point, a tuned ``estimate__&lt;name&gt;`` a fit persisted), a dataset, or a curated entity, PROV ``prov:used``. The full cross-container form of which `source:`+`measure:` is the no-``sel``/no-``experiment`` shorthand; adds label ``reconcile`` and a swept-point ``sel``. Like `source:` the array is resolved lazily and never inlined. An in-study ``experiment`` reference also registers the workflow dependency. Mutually exclusive with `value:`/`source:`/`producer:`.</skos:definition>
         <skos:exactMatch rdf:resource="http://www.w3.org/ns/prov#used"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
@@ -52260,7 +52260,7 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/NodeReconciliation"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>by label (node reconciliation)</rdfs:label>
-        <skos:definition>Restrict to the shared node labels by name (keyed ``.sel``), preserving the consuming network&apos;s order, on every node axis (a vector on its node axis, a matrix on both). Never positional.</skos:definition>
+        <skos:definition>Lay the array out on the consuming network&apos;s nodes by name (keyed ``.sel``), in the network&apos;s order, on every node axis (a vector on its node axis, a matrix on both), and refuse a reader that has no nodes to lay it out on and an analysis argument nothing can be matched with.</skos:definition>
         <skos:notation>by_label</skos:notation>
     </owl:Class>
     
@@ -52272,7 +52272,7 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/NodeReconciliation"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>none (node reconciliation)</rdfs:label>
-        <skos:definition>No reconciliation; the node sets are assumed identical.</skos:definition>
+        <skos:definition>Read the array in its stored order, whatever its nodes are named; the node sets are taken to be identical.</skos:definition>
         <skos:notation>none</skos:notation>
     </owl:Class>
     
@@ -69298,11 +69298,11 @@ bursts separated by quiescent phases.</terms:description>
     </owl:NamedIndividual>
     <rdf:Description rdf:nodeID="genid6230">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
     <rdf:Description rdf:nodeID="genid6231">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
     
 
@@ -70383,11 +70383,11 @@ Note:
     </owl:NamedIndividual>
     <rdf:Description rdf:nodeID="genid6233">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
     <rdf:Description rdf:nodeID="genid6234">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
     
 
@@ -101598,14 +101598,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E-1L2I0M1H0T-4D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mV.s-1</qudt:ucumCode>
@@ -101640,14 +101640,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A1E0L-3I0M0H0T0D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-3</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-3</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mol.cm-3</qudt:ucumCode>
@@ -101674,13 +101674,13 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasFactorUnit>
             <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mol.m-1.A-1.s-1</qudt:ucumCode>
@@ -101694,14 +101694,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E3L-4I0M-2H0T6D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/NanoS"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/NanoS"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>nS.mV-1</qudt:ucumCode>

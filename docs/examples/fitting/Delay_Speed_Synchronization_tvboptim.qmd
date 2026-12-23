@@ -11,7 +11,7 @@ Sweeping it varies the delays and traces out the non-monotonic synchronization r
 here we load it, run it, and confirm the generated code is **byte-identical** to a hand-written native tvboptim workflow.
 
 ```{python}
-# | output: false
+#| output: false
 import os
 
 device_count = os.environ.get("TVBO_XLA_DEVICE_COUNT", "8")
@@ -92,8 +92,8 @@ print(f"max |theta_tvbo - theta_native| = {max_abs_diff:.3e}   (byte-identical)"
 ## Results
 
 ```{python}
-# | label: fig-delay-speed
-# | fig-cap: "**Delays shape synchronization.** (A) Kuramoto order parameter R vs conduction speed (blue) and its autodiff gradient dR/dspeed (orange): the swept delay leaf is both explorable and differentiable. (B) tvbo vs native tvboptim phases — byte-identical (points on the diagonal). (C-D) sin(theta) rasters at a slow (long-delay, desynchronized) and fast (short-delay, synchronized) conduction speed. (E) The corresponding transmission-delay distributions (delays = lengths / speed)."
+#| label: fig-delay-speed
+#| fig-cap: "**Delays shape synchronization.** (A) Kuramoto order parameter R vs conduction speed (blue) and its autodiff gradient dR/dspeed (orange): the swept delay leaf is both explorable and differentiable. (B) tvbo vs native tvboptim phases — byte-identical (points on the diagonal). (C-D) sin(theta) rasters at a slow (long-delay, desynchronized) and fast (short-delay, synchronized) conduction speed. (E) The corresponding transmission-delay distributions (delays = lengths / speed)."
 import bsplot
 import matplotlib.pyplot as plt
 

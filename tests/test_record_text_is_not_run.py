@@ -500,7 +500,10 @@ def test_an_event_of_the_experiment_names_a_models_variable_only_where_the_code_
     if known:
         registry.refuse_code_in_record(armed, format)
     else:
-        with pytest.raises(ValueError, match="events/burst/condition/rhs: .*it names 'x'"):
+        with pytest.raises(
+            ValueError,
+            match=r"events/burst/condition/rhs: .*it names 'x'.* reads a state or a parameter by name, as in `u\[:x\]`",
+        ):
             registry.refuse_code_in_record(armed, format)
     armed.events["burst"].condition.rhs, armed.events["burst"].affect.rhs = "abs(u[:x]) - p[:a]", "p[:a] = 0"
     registry.refuse_code_in_record(armed, format)

@@ -400,7 +400,7 @@ def test_a_generated_graph_and_an_atlas_connectome_are_selected_after_they_are_b
 
 
 def test_a_reference_is_read_for_the_selected_nodes(stored, tmp_path):
-    """A layer and a transform argument aligned by label follow the selection; an array in the unselected node count that is read by position is refused, with both counts."""
+    """A layer and a transform argument aligned by label follow the selection; an array in the unselected node count that is read in its stored order is refused, with both counts."""
     by_label = {"iri": str(stored), "output": "weight", "reconcile": "by_label"}
     spec = {
         "nodes": [{"id": i, "label": k} for i, k in enumerate(LABELS)],
@@ -412,10 +412,10 @@ def test_a_reference_is_read_for_the_selected_nodes(stored, tmp_path):
     }
     kept = _sub(W, ["A", "C", "D"])
     np.testing.assert_allclose(_dense(Network(**spec), "weight"), kept / kept.max())
-    positional = {**spec, "edges": [{"label": "weight", "used": {"iri": str(stored), "output": "weight"}}], "transforms": []}
+    positional = {**spec, "edges": [{"label": "weight", "used": {**by_label, "reconcile": "none"}}], "transforms": []}
     with pytest.raises(
         ValueError,
-        match=r"shape \(4, 4\) for a network of 3 nodes \(the 3 its `node_selection` keeps of 4\).*reconcile: by_label",
+        match=r"shape \(4, 4\) for a network of 3 nodes \(the 3 its `node_selection` keeps of 4\).*reconcile: none",
     ):
         _dense(Network(**positional), "weight")
 

@@ -103,6 +103,11 @@ def gathered_states(model, coupling=None):
     return [n for n, sv in model.state_variables.items() if sv.coupling_variable]
 
 
+def transmitted_states(model, coupling) -> list[str]:
+    """The states a node of *model* sends over a connection of *coupling*, in the order ``x_j[k]`` counts them: its `gathered_states`, and all its states where it marks none."""
+    return gathered_states(model, coupling) or list(model.state_variables or {})
+
+
 def gathered_state_indices(model, coupling=None):
     """Positions in ``model.state_variables`` of :func:`gathered_states`, same order."""
     order = list(model.state_variables.keys())

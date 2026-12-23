@@ -219,13 +219,17 @@ subdirs:
       - name: analysis
         role: analysis
         description: >-
-          What the study commits to and how it is checked, written down before the run rather than read off it: a preregistration for a study proposing something of its own, and for a reproduction the figure inventory and the backend comparison the two files below carry, its targets and the values the paper publishes being declared in the recipe's `targets:`.
+          What the study commits to and how it is checked, written down before the run rather than read off it: a preregistration for a study proposing something of its own, and for a reproduction the figure inventory, the divergence register and the backend comparison the files below carry, its targets and the values the paper publishes being declared in the recipe's `targets:`.
         files:
           - name: figures.md
             level: required
             template: analysis/figures.md.tmpl
             in_templates: [replication]
-            description: The paper's figure inventory, and which of them this study reproduces.
+            description: The paper's figure inventory, which released file produces each figure, and which of them this study reproduces.
+          - name: methods-vs-code.md
+            template: analysis/methods-vs-code.md.tmpl
+            in_templates: [replication]
+            description: The divergence register, one table of the places where the paper's Methods and its published code differ, read by `divergence_register`.
           - name: backend-fit.md
             template: analysis/backend-fit.md.tmpl
             in_templates: [replication]

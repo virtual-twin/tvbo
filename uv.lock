@@ -6320,7 +6320,7 @@ wheels = [
 
 [[package]]
 name = "pyrates"
-version = "1.0.9"
+version = "1.2.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "networkx" },
@@ -6330,9 +6330,9 @@ dependencies = [
     { name = "scipy" },
     { name = "sympy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2e/a0/ed6a73fe77ef1c644964e22e327f4c923f3e508bf3bada1fa6c164785610/pyrates-1.0.9.tar.gz", hash = "sha256:fae5bfb85173e7b6b699a96bbe96931e595cd6e1a447605c8aa5b180f66b81d8", size = 122590, upload-time = "2025-08-14T00:09:53.935Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d6/98/b1910212bd6e27100c7a1f97978f147ddae121761b0105e7509f27d45e10/pyrates-1.2.3.tar.gz", hash = "sha256:eb02c8d68efb5be54d455d136bd8078b1ba73c2ed62e1eea1effda28cde81452", size = 181443, upload-time = "2026-06-12T19:14:37.23Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d2/92/5cb32e18da8a803b4a99ad7b9522481336ccfe5ebee514fa7cdd52afa479/pyrates-1.0.9-py3-none-any.whl", hash = "sha256:baa1c667c8258d33991ffd4dc589e80b5daa428822c4d3f1b69edfcbbc0894f5", size = 170470, upload-time = "2025-08-14T00:09:52.622Z" },
+    { url = "https://files.pythonhosted.org/packages/1c/46/93887aee0094334a9eb07611c9d63ed655e4f85090ef5289e14ab1bf395d/pyrates-1.2.3-py3-none-any.whl", hash = "sha256:723fe41a07bad3be49fa4e77c70dd28db569fce44113b634561019a173f56eee", size = 230415, upload-time = "2026-06-12T19:14:36.059Z" },
 ]
 
 [[package]]
@@ -8954,8 +8954,8 @@ requires-dist = [
     { name = "pypandoc", marker = "extra == 'docs'", specifier = ">=1.15" },
     { name = "pypdf", marker = "extra == 'all'", specifier = ">=5.1.0" },
     { name = "pypdf", marker = "extra == 'docs'", specifier = ">=5.1.0" },
-    { name = "pyrates", marker = "extra == 'all'", specifier = ">=1.0.0" },
-    { name = "pyrates", marker = "extra == 'pyrates'", specifier = ">=1.0.0" },
+    { name = "pyrates", marker = "extra == 'all'", specifier = ">=1.1.0" },
+    { name = "pyrates", marker = "extra == 'pyrates'", specifier = ">=1.1.0" },
     { name = "python-levenshtein", marker = "extra == 'all'", specifier = ">=0.26.1" },
     { name = "python-levenshtein", marker = "extra == 'knowledge'", specifier = ">=0.26.1" },
     { name = "pyyaml", specifier = ">=6.0,!=6.0.4" },

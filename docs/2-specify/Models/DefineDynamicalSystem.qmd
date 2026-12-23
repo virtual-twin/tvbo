@@ -98,7 +98,7 @@ The system consists of:
 Real-time animation of the pendulum motion alongside the time series data:
 
 ```{python}
-# | echo: false
+#| echo: false
 ani = results.integration.animate('pendulum', save="_output/anim1.gif")
 ```
 

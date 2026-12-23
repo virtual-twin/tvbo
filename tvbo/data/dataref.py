@@ -3,7 +3,7 @@
 A ``DataRef`` (``schema/common.yaml``) points at one labelled array in another experiment's result, a dataset, or a curated entity: WHERE (``experiment`` id, ``analysis`` name, ``cohort`` id or ``iri``), WHICH (``output``), SLICE (``sel``), and an optional node ``reconcile``.
 It is the single primitive behind four authoring surfaces — a figure ``Layer.used``, a sourced ``Argument.used``, a sourced ``Parameter.used``, and (via the same container + label semantics) the ``initial_state.from_experiment`` seed. This module is their shared resolver, so "find the source container, take the array, slice it, reconcile it by label" lives in exactly one place.
 
-The resolver is deliberately backend-independent and free of JAX: it returns a plain ``xarray.DataArray`` and takes its network context (label alias map + model node order) by injection, so both the run-time experiment resolvers and the figure codegen adapter can reuse the same primitives without dragging in each other's dependencies.
+The resolver is deliberately backend-independent and free of JAX: it returns a plain ``xarray.DataArray`` and takes its reader's nodes (their labels in order and the alias map) by injection, so both the run-time experiment resolvers and the figure codegen adapter can reuse the same primitives without dragging in each other's dependencies.
 Every selection is keyed by label, never positional.
 """
 
@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections import Counter
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -604,7 +605,7 @@ def network_reference_array(ref, network, where: str, **context):
 
     name = output.removeprefix("network.")
     da = network_array(network, name, where)
-    ref = with_referenced_labels(ref, lambda used: resolve_dataref(used, **context))
+    ref = with_referenced_labels(ref, lambda used: resolve_dataref(used, **{**context, "node_order": None}))
     sel = sel_dict(ref)
     for dim, value in sel.items():
         value = plain_label(value)
@@ -616,7 +617,7 @@ def network_reference_array(ref, network, where: str, **context):
         missing = [label for label in (value if isinstance(value, (list, tuple)) else [value]) if str(label) not in held]
         if missing:
             raise ValueError(f"{where}: `sel` names {missing} on `{dim}`, which the network does not hold; it holds {held}.")
-    return _finish(select_labeled(da, sel), ref, None, None)
+    return _finish(select_labeled(da, sel), ref)
 
 
 def locate_container(ref, *, results_root=None, fallback_experiment=None, subject=None, session=None) -> Path:
@@ -1252,34 +1253,100 @@ def reconcile_by_label(
 ):
     """Align every labelled node axis of ``da`` (:func:`node_axes`) to the model's node order, by label.
 
-    Each is relabelled source -> canonical through ``alias_map`` (alias-aware, so a divergent nomenclature or a hemisphere-swapped convention still matches) then restricted to ``model_labels`` in the model's order — on *both* axes of a per-edge matrix. Unlabelled axes are left untouched (assumed already in model order). Pass ``node_dims`` to restrict reconciliation to a known set of node axes (so a labelled *non-node* dimension is not mistaken for one); the default reconciles every node axis that shares a label with the model. This is the ``reconcile: by_label`` path; ``none`` skips it.
+    Each is relabelled source -> canonical through ``alias_map`` (alias-aware, so a divergent nomenclature or a hemisphere-swapped convention still matches) then restricted to ``model_labels`` in the model's order — on *both* axes of a per-edge matrix. Unlabelled axes are left untouched (assumed already in model order). Pass ``node_dims`` to restrict reconciliation to a known set of node axes (so a labelled *non-node* dimension is not mistaken for one); the default reconciles every node axis that shares a label with the model. Whether a reference is laid out at all is :func:`on_node_order`'s decision.
 
-    A model label a node axis does not carry raises a ``ValueError`` that names the labels, the axis, *what* is being reconciled and the labels the axis offers: all of them on a short axis, the nearest by spelling on a long one (:func:`tvbo.utils.labels_offered`). An empty ``model_labels``, a network with no nodes, raises naming *what*, since there is no order to lay anything out on.
+    An axis that already carries the model's labels in the model's order stays where it is, a label the model itself repeats included. Otherwise a model label a node axis does not carry, or carries more than once, raises a ``ValueError`` that names the labels, the axis, *what* is being reconciled and the labels the axis offers: all of them on a short axis, the nearest by spelling on a long one (:func:`tvbo.utils.labels_offered`). Labels the model does not have are left out, repeated or not. An axis that has to move beside an unlabelled one as long that is named as a node axis (:data:`~tvbo.codegen.dims.NODE_AXES`), the other half of a per-edge matrix, raises too, since only its own half would be reordered. An empty ``model_labels``, a network with no nodes, raises naming *what*, since there is no order to lay anything out on.
     """
+    from tvbo.codegen.dims import NODE_AXES
+
+    where = what or "an array"
     if len(model_labels) == 0:
         raise ValueError(
-            f"`reconcile: by_label` on {what or 'an array'} lays it out on the network's node order by label, and the network has no nodes to lay it out against. "
+            f"`reconcile: by_label` on {where} lays it out on the network's node order by label, and the network has no nodes to lay it out against. "
             "Give the network its `nodes`, or drop `reconcile`."
         )
-    model_set = set(str(m) for m in model_labels)
+    order = [str(m) for m in model_labels]
+    model_set = set(order)
     for d in node_axes(da):
         if node_dims is not None and d not in node_dims:
             continue
         mapped = [alias_map.get(str(v), str(v)) for v in da.coords[d].values]
         offered = set(mapped)
         if node_dims is None and not (model_set & offered):
-            continue  # an axis sharing no label with the model is not a node axis, and forcing it through .sel raises
-        absent = [str(m) for m in model_labels if str(m) not in offered]
+            continue  # an axis sharing no label with the model is not a node axis
+        if mapped == order:
+            da = da.assign_coords({d: mapped})
+            continue
+        absent = [m for m in order if m not in offered]
         if absent:
             from tvbo.utils import labels_offered
 
             raise ValueError(
-                f"`reconcile: by_label` on {what or 'an array'}: no entry along {d!r} is labelled {absent[:6]}{', ...' if len(absent) > 6 else ''}. "
-                f"The axis carries {len(mapped)} label(s): {labels_offered(absent, mapped)}."
+                f"{where}: its nodes are matched by name, and no entry along {d!r} is labelled {absent[:6]}{', ...' if len(absent) > 6 else ''}. "
+                f"The axis carries {len(mapped)} label(s): {labels_offered(absent, mapped)}. `reconcile: none` reads the array in its stored order instead."
             )
-        da = da.assign_coords({d: mapped})
-        da = da.sel({d: list(model_labels)})
+        repeated = [m for m, count in Counter(mapped).items() if count > 1 and m in model_set]
+        if repeated:
+            raise ValueError(
+                f"{where}: its nodes are matched by name, and {repeated[:6]}{', ...' if len(repeated) > 6 else ''} label more than one entry along {d!r}, so a name picks no single one. `reconcile: none` reads the array in its stored order instead."
+            )
+        unlabelled = [o for o in da.dims if o in NODE_AXES and o not in da.coords and da.sizes[o] == da.sizes[d]]
+        if unlabelled:
+            raise ValueError(
+                f"{where}: its nodes are matched by name, and {d!r} names them in another order than the network while its node axis {unlabelled[0]!r} carries no labels, so only one of the two would be reordered. Label {unlabelled[0]!r} with its nodes; `reconcile: none` reads the array in its stored order instead."
+            )
+        position = {label: at for at, label in enumerate(mapped)}
+        da = da.assign_coords({d: mapped}).isel({d: [position[m] for m in order]})
     return da
+
+
+def on_node_order(da, mode: str | None, node_order: Callable[[], tuple] | None, what: str):
+    """*da* laid out on its reader's nodes by name (:func:`reconcile_by_label`): the one rule every reader of a ``DataRef`` applies, *mode* being the reference's (:func:`reconcile_mode`) and *what* naming it in an error.
+
+    *node_order* gives the reader's ``(node labels, region alias map)``, asked for only where *da* carries names to match, or is ``None`` for a reader with no nodes to lay anything out on. Unset, every axis that shares a name with the reader's nodes is laid out on them, and an unlabelled one, or one that shares none, is read as stored. ``by_label`` asks for the same and refuses a reader that gives no nodes. ``none`` reads the stored order.
+    """
+    by_label = mode == "by_label"
+    if mode == "none" or not (by_label or node_axes(da)):
+        return da
+    if node_order is None:
+        if not by_label:
+            return da
+        raise ValueError(
+            f"`reconcile: by_label` on {what} lays it out on a node order by label, and nothing gave it one, so it would come back in its source's order. "
+            "An experiment and its network give one to what they read, and a study analysis lays its labelled arguments out on one order between them; anywhere else, drop `reconcile`."
+        )
+    labels, aliases = node_order()
+    if not (labels or by_label):
+        return da
+    return reconcile_by_label(da, aliases, labels, what=what)
+
+
+def source_aliases(ref, *, results_root=None, datasets=None, source_dir=None, **context) -> dict[str, str]:
+    """The region aliases of the network that names the nodes of what *ref* reads (:meth:`tvbo.behaviour.network.Network.region_alias_map`), and none where no network does.
+
+    That network is a cohort's member file, the network an ``iri`` names, or the one the run of a result froze beside it. Where it declares no ``parcellation``, the atlas its ``bids:`` block states is the one its regions are named in. The arguments are what :func:`resolve_dataref` read *ref* against, the rest of them in *context*.
+    """
+    from tvbo.behaviour.network import _name_atlas
+
+    read_against = dict(results_root=results_root, datasets=datasets, source_dir=source_dir, **context)
+    ref = with_referenced_labels(ref, lambda used: resolve_dataref(used, **read_against))
+    if getattr(ref, "quantity", None) is not None:
+        return {}
+    if getattr(ref, "cohort", None) is not None:
+        from tvbo.data.cohort import cohort_network
+
+        network = cohort_network(ref, datasets, source_dir)
+    elif (path := names_a_network(ref, source_dir)) is not None:
+        from tvbo.data.network_io import load_declared_network
+
+        network = load_declared_network(path)
+    else:
+        container = _container_at(_where(ref, results_root), transient=True)
+        if not network_companion_path(container).is_file():
+            return {}
+        network = _frozen_network(container)
+    _name_atlas(network, getattr(network.bids, "atlas", None))
+    return network.region_alias_map()
 
 
 # --------------------------------------------------------------------------- sel extraction
@@ -1426,10 +1493,10 @@ def _axis_text(da, axis: str) -> str:
     )
 
 
-def reconcile_mode(ref) -> str:
-    """The reference's node-reconcile mode as a plain string (``'by_label'`` / ``'none'``)."""
+def reconcile_mode(ref) -> str | None:
+    """How the reference states its nodes are matched, as a plain string (``'by_label'`` / ``'none'``), or ``None`` where it leaves that to the default (:func:`on_node_order`)."""
     mode = getattr(ref, "reconcile", None)
-    return str(mode) if mode is not None else "none"
+    return None if mode is None else str(mode)
 
 
 # --------------------------------------------------------------------------- full pipeline
@@ -1440,8 +1507,7 @@ def resolve_dataref(
     *,
     results_root=None,
     fallback_experiment=None,
-    alias_map: Mapping[str, str] | None = None,
-    model_labels: Sequence[str] | None = None,
+    node_order: Callable[[], tuple] | None = None,
     subject=None,
     session=None,
     datasets=None,
@@ -1455,7 +1521,7 @@ def resolve_dataref(
 ):
     """Resolve a container-backed ``DataRef`` to a labelled :class:`xarray.DataArray`.
 
-    Runs the four steps in order — WHERE (:func:`locate_container`), WHICH (:func:`match_output`), SLICE (:func:`select_labeled`), RECONCILE (:func:`reconcile_by_label`, only when the reference asks for ``by_label``) — and returns the array detached from the source file. A ``sel`` entry that reads its label from a reference (``sel: {repetition: {used: {analysis: drawn, output: seed}}}``) is resolved first, against the same context, and selects by that label exactly in the SLICE step, as a label written there does, a reference of several values at each of them along its own axes (:func:`with_referenced_labels`). ``alias_map`` / ``model_labels`` are the consuming network's ``region_alias_map()`` and node order, injected so this stays network-agnostic. A ``by_label`` reference resolved without them raises, naming it, since returning it in its source's order would pass for an alignment that never happened; *reconcile* False leaves the step to a caller that lays several references out on one node order itself, as a study analysis does with its ``by_label`` arguments (:mod:`tvbo.data.analysis_io`).
+    Runs the four steps in order — WHERE (:func:`locate_container`), WHICH (:func:`match_output`), SLICE (:func:`select_labeled`), RECONCILE (:func:`on_node_order`, by name unless the reference asks for ``none``) — and returns the array detached from the source file. A ``sel`` entry that reads its label from a reference (``sel: {repetition: {used: {analysis: drawn, output: seed}}}``) is resolved first, against the same context, and selects by that label exactly in the SLICE step, as a label written there does, a reference of several values at each of them along its own axes (:func:`with_referenced_labels`). *node_order* is the consuming network's (:meth:`tvbo.behaviour.network.Network.node_order`), injected so this stays network-agnostic. Without one the array is returned in its source's order, and a ``by_label`` reference raises, naming it, since that would pass for an alignment that never happened; *reconcile* False leaves the step to a caller that lays several references out on one node order itself, as a study analysis does with its arguments (:mod:`tvbo.data.analysis_io`). The reference a ``sel`` label is read from is given no node order, since it holds labels and no nodes.
 
     An ``output`` naming a DataFrame-backed container as a whole returns the frame instead (:func:`as_table`). SLICE and RECONCILE do not apply to a table, so a reference that declares one of them against that shape raises rather than returning something the directive was never applied to.
 
@@ -1485,8 +1551,6 @@ def resolve_dataref(
     context = dict(
         results_root=results_root,
         fallback_experiment=fallback_experiment,
-        alias_map=alias_map,
-        model_labels=model_labels,
         subject=subject,
         session=session,
         datasets=datasets,
@@ -1506,7 +1570,7 @@ def resolve_dataref(
         sel = sel_dict(ref)
         sel.pop(SUBJECT_DIM, None)  # the members a `sel` names are the ones `read_cohort` reads
         da = select_labeled(read_cohort(ref, datasets, subject=subject, session=session, source_dir=source_dir), sel)
-        return _finish(da, ref, alias_map, model_labels, reconcile)
+        return _finish(da, ref, node_order, reconcile)
 
     network = names_a_network(ref, source_dir)
     if network is not None:
@@ -1523,7 +1587,7 @@ def resolve_dataref(
             results_root=results_root,
             source_dir=source_dir,
         )
-        return _finish(select_labeled(da, sel), ref, alias_map, model_labels, reconcile)
+        return _finish(select_labeled(da, sel), ref, node_order, reconcile)
 
     where = _where(ref, results_root, fallback_experiment)
     candidates = _exp_candidates(where[1], where[2]) if where[0] == "exp" else None
@@ -1541,7 +1605,7 @@ def resolve_dataref(
         if machines:
             da = with_cell_machines(da, machines, [{SUBJECT_DIM: at} for at in range(len(parts))])
             da = trim_to_cell(da, da.dims if labels else () if whole else cells, skipped, reads_values(ref))
-        return _finish(da, ref, alias_map, model_labels, reconcile)
+        return _finish(da, ref, node_order, reconcile)
 
     out = _read_one(
         xr,
@@ -1553,19 +1617,14 @@ def resolve_dataref(
     )
     if not isinstance(out, xr.DataArray):
         return out
-    return _finish(out, ref, alias_map, model_labels, reconcile)
+    return _finish(out, ref, node_order, reconcile)
 
 
-def _finish(da, ref, alias_map, model_labels, reconcile=True):
-    """TRANSFORM then RECONCILE, the two steps a resolved array takes after it leaves its container, then the ``coordinate`` it hands over in its place where it names one (:func:`_coordinate`). RECONCILE runs when *reconcile* is set and lays out the node axes only, so a stacked cohort keeps its members in their order (:func:`reconcile_by_label`); a ``by_label`` reference given no node order to lay out on is refused by name."""
+def _finish(da, ref, node_order=None, reconcile=True):
+    """TRANSFORM then RECONCILE, the two steps a resolved array takes after it leaves its container, then the ``coordinate`` it hands over in its place where it names one (:func:`_coordinate`). RECONCILE runs when *reconcile* is set (:func:`on_node_order`) and lays out the node axes only, so a stacked cohort keeps its members in their order."""
     da = apply_transform(da, getattr(ref, "transform", None))
-    if reconcile and reconcile_mode(ref) == "by_label":
-        if alias_map is None or model_labels is None:
-            raise ValueError(
-                f"`reconcile: by_label` on {reference_text(ref)} lays it out on a node order by label, and nothing gave it one, so it would come back in its source's order. "
-                "A network gives one to its layers and transform arguments and to a parameter's, producer's or exploration builder's argument, and a study analysis lays its `by_label` arguments out on one order between them; anywhere else, drop `reconcile`."
-            )
-        da = reconcile_by_label(da, alias_map, model_labels, what=reference_text(ref))
+    if reconcile:
+        da = on_node_order(da, reconcile_mode(ref), node_order, reference_text(ref))
     return _coordinate(da, ref)
 
 
