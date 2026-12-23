@@ -11,6 +11,7 @@ The planner is backend-aware. It consults the capability table in :mod:`tvbo.run
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -792,6 +793,18 @@ def host_block(block: dict[str, Any]) -> dict[str, Any]:
     return {**{k: v for k, v in block.items() if k not in ("gres", "options")}, "partition": ""}
 
 
+def gpu_where_asked(block: dict[str, Any], own: dict[str, Any], profile: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The allocation of a rule that holds a GPU only where *own*, the block its own declaration sets, asks for one, out of *block*, the block it inherits merged with *own*: any other runs on the host (:func:`host_block`), on the partition and with the options *own* names, if any. Where only the kit's *profile*, the block its default partition comes from, asks for a GPU, a rule that names no partition, or the profile's, would land on the profile's GPU partition, so its partition alone is emptied and its options are kept. A GPU the study's block or a ``--set`` override asks for is the experiments'."""
+    if own.get("gres"):
+        return block
+    if block.get("gres"):
+        return host_block(block) | {k: own[k] for k in ("partition", "options") if k in own}
+    profile = profile or {}
+    if profile.get("gres") and block.get("partition") in (None, profile.get("partition")):
+        return {**block, "partition": own.get("partition", "")}
+    return block
+
+
 _UNASKED = {"gres": '""', "nvmap_max": 0}
 """What the job of a cell takes for a resource its own block asks none of, where another cell's does (:func:`rule_resources`): no ``gres``, and an uncapped batch."""
 
@@ -830,14 +843,14 @@ def rule_resources(
         if value is not None:
             out[key] = value
     if block.get("partition") is not None:
-        out["slurm_partition"] = f'"{block["partition"]}"'
+        out["slurm_partition"] = json.dumps(str(block["partition"]))
     if block.get("account"):
-        out["slurm_account"] = f'"{block["account"]}"'
+        out["slurm_account"] = json.dumps(str(block["account"]))
     if block.get("gres"):
-        out["gres"] = f'"{block["gres"]}"'
+        out["gres"] = json.dumps(str(block["gres"]))
     for opt in block.get("options") or []:
         value = str(opt["value"])
-        out[opt["name"]] = int(value) if value.lstrip("-").isdigit() else (f'"{value}"' if '"' not in value else repr(value))
+        out[opt["name"]] = int(value) if value.lstrip("-").isdigit() else json.dumps(value)
     if retries:
         capped = caps_batch and bool(block.get("gres"))
         for key in [k for k in out if k == "runtime" or (k == "mem_mb" and not capped)]:
@@ -1208,7 +1221,7 @@ def analysis_plan(
 ) -> tuple[dict[str, Any], dict[str, Any], list[SweepAxis]]:
     """The workflow of *analysis*'s kit rule, ``(spec, block, fanned)``: its spec, the study's ``workflow`` block refined by the analysis's own and then by the ``--set`` *overrides*, as an experiment's is; its Snakemake block (:func:`engine_resources`); and the axes of its sweep (:func:`tvbo.data.analysis_io.swept_axes`) the kit fans into one rule per cell (:func:`place_axes`).
 
-    What the analysis's own block alone decides is decided here. Its ``distribute`` places its axes, each named by its name or its parameter as an experiment's are, while the study's places the experiments and fans no analysis; ``by: workflow`` fans every axis a ``--pin`` can hold, which the axis over curated functions and an axis of a ``zip`` exploration are not. The rule holds a GPU only where the analysis asks for one, by its own block's ``gres`` or its ``execution.accelerator``; any other runs on the host (:func:`host_block`), on the partition and with the options its own block names, if any. Where only the kit's *profile*, the block its default partition comes from, asks for a GPU, a rule that names no partition, or the profile's, would land on the profile's GPU partition, so its partition alone is emptied, and its options are kept. A GPU the study's block or a ``--set`` override asks for is the experiments', so it places no analysis on a GPU.
+    What the analysis's own block alone decides is decided here. Its ``distribute`` places its axes, each named by its name or its parameter as an experiment's are, while the study's places the experiments and fans no analysis; ``by: workflow`` fans every axis a ``--pin`` can hold, which the axis over curated functions and an axis of a ``zip`` exploration are not. The rule holds a GPU only where the analysis asks for one, by its own block's ``gres`` or its ``execution.accelerator``, under the kit's *profile* (:func:`gpu_where_asked`).
 
     Raises:
         ValueError: The analysis's ``distribute.workflow`` names an axis its sweep does not hold or one no ``--pin`` holds alone, or :func:`place_axes` refuses its placement.
@@ -1218,13 +1231,9 @@ def analysis_plan(
 
     own = merge_workflow_spec(None, analysis)
     spec = deep_merge(merge_workflow_spec(study, analysis), overrides or {})
-    block, own_block = engine_resources(spec, "snakemake", analysis), engine_resources(own, "snakemake", analysis)
-    profile = profile or {}
-    if not own_block.get("gres"):
-        if block.get("gres"):
-            block = host_block(block) | {k: own_block[k] for k in ("partition", "options") if k in own_block}
-        elif profile.get("gres") and block.get("partition") in (None, profile.get("partition")):
-            block = {**block, "partition": own_block.get("partition", "")}
+    block = gpu_where_asked(
+        engine_resources(spec, "snakemake", analysis), engine_resources(own, "snakemake", analysis), profile
+    )
     distribute = own.get("distribute") or {}
     named = {str(a) for a in distribute.get("workflow") or []}
     if not named and str(distribute.get("by") or "auto").lower() != "workflow":
