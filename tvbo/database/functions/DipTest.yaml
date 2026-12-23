@@ -1,0 +1,11 @@
+name: DipTest
+label: Hartigan's dip test of unimodality
+description: Hartigan's dip test of whether the finite values along one dimension, such as the final losses of repeated fits from random starts, are drawn from a unimodal distribution (Hartigan and Hartigan 1985, The Annals of Statistics 13, 70-84), one test per entry of every other dimension. The dip is the largest distance between the empirical distribution function of a sample and the unimodal distribution function closest to it, computed as Hartigan and Hartigan define it, and is at least 1 / (2 n) for a sample of n values. The p value is that of the uniform distribution, the least favourable unimodal one, simulated as the share of n_draws samples of n values drawn uniformly on [0, 1) by numpy's default generator seeded by seed, the same draws for every sample of n values, whose dip is at least the sample's. A sample without a finite value is refused. It returns dip and p_value on the other dimensions.
+outputs: [dip, p_value]
+output_dims: {of: values, drop: [dim]}
+arguments:
+  values: {description: 'The samples, a labelled array running along `dim` with any further dimensions, or a bare 1-D array along it.'}
+  dim: {description: 'Name of the dimension a sample runs along, such as `repetition`.'}
+  n_draws: {value: 2000, description: 'Number of uniform samples the p value is simulated from.'}
+  seed: {value: 0, description: 'Seed of the generator the uniform samples are drawn by.'}
+callable: {name: dip_test, module: tvbo.analysis.statistics}

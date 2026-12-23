@@ -1728,6 +1728,80 @@ def test_the_kit_lists_the_input_files_it_names_but_does_not_carry(tmp_path: Pat
     assert referenced == "spec/experiment.yaml"
 
 
+def test_the_kit_lists_no_path_a_staged_result_records(tmp_path: Path):
+    """A result's sidecar records the run that wrote it, such as the command that built the kit and the workbook a conversion read, and no rule opens a path it names, so none is listed."""
+    from tvbo.cli import workflow as workflow_cli
+
+    study = tmp_path / "study"
+    (study / "sourcedata").mkdir(parents=True)
+    recipe, workbook = study / "Study.yaml", study / "sourcedata" / "x.xlsx"
+    recipe.write_text("key: Study\n", encoding="utf-8")
+    workbook.write_bytes(b"xlsx")
+    results = tmp_path / "kit" / "derivatives" / "tvbo"
+    results.mkdir(parents=True)
+    (results / "ana-x_result.h5").write_bytes(b"h5")
+    (results / "ana-x_result.yaml").write_text(
+        f"table: {{source: sourcedata/x.xlsx}}\nprovenance: {{command: tvbo workflow snakemake {recipe}}}\n", encoding="utf-8"
+    )
+
+    assert workflow_cli._write_external_inputs_manifest(tmp_path / "kit", study) == 0
+
+
+def test_a_delimited_file_an_experiment_reads_is_listed_and_one_the_frozen_study_names_is_not(tmp_path: Path):
+    """A CSV or TSV is read by tvbo itself too, such as a network's delimited matrix or a cohort's members, so one an experiment's spec names outside the kit is listed. The foreign files the frozen study's analyses name are not: no rule opens a table the kit converted when it was built, nor the file of an analysis it leaves out."""
+    from tvbo.cli import workflow as workflow_cli
+
+    shared, study, kit = tmp_path / "shared", tmp_path / "study", tmp_path / "kit"
+    weights, members = shared / "weights.csv", shared / "members.tsv"
+    for path, text in (
+        (weights, "0,1\n1,0\n"),
+        (members, "participant_id\nsub-01\n"),
+        (study / "sourcedata" / "grid.csv", "G,loss\n1,10\n"),
+        (study / "sourcedata" / "x.xlsx", "xlsx"),
+    ):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    (kit / "spec" / "1").mkdir(parents=True)
+    (kit / "spec" / "1" / "experiment.yaml").write_text(
+        f"network: {{data_file: {weights}}}\ndataset: {{cohorts: {{c: {{members_file: {members}}}}}}}\n", encoding="utf-8"
+    )
+    (kit / workflow_cli.STUDY_SPEC).write_text(
+        """tvbo_class: tvbo:SimulationStudy
+key: Study
+title: Study
+analyses:
+  - name: grid
+    table: {source: sourcedata/grid.csv, variables: [{name: loss, column: loss, dims: [G]}]}
+  - name: direct
+    callable: {module: stats, name: cells}
+    arguments:
+      workbook: {value: sourcedata/x.xlsx}
+""",
+        encoding="utf-8",
+    )
+
+    assert workflow_cli._write_external_inputs_manifest(kit, study) == 2
+    rows = (kit / "external_inputs.tsv").read_text(encoding="utf-8").splitlines()[1:]
+    assert sorted(Path(row.split("\t")[0]) for row in rows) == [members.resolve(), weights.resolve()]
+
+
+def test_a_path_beside_a_spec_that_leads_out_of_the_kit_is_listed(tmp_path: Path):
+    """A relative path a spec names counts as carried beside it only while it stays inside the kit; one that leads out is a file the kit does not hold, so it is listed."""
+    from tvbo.cli import workflow as workflow_cli
+
+    shared = tmp_path / "shared" / "surface-lh.vtk"
+    shared.parent.mkdir()
+    shared.write_text("# vtk\n", encoding="utf-8")
+    study, kit = tmp_path / "x" / "study", tmp_path / "kit"
+    study.mkdir(parents=True)
+    (kit / "spec").mkdir(parents=True)
+    (kit / "spec" / "experiment.yaml").write_text("surface: {value: '../../shared/surface-lh.vtk'}\n", encoding="utf-8")
+
+    assert workflow_cli._write_external_inputs_manifest(kit, study) == 1
+    path, as_written, _, _ = (kit / "external_inputs.tsv").read_text(encoding="utf-8").splitlines()[1].split("\t")
+    assert (Path(path), as_written) == (shared.resolve(), "../../shared/surface-lh.vtk")
+
+
 def test_figure_kit_binds_each_container_to_the_kit_path(monkeypatch):
     """The kit's frozen ``plot.py`` reads the result where the KIT stores it (``results/<key>/<stem>``, the path the render rule's ``input:`` uses), including when the study has never run where the kit is emitted, so no author-time container exists."""
     from tvbo.adapters import figure_workflow as fw
@@ -2120,9 +2194,10 @@ def test_a_constant_missing_on_this_machine_is_reported_not_dropped(tmp_path, ca
     assert "target.h5" in caplog.text
 
 
-def test_figure_rule_does_not_inherit_the_accelerators_gres():
-    """A figure render is CPU: it inherits the run identity (venv/partition/account) from the study workflow but NOT the accelerator's ``gres`` — an inherited GPU gres would land on the ``medium``-partition figure rule, which the modern slurm executor plugin rejects. A gres the figure declares itself is emitted as the NATIVE ``gres`` resource, never ``slurm_extra``."""
-    from tvbo.adapters.figure_workflow import _figure_block, _rule_resources
+def test_a_figure_render_holds_no_gpu_it_does_not_ask_for():
+    """A figure render computes on the host: under a GPU study block it keeps the run identity (venv, account) but neither the ``gres``, the GPU partition nor the options declared with them, and takes its own partition or the cluster's default. A ``gres`` the figure declares itself is emitted as the executor's native ``gres`` resource, never ``slurm_extra``."""
+    from tvbo.adapters.figure_workflow import _figure_block
+    from tvbo.run.workflow import rule_resources
 
     study_wf = {
         "slurm": {
@@ -2133,19 +2208,29 @@ def test_figure_rule_does_not_inherit_the_accelerators_gres():
             "cpus_per_task": 2,
             "mem": "128G",
             "time": "12:00:00",
-        }
+        },
+        "snakemake": {"options": [{"name": "constraint", "value": "h200"}]},
     }
-    _, block = _figure_block(study_wf, {"snakemake": {"partition": "medium", "cpus_per_task": 4}}, engine="snakemake")
-    assert "gres" not in block  # accelerator gres NOT inherited by a CPU render
-    assert block.get("venv") == "/w/tvbo-cuda"  # run identity IS inherited
-    assert block.get("partition") == "medium"
-    res = _rule_resources(block)
-    assert "gres" not in res and "slurm_extra" not in res
+    _, block = _figure_block(study_wf, {"snakemake": {"partition": "medium", "cpus_per_task": 4}})
+    assert "gres" not in block and "options" not in block
+    assert block["venv"] == "/w/tvbo-cuda" and block["account"] == "acct"
+    assert block["partition"] == "medium"
+    assert "gres" not in rule_resources(block) and "slurm_extra" not in rule_resources(block)
+    assert _figure_block(study_wf, None)[1]["partition"] == ""
 
-    _, gblock = _figure_block(study_wf, {"snakemake": {"partition": "gpu", "gres": "gpu:1"}}, engine="snakemake")
-    gres = _rule_resources(gblock)
-    assert gres.get("gres") == repr("gpu:1")  # native gres resource, not slurm_extra
-    assert "slurm_extra" not in gres
+    _, gblock = _figure_block(study_wf, {"snakemake": {"partition": "gpu", "gres": "gpu:1"}})
+    resources = rule_resources(gblock)
+    assert resources["gres"] == '"gpu:1"' and resources["slurm_partition"] == '"gpu"'
+    assert "slurm_extra" not in resources
+
+
+def test_a_figure_render_stays_off_the_gpu_partition_the_kit_profile_defaults_to():
+    """Where only an experiment asks for a GPU, the kit profile's default partition is its GPU one; a render that names no partition takes the cluster's default instead."""
+    from tvbo.adapters.figure_workflow import _figure_block
+
+    profile = {"partition": "gpu", "gres": "gpu:1"}
+    assert _figure_block({"slurm": {"mem": "4G"}}, None, profile)[1]["partition"] == ""
+    assert _figure_block({"slurm": {"mem": "4G"}}, {"slurm": {"partition": "medium"}}, profile)[1]["partition"] == "medium"
 
 
 # --- shipped SLURM profile: the concurrent-jobs cap ---------------------------

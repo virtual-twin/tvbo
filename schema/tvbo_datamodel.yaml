@@ -152,6 +152,16 @@ slots:
         slot_uri: tvbo:Equation
         range: Equation
         inlined: true
+    output_dims:
+        range: OutputDims
+        inlined: true
+        description: >-
+            The axes this function's output lies on, stated from the axes of what it is called with, for a function computed by a callable whose output's axes tvbo cannot follow through an equation. A pipeline step that calls it leaves these axes, which label its observation in the result container; a callable that states none leaves them unknown.
+    skips_padding_along:
+        range: string
+        multivalued: true
+        description: >-
+            The axes along which this function takes the cells of a container that padded its cells onto one grid, such as a gather of whole-run cells, one at a time and skips their padding itself, each an axis or coordinate an argument carries or an argument whose `value` writes one, as `SharedGridMedian` reads each series along the axis its `across` names at its finite records. An argument read across those cells, which is refused to a function that declares nothing, is handed to it without the marks of the padding, NaN exactly where a cell did not write, through a `transform`, in each entry of a `stack` and across the subjects of a per-subject cohort too; read at one cell, it is what that cell wrote, in the type it was stored in. A study analysis reads its arguments so: one naming the function by `iri` takes the declaration with it, each cell of a sweep over curated functions takes its own function's, and one that maps over other axes (`apply_on_dimension`) hands the function each of their cells so. Any other reader of a function's arguments, such as a parameter's `producer`, refuses that padding as it does for a function that declares nothing.
     unit:
         slot_uri: qudt:unit
         any_of:
@@ -159,6 +169,12 @@ slots:
             - range: string
         description: >-
             Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open.
+    sheet:
+        range: string
+        description: "The workbook sheet a table is read from, by its name; a delimited text file holds one table and takes none."
+    range:
+        range: string
+        description: "The block of a sheet holding a table, as an A1 range whose first row is its header, e.g. ``C3:I34`` for a panel stacked below others; absent, the table starts in cell A1 and runs to the sheet's last cell."
     derived_from:
         slot_uri: prov:wasDerivedFrom
     provenance:
@@ -758,7 +774,7 @@ enums:
             simulation:
                 description: "One simulation at the cell's point, evaluated by the backend together with the other cells."
             run:
-                description: "The whole experiment at the cell's point, as a run of its own, gathered with the other cells into one container."
+                description: "The whole experiment with each axis's value set at its path, as a run of its own, gathered with the other cells into one container."
 
 classes:
     ScalarValue:
@@ -1799,6 +1815,12 @@ classes:
                 multivalued: true
                 description: >-
                     The dims of the step's result, in order. On a `call` output, those of the array the call returns, never inferred from its shape, none for a scalar; on an `equation` step or output, the axes of a result whose axes its expression does not tell, such as `diag(pairs)` on `[model]`, by which the later steps combine it, a result of another rank being refused; an equation without them takes the axes its expression leaves, and one whose expression tells its axes keeps them, a declaration naming others being refused. Such a step is combined beside an operand that labels one of these axes only where it carries labels along it too, and refused otherwise, since the two would be paired by position. A `call` step that is no output takes none, since it is never stored.
+            coords:
+                range: AxisCoordinate
+                multivalued: true
+                inlined: true
+                description: >-
+                    The labels of an axis of the step's result that its inputs do not label, keyed by the axis's name, each an `equation` over the analysis's arguments, the earlier steps and literals, evaluated once; the steps after it read the result with them. Taken by an `equation` step and by an output.
 
     File:
         class_uri: tvbo:File
@@ -2091,6 +2113,12 @@ classes:
                 multivalued: true
                 description: >-
                     Axis names of this observation's output, outermost first, e.g. ``[node]`` for a per-region value or ``[time, node]`` for a trajectory. Declare it when the shape cannot be derived: a standard reduction states its own axes and needs nothing here, but a ``pipeline`` of user functions has an output shape only its author knows. Without it the container falls back to positional names built from the CONTAINER VARIABLE, not from the observation — ``integration__target_peak_frequencies_d0``, not ``target_peak_frequencies_d0`` — because inferring an axis from a length is how a four-sample trace in a four-node network comes to be labelled by region. A declaration that does not match the value it describes is refused by name rather than ignored.
+            coords:
+                range: AxisCoordinate
+                multivalued: true
+                inlined: true
+                description: >-
+                    The labels of an axis of this observation's output that nothing else labels, keyed by the axis's name, each an `equation` over literals evaluated once, e.g. ``{rate_sample: {equation: {rhs: "arange(250) * (1000 / 249)"}}}`` for the sample times of a recorded tail; the container holds the output with them.
 
             # Monitor attributes (for BOLD, EEG, etc.)
             period:
@@ -2247,6 +2275,10 @@ classes:
                 range: AnalysisArgument
             explorations:
                 range: AnalysisExploration
+            apply_on_dimension:
+                multivalued: true
+                description: >-
+                    The axes of the containers the analysis reads to apply it over, one cell at a time: one axis (``apply_on_dimension: subject``) or several (``apply_on_dimension: [c_glob.G, ReducedWongWang.w]``), whose every combination of entries is one call, the results laid out along those axes in the order named, ahead of the axes each call leaves. They are named as the containers name them, so a free string rather than the ``DimensionType`` vocabulary of an observation pipeline. An argument that carries some of them is handed each cell's entry along those, and one that carries none whole. Refused, naming the axes the arguments carry: an axis no argument carries, and an axis two arguments carry with different labels or lengths.
             environment:
                 inlined: true
                 description: >-
@@ -2257,6 +2289,11 @@ classes:
                 inlined: true
                 description: >-
                     Which backend renders this analysis, and at what precision / accelerator / worker count — the same declaration a ``SimulationExperiment`` carries, so an analysis is not tied to one engine. Unset means the study's default.
+            workflow:
+                range: WorkflowConfig
+                inlined: true
+                description: >-
+                    Orchestration of this analysis's rule in a study's workflow kit, refining the study's ``workflow`` block as an experiment's ``workflow`` does: only the fields it sets take precedence. Its engine block gives the rule's resources, and a GPU only where it or ``execution.accelerator`` asks for one. ``distribute.workflow`` names the axes of the analysis's own sweep, each by its parameter ``arguments.<name>``, that fan out into one rule per cell, each running ``tvbo run --analysis <name> --pin …``, and a gather rule then writes the one container a run of the whole sweep writes; the other axes are swept inside each rule. ``by: workflow`` fans every axis that can be pinned. Unset, the whole sweep runs in one rule. The axis over curated functions (``iri``) and the axes of a ``zip`` exploration cannot be pinned one by one, so they are swept inside the rule and naming one in ``distribute.workflow`` is refused.
             table:
                 range: TableImport
                 inlined: true
@@ -2272,6 +2309,12 @@ classes:
                 multivalued: true
                 description: >-
                     Axis names of this analysis's output, in order — declared, never inferred from the result's shape, which cannot tell a frequency-by-node spectrum from a node-by-node matrix. Needed only where the expression RESHAPES: for the ordinary map-then-aggregate form the axes follow from ``apply_on_dimension`` plus the inputs' own axes minus ``aggregate.over``, and a renderer derives them and cross-checks the result's rank against that derivation. Declare it when the expression builds an axis none of its inputs carried (an outer product, a correlation matrix) or the derivation raises. An `equation` whose expression tells the axes of its result keeps them: a declaration naming other axes, or the same in another order, is refused, since `dims` never renames or reorders an axis.
+            coords:
+                range: AxisCoordinate
+                multivalued: true
+                inlined: true
+                description: >-
+                    The labels of an axis of this analysis's output that its inputs do not label, keyed by the axis's name, each an `equation` over the analysis's arguments and literals, evaluated once, e.g. ``{frequency: {equation: {rhs: "rfftfreq(nperseg, 1 / rate)"}}}``. A coordinate of another length than the axis, on an axis no output carries or that its inputs label already, is refused.
             type:
                 range: string
                 description: >-
@@ -2326,17 +2369,17 @@ classes:
             - name
             - description
             - unit
+            - sheet
+            - range
         slot_usage:
             name:
                 required: true
                 description: "The name the array is written under, ``observation__<name>`` in the container; unique among the table's variables."
-        attributes:
             sheet:
-                range: string
                 description: "The workbook sheet the array is on; a delimited text file holds one table and takes none."
             range:
-                range: string
                 description: "The block of the sheet holding the array's table, as an A1 range whose first row is its header, e.g. ``C3:I34`` for a panel stacked below others; read as pandas reads it with ``skiprows``, ``nrows`` and ``usecols``, a blank row inside it included, and refusals name the sheet's own rows. Within a range, a whole block whose columns are labelled by position may leave the headers after its first column blank, as long as each such column holds a cell. Absent, the table starts in cell A1 and runs to the sheet's last cell."
+        attributes:
             column:
                 range: string
                 description: "The column the array is, by its header; absent for the whole sheet."
@@ -2362,9 +2405,16 @@ classes:
         description: "What labels one dim of a ``TableVariable`` (``TableVariable.index``)."
         slots:
             - unit
+            - sheet
+            - range
         slot_usage:
             unit:
                 description: "Unit of the labels, written on the coordinate."
+            sheet:
+                description: >-
+                    The workbook sheet whose `column` labels the dim by position, one label per entry along it in the order the column lists them (`index: {frequency: {sheet: "Figure 5a_freq_Hz", column: value}}`), for an array whose labels the source keeps apart from it, as a bare matrix whose frequencies and times lie on sheets of their own. It lets a one-column variable lie on its own values, which a `column` of its own table, an index of its rows, cannot give it. Refused: a sheet or range without `column`, one beside `positional` or `labels`, a column the table does not hold, a blank cell, a column mixing numbers with text, holding numbers as text or repeating a value, and a column of another length than the table holds along the dim.
+            range:
+                description: "The block holding the table whose `column` labels the dim by position, an A1 range whose first row is its header, as `TableVariable.range` reads it: of `sheet`, or of the variable's own sheet where no `sheet` is given."
         attributes:
             dim:
                 range: string
@@ -2375,7 +2425,7 @@ classes:
                 description: "The dim labelled; also the key of the enclosing ``index``."
             column:
                 range: string
-                description: "Header of the column whose values label the dim, when it differs from the dim's name."
+                description: "Header of the column whose values label the dim, when it differs from the dim's name; with `sheet` or `range`, the column of that table whose values label the dim by position."
             positional:
                 range: boolean
                 description: "Label the dim by position, the integers 0 to n - 1, in place of a column's values or the headers."
@@ -2392,10 +2442,6 @@ classes:
         class_uri: tvbo:Dynamics
         close_mappings:
             - om:Model
-        comments:
-            - Successor class replacing deprecated NeuralMassModel.
-        aliases:
-            - NeuralMassModel
         slots:
             - has_reference
             - name
@@ -2650,6 +2696,11 @@ classes:
                 range: string
                 description: >-
                     The shape of the parameter's array, as ``(n_nodes,)`` or ``(100, 3)``. A CSV save writes it for each array it links, since a file of rows does not say whether one column is a 1-D array.
+            dims:
+                range: string
+                multivalued: true
+                description: >-
+                    The axis names of the array a network parameter declares by its ``measure``, outermost first, beside its ``shape``. A reference to the array (``output: fcd_hist``, ``network.fcd_hist``) reads it on these axes, by which an equation names them, so ``fcd_hist`` on ``[bin]`` lies on the axis a density of ``tvbo:functions/FCDDistribution`` lies on. Without them it is read on placeholder axes, ``<name>_d<i>``, which a saved result warns of. A declaration of another rank than the array is refused when the array is read.
             dtype:
                 range: string
                 required: false
@@ -2739,6 +2790,25 @@ classes:
                 any_of:
                     - range: UnitEnum
                     - range: string
+
+    AxisCoordinate:
+        class_uri: tvbo:AxisCoordinate
+        description: >-
+            The labels along one axis of a result, keyed by the axis's name: an `equation` evaluated once to one label per entry of that axis, for an axis whose labels no input carries, such as the frequencies of a spectrum or the times of its segments. With `dim`, a coordinate of its own name that is no dimension, along that labelled axis, joined on its labels: the count of state variables per model beside a per-model ratio.
+        slots:
+            - name
+            - description
+        attributes:
+            equation:
+                range: Equation
+                inlined: true
+                required: true
+                description: >-
+                    The expression whose value, one-dimensional and as long as the axis, labels it.
+            dim:
+                range: string
+                description: >-
+                    The labelled axis of the result a coordinate that is no dimension lies along. The `equation` reads an argument labelled along that axis, whose labels give the value's, and the value is joined to the result's labels, a label of the result the value lacks refused.
 
     StepArgument:
         class_uri: tvbo:StepArgument
@@ -2840,6 +2910,8 @@ classes:
             - definition
             - description
             - environment
+            - output_dims
+            - skips_padding_along
         attributes:
             # Input specification (within pipeline context)
             input:
@@ -2887,6 +2959,26 @@ classes:
                 range: Range
                 inlined: true
 
+    OutputDims:
+        class_uri: tvbo:OutputDims
+        description: >-
+            The axes a function's output lies on, built from the axes of one of its arguments: those of the argument ``of`` names (none without one), less each axis ``drop`` names, each kept axis twice where ``pairwise`` is set, followed by each axis ``add`` names. An entry naming an argument whose value is text stands for that text, so ``drop: [dim]`` with ``dim: time`` drops ``time``. The phase locking value is ``{of: phase, drop: [dim], pairwise: true}``, on ``(node_i, node_j)`` for a ``(time, node)`` phase and on ``(region_i, region_j)`` for a ``(time, region)`` one; an FCD matrix is ``{add: [window_i, window_j]}``. A ``drop`` of an axis the argument does not carry, an ``of`` naming no argument and an axis named twice are refused.
+        attributes:
+            of:
+                range: string
+                description: "The argument whose axes the output starts from; without it the output starts from none."
+            drop:
+                range: string
+                multivalued: true
+                description: "The axes of the argument the function reduces away, each an axis name or an argument whose text names one."
+            pairwise:
+                range: boolean
+                description: "Whether the output holds one entry for every two entries of what it keeps, as a correlation or a phase locking matrix does: each kept axis with ``_i`` appended to its name, then each with ``_j``, as ``corrcoef`` names the rows it correlates."
+            add:
+                range: string
+                multivalued: true
+                description: "The axes the function adds after the ones it keeps, in order."
+
     Aggregation:
         class_uri: tvbo:Aggregation
         description: >-
@@ -2924,6 +3016,8 @@ classes:
             - equation
             - description
             - iri
+            - output_dims
+            - skips_padding_along
         attributes:
             name:
                 slot_uri: schema:name
@@ -2996,7 +3090,7 @@ classes:
     Command:
         class_uri: tvbo:Command
         description: >-
-            A program run as one process per pass, with the arguments of the study analysis that declares it filled into its argument list. Every ``{name}`` in ``argv``, ``container``, ``binds`` and an output's ``file`` is replaced by the argument ``name``: a literal scalar by its text, a ``used:`` whose ``iri`` names a file or folder and that declares no ``output`` by that path, made absolute, an array a ``used:`` reads by the path of a NumPy ``.npy`` file holding it (a 0-d array by its value), and ``{workdir}`` by the pass's working directory, which is emptied before each pass. ``{{`` and ``}}`` stand for literal braces. Every declared argument is read by a placeholder and every placeholder names a declared argument or ``workdir``; an argument that is neither a scalar, a path nor an array (a list, a mapping, a table) is refused, and a list of values is swept with the analysis's ``explorations`` instead. A placeholder takes its argument's text as it is, so a conversion or format spec (``{n:03d}``, ``{n!r}``) is refused, and the analysis declares no ``aggregate`` or ``apply_on_dimension``, which a process takes no part in. A process that exits with a non-zero status is refused with the end of what it printed. Under ``execution.timing`` the process runs ``warmup`` + ``repeats`` times and the analysis stores the timing record of a run (``Timing``) beside its outputs, under the part ``command``: a pass is the process from start to exit, its start-up included, so a pass that does no work (the same command on one step) is the baseline a reader subtracts.
+            A program run as one process per evaluation, with the arguments of the study analysis that declares it filled into its argument list. Every ``{name}`` in ``argv``, ``container``, ``binds`` and an output's ``file`` is replaced by the argument ``name``: a literal scalar by its text, a ``used:`` whose ``iri`` names a file or folder and that declares no ``output`` by that path, made absolute, an array a ``used:`` reads by the path of a NumPy ``.npy`` file holding it (a 0-d array by its value), and ``{workdir}`` by the evaluation's working directory, which is emptied before each evaluation. ``{{`` and ``}}`` stand for literal braces. Every declared argument is read by a placeholder and every placeholder names a declared argument or ``workdir``; an argument that is neither a scalar, a path nor an array (a list, a mapping, a table) is refused, and a list of values is swept with the analysis's ``explorations`` instead. A placeholder takes its argument's text as it is, so a conversion or format spec (``{n:03d}``, ``{n!r}``) is refused, and the analysis declares no ``aggregate`` or ``apply_on_dimension``, which a process takes no part in. A process that exits with a non-zero status is refused with the end of what it printed. Under ``execution.timing`` the process runs ``warmup`` + ``repeats`` times and the analysis stores the timing record of a run (``Timing``) beside its outputs, under the part ``command``: an evaluation is the process from start to exit, its start-up included, so an evaluation that does no work (the same command on one step) is the baseline a reader subtracts.
         attributes:
             argv:
                 range: string
@@ -3018,17 +3112,17 @@ classes:
                 multivalued: true
                 inlined: true
                 description: >-
-                    The arrays the program writes, keyed by the name each is stored under, read once its last pass has ended.
+                    The arrays the program writes, keyed by the name each is stored under, read once its last evaluation has ended.
             null_argv:
                 range: string
                 multivalued: true
                 description: >-
-                    The same program reading the same inputs and doing no work, templated as ``argv`` is and run in the same ``container``: the command's own ``argv`` with zero steps, say (``["{python}", "-m", "fastdmf", "{weights}", "--steps", "0"]``). Under ``execution.timing`` it is timed as ``argv`` is, as the part ``null`` of the record, so what starting the process, importing its code and reading its inputs costs is read beside the command's own part, and its largest peak is the record's ``timing__baseline_memory``. A pass that reads nothing (``true``, the program with ``--version``) leaves imports and input reading in the command's peak less that baseline. tvbo never subtracts the null part from the command's.
+                    The same program reading the same inputs and doing no work, templated as ``argv`` is and run in the same ``container``: the command's own ``argv`` with zero steps, say (``["{python}", "-m", "fastdmf", "{weights}", "--steps", "0"]``). Under ``execution.timing`` it is timed as ``argv`` is, as the part ``null`` of the record, so what starting the process, importing its code and reading its inputs costs is read beside the command's own part, and its largest peak is the record's ``timing__baseline_memory``. A null process that reads nothing (``true``, the program with ``--version``) leaves imports and input reading in the command's peak less that baseline. tvbo never subtracts the null part from the command's.
 
     CommandOutput:
         class_uri: tvbo:CommandOutput
         description: >-
-            One array a command writes, read with :func:`tvbo.data.array_formats.read_array` in the format the suffix of its file names (``.npy``, ``.npz``, ``.txt``, ``.csv``, ``.h5``, ``.mat``), under the dims it declares.
+            One array a command writes, read with :func:`tvbo.data.array_formats.read_array` in the format the suffix of its file names (``.npy``, ``.npz``, ``.txt``, ``.csv``, ``.h5``, ``.mat``), under the dims it declares, or one number it prints on its standard output, read by a declared pattern (``stdout``). It declares one of ``file`` and ``stdout``.
         attributes:
             name:
                 range: string
@@ -3039,9 +3133,12 @@ classes:
                 description: "The name the array is stored under, the key of the enclosing ``outputs``."
             file:
                 range: string
-                required: true
                 description: >-
-                    The file the program writes, a template relative to the pass's working directory, which it may not leave.
+                    The file the program writes, a template relative to the evaluation's working directory, which it may not leave.
+            stdout:
+                range: string
+                description: >-
+                    A regular expression over the standard output of the last evaluation, standard error not read: the number its one group captures in its last match, or the whole match where it has none, is the output, a scalar (``stdout: 'loss ([0-9.eE+-]+)'``). It takes no ``dims``.
             key:
                 range: string
                 description: >-
@@ -3438,7 +3535,7 @@ classes:
                 annotations:
                     default: auto
                 description: >-
-                    How many fits are vectorised at once, the rest following in sequence; resolved as `Exploration.n_parallel` is: `auto` (the default) against the cell-count cap and the working-memory budget, an integer as given (1 = one fit at a time).
+                    How many fits are held at once over all devices, the rest following in sequence. The fits are shared among the devices, each vectorising its share: `auto` (the default) takes every usable device and what the working-memory budget holds, an integer is taken as given (1 = one fit at a time).
 
     # =============================================================================
     # Parameter Exploration
@@ -3462,7 +3559,7 @@ classes:
                 range: ExplorationAxis
                 inlined: true
                 description: >-
-                    Exploration axes spanning the search space, keyed by the dotted parameter reference each axis sweeps (e.g. "ReducedWongWang.w" or "FastLinearCoupling.G"). Insertion order is preserved and defines the grid axis order. Each axis references an existing Parameter and supplies the Range to sweep; no new Parameter is created here.
+                    Exploration axes spanning the search space, keyed by the dotted parameter reference each axis sweeps (e.g. "ReducedWongWang.w" or "FastLinearCoupling.G"). Insertion order is preserved and defines the grid axis order. Each axis references an existing Parameter and supplies the Range to sweep, or, on an exploration whose every cell is a whole run (`each_cell: run`), names any slot of the experiment by its dotted path; no new Parameter is created here.
             parameters:
                 multivalued: true
                 range: Parameter
@@ -3541,7 +3638,7 @@ classes:
                 range: ExplorationCell
                 ifabsent: string(simulation)
                 description: >-
-                    What one cell of the exploration computes. 'simulation' (the default): one simulation at the cell's point, which the backend evaluates together with the other cells and may vectorise. 'run': the whole experiment at the cell's point, every algorithm, optimization and observation, as its own run, exactly what a run pinned there (`tvbo run --pin <axis>=<value>`) computes. Each cell then keeps its own wall-time budgets, histories, timing record and stopping records; `tvbo run` runs the cells one after another and a Snakemake kit fans them out as separate jobs, and either way the cells' containers are gathered into the experiment's one container, every output stacked on the swept axes, which are named by their parameter. An output whose length differs between cells (a fit that stops early) is padded with NaN to the longest, and a reference or figure layer selecting one cell (`sel`) reads back the length that cell wrote, matching the swept value exactly; a reference or figure layer across the cells that would reach the padding, along an axis they hold at different extents or of an output some cells never wrote, is refused, and so is a start from the gathered container (`initial_state.from_experiment`). Each cell is labelled and pinned in the type of its slot. Repeating a fit or a tuning under each seed of an `execution.random_seed` axis is the typical use. The axes take static, distinct, finite values (`domain` or `explored_values`) that their slot can take (integers on `execution.random_seed`) and are fanned by Snakemake only, never vectorised and never beside another fanned axis; `--shard`, `--limit` and `--rendered` do not apply, no optimization may start from the exploration (`depends_on`), and the slots that shape an in-process sweep (`observable`, `record`, `algorithms`, `objectives`, `parameters`, `execution`, a non-grid `strategy`, `mode: zip`, `sweep_seeding: from_previous`, `n_trials` above 1, `average`, `n_parallel`, `parallel_mode`, `parallel_batch_size`, `block_size`, and an axis's `builder`, `element_domains`, `reduce` or `transform`) are refused, since the whole run is what each cell computes.
+                    What one cell of the exploration computes. 'simulation' (the default): one simulation at the cell's point, which the backend evaluates together with the other cells and may vectorise. 'run': the whole experiment at the cell's point, every algorithm, optimization and observation, as its own run, exactly what a run pinned there (`tvbo run --pin <axis>=<value>`) computes. Each cell then keeps its own wall-time budgets, histories, timing record and stopping records; `tvbo run` runs the cells one after another and a Snakemake kit fans them out as separate jobs, and either way the cells' containers are gathered into the experiment's one container, every output stacked on the swept axes, each named by its `name`, else by its parameter. An output whose length differs between cells (a fit that stops early) is padded with NaN to the longest, and a reference or figure layer selecting one cell (`sel`) reads back the length that cell wrote, matching the swept value exactly; a reference or figure layer across the cells that would reach the padding, along an axis they hold at different extents or of an output some cells never wrote, is refused, and so is a start from the gathered container (`initial_state.from_experiment`). Each cell is pinned at its value, set at the axis's path as `tvbo run --set` sets it, and labelled by its label (`explored_labels`), a number in the type of its slot. Repeating a fit or a tuning under each seed of an `execution.random_seed` axis is the typical use. The axes take static, distinct values (`domain` or `explored_values`) that their slot can take, `inf` included and NaN not (integers on `execution.random_seed`), or the one value a `values` reference holds, an axis of one point that fans nothing out, read when the experiment runs and recorded by every cell as a scalar coordinate, and are fanned by Snakemake only, never vectorised and never beside another fanned axis; `--shard`, `--limit` and `--rendered` do not apply, no optimization may start from the exploration (`depends_on`), and the slots that shape an in-process sweep (`observable`, `record`, `algorithms`, `objectives`, `parameters`, `execution`, a non-grid `strategy`, `mode: zip`, `sweep_seeding: from_previous`, `n_trials` above 1, `average`, `n_parallel`, `parallel_mode`, `parallel_batch_size`, `block_size`, and an axis's `builder`, `element_domains`, `reduce` or `transform`) are refused, since the whole run is what each cell computes. Pins are set outermost first, so an axis on a bare model parameter beside a `dynamics` axis sets the parameter of the model each cell runs, and a parameter qualified by a model's or a coupling's name is set on that model or coupling only, a model named by its name in any case, its label or its tvboptim class; every cell is pinned as its run pins it before any cell runs, and one that cannot be built, such as one whose model has no such parameter, is refused, and so are two axes on one slot, an axis named like a variable or an axis the result container writes bare, a record value whose `iri` names no curated record, a pin at a label the axis does not list and a pin inside a whole-run axis left unpinned. An axis over the whole `execution` record counts as one on the backend and the accelerator it sets. Refused too is an axis on the experiment's `id`, on its `explorations` or a path into a whole-run exploration or through any exploration's `space`, on a `workflow.` path, on a path through a list or through a record the experiment leaves unset (declare the record in the experiment), and, under `tvbo run`, on `execution.accelerator`, which a Snakemake kit runs, each cell's job taking the GPU its own accelerator asks for. Every cell writes under the result stem of the experiment as declared, whatever model it pins.
 
     AnalysisExploration:
         class_uri: tvbo:AnalysisExploration
@@ -3565,7 +3662,7 @@ classes:
     ExplorationAxis:
         class_uri: tvbo:ExplorationAxis
         description: >-
-            One axis of a parameter exploration grid. Points to an existing Parameter (by dotted reference, e.g. "ReducedWongWang.w" or "FastLinearCoupling.G") and supplies the sweep specification (domain, explored_values, or per-element overrides). No new Parameter is created.
+            One axis of an exploration grid. Points to an existing Parameter (by dotted reference, e.g. "ReducedWongWang.w" or "FastLinearCoupling.G") or, on an exploration whose every cell is a whole run (`each_cell: run`), to any slot of the experiment by its dotted path, and supplies the sweep specification (domain, explored_values with their explored_labels, or per-element overrides). No new Parameter is created.
         slots:
             - label
             - description
@@ -3578,7 +3675,11 @@ classes:
                 annotations:
                     collection_key: true
                 description: >-
-                    Dotted reference to the quantity being swept; also the key of the enclosing `Exploration.space` collection. Format "<scope>.<name>", where <scope> is a Dynamics class name (e.g. "ReducedWongWang.a"), a coupling key (e.g. "FastLinearCoupling.G"), or one of the reserved scopes: "network." for a connectome leaf (e.g. "network.conduction_speed", "network.edges.weight", "network.edges.delay"), "execution.random_seed" for a per-cell noise-seed ensemble, or "initial_conditions.<state_var>" to sweep the initial value of one state variable (a deterministic initial-condition ensemble). On an analysis the one scope is "arguments.<name>", the literal value of one of its declared arguments. Resolved against the enclosing experiment or analysis at runtime.
+                    Dotted reference to the quantity being swept; also the key of the enclosing `Exploration.space` collection. Format "<scope>.<name>", where <scope> is a Dynamics class name (e.g. "ReducedWongWang.a"), a coupling key (e.g. "FastLinearCoupling.G"), or one of the reserved scopes: "network." for a connectome leaf (e.g. "network.conduction_speed", "network.edges.weight", "network.edges.delay"), "execution.random_seed" for a per-cell noise-seed ensemble, or "initial_conditions.<state_var>" to sweep the initial value of one state variable (a deterministic initial-condition ensemble). On an exploration whose every cell is a whole run (`each_cell: run`) it is any dotted path into the experiment, a model parameter being one: `execution.backend`, `execution.precision`, `integration.step_size`, `dynamics`, `network.number_of_nodes`, or a slot of another exploration such as its `parallel_batch_size`, and each cell is the experiment with the axis's value set at that path as `tvbo run --set <path>=<value>` sets it. On an analysis the one scope is "arguments.<name>", the literal value of one of its declared arguments. Resolved against the enclosing experiment or analysis at runtime.
+            name:
+                range: string
+                description: >-
+                    The name of this axis's dimension and coordinate in the container an exploration whose every cell is a whole run (`each_cell: run`) gathers its cells into, which a reference's or a figure layer's `sel` matches and an equation reduces over; the parameter's path where it states none. A `--pin`, a kit's wildcard and a cell's own recorded pin keep the parameter's path. An exploration the backend evaluates in one program names its dimension by the parameter, so an axis of one states no name.
             domain:
                 range: Range
                 inlined: true
@@ -3590,14 +3691,24 @@ classes:
                     Optional decode applied to this axis's value before it is bound to the referenced Parameter: 'none' (default) or 'log10' (the parameter is set to 10 ** value, so an adaptive strategy searches the raw bounds in log10 units — e.g. sigma searched over domain {lo: -2.0, hi: -0.5}). Distinct from a logarithmic grid *spacing*; this is an evaluation-time decode. Forward-compatible with the harmonised `Axis`.
             explored_values:
                 multivalued: true
-                range: float
-                description: "Explicit list of values to sweep (overrides domain)."
+                any_of:
+                    - range: float
+                    - range: string
+                    - range: boolean
+                    - range: ScalarValue
+                description: >-
+                    Explicit list of values to sweep (overrides domain). An exploration the backend evaluates in one program sweeps numbers; a whole-run exploration (`each_cell: run`) takes any value its slot takes: a number, a string such as a backend or a precision, a boolean, or a mapping such as `{iri: tvbo:models/Kuramoto}` or a whole record. A value is read in its slot's type: text that spells a number, such as `1e-3`, which YAML reads as text, is a number where the slot is numeric and stays text where the slot takes text.
+            explored_labels:
+                multivalued: true
+                range: string
+                description: >-
+                    The label of each of `explored_values`, one per value and in its order, which names the cell as its wildcard, its `--pin` value and its coordinate in the gathered container. A scalar is its own label, a boolean spelled as YAML writes it (`true`, `false`), and a mapping whose only key is `iri` is labelled by that IRI; a whole-run exploration whose values include any other mapping, such as a whole `integration` record, declares a label for every value. Each label is one word of letters, digits and `_.:/+-`, distinct from the others, with no `..` segment and no leading `/`, so its cell's results stay in the experiment's folder, whose value as a command line reads it back names that label alone (`01` and `1e3` serve, `true` does not, nor do two numbers within a relative 1e-9 of each other).
             values:
                 range: DataRef
                 inlined: true
                 slot_uri: prov:used
                 description: >-
-                    The axis's points read from another run's or an analysis's array (`values: {experiment: 2, output: <name>, sel: {...}}`), whose leading axis gives the points: a fit's per-node vectors, one per repetition, with `sel` dropping any other axis. The reference is read on the Python side when the experiment runs, as a builder's arguments are, so the script never carries the array, and its source is a dependency of the experiment. It stands alone on its axis, never beside `explored_values`, `domain`, `element_domains` or a `builder`, and a reference whose leading axis is labelled by node while other axes follow it is refused, since it would sweep the nodes.
+                    The axis's points read from another run's or an analysis's array (`values: {experiment: 2, output: <name>, sel: {...}}`), whose leading axis gives the points: a fit's per-node vectors, one per repetition, with `sel` dropping any other axis. An array of one value is an axis of one point, such as a fit's selected value run again under several seeds. The reference is read on the Python side when the experiment runs, as a builder's arguments are, so the script never carries the array, and its source is a dependency of the experiment. It stands alone on its axis, never beside `explored_values`, `domain`, `element_domains` or a `builder`, and a reference whose leading axis is labelled by node while other axes follow it is refused, since it would sweep the nodes.
             element_domains:
                 multivalued: true
                 range: Range
@@ -4001,16 +4112,16 @@ classes:
             wall_time_budget:
                 range: float
                 description: >-
-                    Wall-clock seconds the tuning may run, a positive number counted from the start of its first stage. The clock is read at the recorded iterations (those the history keeps, set by `save_every`), and the loop stops after the first of them at which the budget is used up: no later iteration updates the parameters, no later stage runs, the stopping iteration, counted within the stage it stopped in, is recorded as `stopped_at`, the history ends with it, and a `selection` restores its best iterate as it would after the last stage. Refused on an algorithm that runs inside an exploration's cells or over a cohort on device, where the iterations of many runs share one loop, and on one that runs as another algorithm's nested include, inside that algorithm's traced loop. Absent, the algorithm runs all its iterations.
+                    Wall-clock seconds the tuning may run, a positive number of the seconds the history track `wall_time` counts: those since its first stage began, less the compilation and run of each stage's simulation of its starting point (`save_every` lists what they include). The loop stops after the first recorded iteration (one the history keeps, set by `save_every`) whose `wall_time` reaches the budget: no later iteration updates the parameters, no later stage runs, the stopping iteration, counted within the stage it stopped in, is recorded as `stopped_at`, the history ends with it, and a `selection` restores its best iterate as it would after the last stage. Refused on an algorithm that runs inside an exploration's cells or over a cohort on device, where the iterations of many runs share one loop, and on one that runs as another algorithm's nested include, inside that algorithm's traced loop. Absent, the algorithm runs all its iterations.
             save_every:
                 range: integer
                 minimum_value: 1
                 description: >-
-                    Number of iterations between the records of the algorithm's history. The tracked observations and the tuned parameters are stored at the first iteration and at every save_every-th one (iterations 0, save_every - 1, 2 × save_every - 1, ...); 1 stores every iteration. Every stage of a schedule in `stages` records at this interval, and the history holds the records of the stages `history` names, the last one the run reached unless it names every stage. The `iteration` coordinate of the stored history holds the iteration numbers, counted within each stage as `stopped_at` is. Absent, the interval follows the number of iterations the run or the stage takes (1 up to 99 iterations, 10 up to 999, 100 up to 9,999 and so on) and the `iteration` coordinate counts the records. Refused where no history is kept: on an algorithm that runs inside an exploration's cells, over a cohort on device, or as another algorithm's nested include.
+                    Number of iterations between the records of the algorithm's history. The tracked observations, the tuned parameters and the track `wall_time` (stored as `algorithm__<name>__history__wall_time`) are stored at the first iteration and at every save_every-th one (iterations 0, save_every - 1, 2 × save_every - 1, ...); 1 stores every iteration. Every stage of a schedule in `stages` records at this interval, and the history holds the records of the stages `history` names, the last one the run reached unless it names every stage. The `iteration` coordinate of the stored history holds the iteration numbers, counted within each stage as `stopped_at` is. Absent, the interval follows the number of iterations the run or the stage takes (1 up to 99 iterations, 10 up to 999, 100 up to 9,999 and so on) and the `iteration` coordinate counts the records. `wall_time` holds the wall-clock seconds the algorithm has run since its first stage began, read on the host, one round trip per recorded iteration, once the iteration's simulation, update targets and recorded values have been computed: the tracing and compilation of its tuning loop, the tracing of its per-period simulation, the simulation periods that fill a sliding window and the work between stages are counted, and the compilation and run of the simulation of each stage's starting point, kept as the result's `pre_tuning`, are not. The history keeps the names `wall_time` and `stage` (see `history`) for its own tracks, so an observation, function or update target of the algorithm named either is refused at load. Refused where no history is kept: on an algorithm that runs inside an exploration's cells, over a cohort on device, or as another algorithm's nested include.
             history:
                 range: StageHistory
                 description: >-
-                    Which stages of the schedule in `stages` the algorithm's history holds. Absent or `last_stage`, the records of the last stage the run reached. `all_stages` keeps the records of every stage the run reached, joined along the `iteration` axis in stage order, and adds the history track `stage` (stored as `algorithm__<name>__history__stage`), which names each record's stage, counted from 0 in the declared order as the `stage` axis of a per-stage `selection` is. The iteration numbers count within each stage, as `stopped_at` does, so a record is named by its stage and its iteration; `selected_iteration` counts on across stages, as the iterations of the stages before plus the iteration within its own. The result's `n_iterations` is then the sum over the stages the run reached, and the convergence deltas span them all. Refused on an algorithm without `stages`, and where no history is kept: on an algorithm that runs inside an exploration's cells, over a cohort on device, or as another algorithm's nested include.
+                    Which stages of the schedule in `stages` the algorithm's history holds. Absent or `last_stage`, the records of the last stage the run reached. `all_stages` keeps the records of every stage the run reached, joined along the `iteration` axis in stage order, so `wall_time` counts on across them as `save_every` states, and adds the history track `stage` (stored as `algorithm__<name>__history__stage`), which names each record's stage, counted from 0 in the declared order as the `stage` axis of a per-stage `selection` is. The iteration numbers count within each stage, as `stopped_at` does, so a record is named by its stage and its iteration; `selected_iteration` counts on across stages, as the iterations of the stages before plus the iteration within its own. The result's `n_iterations` is then the sum over the stages the run reached, and the convergence deltas span them all. Refused on an algorithm without `stages`, and where no history is kept: on an algorithm that runs inside an exploration's cells, over a cohort on device, or as another algorithm's nested include.
 
     # Continuation & bifurcation analysis: toolkit-agnostic; toolkit-specific options go in the `options` slot.
 
@@ -4343,7 +4454,11 @@ classes:
             - parameters
             - duration
             - description
+            - record
         slot_usage:
+            record:
+                description: >-
+                    Whether the result container keeps the run's trajectory, as `integration__trajectory`. True keeps it beside every other output, false keeps it out, so a timed forward run declared that way stores its timing record alone; left unset, a run that writes nothing else (no exploration, observation, continuation or fit) keeps it. Saving every output (`tvbo run --save-all`) keeps it whatever this says. A run declared false that recorded nothing else, on a backend that records nothing of its own, is refused when its result is saved. Observations computed from the trajectory are kept or not by their own `record`.
             duration:
                 description: >-
                     Length of the MEASURED window — what the run hands back. Any `transient_time` is prepended to it, so total integrated time is `transient_time + duration` and raising the settle never shortens the data. Every backend measures this same window.
@@ -4559,25 +4674,25 @@ classes:
                 range: Timing
                 inlined: true
                 description: >-
-                    Declares that the run is timed and stores its timing record in the result (Timing). Read on the experiment's own `execution`, by the backends that can time a run (tvboptim, tvb), and on a study analysis's, by the backend that runs a command (`command`); every other backend, and an `execution` nested under an exploration, optimization, algorithm, inference or continuation, refuses it by name. Unset, no pass is repeated and nothing is recorded.
+                    Declares that the run is timed and stores its timing record in the result (Timing). Read on the experiment's own `execution`, by the backends that can time a run (tvboptim, tvb), and on a study analysis's, by the backend that runs a command (`command`); every other backend, and an `execution` nested under an exploration, optimization, algorithm, inference or continuation, refuses it by name. Unset, each part is evaluated once and nothing is recorded.
 
     Timing:
         class_uri: tvbo:Timing
         description: >-
-            The timing record of a run. A pass is one evaluation, by the program the backend built, of a part the experiment declares: its forward run (part `integration`) and each of its explorations (a part under the exploration's name). Every part is evaluated `warmup` + `repeats` times from the same state, so every pass returns the same result and the run's result is that of the last. The result holds `timing__wall_time` (seconds per timed pass, summed over the parts, on the dimension `pass`), `timing__part_wall_time` (the same per part, on `part` and `pass`), `timing__first_call` (seconds of the first pass the run made, which pays tracing and compilation, summed over the parts), `timing__finite` (1 when every floating-point value the last pass returned is finite, else 0), `timing__peak_memory` (the peak resident set size of the measured process in bytes, a high-water mark the kernel keeps, which only grows), `timing__device_peak_memory` (peak bytes in use per accelerator device, on `device`, where JAX reports them), `timing__baseline_memory` (that mark before the first pass, so that `timing__peak_memory` less it is what the timed passes, warmup included, added over a process that has imported its code, read its inputs and done nothing else; each path below states what its two include, and a path that cannot state that difference records no baseline), and `timing__load_average` (the 1-minute load average when the run ends) beside `timing__n_cpus` (the CPUs the process may run on), from which a reader judges whether the machine was quiet. Every `timing__` variable carries the machine as attributes, `host`, `cpu_model` and, where JAX sees an accelerator, `gpu_model`. Timings compare within one machine class, its `cpu_model` and `gpu_model`, the host being kept and never compared: an analysis refuses timing records of different classes across its arguments, an argument's `stack` compares them along its declared dims and labels each entry with its machine as coordinates there, and a gather refuses cells or shards timed on different classes. An optimization, algorithm or inference runs once and is not a timed part; its memory is in the peak. On tvboptim a part is evaluated by its compiled program and the clock stops when the device has finished. The forward run's part is the compiled solve with what it records in its loop: an observation computed from the trajectory after the solve is outside the pass, where an exploration's cell computes its observable inside the compiled program, so an observation's cost is timed by exploring it. An exploration is timed at its one mapped execution, so a search (`strategy: nsga2`), a warm-started sweep (`sweep_seeding: from_previous`) and a branch restart, which are host loops over many compiled calls, are refused. On tvb a pass is `simulator.run()`, monitors included, on a simulator built anew from the same script outside the clock. On tvboptim and tvb the measured process is tvbo's own: the baseline is its peak before the first pass of its first part, once it has built what it runs and loaded its inputs, and the peak is read when the run ends, so the difference also holds what the run did after its passes, such as an observation computed from the trajectory. The mark only grows, so only the first timed run a process records states a baseline; a later one records none, and its `timing__peak_memory` says why in the attribute `no_baseline_memory`. A workflow kit runs one experiment per process, so its records always state one. Untimed work earlier in the process that peaked above the passes is held in the baseline too, which the record cannot tell. A study analysis run in its `environment` has one part per library call, named by its step (or by the analysis for one `callable`), a pass being one evaluation of every call in order inside the driver's process, timed from each call's start until what it returned is ready, so the interpreter's start-up, the imports and the reading of the inputs are outside the clock; its outputs are those of the last pass, `timing__peak_memory` is the peak resident set size of that process across all its passes, its interpreter, imports and inputs included, and `timing__baseline_memory` that peak once the imports and inputs are in, before the first pass. A study analysis run by the `command` backend has one part, `command`, a pass being one run of its process (`Command`), process start included; its outputs are those of the last pass, `timing__peak_memory` is the largest peak resident set size of one pass's process, its start-up, imports and input reading included, as the kernel reports it for that process once it exits, and no device memory is recorded. A command that declares `null_argv` has a second part, `null`, the same passes of that process, kept out of `timing__wall_time` and `timing__first_call` so that start-up is never subtracted unseen, and its largest peak is the `timing__baseline_memory`, which meets the rule above when `null_argv` runs the same program on the same inputs with zero work; a command without one records no baseline.
+            The timing record of a run. An evaluation is one execution, by the program the backend built, of a part the experiment declares: its forward run (part `integration`) and each of its explorations (a part under the exploration's name). Every part is evaluated `warmup` + `repeats` times from the same state, so every evaluation returns the same result and the run's result is that of the last; the `repeats` timed evaluations lie along the dimension `evaluation`, the `warmup` evaluations before them along none. The result holds `timing__wall_time` (seconds per timed evaluation, summed over the parts, on `evaluation`), `timing__part_wall_time` (the same per part, on `part` and `evaluation`), `timing__first_call` (seconds of the first evaluation the run made, which pays tracing and compilation, summed over the parts), `timing__finite` (1 when every floating-point value the last evaluation returned is finite, else 0), `timing__peak_memory` (the peak resident set size of the measured process in bytes, a high-water mark the kernel keeps, which only grows), `timing__device_peak_memory` (peak bytes in use per accelerator device, on `device`, where JAX reports them), `timing__baseline_memory` (that mark before the first evaluation, so that `timing__peak_memory` less it is what the evaluations, warmup included, added over a process that has imported its code, read its inputs and done nothing else; each path below states what its two include, and a path that cannot state that difference records no baseline), and `timing__load_average` (the 1-minute load average when the run ends) beside `timing__n_cpus` (the CPUs the process may run on), from which a reader judges whether the machine was quiet. Every `timing__` variable carries the machine as attributes, `host`, `cpu_model` and, where JAX sees an accelerator, `gpu_model`. Timings compare within one machine class, its `cpu_model` and `gpu_model`, the host being kept and never compared: an analysis refuses timing records of different classes across its arguments, an argument's `stack` compares them along its declared dims and labels each entry with its machine as coordinates there, and a gather of cells timed on different classes keeps every cell, its record naming no machine of its own (`machine_per_cell`) and each cell's in coordinates over the gathered axes (`cell_machine__host`, `cell_machine__cpu_model`, `cell_machine__gpu_model`), as a read of a per-subject cohort does along `subject`. A read of such a record is the record of the one class of the cells it reads, with the host where they all name the same, and a read across cells of two classes is refused, unless an analysis maps over the axes the classes differ along (`apply_on_dimension`), which reads each cell on its own machine and refuses different classes across the arguments of one cell; what it computes from each cell names that cell's machine the same way over the mapped axes, and an `aggregate` over a mapped axis refuses cells of different classes along it. A read of a record's labels alone (`coordinate`) holds to no class, and a figure layer's `transform`, which reads the whole array before the reference's `sel`, is refused over cells of two classes whatever the `sel` selects. A gather refuses shards timed on different classes, the first of whose records it would keep for all, and a cell that is itself a gather of cells timed on several. An optimization, algorithm or inference runs once and is not a timed part; its memory is in the peak. On tvboptim a part is evaluated by its compiled program and the clock stops when the device has finished. The forward run's part is the compiled solve with what it records in its loop: an observation computed from the trajectory after the solve is outside the evaluation, where an exploration's cell computes its observable inside the compiled program, so an observation's cost is timed by exploring it. An exploration is timed at its one mapped execution, so a search (`strategy: nsga2`), a warm-started sweep (`sweep_seeding: from_previous`) and a branch restart, which are host loops over many compiled calls, are refused. On tvb an evaluation is `simulator.run()`, monitors included, on a simulator built anew from the same script outside the clock. On tvboptim and tvb the measured process is tvbo's own: the baseline is its peak before the first evaluation of its first part, once it has built what it runs and loaded its inputs, and the peak is read when the run ends, so the difference also holds what the run did after its evaluations, such as an observation computed from the trajectory. The mark only grows, so only the first timed run a process records states a baseline; a later one records none, and its `timing__peak_memory` says why in the attribute `no_baseline_memory`. A workflow kit runs one experiment per process, so its records always state one. Untimed work earlier in the process that peaked above the evaluations is held in the baseline too, which the record cannot tell. A study analysis run in its `environment` has one part per library call, named by its step (or by the analysis for one `callable`), an evaluation being one call of its step inside the driver's process, which calls every step in order before it calls the first again, timed from the call's start until what it returned is ready, so the interpreter's start-up, the imports and the reading of the inputs are outside the clock; its outputs are those of the last evaluation, `timing__peak_memory` is the peak resident set size of that process across all its evaluations, its interpreter, imports and inputs included, and `timing__baseline_memory` that peak once the imports and inputs are in, before the first evaluation. A study analysis run by the `command` backend has one part, `command`, an evaluation being one run of its process (`Command`), process start included; its outputs are those of the last evaluation, `timing__peak_memory` is the largest peak resident set size of one evaluation's process, its start-up, imports and input reading included, as the kernel reports it for that process once it exits, and no device memory is recorded. A command that declares `null_argv` has a second part, `null`, the same evaluations of that process, kept out of `timing__wall_time` and `timing__first_call` so that start-up is never subtracted unseen, and its largest peak is the `timing__baseline_memory`, which meets the rule above when `null_argv` runs the same program on the same inputs with zero work; a command without one records no baseline.
         attributes:
             warmup:
                 range: integer
                 minimum_value: 0
                 ifabsent: integer(1)
                 description: >-
-                    Passes evaluated and discarded before the timed ones, which pay tracing and compilation; 1 unless declared.
+                    Evaluations made and discarded before the timed ones, which pay tracing and compilation; 1 unless declared.
             repeats:
                 range: integer
                 required: true
                 minimum_value: 1
                 description: >-
-                    Timed passes, the length of the `pass` dimension of `timing__wall_time`.
+                    Timed evaluations of each part; sets the length of the `evaluation` dimension of `timing__wall_time`.
 
     DistributionConfig:
         class_uri: tvbo:DistributionConfig
@@ -4718,7 +4833,7 @@ classes:
     WorkflowConfig:
         class_uri: tvbo:WorkflowConfig
         description: >-
-            Declarative orchestration for rendering a parameter sweep into a distributed, reproducible workflow (Slurm array, Snakemake, Nextflow). Backend- and engine-independent: it names *what* to distribute, *where* results go, and the per-engine resources, while each engine emitter renders the concrete artefact. Declared on a study as ``workflow`` and refined per experiment via ``workflow_overrides``; unset fields fall back to the emitter's defaults so an override sets only what it names.
+            Declarative orchestration for rendering a parameter sweep into a distributed, reproducible workflow (Slurm array, Snakemake, Nextflow). Backend- and engine-independent: it names *what* to distribute, *where* results go, and the per-engine resources, while each engine emitter renders the concrete artefact. Declared on a study as ``workflow`` and refined per experiment and per analysis by their own ``workflow``; unset fields fall back to the emitter's defaults so an override sets only what it names.
         attributes:
             out_dir:
                 range: string
@@ -4786,6 +4901,9 @@ classes:
             - part
             - environment
             - explorations
+        slot_usage:
+            model:
+                readonly: "Set from `dynamics.name` when the experiment loads; name or change the model under `dynamics`."
         attributes:
             id:
                 identifier: true
@@ -4934,7 +5052,7 @@ classes:
                 range: WorkflowConfig
                 inlined: true
                 description: >-
-                    Study-wide default orchestration for rendering its experiments' sweeps into distributed workflows (Slurm/Snakemake/Nextflow). Individual experiments refine it via ``workflow_overrides``.
+                    Study-wide default orchestration for rendering its experiments' sweeps into distributed workflows (Slurm/Snakemake/Nextflow). Each experiment and each analysis refines it through its own ``workflow``.
             simulation_experiments:
                 alias: experiments
                 multivalued: true

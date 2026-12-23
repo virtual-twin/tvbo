@@ -169,7 +169,15 @@ class CouplingBehaviour(Catalogued):
 
         return templater.format_code(rendered_code)
 
-    def report(self, format: str = "markdown", outputfile: str | None = None, parameters: bool = True, equations=None) -> str:
+    def report(
+        self,
+        format: str = "markdown",
+        outputfile: str | None = None,
+        parameters: bool = True,
+        equations=None,
+        inputs=(),
+        reorder: bool = False,
+    ) -> str:
         """Render a human-readable markdown (or pdf) report for this coupling.
 
         Includes pre/post expressions, the full assembled coupling equation (``Coupling.equation``), and the parameter table.
@@ -178,7 +186,9 @@ class CouplingBehaviour(Catalogued):
             format: ``markdown``/``md`` or ``pdf``.
             outputfile: Where to write the rendering, if anywhere.
             parameters: Emit the parameter table. A host report that already glossaries these symbols passes ``False`` — a study's Methods lists them beside the model's, so the table here would repeat rows the reader has just read, uncaptioned and unnumbered.
+            inputs: The model inputs the coupling feeds, which name its equation (:func:`tvbo.utils.report.coupling_latex`); without them it prints its right-hand side alone.
             equations: A ``tvbo.utils.report.Equations`` to number and anchor the coupling equation with. Without one it renders bare, and in a study report that is the only unnumbered equation on the page — the reader can cite every state equation and not the coupling that joins them.
+            reorder: Print the terms in SymPy's canonical order rather than as the recipe writes them (:func:`tvbo.utils.report.equation_latex`).
         """
         from tvbo import templates
 
@@ -187,7 +197,7 @@ class CouplingBehaviour(Catalogued):
             raise ValueError("format must be one of: markdown, md, pdf")
 
         template = templates.lookup.get_template("report/tvbo-report-coupling.md.mako")
-        md = template.render(coupling=self, parameters=parameters, equations=equations)
+        md = template.render(coupling=self, parameters=parameters, equations=equations, inputs=inputs, reorder=reorder)
 
         if outputfile:
             if fmt == "pdf":
@@ -292,6 +302,15 @@ class CouplingBehaviour(Catalogued):
             )
         return scalings[0] if scalings else None
 
+    def filled(self):
+        """Fill the coupling from the function it names, then give it the default post-expression where it still declares none, and return it: as a loaded network fills each of its couplings (`tvbo.behaviour.experiment._fill_network_couplings`) and a cell's coupling set from an axis value (`tvbo.run.study.set_slot`).
+
+        A coupling is keyed by its role in the network ('excitatory', 'delayed'), so the function it instantiates is what its ``iri`` states — written ``iri:`` or under the older spelling ``type:``, which the schema declares as an alias of it — else its ``name`` (:meth:`IriEnrichable.enrich`). One that already carries its pre-expression names nothing to fill. The default comes after the fill, so a curated function's own post-expression is the one the coupling takes (:meth:`fill_post_expression`).
+        """
+        if not getattr(self, "pre_expression", None):
+            self.enrich()
+        return self.fill_post_expression()
+
     def fill_post_expression(self):
         """Give the coupling the default post-expression where it declares none, warn when its global scaling acts twice, and return it.
 
@@ -377,55 +396,64 @@ class CouplingBehaviour(Catalogued):
 
     @staticmethod
     def _edge_indexing(delays=False):
-        """The index symbols a symbolic coupling is written in, and readers placing a state at either end of an edge.
+        """The receiving node, the node count, and the forms a symbolic coupling writes an edge in.
 
-        Returns ``(i, j, N, w, incoming, local)``: the receiving and the summed node, the node count, the weight base, and two readers taking a state's name — ``incoming`` gives it at the summed node, ``sn[j, t - tau[i, j]]`` under *delays* and ``sn[j]`` otherwise, and ``local`` gives it at the receiving node, ``sn[i]``.
+        Returns ``(i, n, summed, incoming, local)``. ``n`` is the node count under tvbo's name for that axis, ``n_nodes``, so a coupling parameter named ``N`` is never read as it. ``summed(term)`` is ``term`` weighted by ``w[i, j]`` and summed over every node ``j``, its last index ``n - 1`` held unevaluated so it prints in that order. ``incoming`` and ``local`` take a state's name and give it at the summed and at the receiving node: under *delays* each is a function of the time it is read at, ``theta_j(t - tau[i, j])`` and ``theta_i(t)``, sympy's notation for a quantity in time; otherwise ``theta[j]`` and ``theta[i]``.
         """
-        from sympy import IndexedBase, Symbol, symbols
+        from sympy import Add, Function, IndexedBase, Sum, Symbol, symbols
 
-        i, j, N = symbols("i j N")
-        t, tau = Symbol("t"), IndexedBase("tau")
+        from tvbo.codegen.dims import N_NODES
+
+        i, j, n = symbols(f"i j {N_NODES}")
+        t, tau, w = Symbol("t"), IndexedBase("tau"), IndexedBase("w")
+
+        def summed(term):
+            return Sum(w[i, j] * term, (j, 0, Add(n, -1, evaluate=False)))
 
         def incoming(sn):
-            return IndexedBase(sn)[j, t - tau[i, j]] if delays else IndexedBase(sn)[j]
+            return Function(f"{sn}_j")(t - tau[i, j]) if delays else IndexedBase(sn)[j]
 
         def local(sn):
-            return IndexedBase(sn)[i]
+            return Function(f"{sn}_i")(t) if delays else IndexedBase(sn)[i]
 
-        return i, j, N, IndexedBase("w"), incoming, local
+        return i, n, summed, incoming, local
 
-    def symbolic(self, delays=False):
+    def symbolic(self, delays=False, states=()):
         """Full symbolic coupling equation with proper indexed state variables.
 
-        Resolves all expression styles (``theta_j``/``theta_i``, ``x_j``/``x_i``, ``incoming_states``/``local_states``) into proper ``IndexedBase`` notation and wraps the pre-expression in a weighted summation over connected nodes.
+        Resolves all expression styles (``theta_j``/``theta_i``, ``x_j``/``x_i``, ``incoming_states``/``local_states``) into the states at either end of an edge and wraps the pre-expression in a weighted summation over connected nodes (:meth:`_edge_indexing`). A parameter that takes a value per node, by its declared layout (:func:`tvbo.classes.optimization.layout`), is written ``a[i]`` in the post-expression, which is evaluated at the receiving node.
 
         Parameters
         ----------
         delays : bool
-            If True, incoming states carry an explicit time-delay index:
-            ``y1[j, t - tau[i, j]]`` instead of plain ``y1[j]``.
+            If True, every state is read at its time, the incoming one delayed: ``y1_j(t - tau[i, j])`` and ``y1_i(t)`` instead of ``y1[j]`` and ``y1[i]``.
+        states : sequence of str
+            The states the coupling reads where it declares none, as a curated coupling written in ``x_j`` and ``x_i`` does not; without them those stay as written.
 
         Returns:
         -------
         sympy.Expr
-            E.g. ``Sum(w[i, j]*sin(theta[j] - theta[i]), (j, 0, N - 1))/N``
+            E.g. ``a*Sum(w[i, j]*sin(theta[j] - theta[i]), (j, 0, n_nodes - 1))``
 
         Notes:
         -----
         Parsing and substitution both stay inside ``evaluate(False)`` so that sympy neither canonicalizes signs nor reorders an ``Add`` before the states are indexed. In the factored case a bare state name refers to the summed (``j``) node even where it is declared ``local``; only an explicit ``_i`` stays local.
         """
         import sympy as sp
-        from sympy import Sum, Symbol
+        from sympy import IndexedBase, Symbol
 
+        from tvbo.classes.optimization import layout
+        from tvbo.codegen.dims import N_NODES
         from tvbo.parse.expression import parse_eq
 
         self.fill_post_expression()
 
-        i, j, N, w, _incoming, _local = self._edge_indexing(delays)
+        i, n, summed, _incoming, _local = self._edge_indexing(delays)
         gx = Symbol("gx")
 
-        incoming = [str(s) for s in (self.incoming_states or [])]
         local = [str(s) for s in (self.local_states or [])]
+        incoming = [str(s) for s in (self.incoming_states or ([] if local else states))]
+        receiving = local or incoming  # a coupling that declares no local state reads its incoming ones at the receiving node
 
         subs_map = {}
         for sn in incoming:
@@ -435,22 +463,22 @@ class CouplingBehaviour(Catalogued):
 
         for sn in incoming:
             subs_map[Symbol(f"{sn}_j")] = _incoming(sn)
-        for sn in local:
+        for sn in receiving:
             subs_map[Symbol(f"{sn}_i")] = _local(sn)
 
         if incoming:
             subs_map[Symbol("x_j")] = _incoming(incoming[0])
-        if local:
-            subs_map[Symbol("x_i")] = _local(local[0])
+        if receiving:
+            subs_map[Symbol("x_i")] = _local(receiving[0])
 
         if incoming:
             subs_map[Symbol("incoming_states")] = _incoming(incoming[0])
-        if local:
-            subs_map[Symbol("local_states")] = _local(local[0])
+        if receiving:
+            subs_map[Symbol("local_states")] = _local(receiving[0])
 
         local_dict = {str(k): k for k in subs_map}
         local_dict["gx"] = gx
-        local_dict["N"] = N
+        local_dict["N"] = n
         for pname in self.parameters or {}:
             local_dict[str(pname)] = Symbol(str(pname))
 
@@ -460,16 +488,22 @@ class CouplingBehaviour(Catalogued):
             if not isinstance(pre_expr, (list, tuple)):
                 pre_indexed = pre_expr.subs(subs_map)
 
+        post_subs = subs_map | {
+            Symbol(str(name)): IndexedBase(str(name))[i]
+            for name, parameter in (self.parameters or {}).items()
+            if layout(parameter)[:1] == (N_NODES,)
+        }
         if isinstance(pre_expr, (list, tuple)):
             pre_subs = dict(subs_map)
             for sn in set(incoming) | set(local):
                 pre_subs[Symbol(sn)] = _incoming(sn)
-            return self._factored_symbolic(pre_expr, post_expr, subs_map, pre_subs, w, i, j, N)
+            return self._factored_symbolic(pre_expr, post_expr, post_subs, pre_subs, summed)
 
-        gx_sum = Sum(w[i, j] * pre_indexed, (j, 0, N - 1))
-        return post_expr.subs({gx: gx_sum})
+        edge_sum = summed(pre_indexed)
+        with sp.evaluate(False):
+            return post_expr.subs(post_subs).subs({gx: edge_sum})
 
-    def _factored_symbolic(self, pre_expr, post_expr, subs_map, pre_subs, w, i, j, N):
+    def _factored_symbolic(self, pre_expr, post_expr, post_subs, pre_subs, summed):
         """Assemble the symbolic form of a factored (vectorized) coupling.
 
         The k-th pre component is summed into ``gx_k`` and the post recombines them. When the post is linear in the ``gx_k`` — the usual case — this collapses to the canonical single sum ``c = Sum_j w[i,j] * sum_k a_k(x_i) * pre_k(x_j)`` and lets ``trigsimp`` fold the per-edge term; otherwise the explicit ``gx_k = Sum(w * pre_k)`` form is kept. Built outside the caller's ``evaluate(False)`` block so the sum, the coefficients and ``trigsimp`` evaluate.
@@ -477,11 +511,11 @@ class CouplingBehaviour(Catalogued):
         A folded odd-trig term is shown in the physics convention ``f(incoming - local)``: sympy canonicalises ``f(x_j - x_i)`` to ``-f(x_i - x_j)``, so it is rebuilt positive-first.
         """
         import sympy as sp
-        from sympy import Sum, Symbol
+        from sympy import Symbol
 
         pre_k = [comp.subs(pre_subs) for comp in pre_expr]
         gxk = [Symbol(f"gx_{k}") for k in range(len(pre_k))]
-        post_indexed = post_expr.subs(subs_map)
+        post_indexed = post_expr.subs(post_subs)
         coeffs = [post_indexed.coeff(g) for g in gxk]
         if sp.expand(post_indexed - sum(a * g for a, g in zip(coeffs, gxk, strict=True))) == 0:
             edge = sp.trigsimp(sum(a * p for a, p in zip(coeffs, pre_k, strict=True)))
@@ -494,8 +528,8 @@ class CouplingBehaviour(Catalogued):
                 )
                 with sp.evaluate(False):
                     edge = rest.func(sp.Add(*terms, evaluate=False))
-            return Sum(w[i, j] * edge, (j, 0, N - 1))
-        return post_indexed.subs({g: Sum(w[i, j] * p, (j, 0, N - 1)) for g, p in zip(gxk, pre_k, strict=True)})
+            return summed(edge)
+        return post_indexed.subs({g: summed(p) for g, p in zip(gxk, pre_k, strict=True)})
 
     def summed_inputs(self, delays=False):
         """Summed inputs ``gx_k`` of a factored / vectorized coupling.
@@ -503,7 +537,7 @@ class CouplingBehaviour(Catalogued):
         A factored coupling emits a *list* pre-expression whose k-th component is summed over the graph into ``gx_k = Sum_j w[i,j] * (c_pre)_k(x_j)``, which the post-expression then recombines. Returns ``[(gx_k, sum_expr), ...]`` so a report can state precisely what ``gx_0``, ``gx_1``, … mean; empty for a scalar coupling.
         """
         import sympy as sp
-        from sympy import Sum, Symbol
+        from sympy import Symbol
 
         from tvbo.parse.expression import parse_eq
 
@@ -512,7 +546,7 @@ class CouplingBehaviour(Catalogued):
         if not isinstance(pre, (list, tuple)):
             return []
 
-        i, j, N, w, _incoming, _ = self._edge_indexing(delays)
+        _, _, summed, _incoming, _ = self._edge_indexing(delays)
         states = {str(s) for s in (self.incoming_states or [])} | {str(s) for s in (self.local_states or [])}
 
         # In a summed pre a bare state (or its `_j` alias) is the incoming (j) node.
@@ -520,7 +554,7 @@ class CouplingBehaviour(Catalogued):
         for sn in states:
             subs[Symbol(sn)] = _incoming(sn)
             subs[Symbol(f"{sn}_j")] = _incoming(sn)
-        return [(Symbol(f"gx_{k}"), Sum(w[i, j] * comp.subs(subs), (j, 0, N - 1))) for k, comp in enumerate(pre)]
+        return [(Symbol(f"gx_{k}"), summed(comp.subs(subs))) for k, comp in enumerate(pre)]
 
     def plot(self, weights=None, node_idx=0, xs=None, ax=None, **kwargs):
         """Plot the coupling output against a single input state component.

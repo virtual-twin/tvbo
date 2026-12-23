@@ -227,7 +227,7 @@ def _verify(runs: list[_Run], spec: Path) -> None:
                 changed.append(f"{run.label}: {problem}")
         elif recorded is None:
             changed.append(
-                f"{run.label}: its record holds no digest of an experiment, as a run of a slice of a sweep (`--limit`, `--shard`) or of a rendered script (`--rendered`) holds none"
+                f"{run.label}: its record holds no digest of an experiment, as a run of part of one (`--limit`, `--shard`, `--pin`, `--max-iterations`) or of a rendered script (`--rendered`) holds none"
             )
         else:
             if (run.plan, study, name) not in digests:

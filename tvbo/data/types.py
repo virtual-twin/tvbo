@@ -26,7 +26,8 @@ from matplotlib.animation import FuncAnimation
 
 import tvbo.jax.xarray_pytrees  # noqa: F401 – registers xr types as JAX pytrees
 from tvbo.classes.network import Network
-from tvbo.data.experiment_result_io import RESULT_SECTIONS, write_container
+from tvbo.codegen.dims import NODE, NODE_AXES, pair_dims
+from tvbo.data.experiment_result_io import RESULT_SECTIONS, container_name, write_container
 from tvbo.utils import Bunch, as_list, format_pytree_as_string, keyed_items
 from tvbo.utils.pytree import Pytree
 
@@ -76,6 +77,37 @@ def _to_dataarray(raw_data, raw_time=None, state_names=None, nodes=None):
         else:
             coords["node"] = list(range(n_nodes))
     return xr.DataArray(data=data_np, dims=dims, coords=coords)
+
+
+def declared_mode_axis(data: np.ndarray, modes: int | None) -> tuple:
+    """*data*, a backend's ``(time, variable, node, mode)`` array or a leading part of it, with its axis names, the ``mode`` axis kept only where the model declares modes (*modes*, its ``number_of_modes``, above one): a result's axes follow the experiment, so a one-mode model has no mode axis on any backend, whatever size the backend's own array gave it. A mode axis wider than the one mode declared is refused; with no declaration to follow (*modes* None, as for keyed models) the axes stay as the backend gave them."""
+    dims = ["time", "variable", "node", "mode"][: data.ndim]
+    if dims[-1:] != ["mode"] or modes is None or modes > 1:
+        return data, dims
+    if data.shape[-1] != 1:
+        raise ValueError(f"the model declares one mode, and its backend returned {data.shape[-1]} on the mode axis.")
+    return data[..., 0], dims[:-1]
+
+
+class _ContainerVariables(dict):
+    """The variables of one result container by name, each written once: a second write to a name it already holds is two outputs claiming one name, refused by that name, where a plain dict would keep the later and drop the earlier without a word. :meth:`relabel` replaces a variable by the same output with new labels."""
+
+    def __setitem__(self, name, value):
+        if name in self:
+            raise ValueError(
+                f"two outputs of this run are written to the result container under one name, {name!r}; the second would replace the first. Rename one of the outputs the experiment declares."
+            )
+        super().__setitem__(name, value)
+
+    def update(self, other=(), /, **named):
+        for name, value in dict(other, **named).items():
+            self[name] = value
+
+    def relabel(self, name, value):
+        """Replace the variable *name* by *value*, the same output with new labels."""
+        if name not in self:
+            raise KeyError(name)
+        super().__setitem__(name, value)
 
 
 def _unwrap_observation(obs):
@@ -149,29 +181,37 @@ def _loss_series(saved):
     return a if a.ndim else a.reshape(1)
 
 
-def _declared_observation_dims(source) -> dict:
-    """Axis names each of *source*'s observations declares, keyed by observation name.
+def _known_observation_dims(source) -> dict:
+    """The axis names of each of *source*'s observations whose axes are known, keyed by observation name: those it declares, else those tvbo follows through what it computes (:func:`tvbo.templates.tvboptim.utils.observation_dims`), so the container can name them instead of writing an unnamed placeholder dim that no reader can select on.
 
-    The reduction an observation declares fixes its axes, so the container can name them instead of writing an unnamed placeholder dim that no reader can select on.
-
-    Labelling is a convenience over an already-finished compute, so it never costs a run: any failure to resolve the declared reductions — the helper unavailable, an observation whose reduction the resolver rejects — yields no names and the caller falls back to its positional template, rather than throwing out of ``save()`` and discarding the result.
-    Logged rather than swallowed, so a spec that cannot be resolved is still visible.
+    Labelling is a convenience over an already-finished compute, so it never costs a run: an observation the follower refuses (a ``ValueError``, as a declared ``dims:`` whose rank contradicts what is computed or a reduction the resolver rejects) yields no names, logged rather than swallowed, and the caller falls back to its positional template rather than throwing out of ``save()`` and discarding the result.
     """
-    try:
-        from tvbo.templates.tvboptim.utils import observation_dims
+    from tvbo.templates.tvboptim.utils import observation_dims
 
+    try:
         return observation_dims(source)
-    except Exception as exc:
-        logger.warning("could not resolve declared observation axes (%s); saving them unlabelled", exc)
+    except ValueError as exc:
+        logger.warning("could not resolve the observations' axes (%s); saving them unlabelled", exc)
         return {}
 
 
-_NODE_AXES = ("node", "node_i", "node_j")
-"""Dim names that denote a spatial (per-node) axis, so node labels belong on them.
+def declared_observation_coords(source) -> dict:
+    """The coordinates each of *source*'s observations declares, keyed by observation name, each evaluated once over literals as :func:`tvbo.data.analysis_io.declared_coordinates` gives them, and refused there by name where one cannot be. An experiment evaluates them at its execution boundary (``SimulationExperiment.configure``), before any simulation, and its result labels each observation's own array with them when it is written."""
+    from tvbo.data.analysis_io import declared_coordinates
 
-Covers both edge-matrix spellings the container writes — the ``(node, node_j)`` a co-moment
-reduction declares and the ``(node_i, node_j)`` a per-edge estimate uses.
-"""
+    return {
+        str(n): declared_coordinates(f"observation {str(n)!r}", getattr(o, "coords", None), {})
+        for n, o in keyed_items(getattr(source, "observations", None), "observations")
+    }
+
+
+_PLACEHOLDER_AXIS = re.compile(r"_d\d+$")
+"""A placeholder axis name, ``<name>_d<i>`` (:func:`placeholder_dims`), which the container gives an axis no declaration names."""
+
+
+def placeholder_dims(name: str, n: int) -> tuple[str, ...]:
+    """The placeholder axis names of *n* axes of *name* that no declaration names, ``<name>_d<i>``, as :data:`_PLACEHOLDER_AXIS` recognises them."""
+    return tuple(f"{name}_d{i}" for i in range(n))
 
 
 def _node_coords(dims, shape, nodes) -> dict:
@@ -182,15 +222,15 @@ def _node_coords(dims, shape, nodes) -> dict:
     if nodes is None or len(nodes) == 0:
         return {}
     labels = [str(n) for n in nodes]
-    return {d: labels for i, d in enumerate(dims) if d in _NODE_AXES and shape[i] == len(labels)}
+    return {d: labels for i, d in enumerate(dims) if d in NODE_AXES and shape[i] == len(labels)}
 
 
 def _node_array_dims(shape, node_count=None):
-    """The node axes an array of *shape* sits on: ``["node"]`` for a per-node vector, ``["node_i", "node_j"]`` for a per-edge matrix, else ``None``.
+    """The node axes an array of *shape* sits on: ``["node"]`` for a per-node vector, the network's edge axes ``["node_i", "node_j"]`` for a per-edge matrix, else ``None``.
 
     *node_count*, a zero-argument callable answering the network's node count, makes the claim size-checked: the axes are named only when every one has that many entries, so a matrix with a single node-sized axis is never read as per-edge. It is called only for a vector or matrix shape, so an array of any other rank never pays for resolving the labels behind it.
     """
-    dims = {1: ["node"], 2: ["node_i", "node_j"]}.get(len(shape))
+    dims = {1: [NODE], 2: list(pair_dims(NODE))}.get(len(shape))
     if dims is None or node_count is None:
         return dims
     n = node_count()
@@ -200,7 +240,7 @@ def _node_array_dims(shape, node_count=None):
 def _inner_dims(post_trial_shape, ts_arr, declared=None, name=None):
     """Axis names for one exploration cell's payload, and the coords they carry.
 
-    A DECLARED shape wins outright, and a payload whose rank contradicts it raises, as :func:`_observation_dataarray` does for an unswept one. An observation's axes come from the reduction it declares — a stride keeps ``(time, node)``, a co-moment gives ``(node, node_j)``, a recurrence gives ``(node,)`` — and are known at codegen. Falling back to matching lengths against a positional ``(time, variable, node, mode)`` template is how a 1,338-frame time axis ends up named ``node``: silently, with every downstream selection then keyed on the wrong axis. A payload with no axes at all is not a contradiction: the reduction collapsed them.
+    A DECLARED shape wins outright, and a payload whose rank contradicts it raises, as :func:`_observation_dataarray` does for an unswept one. An observation's axes are declared or followed through what it computes — a stride keeps ``(time, node)``, a co-moment gives ``(node_i, node_j)``, a recurrence gives ``(node,)`` — and are known at codegen. Falling back to matching lengths against a positional ``(time, variable, node, mode)`` template is how a 1,338-frame time axis ends up named ``node``: silently, with every downstream selection then keyed on the wrong axis. A payload with no axes at all is not a contradiction: the reduction collapsed them.
 
     A payload that declares nothing (a raw swept trajectory, an observable a backend returns unlabelled) is named by the template only behind a time vector that matches its leading axis, which makes that axis ``time``. Without one its axes are positional, ``<name>_d<i>``, as an unswept observation that declares nothing is written: a length is not evidence of what an axis is.
     """
@@ -223,7 +263,7 @@ def _inner_dims(post_trial_shape, ts_arr, declared=None, name=None):
         dims = ["time"] + [template[i] if i < len(template) else f"dim_{i}" for i in range(n - 1)]
         coords["time"] = ts_arr
     else:
-        dims = [f"{name}_d{i}" if name else f"dim_{i}" for i in range(n)]
+        dims = list(placeholder_dims(name or "dim", n))
     return dims, coords
 
 
@@ -331,7 +371,7 @@ def _axis_points_dataarray(name, points):
     An axis of whole arrays coordinates its grid dimension on the point INDEX (an xarray coordinate is a 1-D index of scalars), and that index is meaningless once the run ends unless the points ride along — recovering WHICH matrix a cell used otherwise needs the builder that produced them. The leading dim takes the axis's own name with ``arange(n)`` coords, so it aligns with the grid dimension when merged into a result Dataset and a cell's coordinate value selects its point directly. Inner dims follow the node-array convention (``node`` for per-node vectors, ``node_i``/``node_j`` for per-edge matrices).
     """
     a = np.asarray(points)
-    inner = _node_array_dims(a.shape[1:]) or [f"{name}_d{i}" for i in range(a.ndim - 1)]
+    inner = _node_array_dims(a.shape[1:]) or list(placeholder_dims(name, a.ndim - 1))
     return xr.DataArray(a, dims=[name, *inner], coords={name: np.arange(a.shape[0])}, name=name)
 
 
@@ -415,8 +455,9 @@ def _stacked_to_dataarray(
     n_grid = len(grid_dims)
     inner_shape = arr.shape[n_grid:]
 
-    # Trials-only explorations have no grid axes but still get a synthetic leading axis from stacking a single observable_fn call. Collapse it so the trial dim sits where downstream selection expects it.
-    if n_grid == 0 and n_trials > 1 and len(inner_shape) >= 2 and inner_shape[0] == 1 and inner_shape[1] == n_trials:
+    # A trials-only exploration stacks one observable_fn call on a synthetic leading axis, collapsed where the trials follow it or, for one trial, where the payload is one axis longer than its declared dims.
+    stacked = inner_shape[1:2] == (n_trials,) if n_trials > 1 else dims is not None and len(inner_shape) == len(dims) + 1
+    if n_grid == 0 and inner_shape[:1] == (1,) and stacked:
         arr = arr[0]
         inner_shape = inner_shape[1:]
 
@@ -545,7 +586,7 @@ def point_grid(cells, grid_dims, grid_coords, what: str):
             grid = cells.set_index(point=list(grid_dims)).unstack("point")
         else:
             grid = cells.swap_dims({"point": grid_dims[0]})
-        grid = grid.reindex({n: grid_coords[n] for n in grid_dims})
+        grid = grid.reindex({n: grid_coords[n] for n in grid_dims}, copy=False)
     except ValueError as e:
         raise ValueError(
             f"the cells of {what} map {cells.sizes['point']} cells onto fewer distinct grid cells — the per-cell values do not identify every cell uniquely."
@@ -646,30 +687,44 @@ def _is_shard(path: str) -> bool:
         return bool(h5.attrs.get("is_shard", 0))
 
 
-def _stack_pinned_cells(paths: list[str], axes: dict[str, tuple], whole_run: frozenset[str] = frozenset()):
-    """The cells at *paths*, each one point of the axes it was pinned on (:func:`_pinned_cell`), joined on those axes into one grid.
+def open_pinned_cells(paths: list[str], axes: dict[str, tuple]):
+    """The parts at *paths*, each opened lazily without its pins, the value each was pinned at on each axis (:func:`_pinned_cell`), and the parameters of *axes* any of them is pinned on, in the order of *axes*."""
+    opened = [_pinned_cell(path, axes) for path in paths]
+    pins = [pinned for _, pinned in opened]
+    return [ds for ds, _ in opened], pins, [parameter for parameter in axes if any(parameter in pinned for pinned in pins)]
 
-    The cells of an exploration whose every cell is a whole run (*whole_run*, the parameters of its axes) are pinned on exactly those axes, each holding the whole run, and are joined by :func:`_pad_whole_runs`; any other cells must agree on every axis they hold.
 
-    *axes* gives each exploration axis's declared values by parameter, in the order a run of the whole sweep lays them out. A pinned axis is a dimension named by its parameter, as a run of the whole sweep names it, and every point of the grid must be there exactly once. The exploration's outputs and its axis tables are those a run of the whole sweep writes. The base run's variables differ: each cell ran its own base run at its pinned values, so they carry the pinned axes too, one base run per cell, where a run of the whole sweep holds one at the declared values. Each cell's data is read once and joined, so the gather holds the cells and the grid joined from them, about three times the decompressed grid at its peak.
+def label_hits(labels, value) -> np.ndarray:
+    """The positions among *labels* that name *value*: within a relative 1e-9 where both read as numbers, a label spelled as text such as ``1e-3`` included, since a value that round-tripped through a file or a command line need not compare equal to the label it was written from; by its text otherwise."""
+    labels = np.asarray(labels)
+    try:
+        return np.flatnonzero(np.isclose(labels.astype(float), float(value), rtol=1e-9, atol=0.0))
+    except (TypeError, ValueError):
+        return np.flatnonzero(labels.astype(str) == str(value))
+
+
+def place_pinned_cells(paths: list[str], pins: list[dict], fanned: list[str], axes: dict[str, tuple]) -> dict[tuple, int]:
+    """``{point: i}``, the part ``paths[i]`` at the point of the grid its pins ``pins[i]`` (:func:`open_pinned_cells`) name, a point being the position of the pinned value among the declared values *axes* gives each *fanned* axis.
+
+    A pin names its declared value as :func:`label_hits` matches them.
 
     Raises:
-        ValueError: The cells are pinned on every swept axis, or are not pinned on exactly the *whole_run* axes when those are given; a cell holds no pinned axis and records no pin, is pinned on other axes than its siblings, on a parameter no axis sweeps or at a value its axis does not hold; cells disagree on an axis table; two cells hold the same point; or a point has no cell. Each names the file or the point.
+        ValueError: A part holds no pin and records none, is pinned on other axes than *fanned* or at a value its axis does not declare, two parts hold one point, or a point of the grid has no part. Each names the part or the point.
     """
     import itertools
 
-    opened = [_pinned_cell(path, axes) for path in paths]
-    fanned = [parameter for parameter in axes if any(parameter in pinned for _, pinned in opened)]
-    if whole_run and set(fanned) != whole_run:
-        raise ValueError(
-            f"the cells under {os.path.dirname(paths[0])!r} are pinned on {sorted(fanned)}, and the axes whose every cell is a whole run are {sorted(whole_run)}; only cells pinned on exactly those are gathered as whole runs."
-        )
-    if fanned and set(fanned) == set(axes) and not whole_run:
-        raise ValueError(
-            f"the cells under {os.path.dirname(paths[0])!r} are pinned on every swept axis {sorted(axes)}, so each ran its base run alone and holds no exploration output; a run of the whole sweep writes the exploration's, so these cells are not gathered into its container."
-        )
+    declared = {p: np.asarray(axes[p]) for p in fanned}
+
+    def _position(path, parameter, value) -> int:
+        hits = label_hits(declared[parameter], value)
+        if hits.size != 1:
+            raise ValueError(
+                f"cell {path!r} is pinned at {parameter} = {value!r}, which is not one of the axis's declared values {list(axes[parameter])}."
+            )
+        return int(hits[0])
+
     cells: dict[tuple, int] = {}
-    for at, (path, (_, pinned)) in enumerate(zip(paths, opened, strict=True)):
+    for at, (path, pinned) in enumerate(zip(paths, pins, strict=True)):
         if not pinned:
             raise ValueError(
                 f"{path!r} is pinned on none of the swept axes {sorted(axes)} and its sidecar records no --pin, so it is not a cell of this sweep; gather one sweep's cells at a time."
@@ -678,37 +733,55 @@ def _stack_pinned_cells(paths: list[str], axes: dict[str, tuple], whole_run: fro
             raise ValueError(
                 f"cell {path!r} is pinned on {sorted(pinned)}, where the cells together are pinned on {sorted(fanned)} of the swept axes {sorted(axes)}; the cells are not one sweep's."
             )
-        point = []
-        for parameter in fanned:
-            # Within a relative 1e-9, since a pin that round-tripped through a file need not compare equal to its declared value.
-            hits = np.flatnonzero(
-                np.isclose(np.asarray(axes[parameter], dtype=float), float(pinned[parameter]), rtol=1e-9, atol=0.0)
-            )
-            if hits.size != 1:
-                raise ValueError(
-                    f"cell {path!r} is pinned at {parameter} = {pinned[parameter]!r}, which is not one of the axis's declared values {list(axes[parameter])}."
-                )
-            point.append(int(hits[0]))
-        if tuple(point) in cells:
+        point = tuple(_position(path, parameter, pinned[parameter]) for parameter in fanned)
+        if point in cells:
             raise ValueError(
-                f"cells {paths[cells[tuple(point)]]!r} and {path!r} both hold the point {pinned}; a grid has one cell per point."
+                f"cells {paths[cells[point]]!r} and {path!r} both hold the point {pinned}; a grid has one cell per point."
             )
-        cells[tuple(point)] = at
+        cells[point] = at
     grid_points = list(itertools.product(*(range(len(axes[parameter])) for parameter in fanned)))
-    missing = [
-        dict(zip(fanned, (axes[p][i] for p, i in zip(fanned, point, strict=True)), strict=True))
-        for point in grid_points
-        if point not in cells
-    ]
+    missing = [point for point in grid_points if point not in cells]
     if missing:
+        first = {p: axes[p][i] for p, i in zip(fanned, missing[0], strict=True)}
         raise ValueError(
-            f"{len(missing)} of {len(grid_points)} cells are missing, the first at {missing[0]}; run them before gathering."
+            f"{len(missing)} of {len(grid_points)} cells are missing, the first at {first}; run them before gathering."
         )
+    return cells
 
-    datasets, tables = _lift_axis_tables(paths, [ds for ds, _ in opened], "cell")
-    _timed_on_one_machine(paths, datasets, "cell")
+
+def _stack_pinned_cells(paths: list[str], axes: dict[str, tuple], whole_run: frozenset[str] = frozenset(), names=None):
+    """The cells at *paths*, each one point of the axes it was pinned on (:func:`open_pinned_cells`, :func:`place_pinned_cells`), joined on those axes into one grid.
+
+    The cells of an exploration whose every cell is a whole run (*whole_run*, the parameters of its axes) are pinned on exactly those axes, each named in the grid by the name its axis states (*names*, by parameter) before anything below reads it, each holding the whole run, and are joined by :func:`_pad_whole_runs`; any other cells must agree on every axis they hold. Cells timed on different machine classes are all kept, the timing record naming each cell's machine over the pinned axes (:func:`tvbo.data.dataref.with_cell_machines`).
+
+    *axes* gives each exploration axis's declared values by parameter, in the order a run of the whole sweep lays them out. A pinned axis is a dimension of the grid, and every point of the grid must be there exactly once. The exploration's outputs and its axis tables are those a run of the whole sweep writes. The base run's variables differ: each cell ran its own base run at its pinned values, so they carry the pinned axes too, one base run per cell, where a run of the whole sweep holds one at the declared values. Each cell's data is read once and joined, so the gather holds the cells and the grid joined from them, about three times the decompressed grid at its peak.
+
+    Raises:
+        ValueError: The cells are pinned on every swept axis, or are not pinned on exactly the *whole_run* axes when those are given; a cell is not placed (:func:`place_pinned_cells`); or cells disagree on an axis table. Each names the file or the point.
+    """
+    datasets, pins, fanned = open_pinned_cells(paths, axes)
+    if whole_run and set(fanned) != whole_run:
+        raise ValueError(
+            f"the cells under {os.path.dirname(paths[0])!r} are pinned on {sorted(fanned)}, and the axes whose every cell is a whole run are {sorted(whole_run)}; only cells pinned on exactly those are gathered as whole runs."
+        )
+    if fanned and set(fanned) == set(axes) and not whole_run:
+        raise ValueError(
+            f"the cells under {os.path.dirname(paths[0])!r} are pinned on every swept axis {sorted(axes)}, so each ran its base run alone and holds no exploration output; a run of the whole sweep writes the exploration's, so these cells are not gathered into its container."
+        )
+    from tvbo.data.dataref import with_cell_machines
+
+    named = names or {}
+    datasets = [ds.rename({p: n for p, n in named.items() if p in ds.variables}) for ds in datasets]
+    pins = [{named.get(p, p): value for p, value in pin.items()} for pin in pins]
+    fanned, axes = [named.get(p, p) for p in fanned], {named.get(p, p): values for p, values in axes.items()}
+    cells = place_pinned_cells(paths, pins, fanned, axes)
+    positions = [dict(zip(fanned, point, strict=True)) for point, _ in sorted(cells.items(), key=lambda cell: cell[1])]
+
+    datasets, tables = _lift_axis_tables(paths, datasets, "cell")
+    datasets, machines = _machines_apart(paths, datasets)
     if whole_run:
-        return _pad_whole_runs(paths, datasets, cells, fanned, axes).assign(tables)
+        grid = _pad_whole_runs(paths, datasets, cells, fanned, axes)
+        return with_cell_machines(grid, machines, positions).assign(tables)
     for dim in sorted({str(d) for ds in datasets for d in ds.dims}):
         lengths = [ds.sizes.get(dim, 0) for ds in datasets]
         if len(set(lengths)) > 1:
@@ -727,7 +800,28 @@ def _stack_pinned_cells(paths: list[str], axes: dict[str, tuple], whole_run: fro
                 f"cells {paths[holders[0]]!r} and {paths[other]!r} hold {name!r} at different values, so they cannot be joined into one grid."
             )
 
-    return _join_cells(datasets, cells, fanned, axes, join="exact").assign(tables)
+    grid = _join_cells(datasets, cells, fanned, axes, join="exact")
+    return with_cell_machines(grid, machines, positions).assign(tables)
+
+
+def _machines_apart(paths: list[str], datasets: list) -> tuple[list, list]:
+    """*datasets*, the cells at *paths*, with the machine each one's timing record names taken off it where they name more than one class, and those machines, none where they name one class or none (:func:`tvbo.data.dataref.machines_apart`).
+
+    Raises:
+        ValueError: A cell is itself a gather of cells timed on different classes, whose machines it names along axes this gather does not lay its cells on; it names the cell.
+    """
+    from tvbo.data.dataref import CELL_MACHINE, machines_apart
+
+    nested = next(
+        (path for path, ds in zip(paths, datasets, strict=True) if any(str(n).startswith(CELL_MACHINE) for n in ds.coords)),
+        None,
+    )
+    if nested is not None:
+        raise ValueError(
+            f"cell {nested!r} is itself a gather of cells timed on different machine classes, which names each one's machine along its own axes; gather the runs it was gathered from instead."
+        )
+    apart = [ds.copy() for ds in datasets]
+    return apart, machines_apart([list(ds.data_vars.values()) for ds in apart])
 
 
 def _join_cells(datasets: list, cells: dict[tuple, int], fanned: list[str], axes: dict[str, tuple], **combine):
@@ -739,22 +833,58 @@ def _join_cells(datasets: list, cells: dict[tuple, int], fanned: list[str], axes
             return datasets[cells[prefix]].expand_dims({p: [axes[p][i]] for p, i in zip(fanned, prefix, strict=True)})
         return [_nested((*prefix, i), depth + 1) for i in range(len(axes[fanned[depth]]))]
 
-    grid = xr.combine_nested(_nested((), 0), concat_dim=fanned, combine_attrs="drop_conflicts", **combine)
+    from tvbo.data.dataref import joined_attrs
+
+    grid = xr.combine_nested(_nested((), 0), concat_dim=fanned, combine_attrs=joined_attrs, **combine)
     return grid.transpose(*(parameter for parameter in axes if parameter in grid.dims), ...)
+
+
+_FREE_PARAMETER = re.compile(r"optimization__.+?__(?:fitted|history|selected|start)__")
+"""The name of a variable holding a free parameter of a fit: its fitted value, its path over the steps, or its value in the selected fit and at the starts of a multi-start one."""
+
+_NODE_AXES = frozenset({"node", "node_i", "node_j"})
+"""The axes a free parameter takes when each node or edge has a value of its own."""
+
+
+def _free_parameters_on_shared_axes(datasets: list) -> list:
+    """*datasets*, the cells of a whole-run exploration, with a free parameter that some of them fit as one value and others per node or edge laid on the node axes in all of them.
+
+    A parameter fitted as one value holds at every node, so laying it on the nodes of its own cell, or on those of the cell fitting it per node where its own cell stores nothing on nodes, states what the cell fitted. Any other difference of axes is left for the caller to refuse.
+    """
+    fullest: dict = {}
+    for ds in datasets:
+        for name in filter(_FREE_PARAMETER.match, map(str, ds.data_vars)):
+            if name not in fullest or len(ds[name].dims) > len(fullest[name][name].dims):
+                fullest[name] = ds
+
+    def _laid_out(ds, name):
+        dims = fullest[name][name].dims
+        missing = set(dims) - set(ds[name].dims)
+        if not missing or not missing <= _NODE_AXES or not set(ds[name].dims) <= set(dims):
+            return ds[name]
+        holder = {d: ds if d in ds.dims else fullest[name] for d in missing}
+        return (
+            ds[name]
+            .expand_dims({d: h[d].values if d in h.indexes else h.sizes[d] for d, h in holder.items()})
+            .transpose(*dims)
+        )
+
+    return [ds.assign({name: _laid_out(ds, name) for name in fullest if name in ds}) for ds in datasets]
 
 
 def _pad_whole_runs(paths: list[str], datasets: list, cells: dict[tuple, int], fanned: list[str], axes: dict[str, tuple]):
     """The cells of an exploration whose every cell is a whole run, *datasets* at the points *cells* gives on the *fanned* axes, joined into one grid (:func:`_join_cells`).
 
-    Whole runs differ where a run decides its own length: a history a wall-time budget cut short, a stop only some fits reached. An axis the cells hold at different labels is joined on its labels, or on its positions where no cell labels it, and padded with NaN, and the labels each cell holds are kept as the coordinate ``cell_holds__<axis>`` (:data:`tvbo.data.dataref.HOLDS`) over the fanned axes and that axis. An output some cells never wrote is NaN in those cells and names them in ``cells_without`` (:data:`tvbo.data.dataref.CELLS_WITHOUT`). A reference that selects one cell then reads back, label by label, what the cell wrote, and a reference that reaches padding, labels some of its cells do not hold or an output some of them never wrote, is refused (:func:`tvbo.data.dataref.trim_to_cell`). An integer or boolean variable the padding widened to float records its stored type as ``cell_dtype`` (:data:`tvbo.data.dataref.CELL_DTYPE`), and each fanned axis is marked ``each_cell: run`` (:data:`tvbo.data.dataref.WHOLE_RUN_AXIS`), so a reference selects its cells by exact value.
+    Whole runs differ where a run decides its own length: a history a wall-time budget cut short, a stop only some fits reached. An axis the cells hold at different labels is joined on its labels, or on its positions where no cell labels it, and padded with NaN, and what each cell holds is recorded on the grid (:func:`recorded_extents`), so a reference that selects one cell reads back, label by label, what the cell wrote, and a reference that reaches padding, labels some of its cells do not hold or an output some of them never wrote, is refused (:func:`tvbo.data.dataref.trim_to_cell`). Each fanned axis is marked ``each_cell: run`` (:data:`tvbo.data.dataref.WHOLE_RUN_AXIS`), so a reference selects its cells by exact value.
+
+    A free parameter that some cells fit as one value and others per node is laid on the nodes in every cell (:func:`_free_parameters_on_shared_axes`).
 
     Raises:
         ValueError: A variable is stored on different axes in different cells, or one cell labels an axis that another holds by position; each names the two cells.
     """
-    import json
+    from tvbo.data.dataref import WHOLE_RUN_AXIS
 
-    from tvbo.data.dataref import CELL_DTYPE, CELLS_WITHOUT, HOLDS, WHOLE_RUN_AXIS
-
+    datasets = _free_parameters_on_shared_axes(datasets)
     for name in sorted({str(n) for ds in datasets for n in ds.data_vars}):
         held = [i for i, ds in enumerate(datasets) if name in ds]
         other = next((i for i in held if datasets[i][name].dims != datasets[held[0]][name].dims), None)
@@ -762,8 +892,6 @@ def _pad_whole_runs(paths: list[str], datasets: list, cells: dict[tuple, int], f
             raise ValueError(
                 f"cells {paths[held[0]]!r} and {paths[other]!r} store {name!r} on the axes {datasets[held[0]][name].dims} and {datasets[other][name].dims}, so it cannot be gathered into one container."
             )
-    labels: dict[str, list] = {}
-    positional: set[str] = set()
     for dim in sorted({str(d) for ds in datasets for d in ds.dims}):
         holders = [i for i, ds in enumerate(datasets) if dim in ds.dims]
         indexed = [i for i in holders if dim in datasets[i].indexes]
@@ -772,48 +900,133 @@ def _pad_whole_runs(paths: list[str], datasets: list, cells: dict[tuple, int], f
             raise ValueError(
                 f"cell {paths[indexed[0]]!r} labels {dim!r} and cell {paths[bare]!r} holds it by position, so the two cannot be aligned on it."
             )
-        each = [np.asarray(ds.indexes[dim]) if dim in ds.indexes else np.arange(ds.sizes.get(dim, 0)) for ds in datasets]
-        if any(len(e) != len(each[0]) or not np.array_equal(e, each[0]) for e in each):
-            labels[dim] = each
-            if not indexed:
-                positional.add(dim)
+    datasets, extents = cell_extents(datasets)
     # A cell's integer encoding would cast the NaN padding back.
     padded = [
-        ds.drop_encoding().assign_coords({dim: np.arange(ds.sizes[dim]) for dim in positional if dim in ds.dims})
+        ds.drop_encoding().assign_coords({dim: np.arange(ds.sizes[dim]) for dim in extents.positional if dim in ds.dims})
         for ds in datasets
     ]
     grid = _join_cells(padded, cells, fanned, axes, join="outer", fill_value=np.nan)
-    for dim, each in labels.items():
-        mask = np.zeros((*(len(axes[p]) for p in fanned), grid.sizes[dim]), dtype=bool)
-        for point, at in cells.items():
-            mask[point] = np.isin(grid[dim].values, each[at])
-        holds = xr.DataArray(mask, dims=(*fanned, dim), attrs={"positional": int(dim in positional)})
-        grid = grid.assign_coords({f"{HOLDS}{dim}": holds})
-    for name in grid.data_vars:
-        stored = {ds[name].dtype for ds in datasets if name in ds}
-        dtype = stored.pop() if len(stored) == 1 else None
-        if dtype is not None and dtype.kind in "iub" and dtype != grid[name].dtype:
-            grid[name].attrs[CELL_DTYPE] = str(dtype)
-        without = [point for point, at in cells.items() if name not in datasets[at]]
-        if without:
-            points = [{p: axes[p][i] for p, i in zip(fanned, point, strict=True)} for point in sorted(without)]
-            grid[name].attrs[CELLS_WITHOUT] = json.dumps(points)
+    placed = {at: dict(zip(fanned, point, strict=True)) for point, at in cells.items()}
+    grid = recorded_extents(grid, extents, [placed[at] for at in range(len(datasets))])
     for parameter in fanned:
         grid[parameter].attrs[WHOLE_RUN_AXIS] = "run"
     return grid
 
 
-def _timed_on_one_machine(paths: list[str], datasets: list, part: str) -> None:
-    """Refuse, naming both, parts of one gather whose timing records name different machine classes (:func:`tvbo.data.analysis_io.one_machine`), which a gathered variable, carrying one machine, could not tell apart."""
+@dataclasses.dataclass(frozen=True)
+class CellExtents:
+    """What each of several cells holds, read off them before they are padded onto one grid (:func:`cell_extents`), for the grid to record (:func:`recorded_extents`), with what a cell that is itself a grid of padded cells records of its own cells."""
+
+    labels: dict
+    """``{axis: [labels]}``, for each axis the cells do not all hold alike, the labels of each cell along it, its positions where no cell labels it, none where it lacks the axis."""
+    positional: frozenset
+    """The axes among those that no cell labels."""
+    written: list
+    """The names of the variables each cell holds."""
+    dtypes: dict
+    """``{variable: dtype}``, the one type every cell holding the variable stored it in, the one its ``cell_dtype`` names where its own padding widened it."""
+    holds: list
+    """Each cell's own ``cell_holds__<axis>`` records, ``{axis: mask}``."""
+    without: list
+    """Each cell's own ``cells_without`` records, ``{variable: [cell labels]}``."""
+
+
+def cell_extents(cells: list) -> tuple[list, CellExtents]:
+    """*cells*, datasets about to be padded onto one grid, with the records of their own padding taken off, so that the join neither pads nor drops them, and what each holds (:class:`CellExtents`), those records included."""
+    from tvbo.data.dataref import CELL_DTYPE, CELLS_WITHOUT, HOLDS
+
+    holds = [
+        {str(n)[len(HOLDS) :]: cell.coords[n].reset_coords(drop=True) for n in cell.coords if str(n).startswith(HOLDS)}
+        for cell in cells
+    ]
+    without = [
+        {str(n): json.loads(v.attrs[CELLS_WITHOUT]) for n, v in cell.data_vars.items() if CELLS_WITHOUT in v.attrs}
+        for cell in cells
+    ]
+    stored: dict[str, set] = {}
+    for cell in cells:
+        for name, variable in cell.data_vars.items():
+            stored.setdefault(str(name), set()).add(np.dtype(variable.attrs.get(CELL_DTYPE, variable.dtype)))
+    cells = [cell.drop_vars([f"{HOLDS}{axis}" for axis in own]).copy() for cell, own in zip(cells, holds, strict=True)]
+    for cell in cells:
+        for variable in cell.data_vars.values():
+            variable.attrs.pop(CELL_DTYPE, None)
+            variable.attrs.pop(CELLS_WITHOUT, None)
+    labels = {}
+    for dim in sorted({str(d) for cell in cells for d in cell.dims}):
+        each = [np.asarray(cell.indexes[dim]) if dim in cell.indexes else np.arange(cell.sizes.get(dim, 0)) for cell in cells]
+        if any(len(e) != len(each[0]) or not np.array_equal(e, each[0]) for e in each):
+            labels[dim] = each
+    return cells, CellExtents(
+        labels=labels,
+        positional=frozenset(dim for dim in labels if not any(dim in cell.indexes for cell in cells)),
+        written=[frozenset(map(str, cell.data_vars)) for cell in cells],
+        dtypes={name: dtypes.pop() for name, dtypes in stored.items() if len(dtypes) == 1},
+        holds=holds,
+        without=without,
+    )
+
+
+def recorded_extents(grid, extents: CellExtents, at: list[dict]):
+    """*grid*, the cells *extents* was read from (:func:`cell_extents`) padded and joined into one, each at its position *at* (``{axis: index}``) on the axes they were joined along, with what each cell holds recorded where the join padded it or the cell recorded its own padding.
+
+    For each axis some cell holds only part of, the coordinate ``cell_holds__<axis>`` (:data:`tvbo.data.dataref.HOLDS`) over the joined axes and that axis is true where the cell holds the label, its ``positional`` attribute 1 where the join labelled the axis by its positions; a cell that records what its own cells hold carries that record over the axes it lies on into the grid's, which then lies over the joined axes and those too. An integer or boolean variable the padding widened to float records its stored type as ``cell_dtype`` (:data:`tvbo.data.dataref.CELL_DTYPE`); a variable some cells never wrote names them by their labels on the joined axes in ``cells_without`` (:data:`tvbo.data.dataref.CELLS_WITHOUT`), and a cell's own cells that never wrote it by those labels and their own. :func:`tvbo.data.dataref.trim_to_cell` reads them.
+    """
+    from tvbo.data.dataref import CELL_DTYPE, CELLS_WITHOUT, HOLDS, cell_labels
+
+    joined = list(at[0])
+    for dim in sorted({*extents.labels, *(d for own in extents.holds for d in own)}):
+        held = grid[dim].values if dim in grid.coords else np.arange(grid.sizes[dim])
+        inner = list(dict.fromkeys(d for own in extents.holds if dim in own for d in own[dim].dims if d != dim))
+        mask = np.zeros((*(grid.sizes[d] for d in (*joined, *inner)), held.size), dtype=bool)
+        for i, (where, own) in enumerate(zip(at, extents.holds, strict=True)):
+            row = np.isin(held, extents.labels[dim][i]) if dim in extents.labels else True
+            if dim in own:
+                nested = _on_grid(own[dim], grid) & xr.DataArray(np.broadcast_to(row, held.shape), dims=dim)
+                row = (
+                    nested.expand_dims({d: grid.sizes[d] for d in inner if d not in nested.dims}).transpose(*inner, dim).values
+                )
+            mask[tuple(where[d] for d in joined)] = row
+        if not mask.all():
+            attrs = {"positional": int(dim in extents.positional and dim in grid.coords)}
+            grid = grid.assign_coords({f"{HOLDS}{dim}": xr.DataArray(mask, dims=(*joined, *inner, dim), attrs=attrs)})
+    cells = sorted(zip(at, extents.written, extents.without, strict=True), key=lambda cell: [cell[0][d] for d in joined])
+    for name in grid.data_vars:
+        dtype = extents.dtypes.get(str(name))
+        if dtype is not None and dtype.kind in "iub" and dtype != grid[name].dtype:
+            grid[name].attrs[CELL_DTYPE] = str(dtype)
+        without = [
+            cell_labels(grid, where) | point
+            for where, written, own in cells
+            for point in ([{}] if name not in written else own.get(str(name), []))
+        ]
+        if without:
+            grid[name].attrs[CELLS_WITHOUT] = json.dumps(without)
+    return grid
+
+
+def _on_grid(mask, grid):
+    """*mask*, a cell's own record of what its cells hold, on the axes of *grid* the cell was joined into: by label along an axis both label, by position along any other, false where the join padded the cell."""
+    for d in mask.dims:
+        if d in mask.indexes and d in grid.indexes:
+            mask = mask.reindex({d: grid.indexes[d]}, fill_value=False)
+        else:
+            mask = mask.pad({d: (0, grid.sizes[d] - mask.sizes[d])}, constant_values=False)
+    return mask
+
+
+def _timed_on_one_machine(paths: list[str], datasets: list) -> None:
+    """Refuse, naming both, shards of one gather whose timing records name different machine classes (:func:`tvbo.data.analysis_io.one_machine`): a shard's record is not concatenated, so the gather keeps the first shard's, which would stand for a sweep timed on two."""
     from tvbo.data.analysis_io import machine_of, one_machine
 
     one_machine(
         f"gathering {os.path.dirname(paths[0])!r}",
         {
-            f"{part} {path!r}": next((v for v in ds.data_vars.values() if machine_of(v) is not None), None)
+            f"shard {path!r}": next((v for v in ds.data_vars.values() if machine_of(v) is not None), None)
             for path, ds in zip(paths, datasets, strict=True)
         },
-        f"one gathered record names one machine, so every {part} of a sweep is timed on one machine class.",
+        "one gathered record names one machine, so every shard of a sweep is timed on one machine class.",
     )
 
 
@@ -824,7 +1037,7 @@ def _gather_shards(paths: list[str], point_dim: str):
         ValueError: Shards disagree on an axis table, or two of them hold the same point.
     """
     datasets, tables = _lift_axis_tables(paths, [xr.open_dataset(p, engine="h5netcdf") for p in paths], "shard")
-    _timed_on_one_machine(paths, datasets, "shard")
+    _timed_on_one_machine(paths, datasets)
     # Only what varies by point is concatenated; the first shard's base run is kept, as a run of the whole sweep keeps one, since shards on other nodes can differ from it in the last bit.
     combined = xr.concat(datasets, dim=point_dim, data_vars="minimal", coords="minimal", compat="override")
     coord_names = [c for c in combined.coords if point_dim in combined[c].dims and c != point_dim]
@@ -868,6 +1081,7 @@ def reassemble_experiment_results(
     compress: bool = True,
     axes: Callable[[], dict[str, tuple]] | None = None,
     whole_run: frozenset[str] = frozenset(),
+    names: dict[str, str] | None = None,
 ):
     """Gather the parts an HPC run wrote, shards or pinned cells, into one keyed ``ExperimentResult`` artifact.
 
@@ -885,6 +1099,7 @@ def reassemble_experiment_results(
         compress: whether the reassembled artifact is written compressed. A gathered sweep is the archival copy of a run that will not be repeated, so it is worth the write time by default.
         axes: gives each exploration axis's declared values by parameter, which pinned cells are placed on; called only for pinned cells, since shards carry their own points.
         whole_run: the parameters of the axes of an exploration whose every cell is a whole run; pinned cells on exactly those axes are padded where their runs differ in length (:func:`_pad_whole_runs`).
+        names: the name each whole-run axis states for its dimension and coordinate (:func:`tvbo.run.cells.axis_names`), by parameter; the gathered grid names it so from the start, where the cells name it by the parameter they were pinned on.
 
     Returns:
         List of written paths: ``<stem>.h5``, then ``<stem>.yaml`` when *recipe* is given. What *recipe* writes beside it, such as the frozen network, is not listed.
@@ -920,7 +1135,7 @@ def reassemble_experiment_results(
         raise ValueError(
             f"the parts under {src!r} are pinned cells, which are placed on the exploration's axes; name the frozen spec that declares them."
         )
-    grid = _gather_shards(paths, point_dim) if all(sharded) else _stack_pinned_cells(paths, axes(), whole_run)
+    grid = _gather_shards(paths, point_dim) if all(sharded) else _stack_pinned_cells(paths, axes(), whole_run, names)
     grid.attrs.pop("is_shard", None)
     grid.attrs["tvbo_class"] = "tvbo:ExperimentResult"
     grid.attrs["gathered_parts"] = len(paths)  # marks the containers below as its inputs
@@ -1241,6 +1456,10 @@ class SimulationResult:
         return f"SimulationResult{shape_str}{obs_str}"
 
 
+HISTORY_TRACKS = ("stage", "wall_time")
+"""The tracks an algorithm's history holds of its own beside the quantities it tracks: ``wall_time``, the wall-clock seconds of each record, and ``stage``, the stage of each record under ``history: all_stages`` (:meth:`AlgorithmResult.join_stages`). No tracked quantity takes one of these names (:func:`tvbo.classes.optimization.refuse_reserved_tracks`), and the convergence summary leaves them out."""
+
+
 def _first_finite_record(records) -> int:
     """Index of the first record, along the leading axis, whose entries are all finite; zero where fewer than two records are, or where the records are not numbers."""
     try:
@@ -1321,14 +1540,14 @@ class AlgorithmResult:
         self.convergence = self._compute_convergence()
 
     def _compute_convergence(self):
-        """Convergence metrics from history: for every recorded quantity its last record as `<quantity>_final` and, with more than one record, `<quantity>_delta`.
+        """Convergence metrics from history: for every recorded quantity, the history's own tracks (:data:`HISTORY_TRACKS`) aside, its last record as `<quantity>_final` and, with more than one record, `<quantity>_delta`.
 
         The delta is the last record minus the first finite one. A record that is not a number says the quantity was not defined yet, as a windowed quantity is before its first full window under `window_fill: in_stage`, so the delta spans the stretch over which the quantity is defined. With fewer than two finite records it is not a number, and so is a final record taken before the quantity was defined.
         """
         conv = Bunch()
         if self.history:
             for key, vals in self.history.items():
-                if hasattr(vals, "__len__") and len(vals) > 0:
+                if key not in HISTORY_TRACKS and hasattr(vals, "__len__") and len(vals) > 0:
                     conv[f"{key}_final"] = vals[-1] if hasattr(vals, "__getitem__") else vals
                     if len(vals) > 1:
                         conv[f"{key}_delta"] = vals[-1] - vals[_first_finite_record(vals)]
@@ -1338,14 +1557,7 @@ class AlgorithmResult:
         """Hold the records of every stage in *stages* in place of the last stage's, as `Algorithm.history: all_stages` declares.
 
         *stages* are the stages the run reached, in their declared order, each with the `history`, the `n_iterations` and, where the algorithm declares `save_every`, the `iterations` its run returned; the last of them is this result's own. Every track is joined along its records in stage order, the track `stage` names the stage of each record, counted from 0, and the iteration numbers are joined the same way, so they count within each stage. `n_iterations` becomes the sum over the stages, and the convergence is computed again over the joined history.
-
-        Raises:
-            ValueError: If the algorithm tracks a quantity named `stage`, which the stage track would replace.
         """
-        if "stage" in self.history:
-            raise ValueError(
-                f"algorithm {self.name!r} tracks a quantity named 'stage', which the stage track of `history: all_stages` would replace; rename the quantity."
-            )
         counts = [len(next(iter(stage.history.values()), ())) for stage in stages]
         self.history = Bunch(
             {track: np.concatenate([np.asarray(stage.history[track]) for stage in stages]) for track in self.history}
@@ -2078,7 +2290,7 @@ class ExplorationResult(Bunch):
         self.axes = [ax for ax in self.axes if not self._axis_reduce(ax)]
 
     def best_cells(self, criterion: str, mode: str = "min", count: int | None = None, fraction: float | None = None) -> dict:
-        """The swept values of the best cells by *criterion*, best first, as ``{axis name: (k,) array}``.
+        """The swept values of the best cells by *criterion*, best first, as ``{axis name: (k,) array}``, an axis whose points are arrays giving its ``(k, ...)`` points and not their indices.
 
         *criterion* names the exploration's observable or one of its recorded observations, one number per cell; under *mode* ``min`` the smallest value ranks first and under ``max`` the largest, ties in cell order. *count* cells are taken, or with *fraction* the floor of that share of all cells, at least one. A cell whose value is not a number is never chosen. The values are read off the labelled grid, so each belongs to the cell it was computed in whatever the axis order.
 
@@ -2117,7 +2329,9 @@ class ExplorationResult(Bunch):
                 f"exploration {self.name!r}: {count} best cells by {criterion!r} were asked for, and only {len(order)} cells have a value."
             )
         chosen = cells.isel(_cell=order[:count])
-        return {axis: np.asarray(chosen[axis].values) for axis in axes}
+        best = {axis: np.asarray(chosen[axis].values) for axis in axes}
+        arrays = {axis: points.values for axis, points in self.axis_points.items() if points.ndim > 1}
+        return {axis: arrays[axis][value] if axis in arrays else value for axis, value in best.items()}
 
     def as_grid(self):
         """Reshape the flat results into a grid **labeled by parameter name**.
@@ -2728,12 +2942,7 @@ class ExperimentResult:
 
         os.makedirs(out_dir, exist_ok=True)
 
-        def _san(s):
-            """*s* as a container-safe name, with runs of ``_`` collapsed so it cannot contain the path separator.
-
-            An output's place in the hierarchy is encoded in its name with ``__`` between the segments, so a name that sanitises into one — ``peak freq (Hz)`` becomes ``peak_freq__Hz_`` — would be read back as a group nothing declared. Collapsing the run keeps the separator meaning only what the writer put there.
-            """
-            return re.sub(r"_+", "_", "".join(c if (c.isalnum() or c in "._-") else "_" for c in str(s)))
+        _san = container_name
 
         _labels_cache: list = []
 
@@ -2758,13 +2967,23 @@ class ExperimentResult:
             """How many node labels :func:`_node_labels` resolves, for a size-checked :func:`_node_array_dims`."""
             return len(_node_labels() or ())
 
+        _coords_cache: list = []
+
+        def _observed(obs_name, da):
+            """*da*, the array observation *obs_name* returned, with the coordinates the observation declares (:func:`declared_observation_coords`), resolved once."""
+            if not _coords_cache:
+                _coords_cache.append(declared_observation_coords(self.source))
+            from tvbo.data.analysis_io import with_coordinates
+
+            return with_coordinates(f"observation {str(obs_name)!r}", da, _coords_cache[0].get(str(obs_name), {}))
+
         # ── collect every output as a data-variable ──────────────────────────
-        by_output: dict[tuple, xr.DataArray] = {}
+        by_output = _ContainerVariables()
         for expl_name, expl in (self.explorations or {}).items():
             # ExplorationResult labels every observation as a DataArray at construction (grid and warm-start alike), so this stays uniform.
             for obs_name, da in (getattr(expl, "observations", None) or {}).items():
                 if da is not None and hasattr(da, "dims"):
-                    by_output[(_san(expl_name), _san(obs_name))] = da
+                    by_output[(_san(expl_name), _san(obs_name))] = _observed(obs_name, da)
             # An array-valued axis's materialised points ride along as ``axis_points__<axis>``, aligned with the grid dim of the same name and labelled on their node axes. Written for every run, shards included — the gather pass recognises the reserved prefix and carries the sidecar past its point-concat — so the reassembled artifact is as self-describing as a local one.
             _shard = _is_partial_shard(expl)
             for ax_label, da in (getattr(expl, "axis_points", None) or {}).items():
@@ -2782,7 +3001,9 @@ class ExperimentResult:
                 if g is not None and hasattr(g, "dims"):
                     by_output[(_san(expl_name), "results")] = _with_node_labels(g)
         outputs = [o for _, o in by_output]
-        data_vars = {(o if outputs.count(o) == 1 else f"{e}__{o}"): da for (e, o), da in by_output.items()}
+        data_vars = _ContainerVariables()
+        for (e, o), da in by_output.items():
+            data_vars[o if outputs.count(o) == 1 else f"{e}__{o}"] = da
 
         # Experiments that produce observations/optimizations without an exploration sweep (e.g. a per-subject FC fit) still carry data to persist: the derived observations (simulated + reconciled empirical FC) and the fit outcome (fitted parameters, final loss, loss trajectory). Coerce to float and skip anything non-numeric so the HDF5 write never trips on Python objects.
         def _numeric_da(name, arr, dims=None):
@@ -2810,10 +3031,10 @@ class ExperimentResult:
             if dims and len(dims) == a.ndim:
                 dims = [str(d) for d in dims]
                 # Labels are asked for only when one of the declared axes is a node axis, so an array with none never pays for resolving them.
-                nodes = _node_labels() if any(d in _NODE_AXES for d in dims) else None
+                nodes = _node_labels() if any(d in NODE_AXES for d in dims) else None
                 return xr.DataArray(a, dims=dims, coords=_node_coords(dims, a.shape, nodes))
             # No declared axes: an honest placeholder. A length matching the node count is not evidence of a node axis — a four-sample trace in a four-node network has the same shape — and a guess that lands wrong paints a brain map with the wrong region's value while looking labelled.
-            return xr.DataArray(a, dims=[f"{name}_d{i}" for i in range(a.ndim)])
+            return xr.DataArray(a, dims=placeholder_dims(name, a.ndim))
 
         # An analysis observation (a Fisher curve, a gradient) is a bare array with no dims, so it goes through _numeric_da rather than being dropped by the labelled-only guard.
         integ_obs = getattr(self.integration, "observations", None) if self.integration is not None else None
@@ -2861,14 +3082,25 @@ class ExperimentResult:
                 return da
             return da.assign_coords({dim: np.asarray(numbers)})
 
-        def _own_axes(name, array, lead):
-            """The axis names of *array*: *lead*, then a placeholder ``<name>_d<i>`` for each axis behind them."""
-            return lead + tuple(f"{name}_d{i}" for i in range(np.ndim(array) - len(lead)))
+        def _own_axes(name, array, lead, own=None):
+            """The axis names of *array*: *lead*, then *own*, the axes of one of its entries, none where it holds one value per entry of *lead*, which is broadcast over *own*, or a placeholder (:func:`placeholder_dims`) for each axis behind *lead* where *own* is None or, with a warning naming both, where *array*'s rank is neither, so a finished result is still written."""
+            if own is not None and np.ndim(array) not in (len(lead), len(lead) + len(own)):
+                logger.warning(
+                    "%r lies on %s, with %s in front, but its stored value has shape %s; it is stored on placeholder axes.",
+                    name,
+                    tuple(own),
+                    lead,
+                    np.shape(array),
+                )
+                own = None
+            if own is None:
+                return lead + placeholder_dims(name, np.ndim(array) - len(lead))
+            return lead + (tuple(own) if np.ndim(array) > len(lead) else ())
 
-        def _multistart_vars(prefix, starts):
+        def _multistart_vars(prefix, starts, parameter_dims):
             """The container variables of a multi-start fit (`tvbo.templates.tvboptim.fitting.starts_result`) and of a refinement from the points of a front (`seeded_fits_result`), every fit on a ``start`` and a ``repetition`` axis.
 
-            Named as a single fit's are, so a reader binds the same keys with two more axes in front: ``loss_trajectory`` (start, repetition, step), ``final_loss`` (start, repetition), ``fitted__<keypath, dotted path joined by __>`` and ``history__<keypath>`` with the parameter's own axes after them, ``start__<keypath>`` (start, ...), and the position of the fit with the lowest final loss as ``selected_start`` and ``selected_repetition``. That fit's own values are stored again as ``selected__<keypath>`` with the parameter's own axes alone, so another experiment can source them through ``used:``, which selects by name and cannot know the position before the run. A record that holds each fit's observations at its fitted parameters stores them as ``final__<observation>`` (start, repetition, ...).
+            Named as a single fit's are, so a reader binds the same keys with two more axes in front: ``loss_trajectory`` (start, repetition, step), ``final_loss`` (start, repetition), ``fitted__<keypath, dotted path joined by __>`` and ``history__<keypath>`` with the parameter's own axes after them, ``start__<keypath>`` (start, ...), with the parameter's own axes or none where one value per start is broadcast over them (`tvbo.templates.tvboptim.fitting.lane_state`), and the position of the fit with the lowest final loss as ``selected_start`` and ``selected_repetition``. That fit's own values are stored again as ``selected__<keypath>`` with the parameter's own axes alone, so another experiment can source them through ``used:``, which selects by name and cannot know the position before the run. A record that holds each fit's observations at its fitted parameters stores them as ``final__<observation>`` (start, repetition, ...). A parameter's own axes are those *parameter_dims* gives its keypath, an observation's those it is declared or followed on.
             """
             lanes = ("start", "repetition")
             named = {
@@ -2878,15 +3110,24 @@ class ExperimentResult:
                 "selected_repetition": (starts.selected[1], None),
             }
             fitted = starts.get("fitted", {})
-            for group, by_path, lead, separator in (
-                ("fitted", fitted, lanes, "__"),
-                ("selected", {path: np.asarray(values)[tuple(starts.selected)] for path, values in fitted.items()}, (), "__"),
-                ("final", starts.get("final", {}), lanes, "__"),
-                ("history", starts.get("history", {}), lanes + ("step",), "."),
-                ("start", starts.get("start", {}), ("start",), "."),
+            for group, by_path, lead, separator, own in (
+                ("fitted", fitted, lanes, "__", parameter_dims),
+                (
+                    "selected",
+                    {path: np.asarray(values)[tuple(starts.selected)] for path, values in fitted.items()},
+                    (),
+                    "__",
+                    parameter_dims,
+                ),
+                ("final", starts.get("final", {}), lanes, "__", _known_dims()),
+                ("history", starts.get("history", {}), lanes + ("step",), ".", parameter_dims),
+                ("start", starts.get("start", {}), ("start",), ".", parameter_dims),
             ):
                 for path, values in by_path.items():
-                    named[f"{group}__{_san(path).replace('.', separator)}"] = (values, _own_axes(_san(path), values, lead))
+                    named[f"{group}__{_san(path).replace('.', separator)}"] = (
+                        values,
+                        _own_axes(_san(path), values, lead, own.get(path)),
+                    )
             out = {}
             for field, (values, dims) in named.items():
                 da = _numeric_da(field, values, dims=dims)
@@ -2901,27 +3142,26 @@ class ExperimentResult:
             key = f"observation__{_san(obs_name)}"
             # Flatten via _numeric_leaves, not _numeric_da: an observation may return a nested pytree (e.g. a per-hemisphere wave metric {lh:{...}, rh:{...}}), which _numeric_da drops whole (np.asarray(dict) raises → None → silently unsaved). For an array value _numeric_leaves yields the single leaf unchanged, so this is a superset — the same flattening already used for optimization fitted params.
             for var, da in _numeric_leaves(key, _unwrap_observation(obs)):
-                if var not in data_vars:
-                    data_vars[var] = da
+                data_vars[var] = _observed(obs_name, da) if var == key else da
         _dims_cache: list = []
 
-        def _declared_dims():
-            """Declared axis names per observation, resolved once and shared by both fit-outcome writers below."""
+        def _known_dims():
+            """The axis names of each observation whose axes are known, resolved once and shared by both fit-outcome writers below."""
             if not _dims_cache:
-                _dims_cache.append(_declared_observation_dims(self.source))
+                _dims_cache.append(_known_observation_dims(self.source))
             return _dims_cache[0]
 
         def _write_fit_observations(observations, prefix_for, attrs=None):
             """Persist a fit's observations under ``prefix_for(name)``: what the evaluation achieved (simulated FC + reconciled empirical target) and, for a tuning algorithm, what its loop computed over the window the last iteration read.
 
-            Saving these makes the fit OUTCOME legible from the artifact, not only the tuned parameters. Each keeps the axes its declared reduction implies, so a per-node result lands on a labelled `node` axis like the `estimate__` params beside it rather than an unnamed one. *attrs* is written on every variable of the call, for a group whose name does not say which point of the run it describes.
+            Saving these makes the fit OUTCOME legible from the artifact, not only the tuned parameters. Each keeps the axes it is declared or followed on, so a per-node result lands on a labelled `node` axis like the `estimate__` params beside it rather than an unnamed one. *attrs* is written on every variable of the call, for a group whose name does not say which point of the run it describes.
             """
             for obs_name, obs in (observations or {}).items():
                 for var, da in _numeric_leaves(
-                    prefix_for(obs_name), _unwrap_observation(obs), dims=_declared_dims().get(str(obs_name))
+                    prefix_for(obs_name), _unwrap_observation(obs), dims=_known_dims().get(str(obs_name))
                 ):
-                    if var not in data_vars:
-                        data_vars[var] = da.assign_attrs(attrs) if attrs else da
+                    da = _observed(obs_name, da) if var == prefix_for(obs_name) else da
+                    data_vars[var] = da.assign_attrs(attrs) if attrs else da
 
         for opt_name, opt in (self.optimizations or {}).items():
             opt_prefix = f"optimization__{_san(opt_name)}"
@@ -2938,27 +3178,34 @@ class ExperimentResult:
                     data_vars[f"{opt_prefix}__{field}"] = da
             starts = getattr(opt, "_extras", {}).get("starts")
             fitted = getattr(opt, "fitted_params", None)
+            parameter_dims = getattr(opt, "_extras", {}).get("parameter_dims") or {}
             if starts is not None:
-                data_vars.update(_multistart_vars(opt_prefix, starts))
+                data_vars.update(_multistart_vars(opt_prefix, starts, parameter_dims))
             elif fitted is not None:
-                for name, da in _numeric_leaves(f"{opt_prefix}__fitted", fitted):
-                    data_vars[name] = da
+                # What the fit fitted, each free parameter on its own axes; the rest of the state it hands back is the start it was given or the solver's scaffolding.
+                flat = OptimizationResult._flatten_params(fitted)
+                for path in (p for p in parameter_dims if p in flat):
+                    da = _numeric_da(_san(path), flat[path], dims=_own_axes(_san(path), flat[path], (), parameter_dims[path]))
+                    if da is not None:
+                        data_vars[f"{opt_prefix}__fitted__{_san(path).replace('.', '__')}"] = da
             # The path the fit walked, stacked per parameter so the artifact carries the trajectory and not only its endpoint, on the same `step` axis the loss trajectory uses so a panel can draw loss and parameters against each other. It shares `_get_param_trajectories` with the parameter plot — a second walk would name different parameters for one fit, since the state a fit hands back is an object pytree that only that walk descends — and skips the solver's `_`-prefixed bookkeeping, which is scaffolding rather than a fitted result.
             _trajectories = getattr(opt, "_get_param_trajectories", None)
             for traj_name, traj_arr in (_trajectories() if callable(_trajectories) else {}).items():
                 if any(seg.startswith("_") for seg in str(traj_name).split(".")):
                     continue
-                traj_da = _numeric_da(_san(traj_name), traj_arr, dims=_own_axes(_san(traj_name), traj_arr, ("step",)))
+                traj_da = _numeric_da(
+                    _san(traj_name),
+                    traj_arr,
+                    dims=_own_axes(_san(traj_name), traj_arr, ("step",), parameter_dims.get(traj_name)),
+                )
                 if traj_da is not None:
                     data_vars[f"{opt_prefix}__history__{_san(traj_name)}"] = traj_da
             for obs_name, stacked in (getattr(opt, "trajectory_observations", None) or {}).items():
-                followed = _numeric_da(
-                    _san(obs_name), stacked, dims=("step",) + tuple(_declared_dims().get(str(obs_name)) or ())
-                )
+                followed = _numeric_da(_san(obs_name), stacked, dims=("step",) + tuple(_known_dims().get(str(obs_name)) or ()))
                 if followed is not None:
-                    data_vars[f"{opt_prefix}__trajectory__{_san(obs_name)}"] = followed
+                    data_vars[f"{opt_prefix}__trajectory__{_san(obs_name)}"] = _observed(obs_name, followed)
             for key in set(data_vars) - others:
-                data_vars[key] = _numbered(data_vars[key], "step", getattr(opt, "steps", None))
+                data_vars.relabel(key, _numbered(data_vars[key], "step", getattr(opt, "steps", None)))
             # The `__observation__` infix keeps these clear of the sibling `optimization__<name>__final_loss` / `__fitted__*` keys, which share the prefix.
             _sim = getattr(opt, "simulation", None)
             _write_fit_observations(
@@ -3007,7 +3254,7 @@ class ExperimentResult:
                 shape = getattr(value, "shape", None)
                 if not shape:
                     continue
-                da = _numeric_da(key, value, dims=_tracked_dims(shape, _declared_dims().get(str(track))))
+                da = _numeric_da(key, value, dims=_tracked_dims(shape, _known_dims().get(str(track))))
                 if da is not None:
                     data_vars[key] = _numbered(da, "iteration", getattr(algo, "_extras", {}).get("iterations"))
             # The loop's windowed observations, whole, as the last iteration read them.
@@ -3025,6 +3272,7 @@ class ExperimentResult:
         # Persist each parameter an algorithm's update rules tune as ``estimate__<param>`` so a from_experiment warm-start can reload it as a prior location (point prior). Kept on LABELLED node axes (``node`` for vectors, ``node_i``+``node_j`` for per-edge matrices) — the same convention FC matrices use — so the consumer reconciles by label with the existing `.sel` path, no bespoke reindex. Container-layer only (values already live in AlgorithmResult.state) → no codegen change; parameters only, so it can't shadow a ``<sv>_final`` key; sourced from the algorithm that FITS each param (last-writer among fitting passes, see _algo_tuned_params), and an algorithm without introspectable rules persists nothing.
         tuned_by = _algo_tuned_params(self.source) if self.algorithms else {}
         if any(tuned_by.values()):  # nothing tuned → skip the flatten entirely
+            estimates = {}
             for algo_name, algo in self.algorithms.items():
                 fits = tuned_by.get(algo_name, set())
                 for dotted, arr in OptimizationResult._flatten_params(getattr(algo, "state", None)).items():
@@ -3038,7 +3286,9 @@ class ExperimentResult:
                     # Label per-node vectors / per-edge matrices so the consumer reconciles by label with `.sel`; anything else (scalar) stays unlabelled.
                     da = _numeric_da(key, a, dims=_node_array_dims(a.shape, _node_count))
                     if da is not None:
-                        data_vars[key] = da
+                        estimates[key] = da
+            # Keyed by the parameter's last name segment, so a later fitting pass, or another group's parameter of that name, replaces an earlier one.
+            data_vars.update(estimates)
 
         def _storable(da):
             """*da* in a dtype HDF5 accepts: an object column of labels becomes fixed-width text, so fold and Hopf markers survive the round trip.
@@ -3132,13 +3382,13 @@ class ExperimentResult:
                 data_vars[f"spikes__{key}__t"] = xr.DataArray(t, dims=[dim])
                 data_vars[f"spikes__{key}__i"] = xr.DataArray(idx, dims=[dim])
             if _rates:
-                data_vars["firing_rate"] = xr.DataArray(
+                data_vars["population__firing_rate"] = xr.DataArray(
                     np.asarray([_rates.get(p, np.nan) for p in _pops], dtype=float),
                     dims=["population"],
                     coords={"population": _pops_key},
                 )
             if _sizes:
-                data_vars["population_size"] = xr.DataArray(
+                data_vars["population__size"] = xr.DataArray(
                     np.asarray([_sizes.get(p, 0) for p in _pops], dtype=float),
                     dims=["population"],
                     coords={"population": _pops_key},
@@ -3157,15 +3407,19 @@ class ExperimentResult:
                         np.asarray(arr, dtype=float), dims=[dim], coords={dim: tvals}
                     )
 
-        # Fallback: a pure forward simulation (no sweep, no declared observations, no continuation, no optimization) still carries its recorded trajectory in integration.data. Persist it so `tvbo run` reproduces a raw forward run — e.g. a NeuroML EPSP-train experiment — as a native container instead of writing nothing. Guarded on an otherwise-empty data_vars, so exploration/observation runs are untouched.
-        if not data_vars and self.integration is not None:
-            _idata = getattr(self.integration, "data", None)
-            if _idata is not None and hasattr(_idata, "dims"):
-                data_vars["integration"] = _idata
-        if "integration" in data_vars and "time" in data_vars["integration"].coords:
-            data_vars.update(stimulus_signals(self.source, data_vars["integration"].coords["time"].values))
-        # A timed run (`execution.timing`) carries its record in ``_extras["timing"]``, labelled by `tvbo.run.timing.RunTiming.record`; it joins after the fallback above, so the raw trajectory of a timed forward run is still stored.
+        # The trajectory, `integration__trajectory` beside the stimulus signals on its clock, is kept wherever every output is saved (`record_only` off), where the integration declares `record: true`, and, left unset, by a run that writes nothing else (no sweep, observation, continuation or fit), so `tvbo run` reproduces a raw forward run, such as a NeuroML EPSP train, as a native container.
+        record = getattr(getattr(self.source, "integration", None), "record", None)
+        _idata = getattr(self.integration, "data", None)
+        if hasattr(_idata, "dims") and (not record_only or (record if record is not None else not data_vars)):
+            data_vars["integration__trajectory"] = _idata
+            if "time" in _idata.coords:
+                data_vars.update(stimulus_signals(self.source, _idata.coords["time"].values))
+        # A timed run (`execution.timing`) carries its record in ``_extras["timing"]``, labelled by `tvbo.run.timing.RunTiming.record`; it joins after the trajectory above, so a timed forward run keeps its trajectory unless its integration declares `record: false`.
         data_vars.update({f"timing__{field}": da for field, da in (self._extras.get("timing") or {}).items()})
+        if record is False and not data_vars:
+            raise ValueError(
+                f"the run of experiment {getattr(self.source, 'label', None) or getattr(self.source, 'id', None)!r} holds nothing to write: its integration declares `record: false` and the run recorded no observation, exploration, fit, spike or timing record. Drop `record: false`, or declare what the run keeps."
+            )
 
         stem = "result"
         if self.source is not None and hasattr(self.source, "get_result_stem"):
@@ -3187,7 +3441,7 @@ class ExperimentResult:
                 and "time" in _base.coords
                 and _base.sizes["time"] == _da.sizes["time"]
             ):
-                data_vars[_vn] = _da.assign_coords(time=_base.coords["time"].values)
+                data_vars.relabel(_vn, _da.assign_coords(time=_base.coords["time"].values))
 
         # Several explorations in one experiment each write a `<expl>__results` variable; their sweep dims can share a name (`point`, `K[0]`, …) at different sizes, which `xr.Dataset` rejects. Rename the colliding dim per-variable so they coexist. Fires only on a real conflict, so single-exploration/single-sweep experiments are untouched.
         if len(data_vars) > 1:
@@ -3230,11 +3484,23 @@ class ExperimentResult:
                 _attrs["spike_time_origin"] = "measurement"
             if self._extras.get("synapse_state"):
                 _attrs["synapse_recorded"] = [_san(k) for k in self._extras["synapse_state"]]
+            placeholders = [
+                f"{name} {da.dims}" for name, da in data_vars.items() if any(_PLACEHOLDER_AXIS.search(str(d)) for d in da.dims)
+            ]
+            if placeholders:
+                logger.warning(
+                    "the result container stores %d variable(s) on placeholder axes, `<name>_d<i>`, which no declaration names: %s. Declare `dims:` on the observation, or `output_dims` on the function its pipeline calls.",
+                    len(placeholders),
+                    "; ".join(placeholders),
+                )
             ds = xr.Dataset(data_vars, attrs=_attrs)
             # A run pinned on sweep axes is one point of them, and says which by a scalar coordinate per scalar pin, leaving its dimensions as an unpinned run's.
-            ds = ds.assign_coords(
-                {p: v for p, v in (getattr(self.source, "_pinned_axes", None) or {}).items() if np.ndim(v) == 0}
-            )
+            pins = {p: v for p, v in (getattr(self.source, "_pinned_axes", None) or {}).items() if np.ndim(v) == 0}
+            if clash := sorted(set(pins) & {str(name) for name in ds.data_vars}):
+                raise ValueError(
+                    f"the run is pinned on the axis {clash[0]!r}, which its result container records as a coordinate of that name, and it also writes the variable {clash[0]!r}, which that coordinate would replace; give the observation another name, or spell the axis by another path to its slot."
+                )
+            ds = ds.assign_coords(pins)
             # A counting axis with no coordinate is written by h5netcdf as a zero-filled placeholder scale, so a reader that opens the file finds the axis named and its index gone. Numbering it here by position makes an optimizer's step, an algorithm's iteration and a staged selection's stage selectable by name where the result did not hold the numbers themselves, as the continuation branch's own `step` already is.
             ds = ds.assign_coords(
                 {
@@ -3560,7 +3826,7 @@ class ExperimentResult:
         ts : TimeSeries
             Simulation output with ``.data``, ``.time``, ``.labels_dimensions``.
         source : SimulationExperiment, optional
-            Back-reference to the experiment that produced this result.
+            Back-reference to the experiment that produced this result. Its model's ``number_of_modes`` decides whether the result has a mode axis (`declared_mode_axis`).
         name : str, optional
             Experiment label.
         **extras
@@ -3570,13 +3836,14 @@ class ExperimentResult:
         -------
         ExperimentResult
         """
-        data_np = np.asarray(ts.data)
+        data_np, dims = declared_mode_axis(
+            np.asarray(ts.data), getattr(getattr(source, "dynamics", None), "number_of_modes", None)
+        )
 
         ld = ts.labels_dimensions if isinstance(ts.labels_dimensions, dict) else {}
         state_names = ld.get("State Variable", [])
         region_labels = list(ts.space_labels) if hasattr(ts, "space_labels") else ld.get("Region", [])
 
-        dims = ["time", "variable", "node", "mode"][: data_np.ndim]
         coords = {}
         if ts.time is not None:
             coords["time"] = np.asarray(ts.time)
@@ -3666,19 +3933,19 @@ def tvb_monitor_results(simulator, result, settle: float, start_step: int) -> li
 
     TVB stamps a sample by the step that took it, ``k * dt``, and steps from ``current_step + 1``; *start_step* is the ``current_step`` the run started from, so the run opens at ``start_step * dt`` on TVB's axis. Every monitor is moved from there onto the measurement clock and keeps its samples at or before ``t = 0`` on ``.transient`` (`on_the_measurement_clock`), so no sample of a *settle* ms settle stays in ``.data``.
 
-    Each axis takes the simulator's own labels only where the monitor returned that many of them. A monitor is free to reduce an axis or to replace it: `GlobalAverage` collapses the regions to one signal, a projection monitor reports sensors rather than regions, and `AfferentCoupling` reports the coupled variables rather than all of them. An axis whose width does not match is numbered instead of named, which says what it is rather than mislabelling it.
+    Each axis takes the simulator's own labels only where the monitor returned that many of them. A monitor is free to reduce an axis or to replace it: `GlobalAverage` collapses the regions to one signal, a projection monitor reports sensors rather than regions, and `AfferentCoupling` reports the coupled variables rather than all of them. An axis whose width does not match is numbered instead of named, which says what it is rather than mislabelling it. TVB's mode axis stays only for a model that declares modes (`declared_mode_axis`).
     """
     from tvbo.adapters.base import on_the_measurement_clock
 
     dt = float(simulator.integrator.dt)
+    modes = int(simulator.model.number_of_modes)
     labels = {
         "variable": list(simulator.model.variables_of_interest),
         "node": [str(r) for r in simulator.connectivity.region_labels],
     }
     recorded = []
     for monitor, (times, values) in zip(simulator.monitors, result, strict=True):
-        data = np.asarray(values)
-        dims = ["time", "variable", "node", "mode"][: data.ndim]
+        data, dims = declared_mode_axis(np.asarray(values), modes)
         coords = {"time": np.asarray(times)}
         for axis, dim in enumerate(dims[1:], start=1):
             declared, width = labels.get(dim), data.shape[axis]

@@ -35,14 +35,14 @@ def jsonable(value):
 
 
 def static_spec(record, held_out=()) -> str:
-    """A generated record's fields as canonical JSON, without *held_out* and without ``None``s: the static half of its pytree, which its constructor takes back. An `Equation`'s ``_code`` collapses to its text for the same reason."""
+    """A generated record's fields as canonical JSON, without *held_out*: the static half of its pytree, which its constructor takes back. A slot the record states as null is in it as ``null`` (:func:`~tvbo.utils.record_dict`), and :func:`static_record` rebuilds the record stating it. An `Equation`'s ``_code`` collapses to its text, which its constructor takes back."""
     from tvbo.utils import record_dict
 
     def strip(obj):
         if isinstance(obj, dict):
             if "_code" in obj and isinstance(obj["_code"], dict) and "text" in obj["_code"]:
                 return obj["_code"]["text"]
-            return {k: strip(v) for k, v in obj.items() if v is not None}
+            return {k: strip(v) for k, v in obj.items()}
         if isinstance(obj, list):
             return [strip(x) for x in obj]
         return obj
@@ -54,6 +54,18 @@ def static_spec(record, held_out=()) -> str:
         sort_keys=True,
         default=jsonable,
     )
+
+
+def static_record(cls, static: str):
+    """The record of class *cls* rebuilt from *static* (:func:`static_spec`), stating the nulls the flattened record stated (:func:`tvbo.datamodel.dialect.restate_nulls`), so it flattens to the same static spec and JAX finds the two treedefs equal."""
+    from tvbo.behaviour._enrich import _schema_class
+    from tvbo.datamodel.dialect import STATED_NULLS, restate_nulls, state_nulls
+
+    fields = restate_nulls(_schema_class(cls), json.loads(static))
+    nulls = fields.pop(STATED_NULLS, ())
+    record = cls(**fields)
+    state_nulls(record, nulls)
+    return record
 
 
 class Pytree:

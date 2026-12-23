@@ -244,7 +244,7 @@ def label_search(
 ) -> list[owlready2.ThingClass]:
     """Search the ontology for entities matching a label across several fields.
 
-    Builds a SPARQL query that tests `rdfs:label`, `skos:altLabel` and each included annotation property (e.g. `synonym`, `acronym`, `symbol`) against the search term, then returns the matching classes and/or individuals.
+    Builds a SPARQL query that tests `rdfs:label`, `skos:altLabel`, `skos:notation` (the name the schema or a record gives a term) and each included annotation property (e.g. `synonym`, `acronym`, `symbol`) against the search term, then returns the matching classes and/or individuals.
     Optionally restricts the results to descendants of a given root class.
 
     Args:
@@ -292,6 +292,7 @@ def label_search(
     # Adding label-related clauses and filters
     add_clause_and_filter("rdfs:label", "label")
     add_clause_and_filter("skos:altLabel", "altLabel")
+    add_clause_and_filter("skos:notation", "notation")
 
     # Optional include handling
     for inc in include:

@@ -1,6 +1,6 @@
 """Replication targets: what a study declares under ``targets:``, scored into the replication pairs and the scorecard.
 
-A :class:`~tvbo.datamodel.ReplicationTarget` holds the paper's claim, its named quantities (a published side, a reproduced side, or both) and its pass criteria. :func:`write` reads every quantity from the containers the run produced and writes two containers beside the analyses':
+A :class:`~tvbo.datamodel.ReplicationTarget` holds the paper's claim, its named quantities (a published side, a reproduced side, or both) and its pass criteria. A target that declares a ``status`` (``out``, ``blocked``) is not scored and reads nothing (:func:`scored`). :func:`write` reads every quantity of the scored targets from the containers the run produced and writes two containers beside the analyses':
 
 * the replication pairs (:data:`tvbo.analysis.replication.ANALYSIS_NAME`): one row per quantity with both sides, in the portfolio contract of :mod:`tvbo.analysis.replication`, checked with :func:`~tvbo.analysis.replication.conforms` before it is written, with the quantities whose containers are missing listed as ``pending``, those with no reproduced side as ``unsourced`` and those a reading cannot be taken of as ``unreadable``, with the reason;
 * the scorecard (:data:`SCORECARD_NAME`): one row per target with its status, the first criterion's value, the number of criteria and a detail line, plus the same evaluated on the published side.
@@ -86,16 +86,127 @@ def _is_number(value) -> bool:
     return isinstance(value, (int, float, np.number)) and not isinstance(value, bool)
 
 
-def quantities(study) -> dict[str, tuple[Any, Any]]:
-    """Every quantity of the study by name, as ``(target, quantity)``, in declaration order."""
-    return {str(q.name): (t, q) for t in as_list(study.targets) for q in as_list(t.quantities)}
+def quantities(targets) -> dict[str, tuple[Any, Any]]:
+    """Every quantity of *targets*, a study's ``targets:``, by name, as ``(target, quantity)``, in declaration order."""
+    return {str(q.name): (t, q) for t in as_list(targets) for q in as_list(t.quantities)}
+
+
+def scored(targets) -> list:
+    """The targets of *targets*, a study's ``targets:``, that are scored: those that declare no ``status``.
+
+    A target with a declared status reads nothing: no reference its quantities hold is resolved, located or taken as an input anywhere, so what reads one of its quantities, a criterion of a scored target or an analysis, reads only its literal published ``value`` (:func:`_unscored`).
+    """
+    return [t for t in as_list(targets) if t.status is None]
+
+
+def _unscored(owners, reproduced=(), published=()) -> list[str]:
+    """The quantities a reader names that it may not read, each as a refusal names it: those of a target with a declared status (:func:`scored`) it reads on their reproduced side (*reproduced*) or on a published side that is a reading (*published*). *owners* are the study's quantities by name (:func:`quantities`); a name that is none of them is left to the caller."""
+    referenced = {n for n in reproduced if n in owners} | {
+        n for n in published if n in owners and getattr(owners[n][1].published, "used", None) is not None
+    }
+    return [
+        f"quantity {n!r} of target {owners[n][0].id}, which declares status {_text(owners[n][0].status)!r}: a quantity of a target with a declared status is read only by its literal published `value`"
+        for n in sorted(referenced)
+        if owners[n][0].status is not None
+    ]
+
+
+_QUANTITY_TAKES_NONE = ("experiment", "analysis", "cohort", "iri", "output", "sel", "transform", "coordinate", "query")
+"""The slots of a reference that reads a quantity (``DataRef.quantity``) it takes none of: the quantity names its number by itself."""
+
+
+def quantity_problem(ref, declared) -> str | None:
+    """Why the reference *ref*, which reads a target quantity (``DataRef.quantity``), cannot be read among *declared*, the study's quantities by name (:func:`quantities`): it declares a slot such a reference takes none of (:data:`_QUANTITY_TAKES_NONE`, ``reconcile: by_label``), or names no quantity, one with no published side, or one of a target with a declared status whose published side is a reading (:func:`scored`); None where it can."""
+    from tvbo.data.dataref import reconcile_mode
+
+    name = str(ref.quantity)
+    extra = [f"`{s}`" for s in _QUANTITY_TAKES_NONE if getattr(ref, s, None)]
+    if reconcile_mode(ref) == "by_label":
+        extra.append("`reconcile: by_label`")
+    if extra:
+        return f"reads quantity {name!r} and declares {', '.join(extra)}; a quantity names its one number by itself"
+    if name not in declared:
+        return f"reads quantity {name!r}, which is no quantity of the study's targets (have {sorted(declared)})"
+    if declared[name][1].published is None:
+        return f"reads quantity {name!r}, which has no published side"
+    unscored = _unscored(declared, published=[name])
+    return f"reads {unscored[0]}" if unscored else None
+
+
+def quantity_readings(refs, targets) -> list:
+    """*refs*, each reference among them to a quantity of a scored target of *targets* (``DataRef.quantity``, :func:`scored`), a study's ``targets:``, followed by the reference its published side reads, so what reads the quantity reads, for its order and its staleness, what that reading reads; a literal published side reads none, and *targets* None follows none."""
+    published = {name: q.published for name, (_, q) in quantities(scored(targets)).items()}
+    out = []
+    for ref in refs:
+        name = getattr(ref, "quantity", None)
+        reading = getattr(published.get(str(name)), "used", None) if name is not None else None
+        out += [ref] if reading is None else [ref, reading]
+    return out
+
+
+def published_quantity(ref, targets):
+    """The quantity the reference *ref* reads (``DataRef.quantity``) among *targets*, a study's ``targets:``, which has a published side.
+
+    Raises:
+        ValueError: *targets* is None, the reader not being handed the study's targets, or :func:`quantity_problem` finds a problem with *ref*.
+    """
+    if targets is None:
+        raise ValueError(
+            f"a reference reads target quantity {ref.quantity!r}, which only an argument of a study's analysis reads, against the study's `targets:`."
+        )
+    declared = quantities(targets)
+    problem = quantity_problem(ref, declared)
+    if problem is not None:
+        raise ValueError(f"a reference {problem}.")
+    return declared[str(ref.quantity)][1]
+
+
+def published(ref, targets, results_root=None, source_dir=None):
+    """The published side of the quantity the reference *ref* reads among *targets* (:func:`published_quantity`), as a 0-d array in the quantity's ``unit``: its literal ``value``, or the one number its reading reads (:func:`side_value`).
+
+    Raises:
+        FileNotFoundError: The container its reading reads has not been produced, naming the quantity and the container.
+    """
+    import xarray as xr
+
+    quantity = published_quantity(ref, targets)
+    value = side_value(quantity.published, results_root, source_dir)
+    if value is None:
+        raise FileNotFoundError(
+            f"quantity {ref.quantity!r} reads its published side from {source_name(quantity.published.used)}, which has not been produced."
+        )
+    return xr.DataArray(value, attrs={"units": str(quantity.unit)} if quantity.unit else {})
+
+
+def check_quantity_references(study) -> None:
+    """Refuse, naming each, a reference of the study's analyses or targets that reads a target quantity (``DataRef.quantity``) where it cannot be read: one of an analysis's arguments that :func:`quantity_problem` finds a problem with, and one a scored target's reading holds (:func:`references`), which would read the targets themselves. Any other reader is not handed the study's targets and refuses such a reference by name when it reads it (:func:`published_quantity`).
+
+    Raises:
+        ValueError: Naming every such reference and what holds it.
+    """
+    from tvbo.data.analysis_io import analysis_name, analysis_refs, study_analyses
+
+    declared = quantities(study.targets)
+    problems = [
+        f"analysis {analysis_name(a)!r} {problem}"
+        for a in study_analyses(study)
+        for ref in analysis_refs(a)
+        if getattr(ref, "quantity", None) is not None and (problem := quantity_problem(ref, declared)) is not None
+    ]
+    problems += [
+        f"a target's reading reads quantity {ref.quantity!r}; a reading reads a container"
+        for ref in references(study)
+        if ref.quantity is not None
+    ]
+    if problems:
+        raise ValueError("A reference to a target quantity cannot be read:\n  - " + "\n  - ".join(problems))
 
 
 def references(study) -> list:
-    """Every DataRef the study's targets read, published and reproduced sides alike, in declaration order."""
+    """Every DataRef the study's scored targets read (:func:`scored`), published and reproduced sides alike, in declaration order."""
     return [
         side.used
-        for _, q in quantities(study).values()
+        for _, q in quantities(scored(study.targets)).values()
         for side in (q.published, q.reproduced)
         if side is not None and side.used is not None
     ]
@@ -230,7 +341,7 @@ def _reference_problems(study, quantity) -> list[str]:
 def check(study) -> None:
     """Refuse a malformed ``targets:`` block before anything runs.
 
-    Target ids and quantity names must be unique within the study, and a quantity name must be an identifier that is not a Python keyword. A published side states a literal ``value`` or a reading (``used``) but not both, every reproduced side names its ``used``, and every reference names an analysis that keeps its container or an experiment the study declares. A declared ``status`` carries its ``reason``. Every criterion is in the criterion grammar and no longer than :data:`MAX_EXPRESSION`, every name it reads (in its value, its bound or its label) is a quantity with the side it is read on, every format spec of its label formats a number, and an ``eq`` has an integral literal bound. No analysis takes the name of a container the targets write.
+    Target ids and quantity names must be unique within the study, and a quantity name must be an identifier that is not a Python keyword. A published side states a literal ``value`` or a reading (``used``) but not both, every reproduced side names its ``used``, and every reference of a scored target (:func:`scored`) names an analysis that keeps its container or an experiment the study declares. A declared ``status`` carries its ``reason``, and its target reads nothing, so what its references name need not exist. Every criterion is in the criterion grammar and no longer than :data:`MAX_EXPRESSION`, every name it reads (in its value, its bound or its label) is a quantity with the side it is read on, and a criterion of a scored target reads a quantity of a target with a declared status only by its literal published ``value``; every format spec of its label formats a number, and an ``eq`` has an integral literal bound. No analysis takes the name of a container the targets write.
 
     Raises:
         ValueError: Naming every defect found.
@@ -246,9 +357,11 @@ def check(study) -> None:
         for n in names
         if keyword.iskeyword(n) or not n.isidentifier()
     ]
-    declared = {str(q.name): q for t in targets for q in as_list(t.quantities)}
+    owners, scored_targets = quantities(targets), scored(targets)
+    declared = {name: q for name, (_, q) in owners.items()}
     for target in targets:
-        if target.status is not None and not target.reason:
+        is_scored = target in scored_targets
+        if not is_scored and not target.reason:
             problems.append(f"target {target.id}: a declared status needs a `reason`")
         for q in as_list(target.quantities):
             published = q.published
@@ -256,7 +369,8 @@ def check(study) -> None:
                 problems.append(f"quantity {q.name}: `published` states either a `value` or a `used` reading")
             if q.reproduced is not None and q.reproduced.used is None:
                 problems.append(f"quantity {q.name}: `reproduced` needs `used`")
-            problems += _reference_problems(study, q)
+            if is_scored:
+                problems += _reference_problems(study, q)
         for c in as_list(target.criteria):
             which = f"target {target.id}, criterion {c.label or c.value!r}"
             try:
@@ -267,6 +381,8 @@ def check(study) -> None:
             problems += [f"{which}: {p}" for p in _label_problems(c, declared)]
             unknown = sorted((bare | pinned) - set(declared))
             problems += [f"{which}: {n!r} is no quantity of the study" for n in unknown]
+            if is_scored:
+                problems += [f"{which}: reads {p}" for p in _unscored(owners, reproduced=bare, published=pinned)]
             problems += [
                 f"{which}: quantity {n!r} has no reproduced side to read"
                 for n in sorted(bare & set(declared))
@@ -328,11 +444,18 @@ def read(reading, results_root, source_dir=None) -> float | None:
     return float(values.reshape(()))
 
 
+def side_value(side, results_root, source_dir=None) -> float | None:
+    """The number a quantity's *side* states: a published side's literal ``value``, else what its reading reads (:func:`read`), None where the container it reads has not been produced."""
+    value = getattr(side, "value", None)
+    return float(value) if value is not None else read(side, results_root, source_dir)
+
+
 class _Readings:
-    """Every quantity's two sides, each read once on first use; a side a quantity does not declare is absent, one whose container is missing is None."""
+    """Every quantity's two sides, each read once on first use; a side a quantity does not declare is absent, one whose container is missing is None. ``paired`` are the quantities of the scored targets (:func:`scored`), which the replication pairs read."""
 
     def __init__(self, study, results_root, source_dir=None):
-        self.quantities = quantities(study)
+        self.quantities = quantities(study.targets)
+        self.paired = quantities(scored(study.targets))
         self.results_root, self.source_dir = results_root, source_dir
         self._cache: dict[tuple[str, str], float | None] = {}
 
@@ -343,8 +466,7 @@ class _Readings:
         key = (name, side)
         if key not in self._cache:
             side_of = getattr(self.quantities[name][1], side)
-            literal = getattr(side_of, "value", None) if side == PUBLISHED else None
-            self._cache[key] = float(literal) if literal is not None else read(side_of, self.results_root, self.source_dir)
+            self._cache[key] = side_value(side_of, self.results_root, self.source_dir)
         return self._cache[key]
 
     def source(self, name: str, side: str) -> str:
@@ -428,14 +550,16 @@ def _score(study, readings: _Readings) -> list[dict]:
     rows = []
     for target in as_list(study.targets):
         criteria = as_list(target.criteria)
+        published_status, published_detail = "", ""
         if target.status is not None:
             status, value, detail = _text(target.status), np.nan, str(target.reason)
         elif not criteria:
             status, value, detail = NOT_RUN, np.nan, "no check declared"
         else:
             status, value, detail = _verdict(criteria, readings, "reproduced")
-        sided = [c for c in criteria if _two_sided(c, readings)]
-        published_status, _, published_detail = _verdict(sided, readings, PUBLISHED) if sided else ("", np.nan, "")
+            sided = [c for c in criteria if _two_sided(c, readings)]
+            if sided:
+                published_status, _, published_detail = _verdict(sided, readings, PUBLISHED)
         rows.append(
             {
                 "target": str(target.id),
@@ -453,7 +577,7 @@ def _score(study, readings: _Readings) -> list[dict]:
 def score(study, results_root, source_dir=None) -> list[dict]:
     """The scorecard: one row per target, in declaration order.
 
-    ``status`` is the declared one where a target declares it, else ``met`` when every criterion holds on the reproduced side, ``short`` when one fails, reads NaN or an infinity, or cannot be evaluated (a reading that cannot be read as one number, an ``eq`` on a value that is not integral), and ``not run`` while a container a criterion reads is missing or when none is declared. ``value`` is the first criterion's value and ``detail`` states every criterion with its value, bound and verdict. ``published_status`` and ``published_detail`` are the same over the criteria that are evaluated on the published side too, empty where none is.
+    ``status`` is the declared one where a target declares it, which reads nothing (:func:`scored`), else ``met`` when every criterion holds on the reproduced side, ``short`` when one fails, reads NaN or an infinity, or cannot be evaluated (a reading that cannot be read as one number, an ``eq`` on a value that is not integral), and ``not run`` while a container a criterion reads is missing or when none is declared. ``value`` is the first criterion's value and ``detail`` states every criterion with its value, bound and verdict. ``published_status`` and ``published_detail`` are the same over the criteria that are evaluated on the published side too, empty where none is or the target declares a status.
     """
     check(study)
     return _score(study, _Readings(study, results_root, source_dir))
@@ -461,7 +585,7 @@ def score(study, results_root, source_dir=None) -> list[dict]:
 
 def _pairs(readings: _Readings) -> tuple[list[dict], list[str], list[str], dict[str, str]]:
     rows, pending, unsourced, unreadable = [], [], [], {}
-    for name, (target, q) in readings.quantities.items():
+    for name, (target, q) in readings.paired.items():
         if q.published is None:
             continue
         if q.reproduced is None:
@@ -492,9 +616,9 @@ def _pairs(readings: _Readings) -> tuple[list[dict], list[str], list[str], dict[
 
 
 def pairs(study, results_root, source_dir=None) -> tuple[list[dict], list[str], list[str], dict[str, str]]:
-    """``(rows, pending, unsourced, unreadable)`` over every quantity with a published side, in declaration order.
+    """``(rows, pending, unsourced, unreadable)`` over every quantity with a published side of a scored target (:func:`scored`), in declaration order.
 
-    A quantity with both sides read is a row of the replication pairs (:func:`tvbo.analysis.replication.pairs_payload`), taking its target's ``kind``; one whose container on either side is missing is pending; one with no reproduced side is unsourced; one whose side cannot be read as one number (:func:`read`) is unreadable, with the reason. The four partition the published quantities.
+    A quantity with both sides read is a row of the replication pairs (:func:`tvbo.analysis.replication.pairs_payload`), taking its target's ``kind``; one whose container on either side is missing is pending; one with no reproduced side is unsourced; one whose side cannot be read as one number (:func:`read`) is unreadable, with the reason. The four partition those quantities.
     """
     check(study)
     return _pairs(_Readings(study, results_root, source_dir))

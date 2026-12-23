@@ -28,6 +28,7 @@ project:
     - Developer/*.qmd
     - agents/*.qmd
     - "!_archive/**"
+    - "!examples/first-simulation/**"
   output-dir: _site
 
 # Sidebar configuration lives in _toc.yml (single unified sidebar).
@@ -107,6 +108,8 @@ format:
           body-width: 900px
           margin-width: 300px
         out-width: "100%"
+        # A figure shrunk to fit a phone opens full screen on a tap, where it can be zoomed.
+        lightbox: auto
 
 bibliography: references.bib
 csl: https://raw.githubusercontent.com/citation-style-language/styles/master/ieee.csl

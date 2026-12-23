@@ -12,6 +12,8 @@ singularity.enabled = true
 singularity.autoMounts = true
 ## The kit itself, where a task reads the results tree, then the host paths the recipe declares beyond the runtime's defaults (container_binds/args), and --nv when the run uses a GPU.
 singularity.runOptions = "--bind ${'${projectDir}'}${(" " + plan.container_exec_flags.replace("\\", "\\\\").replace("$", "\\$").replace('"', '\\"')) if plan.container_exec_flags else ""}"
+## A container's read-only image compiles Julia's caches into tvbo's cache (`tvbo.adapters.julia`), which goes in the kit, on the cluster's scratch, rather than under a small home quota; a value the declared environment exports replaces it.
+env.TVBO_CACHE = "${'${projectDir}'}/.cache/tvbo"
 % endif
 % if block.get("executor"):
 process.executor = '${block["executor"]}'

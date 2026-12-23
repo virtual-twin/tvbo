@@ -20,6 +20,7 @@ from typing import Any
 import typer
 
 from tvbo.run import study as _study_run
+from tvbo.utils import coerce_value
 
 from . import _common
 
@@ -63,7 +64,14 @@ def run(
     analysis: str = typer.Option(
         None,
         "--analysis",
-        help="When SPEC is a Study, run only these named `analyses:` (comma-separated) and no experiments — for re-deriving a container after editing its callable, which no cache invalidates on its own, and the command a workflow rule runs per analysis. An input analysis is re-run only when it has no container yet; existing ones are read as they are. --pin holds an axis of the one analysis named (`--pin arguments.<name>=<value>`), and --results-root is where its inputs are read. Figures are not redrawn — follow with `tvbo figure render`. Local engine only, and not combinable with any other flag that selects or reshapes simulation work.",
+        help="When SPEC is a Study, run only these named `analyses:` (comma-separated) and no experiments — for re-deriving a container after editing its callable, which no cache invalidates on its own, and the command a workflow rule runs per analysis. An input analysis is re-run only when it has no container yet; existing ones are read as they are. --pin holds an axis of the one analysis named (`--pin arguments.<name>=<value>`), --parts-from gathers the cells its pins wrote into its sweep, and --results-root is where its inputs are read. Figures are not redrawn — follow with `tvbo figure render`. Local engine only, and not combinable with any other flag that selects or reshapes simulation work.",
+    ),
+    parts_from: Path = typer.Option(
+        None,
+        "--parts-from",
+        exists=True,
+        dir_okay=False,
+        help="With --analysis naming one analysis, a file naming one container per line, each written by one cell of its sweep (`--pin`): the cells are laid out into the container a run of the whole sweep writes, placed by the pins each holds, and nothing is computed. The gather rule of a workflow kit that fans the analysis runs this.",
     ),
     targets: bool = typer.Option(
         False,
@@ -238,9 +246,6 @@ def run(
         return
 
     kind, obj = _common.resolve_spec(spec)
-    if not (dry_run or manifest_only):
-        with _common.fatal():
-            _study_run.require_declared(obj, skip)
 
     # Flags that select or reshape SIMULATION work.
     _sim_flags = [
@@ -260,6 +265,15 @@ def run(
         if v is not None
     ]
 
+    if parts_from is not None and analysis is None:
+        _common.die("--parts-from gathers the cells of an analysis's sweep; name the analysis with --analysis.")
+    runs_tree = not targets and analysis is None and _study_run.has_nested(obj)
+    tree_only = [f for f, v in (("--skip", skip), ("--dry-run", dry_run), ("--manifest-only", manifest_only)) if v]
+    if tree_only and not runs_tree:
+        # Ignoring --dry-run would run and write everything it was asked only to list.
+        what = "--targets" if targets else "--analysis" if analysis is not None else f"a run of the {kind} {spec}"
+        _common.die(f"{', '.join(tree_only)} only act on a run of a SPEC that nests studies; {what} would ignore them.")
+
     if targets:
         if kind != "study" or analysis is not None or _sim_flags:
             _common.die(
@@ -271,7 +285,7 @@ def run(
             _study_run.write_targets(obj, spec, out_dir)
         return
 
-    if _study_run.has_nested(obj) and analysis is None:
+    if runs_tree:
         # A study-of-studies runs every nested study end to end with the recipe's own settings, so any of these would be silently dropped — turning a one-container request into the whole tree, or reporting success for a --save-all that saved record-only.
         rejected = _sim_flags + [
             f
@@ -318,11 +332,14 @@ def run(
                 f"declares no `analyses:`. Point it at the study that does."
             )
         pins = _assignments(pin, "--pin", "parameter=value")
+        parts = _common.listed_parts(parts_from)
         _study_run.import_code_modules(code_module)
         with _common.fatal():
-            _study_run.run_named_analyses(obj, spec, analysis, out_dir, reads=results_root, pins=pins)
+            _study_run.run_named_analyses(obj, spec, analysis, out_dir, reads=results_root, pins=pins, parts=parts)
         return
 
+    if experiment is not None and kind != "study":
+        _common.die(f"--experiment selects an experiment of a study; {spec} resolves to a {kind}, so drop --experiment.")
     options = _run_options(
         backend=backend,
         set_=set_,
@@ -407,7 +424,7 @@ def _run_options(
 def _assignments(items: list[str], flag: str, form: str) -> tuple[tuple[str, Any], ...]:
     """Each ``KEY=VALUE`` of a repeatable *flag* as a ``(key, value)`` pair, the value coerced to the type it spells."""
     pairs = (_common.parse_assignment(raw, flag, form) for raw in items)
-    return tuple((key, _common.coerce_value(value)) for key, value in pairs)
+    return tuple((key, coerce_value(value)) for key, value in pairs)
 
 
 def _parse_chunk(s: str) -> tuple[int, int]:

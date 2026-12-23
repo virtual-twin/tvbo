@@ -10,6 +10,7 @@ from .registry import (  # noqa: F401
     ExportFormat,
     StartKind,
     has,
+    is_foreign,
     list_format_dicts,
     list_formats,
     load,

@@ -1240,6 +1240,29 @@ def test_custom_panel_caption_names_no_mark_its_drawer_did_not_declare():
     assert bsplot._panel_descriptor(grammar) == "line of r vs question from analysis fig1c_g"
 
 
+def test_custom_panel_caption_leaves_out_the_data_it_only_hands_its_drawer():
+    """A custom panel's layer with neither mark nor encoding binds data for the registered code to draw as it sees fit, so it adds no "custom (X_S1)" to the caption; a layer that declares an encoding still does."""
+    data = [P.Layer(used=P.DataRef(analysis="trajectories", output=name)) for name in ("X_S1", "Z_S1")]
+    custom = P.Panel(panel_key="b", kind="custom", render="study_overview", layers=data, description="Study structure.")
+    assert bsplot._panel_descriptor(custom) == ""
+
+    custom.layers.append(P.Layer(used=P.DataRef(analysis="fig1c_g", output="r"), encoding=P.Encoding(x="question", y="r")))
+    assert bsplot._panel_descriptor(custom) == "r vs question from analysis fig1c_g"
+
+
+def test_a_panel_that_says_nothing_leaves_no_letter_in_the_caption():
+    """Where the figure's description explains the panels itself, a lettered panel with no label, descriptor or description of its own adds no bare "**(a)**" after it."""
+    silent = P.Panel(
+        panel_key="a",
+        kind="custom",
+        render="connectome",
+        layers=[P.Layer(used=P.DataRef(analysis="connectome", output="weights"))],
+    )
+    spoken = P.Panel(panel_key="b", kind="custom", render="study_overview", description="Study structure.")
+    figure = P.Figure(name="f", layout="ab", description="(a) Connectome.", panels={"a": silent, "b": spoken})
+    assert bsplot.compose_caption(figure) == "(a) Connectome. **(b)** Study structure."
+
+
 def test_shared_scale_unifies_a_panel_group():
     """Hidden tick labels assert a scale the panels must actually be on, so a declared group ends on the union of its limits."""
     figure = _cartesian_figure()
@@ -1408,7 +1431,7 @@ def test_emit_figure_rules_resources():
     assert "cpus_per_task=4" in text
     assert "mem_mb=8192" in text
     assert "runtime=120" in text
-    assert "slurm_partition='gpu'" in text
+    assert 'slurm_partition="gpu"' in text
     assert "output:" in text
     assert "figures/taher_fig1.png" in text
 
@@ -1836,7 +1859,7 @@ def test_render_code_emits_one_composition_shared_by_the_still_and_every_frame()
     """A frame is a full re-composition of the same mosaic, which is what keeps a still and a movie from disagreeing."""
     code = bsplot.render_code(_animated_figure(), TAHER_BASE, "out.gif")
     ast.parse(code)
-    assert "def _compose(fig, axd, _pos=None, _pinned=None):" in code
+    assert "def _compose(fig, axd, _pos=None, _pinned=None, _settled=None):" in code
     assert "fig.subplot_mosaic(**{'mosaic': 'a\\nb'})" in code
     assert "_movie_writer('gif', 10)" in code
 
@@ -2042,6 +2065,7 @@ def test_each_kinds_vocabulary_is_the_schemas():
         ("colorbar", "Colorbar"),
         ("legend", "Legend"),
         ("table", "Table"),
+        ("equation", "Equations"),
     ):
         assert set(bsplot._KIND_ATTRS[kind]) == declared(cls), (
             f"{cls} and the adapter's vocabulary for `{kind}:` have drifted apart"
@@ -2475,7 +2499,9 @@ def test_every_frame_of_a_movie_shares_one_set_of_axes():
 
     code = bsplot.render_code(_animated_figure(), TAHER_BASE, "out.gif")
     ast.parse(code)
-    assert "_compose(fig, _mosaic(), _POS[_i], _PINNED)" in code, "every frame is composed on the pinned extents"
+    assert "_compose(fig, _mosaic(), _POS[_i], _PINNED, _SETTLED)" in code, (
+        "every frame is composed on the pinned extents and the first frame's settled letters"
+    )
     extents, union, pin = _pinning_fns(code)
 
     def frame(n):

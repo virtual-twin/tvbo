@@ -105,10 +105,7 @@ subdirs:
       BEP034+, which proposes `spec/` as a study-root directory for the model and experiment
       definitions a run reads.
     description: >-
-      Recipe fragments the entry recipe includes, each named for what it specifies:
-      `model-<name>_dynamics.yaml`, `atlas-<name>_network.yaml`, `exp-<id>_experiment.yaml`,
-      `ana-<name>_analysis.yaml`, `fig-<id>_figure.yaml`. Every fragment carries its
-      entities from the start, so adding a second instance renames nothing.
+      Recipe fragments the entry recipe includes, each named for what it specifies: `model-<name>_dynamics.yaml`, `atlas-<name>_network.yaml`, `exp-<id>_experiment.yaml`, `ana-<name>_analysis.yaml`, `fig-<id>_figure.yaml`, and `desc-<name>_<class>.yaml` for a piece several records share, such as `desc-<name>_parameter.yaml` or `desc-<name>_noise.yaml`. Every fragment carries its entities from the start, so adding a second instance renames nothing.
 
   - name: code
     role: code_source

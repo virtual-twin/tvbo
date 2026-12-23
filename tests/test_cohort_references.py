@@ -202,6 +202,28 @@ def test_a_member_named_by_another_result_is_read_as_a_written_one(root, tmp_pat
     np.testing.assert_array_equal(read.values, _raw("02")[1])
 
 
+@pytest.mark.parametrize("drawn", [True, False], ids=["result-there", "result-not-run-yet"])
+def test_validate_reads_a_member_named_by_another_result_as_its_run_does(root, tmp_path, drawn):
+    """`tvbo validate study` reads the member `sel: {subject: {used: ...}}` takes from `drawn` as the run does, before the member's files are looked for: the analysis passes where `drawn` was run, as its run does, and waits for `drawn` where it was not."""
+    from types import SimpleNamespace
+
+    from tvbo.utils import study_checks
+
+    if drawn:
+        xr.Dataset({"observation__member": ((), "02")}).to_netcdf(
+            analysis_io.container_path("drawn", tmp_path), engine="h5netcdf"
+        )
+    picked = _member("length", sel={"subject": {"used": {"analysis": "drawn", "output": "member"}}})
+    analyses = [
+        Analysis(name="drawn", callable={"module": "numpy", "name": "mean"}, arguments={"a": {"value": 1}}),
+        Analysis(name="picked", callable={"module": "numpy", "name": "mean"}, arguments={"a": {"used": picked}}),
+    ]
+    study = SimpleNamespace(experiments=[], analyses=analyses, datasets=[_dataset(root)])
+    assert study_checks.binding_problems(study, tmp_path) == ([], 0, 0 if drawn else 1)
+    if drawn:
+        analysis_io.run_analysis(analyses[1], tmp_path, datasets=[_dataset(root)])
+
+
 def _analyses():
     common = {
         "execution": {"backend": "tvboptim"},
@@ -679,9 +701,8 @@ def _write_fc(fc_root, subject: str):
     net.save(folder / f"sub-{subject}_atlas-Toy_desc-FC_relmat.yaml")
 
 
-def test_a_bundled_kit_carries_the_cohort_each_members_connectome_and_the_aggregates(root, tmp_path):
-    from tvbo import SimulationExperiment
-    from tvbo.cli import workflow as kit
+def _kit_study_experiment(root, tmp_path):
+    """The fan-out experiment of a study under *tmp_path* that holds the cohort aggregates in its results and each listed subject's FC target."""
     from tvbo.utils.study_layout import study_path
 
     (tmp_path / "dataset_description.json").write_text('{"Name": "ToyCohort", "BIDSVersion": "1.9.0"}')
@@ -689,7 +710,14 @@ def test_a_bundled_kit_carries_the_cohort_each_members_connectome_and_the_aggreg
     fc_root = tmp_path / "functional_connectomes"
     for subject in LISTED:
         _write_fc(fc_root, subject)
-    experiment = _fan_out_experiment(root, tmp_path, fc_root=fc_root)
+    return _fan_out_experiment(root, tmp_path, fc_root=fc_root)
+
+
+def test_a_bundled_kit_carries_the_cohort_each_members_connectome_and_the_aggregates(root, tmp_path):
+    from tvbo import SimulationExperiment
+    from tvbo.cli import workflow as kit
+
+    experiment = _kit_study_experiment(root, tmp_path)
 
     out = tmp_path / "kit"
     spec_dir = out / "spec"
@@ -722,6 +750,23 @@ def test_a_bundled_kit_carries_the_cohort_each_members_connectome_and_the_aggreg
             np.testing.assert_array_equal(
                 np.asarray(stored.todense() if hasattr(stored, "todense") else stored), rerun.network.array(layer)
             )
+
+
+def test_a_kit_freezes_the_script_of_a_network_read_per_subject_with_no_subject_bound(root, tmp_path, monkeypatch):
+    """The script is frozen before any subject runs and a subject's run binds its own member, so the freeze binds nothing and reads no member's tract lengths: the script is frozen, with no warning."""
+    pytest.importorskip("tvboptim")
+    from tvbo.cli import workflow as kit
+
+    warned = []
+    monkeypatch.setattr("tvbo.cli._common.warn", warned.append)
+    experiment = _kit_study_experiment(root, tmp_path)
+    out = tmp_path / "kit"
+    spec = out / "spec" / "1.yaml"
+    spec.parent.mkdir(parents=True)
+    bundle = kit._bundle_dataset(experiment, out, spec.parent, {})
+    kit._freeze_experiment_spec(experiment, spec, out, workflow_spec={}, bundle_root=bundle, written=set())
+    assert kit._freeze_backend_script(spec, kit._authoring_results(experiment), out, "tvboptim", "1") == "scripts/1.py"
+    assert warned == []
 
 
 def test_a_bundle_carries_a_network_read_per_subject_without_a_dataset_target(root, tmp_path):

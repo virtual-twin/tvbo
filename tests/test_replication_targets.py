@@ -461,6 +461,89 @@ def test_an_analysis_may_not_take_a_target_container_name(toy):
         T.check(study)
 
 
+BLOCKED_QUANTITY = """\
+    quantities:
+      - name: fasttvb_time
+        unit: s
+        published: {value: 6.0, provenance: printed, locus: Table S5}
+        reproduced: {used: {analysis: fasttvb_runtime, output: time_s}}
+    criteria:
+      - {label: fastTVB faster than tvboptim, value: fasttvb_time, op: lt, bound: 38}
+"""
+"""A quantity and a criterion for T5 that read the timing of an analysis the toy study does not declare, as a target blocked on a run tvbo cannot make reads."""
+
+
+def _with_blocked_quantity(tmp_path, text=STUDY + BLOCKED_QUANTITY):
+    spec = tmp_path / "toy.yaml"
+    spec.write_text(text, encoding="utf-8")
+    return tvbo.SimulationStudy.from_file(str(spec))
+
+
+def test_a_target_with_a_declared_status_reads_nothing(toy, tmp_path):
+    """T5 is blocked, so the analysis its quantity reads need not exist: it is checked, read and recorded nowhere, and T5 scores its declared status."""
+    from tvbo.data.dataref import sidecar_path
+    from tvbo.utils.report import published_values_table
+
+    _, results = toy
+    study = _with_blocked_quantity(tmp_path)
+    T.check(study)
+    row = _by_target(T.score(study, results))["T5"]
+    assert (row["status"], row["detail"], row["published_status"]) == ("blocked", "the beta-band data are not released", "")
+    assert "fasttvb_runtime" not in {str(ref.analysis) for ref in T.references(study)}
+    assert not T.reads_any(study, analyses={"fasttvb_runtime"})
+    for path in T.write(study, results):
+        assert "fasttvb_runtime" not in sidecar_path(path).read_text()
+    with xr.open_dataset(T_path(results, ANALYSIS_NAME), engine="h5netcdf") as ds:
+        listed = {
+            str(q) for name in ("quantity", "pending", "unsourced", "unreadable") for q in ds[f"observation__{name}"].values
+        }
+    assert "fasttvb_time" not in listed and "weights_max" in listed
+    assert "fasttvb_time" not in published_values_table(study, results)
+
+
+def test_a_run_records_and_warns_of_nothing_for_a_reference_only_a_blocked_target_holds(toy, tmp_path, caplog):
+    """A container stands where T5's reading points, so a followed reference would be recorded as an input of the target containers and a re-run of it would name the scorecard stale; neither happens."""
+    from tvbo.data.dataref import sidecar_path
+    from tvbo.run.study import warn_stale_analyses, write_targets
+
+    _, results = toy
+    study = _with_blocked_quantity(tmp_path)
+    _write(results, "fasttvb_runtime", {"time_s": xr.DataArray(6.0)})
+    spec = str(tmp_path / "toy.yaml")
+    for path in write_targets(study, spec):
+        used = yaml.safe_load(sidecar_path(path).read_text())["provenance"]["activities"][0]["used"]
+        assert any("ana-identity" in u for u in used) and not any("fasttvb" in u for u in used)
+    with caplog.at_level(logging.WARNING, logger="tvbo"):
+        warn_stale_analyses([], spec, None, recomputed={"fasttvb_runtime"}, study=study)
+    assert "--targets" not in caplog.text
+
+
+def test_a_target_without_a_status_is_refused_the_reading_a_blocked_one_keeps(tmp_path):
+    study = _with_blocked_quantity(
+        tmp_path,
+        (STUDY + BLOCKED_QUANTITY).replace("    status: blocked\n    reason: the beta-band data are not released\n", ""),
+    )
+    with pytest.raises(
+        ValueError, match="quantity fasttvb_time: reads analysis 'fasttvb_runtime', which the study does not declare"
+    ):
+        T.check(study)
+
+
+def test_a_scored_criterion_reads_a_quantity_of_a_target_with_a_declared_status_only_by_its_literal(toy, tmp_path):
+    """T1 is scored and T5 blocked: T1 may pin the printed value of T5's quantity, which reads nothing, but not read its reproduced side, whose reference nothing resolves."""
+    _, results = toy
+    study = _with_blocked_quantity(tmp_path)
+    study.targets[0].criteria[0].bound = "published(fasttvb_time)"
+    T.check(study)
+    assert _by_target(T.score(study, results))["T1"]["detail"] == "max abs difference of the weights = 2e-16 (lt 6: holds)"
+    study.targets[0].criteria[0].bound = "fasttvb_time"
+    with pytest.raises(
+        ValueError,
+        match=r"target T1, criterion 'max abs difference of the weights': reads quantity 'fasttvb_time' of target T5, which declares status 'blocked'",
+    ):
+        T.check(study)
+
+
 def test_no_produced_pair_still_writes_a_conforming_container(tmp_path):
     spec = tmp_path / "toy.yaml"
     spec.write_text(STUDY, encoding="utf-8")

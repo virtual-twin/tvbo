@@ -41,8 +41,8 @@ from tvbo.data.registry import (
     stem_entities,
     told_apart,
 )
-from tvbo.utils import edge_param, keyed_items, normalize_params, to_dict, transform_target
-from tvbo.utils.pytree import Pytree, static_spec
+from tvbo.utils import edge_param, is_unset, keyed_items, normalize_params, to_dict, transform_target
+from tvbo.utils.pytree import Pytree, static_record, static_spec
 from tvbo.utils.source import constructing_as_written, current_source_dir
 from tvbo.utils.yaml_loader import resolve_edge_var_aliases
 
@@ -310,11 +310,6 @@ def _default_conduction_speed():
     return _dm().Parameter(name="conduction_speed", label="v", value=3.0, unit="mm_per_ms")
 
 
-def _is_unset(value) -> bool:
-    """True for None or an empty container, the only values a node holds when nothing set the field; checked by type, since an array field cannot be compared with ``[]``."""
-    return value is None or (isinstance(value, (list, tuple, dict)) and len(value) == 0)
-
-
 def _merge_partial_node(node, spec: dict, *, override: bool) -> None:
     """Merge the partial node *spec* into the materialised *node*.
 
@@ -329,7 +324,7 @@ def _merge_partial_node(node, spec: dict, *, override: bool) -> None:
         value = spec[field] if field == "subnetwork" else getattr(partial, field)
         if field != "subnetwork" and isinstance(value, dict) and isinstance(current, dict):
             current.update(value if override else {k: v for k, v in value.items() if k not in current})
-        elif override or _is_unset(current):
+        elif override or is_unset(current):
             setattr(node, field, copy.deepcopy(value) if field == "subnetwork" else value)
 
 
@@ -1210,10 +1205,8 @@ class NetworkBehaviour(YamlDocument, Pytree):
         object.__setattr__(self, "_count_set", self.number_of_nodes)
 
     def _take_written_count(self) -> None:
-        """Take a ``number_of_nodes`` written on this network since its resolution or its invalidation last set it, such as a ``--set`` of it, as the count it states beside its source (:meth:`_keep_stated_count`). A network that lists its nodes counts them, so a count written on it states nothing."""
-        if not getattr(self, "_declares_its_nodes", False) and self.number_of_nodes != getattr(
-            self, "_count_set", self.number_of_nodes
-        ):
+        """Take a ``number_of_nodes`` written on this network since its resolution or its invalidation last set it, such as a ``--set`` of it, as the count it states beside its source (:meth:`_keep_stated_count`); a network neither has set yet, such as one a study constructs as written, states the count it holds, whatever is written there before its first resolution. A network that lists its nodes counts them, so a count written on it states nothing."""
+        if not getattr(self, "_declares_its_nodes", False) and self.number_of_nodes != getattr(self, "_count_set", None):
             object.__setattr__(self, "_stated_count", self.number_of_nodes or None)
 
     def _draws_a_subset(self) -> bool:
@@ -1649,14 +1642,14 @@ class NetworkBehaviour(YamlDocument, Pytree):
         defaults = {"conduction_speed": _default_conduction_speed()}
         for name, field in _dm().Network.model_fields.items():
             theirs = getattr(source, name, None)
-            if name == "data_file" or _is_unset(theirs):
+            if name == "data_file" or is_unset(theirs):
                 continue
             mine = getattr(self, name, None)
             if isinstance(mine, dict):
                 for key, value in theirs.items():
                     if mine.get(key) in (None, defaults.get(key)):
                         mine[key] = copy.deepcopy(value)
-            elif _is_unset(mine) or mine == field.get_default(call_default_factory=True):
+            elif is_unset(mine) or mine == field.get_default(call_default_factory=True):
                 setattr(self, name, copy.deepcopy(theirs))
 
     def _stored_square_layers(self) -> list[tuple[str, int]]:
@@ -3240,9 +3233,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
 
         The arrays are installed as they arrive — tracers under a transformation — and `matrix` keeps a JAX array a JAX array, its declared transforms applied in ``jnp``, so what a traced computation reads is the leaf JAX gave it and never a pre-trace attribute.
         """
-        import json as _json
-
-        obj = cls(**_json.loads(static))
+        obj = static_record(cls, static)
         object.__setattr__(obj, "_arrays", dict(leaves))
         return obj
 

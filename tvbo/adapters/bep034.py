@@ -38,7 +38,7 @@ MAPPED_ENTITIES = frozenset({"sub", "ses", "exp", "model"})
 DIMENSIONS = {
     "time": "Sample time on the clock of the experiment.",
     "node": "Node of the network, by its label.",
-    "node_i": "Target node of an edge, by its label.",
+    "node_i": "Target node of an edge, or the first node of a node-by-node matrix, by its label.",
     "node_j": "Source node of an edge, or the second node of a node-by-node matrix, by its label.",
     "iteration": "Iteration of the algorithm, counted from 0.",
     "step": "Step of the optimization, counted from 0.",

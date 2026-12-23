@@ -167,7 +167,7 @@ def redirected(tmp_path_factory) -> tuple[Path, Path]:
 
 _ANALYSIS = (
     "analyses:\n  - name: meantheta\n    equation: {rhs: 'mean(theta)'}\n    execution: {backend: tvboptim}\n"
-    "    arguments:\n      theta: {used: {experiment: 5, output: integration}}\n"
+    "    arguments:\n      theta: {used: {experiment: 5, output: integration__trajectory}}\n"
 )
 """The ``analyses:`` block of the study of studies (:func:`_write_tree`): one analysis reading experiment 5."""
 
@@ -422,6 +422,34 @@ def test_a_run_of_part_of_an_experiment_is_not_a_run_of_it(tmp_path):
     sidecar.write_text(yaml.safe_dump(record, sort_keys=False), encoding="utf-8")
     with pytest.raises(ValueError, match="holds no digest of an experiment"):
         experiment.to_openminds()
+
+
+_CELLS = LONE + (
+    "explorations:\n  steps:\n    each_cell: run\n    space:\n"
+    "      integration.step_size: {parameter: integration.step_size, explored_values: [0.1, 0.2]}\n"
+)
+"""The lone experiment swept over two step sizes, every cell a whole run."""
+
+
+def test_an_experiment_whose_cells_are_whole_runs_round_trips(tmp_path):
+    """Its cells are gathered into one container, recorded as the one run of the experiment the document declares."""
+    _needs_runs()
+    spec = tmp_path / "Lone.yaml"
+    spec.write_text(_CELLS, encoding="utf-8")
+    _cli("run", spec)
+    experiment = tvbo.SimulationExperiment.from_file(str(spec))
+    assert len(_nodes(experiment.to_openminds(tmp_path / "Lone.jsonld"), "Simulation")) == 1
+    _round_trips(experiment, tmp_path / "Lone.jsonld")
+
+
+@pytest.mark.parametrize("part", [("--pin", "integration.step_size=0.1"), ("--max-iterations", "1")])
+def test_a_pinned_or_capped_run_is_not_a_run_of_the_experiment(tmp_path, part):
+    _needs_runs()
+    spec = tmp_path / "Lone.yaml"
+    spec.write_text(_CELLS, encoding="utf-8")
+    _cli("run", spec, *part)
+    with pytest.raises(ValueError, match="holds no digest of an experiment"):
+        tvbo.SimulationExperiment.from_file(str(spec)).to_openminds()
 
 
 def test_a_cohort_experiment_run_per_subject_comes_back_as_one_experiment(cohort):

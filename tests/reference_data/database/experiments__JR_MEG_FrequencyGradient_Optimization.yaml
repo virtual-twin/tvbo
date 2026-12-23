@@ -11,8 +11,6 @@ explorations:
       time constants and peak oscillation frequency. Used to understand the parameter
       landscape before optimization.
 
-      # Parameters with grid specifications (use domain with n for grid points)
-
       '
     space:
       JansenRit.a:
@@ -123,8 +121,6 @@ dynamics:
       description: Mean input firing rate
   description: 'Neural mass model with three populations (pyramidal, excitatory interneurons,
     inhibitory interneurons). Produces characteristic alpha-band oscillations.
-
-    # --- PARAMETERS (from JansenRit.DEFAULT_PARAMS in JR.qmd) ---
 
     '
   derived_variables:

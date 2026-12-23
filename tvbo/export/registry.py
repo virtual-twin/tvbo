@@ -264,11 +264,14 @@ def refuse_undrawn_noise(experiment, key: str) -> None:
 
 
 def render(experiment, fmt_key: str, **kwargs) -> str:
-    """Resolve *fmt_key*, lower *experiment* (:func:`tvbo.multiscale.lower`) for a format that integrates and refuse a transform aimed at a layer its network lacks (`Network.refuse_transforms_without_a_layer`) and a run exploration it would have to evaluate in one program (:func:`tvbo.run.cells.refuse_unexpanded_run_cells`), invoke its renderer with every bound argument holding its value (`SimulationExperiment.arguments_bound`), refuse a render that does not read a bound array into its module constant, prune its dead imports, and format it.
+    """Resolve *fmt_key*, lower *experiment* (:func:`tvbo.multiscale.lower`) for a format that integrates and refuse a transform aimed at a layer its network lacks (`Network.refuse_transforms_without_a_layer`), a run exploration it would have to evaluate in one program (:func:`tvbo.run.cells.refuse_unexpanded_run_cells`) and a model, a coupling or the experiment's own functions declaring a name the format's language reserves (:func:`tvbo.codegen.code.refuse_reserved_names`), invoke its renderer with every bound argument holding its value (`SimulationExperiment.arguments_bound`), refuse a render that does not read a bound array into its module constant, prune its dead imports, and format it.
 
     All three happen here rather than in each renderer so that every backend — including the ones that render through an adapter and never touch the template helpers — is held to the same house style. Pruning precedes formatting because it edits statements and black only edits layout. See :mod:`tvbo.codegen.prune` and :mod:`tvbo.codegen.style`.
     """
+    from tvbo.adapters.base import dynamics_library
+    from tvbo.codegen.code import refuse_reserved_names
     from tvbo.run.cells import refuse_unexpanded_run_cells
+    from tvbo.utils import keyed_items
 
     fmt = resolve(fmt_key)
     if fmt.renderer is None:
@@ -285,6 +288,8 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     if fmt.parameter_starts is not None:
         refuse_unexpanded_run_cells(experiment)
     network = getattr(experiment, "network", None)
+    couplings = [coupling for _, coupling in keyed_items(getattr(network, "coupling", None), "coupling")]
+    refuse_reserved_names([*dynamics_library(experiment).values(), *couplings, experiment], fmt.language)
     if fmt.parameter_starts is not None and hasattr(network, "refuse_transforms_without_a_layer"):
         network.refuse_transforms_without_a_layer()
     bind = getattr(experiment, "arguments_bound", None) if fmt.parameter_starts is not None else None
@@ -335,6 +340,11 @@ def resolve_by_extension(suffix: str) -> ExportFormat:
         keys_ = sorted({f.key for f in matches})
         raise ValueError(f"Suffix {suffix!r} is ambiguous — claimed by: {', '.join(keys_)}. Pass an explicit format.")
     return matches[0]
+
+
+def is_foreign(path: str | Path) -> bool:
+    """Whether the file at *path* is in a format foreign to a study's analyses: one whose suffix the importer of the ``table`` format claims (``.xlsx``, ``.csv``, ``.tsv``). An analysis reads such a file in one place, the declared conversion of its ``table`` into a container, and every other analysis reads that container; outside the analyses tvbo reads a CSV or TSV itself too, such as a network's delimited matrix or a cohort's members file."""
+    return Path(path).suffix.lower() in _all_extensions(resolve("table"))
 
 
 @dataclass(frozen=True)

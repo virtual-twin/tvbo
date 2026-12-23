@@ -47,7 +47,7 @@ figures:
               kind: surface
               label: "On the cortex"
               layers:
-                  - used: {experiment: 1, output: integration, sel: {variable: V}}
+                  - used: {experiment: 1, output: integration__trajectory, sel: {variable: V}}
               surface:
                   atlas: tvbo:atlases/tpl-MNI152NLin2009cAsym_atlas-DesikanKilliany_dseg
                   template: fsaverage
@@ -59,7 +59,7 @@ figures:
               kind: cartesian
               label: "Regional activity"
               layers:
-                  - used: {experiment: 1, output: integration, sel: {variable: V}}
+                  - used: {experiment: 1, output: integration__trajectory, sel: {variable: V}}
                     mark: line
                     frame: trail
                     encoding: {x: time}

@@ -10,6 +10,8 @@ from __future__ import annotations
 import logging
 import os
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from tvboptim.optim.callbacks import AbstractCallback
 
@@ -131,6 +133,31 @@ def device_split(n_parallel, n_items) -> tuple[int, int]:
     width = max(1, min(devices if n_parallel == "auto" else int(n_parallel), int(n_items)))
     n_pmap = min(width, devices)
     return n_pmap, -(-width // n_pmap)
+
+
+def resolve_lane_split(spec, n_lanes, per_lane_bytes=None) -> tuple[int, int]:
+    """``(n_pmap, n_vmap)`` of a multi-start fit: the devices its *n_lanes* lanes are shared among and the lanes each vectorises at a time.
+
+    *spec* counts the lanes held at once over all devices, so the memory of a declared width, and of one lowered by ``TVBO_NVMAP_MAX`` on a retry, does not grow with the device count. ``"auto"`` holds what the memory budget allows for lanes of *per_lane_bytes*, per device where each has its own memory, and at least one lane per device.
+
+    Host devices beyond the usable cores add no compute and are left out. Without ``--xla_cpu_multi_thread_eigen=false`` in ``XLA_FLAGS`` the FFTs of lanes on several host devices can deadlock in the thread pool they share, so the lanes then stay on one device and a warning says so.
+    """
+    devices = _devices()
+    on_host = _all_cpu(devices)
+    n_devices = resolve_exploration_n_pmap(n_lanes, 1)
+    if on_host and len(devices) > 1 and "--xla_cpu_multi_thread_eigen=false" not in os.environ.get("XLA_FLAGS", ""):
+        logger.warning(
+            "  the fits run on one of %d host devices: on several, their FFTs can deadlock unless XLA_FLAGS holds --xla_cpu_multi_thread_eigen=false",
+            len(devices),
+        )
+        n_devices = 1
+    width = resolve_n_vmap(spec, n_lanes, per_lane_bytes)
+    if _is_auto(spec):
+        width = max(width, n_devices) if on_host else width * n_devices
+        width = min(width, nvmap_hard_cap() or width)
+    width = min(width, int(n_lanes))
+    n_pmap = min(width, n_devices)
+    return n_pmap, width // n_pmap
 
 
 def estimate_per_cell_bytes(observable_fn, state) -> int | None:
@@ -319,7 +346,7 @@ class WallTimeCallback(AbstractCallback):
 
 
 class WallClock:
-    """Seconds since it was built or last restarted (:meth:`start`), read by a fit's loop after a step (:meth:`timed_step`) and by a compiled loop on the host, through an ordered ``io_callback`` once the iteration it depends on has been computed."""
+    """Seconds since it was built or last restarted (:meth:`start`), less those spent inside :meth:`paused`, read by a fit's loop after a step (:meth:`timed_step`) and by a compiled loop on the host, through an ordered ``io_callback`` once the iteration it depends on has been computed."""
 
     def __init__(self) -> None:
         self.start()
@@ -329,8 +356,17 @@ class WallClock:
         self.t0 = time.perf_counter()
 
     def elapsed(self) -> float:
-        """Seconds since the last :meth:`start`."""
+        """Seconds since the last :meth:`start`, less those spent inside :meth:`paused`."""
         return time.perf_counter() - self.t0
+
+    @contextmanager
+    def paused(self) -> Iterator[None]:
+        """Leave the seconds the block takes out of the count, as an algorithm's clock leaves out the diagnostic simulation each stage runs before it tunes."""
+        stopped = time.perf_counter()
+        try:
+            yield
+        finally:
+            self.t0 += time.perf_counter() - stopped
 
     def timed_step(self, i: int, save_every: int, budget: float | None, result) -> tuple[float | None, bool, bool]:
         """The one rule for timing step *i* of a fit: its seconds, whether it is saved, and whether it stops the fit.

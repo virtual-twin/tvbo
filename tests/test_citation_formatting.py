@@ -16,13 +16,17 @@ def _people(*names: str) -> list[Person]:
     return [Person(name) for name in names]
 
 
-def test_a_single_author_keeps_its_initial():
-    """Given names only, matching the existing house style — pybtex files `H.` as a middle name and reports have never shown middle initials."""
-    assert _format_authors(_people("Jansen, Ben H.")) == "Jansen, B."
+def test_a_single_author_keeps_every_initial():
+    """APA 7 gives an initial for every given name, including the one pybtex files as a middle name."""
+    assert _format_authors(_people("Jansen, Ben H.")) == "Jansen, B. H."
 
 
-def test_two_authors_are_joined_with_an_ampersand():
-    assert _format_authors(_people("Jansen, Ben H.", "Rit, Vincent G.")) == "Jansen, B. & Rit, V."
+def test_a_hyphenated_given_name_keeps_its_hyphen():
+    assert _format_authors(_people("Sartre, Jean-Paul")) == "Sartre, J.-P."
+
+
+def test_two_authors_are_joined_with_a_comma_and_an_ampersand():
+    assert _format_authors(_people("Jansen, Ben H.", "Rit, Vincent G.")) == "Jansen, B. H., & Rit, V. G."
 
 
 def test_three_authors_take_a_serial_comma():
@@ -51,7 +55,7 @@ def test_no_authors_renders_empty_rather_than_raising():
     [
         ("van der Pol, Balthasar", "van der Pol, B."),
         ("di Volo, Matteo", "di Volo, M."),
-        ("van Wyk, Michael A", "van Wyk, M."),
+        ("van Wyk, Michael A", "van Wyk, M. A."),
     ],
 )
 def test_a_particled_surname_keeps_its_particles(written: str, expected: str):
@@ -74,9 +78,9 @@ class _Reference:
 @pytest.mark.parametrize(
     ("author", "expected"),
     [
-        ("Wilson, Hugh R. and Cowan, Jack D.", "Wilson, H. & Cowan, J."),
-        ("Sanz-Leon, P. and Knock, S. A. and Jirsa, V. K.", "Sanz-Leon, P., Knock, S., & Jirsa, V."),
-        ("Ben H Jansen and Vincent G Rit", "Jansen, B. & Rit, V."),
+        ("Wilson, Hugh R. and Cowan, Jack D.", "Wilson, H. R., & Cowan, J. D."),
+        ("Sanz-Leon, P. and Knock, S. A. and Jirsa, V. K.", "Sanz-Leon, P., Knock, S. A., & Jirsa, V. K."),
+        ("Ben H Jansen and Vincent G Rit", "Jansen, B. H., & Rit, V. G."),
         ("van der Pol, Balthasar", "van der Pol, B."),
         ("Proix, Timothee and others", "Proix, T. et al."),
     ],
@@ -112,3 +116,11 @@ def test_every_ontology_citation_renders():
     assert citations, "no ontology citations found — this test would assert nothing"
     for ref in citations:
         assert render_citation(ref), f"{ref} did not render"
+
+
+def test_a_reference_follows_apa_7_and_links_its_doi():
+    """Volume in italics, issue in parentheses, an en dash in the page range and the DOI as a link, as APA 7 writes a journal article."""
+    assert get_citation("Jansen1995") == (
+        "Jansen, B. H., & Rit, V. G. (1995). Electroencephalogram and visual evoked potential generation in a mathematical model of coupled cortical columns. "
+        "*Biological Cybernetics*, *73*(4), 357–366. <https://doi.org/10.1007/bf00199471>"
+    )

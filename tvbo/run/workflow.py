@@ -11,6 +11,7 @@ The planner is backend-aware. It consults the capability table in :mod:`tvbo.run
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -24,6 +25,7 @@ from typing import Any
 import numpy as np
 
 from tvbo.run.backends import BackendSpec, axis_kind_of, effective_backend, resolve_backend
+from tvbo.utils import is_unset
 
 logger = logging.getLogger(__name__)
 
@@ -161,7 +163,13 @@ class WorkflowPlan:
 
     chunk: int = 1  # cells per array task when axes are fanned; the number of array shards when the sweep is fully vectorised
     engine_block: dict[str, Any] = field(default_factory=dict)
-    gpu: bool = False  # the run uses the node's GPU: the experiment declares `accelerator: gpu` or the engine block a GPU gres
+    gpu: bool = False  # the run uses the node's GPU: the experiment, or a cell of it, declares `accelerator: gpu`, or the engine block a GPU gres
+    cell_blocks: tuple[str, dict[str, dict[str, Any]]] | None = (
+        None  # (wildcard, {label: block}) of each whole-run cell, where an axis sets its accelerator (_read_cells)
+    )
+    cell_networks: list = field(
+        default_factory=list, repr=False, compare=False
+    )  # (pins, network) of each whole-run cell where an axis can change the network, read by the kit's check (_read_cells)
     overrides: list[dict[str, Any]] = field(default_factory=list)
     requirements: list[dict[str, Any]] = field(default_factory=list)  # normalized pip/conda deps
     source_spec: str = ""  # SPEC arg for `tvbo run` (recipe path / CURIE / DB name)
@@ -237,8 +245,8 @@ class WorkflowPlan:
 
     @property
     def pip_specs(self) -> list[str]:
-        """The ``pypi`` requirements as pip-installable strings (:func:`pip_spec`)."""
-        return [spec for spec in map(pip_spec, self.requirements) if spec]
+        """The requirements a kit installs with pip, as pip-installable strings (:func:`pip_spec`), each once."""
+        return list(dict.fromkeys(spec for spec in map(pip_spec, self.requirements) if spec))
 
     @property
     def needs_env_layer(self) -> bool:
@@ -290,13 +298,10 @@ class WorkflowPlan:
 # Sweep extraction
 
 
-def _axis_values(ax) -> tuple[float | str, ...]:
-    """Materialise an ExplorationAxis into a tuple of values, its point count from :func:`tvbo.utils.range_point_count` as the generated grid counts it: each number as a float, and a string, the ``iri`` an analysis's axis over curated functions takes, as written."""
+def domain_values(ax) -> tuple[float, ...]:
+    """The numbers the ``domain`` of *ax* spans, its point count from :func:`tvbo.utils.range_point_count` as the generated grid counts it; empty without a domain."""
     from tvbo.utils import range_point_count
 
-    vals = list(getattr(ax, "explored_values", None) or [])
-    if vals:
-        return tuple(v if isinstance(v, str) else float(v) for v in vals)
     dom = getattr(ax, "domain", None)
     if dom is None:
         return ()
@@ -309,6 +314,20 @@ def _axis_values(ax) -> tuple[float | str, ...]:
     if log:
         return tuple(float(v) for v in np.logspace(np.log10(lo), np.log10(hi), n))
     return tuple(float(v) for v in np.linspace(lo, hi, n))
+
+
+def _axis_values(ax, whole_run: bool = False) -> tuple[float | int | str, ...]:
+    """The label of each point of an ExplorationAxis: the labels of the values it lists (:func:`tvbo.run.cells.axis_labels`), kept as written where every one is an integer (:func:`tvbo.utils.is_int`), so a sweep over integers is laid out on integer coordinates, and otherwise each number a float, except a boolean on the axis of a *whole_run* exploration, whose slot takes it as written, and each other label, such as an IRI, as written; else the numbers its ``domain`` spans (:func:`domain_values`). An axis reads the numbers it lists as floats (:class:`tvbo.behaviour.exploration.ExplorationAxisBehaviour`)."""
+    from tvbo.run.cells import axis_labels
+    from tvbo.utils import is_int
+
+    vals = axis_labels(ax) if getattr(ax, "explored_values", None) else []
+    if vals:
+        integer = all(map(is_int, vals))
+        return tuple(
+            v if integer or (whole_run and isinstance(v, bool)) or not isinstance(v, (int, float)) else float(v) for v in vals
+        )
+    return domain_values(ax)
 
 
 def experiment_key(exp: Any) -> str:
@@ -366,8 +385,9 @@ def _expands_per_node(experiment, path: str) -> bool:
 def extract_axes(experiment) -> list[SweepAxis]:
     """Collect every ExplorationAxis declared on *experiment*.
 
-    The axis kind is inferred from the parameter path (see :func:`tvbo.run.backends.axis_kind_of`); placement defaults to ``"auto"`` and is resolved by :func:`plan`. The axes of an exploration whose every cell is a whole run (:func:`tvbo.run.cells.runs_each_cell`) come last, sorted by parameter, and are placed on the workflow.
+    The axis kind is inferred from the parameter path (see :func:`tvbo.run.backends.axis_kind_of`); placement defaults to ``"auto"`` and is resolved by :func:`plan`. The axes of an exploration whose every cell is a whole run (:func:`tvbo.run.cells.runs_each_cell`) come last, sorted by parameter, and are placed on the workflow, except one that reads its point from a reference (``values``), which is one point every cell runs at (:func:`tvbo.run.cells.referenced_pins`) and fans nothing out; such ``values`` beside another source of points, or on the seed axis, is refused here (:func:`tvbo.behaviour.experiment.axis_values`), and so is a ``name`` on an axis of any other exploration, whose dimension the backend names by the parameter.
     """
+    from tvbo.behaviour.experiment import axis_values
     from tvbo.run.cells import runs_each_cell
     from tvbo.utils import as_list
 
@@ -376,7 +396,13 @@ def extract_axes(experiment) -> list[SweepAxis]:
         (ax, False) for expl in explorations if not runs_each_cell(expl) for ax in as_list(getattr(expl, "space", None))
     ]
     declared += sorted(
-        ((ax, True) for expl in explorations if runs_each_cell(expl) for ax in as_list(getattr(expl, "space", None))),
+        (
+            (ax, True)
+            for expl in explorations
+            if runs_each_cell(expl)
+            for ax in as_list(getattr(expl, "space", None))
+            if axis_values(ax) is None
+        ),
         key=lambda item: str(getattr(item[0], "parameter", "") or ""),
     )
 
@@ -394,6 +420,10 @@ def extract_axes(experiment) -> list[SweepAxis]:
         param = str(getattr(ax, "parameter", "") or "")
         if not param:
             continue
+        if not whole_run and getattr(ax, "name", None):
+            raise ValueError(
+                f"exploration axis {param!r} states the name {ax.name!r}, and a sweep the backend evaluates in one program names its dimension by the axis's parameter; only an axis of an exploration whose every cell is a whole run (`each_cell: run`) names its dimension in the container its cells are gathered into."
+            )
         name = _short_name(param)
         # Disambiguate clashing wildcard names.
         uniq = name
@@ -414,7 +444,7 @@ def extract_axes(experiment) -> list[SweepAxis]:
             SweepAxis(
                 name=uniq,
                 parameter=param,
-                values=() if runtime_sized else _axis_values(ax),
+                values=() if runtime_sized else _axis_values(ax, whole_run),
                 kind=axis_kind_of(param),
                 placement="workflow" if whole_run else "auto",
                 runtime_sized=runtime_sized,
@@ -425,7 +455,7 @@ def extract_axes(experiment) -> list[SweepAxis]:
 
 
 def gathered_axes(experiment) -> tuple[dict[str, tuple], frozenset[str]]:
-    """What a gather of *experiment*'s pinned cells places them by (:func:`tvbo.data.types.reassemble_experiment_results`): each exploration axis's declared values by parameter, empty for an axis sized at run time, and the parameters of the axes whose every cell is a whole run. A whole-run axis is labelled in the type of the slot its cells are pinned on (:func:`tvbo.run.cells.slot_type`), so a seed axis reads ``0, 1, …`` and a float parameter ``1.0, 2.0, …``."""
+    """What a gather of *experiment*'s pinned cells places them by (:func:`tvbo.data.types.reassemble_experiment_results`): each exploration axis's declared values by parameter, empty for an axis sized at run time, and the parameters of the axes whose every cell is a whole run. A whole-run axis on a numeric slot is labelled in the type of that slot (:func:`tvbo.run.cells.slot_type`), so a seed axis reads ``0, 1, …`` and a float parameter ``1.0, 2.0, …``; any other axis by the labels of its values (:func:`tvbo.run.cells.axis_labels`), such as the IRIs of the models a ``dynamics`` axis sets."""
     from tvbo.run.cells import slot_type
 
     axes = extract_axes(experiment)
@@ -433,7 +463,7 @@ def gathered_axes(experiment) -> tuple[dict[str, tuple], frozenset[str]]:
 
     def labels(ax):
         kind = slot_type(experiment, ax.parameter)
-        return tuple(kind(v) for v in ax.values) if ax.whole_run else ax.values
+        return tuple(kind(v) for v in ax.values) if ax.whole_run and kind in (int, float) else ax.values
 
     return {ax.parameter: labels(ax) for ax in axes}, whole_run
 
@@ -485,32 +515,44 @@ def _subject_selection(experiment) -> dict:
 
 
 def _norm_requirement(item) -> dict[str, Any]:
-    """Normalize a dep (``'libigl>=2.5'`` string, a dict, or a SoftwareRequirement object) into ``{package, version_spec, source_url, ecosystem}`` for the env-file emitters.
+    """Normalize a dep (``'libigl>=2.5'`` string, a dict, or a SoftwareRequirement object) into ``{package, version_spec, source_url, ecosystem, role}`` for the env-file emitters and the check before a run.
 
-    The deprecated ``version`` pins exactly (``==<version>``) where no ``version_spec`` is given, and the deprecated ``url``, a homepage, is not an install source. A string and a requirement with no ``ecosystem`` are ``pypi``.
+    The deprecated ``version`` pins exactly (``==<version>``) where no ``version_spec`` is given, and the deprecated ``url``, a homepage, is not an install source. A string and a requirement with no ``ecosystem`` are ``pypi``, and one with no ``role`` is ``runtime``.
     """
     if item is None:
         return {}
     if isinstance(item, str):
         m = re.match(r"^\s*([A-Za-z0-9_.\-]+)\s*(.*)$", item)
-        return {"package": m.group(1), "version_spec": (m.group(2).strip() or None), "ecosystem": "pypi"} if m else {}
+        if not m:
+            return {}
+        item = {"package": m.group(1), "version_spec": m.group(2).strip() or None}
     get = item.get if isinstance(item, dict) else (lambda k, d=None: getattr(item, k, d))
     version = get("version")
     ecosystem = get("ecosystem")
+    role = get("role")
     return {
         "package": get("package") or get("name"),
         "version_spec": get("version_spec") or (f"=={version}" if version else None),
         "source_url": get("source_url"),
         "ecosystem": str(getattr(ecosystem, "value", ecosystem) or "pypi"),
+        "role": str(getattr(role, "value", role) or "runtime"),
     }
 
 
+_WEAK_ROLES = ("dev", "optional")  # weakest first; every other role is needed to run
+
+
 def _normalised(items) -> list[dict[str, Any]]:
-    """Each of *items* normalised by :func:`_norm_requirement` and listed once, dropping any that names neither a package nor a source."""
+    """Each of *items* normalised by :func:`_norm_requirement` and listed once per install (package, version, source and ecosystem), dropping any that names neither a package nor a source. A package declared in several roles keeps the strongest: any role a run needs, then ``optional``, then ``dev``."""
+    strength = {role: rank for rank, role in enumerate(_WEAK_ROLES)}
     found: dict[tuple, dict[str, Any]] = {}
     for requirement in map(_norm_requirement, items):
-        if requirement.get("package") or requirement.get("source_url"):
-            found.setdefault(tuple(requirement.values()), requirement)
+        if not (requirement.get("package") or requirement.get("source_url")):
+            continue
+        install = tuple(v for k, v in requirement.items() if k != "role")
+        held = found.setdefault(install, requirement)
+        if strength.get(requirement["role"], len(_WEAK_ROLES)) > strength.get(held["role"], len(_WEAK_ROLES)):
+            found[install] = requirement
     return list(found.values())
 
 
@@ -564,18 +606,20 @@ def pip_spec(requirement: dict[str, Any]) -> str | None:
 
 
 def required(owner, workflow_spec: dict[str, Any], declared: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
-    """What a run of *owner* needs installed: the ``requirements`` of its *workflow_spec* where that block sets them, which replace the declared ones, else :func:`declared_requirements`, or *declared* where the caller already read them."""
+    """What a run of *owner* needs installed: the ``requirements`` of its *workflow_spec* where that block sets them, which replace the declared ones, else :func:`declared_requirements`, or *declared* where the caller already read them; never a ``dev`` package, which is needed to build rather than to run."""
     from tvbo.utils import as_list
 
     if workflow_spec.get("requirements"):
-        return _normalised(as_list(workflow_spec["requirements"]))
-    return declared if declared is not None else declared_requirements(owner)
+        declared = _normalised(as_list(workflow_spec["requirements"]))
+    elif declared is None:
+        declared = declared_requirements(owner)
+    return [r for r in declared if r["role"] != "dev"]
 
 
 def unmet_requirements(*owners) -> list[tuple[str, str]]:
     """Each ``pypi`` package a run of *owners* needs that this interpreter lacks or holds at a version its ``version_spec`` excludes, as its pip spec and why.
 
-    What a run needs is what a kit of each owner installs: :func:`required` under each experiment's ``workflow`` block merged onto the study's, or under the owner's own block when it holds no experiments. A package declared only as ``optional``, or only in the ``optional`` or ``dev`` role, is not needed.
+    What a run needs is what a kit of each owner installs (:func:`required` under each experiment's ``workflow`` block merged onto the study's, or under the owner's own block when it holds no experiments, and the ``requirements`` each analysis's block sets, :func:`kit_requirements`) but the ``optional`` packages, which the run uses where they are installed.
     """
     from importlib.metadata import PackageNotFoundError, version
 
@@ -584,24 +628,20 @@ def unmet_requirements(*owners) -> list[tuple[str, str]]:
 
     from tvbo.utils import as_list
 
-    needs, optional, needed = [], set(), set()
+    needs = []
     for owner in owners:
-        declared = list(_declared(owner))
-        for requirement in declared:
-            role = getattr(requirement.role, "value", requirement.role)
-            (optional if requirement.optional or role in ("optional", "dev") else needed).add(
-                _norm_requirement(requirement).get("package")
-            )
-        own = _normalised(declared)
+        own = declared_requirements(owner)
         blocks = [merge_workflow_spec(owner, e) for e in as_list(getattr(owner, "experiments", None))] or [
             merge_workflow_spec(owner)
         ]
         needs += [r for block in blocks for r in required(owner, block, own)]
-    optional -= needed
+        needs += [
+            r for a in as_list(getattr(owner, "analyses", None)) for r in required(owner, merge_workflow_spec(owner, a), [])
+        ]
     unmet = []
     for requirement in _normalised(needs):
         spec, package, version_spec = pip_spec(requirement), requirement.get("package"), requirement.get("version_spec")
-        if spec is None or package is None or package in optional:
+        if spec is None or package is None or requirement["role"] == "optional":
             continue
         try:
             installed = version(package)
@@ -620,9 +660,9 @@ def unmet_requirements(*owners) -> list[tuple[str, str]]:
     return unmet
 
 
-def kit_requirements(plans) -> list[dict[str, Any]]:
-    """What the one environment of a kit running every rule of *plans* needs: each plan's requirements (its workflow block's where it sets them, else the declared ones), listed once."""
-    return _normalised(r for p in plans for r in p.requirements)
+def kit_requirements(plans, extra: Iterable[dict[str, Any]] = ()) -> list[dict[str, Any]]:
+    """What the one environment of a kit running every rule of *plans* needs: each plan's requirements (its workflow block's where it sets them, else the declared ones) and the *extra* its other rules' blocks set, such as an analysis's, listed once."""
+    return _normalised([*(r for p in plans for r in p.requirements), *extra])
 
 
 def _normalize_env(raw) -> list[dict[str, str]]:
@@ -743,6 +783,100 @@ def _requests_gpu(gres) -> bool:
     return any(entry.split(":", 1)[0].strip() == "gpu" for entry in str(gres or "").split(","))
 
 
+def _accelerator(owner) -> str:
+    """The ``execution.accelerator`` *owner*, an experiment or an analysis, declares, lower-cased; empty when it declares none."""
+    return str(getattr(getattr(owner, "execution", None), "accelerator", "") or "").lower()
+
+
+def host_block(block: dict[str, Any]) -> dict[str, Any]:
+    """*block* without its ``gres`` allocation, for a job that computes on the host: the ``gres`` and the ``options`` declared with it are dropped, and its partition is emptied, which a Snakemake rule renders as ``slurm_partition=""`` so the job runs on the cluster's default partition and not on the profile's, which a GPU study sets to its GPU one."""
+    return {**{k: v for k, v in block.items() if k not in ("gres", "options")}, "partition": ""}
+
+
+def gpu_where_asked(block: dict[str, Any], own: dict[str, Any], profile: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The allocation of a rule that holds a GPU only where *own*, the block its own declaration sets, asks for one, out of *block*, the block it inherits merged with *own*: any other runs on the host (:func:`host_block`), on the partition and with the options *own* names, if any. Where only the kit's *profile*, the block its default partition comes from, asks for a GPU, a rule that names no partition, or the profile's, would land on the profile's GPU partition, so its partition alone is emptied and its options are kept. A GPU the study's block or a ``--set`` override asks for is the experiments'."""
+    if own.get("gres"):
+        return block
+    if block.get("gres"):
+        return host_block(block) | {k: own[k] for k in ("partition", "options") if k in own}
+    profile = profile or {}
+    if profile.get("gres") and block.get("partition") in (None, profile.get("partition")):
+        return {**block, "partition": own.get("partition", "")}
+    return block
+
+
+_UNASKED = {"gres": '""', "nvmap_max": 0}
+"""What the job of a cell takes for a resource its own block asks none of, where another cell's does (:func:`rule_resources`): no ``gres``, and an uncapped batch."""
+
+_ATTEMPT = "lambda wildcards, attempt: "
+"""How a resource that rises with each attempt opens (:func:`rule_resources`)."""
+
+
+def rule_resources(
+    block: dict[str, Any],
+    retries: int = 0,
+    caps_batch: bool = False,
+    cells: tuple[str, dict[str, dict[str, Any]]] | None = None,
+) -> dict[str, Any]:
+    """The Snakemake ``resources:`` of a rule allocated *block*, each ``{key: python literal}`` as the rule renders it.
+
+    The SLURM executor reads ``cpus_per_task``, ``mem_mb`` and ``runtime`` (:func:`mem_mb`, :func:`runtime_minutes`) plus ``slurm_partition`` and ``slurm_account``, which are per rule since an experiment or an analysis declares its own; the profile carries the study-wide default for a rule that declares none, and an empty partition (:func:`host_block`) overrides it with the cluster's default. A ``gres`` is the executor's own resource, since it builds ``--gres`` itself and rejects the flag in ``slurm_extra``. ``options`` pass through verbatim: a number bare, any other value quoted. With *retries*, each attempt raises the rule's time and its memory, except that a rule holding a ``gres`` whose code *caps_batch* (an experiment's, which reads ``TVBO_NVMAP_MAX``) keeps its host memory and caps its on-device batch instead (``nvmap_max``, a resource, since Snakemake hands ``attempt`` to resource callables only).
+
+    With *cells* (:attr:`WorkflowPlan.cell_blocks`), ``(wildcard, {label: block})``, each job takes the resources of its own cell's block in place of *block*'s, those of each cell computed as above: a resource every cell takes alike is that one, and any other is read by the job's wildcard, a cell whose block asks none of it taking :data:`_UNASKED`'s, so a cpu cell's memory rises with each attempt while a gpu cell keeps its memory and caps its batch.
+    """
+    if cells:
+        wildcard, blocks = cells
+        each = {label: rule_resources(b, retries, caps_batch) for label, b in blocks.items()}
+        out = {}
+        for key in dict.fromkeys(k for resources in each.values() for k in resources):
+            values = {label: resources.get(key, _UNASKED.get(key)) for label, resources in each.items()}
+            if len(set(map(str, values.values()))) == 1:
+                out[key] = next(iter(values.values()))
+            else:
+                taken = ", ".join(f"{label!r}: {str(v).removeprefix(_ATTEMPT)}" for label, v in values.items())
+                out[key] = f"{_ATTEMPT}{{{taken}}}[wildcards.{wildcard}]"
+        return out
+    out: dict[str, Any] = {}
+    if block.get("cpus_per_task"):
+        out["cpus_per_task"] = int(block["cpus_per_task"])
+    for key, value in (("mem_mb", mem_mb(block.get("mem"))), ("runtime", runtime_minutes(block.get("time")))):
+        if value is not None:
+            out[key] = value
+    if block.get("partition") is not None:
+        out["slurm_partition"] = json.dumps(str(block["partition"]))
+    if block.get("account"):
+        out["slurm_account"] = json.dumps(str(block["account"]))
+    if block.get("gres"):
+        out["gres"] = json.dumps(str(block["gres"]))
+    for opt in block.get("options") or []:
+        value = str(opt["value"])
+        out[opt["name"]] = int(value) if value.lstrip("-").isdigit() else json.dumps(value)
+    if retries:
+        capped = caps_batch and bool(block.get("gres"))
+        for key in [k for k in out if k == "runtime" or (k == "mem_mb" and not capped)]:
+            out[key] = f"{_ATTEMPT}{out[key]} * attempt"
+        if capped:
+            out["nvmap_max"] = f"{_ATTEMPT}0 if attempt <= 1 else max(1, 8 // (attempt - 1))"
+    return out
+
+
+def gather_block(block: dict[str, Any]) -> dict[str, Any]:
+    """The allocation of the gather over the cells of a rule allocated *block*: the gather reads the cells back from disk and computes nothing, so the gather of a rule holding a ``gres``, a GPU's or any other, runs on the host (:func:`host_block`) with the rule's time and account and none of its cores, memory or options."""
+    if not block.get("gres"):
+        return block
+    host = host_block(block)
+    return {k: host[k] for k in ("time", "account", "partition") if k in host}
+
+
+def gather_resources(block: dict[str, Any], retries: int = 0) -> dict[str, Any]:
+    """The Snakemake resources of a gather allocated *block* (:func:`gather_block`): those of a rule (:func:`rule_resources`), its memory sized by the parts on disk, 2 GB for the interpreter plus 12 x the parts and at least what *block* declares, raised with each retry. A gather peaks at about three times the decompressed grid for an experiment's pinned cells (measured: 451 MB of cells, a 1.44 GB grid, a 4.6 GB peak) and about twice it for an analysis's, both within the budget."""
+    floor = mem_mb(block.get("mem")) or 0
+    return {
+        **rule_resources(block, retries),
+        "mem_mb": f"lambda wildcards, input, attempt: max({floor}, 2048 + 12 * int(input.size_mb)) * attempt",
+    }
+
+
 SUBJECT_AXIS = "dataset.active_subject"
 """The parameter a dataset fan-out's axis names: one cell per subject."""
 
@@ -788,7 +922,9 @@ def shard_label(index: int) -> str:
 
 
 def gathers(ep: dict) -> bool:
-    """Whether the experiment's jobs each write a part of one result, which a gather job then assembles: a sweep fanned over some of its axes or cut into shards, each job sweeping the rest, or the cells of an exploration whose every cell is a whole run (``ep["whole_run"]``). A per-subject fan-out writes one result per subject and gathers nothing, and any other fan over every axis leaves each job its base run alone, which holds none of the exploration's output a run of the whole sweep writes, so its cells stay as they are."""
+    """Whether the experiment's jobs each write a part of one result, which a gather job then assembles: a sweep fanned over some of its axes or cut into shards, each job sweeping the rest, or the cells of an exploration whose every cell is a whole run (``ep["whole_run"]``). A per-subject fan-out writes one result per subject and gathers nothing, and any other fan over every axis leaves each job its base run alone, which holds none of the exploration's output a run of the whole sweep writes, so its cells stay as they are. An analysis rule states it as ``gathers`` (:func:`tvbo.cli.workflow._kit_analyses`)."""
+    if "gathers" in ep:
+        return ep["gathers"]
     return (
         bool(ep["axes"])
         and bool(ep.get("vectorized") or ep.get("whole_run"))
@@ -850,8 +986,10 @@ def fan_expand_kwargs(ep: dict) -> str:
 def rule_output_expr(ep: dict) -> str:
     """A Snakemake input expression naming ALL of *ep*'s output files through its rule, so a reading rule plugs into the experiment's rule instead of restating where it writes.
 
-    A group run and a cohort are ``rules.<rule>.output``; a sweep whose jobs are gathered (:func:`gathers`) is its gather rule's output, the one container a reader opens; a per-subject fan-out is the ``expand()`` of that rule's output pattern over its wildcard-value lists, so the reader waits for every subject. Snakemake resolves ``rules.<rule>`` when the reading rule is parsed, so the experiment's rule must be defined first, as it is for the figure rules ``rules/figures.smk`` adds at the end of the Snakefile.
+    A group run, a cohort and an analysis are ``rules.<rule>.output``; a sweep whose jobs are gathered (:func:`gathers`), an analysis's fanned cells included, is its gather rule's output, the one container a reader opens; a per-subject fan-out is the ``expand()`` of that rule's output pattern over its wildcard-value lists, so the reader waits for every subject. A container the kit stages, which no rule makes (``rule_name`` None, a ``table:`` conversion run when the kit was built, :func:`tvbo.cli.workflow._kit_analyses`), is its file under the kit's ``OUT_DIR``. Snakemake resolves ``rules.<rule>`` when the reading rule is parsed, so the experiment's rule must be defined first, as it is for the figure rules ``rules/figures.smk`` adds at the end of the Snakefile.
     """
+    if ep.get("rule_name") is None:
+        return f'f"{{OUT_DIR}}/{ep["output"]}"'
     if gathers(ep):
         return f"rules.{ep['rule_name']}_gather.output"
     ref = f"rules.{ep['rule_name']}.output"
@@ -935,7 +1073,7 @@ def _study_names(inside: str) -> frozenset[str] | None:
 def refuse_circular_bindings(study) -> None:
     """Raise where an experiment's value reads, through any chain of analyses and experiments, that experiment's own result, naming the chain.
 
-    The walk starts at every experiment, since any reference it declares can close such a chain, a parameter's producer as much as a bound argument. An experiment reads the experiments :func:`result_dependencies` names and the analyses its declared references name (:meth:`SimulationExperiment.declared_references`); an analysis reads the experiments and analyses its own arguments' references name (:func:`tvbo.data.analysis_io.analysis_refs`), and a network such an argument reads is not loaded to look further. An ``iri`` scoped to another study reads none of this study's experiments.
+    The walk starts at every experiment, since any reference it declares can close such a chain, a parameter's producer as much as a bound argument. An experiment reads the experiments :func:`result_dependencies` names and the analyses its declared references name (:meth:`SimulationExperiment.declared_references`); an analysis reads the experiments and analyses its own arguments' references name, a target quantity's by what its published side reads (:func:`tvbo.data.analysis_io.analysis_refs`), and a network such an argument reads is not loaded to look further. An ``iri`` scoped to another study reads none of this study's experiments.
     """
     from tvbo.data import analysis_io
     from tvbo.run.study import experiment_owner
@@ -954,7 +1092,7 @@ def refuse_circular_bindings(study) -> None:
                 refs = records[key].declared_references()
                 experiments = result_dependencies(records[key], source_file, refs)
             else:
-                refs = analysis_io.analysis_refs(analyses[key])
+                refs = analysis_io.analysis_refs(analyses[key], getattr(study, "targets", None))
                 experiments = [reference_experiment(ref, source_file) for ref in refs]
             names = [str(ref.analysis) for ref in refs if getattr(ref, "analysis", None) is not None]
             found = [("experiment", owners(e)) for e in experiments if owners(e) is not None]
@@ -1012,11 +1150,17 @@ def refuse_per_subject_reads_on_device(experiment, per_subject_experiments: Iter
 
 
 def _refuse_whole_run_placement(
-    experiment, whole_run: list[SweepAxis], workflow: list[SweepAxis], engine: str, vectorize: set
+    experiment, whole_run: list[SweepAxis], workflow: list[SweepAxis], engine: str, vectorize: set, backend: str | None
 ) -> None:
-    """Raise where the cells of an exploration whose every cell is a whole run (*whole_run*) cannot be fanned out and gathered into the experiment's one container: an axis of theirs named in ``distribute.vectorize`` (by parameter or short name), another axis fanned beside them (*workflow*: a dataset's subjects, or a plain sweep), which the gather of whole-run cells does not place, or an engine whose kit has no gather for them (Slurm and Nextflow; ``tvbo run`` and a Snakemake kit gather)."""
+    """Raise where the cells of an exploration whose every cell is a whole run (*whole_run*) cannot be fanned out and gathered into the experiment's one container: an axis that sets ``execution.backend`` (:func:`tvbo.run.cells.axis_setting`) beside a *backend* asked for every cell, an axis of theirs named in ``distribute.vectorize`` (by parameter or short name), another axis fanned beside them (*workflow*: a dataset's subjects, or a plain sweep), which the gather of whole-run cells does not place, or an engine whose kit has no gather for them (Slurm and Nextflow; ``tvbo run`` and a Snakemake kit gather)."""
+    from tvbo.run.cells import axis_setting
+
     eid = getattr(experiment, "id", None)
     axes = ", ".join(ax.parameter for ax in whole_run)
+    if backend and (setting := axis_setting([ax.parameter for ax in whole_run], ("execution", "backend"))):
+        raise ValueError(
+            f"Experiment {eid!r} sweeps execution.backend over whole runs on its axis {setting!r} (`each_cell: run`), and --backend {backend} would run every cell on one backend. Drop --backend; each cell runs on the backend it sets."
+        )
     named = [ax.parameter for ax in whole_run if ax.parameter in vectorize or ax.name in vectorize]
     if named:
         raise ValueError(
@@ -1035,6 +1179,87 @@ def _refuse_whole_run_placement(
         raise ValueError(
             f"Experiment {eid!r}: the {engine} kit has no gather for the whole-run cells of {axes} (`each_cell: run`), so it would leave one container per cell. Emit it with `tvbo workflow snakemake`, or run it with `tvbo run`."
         )
+
+
+def place_axes(axes: list[SweepAxis], distribute: dict[str, Any], backend=None) -> tuple[list[SweepAxis], list[SweepAxis]]:
+    """The *axes* a run keeps inside one job and those it fans out into jobs, ``(vectorize, workflow)``, as *distribute* places them.
+
+    An axis ``distribute.vectorize`` or ``distribute.workflow`` names, by its parameter or by its name, goes there; any other goes where ``by`` puts it, ``workflow`` fanning it out and ``auto`` keeping it inside a job wherever *backend* can vectorize its kind, which without a backend is every kind. An axis built with its placement, such as the subject fan-out, keeps it.
+
+    Raises:
+        ValueError: An axis both lists name, or one ``distribute.vectorize`` names whose kind *backend* cannot vectorize.
+    """
+    explicit_vec = set(distribute.get("vectorize") or [])
+    explicit_wf = set(distribute.get("workflow") or [])
+    by = (distribute.get("by") or "auto").lower()
+
+    def _can_vectorize(ax) -> bool:
+        return backend is None or backend.can_vectorize(ax.kind)
+
+    vectorize: list[SweepAxis] = []
+    workflow: list[SweepAxis] = []
+    for ax in axes:
+        if ax.placement in ("workflow", "vectorize"):
+            (workflow if ax.placement == "workflow" else vectorize).append(ax)
+            continue
+        forced_vec = ax.parameter in explicit_vec or ax.name in explicit_vec
+        forced_wf = ax.parameter in explicit_wf or ax.name in explicit_wf
+        if forced_vec and forced_wf:
+            raise ValueError(f"Axis {ax.parameter!r} is in both distribute.vectorize and distribute.workflow.")
+        if forced_vec and not _can_vectorize(ax):
+            raise ValueError(
+                f"Backend {backend.name!r} cannot vectorize axis kind {ax.kind!r} (parameter {ax.parameter!r}). Drop it from distribute.vectorize or pick a different backend."
+            )
+        fanned = forced_wf or (not forced_vec and (by == "workflow" or not _can_vectorize(ax)))
+        placement = "workflow" if fanned else "vectorize"
+        (workflow if fanned else vectorize).append(SweepAxis(**{**ax.__dict__, "placement": placement}))
+    return vectorize, workflow
+
+
+def analysis_plan(
+    study, analysis, overrides: dict[str, Any] | None = None, profile: dict[str, Any] | None = None
+) -> tuple[dict[str, Any], dict[str, Any], list[SweepAxis]]:
+    """The workflow of *analysis*'s kit rule, ``(spec, block, fanned)``: its spec, the study's ``workflow`` block refined by the analysis's own and then by the ``--set`` *overrides*, as an experiment's is; its Snakemake block (:func:`engine_resources`); and the axes of its sweep (:func:`tvbo.data.analysis_io.swept_axes`) the kit fans into one rule per cell (:func:`place_axes`).
+
+    What the analysis's own block alone decides is decided here. Its ``distribute`` places its axes, each named by its name or its parameter as an experiment's are, while the study's places the experiments and fans no analysis; ``by: workflow`` fans every axis a ``--pin`` can hold, which the axis over curated functions and an axis of a ``zip`` exploration are not. The rule holds a GPU only where the analysis asks for one, by its own block's ``gres`` or its ``execution.accelerator``, under the kit's *profile* (:func:`gpu_where_asked`).
+
+    Raises:
+        ValueError: The analysis's ``distribute.workflow`` names an axis its sweep does not hold or one no ``--pin`` holds alone, or :func:`place_axes` refuses its placement.
+    """
+    from tvbo.data.analysis_io import CURATED_AXIS, analysis_name, sweep_mode, swept_axes
+    from tvbo.utils import deep_merge
+
+    own = merge_workflow_spec(None, analysis)
+    spec = deep_merge(merge_workflow_spec(study, analysis), overrides or {})
+    block = gpu_where_asked(
+        engine_resources(spec, "snakemake", analysis), engine_resources(own, "snakemake", analysis), profile
+    )
+    distribute = own.get("distribute") or {}
+    named = {str(a) for a in distribute.get("workflow") or []}
+    if not named and str(distribute.get("by") or "auto").lower() != "workflow":
+        return spec, block, []
+    name, axes = analysis_name(analysis), swept_axes(analysis)
+    unknown = sorted(named - {ax.parameter for ax in axes} - {ax.name for ax in axes})
+    if unknown:
+        raise ValueError(
+            f"analysis {name!r} fans {', '.join(unknown)} through distribute.workflow, which its sweep does not hold; name its axes by name or by parameter: {', '.join(ax.parameter for ax in axes) or 'it sweeps none'}."
+        )
+    zipped = sweep_mode(analysis) != "product"
+    held = []
+    for ax in axes:
+        if ax.parameter == CURATED_AXIS or zipped:
+            if named & {ax.name, ax.parameter}:
+                why = (
+                    "invokes a curated function in each cell"
+                    if ax.parameter == CURATED_AXIS
+                    else "pairs its values with the other axes of a zip exploration"
+                )
+                raise ValueError(
+                    f"analysis {name!r} fans {ax.parameter} through distribute.workflow, an axis that {why}, so no --pin holds it alone; leave it out of distribute.workflow and the rule sweeps it."
+                )
+            ax = SweepAxis(**{**ax.__dict__, "placement": "vectorize"})
+        held.append(ax)
+    return spec, block, place_axes(held, distribute)[1]
 
 
 def plan(
@@ -1059,9 +1284,6 @@ def plan(
     bk = resolve_backend(effective_backend(experiment, backend))
 
     distribute = dict(spec.get("distribute") or {})
-    explicit_vec = set(distribute.get("vectorize") or [])
-    explicit_wf = set(distribute.get("workflow") or [])
-    by = (distribute.get("by") or "auto").lower()
 
     axes = extract_axes(experiment)
 
@@ -1089,41 +1311,14 @@ def plan(
             axes = [subject_axis, *axes]
     subject_selection = _subject_selection(experiment) if cohort_subjects or subject_axis is not None else {}
 
-    vectorize: list[SweepAxis] = []
-    workflow: list[SweepAxis] = []
-    for ax in axes:
-        # An axis constructed with an explicit placement (e.g. the subject fan-out) is honoured as-is rather than re-decided by the auto rule.
-        if ax.placement in ("workflow", "vectorize"):
-            (workflow if ax.placement == "workflow" else vectorize).append(ax)
-            continue
-        forced_vec = ax.parameter in explicit_vec or ax.name in explicit_vec
-        forced_wf = ax.parameter in explicit_wf or ax.name in explicit_wf
-        if forced_vec and forced_wf:
-            raise ValueError(f"Axis {ax.parameter!r} is in both distribute.vectorize and distribute.workflow.")
-        if forced_vec:
-            if not bk.can_vectorize(ax.kind):
-                raise ValueError(
-                    f"Backend {bk.name!r} cannot vectorize axis kind {ax.kind!r} "
-                    f"(parameter {ax.parameter!r}). Drop it from distribute.vectorize "
-                    f"or pick a different backend."
-                )
-            vectorize.append(SweepAxis(**{**ax.__dict__, "placement": "vectorize"}))
-            continue
-        if forced_wf:
-            workflow.append(SweepAxis(**{**ax.__dict__, "placement": "workflow"}))
-            continue
-        # auto / default
-        if by == "workflow" or not bk.can_vectorize(ax.kind):
-            workflow.append(SweepAxis(**{**ax.__dict__, "placement": "workflow"}))
-        else:
-            vectorize.append(SweepAxis(**{**ax.__dict__, "placement": "vectorize"}))
+    vectorize, workflow = place_axes(axes, distribute, bk)
 
+    from tvbo.run.cells import refuse_run_cell_slots
+
+    refuse_run_cell_slots(experiment)
     whole_run = [ax for ax in axes if ax.whole_run]
     if whole_run:
-        from tvbo.run.cells import refuse_run_cell_slots
-
-        refuse_run_cell_slots(experiment)
-        _refuse_whole_run_placement(experiment, whole_run, workflow, engine, explicit_vec)
+        _refuse_whole_run_placement(experiment, whole_run, workflow, engine, set(distribute.get("vectorize") or []), backend)
 
     unsized = sorted(ax.parameter for ax in workflow if ax.runtime_sized)
     if unsized:
@@ -1141,33 +1336,10 @@ def plan(
         )
 
     chunk = int(distribute.get("chunk") or spec.get("chunk") or 1)
-    engine_block = dict(spec.get(engine) or {})
-    # Resource requirements (cpus_per_task, mem, time, env, setup, …) map across engines (WorkflowEngineConfig doc): a Snakemake run on a cluster orchestrates Slurm via its executor, so it needs the same partition/time/mem/cpus. When the engine's own block omits them, inherit from the Slurm block (the de-facto resource spec); the engine block still wins where it sets a key.
-    if engine != "slurm":
-        # Engine-agnostic resources map across engines (WorkflowEngineConfig doc).
-        _shared = ["cpus_per_task", "mem", "time", "modules", "venv", "env", "setup"]
-        # Snakemake orchestrates Slurm through its executor, so it also needs the Slurm scheduler identity; Nextflow inherits only `env`, the one shared slot its emitter writes, and refuses the rest when its own block states them.
-        if engine == "snakemake":
-            _shared += ["partition", "account", "gres"]
-        elif engine == "nextflow":
-            _shared = ["env"]
-        _slurm = spec.get("slurm") or {}
-        for _k in _shared:
-            if _k not in engine_block and _k in _slurm:
-                engine_block[_k] = _slurm[_k]
+    engine_block = engine_resources(spec, engine, experiment)
     if "array_chunk" in engine_block:
         chunk = int(engine_block["array_chunk"])
-    if "env" in engine_block:
-        engine_block["env"] = _normalize_env(engine_block["env"])
-    if "options" in engine_block:
-        engine_block["options"] = _normalize_directives(engine_block["options"])
-    if "setup" in engine_block:
-        engine_block["setup"] = _as_lines(engine_block["setup"])
-
-    # A 'gpu' accelerator ⇒ the scheduler must actually allocate a GPU (Slurm gres), unless the workflow block already pins one; the site-specific partition stays explicit.
-    _accel = str(getattr(getattr(experiment, "execution", None), "accelerator", "") or "").lower()
-    if _accel == "gpu" and engine in ("slurm", "snakemake"):
-        engine_block.setdefault("gres", "gpu:1")
+    cell_blocks, cell_networks = _read_cells(experiment, spec, engine, whole_run)
 
     _reqs = required(study if study is not None else experiment, spec)
 
@@ -1176,20 +1348,13 @@ def plan(
     out_dir = str(spec.get("out_dir") or "derivatives/tvbo")
     out_dir = out_dir.replace("{study}", study_key).replace("{experiment}", exp_key)
 
-    # An explicit run venv wins over a declared container, with a notice.
-    _container = resolve_container_ref(spec.get("container"))
-    _run_venv = str(engine_block.get("venv") or "").strip()
-    if _container and _run_venv:
-        logger.info(f"slurm.venv set ({_run_venv}) → running in the venv; ignoring the declared container ({_container})")
-        _container = None
-
     return WorkflowPlan(
         study_key=study_key,
         experiment_key=exp_key,
         backend=bk,
         engine=engine,
         out_dir=out_dir,
-        container=_container,
+        container=run_container(spec, engine_block),
         container_binds=[str(b) for b in as_list(spec.get("container_binds") or [])],
         container_args=(spec.get("container_args") or None),
         retries=int(spec.get("retries") or 0),
@@ -1201,7 +1366,10 @@ def plan(
         subject_selection=subject_selection,
         chunk=max(1, chunk),
         engine_block=engine_block,
-        gpu=_accel == "gpu" or _requests_gpu(engine_block.get("gres")),
+        gpu=_accelerator(experiment) == "gpu"
+        or any(_requests_gpu(b.get("gres")) for b in [engine_block, *(cell_blocks[1].values() if cell_blocks else ())]),
+        cell_blocks=cell_blocks,
+        cell_networks=cell_networks,
         overrides=list(overrides or []),
         requirements=_reqs,
         source_spec=source_spec or "",
@@ -1209,6 +1377,67 @@ def plan(
         workflow_spec=spec,
         depends_on=depends_on,
     )
+
+
+def run_container(spec: dict[str, Any], block: dict[str, Any]) -> str | None:
+    """The image a job runs in under the workflow *spec*: its declared ``container`` (:func:`resolve_container_ref`), unless the job's engine *block* names a run ``venv``, which wins with a notice."""
+    container = resolve_container_ref(spec.get("container"))
+    venv = str(block.get("venv") or "").strip()
+    if container and venv:
+        logger.info(f"slurm.venv set ({venv}) → running in the venv; ignoring the declared container ({container})")
+        return None
+    return container
+
+
+def _read_cells(experiment, spec: dict[str, Any], engine: str, axes: list[SweepAxis]) -> tuple[tuple | None, list]:
+    """Build each whole-run cell of *experiment* once (:func:`tvbo.run.cells.built_cells`), so every cell is built before a kit is emitted, and keep of it only what the kit reads, each copy dropped once read: ``(wildcard, {label: block})`` where an axis among *axes* sets the cells' ``execution.accelerator``, the wildcard of the axis that decides it (:func:`tvbo.run.cells.axis_setting`), an axis over the whole ``execution`` record among them, and for each of its labels as a kit spells it (:func:`tvbo.run.cells.label_text`) the block of *engine* under the workflow *spec* (:func:`engine_resources`) the cell built there takes, else ``None``; and, where an axis can change the network (:func:`tvbo.run.cells.reaches_network`), ``(pins, network)`` for each cell, the network it builds (:func:`tvbo.run.cells.built_network`), which the kit compares with the one its frozen spec builds (:func:`tvbo.run.cells.refuse_kit_cells`), after reading the network the experiment builds pinned at no cell (:func:`tvbo.run.cells.unpinned_network`), else none.
+
+    Raises:
+        ValueError: A cell cannot be built or read, naming it, or the network an axis can change cannot be read.
+    """
+    from tvbo.run.cells import axis_setting, built_cells, built_network, label_text, reaches_network, unpinned_network
+
+    named = {ax.parameter: ax for ax in axes}
+    deciding = named.get(axis_setting(named, ("execution", "accelerator")))
+    reaching = [p for p in named if reaches_network(experiment, p)]
+    if reaching:
+        unpinned_network(experiment, reaching[0])
+
+    def read(run):
+        return engine_resources(spec, engine, run) if deciding else None, built_network(run) if reaching else None
+
+    blocks, networks = {}, []
+    for pins, (block, network) in built_cells(experiment, read):
+        if deciding:
+            blocks[label_text(dict(pins)[deciding.parameter])] = block
+        if reaching:
+            networks.append((pins, network))
+    return ((deciding.name, blocks) if deciding else None), networks
+
+
+def engine_resources(spec: dict[str, Any], engine: str, owner) -> dict[str, Any]:
+    """The block of *engine* under the merged workflow *spec*: its own, filled with what maps across engines from the Slurm block, ``env``, ``options`` and ``setup`` normalised, and a GPU (``gres``) where *owner*, an experiment or an analysis, declares a ``gpu`` accelerator and the block pins none.
+
+    Resources (``cpus_per_task``, ``mem``, ``time``, ``env``, ``setup``, …) map across engines (``WorkflowEngineConfig``): Snakemake orchestrates Slurm through its executor, so it also takes the Slurm scheduler identity; Nextflow takes only ``env``, the one shared slot its emitter writes, and refuses the rest when its own block states them. The engine's own block wins where it sets a key.
+    """
+    block = dict(spec.get(engine) or {})
+    if engine != "slurm":
+        shared = ["cpus_per_task", "mem", "time", "modules", "venv", "env", "setup"]
+        if engine == "snakemake":
+            shared += ["partition", "account", "gres"]
+        elif engine == "nextflow":
+            shared = ["env"]
+        slurm = spec.get("slurm") or {}
+        block.update({k: slurm[k] for k in shared if k not in block and k in slurm})
+    if "env" in block:
+        block["env"] = _normalize_env(block["env"])
+    if "options" in block:
+        block["options"] = _normalize_directives(block["options"])
+    if "setup" in block:
+        block["setup"] = _as_lines(block["setup"])
+    if _accelerator(owner) == "gpu" and engine in ("slurm", "snakemake"):
+        block.setdefault("gres", "gpu:1")
+    return block
 
 
 def workflow_config_from_spec(spec: dict) -> Any:
@@ -1302,22 +1531,14 @@ def _as_plain_dict(obj) -> dict[str, Any]:
     return plain if isinstance(plain, dict) else {}
 
 
-def _unset(v) -> bool:
-    """True when *v* carries no declaration — ``None``, or an empty container.
-
-    See :func:`_as_plain_dict`: an override must not overwrite an inherited value with a slot its author never filled in, and LinkML gives an unfilled multivalued slot an empty list rather than ``None``.
-    """
-    return v is None or (isinstance(v, (list, tuple, dict)) and not v)
-
-
 def _plainify(obj):
     """Recursively turn LinkML objects / containers into plain Python values."""
     if obj is None or isinstance(obj, (str, int, float, bool)):
         return obj
     if isinstance(obj, dict):
-        return {k: _plainify(v) for k, v in obj.items() if not _unset(v)}
+        return {k: _plainify(v) for k, v in obj.items() if not is_unset(v)}
     if isinstance(obj, (list, tuple)):
         return [_plainify(v) for v in obj]
     if hasattr(obj, "__dict__"):
-        return {k: _plainify(v) for k, v in vars(obj).items() if not k.startswith("_") and not _unset(v)}
+        return {k: _plainify(v) for k, v in vars(obj).items() if not k.startswith("_") and not is_unset(v)}
     return obj
