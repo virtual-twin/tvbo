@@ -5,7 +5,7 @@ Two subcommands read the one layout record (``schema/study_layout.yaml``, see :m
 * ``tvbo study init <Name>`` creates a BIDS study dataset: the directories, the two ignore files derived from the record, ``dataset_description.json`` for the study and its derivative, and a seed for every file the record gives a template. ``-t <variant>`` adds the entries that variant declares, and swaps in any seed it names in place of the general one, so a replication gets a report about reproducing a paper and every other study does not.
 * ``tvbo study layout`` prints the tree or either ignore file, and ``--sync`` rewrites the layout region of a document in place so no document retypes the tree.
 
-A third, ``tvbo study bep034``, writes finished results as a BIDS dataset in the layout the revised BEP034 proposes (:mod:`tvbo.adapters.bep034`).
+A third, ``tvbo study bep034``, writes finished results as a BIDS dataset in the layout the revised BEP034 proposes (:mod:`tvbo.adapters.bep034`), and ``tvbo study prov`` prints the runs a study recorded as one W3C PROV-O graph (:func:`tvbo.data.provenance.provenance_rdf`).
 """
 
 from __future__ import annotations
@@ -314,3 +314,33 @@ def bep034(
         typer.echo(
             f"  note     {path.relative_to(out)} reads by reference (`used:`) at {', '.join(places)}, and the dataset does not hold what is named there"
         )
+
+
+@app.command("prov")
+def prov(
+    root: Path = typer.Argument(..., exists=True, file_okay=False, help="The study dataset whose recorded runs to print."),
+    fmt: str = typer.Option(
+        "turtle",
+        "--format",
+        "-f",
+        help="Any RDF serialisation rdflib writes a single graph in, such as `turtle`, `json-ld` or `xml`.",
+    ),
+) -> None:
+    """Print the runs a study recorded as one W3C PROV-O graph, the model NIDM and BIDS-Prov build on.
+
+    Each container a run wrote, the run that wrote it, the packages it ran with, the files it used and the experiment or analysis it carried out, read from the `provenance:` block of every result's sidecar. Nothing in the study is changed.
+    """
+    from rdflib import Graph
+
+    from tvbo.cli import _common
+    from tvbo.data.provenance import provenance_rdf
+    from tvbo.utils.study_layout import study_path
+
+    try:
+        Graph().serialize(format=fmt)
+    except Exception as exc:  # noqa: BLE001 — rdflib raises a different type for each format it cannot write a graph in
+        raise typer.BadParameter(f"no RDF serialisation of a single graph is named {fmt!r}", param_hint="--format") from exc
+    graph = provenance_rdf(root)
+    if not graph:
+        _common.warn(f"no recorded run under {study_path('results', root=root)}: name the root of the study dataset")
+    typer.echo(graph.serialize(format=fmt))

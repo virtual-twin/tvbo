@@ -127,7 +127,7 @@ def build_provenance(
         name=label,
         iri=produced_by,
         command=command if command is not None else _invocation(),
-        associated_with=[r.name for r in (environment.requirements or [])],
+        associated_with=list(dict.fromkeys(["tvbo", *(r.name for r in environment.requirements or [])])),
         used=[str(u) for u in used],
         plan=plan,
         started_at=started_at,
@@ -315,6 +315,7 @@ def read_records(study_root: Path | str, results: Path | str | None = None) -> d
                             name: entry.get("value") if isinstance(entry, dict) else entry
                             for name, entry in (record.get("digest") or {}).items()
                         },
+                        "generated_by": record.get("generated_by"),
                     },
                     "env": environment,
                     "soft": {"packages": requirements},
@@ -333,7 +334,7 @@ def provenance_graph(study_root: Path | str) -> dict:
 
     The inverse of :func:`emit`: the records say what happened one container at a time, and this reads the set back as the derivation it collectively describes. Every node carries its PROV-O type so a consumer draws or queries the graph by what a node IS — an activity, the entity it generated, the software agent it ran with — rather than by where the filename put it.
 
-    Three relations come out of the four record kinds. An entity ``prov:wasGeneratedBy`` the activity of its own label; that activity ``prov:wasAssociatedWith`` each package named in ``associated_with``, versioned from the requirement list under the software record's ``packages``; and it ``prov:used`` each entity its ``used`` list points at, which is what makes a chain of runs one graph rather than a pile of independent ones. An entity that is only ever used and never generated here still becomes a node, because a reference to something this study did not produce is exactly what an external input looks like.
+    Three relations come out of the four record kinds. An entity ``prov:wasGeneratedBy`` the activity of its own label; that activity ``prov:wasAssociatedWith`` each package named in ``associated_with``, one agent per package at the version the software record's ``packages`` say ran, so runs made months apart never share one version; and it ``prov:used`` each entity its ``used`` list points at, which is what makes a chain of runs one graph rather than a pile of independent ones. An entity that is only ever used and never generated here still becomes a node, because a reference to something this study did not produce is exactly what an external input looks like. The association with the agent the record credits, its ``generated_by``, carries the ``plan`` that agent followed: the IRI of the experiment or analysis that ran.
     """
     sets = read_records(study_root)
     nodes: dict[str, dict] = {}
@@ -368,11 +369,87 @@ def provenance_graph(study_root: Path | str) -> dict:
                 edges.append({"source": ent_id, "target": act_id, "relation": "prov:wasGeneratedBy"})
         if act_id:
             versions = package_versions(software)
+            credited = (entity or {}).get("generated_by")
             for package in activity.get("associated_with", []) or []:
-                agent = node(f"agent:{package}", PROV_AGENT, str(package), version=versions.get(package))
-                edges.append({"source": act_id, "target": agent, "relation": "prov:wasAssociatedWith"})
+                version = versions.get(package)
+                agent = node(
+                    f"agent:{package}" + (f"@{version}" if version else ""), PROV_AGENT, str(package), version=version
+                )
+                edge = {"source": act_id, "target": agent, "relation": "prov:wasAssociatedWith"}
+                if package == credited and activity.get("iri"):
+                    edge["plan"] = activity["iri"]
+                edges.append(edge)
             for used in activity.get("used", []) or []:
                 edges.append(
                     {"source": act_id, "target": node(f"entity:{used}", PROV_ENTITY, str(used)), "relation": "prov:used"}
                 )
     return {"nodes": list(nodes.values()), "edges": edges}
+
+
+def provenance_rdf(study_root: Path | str):
+    """The runs *study_root* has recorded, as W3C PROV-O RDF: the model NIDM and BIDS-Prov both build on.
+
+    :func:`provenance_graph` written out as triples, its CURIEs expanded by the prefixes the schema declares. A file is named by its BIDS URI, ``bids::<path in the study>``, as BEP028 names it, so the graph holds wherever the dataset is moved; a file outside the study keeps the absolute ``file:`` IRI it was recorded under. Activities and agents have no file of their own and are named inside the dataset, ``bids::prov#activity-<label>`` and ``bids::prov#agent-<package>@<version>``, and so is a plan recorded without a scheme, ``bids::prov#plan-<name>``, which a relative IRI would let each reader resolve against its own base.
+
+    An association that carries a plan is also written qualified: a ``prov:qualifiedAssociation`` whose ``prov:agent`` is the agent the record credits and whose ``prov:hadPlan`` is the IRI of the experiment or analysis that ran. A software agent is typed ``prov:Agent`` as well, and a plan ``prov:Entity``, the classes PROV-O derives them from, so a reader that does not reason over RDFS still finds every agent and entity.
+
+    Returns:
+        An ``rdflib.Graph``; its ``serialize(format="turtle")`` or ``serialize(format="json-ld")`` writes it.
+    """
+    from urllib.parse import quote
+
+    from rdflib import BNode, Graph, Literal, URIRef
+    from rdflib.namespace import PROV, RDF, RDFS, XSD
+
+    from tvbo.adapters.bids import OWN_DATASET, bids_uri
+    from tvbo.datamodel.dialect import expand_curie, schema_namespaces
+    from tvbo.utils import as_list
+
+    graph = Graph(bind_namespaces="core")
+    namespaces = schema_namespaces()
+    for prefix in ("prov", "tvbo", "schema"):
+        graph.bind(prefix, namespaces[prefix])
+    attributes = {
+        "label": (RDFS.label, None),
+        "command": (URIRef(namespaces["tvbo"] + "command"), None),
+        "started_at": (PROV.startedAtTime, XSD.dateTime),
+        "ended_at": (PROV.endedAtTime, XSD.dateTime),
+        "outputs": (URIRef(namespaces["tvbo"] + "outputs"), None),
+        "version": (URIRef(namespaces["schema"] + "softwareVersion"), None),
+    }
+
+    def plan_iri(plan: str) -> URIRef:
+        """The IRI of a recorded plan, a character no IRI may hold, such as the space of a study's name, percent-encoded."""
+        return URIRef(quote(expand_curie(plan), safe="%:/?#[]@!$&'()*+,;=")) if ":" in plan else iri(f"plan:{plan}")
+
+    def iri(node_id: str) -> URIRef:
+        """The IRI of a :func:`provenance_graph` node: its BIDS URI for a file, a ``bids::prov#`` name for the rest."""
+        kind, _, name = node_id.partition(":")
+        if kind != "entity":
+            return URIRef(f"{OWN_DATASET}prov#{kind}-{quote(name, safe='/@')}")
+        return URIRef(Path(name).as_uri() if Path(name).is_absolute() else bids_uri(name))
+
+    described = provenance_graph(study_root)
+    named = {node["id"]: iri(node["id"]) for node in described["nodes"]}
+    for node in described["nodes"]:
+        subject = named[node["id"]]
+        graph.add((subject, RDF.type, URIRef(expand_curie(node["type"]))))
+        if node["type"] == PROV_AGENT:
+            graph.add((subject, RDF.type, PROV.Agent))
+        for key, (predicate, datatype) in attributes.items():
+            graph += [(subject, predicate, Literal(value, datatype=datatype)) for value in as_list(node.get(key))]
+    for edge in described["edges"]:
+        source, target = named[edge["source"]], named[edge["target"]]
+        graph.add((source, URIRef(expand_curie(edge["relation"])), target))
+        if edge.get("plan"):
+            plan = plan_iri(edge["plan"])
+            association = BNode()
+            graph += [
+                (source, PROV.qualifiedAssociation, association),
+                (association, RDF.type, PROV.Association),
+                (association, PROV.agent, target),
+                (association, PROV.hadPlan, plan),
+                (plan, RDF.type, PROV.Plan),
+                (plan, RDF.type, PROV.Entity),
+            ]
+    return graph
