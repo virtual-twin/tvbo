@@ -11,7 +11,8 @@
 <%
 import numpy as np
 
-from tvbo.codegen.pyrates import circuit_label
+from tvbo.codegen.pyrates import circuit_label, network_operator
+from tvbo.utils import network_couplings
 
 # Can be used with either:
 # - A single Dynamics model (creates single-node experiment)
@@ -37,7 +38,29 @@ def get_node_labels(network, n_nodes):
 # Collect all operators (dynamics models) and nodes
 operators = {}  # op_name -> Dynamics model (not dict anymore)
 nodes = {}
-edges = []
+edge_list = []
+channels = {}  # model name -> the (source variable, target variable) its nodes' edges join, None where it reads no coupling
+
+
+def add_operator(model_name, dyn):
+    """Declare the operator of the nodes running *dyn*, and the channel their edges join."""
+    if model_name not in channels:
+        operators[f"{model_name}_op"], channels[model_name] = network_operator(dyn, network)
+
+
+def add_edge(src, tgt, weight, delay):
+    """Join two nodes by the channel of their models."""
+    bare = ("x", "x")
+    sent, received = channels.get(nodes[src], bare), channels.get(nodes[tgt], bare)
+    if sent and received:
+        edge_list.append({'src': src, 'tgt': tgt, 'src_op': f"{nodes[src]}_op", 'tgt_op': f"{nodes[tgt]}_op", 'src_var': sent[0], 'tgt_var': received[1], 'weight': weight, 'delay': delay})
+
+
+def add_matrix_edges(labels, weights, delays):
+    """Join the nodes *labels* names as the weight and delay matrices state."""
+    for i, j in np.argwhere(np.asarray(weights) != 0):
+        add_edge(labels[j], labels[i], float(weights[i, j]), 0.0 if delays is None else float(delays[i, j]))
+
 
 if is_network:
     circuit_name = circuit_label(getattr(network, 'label', None) or getattr(network, 'name', None) or "tvbo_circuit")
@@ -52,8 +75,6 @@ if is_network:
 
     if hasattr(network, 'nodes') and network.nodes:
         # Schema-based Network with nodes list
-        node_dynamics_map = {}  # node_id -> Dynamics object
-
         for node in network.nodes:
             node_id = node.id
             node_label = getattr(node, 'label', None) or f"node_{node_id}"
@@ -75,14 +96,10 @@ if is_network:
 
             if dyn:
                 model_name = getattr(dyn, 'name', None) or f"model_{node_id}"
-                op_name = f"{model_name}_op"
-                if op_name not in operators:
-                    operators[op_name] = dyn  # Store the model, not a dict
+                add_operator(model_name, dyn)
                 nodes[safe_label] = model_name
-                node_dynamics_map[node_id] = dyn
             else:
                 nodes[safe_label] = "node"
-                node_dynamics_map[node_id] = None
 
         def get_edge_param(edge, name, default=0.0):
             """Edge weight/delay/distance as a float, via the shared reader."""
@@ -90,9 +107,13 @@ if is_network:
             val = edge_param(edge, name)
             return float(val) if val is not None else default
 
-        # Collect edges from network.edges
-        if hasattr(network, 'edges') and network.edges:
-            for edge in network.edges:
+        # Collect edges from network.edges, or from its matrices where it places none
+        if edges and matrices[0] is not None:
+            add_matrix_edges(list(nodes), *matrices)
+        elif edges and getattr(network, 'edges', None):
+            placed = [edge for edge in network.edges if edge.source is not None and edge.target is not None]
+            listed = {(edge.source, edge.target) for edge in placed}
+            for edge in placed:
                 src_id = edge.source
                 tgt_id = edge.target
                 # Get weight, delay, distance from edge.parameters
@@ -115,34 +136,9 @@ if is_network:
                     if n.id == tgt_id:
                         tgt_label = getattr(n, 'label', None) or f"node_{tgt_id}"
 
-                src_label = circuit_label(src_label)
-                tgt_label = circuit_label(tgt_label)
-
-                src_model = nodes.get(src_label, "node")
-                tgt_model = nodes.get(tgt_label, "node")
-
-                src_dyn = node_dynamics_map.get(src_id)
-                tgt_dyn = node_dynamics_map.get(tgt_id)
-                # Prefer output variable for source, fall back to first state variable
-                if src_dyn and src_dyn.output:
-                    src_var = src_dyn.output[0] if isinstance(src_dyn.output, list) else list(src_dyn.output.keys())[0]
-                elif src_dyn and src_dyn.state_variables:
-                    src_var = list(src_dyn.state_variables.keys())[0]
-                else:
-                    src_var = "x"
-                _tgt_ci = getattr(tgt_dyn, 'coupling_inputs', None) or {}
-                tgt_var = list(_tgt_ci.keys())[0] if tgt_dyn and _tgt_ci else src_var
-
-                edges.append({
-                    'src': src_label,
-                    'tgt': tgt_label,
-                    'src_op': f"{src_model}_op",
-                    'tgt_op': f"{tgt_model}_op",
-                    'src_var': src_var,
-                    'tgt_var': tgt_var,
-                    'weight': weight,
-                    'delay': delay,
-                })
+                add_edge(circuit_label(src_label), circuit_label(tgt_label), weight, delay)
+                if network_couplings(network) and not edge.directed and (tgt_id, src_id) not in listed:
+                    add_edge(circuit_label(tgt_label), circuit_label(src_label), weight, delay)
 
     # Check if network has a .graph attribute (NetworkX graph-based) - DEPRECATED
     elif hasattr(network, 'graph') and network.graph is not None:
@@ -152,47 +148,17 @@ if is_network:
             if 'model' in node_data:
                 m = node_data['model']
                 model_name = m.name or f"model_{node_id}"
-                op_name = f"{model_name}_op"
-                if op_name not in operators:
-                    operators[op_name] = m  # Store the model
+                add_operator(model_name, m)
                 nodes[node_id] = model_name
 
         # Collect edges from graph
-        for edge in network.graph.edges(data=True):
+        for edge in (network.graph.edges(data=True) if edges else ()):
             if len(edge) == 3:
                 src, tgt, data = edge
             else:
                 src, tgt, key, data = edge
 
-            src_model = nodes.get(src, "unknown")
-            tgt_model = nodes.get(tgt, "unknown")
-            weight = data.get('weight', 1.0)
-            delay = data.get('delay', 0.0)
-
-            src_node_data = network.graph.nodes[src]
-            tgt_node_data = network.graph.nodes[tgt]
-            src_m = src_node_data.get('model')
-            tgt_m = tgt_node_data.get('model')
-            # Prefer output variable for source, fall back to first state variable
-            if src_m and src_m.output:
-                src_var = src_m.output[0] if isinstance(src_m.output, list) else list(src_m.output.keys())[0]
-            elif src_m and src_m.state_variables:
-                src_var = list(src_m.state_variables.keys())[0]
-            else:
-                src_var = "x"
-            _tgt_ci2 = getattr(tgt_m, 'coupling_inputs', None) or {}
-            tgt_var = list(_tgt_ci2.keys())[0] if tgt_m and _tgt_ci2 else src_var
-
-            edges.append({
-                'src': src,
-                'tgt': tgt,
-                'src_op': f"{src_model}_op",
-                'tgt_op': f"{tgt_model}_op",
-                'src_var': src_var,
-                'tgt_var': tgt_var,
-                'weight': weight,
-                'delay': delay,
-            })
+            add_edge(src, tgt, data.get('weight', 1.0), data.get('delay', 0.0))
     else:
         # Base Network/Connectome class (datamodel-based)
         # Get model from context or use a default operator name
@@ -205,44 +171,17 @@ if is_network:
 
         if base_model:
             model_name = base_model.name or "tvbo_model"
-            op_name = f"{model_name}_op"
-            operators[op_name] = base_model  # Store the model
+            add_operator(model_name, base_model)
         else:
             model_name = "node"
-            op_name = "node_op"
 
         # Create nodes
         for i, label in enumerate(node_labels):
             safe_label = circuit_label(label)
             nodes[safe_label] = model_name
 
-        # Create edges from weights matrix
-        if weights is not None:
-            src_var = "x"
-            tgt_var = "c_in"
-            if base_model:
-                if base_model.state_variables:
-                    src_var = list(base_model.state_variables.keys())[0]
-                _base_ci = getattr(base_model, 'coupling_inputs', None) or {}
-                if _base_ci:
-                    tgt_var = list(_base_ci.keys())[0]
-
-            for i in range(n_nodes):
-                for j in range(n_nodes):
-                    w = float(weights[i, j])
-                    if w != 0.0:
-                        src_label = circuit_label(node_labels[i])
-                        tgt_label = circuit_label(node_labels[j])
-                        edges.append({
-                            'src': src_label,
-                            'tgt': tgt_label,
-                            'src_op': op_name,
-                            'tgt_op': op_name,
-                            'src_var': src_var,
-                            'tgt_var': tgt_var,
-                            'weight': w,
-                            'delay': np.float64(0.0),
-                        })
+        if edges and weights is not None:
+            add_matrix_edges(list(nodes), weights, matrices[1])
 else:
     # Single model case
     name = model.name or "tvbo_model"
@@ -262,7 +201,7 @@ ${"%" + "YAML 1.2"}
 #############################################
 % for op_name, dyn_model in operators.items():
 
-${pyrates_model.render_operator(dyn_model, op_name, fortran=fortran, seed=seed, instances=list(nodes.values()).count(op_name.removesuffix("_op")))}
+${pyrates_model.render_operator(dyn_model, op_name, fortran=fortran, seed=seed, instances=list(nodes.values()).count(op_name.removesuffix("_op")), sent=("coupling_sent",))}
 % endfor
 
 #############################################
@@ -298,9 +237,9 @@ ${circuit_name}:
 % for node_id, model_name in nodes.items():
     ${node_id}: ${model_name}
 % endfor
-% if edges:
+% if edge_list:
   edges:
-% for e in edges:
+% for e in edge_list:
     - [${e['src']}/${e['src_op']}/${e['src_var']}, ${e['tgt']}/${e['tgt_op']}/${e['tgt_var']}, null, {weight: ${e['weight']}, delay: ${e['delay']}}]
 % endfor
 % endif

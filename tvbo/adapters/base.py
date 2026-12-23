@@ -540,7 +540,7 @@ def refuse_declared_delays(network, backend: str, delayed=None) -> None:
         return
     raise NotImplementedError(
         f"the {backend} backend takes the delay of a delayed coupling from tract lengths or per-edge values in its own code, and {network} declares its delays itself, by {declared}, which that code would not read. "
-        "Run it on tvboptim or the python backend, which integrate the declared delays, or on pyrates where the network lists no edge between two nodes; or drop the declaration."
+        "Run it on tvboptim, pyrates or the python backend, which integrate the declared delays, or drop the declaration."
     )
 
 

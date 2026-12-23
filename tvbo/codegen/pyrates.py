@@ -50,9 +50,14 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+import numpy as np
+
 if TYPE_CHECKING:
     from tvbo.classes.dynamics import Dynamics
     from tvbo.classes.network import Network
+
+COUPLING_SENT, COUPLING_SUM = "coupling_sent", "coupling_sum"
+"""The variables a coupling function's edges read at the sending node and add onto at the receiving one (`coupled_model`)."""
 
 PYRATES_REPL = {
     "I": "I_",
@@ -201,7 +206,12 @@ def _renamed_scope(model, repl: dict[str, str]) -> dict:
 
 
 def operator_template(
-    model, op_name: str | None = None, fortran: bool = False, seed: int | None = 0, instances: int = 1
+    model,
+    op_name: str | None = None,
+    fortran: bool = False,
+    seed: int | None = 0,
+    instances: int = 1,
+    sent: tuple[str, ...] = (),
 ) -> dict:
     """Resolve a Dynamics model into the fields of a PyRates ``OperatorTemplate``.
 
@@ -215,10 +225,13 @@ def operator_template(
         fortran: Whether the operator is compiled by PyRates's Fortran backend, which renames the symbols that differ only in case (`pyrates_names`).
         seed: The run's seed (`run_seed`): each state variable opens at the draw tvb and jax open on (`baked_opening`), and a distribution on an operator more than one node runs is refused. None for a continuation, whose start is each variable's initial value.
         instances: How many nodes run the operator.
+        sent: The derived variables a coupling function's edges send (`coupled_model`), each written with its value at the opening, which a delayed edge sends until its delay has passed.
 
     Returns:
         dict: ``op_name``, ``description``, ``equations`` (list of strings) and ``variables`` (name → PyRates spec).
     """
+    import sympy
+
     from tvbo.adapters.base import baked_opening
     from tvbo.classes.equation import sympify as tvbo_sympify
     from tvbo.utils import initial_value, parameter_number
@@ -248,6 +261,11 @@ def operator_template(
         display = repl.get(key, key)
         equations.append(f"{display} = {compat(render(dv))}")
         variables[display] = "variable"
+        if key in sent:
+            opened = tvbo_sympify(dv.equation.rhs, locals=model.get_symbolic_elements()).subs(
+                {sympy.Symbol(state): value for state, value in opening.items()}
+            )
+            variables[display] = f"variable({float(opened)})"
 
     for key, sv in (model.state_variables or {}).items():
         display = repl.get(key, key)
@@ -276,6 +294,104 @@ def operator_template(
         "equations": equations,
         "variables": variables,
     }
+
+
+def edge_channel(model) -> tuple[str, str]:
+    """The ``(source variable, target variable)`` a connection between nodes of *model* joins where no coupling function is declared: its first output, else its first state, onto its first coupling input, else onto the same variable. Named as the operator names them."""
+    sources = [str(name) for name in [*(model.output or []), *(model.state_variables or {})]] or ["x"]
+    targets = [str(name) for name in getattr(model, "coupling_inputs", None) or {}] or sources
+    return PYRATES_REPL.get(sources[0], sources[0]), PYRATES_REPL.get(targets[0], targets[0])
+
+
+def coupled_model(model, coupling):
+    """*model* with *coupling* written into its operator, and the channel its connections join.
+
+    A PyRates edge multiplies one source variable by a weight and adds it onto one target variable, so the pre-expression becomes a variable each node sends (`COUPLING_SENT`), the edges sum it onto `COUPLING_SUM`, and every global coupling input of the model is the post-expression of that sum plus its own `driven_input`. ``x_j`` is the first of the `gathered_states`, the model's first state where it marks none, as on tvb and tvboptim. The coupling's parameters are written as their values.
+
+    Returns:
+        tuple: the coupled copy of *model*, and its ``(source variable, target variable)``, None where the model declares no global coupling input.
+
+    Raises:
+        NotImplementedError: an expression reads something the edge does not carry, such as the target's own state (``x_i``), or a parameter holds one value per node.
+    """
+    from tvbo import datamodel as dm
+    from tvbo.classes.equation import sympify
+    from tvbo.templates.base.utils import gathered_states, get_coupling_terms
+    from tvbo.utils import is_array_valued, parameter_number
+
+    inputs = get_coupling_terms(model)[1]
+    if not inputs:
+        return model, None
+    parameters = {str(name): p.value for name, p in (coupling.parameters or {}).items() if p.value is not None}
+    listed = [name for name, value in parameters.items() if is_array_valued(value)]
+    if listed:
+        raise NotImplementedError(
+            f"coupling {coupling.name} gives {', '.join(listed)} one value per node, and the pyrates backend writes a coupling's parameters as single numbers."
+        )
+    states = gathered_states(model, coupling) or list(model.state_variables)
+    transmitted = {
+        **dict.fromkeys(("x_j", "incoming_states", "local_states"), states[0]),
+        **{f"x_j[{k}]": name for k, name in enumerate(states)},
+        **{f"{name}_j": name for name in states},
+        **{name: name for name in states},
+    }
+
+    def written(expression, names):
+        """*expression* with every name replaced through *names* and each parameter by its value."""
+        names = {**names, **{name: f"({parameter_number(value)})" for name, value in parameters.items()}}
+        text = re.sub(r"(?<![\w.])[A-Za-z_]\w*(\[\d+\])?", lambda name: names.get(name[0], name[0]), expression)
+        unread = {str(symbol) for symbol in sympify(text, locals=model.get_symbolic_elements()).free_symbols} - {
+            *names.values()
+        }
+        if unread:
+            raise NotImplementedError(
+                f"coupling {coupling.name}'s expression `{expression}` reads {', '.join(sorted(unread))}, and a PyRates edge carries only the sending node's states ({', '.join(states)}). "
+                "Run it on tvb, tvboptim, jax or the python backend."
+            )
+        return text
+
+    coupling.fill_post_expression()
+    pre, post = coupling.pre_expression, coupling.post_expression
+    if any(expression and (expression.conditionals or str(expression.rhs).startswith("[")) for expression in (pre, post)):
+        raise NotImplementedError(
+            f"coupling {coupling.name} writes an expression in branches or as a list, which the pyrates backend does not lower."
+        )
+    sent = written(str(pre.rhs) if pre and pre.rhs else "x_j", transmitted)
+    received = written(str(post.rhs), {"gx": COUPLING_SUM})
+    lowered = {COUPLING_SENT: sent, **{name: f"{received} + {driven_input(name)}" for name in inputs}}
+    coupled = model.model_copy(deep=True)
+    coupled.derived_variables = {
+        **{name: dm.DerivedVariable(name=name, equation=dm.Equation(rhs=rhs)) for name, rhs in lowered.items()},
+        **(coupled.derived_variables or {}),
+    }
+    coupled.coupling_inputs = {
+        **{name: declared for name, declared in coupled.coupling_inputs.items() if name not in inputs},
+        **{name: dm.CouplingInput(name=name) for name in [COUPLING_SUM, *map(driven_input, inputs)]},
+    }
+    return coupled, (COUPLING_SENT, COUPLING_SUM)
+
+
+def network_operator(model, network) -> tuple[Dynamics, tuple[str, str] | None]:
+    """The operator a node of *network* running *model* has, and the channel its edges join: *model* with the network's coupling function written in (`coupled_model`), or as it stands with `edge_channel` where the network declares none.
+
+    Raises:
+        NotImplementedError: the network declares several couplings, which one weight per connection does not tell apart.
+    """
+    from tvbo.utils import network_couplings
+
+    couplings = network_couplings(network)
+    if not couplings:
+        return model, edge_channel(model)
+    if len(couplings) > 1:
+        raise NotImplementedError(
+            f"the pyrates backend lowers one coupling function per network, and this one declares {', '.join(couplings)}."
+        )
+    return coupled_model(model, next(iter(couplings.values())))
+
+
+def driven_input(name: str) -> str:
+    """The variable an external signal on the coupling input *name* is fed to once a coupling function writes that input."""
+    return f"{name}_driven"
 
 
 def to_pyrates_model_yaml(dynamics: Dynamics, filepath: str | None = None) -> str:
@@ -375,7 +491,7 @@ def to_pyrates_yaml_string(
     seed : int or None, optional
         The run's seed, on which each operator opens at the draw tvb and jax open on (`operator_template`); None for a continuation, which starts from each variable's initial value.
     edges : bool, optional
-        Whether the circuit is run with the edges written here. Each carries the delay its own edge states, else its distance over the conduction speed, so a network that declares its delays (`Network.declares_delays`) is refused; a caller that replaces the edges passes False.
+        Whether the circuit is run with the edges written here. Under a delayed coupling, or none declared, each carries the delay its own edge states, else its distance over the conduction speed, so a network that declares its delays (`Network.declares_delays`) is refused; a caller that replaces the edges passes False.
     time_unit : str, optional
         The clock the circuit is integrated on, the network's own time unit when None. A delay an edge states and a distance over the conduction speed are written on it (`Network.edge_delay_clock_factor`, `Network.length_over_speed_factor`).
 
@@ -386,26 +502,55 @@ def to_pyrates_yaml_string(
     """
     from tvbo import templates
     from tvbo.adapters.base import refuse_declared_delays
-    from tvbo.utils import edge_param
+    from tvbo.utils import edge_param, network_couplings
 
     refuse_shared_circuit_labels(network)
+    couplings = network_couplings(network).values()
+    delayed = not couplings or any(coupling.delayed for coupling in couplings)
     if edges:
-        refuse_declared_delays(network, "pyrates-yaml", delayed=True)
+        refuse_declared_delays(network, "pyrates-yaml", delayed=delayed)
     listed = list(getattr(network, "edges", None) or []) if edges else []
+    matrices = (None, None)
+    if edges and hasattr(network, "matrix") and not network._placed_edges():
+        weights = network.matrix("weight", format="dense")
+        tracts = delayed and weights is not None and np.any(np.nan_to_num(getattr(network, "lengths_matrix", None)) > 0)
+        matrices = (weights, network.calculate_delays(output_unit=time_unit) if tracts else None)
     stated = [edge_param(edge, "delay") or 0.0 for edge in listed]
     distances = [edge_param(edge, "distance") or 0.0 for edge, delay in zip(listed, stated, strict=True) if not delay]
-    on_clock = {"delay_factor": 1.0, "distance_factor": 1.0}
-    if any(stated) and hasattr(network, "edge_delay_clock_factor"):
+    on_clock = dict.fromkeys(("delay_factor", "distance_factor"), 1.0 if delayed else 0.0)
+    if delayed and any(stated) and hasattr(network, "edge_delay_clock_factor"):
         on_clock["delay_factor"] = network.edge_delay_clock_factor(time_unit)
-    if any(distances) and hasattr(network, "length_over_speed_factor"):
+    if delayed and any(distances) and hasattr(network, "length_over_speed_factor"):
         on_clock["distance_factor"] = network.length_over_speed_factor(time_unit)
     template = templates.lookup.get_template("tvbo-pyrates-experiment.yaml.mako")
 
     if isinstance(dynamics, dict):
         # dynamics is a library for heterogeneous networks
-        yaml_str = str(template.render(model=None, network=network, dynamics=dynamics, fortran=fortran, seed=seed, **on_clock))
+        yaml_str = str(
+            template.render(
+                model=None,
+                network=network,
+                dynamics=dynamics,
+                fortran=fortran,
+                seed=seed,
+                edges=edges,
+                matrices=matrices,
+                **on_clock,
+            )
+        )
     else:
-        yaml_str = str(template.render(model=dynamics, network=network, dynamics={}, fortran=fortran, seed=seed, **on_clock))
+        yaml_str = str(
+            template.render(
+                model=dynamics,
+                network=network,
+                dynamics={},
+                fortran=fortran,
+                seed=seed,
+                edges=edges,
+                matrices=matrices,
+                **on_clock,
+            )
+        )
 
     if filepath:
         with open(filepath, "w", encoding="utf-8") as f:
