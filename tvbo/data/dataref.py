@@ -826,6 +826,21 @@ def index_bare_axes(da, sel: Mapping[str, object] | None):
     return da.assign_coords(bare) if bare else da
 
 
+def _is_unordered_number_axis(index) -> bool:
+    """Whether *index* holds distinct numbers in neither rising nor falling order, as a sweep over values declared in another order does; xarray's ``method="nearest"`` refuses such an axis even for a value it holds. An axis that repeats a number is left to xarray, which refuses it, since that number names no one entry."""
+    ordered = index.is_monotonic_increasing or index.is_monotonic_decreasing
+    return index.dtype.kind in "iuf" and index.is_unique and not ordered
+
+
+def _at_nearest(da, axis: str, labels, value):
+    """*da* at the entries along *axis* whose number in *labels* lies nearest *value*: one entry for a number, which drops the axis, and one per number of a list, which keeps it. A NaN label, the padding of a branch, matches nothing."""
+    import numpy as np
+
+    numbers = np.asarray(labels, dtype=float)
+    at = [int(np.nanargmin(np.abs(numbers - float(v)))) for v in (value if isinstance(value, (list, tuple)) else [value])]
+    return da.isel({axis: at if isinstance(value, (list, tuple)) else at[0]})
+
+
 def select_labeled(
     da, sel: Mapping[str, object] | None, cells: Collection[str] = (), skipped: Collection[str] = (), values: bool = True
 ):
@@ -851,6 +866,8 @@ def select_labeled(
                     f"cross-experiment sourcing: no cell at {dim} = {', '.join(map(repr, missing))}; the whole-run cells gathered hold {da[dim].values.tolist()}."
                 )
             da = da.sel({dim: value})
+        elif dim in da.dims and _is_numeric(value) and _is_unordered_number_axis(da.indexes[dim]):
+            da = _at_nearest(da, dim, da.indexes[dim], value)
         elif dim in da.dims:
             da = da.sel({dim: value}, method="nearest" if _is_numeric(value) else None)
         elif dim in da.coords:
@@ -862,12 +879,7 @@ def select_labeled(
                 )
             axis = coord.dims[0]
             if _is_numeric(value):
-                # Nearest match along the coordinate, NaN padding never matching — for a scalar (drops the axis) AND for a list (keeps the axis, one nearest index per target), consistent with the dimension path's method="nearest". Exact np.isin would silently miss on a continuous sweep whose sampled values never match exactly.
-                cvals = np.asarray(coord.values, dtype=float)
-                if isinstance(value, (list, tuple)):
-                    da = da.isel({axis: [int(np.nanargmin(np.abs(cvals - float(t)))) for t in value]})
-                else:
-                    da = da.isel({axis: int(np.nanargmin(np.abs(cvals - float(value))))})
+                da = _at_nearest(da, axis, coord.values, value)
             else:
                 wanted = value if isinstance(value, (list, tuple)) else [value]
                 mask = np.isin(np.asarray(coord.values), np.asarray(wanted))
