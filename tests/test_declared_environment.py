@@ -275,6 +275,30 @@ def test_a_tree_run_asks_before_its_first_study_for_the_packages_of_every_study_
     assert ran == ["Kept", "Paper"]
 
 
+def _needing_absent_package():
+    """An experiment that declares a package no interpreter has."""
+    return tvbo.SimulationExperiment(environment={"name": "needs", "requirements": [{"name": "tvbo-test-absent-package"}]})
+
+
+def test_an_experiment_run_directly_asks_for_its_packages():
+    """`SimulationExperiment.run()` called on its own refuses an experiment whose declared package is missing before it builds anything, as `tvbo run` does."""
+    from tvbo.run.study import StudyRunError
+
+    with pytest.raises(StudyRunError, match="tvbo-test-absent-package"):
+        _needing_absent_package().run()
+
+
+def test_an_experiment_run_inside_a_checked_run_asks_for_nothing_again(monkeypatch):
+    """A study checks the packages its run needs up front, and its ``workflow`` may replace those an experiment declares, so an experiment the study runs does not ask for its own again."""
+    from tvbo.run import study as study_run
+
+    experiment = _needing_absent_package()
+    monkeypatch.setattr(type(experiment), "_run_backend", lambda self, *a, **k: "ran")
+    monkeypatch.setattr("tvbo.adapters.base.require_observations", lambda *a: None)
+    with study_run.declared_checked():
+        assert experiment.run() == "ran"
+
+
 @pytest.fixture
 def fourth_needs_absent(recipe: Path, monkeypatch) -> list:
     """The study with experiment 4 declaring a package no interpreter has, every other package one tvbo itself installs, and the experiments a run of it runs recorded in place of running them."""
