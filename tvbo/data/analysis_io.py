@@ -2146,7 +2146,7 @@ def _joined(analysis, kwargs: dict) -> dict:
 
 
 def reference_context(results_root=None, datasets=None, source_dir=None, targets=None) -> dict:
-    """What an analysis reads its references against (:func:`tvbo.data.dataref.resolve_dataref`): the results under *results_root*, the study's *datasets*, where a ``cohort`` reference finds its members, its folder *source_dir*, which a relative ``bids_root`` resolves against, and its *targets*, whose quantities a ``quantity`` reference reads; each reference is read in its source's node order, since the analysis lays its ``by_label`` arguments out on one itself (:func:`_on_one_node_order`)."""
+    """What an analysis reads its references against (:func:`tvbo.data.dataref.resolve_dataref`): the results under *results_root*, the study's *datasets*, where a ``cohort`` reference finds its members, its folder *source_dir*, which a relative ``bids_root`` resolves against, and its *targets*, whose quantities a ``quantity`` reference reads; each reference is read in its source's node order, since the analysis lays its arguments out on one itself (:func:`_on_one_node_order`)."""
     return {
         "results_root": results_root,
         "datasets": datasets,
@@ -2162,9 +2162,9 @@ def _read_in_turn(readers: Mapping) -> dict:
 
 
 def _kwargs_of(analysis, refs: Mapping, read=_read_in_turn) -> tuple[dict, dict]:
-    """``(kwargs, node_coords)``: the analysis's arguments as kwargs — literals as written, ``used:`` refs resolved against *refs* (:func:`argument_value`, :func:`reference_context`) — and the node order its ``by_label`` ones were laid out on (:func:`_on_one_node_order`).
+    """``(kwargs, node_coords)``: the analysis's arguments as kwargs — literals as written, ``used:`` refs resolved against *refs* (:func:`argument_value`, :func:`reference_context`) — and the node order those that name the same nodes were laid out on (:func:`_on_one_node_order`).
 
-    Its arguments are read by *read*, handed ``{name: reader}``, each reader taking nothing and giving its argument, and giving ``{name: value}``: in turn by the run (:func:`_read_in_turn`), and by ``tvbo validate study`` every one it can, each failure kept, before any check across them (:func:`prepare_calls`). A sourced argument arrives as a labelled ``xarray.DataArray`` (sliced by :func:`tvbo.data.dataref.resolve_dataref`), never a bare positional array, so the callable selects by name, the marks of a container whose cells were padded onto one grid kept along the axes the analysis maps over for each cell to be trimmed as it is taken (:func:`argument_value`), and one that declares a ``join`` on the labels of the argument it names (:func:`_joined`). Along the axes the analysis's function skips that padding along itself (:func:`_skipped_axes`) the marks are taken off and the padding left as NaN; an axis among those that no argument carries as an axis or a coordinate is refused, by the read where it reaches the padding along another axis (:func:`tvbo.data.dataref.trim_to_cell`), since which axes an argument carries is known only once it is read, and else once every argument is read. It arrives in its source's node order, a ``reconcile: by_label`` one included, which :func:`_on_one_node_order` lays out with the analysis's other ``by_label`` arguments. An argument a command takes as a path arrives as that path, read by its own reader (:func:`_command_path`). Timing records of different machine classes are refused across arguments (:func:`_arguments_on_one_machine`), and those the analysis maps over across the arguments of each cell (:func:`_per_entry`); a ``stack`` labels its entries with theirs.
+    Its arguments are read by *read*, handed ``{name: reader}``, each reader taking nothing and giving its argument, and giving ``{name: value}``: in turn by the run (:func:`_read_in_turn`), and by ``tvbo validate study`` every one it can, each failure kept, before any check across them (:func:`prepare_calls`). A sourced argument arrives as a labelled ``xarray.DataArray`` (sliced by :func:`tvbo.data.dataref.resolve_dataref`), never a bare positional array, so the callable selects by name, the marks of a container whose cells were padded onto one grid kept along the axes the analysis maps over for each cell to be trimmed as it is taken (:func:`argument_value`), and one that declares a ``join`` on the labels of the argument it names (:func:`_joined`). Along the axes the analysis's function skips that padding along itself (:func:`_skipped_axes`) the marks are taken off and the padding left as NaN; an axis among those that no argument carries as an axis or a coordinate is refused, by the read where it reaches the padding along another axis (:func:`tvbo.data.dataref.trim_to_cell`), since which axes an argument carries is known only once it is read, and else once every argument is read. It arrives in its source's node order, whatever its ``reconcile``, which :func:`_on_one_node_order` lays out with the analysis's other arguments. An argument a command takes as a path arrives as that path, read by its own reader (:func:`_command_path`). Timing records of different machine classes are refused across arguments (:func:`_arguments_on_one_machine`), and those the analysis maps over across the arguments of each cell (:func:`_per_entry`); a ``stack`` labels its entries with theirs.
     """
     name, mapped, skipped = analysis_name(analysis), _mapped_axes(analysis), _skipped_axes(analysis)
     readers = {}
@@ -2182,7 +2182,7 @@ def _kwargs_of(analysis, refs: Mapping, read=_read_in_turn) -> tuple[dict, dict]
             f"analysis {name!r}: `skips_padding_along` names {', '.join(map(repr, unknown))}, neither an axis or coordinate an argument carries (they carry {carried}) nor an argument whose `value` writes one."
         )
     _arguments_on_one_machine(analysis, kwargs)
-    return _on_one_node_order(analysis, _joined(analysis, kwargs))
+    return _on_one_node_order(analysis, _joined(analysis, kwargs), refs)
 
 
 def _arguments_on_one_machine(analysis, kwargs: Mapping, cell: str = "") -> None:
@@ -2232,47 +2232,140 @@ def one_class(where: str, classes: Mapping, remedy: str) -> None:
         )
 
 
-def _on_one_node_order(analysis, kwargs: dict) -> tuple[dict, dict]:
-    """*kwargs*, the analysis's arguments (:func:`_kwargs_of`), with its ``reconcile: by_label`` ones laid out on one node order by label (:func:`tvbo.data.dataref.reconcile_by_label`), and, where they had to move onto it, that order keyed by the name of each node axis they carry, else an empty mapping.
+def _on_one_node_order(analysis, kwargs: dict, refs: dict) -> tuple[dict, dict]:
+    """*kwargs*, the analysis's arguments (:func:`_kwargs_of`, given the same *refs*), with those that name the same nodes differently or in different orders laid out on one set of names in one order (:func:`tvbo.data.dataref.reconcile_by_label`), and that order keyed by the name of each node axis that moved, an empty mapping where none did.
 
-    Their node axes are :func:`tvbo.data.dataref.node_axes`, and labels are matched as written, there being no network whose aliases they could go through. The order is the one all those axes carry when they carry one, and then nothing moves, else their labels sorted, so it never depends on the order the arguments are declared in. Refused, naming the analysis and the argument: a ``by_label`` argument that is the analysis's only one, which has nothing to be laid out against; one with no labelled axis; one with an axis that carries no coordinate (a node axis beside a labelled ``band``, the unlabelled half of a matrix), since ``by_label`` promises keyed alignment and such an axis can only be paired by position; one that lacks a label another carries; and, once the ``by_label`` arguments move, any other argument with an axis of the order's length (a mask, a per-node literal), which would stay in its own order and be paired with them by position.
+    A labelled argument takes part unless a reference it reads declares ``reconcile: none``. Its node axes are :func:`tvbo.data.dataref.node_axes`, and names are matched through the region aliases of the networks the arguments are read from (:func:`_shared_names`). The order is the names sorted, so it never depends on the order the arguments are declared in, nothing moves where the axes already agree, and an axis that agrees in order alone is only renamed. An argument that declares ``by_label`` is refused where it cannot be matched, naming the analysis and the argument: one with no labelled axis; one with an axis that carries no coordinate (a node axis beside a labelled ``band``, the unlabelled half of a matrix), which can only be paired by position; one that lacks a name another ``by_label`` argument carries; and one whose nodes no other argument names. Any argument is refused that would be paired by position with those that moved (:func:`_refuse_left_behind`).
     """
-    import numpy as np
+    import xarray as xr
 
-    arguments = _arg_items(_slot(analysis, "arguments"))
-    by_label = [key for key, arg in arguments if _dref.reconcile_mode(_slot(arg, "used")) == "by_label"]
-    if not by_label:
-        return kwargs, {}
     where = f"analysis {analysis_name(analysis)!r}"
-    if len(by_label) == 1:
+    modes = {
+        key: {_dref.reconcile_mode(ref) for ref in argument_refs(arg)} for key, arg in _arg_items(_slot(analysis, "arguments"))
+    }
+    stored = {key for key, stated in modes.items() if "none" in stated}
+    insisting = [key for key, stated in modes.items() if "by_label" in stated and key not in stored]
+    names = {
+        key: {d: tuple(map(str, value.coords[d].values)) for d in _dref.node_axes(value)}
+        for key, value in kwargs.items()
+        if isinstance(value, xr.DataArray) and key not in stored
+    }
+    for key in insisting:
+        _refuse_unlabelled(kwargs[key], f"{where}, argument {key!r}")
+    out, node_order, matched = dict(kwargs), {}, set()
+    aliases = _shared_names(analysis, names, refs)
+    named = _named_nodes(
+        {key: {d: tuple(aliases.get(n, n) for n in held) for d, held in axes.items()} for key, axes in names.items()},
+        insisting,
+    )
+    for nodes in dict.fromkeys(named.values()):
+        axes: dict[str, list] = {}
+        for key, d in (axis for axis, held in named.items() if held == nodes):
+            axes.setdefault(key, []).append(d)
+        if len(axes) == 1:
+            continue
+        matched |= axes.keys()
+        stated = {names[key][d] for key, dims in axes.items() for d in dims}
+        if len(stated) == 1:
+            continue
+        orders = {tuple(aliases.get(n, n) for n in held) for held in stated}
+        moves = len(orders) > 1
+        if moves:
+            _refuse_left_behind(
+                {key: value for key, value in kwargs.items() if key not in stored}, axes, nodes, aliases, where
+            )
+        order = sorted(nodes) if moves else next(iter(orders))
+        for key, dims in axes.items():
+            out[key] = _dref.reconcile_by_label(out[key], aliases, order, dims, f"{where}, argument {key!r}")
+            for d in dims if moves else ():
+                if node_order.setdefault(d, order) != order:
+                    raise ValueError(
+                        f"{where}, argument {key!r}: its arguments hold two sets of nodes along {d!r}, each in several orders, so the axis has no one node order. Rename the axis of one set, or declare `reconcile: none` on its arguments."
+                    )
+    alone = next((key for key in insisting if key not in matched), None)
+    if alone is not None:
         raise ValueError(
-            f"{where}, argument {by_label[0]!r}: `reconcile: by_label` lays an analysis's arguments out on one node order, matched by label, and no other argument of it declares it, so there is nothing to lay this one against. Declare it on each argument this one is matched with, or drop it."
+            f"{where}, argument {alone!r}: `reconcile: by_label` lays an analysis's arguments out on one node order, matched by label, and no other argument of it names the same nodes, so there is nothing to lay this one against. Name them on each argument this one is matched with, or drop it."
         )
-    labels = {key: {tuple(map(str, kwargs[key].coords[d].values)) for d in _dref.node_axes(kwargs[key])} for key in by_label}
-    bare = sorted(key for key, axes in labels.items() if not axes)
+    return out, node_order
+
+
+def _shared_names(analysis, names: dict, refs: dict) -> dict[str, str]:
+    """The one name each node label of *names* (``{argument: {axis: labels}}``) goes by among the arguments of *analysis*, its own where it is left out.
+
+    Two spellings of a region are one name where a network an argument is read from, against *refs*, gives them as aliases (:func:`tvbo.data.dataref.source_aliases`). The networks are applied in an order of their own, so the names do not depend on the order the arguments are declared in. They are read only for arguments that name equally many nodes differently, since no others can come out on one set. An axis on which two entries would go by one name is refused.
+    """
+    sets: dict[int, dict] = {}
+    for key, axes in names.items():
+        for held in map(frozenset, axes.values()):
+            sets.setdefault(len(held), {}).setdefault(held, set()).add(key)
+    asked = {key for spelled in sets.values() if len(spelled) > 1 for keys in spelled.values() for key in keys}
+    if len(asked) < 2:
+        return {}
+    arguments = dict(_arg_items(_slot(analysis, "arguments")))
+    sources = {
+        tuple(str(_slot(ref, where)) for where in ("cohort", "query", "iri", "experiment", "analysis")): ref
+        for key in asked
+        for ref in argument_refs(arguments[key])
+    }
+    maps = [_dref.source_aliases(ref, **refs) for ref in sources.values()]
+    shared = {label: label for axes in names.values() for held in axes.values() for label in held}
+    for aliases in sorted(maps, key=lambda aliases: sorted(aliases.items())):
+        shared = {label: aliases.get(name, name) for label, name in shared.items()}
+    for key, axes in names.items():
+        for d, held in axes.items():
+            if len({shared[label] for label in held}) < len(set(held)):
+                raise ValueError(
+                    f"analysis {analysis_name(analysis)!r}, argument {key!r}: two of its entries along {d!r} name one region by the region aliases its arguments are matched through, so a name picks no single one. `reconcile: none` on its `used:` reads the array in its stored order instead."
+                )
+    return shared
+
+
+def _named_nodes(names: dict, insisting: list) -> dict[tuple, frozenset]:
+    """The set of nodes each axis of an analysis's arguments (*names*, ``{argument: {axis: labels}}``) is matched within, keyed ``(argument, axis)``: its own names. The sets of *insisting* arguments, those that declare ``by_label``, that share a name are one, so an argument lacking a name of another is found out. An axis of any other argument that repeats a name holds something other than one entry per node and is left out."""
+    of = {
+        (key, d): frozenset(labels)
+        for key, axes in names.items()
+        for d, labels in axes.items()
+        if key in insisting or len(set(labels)) == len(labels)
+    }
+    insisted = [axis for axis in of if axis[0] in insisting]
+    for axis in insisted:
+        sharing = [other for other in insisted if of[other] & of[axis]]
+        of.update(dict.fromkeys(sharing, frozenset().union(*(of[other] for other in sharing))))
+    return of
+
+
+def _refuse_unlabelled(value, where: str) -> None:
+    """Refuse *value*, an argument that declares ``reconcile: by_label``, where it has no axis labelled with names or one that carries no coordinate at all, *where* naming it."""
+    if not _dref.node_axes(value):
+        raise ValueError(f"{where}: `reconcile: by_label` matches nodes by label, and it carries no axis labelled with names.")
+    bare = [d for d in value.dims if d not in value.coords]
     if bare:
         raise ValueError(
-            f"{where}, argument {', '.join(map(repr, bare))}: `reconcile: by_label` matches nodes by label, and it carries no axis labelled with names."
+            f"{where}: `reconcile: by_label` aligns its axes by key, and its axis {', '.join(map(repr, bare))} carries no coordinate, so it could only be paired by position. Give that axis a coordinate (the node names, or numbers on an axis that holds no nodes), or select it away with `sel`."
         )
-    for key in by_label:
-        bare_axes = [d for d in kwargs[key].dims if d not in kwargs[key].coords]
-        if bare_axes:
-            raise ValueError(
-                f"{where}, argument {key!r}: `reconcile: by_label` aligns its axes by key, and its axis {', '.join(map(repr, bare_axes))} carries no coordinate, so it could only be paired by position. Give that axis a coordinate (the node names, or numbers on an axis that holds no nodes), or select it away with `sel`."
+
+
+def _refuse_left_behind(kwargs: dict, moving: dict, nodes: frozenset, aliases: dict, where: str) -> None:
+    """Refuse, *where* naming the analysis, an argument of *kwargs* that would stay in its own order while the axes *moving* names (``{argument: axes}``) are laid out on *nodes* sorted: one with an axis as long as *nodes* that carries no labels (a per-node literal, the unlabelled half of a matrix), only some of the names (*aliases* applied), or other labels under the name of an axis that moves, which could only be paired with them by position."""
+    import numpy as np
+
+    moved = {d for dims in moving.values() for d in dims}
+    for key, value in kwargs.items():
+        if hasattr(value, "dims"):
+            still = [d for d in value.dims if value.sizes[d] == len(nodes) and d not in moving.get(key, ())]
+            astray = any(
+                d not in value.coords or d in moved or nodes & {aliases.get(str(v), str(v)) for v in value.coords[d].values}
+                for d in still
             )
-    orders = set().union(*labels.values())
-    order = list(next(iter(orders))) if len(orders) == 1 else sorted(set().union(*orders))
-    if len(orders) == 1:
-        return kwargs, {}
-    others = {key: value for key, value in kwargs.items() if key not in by_label}
-    for key, value in others.items():
-        shape = value.shape if hasattr(value, "shape") else np.asarray(_plain(value), dtype=object).shape
-        if len(order) in shape:
+        else:
+            astray = len(nodes) in (value.shape if hasattr(value, "shape") else np.asarray(_plain(value), dtype=object).shape)
+        if astray:
             raise ValueError(
-                f"{where}, argument {key!r}: the `reconcile: by_label` arguments {', '.join(map(repr, by_label))} are laid out on one node order of {len(order)} labels, sorted, and this argument has an axis of that length without declaring `reconcile: by_label`, so it stays in its own order and would be paired with them by position. Declare it through `used:` with `reconcile: by_label` as they are, or give it no axis of {len(order)} entries."
+                f"{where}, argument {key!r}: the arguments {', '.join(map(repr, moving))} name the same {len(nodes)} nodes in different orders and are laid out on one, their names sorted, and this argument has an axis of that length that does not name them, so it would be paired with them by position. "
+                f"Label that axis with the nodes, give it no axis of {len(nodes)} entries, or read each argument in its stored order with `reconcile: none` on its `used:`."
             )
-    laid_out = {key: _dref.reconcile_by_label(kwargs[key], {}, order, what=f"{where}, argument {key!r}") for key in by_label}
-    return {**kwargs, **laid_out}, {d: order for da in laid_out.values() for d in _dref.node_axes(da)}
 
 
 def _as_dataset(name: str, produced, dims=None, node_coords=None):
@@ -2280,7 +2373,7 @@ def _as_dataset(name: str, produced, dims=None, node_coords=None):
 
     A mapping contributes one variable per key; a ``Dataset`` keeps its own variable names; a ``DataFrame`` contributes one variable per COLUMN, all sharing a single row dimension, so a table survives the round trip as a table rather than as an unlabelled block; anything else is a single array keyed by the analysis name. A labelled ``DataArray`` passes through with its dims and coordinates intact — that fidelity is the point, since a figure's ``encoding`` names them. An unlabelled array that is the analysis's only output takes the analysis's declared *dims*, and raises when its rank contradicts them; one that declares nothing is named ``<key>_d<i>``.
 
-    *node_coords* is the order the analysis's ``by_label`` arguments were moved onto, keyed by the name of each node axis they carry (:func:`_on_one_node_order`), so a returned axis of its length that carries no coordinate holds nodes in an order nothing else records. Such an axis named like one of those node axes takes the order as its coordinate, keyed by name, never by length; one under any other name is refused, naming it, so an axis that only shares the node count is never labelled with nodes, and so is a coordinate-less axis named like a node axis whose length is not the order's.
+    *node_coords* is the order the analysis's arguments were moved onto, keyed by the name of each node axis that moved (:func:`_on_one_node_order`), so a returned axis of its length that carries no coordinate holds nodes in an order nothing else records. Such an axis named like one of those node axes takes the order as its coordinate, keyed by name, never by length; one under any other name is refused, naming it, so an axis that only shares the node count is never labelled with nodes, and so is a coordinate-less axis named like a node axis whose length is not the order's.
     """
     import numpy as np
     import xarray as xr
@@ -2333,19 +2426,19 @@ def _as_dataset(name: str, produced, dims=None, node_coords=None):
     ds = xr.Dataset(data_vars, coords=coords)
     if not node_coords:
         return ds
-    n = len(next(iter(node_coords.values())))
-    bare = {d: size for d, size in ds.sizes.items() if d not in ds.coords and (size == n or d in node_coords)}
+    lengths = {len(order) for order in node_coords.values()}
+    bare = {d: size for d, size in ds.sizes.items() if d not in ds.coords and (size in lengths or d in node_coords)}
     misnamed = sorted(str(d) for d in bare if d not in node_coords)
     if misnamed:
         raise ValueError(
-            f"analysis {name!r}: its `reconcile: by_label` arguments were laid out on one node order of {n} labels, sorted, and its return has axis {', '.join(map(repr, misnamed))} of that length with no coordinate, so it would be stored in that order with nothing to say which node is which. "
-            f"Return it labelled, or name that axis {' or '.join(map(repr, sorted(node_coords)))}, the node axis of the `by_label` arguments, to take the order."
+            f"analysis {name!r}: its arguments name the same {bare[misnamed[0]]} nodes in different orders and were laid out on one, their names sorted, and its return has axis {', '.join(map(repr, misnamed))} of that length with no coordinate, so it would be stored in that order with nothing to say which node is which. "
+            f"Return it labelled, name that axis {' or '.join(map(repr, sorted(node_coords)))}, the node axis of those arguments, to take the order, or read them in their stored orders with `reconcile: none`."
         )
-    misfit = next((d for d, size in bare.items() if size != n), None)
+    misfit = next((d for d, size in bare.items() if size != len(node_coords[d])), None)
     if misfit is not None:
         outputs = sorted(str(key)[len("observation__") :] for key, da in ds.data_vars.items() if misfit in da.dims)
         raise ValueError(
-            f"analysis {name!r}, output {', '.join(map(repr, outputs))}: its axis {str(misfit)!r} is named like the node axis of the `reconcile: by_label` arguments and has {bare[misfit]} entries with no coordinate, where their node order has {n} labels, so the order cannot label it. "
+            f"analysis {name!r}, output {', '.join(map(repr, outputs))}: its axis {str(misfit)!r} is named like the node axis its arguments were laid out on and has {bare[misfit]} entries with no coordinate, where their node order has {len(node_coords[misfit])} labels, so the order cannot label it. "
             "Return it labelled, or give that axis another name."
         )
     return ds.assign_coords({d: node_coords[d] for d in bare})

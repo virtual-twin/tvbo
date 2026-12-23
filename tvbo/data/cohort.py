@@ -479,6 +479,16 @@ def describe_selection(selection: dict) -> str:
     )
 
 
+def cohort_network(ref, datasets, source_dir=None):
+    """The network the first member's file of the cohort *ref* reads holds, whose nodes every member it reads is laid out on (:func:`read_cohort`)."""
+    from tvbo.classes.network import Network
+
+    dataset, _ = find_cohort(datasets, _slot(ref, "cohort"))
+    members, _ = members_read(ref, datasets, source_dir=source_dir)
+    root = dataset_root(dataset, source_dir)
+    return Network.load(str(subject_file(root, members[0], *query_entities(_slot(ref, "query")))))
+
+
 def read_member(root: Path, subject: str, query, output: str, session=None):
     """One subject's array *output* from the file *query* selects, of the running *session* where the subject has several (:func:`subject_file`), as a labelled ``DataArray``.
 

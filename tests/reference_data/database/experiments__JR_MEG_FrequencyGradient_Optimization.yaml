@@ -422,7 +422,6 @@ observations:
                 value:
                 - L.LOG
                 - R.LOG
-            reconcile: none
     - function: compute_target_frequencies
       output: target_peak_frequencies
       arguments:
