@@ -406,6 +406,28 @@ def test_both_ends_of_a_used_edge_spell_the_container_the_same_way(study):
     assert produced == [entity]
 
 
+def test_a_graph_names_files_from_the_study_it_is_read_from(study, tmp_path):
+    """A run redirected out of the study its recipe is in (``SimulationStudy.run(root=...)``) names its files from that study, and the graph of the folder it wrote into names them from that folder."""
+    root, container = study
+    used = container.parent / "exp-1_model-X_result.h5"
+    _record(study, root=tmp_path / "elsewhere", used=[str(used)])
+    graph = provenance.provenance_graph(root)
+    files = {node["label"] for node in graph["nodes"] if node["type"] == provenance.PROV_ENTITY}
+    assert files == {path.relative_to(root).as_posix() for path in (container, used)}
+
+
+def test_a_run_of_one_session_names_the_shard_of_that_session(tmp_path):
+    """A subject run by session has one shard per session, and the record names the one the run read."""
+    from tvbo.run.study import RunOptions, _experiment_inputs
+
+    for session in ("pre", "post"):
+        (tmp_path / f"sub-01_ses-{session}_exp-7_model-X_result.h5").touch()
+    reader = SimpleNamespace(id=8, declared_references=lambda: [SimpleNamespace(experiment="7", analysis=None, iri=None)])
+    options = RunOptions(subject="01", session="ses-post")
+    used = _experiment_inputs(reader, str(tmp_path / "study.yaml"), tmp_path, {"study_root": tmp_path}, options)
+    assert used == ["sub-01_ses-post_exp-7_model-X_result.h5"]
+
+
 def test_an_input_this_study_never_produced_is_still_a_node(study):
     """A reference to something this study did not compute is exactly what an external input looks like."""
     root, _ = _record(study, used=["sourcedata/empirical_fc.h5"])

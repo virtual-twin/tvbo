@@ -620,12 +620,12 @@ def network_reference_array(ref, network, where: str, **context):
     return _finish(select_labeled(da, sel), ref, None, None)
 
 
-def locate_container(ref, *, results_root=None, fallback_experiment=None, subject=None) -> Path:
+def locate_container(ref, *, results_root=None, fallback_experiment=None, subject=None, session=None) -> Path:
     """Resolve a ``DataRef``'s WHERE (:func:`_where`) to a result-container path.
 
-    ``subject`` is the reading run's own subject: against a per-subject cohort it selects that subject's shard (:func:`locate_exp_container`), and it is inert for every other kind of container. A transient analysis keeps no container, so a reference to one is refused here (:func:`locate_analysis_container`): a provenance record names only what is left on disk.
+    ``subject`` is the reading run's own subject and ``session`` the session of that subject it runs: against a per-subject cohort they select that subject's shard (:func:`locate_exp_container`), and they are inert for every other kind of container. A transient analysis keeps no container, so a reference to one is refused here (:func:`locate_analysis_container`): a provenance record names only what is left on disk.
     """
-    return _container_at(_where(ref, results_root, fallback_experiment), subject)
+    return _container_at(_where(ref, results_root, fallback_experiment), subject, session=session)
 
 
 def _container_at(where, subject=None, candidates=None, *, session=None, transient: bool = False) -> Path:

@@ -314,6 +314,74 @@ def test_the_cli_reads_a_graph_back_from_wherever_it_wrote_it(demo):
     assert _same(graph, demo.parent / "graphs" / "Demo-again.jsonld")
 
 
+def test_a_run_of_a_graph_is_a_run_of_the_document_it_names(tmp_path):
+    """``tvbo run <graph>`` runs the document the graph names, so its record names that document and the runs export again."""
+    _needs_runs()
+    spec = _write_demo(tmp_path / "demo")
+    _cli("run", spec)
+    for owner, graph in (
+        (tvbo.SimulationStudy.from_file(str(spec)), tmp_path / "Demo.jsonld"),
+        (tvbo.SimulationStudy.from_file(str(spec)).get_experiment(3), tmp_path / "exp-3.jsonld"),
+    ):
+        written = owner.to_openminds(graph)
+        _cli("run", graph)
+        assert [node["@id"] for node in _nodes(owner.to_openminds(graph), "Simulation")] == [
+            node["@id"] for node in _nodes(written, "Simulation")
+        ]
+
+
+def test_a_graph_git_annex_holds_names_its_files_from_the_dataset(tmp_path):
+    """Saved in a DataLad dataset the graph file is a link into the annex, and its paths stay relative to the folder the link is in."""
+    _needs_runs()
+    spec = _write_demo(tmp_path / "demo")
+    _cli("run", spec)
+    graph = spec.parent / "Demo.jsonld"
+    tvbo.SimulationStudy.from_file(str(spec)).to_openminds(graph)
+    annexed = spec.parent / ".git" / "annex" / "SHA256E.jsonld"
+    annexed.parent.mkdir(parents=True)
+    graph.rename(annexed)
+    graph.symlink_to(annexed)
+    assert tvbo.SimulationStudy.from_openminds(graph).citekey == "Demo"
+
+
+def test_a_study_name_with_a_space_is_encoded_in_the_iri_of_its_run(tmp_path):
+    _needs_runs()
+    spec = _write_demo(tmp_path / "demo")
+    spec.write_text(spec.read_text(encoding="utf-8").replace("citekey: Demo", "citekey: My Study"), encoding="utf-8")
+    _cli("run", spec)
+    experiment = tvbo.SimulationStudy.from_file(str(spec)).get_experiment(3)
+    (simulation,) = _nodes(experiment.to_openminds(tmp_path / "exp-3.jsonld"), "Simulation")
+    assert simulation["@id"] == "https://w3id.org/tvbo/exp/My%20Study/exp-3"
+    _round_trips(experiment, tmp_path / "exp-3.jsonld")
+
+
+def test_two_studies_recorded_under_one_name_are_refused_rather_than_merged(tmp_path):
+    """Two study files of one name and no ``citekey`` record their runs under one IRI, of which a graph can hold one."""
+    _needs_runs()
+    for folder in ("a", "b"):
+        spec = _write_demo(tmp_path / folder)
+        spec.with_name("study.yaml").write_text(
+            spec.read_text(encoding="utf-8").replace("citekey: Demo\n", ""), encoding="utf-8"
+        )
+    outer = tmp_path / "Outer.yaml"
+    outer.write_text(
+        "tvbo_class: tvbo:SimulationStudy\ncitekey: Outer\ntitle: Outer\nstudies:\n  - !include a/study.yaml\n  - !include b/study.yaml\n",
+        encoding="utf-8",
+    )
+    _cli("run", outer)
+    with pytest.raises(ValueError, match="are both recorded as https://w3id.org/tvbo/exp/study/exp-3"):
+        tvbo.SimulationStudy.from_file(str(outer)).to_openminds()
+
+
+def test_an_export_without_the_openminds_package_says_what_to_install(demo, monkeypatch):
+    import sys
+
+    monkeypatch.setitem(sys.modules, "openminds", None)
+    refused = CliRunner().invoke(app, ["export", "openminds", str(demo)])
+    assert refused.exit_code != 0
+    assert "tvbo[openminds]" in refused.output
+
+
 def test_a_run_redirected_with_o_round_trips_given_its_results(redirected):
     spec, out = redirected
     experiment = tvbo.SimulationExperiment.from_file(str(spec))

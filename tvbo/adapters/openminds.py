@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +56,7 @@ def to_openminds(owner, filepath: str | os.PathLike | None = None, results: str 
         FileNotFoundError: The document the runs followed is not where their records name it.
     """
     from tvbo.classes.study import SimulationStudy
+    from tvbo.data.provenance import placed
     from tvbo.run.study import experiment_iri, study_id
 
     om = _openminds()
@@ -72,12 +74,12 @@ def to_openminds(owner, filepath: str | os.PathLike | None = None, results: str 
         sources = [(spec.parent, document)]
     else:
         sources = _sources(owner, spec, results, study)
-        iri = None if study else experiment_iri(getattr(owner, "_study_id", None) or study_id(owner, str(spec)), owner)
+        iri = None if study else experiment_iri(study_id(owner, str(spec)), owner)
     runs = _runs(sources, iri, what, spec)
     if own is not None:
         runs = [run for run in runs if run.sidecar.resolve() == spec]
     _verify(runs, spec)
-    frame = Path(filepath).resolve().parent if filepath is not None else sources[0][1].parent
+    frame = placed(filepath).parent if filepath is not None else sources[0][1].parent
     computations = _computations(runs, frame)
     if study:
         configuration = om.v5.core.Configuration(
@@ -274,6 +276,9 @@ def _computations(runs: list[_Run], frame: Path) -> list:
     """One ``Simulation`` or ``DataAnalysis`` per run of *runs*, its inputs the TVB-O document it followed and the containers it read, every file named relative to *frame*.
 
     Each is identified by the IRI of its run, the run's container stem appended where one run wrote several. A file several runs read or write is one ``LocalFile``, so the container one run wrote is the very node the next run read, and a document carries its checksum, so an importer can tell it is still the file the graph describes. openMINDS lets a computation be ``wasInformedBy`` one other, so a run that read the container of exactly one other run names it there; a run that read several is linked to them through those shared input files alone.
+
+    Raises:
+        ValueError: Two runs have one IRI, as those of two studies of a tree that go by the same name do, so the graph would hold only one of them.
     """
     from tvbo.data.dataref import iri_scope
     from tvbo.data.provenance import digest_of
@@ -307,6 +312,12 @@ def _computations(runs: list[_Run], frame: Path) -> list:
             inputs=[document, *map(file, run.used)],
             outputs=[result, file(run.sidecar)],
         )
+    identified: dict[str, Path] = {}
+    for container, made_by in made.items():
+        if (other := identified.setdefault(made_by.id, container)) != container:
+            raise ValueError(
+                f"the runs that wrote {other} and {container} are both recorded as {made_by.id}, so a graph would hold only one of them: give each study a `citekey` of its own and rerun them."
+            )
     for run in runs:
         informed = [made[used] for used in run.used if used in made]
         if len(informed) == 1:
@@ -315,11 +326,11 @@ def _computations(runs: list[_Run], frame: Path) -> list:
 
 
 def _run_id(iri: str, label: str) -> str:
-    """The node IRI of the run *iri* names, a ``tvbo:`` CURIE written out, with the container stem appended when *label* keys one container of several (``<label>/<stem>``)."""
-    from tvbo.data.registry import full_iri
+    """The node IRI of the run *iri* names, a ``tvbo:`` CURIE written out and encoded (:func:`tvbo.data.registry.encoded_iri`), with the container stem appended when *label* keys one container of several (``<label>/<stem>``)."""
+    from tvbo.data.registry import encoded_iri, full_iri
 
     _, _, stem = label.partition("/")
-    return f"{full_iri(iri)}/{stem}" if stem else full_iri(iri)
+    return encoded_iri(f"{full_iri(iri)}/{stem}" if stem else full_iri(iri))
 
 
 def _file(path: str):
@@ -362,7 +373,9 @@ def _instant(stamp: str | None) -> datetime | None:
 
 
 def _read(source, root: Path | str | None) -> tuple[list, Path | str | None]:
-    """The nodes of a graph given as a path or as JSON-LD, and the directory its paths are relative to: *root*, else the directory of the graph file."""
+    """The nodes of a graph given as a path or as JSON-LD, and the directory its paths are relative to: *root*, else the directory of the graph file, a link's own where git-annex holds the file."""
+    from tvbo.data.provenance import placed
+
     collection = _openminds().Collection()
     if isinstance(source, dict):
         with tempfile.TemporaryDirectory() as tmp:
@@ -371,7 +384,7 @@ def _read(source, root: Path | str | None) -> tuple[list, Path | str | None]:
             collection.load(str(path), version="v5")
         return list(collection), root
     collection.load(str(source), version="v5")
-    return list(collection), root if root is not None else Path(source).resolve().parent
+    return list(collection), root if root is not None else placed(source).parent
 
 
 def _found(path: str, root: Path | str | None) -> Path:
@@ -449,7 +462,7 @@ def _experiment(nodes: list, root, run: str | None):
     labels = sorted(str(node.lookup_label) for node in simulations)
     if run is not None and not chosen:
         raise ValueError(f"the graph holds no simulation {run!r}, only {labels}.")
-    ran = {(f.path, iri_scope(node.id)[1:]): f for node in chosen for f in _ran(node)}
+    ran = {(f.path, iri_scope(unquote(node.id))[1:]): f for node in chosen for f in _ran(node)}
     if len(ran) != 1:
         raise ValueError(
             f"the simulation {run!r} names no TVB-O document it followed."

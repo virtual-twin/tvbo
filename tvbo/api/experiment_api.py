@@ -113,11 +113,13 @@ class RenderExperimentRequest(BaseModel):
 
 @contextmanager
 def _refused_as(status: int):
-    """A ``ValueError`` raised inside, a request the format registry or the experiment refuses, answered with *status* and the reason."""
+    """A ``ValueError`` raised inside, a request the format registry or the experiment refuses, answered with *status* and the reason, and an ``ImportError``, a format whose optional package this server lacks, with 501."""
     try:
         yield
     except ValueError as e:
         raise HTTPException(status, str(e)) from e
+    except ImportError as e:
+        raise HTTPException(501, str(e)) from e
 
 
 def _resolve_format(fmt: str):

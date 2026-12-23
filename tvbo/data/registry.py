@@ -86,6 +86,13 @@ def full_iri(iri: str) -> str:
     return NAMESPACE + iri.removeprefix("tvbo:") if iri.startswith("tvbo:") else iri
 
 
+def encoded_iri(iri: str) -> str:
+    """*iri* with each character no IRI may hold, such as the space of a study's name, percent-encoded."""
+    from urllib.parse import quote
+
+    return quote(iri, safe="%:/?#[]@!$&'()*+,;=")
+
+
 def _scoped(iri: str) -> tuple[str, str] | None:
     """``(folder, name)`` for an IRI scoped to a curated folder, or ``None`` when it carries no such scope.
 

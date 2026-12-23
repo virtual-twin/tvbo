@@ -45,7 +45,7 @@ def export(
 
     try:
         _write(obj, fmt, output, metadata_only, options)
-    except (ValueError, FileNotFoundError) as e:
+    except (ValueError, FileNotFoundError, ImportError) as e:
         _common.die(f"could not export {spec} as {fmt.key!r}: {e}")
 
 

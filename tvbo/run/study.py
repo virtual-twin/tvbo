@@ -302,8 +302,10 @@ def provenance_root(spec: str, out_dir: Path | None, *, base: Path | None = None
 
 
 def study_id(owner: Any, spec: str) -> str:
-    """The name *owner*, the study (or lone experiment) at *spec*, records its containers under: its ``citekey``, else its ``key``, else the spec's stem; the ``<study>`` of ``tvbo:ana/<study>/<name>``."""
-    return str(getattr(owner, "citekey", None) or getattr(owner, "key", None) or Path(spec).stem)
+    """The name *owner*, the study (or lone experiment) at *spec*, records its containers under: for an experiment taken from a study, that study's (:meth:`SimulationStudy.get_experiment`), else its ``citekey``, else its ``key``, else the spec's stem; the ``<study>`` of ``tvbo:ana/<study>/<name>``."""
+    return str(
+        getattr(owner, "_study_id", None) or getattr(owner, "citekey", None) or getattr(owner, "key", None) or Path(spec).stem
+    )
 
 
 def experiment_iri(study: str, experiment: Any) -> str:
@@ -424,8 +426,8 @@ def _analysis_inputs(analysis, root, ctx: dict | None, targets=None):
     return input_containers(analysis_refs(analysis, targets), results_root=root, study_root=ctx["study_root"])
 
 
-def _experiment_inputs(experiment, spec: str, root, ctx: dict, subject: str | None) -> list[str]:
-    """The containers *experiment*, a run of *spec* for *subject*, reads from *root*, as its record names them: those its ``used:`` references name (:meth:`SimulationExperiment.declared_references`), a network's file left out, and the results of the experiments it starts from or sources (:func:`tvbo.run.workflow.result_dependencies`); none, with a warning, when they cannot be told, since bookkeeping never stops a run."""
+def _experiment_inputs(experiment, spec: str, root, ctx: dict, options: RunOptions) -> list[str]:
+    """The containers *experiment*, a run of *spec* under *options*, reads from *root* for the subject the run is of, else its dataset's own, and the session of that subject, as its record names them: those its ``used:`` references name (:meth:`SimulationExperiment.declared_references`), a network's file left out, and the results of the experiments it starts from or sources (:func:`tvbo.run.workflow.result_dependencies`); none, with a warning, when they cannot be told, since bookkeeping never stops a run."""
     from tvbo.data.dataref import names_a_network
     from tvbo.data.provenance import input_containers
     from tvbo.datamodel import DataRef
@@ -434,7 +436,10 @@ def _experiment_inputs(experiment, spec: str, root, ctx: dict, subject: str | No
     try:
         refs = [ref for ref in experiment.declared_references() if not names_a_network(ref, spec_base(spec))]
         refs += [DataRef(experiment=source) for source in result_dependencies(experiment, spec, refs=())]
-        return input_containers(refs, results_root=root, study_root=ctx["study_root"], subject=subject)
+        subject = options.subject or getattr(getattr(experiment, "dataset", None), "active_subject", None)
+        return input_containers(
+            refs, results_root=root, study_root=ctx["study_root"], subject=subject, session=options.session
+        )
     except Exception as e:  # noqa: BLE001 — the run goes ahead; only its record lacks the inputs
         logger.warning(
             f"the record of experiment {getattr(experiment, 'id', '?')} will name no container it read ({type(e).__name__}: {e})"
@@ -993,7 +998,7 @@ def run_experiment(
     )
     root = results_root(spec, out_dir, base=base, sample=options.sample)
     with checked, reading:
-        ctx["used"] = _experiment_inputs(experiment, spec, _source_root(options, root), ctx, options.subject)
+        ctx["used"] = _experiment_inputs(experiment, spec, _source_root(options, root), ctx, options)
         _run_one(experiment, root, options, ctx)
 
 

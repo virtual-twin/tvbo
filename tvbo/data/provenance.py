@@ -233,10 +233,10 @@ def emit(
     return path
 
 
-def input_containers(refs, *, results_root, study_root, subject=None) -> list[str]:
+def input_containers(refs, *, results_root, study_root, subject=None, session=None) -> list[str]:
     """The containers a set of ``used:`` DataRefs point at, named the way an entity record names its own.
 
-    Both ends of a ``prov:used`` edge have to spell a container identically or the graph reads one artifact as two, so this relativises against the study root exactly as :func:`read_records` names the entity it produced. A reference that cannot be resolved is dropped rather than raising: provenance describes a run that already succeeded, and a binding this run never had to read is not a reason to fail it. *subject* is the reading run's own, whose shard a reference to a per-subject cohort reads.
+    Both ends of a ``prov:used`` edge have to spell a container identically or the graph reads one artifact as two, so this relativises against the study root exactly as :func:`read_records` names the entity it produced. A reference that cannot be resolved is dropped rather than raising: provenance describes a run that already succeeded, and a binding this run never had to read is not a reason to fail it. *subject* and *session* are the reading run's own, whose shard a reference to a per-subject cohort reads.
     """
     from tvbo.data import dataref
     from tvbo.utils import as_list
@@ -246,7 +246,7 @@ def input_containers(refs, *, results_root, study_root, subject=None) -> list[st
         if ref is None:
             continue
         try:
-            path = dataref.locate_container(ref, results_root=results_root, subject=subject)
+            path = dataref.locate_container(ref, results_root=results_root, subject=subject, session=session)
         except Exception:  # noqa: BLE001 — an unresolvable binding is a missing edge, never a failed run
             continue
         name = entity_name(path, study_root)
@@ -332,7 +332,7 @@ def read_records(study_root: Path | str, results: Path | str | None = None) -> d
 def provenance_graph(study_root: Path | str) -> dict:
     """The runs *study_root* has recorded, as one PROV-O typed graph of nodes and edges.
 
-    The inverse of :func:`emit`: the records say what happened one container at a time, and this reads the set back as the derivation it collectively describes. Every node carries its PROV-O type so a consumer draws or queries the graph by what a node IS — an activity, the entity it generated, the software agent it ran with — rather than by where the filename put it.
+    The inverse of :func:`emit`: the records say what happened one container at a time, and this reads the set back as the derivation it collectively describes. A file is named relative to *study_root* when it lies inside it, else absolutely (:func:`entity_name`), whichever root its record names it from. Every node carries its PROV-O type so a consumer draws or queries the graph by what a node IS — an activity, the entity it generated, the software agent it ran with — rather than by where the filename put it.
 
     Three relations come out of the four record kinds. An entity ``prov:wasGeneratedBy`` the activity of its own label; that activity ``prov:wasAssociatedWith`` each package named in ``associated_with``, one agent per package at the version the software record's ``packages`` say ran, so runs made months apart never share one version; and it ``prov:used`` each entity its ``used`` list points at, which is what makes a chain of runs one graph rather than a pile of independent ones. An entity that is only ever used and never generated here still becomes a node, because a reference to something this study did not produce is exactly what an external input looks like. The association with the agent the record credits, its ``generated_by``, carries the ``plan`` that agent followed: the IRI of the experiment or analysis that ran.
     """
@@ -345,8 +345,11 @@ def provenance_graph(study_root: Path | str) -> dict:
         existing.update({k: v for k, v in attrs.items() if v is not None})
         return node_id
 
+    def file(name: str, root: str) -> str:
+        return entity_name(Path(root) / name, study_root)
+
     for label, record in sorted(sets.items()):
-        activity, entity, software = record.get("act"), record.get("ent"), record.get("soft")
+        activity, entity, software = record["act"], record["ent"], record["soft"]
         act_id = None
         if activity:
             act_id = node(
@@ -358,10 +361,11 @@ def provenance_graph(study_root: Path | str) -> dict:
                 ended_at=activity.get("ended_at"),
             )
         if entity:
+            container = file(entity["container"], entity["root"])
             ent_id = node(
-                f"entity:{entity.get('container', label)}",
+                f"entity:{container}",
                 PROV_ENTITY,
-                str(entity.get("container", label)),
+                container,
                 outputs=entity.get("outputs"),
                 produced_by=entity.get("produced_by"),
             )
@@ -379,10 +383,9 @@ def provenance_graph(study_root: Path | str) -> dict:
                 if package == credited and activity.get("iri"):
                     edge["plan"] = activity["iri"]
                 edges.append(edge)
-            for used in activity.get("used", []) or []:
-                edges.append(
-                    {"source": act_id, "target": node(f"entity:{used}", PROV_ENTITY, str(used)), "relation": "prov:used"}
-                )
+            for name in activity.get("used", []) or []:
+                used = file(name, entity["root"])
+                edges.append({"source": act_id, "target": node(f"entity:{used}", PROV_ENTITY, used), "relation": "prov:used"})
     return {"nodes": list(nodes.values()), "edges": edges}
 
 
@@ -402,6 +405,7 @@ def provenance_rdf(study_root: Path | str):
     from rdflib.namespace import PROV, RDF, RDFS, XSD
 
     from tvbo.adapters.bids import OWN_DATASET, bids_uri
+    from tvbo.data.registry import encoded_iri
     from tvbo.datamodel.dialect import expand_curie, schema_namespaces
     from tvbo.utils import as_list
 
@@ -419,8 +423,8 @@ def provenance_rdf(study_root: Path | str):
     }
 
     def plan_iri(plan: str) -> URIRef:
-        """The IRI of a recorded plan, a character no IRI may hold, such as the space of a study's name, percent-encoded."""
-        return URIRef(quote(expand_curie(plan), safe="%:/?#[]@!$&'()*+,;=")) if ":" in plan else iri(f"plan:{plan}")
+        """The IRI of a recorded plan (:func:`tvbo.data.registry.encoded_iri`)."""
+        return URIRef(encoded_iri(expand_curie(plan))) if ":" in plan else iri(f"plan:{plan}")
 
     def iri(node_id: str) -> URIRef:
         """The IRI of a :func:`provenance_graph` node: its BIDS URI for a file, a ``bids::prov#`` name for the rest."""

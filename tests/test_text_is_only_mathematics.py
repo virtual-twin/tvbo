@@ -180,7 +180,7 @@ EXPERIMENT = {
 
 @pytest.mark.parametrize(
     "format",
-    [f.key for f in registry.list_formats() if f.renderer and f.media_type.startswith(("text/", "application/x-yaml"))],
+    [f.key for f in registry.list_formats() if f.renderer and f.media_type.startswith(("text/", "application/yaml"))],
 )
 def test_no_format_runs_what_is_planted_in_a_record(format, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
