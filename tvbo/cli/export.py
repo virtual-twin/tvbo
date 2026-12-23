@@ -38,7 +38,7 @@ def export(
     kind, obj = _common.resolve_spec(spec)
 
     fmt = _export.resolve(format)
-    options = {name: value for name, value in {"results": results}.items() if value is not None}
+    options = {} if results is None else {"results": results}
     for name in options.keys() - set(fmt.options):
         readers = ", ".join(f"`{f.key}`" for f in _export.list_formats() if name in f.options)
         _common.die(f"the {fmt.key!r} format reads no --{name}; {readers} does.")

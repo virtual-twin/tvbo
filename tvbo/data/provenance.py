@@ -167,10 +167,7 @@ def entity_name(path, root) -> str:
     The one spelling a record names every file by, both ends of a ``prov:used`` edge included, so the graph cannot read one artifact as two.
     """
     path, root = placed(path), Path(root).resolve()
-    try:
-        return str(path.relative_to(root))
-    except ValueError:
-        return str(path)
+    return str(path.relative_to(root) if path.is_relative_to(root) else path)
 
 
 def recorded_root(sidecar: Path, root: str) -> Path:
@@ -280,6 +277,7 @@ def read_records(study_root: Path | str, results: Path | str | None = None) -> d
     import yaml
 
     from tvbo.utils.study_layout import study_path
+    from tvbo.utils.yaml_loader import read_recorded
 
     study_root = Path(study_root)
     results_root = Path(results) if results is not None else study_path("results", root=study_root)
@@ -288,7 +286,7 @@ def read_records(study_root: Path | str, results: Path | str | None = None) -> d
         return {}
     for path in sorted(results_root.glob("*.yaml")):
         try:
-            document = yaml.safe_load(path.read_text(encoding="utf-8"))
+            document = read_recorded(path)
         except yaml.YAMLError:
             continue
         record = (document or {}).get("provenance") if isinstance(document, dict) else None

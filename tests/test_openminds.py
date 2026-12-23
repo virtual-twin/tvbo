@@ -314,6 +314,15 @@ def test_the_cli_reads_a_graph_back_from_wherever_it_wrote_it(demo):
     assert _same(graph, demo.parent / "graphs" / "Demo-again.jsonld")
 
 
+def test_a_kit_of_a_graph_is_planned_from_the_document_it_names(demo):
+    from tvbo.cli.workflow import _build_plans
+
+    graph = demo.parent / "graphs" / "Demo-kit.jsonld"
+    _cli("export", "openminds", demo, "-o", graph)
+    _, built = _build_plans(str(graph), engine="snakemake", backend="tvboptim", experiment=None, overrides=[])
+    assert {Path(plan.source_spec) for plan, _ in built} == {demo.resolve()}
+
+
 def test_a_run_of_a_graph_is_a_run_of_the_document_it_names(tmp_path):
     """``tvbo run <graph>`` runs the document the graph names, so its record names that document and the runs export again."""
     _needs_runs()

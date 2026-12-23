@@ -77,7 +77,7 @@ def resolve_spec(spec: str) -> tuple[str, Any]:
 
 
 def followed_document(spec: str, obj: Any) -> str:
-    """The recipe a run of *obj*, resolved from *spec*, follows: for a file that only names a TVB-O document, as an openMINDS graph does, that document, so the run's paths and record are those of the document; else *spec*."""
+    """The recipe a run or a kit of *obj*, resolved from *spec*, follows: for a file that only names a TVB-O document, as an openMINDS graph does, that document, so the run's paths and record are those of the document; else *spec*."""
     from tvbo.run.study import spec_file
 
     path, source = spec_file(spec), getattr(obj, "_source_file", None)

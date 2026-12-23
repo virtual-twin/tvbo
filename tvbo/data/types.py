@@ -619,11 +619,13 @@ def _recorded_pins(container: str) -> dict[str, float]:
 
     import yaml
 
+    from tvbo.utils.yaml_loader import read_recorded
+
     sidecar = Path(container).with_suffix(".yaml")
     if not sidecar.exists():
         return {}
     try:
-        recorded = yaml.load(sidecar.read_text(encoding="utf-8"), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+        recorded = read_recorded(sidecar)
         activities = ((recorded or {}).get("provenance") or {}).get("activities") or []
         words = [w for activity in activities for w in shlex.split(str(activity.get("command") or ""))]
         assignments = [w.removeprefix("--pin=") for w in words if w.startswith("--pin=")]

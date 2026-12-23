@@ -327,10 +327,11 @@ def _computations(runs: list[_Run], frame: Path) -> list:
 
 def _run_id(iri: str, label: str) -> str:
     """The node IRI of the run *iri* names, a ``tvbo:`` CURIE written out and encoded (:func:`tvbo.data.registry.encoded_iri`), with the container stem appended when *label* keys one container of several (``<label>/<stem>``)."""
-    from tvbo.data.registry import encoded_iri, full_iri
+    from tvbo.data.registry import encoded_iri
+    from tvbo.datamodel.dialect import expand_curie
 
     _, _, stem = label.partition("/")
-    return encoded_iri(f"{full_iri(iri)}/{stem}" if stem else full_iri(iri))
+    return encoded_iri(expand_curie(f"{iri}/{stem}" if stem else iri))
 
 
 def _file(path: str):
@@ -424,9 +425,9 @@ def _document(file, root: Path | str | None) -> Path:
     return found
 
 
-def _ran(computation) -> list:
-    """The TVB-O document among the inputs of *computation*: the one file its run followed."""
-    return [f for f in computation.inputs or () if Path(f.path).suffix.lower() in (".yaml", ".yml")]
+def _yaml_files(files) -> list:
+    """The YAML files among *files*: of a computation's inputs the TVB-O document its run followed, of its outputs the record the run left."""
+    return [f for f in files or () if Path(f.path).suffix.lower() in (".yaml", ".yml")]
 
 
 def _study(nodes: list, root):
@@ -441,7 +442,10 @@ def _study(nodes: list, root):
             + (f"{len(executions)}." if len(executions) != 1 else "one without a configuration.")
         )
     ran = {
-        f.path: f for node in nodes if isinstance(node, (computation.Simulation, computation.DataAnalysis)) for f in _ran(node)
+        f.path: f
+        for node in nodes
+        if isinstance(node, (computation.Simulation, computation.DataAnalysis))
+        for f in _yaml_files(node.inputs)
     }
     for file in ran.values():
         _document(file, root)
@@ -462,7 +466,7 @@ def _experiment(nodes: list, root, run: str | None):
     labels = sorted(str(node.lookup_label) for node in simulations)
     if run is not None and not chosen:
         raise ValueError(f"the graph holds no simulation {run!r}, only {labels}.")
-    ran = {(f.path, iri_scope(unquote(node.id))[1:]): f for node in chosen for f in _ran(node)}
+    ran = {(f.path, iri_scope(unquote(node.id))[1:]): f for node in chosen for f in _yaml_files(node.inputs)}
     if len(ran) != 1:
         raise ValueError(
             f"the simulation {run!r} names no TVB-O document it followed."
@@ -474,7 +478,7 @@ def _experiment(nodes: list, root, run: str | None):
     declared = _declared_experiment(_load(found), found, study, experiment)
     digest = experiment_digest(declared)
     for node in chosen:
-        for sidecar in (f for f in node.outputs or () if Path(f.path).suffix.lower() in (".yaml", ".yml")):
+        for sidecar in _yaml_files(node.outputs):
             written = Path(root) / sidecar.path
             if not written.is_file():
                 raise FileNotFoundError(

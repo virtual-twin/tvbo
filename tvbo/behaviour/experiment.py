@@ -3432,10 +3432,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             suffix = path.suffix.lower()
             # The format a suffix several formats claim, or none does, stands for; the registry names every other.
             preferred = {"": "yaml", ".yaml": "yaml", ".yml": "yaml", ".py": "tvb", ".jl": "julia"}
-            if path.is_dir() or suffix in preferred:
-                format = preferred.get(suffix, "yaml")
-            else:
-                format = _export.resolve_by_extension(suffix).key
+            format = preferred.get(suffix) or ("yaml" if path.is_dir() else _export.resolve_by_extension(suffix).key)
 
         fmt = _export.resolve(format)
 

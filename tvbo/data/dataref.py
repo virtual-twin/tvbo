@@ -318,15 +318,14 @@ def result_record(container) -> dict | None:
 
     It is the YAML beside the container (:func:`sidecar_path`), an empty one being a recipe that states nothing. A container named by ``sim-<id>`` in a dataset in the BEP034 layout has none beside it: its recipe is the description of that experiment in the dataset, with the values of its subject and of its session laid over it (:func:`tvbo.adapters.bids.read_description`), and it has none when the nearest dataset above it describes no such experiment.
     """
-    import yaml
-
     from tvbo.data.registry import stem_entities
     from tvbo.utils.study_layout import study_root
+    from tvbo.utils.yaml_loader import read_recorded
 
     container = Path(container)
     beside = sidecar_path(container)
     if beside.is_file():
-        return yaml.safe_load(beside.read_text(encoding="utf-8")) or {}
+        return read_recorded(beside) or {}
     entities = stem_entities(container.stem)
     if "sim" not in entities:
         return None
