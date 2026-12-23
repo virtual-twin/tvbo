@@ -1,1 +1,4 @@
 - **Runs made under different releases are no longer credited to one.** `tvbo.data.provenance.provenance_graph` keeps one agent per package and version; it kept one per package, versioned by whichever record was read last, so a study whose runs spanned tvbo 0.9.0rc1 to 0.9.1 reported them all as one release.
+- **A run of tvbo from a source tree is credited to tvbo.** Its record listed only the installed packages among those that carried it out (`associated_with`), so a reader found no agent for the recipe the run followed.
+- **A result kept with DataLad or git-annex keeps its name in the provenance graph.** The container was named by the annex object its link points at, which broke the chain from one run to the next.
+- **A file whose name holds a space has a valid BIDS URI.** `tvbo.adapters.bids.bids_uri` percent-encodes the path, in the BEP034 export as well, and `bids_uri_path` decodes it.

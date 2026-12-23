@@ -108,7 +108,7 @@ def build_provenance(
         name=label,
         iri=produced_by,
         command=command if command is not None else _invocation(),
-        associated_with=[r.name for r in (environment.requirements or [])],
+        associated_with=list(dict.fromkeys(["tvbo", *(r.name for r in environment.requirements or [])])),
         used=[str(u) for u in used],
         started_at=started_at,
         ended_at=ended,
@@ -132,15 +132,13 @@ def _invocation() -> str:
 
 
 def _study_name(path, root) -> str:
-    """*path* named relative to the study *root* when it lies inside it, else absolutely — both resolved first.
+    """*path* named relative to the study *root* when it lies inside it, else absolutely, its directory resolved and its own name kept.
 
-    The one spelling both ends of a ``prov:used`` edge name a container by, so the graph cannot read one artifact as two.
+    The one spelling both ends of a ``prov:used`` edge name a container by, so the graph cannot read one artifact as two. A file DataLad replaced by a link into ``.git/annex`` is still the file of that name in the dataset.
     """
-    path, root = Path(path).resolve(), Path(root).resolve()
-    try:
-        return str(path.relative_to(root))
-    except ValueError:
-        return str(path)
+    path, root = Path(path), Path(root).resolve()
+    placed = path.parent.resolve() / path.name
+    return str(placed.relative_to(root) if placed.is_relative_to(root) else placed)
 
 
 def _as_mapping(prov: datamodel.Provenance) -> dict:
@@ -315,13 +313,14 @@ def provenance_graph(study_root: Path | str) -> dict:
                 edges.append({"source": ent_id, "target": act_id, "relation": "prov:wasGeneratedBy"})
         if act_id:
             versions = {p.get("name"): p.get("version") for p in (software or {}).get("packages") or () if isinstance(p, dict)}
+            credited = (entity or {}).get("generated_by")
             for package in activity.get("associated_with", []) or []:
                 version = versions.get(package)
                 agent = node(
                     f"agent:{package}" + (f"@{version}" if version else ""), PROV_AGENT, str(package), version=version
                 )
                 edge = {"source": act_id, "target": agent, "relation": "prov:wasAssociatedWith"}
-                if package == (entity or {}).get("generated_by") and activity.get("iri"):
+                if package == credited and activity.get("iri"):
                     edge["plan"] = activity["iri"]
                 edges.append(edge)
             for used in activity.get("used", []) or []:
@@ -336,7 +335,7 @@ def provenance_rdf(study_root: Path | str):
 
     :func:`provenance_graph` written out as triples, its CURIEs expanded by the prefixes the schema declares. A file is named by its BIDS URI, ``bids::<path in the study>``, as BEP028 names it, so the graph holds wherever the dataset is moved; a file outside the study keeps the absolute ``file:`` IRI it was recorded under. Activities and agents have no file of their own and are named inside the dataset, ``bids::prov#activity-<label>`` and ``bids::prov#agent-<package>@<version>``, and so is a plan recorded without a scheme, ``bids::prov#plan-<name>``, which a relative IRI would let each reader resolve against its own base.
 
-    An association that carries a plan is also written qualified: a ``prov:qualifiedAssociation`` whose ``prov:agent`` is the agent the record credits and whose ``prov:hadPlan`` is the IRI of the experiment or analysis that ran. A digest says what came out and a command how it was invoked; only this association says which recipe a result followed, and it is the one a consumer follows from the result back to that recipe. A software agent is typed ``prov:Agent`` as well, and a plan ``prov:Entity``, the classes PROV-O derives them from, so a reader that does not reason over RDFS still finds every agent and entity.
+    An association that carries a plan is also written qualified: a ``prov:qualifiedAssociation`` whose ``prov:agent`` is the agent the record credits and whose ``prov:hadPlan`` is the IRI of the experiment or analysis that ran. A software agent is typed ``prov:Agent`` as well, and a plan ``prov:Entity``, the classes PROV-O derives them from, so a reader that does not reason over RDFS still finds every agent and entity.
 
     Returns:
         An ``rdflib.Graph``; its ``serialize(format="turtle")`` or ``serialize(format="json-ld")`` writes it.
@@ -344,9 +343,9 @@ def provenance_rdf(study_root: Path | str):
     from urllib.parse import quote
 
     from rdflib import BNode, Graph, Literal, URIRef
-    from rdflib.namespace import PROV, RDF, XSD
+    from rdflib.namespace import PROV, RDF, RDFS, XSD
 
-    from tvbo.adapters.bids import OWN_DATASET
+    from tvbo.adapters.bids import OWN_DATASET, bids_uri
     from tvbo.datamodel.dialect import expand_curie, schema_namespaces
     from tvbo.utils import as_list
 
@@ -355,23 +354,24 @@ def provenance_rdf(study_root: Path | str):
     for prefix in ("prov", "tvbo", "schema"):
         graph.bind(prefix, namespaces[prefix])
     attributes = {
-        key: (URIRef(expand_curie(curie)), datatype)
-        for key, curie, datatype in (
-            ("label", "rdfs:label", None),
-            ("command", "tvbo:command", None),
-            ("started_at", "prov:startedAtTime", XSD.dateTime),
-            ("ended_at", "prov:endedAtTime", XSD.dateTime),
-            ("outputs", "tvbo:outputs", None),
-            ("version", "schema:softwareVersion", None),
-        )
+        "label": (RDFS.label, None),
+        "command": (URIRef(namespaces["tvbo"] + "command"), None),
+        "started_at": (PROV.startedAtTime, XSD.dateTime),
+        "ended_at": (PROV.endedAtTime, XSD.dateTime),
+        "outputs": (URIRef(namespaces["tvbo"] + "outputs"), None),
+        "version": (URIRef(namespaces["schema"] + "softwareVersion"), None),
     }
+
+    def plan_iri(plan: str) -> URIRef:
+        """The IRI of a recorded plan, a character no IRI may hold, such as the space of a study's name, percent-encoded."""
+        return URIRef(quote(expand_curie(plan), safe="%:/?#[]@!$&'()*+,;=")) if ":" in plan else iri(f"plan:{plan}")
 
     def iri(node_id: str) -> URIRef:
         """The IRI of a :func:`provenance_graph` node: its BIDS URI for a file, a ``bids::prov#`` name for the rest."""
         kind, _, name = node_id.partition(":")
         if kind != "entity":
             return URIRef(f"{OWN_DATASET}prov#{kind}-{quote(name, safe='/@')}")
-        return URIRef(Path(name).as_uri() if Path(name).is_absolute() else OWN_DATASET + quote(name))
+        return URIRef(Path(name).as_uri() if Path(name).is_absolute() else bids_uri(name))
 
     described = provenance_graph(study_root)
     named = {node["id"]: iri(node["id"]) for node in described["nodes"]}
@@ -386,7 +386,7 @@ def provenance_rdf(study_root: Path | str):
         source, target = named[edge["source"]], named[edge["target"]]
         graph.add((source, URIRef(expand_curie(edge["relation"])), target))
         if edge.get("plan"):
-            plan = URIRef(expand_curie(edge["plan"])) if ":" in edge["plan"] else iri(f"plan:{edge['plan']}")
+            plan = plan_iri(edge["plan"])
             association = BNode()
             graph += [
                 (source, PROV.qualifiedAssociation, association),

@@ -3,6 +3,7 @@
 The frozen spec beside a container is the recipe; this record is the run — the command, the clock, the machine, the package versions and the checksum of what came out. None of that is derivable from a recipe, which is why it is kept. It lives under ``provenance:`` in the container's own sidecar rather than in a parallel ``prov/`` tree, so the two halves of the story sit in one file and cannot fall out of step. These pin that the record is written without being asked for, that every field in it is a pointer or read off the artifact, and that it never overwrites what the sidecar already said.
 """
 
+import importlib.metadata
 import sys
 from types import SimpleNamespace
 
@@ -323,22 +324,54 @@ def test_the_activity_is_attributed_to_the_packages_that_carried_it_out(study):
     assert "tvbo" in agents and agents["tvbo"]
 
 
+def _with_tvbo_version(monkeypatch, release: str | None) -> None:
+    """Make the installed tvbo report *release*, or, for ``None``, make it a source tree that is not installed."""
+    installed = importlib.metadata.version
+
+    def version(name):
+        if name != "tvbo":
+            return installed(name)
+        if release is None:
+            raise importlib.metadata.PackageNotFoundError(name)
+        return release
+
+    monkeypatch.setattr(importlib.metadata, "version", version)
+
+
 def test_runs_on_different_releases_are_different_agents(study, monkeypatch):
     """One agent per package at the version that ran, so a run is never credited to a release it did not use."""
-    import importlib.metadata
-
     root, container = study
     other = container.parent / "exp-4_model-Kuramoto_result.h5"
     other.write_bytes(container.read_bytes())
     _record(study)
-    installed = importlib.metadata.version
-    monkeypatch.setattr(importlib.metadata, "version", lambda name: "0.0.1" if name == "tvbo" else installed(name))
+    here = importlib.metadata.version("tvbo")
+    _with_tvbo_version(monkeypatch, "0.0.1")
     provenance.emit(container=other, produced_by="tvbo:exp/Demo/exp-4")
     graph = provenance.provenance_graph(root)
     versions = {n["id"]: n["version"] for n in graph["nodes"] if n["label"] == "tvbo"}
-    assert versions == {"agent:tvbo@0.0.1": "0.0.1", f"agent:tvbo@{installed('tvbo')}": installed("tvbo")}
+    assert versions == {"agent:tvbo@0.0.1": "0.0.1", f"agent:tvbo@{here}": here}
     plans = {e["target"]: e["plan"] for e in graph["edges"] if "plan" in e}
     assert plans["agent:tvbo@0.0.1"] == "tvbo:exp/Demo/exp-4"
+
+
+def test_a_run_of_an_uninstalled_tvbo_still_names_its_plan(study, monkeypatch):
+    """A source tree on the path has no installed version to record, and the run it made followed a recipe all the same."""
+    _with_tvbo_version(monkeypatch, None)
+    root, _ = _record(study)
+    plans = {e["target"]: e["plan"] for e in provenance.provenance_graph(root)["edges"] if "plan" in e}
+    assert plans == {"agent:tvbo": "tvbo:exp/Demo/exp-3"}
+
+
+def test_a_container_that_is_a_link_keeps_its_name_in_the_study(study):
+    """DataLad moves a file's bytes into ``.git/annex`` and leaves a link, and the file is still the one the dataset names."""
+    root, container = study
+    _record(study)
+    annexed = root / ".git" / "annex" / "SHA256E.h5"
+    annexed.parent.mkdir(parents=True)
+    container.rename(annexed)
+    container.symlink_to(annexed)
+    entity = provenance.read_records(root)["exp3"]["ent"]["container"]
+    assert entity == container.relative_to(root).as_posix()
 
 
 def test_a_used_reference_becomes_a_derivation_edge(study):
@@ -415,7 +448,7 @@ def test_files_are_named_by_their_bids_uri(study):
     }
 
 
-@pytest.mark.parametrize("produced_by", ["tvbo:exp/Demo/exp-3", "exp-3"])
+@pytest.mark.parametrize("produced_by", ["tvbo:exp/Demo/exp-3", "tvbo:exp/My Study/exp-3", "exp-3"])
 @pytest.mark.parametrize("fmt", ["turtle", "json-ld"])
 def test_the_graph_read_back_is_the_graph_written(study, produced_by, fmt):
     root, container = study
@@ -433,4 +466,16 @@ def test_the_cli_prints_the_graph_and_refuses_an_unknown_format(study):
     printed = CliRunner().invoke(app, ["study", "prov", str(root)])
     assert printed.exit_code == 0, printed.output
     assert isomorphic(Graph().parse(data=printed.output, format="turtle"), provenance.provenance_rdf(root))
-    assert CliRunner().invoke(app, ["study", "prov", str(root), "--format", "nope"]).exit_code != 0
+    for unwritable in ("nope", "nquads", "patch"):
+        assert CliRunner().invoke(app, ["study", "prov", str(root), "--format", unwritable]).exit_code == 2
+
+
+def test_the_cli_says_so_when_a_directory_holds_no_recorded_run(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from tvbo.cli import app
+
+    warned = []
+    monkeypatch.setattr("tvbo.cli._common.warn", warned.append)
+    assert CliRunner().invoke(app, ["study", "prov", str(tmp_path)]).exit_code == 0
+    assert "no recorded run" in "".join(warned)

@@ -320,20 +320,27 @@ def bep034(
 def prov(
     root: Path = typer.Argument(..., exists=True, file_okay=False, help="The study dataset whose recorded runs to print."),
     fmt: str = typer.Option(
-        "turtle", "--format", "-f", help="Any RDF serialisation rdflib writes, such as `turtle`, `json-ld` or `xml`."
+        "turtle",
+        "--format",
+        "-f",
+        help="Any RDF serialisation rdflib writes a single graph in, such as `turtle`, `json-ld` or `xml`.",
     ),
 ) -> None:
     """Print the runs a study recorded as one W3C PROV-O graph, the model NIDM and BIDS-Prov build on.
 
     Each container a run wrote, the run that wrote it, the packages it ran with, the files it used and the experiment or analysis it carried out, read from the `provenance:` block of every result's sidecar. Nothing in the study is changed.
     """
-    from rdflib.plugin import PluginException, get
-    from rdflib.serializer import Serializer
+    from rdflib import Graph
 
+    from tvbo.cli import _common
     from tvbo.data.provenance import provenance_rdf
+    from tvbo.utils.study_layout import study_path
 
     try:
-        get(fmt, Serializer)
-    except PluginException as exc:
-        raise typer.BadParameter(f"no RDF serialisation named {fmt!r}", param_hint="--format") from exc
-    typer.echo(provenance_rdf(root).serialize(format=fmt))
+        Graph().serialize(format=fmt)
+    except Exception as exc:  # noqa: BLE001 — rdflib raises a different type for each format it cannot write a graph in
+        raise typer.BadParameter(f"no RDF serialisation of a single graph is named {fmt!r}", param_hint="--format") from exc
+    graph = provenance_rdf(root)
+    if not graph:
+        _common.warn(f"no recorded run under {study_path('results', root=root)}: name the root of the study dataset")
+    typer.echo(graph.serialize(format=fmt))
