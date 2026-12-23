@@ -310,6 +310,48 @@ def test_an_enum_slot_reaches_the_backend_as_its_value():
         matplotlib.rcParams.update(rc)
 
 
+def test_a_theme_and_a_figure_place_the_panels_on_the_page():
+    """The strips kept free at the page's edges and the gaps between panels are the study's, and the figure's own win."""
+    theme = dm.Theme(
+        margins={"left": 0.1, "right": 0.2, "top": 0.05}, wspace=0.3, hspace=0.4, panel_pad=[0.01, 0.02], text_hinting=False
+    )
+    figure = bsplot.adopt_theme(dm.Figure(name="f", layout_engine="none", hspace=0.0), theme)
+    rc = bsplot.theme_rcparams(bsplot.theme_spec(figure))
+    assert (rc["figure.subplot.left"], rc["figure.subplot.right"], rc["figure.subplot.top"]) == (0.1, 0.8, 0.95)
+    assert "figure.subplot.bottom" not in rc, "a side left unset keeps the backend's own margin"
+    assert (rc["figure.subplot.wspace"], rc["figure.subplot.hspace"]) == (0.3, 0.0)
+    assert (rc["figure.constrained_layout.w_pad"], rc["figure.constrained_layout.h_pad"]) == (0.01, 0.02)
+    assert rc["text.hinting"] == "none"
+    with matplotlib.rc_context(rc):
+        box = matplotlib.pyplot.figure().add_gridspec(1, 1)[0].get_position(matplotlib.pyplot.gcf())
+        matplotlib.pyplot.close()
+    assert (round(box.x0, 6), round(box.x1, 6), round(box.y1, 6)) == (0.1, 0.8, 0.95)
+
+
+def test_broken_lines_end_as_the_theme_says_and_like_solid_ones_otherwise():
+    assert bsplot.theme_rcparams({"line_cap": "round"})["lines.dash_capstyle"] == "round"
+    apart = bsplot.theme_rcparams({"dash_cap": "butt", "line_cap": "round"})
+    assert (apart["lines.solid_capstyle"], apart["lines.dash_capstyle"]) == ("round", "butt")
+
+
+def test_a_spine_stood_off_the_plot_leaves_its_tick_labels_as_they_were_set():
+    """Moving a spine rebuilds the tick labels, and a slanted name centred under its tick runs into the next one."""
+    fig, ax = plt.subplots()
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.set_xticks([0, 1, 2], ["alpha", "beta", "gamma"], rotation=45, rotation_mode="anchor", ha="right", fontsize=5)
+    axis_rule.frame(fig, {"spine_offset": 0.02})
+    fig.canvas.draw()
+    assert ax.spines["bottom"].get_position() == ("axes", -0.02)
+    for label in ax.get_xticklabels():
+        assert (label.get_rotation(), label.get_rotation_mode(), label.get_ha(), label.get_size()) == (
+            45,
+            "anchor",
+            "right",
+            5,
+        )
+    plt.close(fig)
+
+
 def test_type_sizes_are_multiples_of_one_body_size():
     sized = bsplot.type_scales({"font_size": 7, "label_scale": 1.15})
     assert sized["font.size"] == 1.0 and sized["axes.labelsize"] == 1.15 and sized["xtick.labelsize"] == 1.0

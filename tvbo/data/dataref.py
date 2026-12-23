@@ -1324,6 +1324,9 @@ def apply_transform(da, name: str | None):
     """
     if not name:
         return da
+    import xarray as xr
+
     from tvbo.adapters.bsplot import TRANSFORMS, registered
 
-    return registered(TRANSFORMS, name, "transform")(da)
+    with xr.set_options(keep_attrs=False):
+        return registered(TRANSFORMS, name, "transform")(da)

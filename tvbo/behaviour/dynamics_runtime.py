@@ -875,6 +875,7 @@ class DynamicsRuntime(Catalogued, Copyable):
         color_nodes_by=None,
         pos="graphviz",
         edgekwargs=None,
+        style="tree",
         **kwargs,
     ):
         """Plot the model's equation dependency graph.
@@ -886,14 +887,25 @@ class DynamicsRuntime(Catalogued, Copyable):
             pos: Node layout, `"graphviz"` (hierarchical) or otherwise a
                 Kamada–Kawai layout.
             edgekwargs: Extra keyword arguments for edge drawing.
-            **kwargs: Forwarded to the node-drawing helper.
+            style: `"tree"` puts every symbol above the derivatives it enters. `"graph"` merges each derivative with its state, draws the variables in boxes with an arrow per dependency, which shows the feedback between them, and sets the parameters and inputs small beside what they enter; the arguments above except `ax` belong to the tree and do not apply.
+            **kwargs: Forwarded to the node-drawing helper, or for `"graph"` to [`plot_equation_graph`](../plot/equation_graph.qmd#plot_equation_graph) (`places`, `colors`, `names`, `filled`), with `coupling`, a network's coupling functions by the input they fill, to draw what such an input is made of.
 
         Returns:
             The created figure when `ax` was not supplied, otherwise `None`.
+
+        Raises:
+            ValueError: If `style` is neither, or if the axes given are too small for the graph.
         """
         import sympy
 
         from tvbo.plot import ontology as ontology_plot
+
+        if style == "graph":
+            from tvbo.plot.equation_graph import plot_equation_graph
+
+            return plot_equation_graph(self, ax=ax, **kwargs)
+        if style != "tree":
+            raise ValueError(f"style must be 'tree' or 'graph', not {style!r}")
 
         if not ax:
             fig, ax = plt.subplots(figsize=(12, 2))

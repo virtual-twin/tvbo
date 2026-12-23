@@ -12,10 +12,12 @@ Two entry points:
 
 Flexible layout/style, all via ``plot(...)`` keywords:
 
-* ``layout``: ``"stacked"`` (E-row over I-row, the DMF look) · ``"mirror"`` (``[I E]…[E I]``, the paired-area spiking look) · ``"row"`` (single rank).
+* ``layout``: ``"stacked"`` (E-row over I-row, the DMF look) · ``"mirror"`` (``[I E]…[E I]``, the paired-area spiking look) · ``"row"`` (single rank) · ``"hub"`` (single rank with the population that has the most links in the middle and the others either side, Jansen-Rit's pyramidal cells between its interneurons).
 * ``glyph``: ``"circle"`` · ``"neurons"`` (dotted population = spiking) · a callable.
 * ``self_loop``, ``coupling_blob``, ``ellipsis``, ``legend``/``legend_labels``, ``synapse_colors``,
   ``node_size``, ``ranksep``/``nodesep`` — all tunable.
+
+A connection whose ``scope`` is ``"input"`` or ``"output"`` reaches past the circuit: an arrow from outside into its ``target`` population, such as Jansen-Rit's extrinsic input ``p``, or out of its ``source`` population, such as the signal a model records, labelled at its outer end and pointing away from the circuit. They are drawn for one area only. Colours follow the active palette (`tvbo.plot.palette`): rings, labels and most links in its ink, AMPA links in a grey between ink and background (`SYNAPSE_TONES`), inhibitory populations filled in its muted colour. Strokes are fractions of a node's radius on the page (`STROKES`) and arrowheads fractions of its radius in the drawing, so a circuit looks the same at any size.
 """
 
 from __future__ import annotations
@@ -24,8 +26,30 @@ from dataclasses import dataclass
 
 import numpy as np
 
-# Synapse-type → line colour (Deco 2014 convention: NMDA/GABA black, AMPA grey).
-SYNAPSE_COLORS = {"NMDA": "#141414", "GABA": "#141414", "AMPA": "#9a9a9a", "GLUT": "#141414", None: "#141414"}
+SYNAPSE_TONES = {
+    "NMDA": 1.0,
+    "GABA": 1.0,
+    "AMPA": 0.45,
+    "GLUT": 1.0,
+    None: 1.0,
+}  # synapse type → the share of the palette's ink its links take over the background (Deco 2014 convention: NMDA and GABA black, AMPA grey)
+STROKES = {
+    "edge": 0.064,
+    "ring": 0.076,
+    "dot": 0.04,
+}  # stroke widths as fractions of a node's radius on the page: links and self-loops, a node's ring, the neuron dots of the "neurons" glyph
+REACH = 1.1  # how far an input or output arrow reaches beyond its population, in node radii
+
+
+def _synapse_colors(overrides=None) -> dict:
+    """Synapse type → link colour: the active palette's ink laid over its background by `SYNAPSE_TONES`, then *overrides*. A transparent background counts as white."""
+    from matplotlib.colors import to_rgba
+
+    from tvbo.plot import palette
+    from tvbo.plot.lifecycle import _mix
+
+    ground = palette.background() if to_rgba(palette.background())[3] else "white"
+    return {synapse: _mix(ground, palette.ink(), tone) for synapse, tone in SYNAPSE_TONES.items()} | (overrides or {})
 
 
 @dataclass
@@ -45,7 +69,7 @@ class Population:
 class Connection:
     """Directed connection ``source → target``.
 
-    ``synapse`` (NMDA/AMPA/GABA) sets colour; ``sign`` (``excitatory`` ▶ / ``inhibitory`` ●) sets the terminal; ``scope`` is ``"local"`` (within an area) or ``"long_range"`` (between adjacent areas). ``recurrent`` (self-loop) is inferred from ``source == target`` when omitted.
+    ``synapse`` (NMDA/AMPA/GABA) sets colour; ``sign`` (``excitatory`` ▶ / ``inhibitory`` ●) sets the terminal; ``scope`` is ``"local"`` (within an area), ``"long_range"`` (between adjacent areas), ``"input"`` (into ``target`` from outside the circuit, ``source`` naming the input) or ``"output"`` (out of ``source``, ``target`` naming the signal); ``label`` is the text at an input's or output's outer end (defaults to that name). ``recurrent`` (self-loop) is inferred from ``source == target`` when omitted.
     """
 
     source: str
@@ -181,17 +205,17 @@ def _snap(p, center, r):
     return tuple(np.asarray(center[:2], float) + v / L * r)
 
 
-def _head(ax, tip, direction, color, kind, hlen=10.0, hw=6.5):
+def _head(ax, tip, direction, color, kind, hlen, hw):
     d = np.asarray(direction, float)
     d /= np.hypot(*d) or 1.0
     n = np.array([-d[1], d[0]])
     from matplotlib.patches import Circle, Polygon
 
     if kind == "dot":
-        ax.add_patch(Circle(np.asarray(tip) - d * hw * 0.62, hw * 0.72, fc=color, ec=color, zorder=7))
+        ax.add_patch(Circle(np.asarray(tip) - d * hw * 0.62, hw * 0.72, fc=color, linewidth=0, zorder=7))
     else:
         b = np.asarray(tip) - d * hlen
-        ax.add_patch(Polygon([tip, b + n * hw * 0.5, b - n * hw * 0.5], closed=True, fc=color, ec=color, zorder=7))
+        ax.add_patch(Polygon([tip, b + n * hw * 0.5, b - n * hw * 0.5], closed=True, fc=color, linewidth=0, zorder=7))
 
 
 def _bspline(ax, pts, color, lw, dashed):
@@ -207,7 +231,7 @@ def _bspline(ax, pts, color, lw, dashed):
     ax.add_patch(PathPatch(Path(verts, codes), fill=False, edgecolor=color, lw=lw, linestyle=ls, zorder=3, capstyle="round"))
 
 
-def _self_loop(ax, x, y, r, up, color, kind, height, width):
+def _self_loop(ax, x, y, r, up, color, kind, height, width, lw):
     """Small compact self-loop tangent to the node edge (little rope). ``height``/``width`` are the loop's extent beyond the edge in node-radius units."""
     s = 1 if up else -1
     a = np.deg2rad(26)
@@ -215,29 +239,137 @@ def _self_loop(ax, x, y, r, up, color, kind, height, width):
     p3 = (x + r * np.sin(a), y + s * r * np.cos(a))
     apex = y + s * r * (1 + height)
     spread = width * r
-    _bspline(ax, [p0, (x - spread, apex), (x + spread, apex), p3], color, 1.6, False)
-    _head(ax, p3, (p3[0] - (x + spread), p3[1] - apex), color, kind)
+    _bspline(ax, [p0, (x - spread, apex), (x + spread, apex), p3], color, lw, False)
+    _head(ax, p3, (p3[0] - (x + spread), p3[1] - apex), color, kind, 0.4 * r, 0.26 * r)
 
 
-def _neuron_glyph(ax, x, y, r, sign, label):
+def _disc(ax, x, y, r, sign, ring):
+    """The ringed circle of a population, filled where it is inhibitory."""
+    from matplotlib.patches import Circle
+
+    from tvbo.plot import palette
+
+    fill = palette.background() if sign == "excitatory" else palette.muted()
+    ax.add_patch(Circle((x, y), r, fc=fill, ec=palette.ink(), lw=ring, zorder=5))
+
+
+def _neuron_glyph(ax, x, y, r, sign, label, ring, dot):
     """A population circle filled with small open 'neuron' dots (spiking-network glyph)."""
     from matplotlib.patches import Circle
 
-    ax.add_patch(Circle((x, y), r, fc="white" if sign == "excitatory" else "#c9c9c9", ec="#141414", lw=2.0, zorder=5))
+    from tvbo.plot import palette
+
+    _disc(ax, x, y, r, sign, ring)
     pts = [(0, 0)]
     for rr, k, ph in ((0.5, 6, 0.0), (0.82, 9, 0.35)):
         for j in range(k):
             aa = ph + 2 * np.pi * j / k
             pts.append((rr * np.cos(aa), rr * np.sin(aa)))
     for px, py in pts:
-        ax.add_patch(Circle((x + px * r * 0.72, y + py * r * 0.72), r * 0.09, fc="none", ec="#141414", lw=1.0, zorder=6))
+        ax.add_patch(Circle((x + px * r * 0.72, y + py * r * 0.72), r * 0.09, fc="none", ec=palette.ink(), lw=dot, zorder=6))
 
 
-def _plain_node(ax, x, y, r, sign, label, fontsize):
-    from matplotlib.patches import Circle
+def _plain_node(ax, x, y, r, sign, label, fontsize, ring):
+    from tvbo.plot import palette
 
-    ax.add_patch(Circle((x, y), r, fc="white" if sign == "excitatory" else "#c9c9c9", ec="#141414", lw=1.9, zorder=5))
-    ax.text(x, y, label, ha="center", va="center", fontsize=fontsize, fontweight="bold", zorder=6)
+    _disc(ax, x, y, r, sign, ring)
+    return ax.text(x, y, label, ha="center", va="center", fontsize=fontsize, fontweight="bold", color=palette.ink(), zorder=6)
+
+
+def _line_width(line, **font) -> float:
+    """Width of one line of text per point of font size; 0 where it draws nothing, for which matplotlib has no outline."""
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.textpath import text_to_path
+
+    vertices, _ = text_to_path.get_text_path(FontProperties(**font), line, ismath="$" in line)
+    return np.ptp(np.asarray(vertices)[:, 0]) / text_to_path.FONT_SCALE if len(vertices) else 0.0
+
+
+def _fitted(label, fontsize, radius):
+    """The font size, at most ``fontsize``, at which ``label`` set bold is at most 1.5 node radii ``radius`` (points) wide and tall, so it stays inside its node."""
+    width = _line_width(label, weight="bold")
+    return min(fontsize, 1.5 * radius, 1.5 * radius / width if width else np.inf)
+
+
+def _label_place(outer, d, r, fanned):
+    """Where the label of an input or output arrow stands, given the arrow's outer end, its outward unit direction `d`, the node radius `r` and whether other arrows are `fanned` out with it. It stands beyond the outer end, aligned away from the arrow; beside a lone vertical arrow it stands on the right instead and runs from the outer end back, so it adds nothing to the circuit's height. Returns the point and the horizontal and vertical alignment."""
+    if abs(d[0]) < 1e-6 and not fanned:
+        return outer + np.array([0.25 * r, 0.0]), "left", "bottom" if d[1] < 0 else "top"
+    return (
+        outer + d * 0.25 * r,
+        "center" if abs(d[0]) < 1e-6 else "left" if d[0] > 0 else "right",
+        "bottom" if d[1] > 0.35 else "top" if d[1] < -0.35 else "center",
+    )
+
+
+def _text_width(text) -> float:
+    """Width of `text` per point of font size, its longest line, a tenth wider than its outlines since a raster renderer rounds every letter."""
+    return 1.1 * max(_line_width(line) for line in text.split("\n"))
+
+
+class _Placement:
+    """Fits a drawn circuit to the place its axes have, each time the axes are given one, so that a layout engine that resizes them later leaves nothing cut off or out of proportion.
+
+    An axes locator: it keeps the place the axes' own locator or position gives, and sets the data limits to the content and its labels, padded to the axes' shape or the asked one by `fit`; the strokes in `artists` to their share of a node's radius `r0`; and the font sizes, at most `fontsize`: a population's label within its node (`_fitted`), an input's or output's at most as tall as its arrow is long, and at most two radii wide where it stands between two arrows. A label therefore shrinks with the circuit instead of crowding it out.
+    """
+
+    def __init__(self, ax, content, r0, fit, fontsize):
+        self.before, self.low, self.high = ax.get_axes_locator(), np.min(content, axis=0), np.max(content, axis=0)
+        self.r0, self.fit, self.fontsize = r0, fit, fontsize
+        self.artists, self.markers, self.inner, self.outer = [], [], [], []
+
+    def add_outer(self, text, at, ha, va):
+        """Register the label of an input or output that stands at `at`."""
+        self.outer.append((text, np.array(at), ha, va, _text_width(text.get_text()), text.get_text().count("\n") + 1))
+
+    def _size(self, radius, ha, width, lines) -> float:
+        """The font size of an outer label for a node radius in points."""
+        between = 2 * radius / width if ha == "center" and width else np.inf
+        return min(self.fontsize, REACH * radius / lines, between)
+
+    def _limits(self, box):
+        """The data limits that hold the content and its labels in a `box` of points, and the drawing units per point there. The labels' room grows with the units per point up to a multiple of the node radius, so the search from below settles."""
+        unit = max((self.high - self.low) / box)
+        for _ in range(100):
+            corners = [self.low, self.high]
+            for _, at, ha, va, width, lines in self.outer:
+                extent = np.array([width, 1.2 * lines]) * self._size(self.r0 / unit, ha, width, lines) * unit
+                corner = at - extent * [
+                    {"left": 0.0, "center": 0.5, "right": 1.0}[ha],
+                    {"bottom": 0.0, "center": 0.5, "top": 1.0}[va],
+                ]
+                corners += [corner, corner + extent]
+            low, high = np.min(corners, axis=0), np.max(corners, axis=0)
+            last, unit = unit, max((high - low) / box)
+            if unit <= last * (1 + 1e-6):
+                break
+        return low, high, unit
+
+    def __call__(self, ax, renderer):
+        place = self.before(ax, renderer) if self.before else ax.get_position(original=True)
+        figure = ax.get_figure(root=False)
+        box = np.array([place.width * figure.bbox.width, place.height * figure.bbox.height]) * 72 / figure.dpi
+        if min(box) <= 0:
+            return place
+        shape = self.fit if isinstance(self.fit, (int, float)) and not isinstance(self.fit, bool) else None
+        if shape:
+            box = np.array([min(box[0], box[1] * shape), min(box[1], box[0] / shape)])
+        low, high, unit = self._limits(box)
+        if shape or self.fit == "width":
+            middle = (low + high) / 2
+            low, high = middle - box * unit / 2, middle + box * unit / 2
+        ax.set_xlim(low[0], high[0])
+        ax.set_ylim(low[1], high[1])
+        radius = self.r0 / unit
+        for artist, share in self.artists:
+            artist.set_linewidth(share * radius)
+        for marker in self.markers:
+            marker.set_markersize(0.4 * radius)
+        for text in self.inner:
+            text.set_fontsize(_fitted(text.get_text(), self.fontsize, radius))
+        for text, _, ha, _, width, lines in self.outer:
+            text.set_fontsize(self._size(radius, ha, width, lines))
+        return place
 
 
 def _stretch_x(pos, splines, target):
@@ -296,6 +428,17 @@ class PopulationSchematic:
             return [row]
         if layout == "row":
             return [[f"{p.name}{a}" for a in range(N) for p in self.populations]]
+        if layout == "hub":
+            degree = {
+                p.name: sum(
+                    c.scope == "local" and not c.recurrent and p.name in (c.source, c.target) for c in self.connections
+                )
+                for p in self.populations
+            }
+            hub = max(degree, key=degree.get)
+            others = [p.name for p in self.populations if p.name != hub]
+            order = others[: len(others) // 2] + [hub] + others[len(others) // 2 :]
+            return [[f"{name}{a}" for a in range(N) for name in order]]
         return [[f"{p}{a}" for a in range(N) for p in grp] for grp in (exc, inh) if grp]
 
     def _nodes_edges(self, layout, hide=None):
@@ -354,13 +497,14 @@ class PopulationSchematic:
                 # heavy invisible chain fixes the left→right order inside the rank
                 for a, b in zip(row, row[1:], strict=False):
                     s.edge(a, b, style="invis", weight="50")
-        for ri in range(len(ranks) - 1):  # align the … columns vertically
-            g.edge(f"dotL{ri}", f"dotL{ri + 1}", style="invis")
-            g.edge(f"dotR{ri}", f"dotR{ri + 1}", style="invis")
-        # Only CROSS-rank edges may set ranks; an edge whose endpoints share a rank (all edges in a single-row `mirror` layout, or E→E long-range in `stacked`) must NOT constrain ranking, or it fights the rank=same and scrambles the node order.
+        for ri in range(len(ranks) - 1):  # the ranks stand top to bottom in the order they are listed, and the … columns align
+            g.edge(ranks[ri][0], ranks[ri + 1][0], style="invis", weight="0")
+            if ellipsis:
+                g.edge(f"dotR{ri}", f"dotR{ri + 1}", style="invis")
+        # Only edges running down the listed ranks may set them: an edge within a rank (all edges in a single-row `mirror` layout, or E→E long-range in `stacked`) would fight the rank=same and scramble the node order, and one running up would reverse the ranks of a circuit whose links go both ways.
         for t, h in edges:
-            same_rank = rank_of.get(t) is not None and rank_of.get(t) == rank_of.get(h)
-            g.edge(t, h, constraint="false" if (same_rank or t == h) else "true")
+            downward = rank_of.get(t) is not None and rank_of.get(h) is not None and rank_of[t] < rank_of[h]
+            g.edge(t, h, constraint="true" if downward else "false")
         data = json.loads(g.pipe(format="json").decode())
         objs = data["objects"]
         pos = {
@@ -389,6 +533,43 @@ class PopulationSchematic:
                 splines.append((t, h, pts))
         return pos, splines, meta, loops
 
+    def _loop_up(self, node, layout) -> bool:
+        """Whether a population's self-loop stands above it: always, but below an inhibitory one in the stacked layout."""
+        return layout != "stacked" or self._pop[node[:-1]].sign == "excitatory"
+
+    def _ends(self, real, connections, looped=None):
+        """Where the input and output arrows among `connections` run, given the drawn populations *real* (``{node: (x, y, r)}``) and the side of each self-loop, *looped* (``{node: above}``).
+
+        An arrow runs from the population's edge to `REACH` radii beyond it, away from the circuit's centre. A population between two others of its row, or at the centre itself, has its arrows above or below: away from the other rows, or, in a single row, inputs above and outputs below. An arrow that would cross the population's self-loop goes to the other side in a single row, and elsewhere leans 45 degrees to the right. Arrows that share a direction are fanned out, those beside a self-loop away from it. Returns ``(connection, edge point, outer point, outward unit direction, whether fanned with others)``.
+        """
+        looped = looped or {}
+        centre = np.mean([(x, y) for x, y, _ in real.values()], axis=0)
+        single = np.ptp([y for _, y, _ in real.values()]) < 0.1 * min(r for *_, r in real.values())
+        placed = []
+        for c in connections:
+            if c.scope not in ("input", "output"):
+                continue
+            node = f"{c.target if c.scope == 'input' else c.source}0"
+            x, y, r = real[node]
+            row = [other for other, level, _ in real.values() if abs(level - y) < 0.1 * r]
+            away = np.array([x, y]) - centre
+            if min(row) < x < max(row) or np.hypot(*away) < 0.1 * r:
+                above = away[1] > 0 if abs(away[1]) > 0.1 * r else c.scope == "input"
+                away = np.array([0.0, 1.0 if above else -1.0])
+            away = away / np.hypot(*away)
+            if node in looped and abs(away[0]) < 0.35 and (away[1] > 0) == looped[node]:
+                away = -away if single else np.array([1.0, np.sign(away[1])]) / np.sqrt(2)
+            placed.append((c, node, away))
+        found = []
+        for c, node, away in placed:
+            share = [other for other, at, way in placed if at == node and way @ away > 0.99]
+            leaning = node in looped and abs(abs(away[0]) - abs(away[1])) < 1e-6
+            turn = -np.sign(away[1]) * share.index(c) * 0.5 if leaning else (share.index(c) - (len(share) - 1) / 2) * 0.5
+            x, y, r = real[node]
+            d = np.array([[np.cos(turn), -np.sin(turn)], [np.sin(turn), np.cos(turn)]]) @ away
+            found.append((c, np.array([x, y]) + d * r, np.array([x, y]) + d * r * (1 + REACH), d, len(share) > 1))
+        return found
+
     # -- render -----------------------------------------------------------
     def plot(
         self,
@@ -414,7 +595,7 @@ class PopulationSchematic:
     ):
         """Render the schematic onto ``ax`` (created if ``None``). Returns the axis.
 
-        ``layout`` ∈ {stacked, mirror, row}; ``glyph`` ∈ {circle, neurons} or a ``callable(ax, x, y, r, sign, label)``; ``self_loop`` = ``(height, width)`` or ``None``;
+        ``layout`` ∈ {stacked, mirror, row, hub}; ``glyph`` ∈ {circle, neurons} or a ``callable(ax, x, y, r, sign, label)``; ``self_loop`` = ``(height, width)`` or ``None``;
         ``coupling_blob`` shades a blob between the inner excitatory nodes (mirror layout);
         ``ellipsis`` draws ``…`` on both ends (defaults to True for stacked with N>1);
         ``legend_labels`` overrides the synapse legend text (e.g. ``{"AMPA": "AMPA, NMDA"}``).
@@ -428,12 +609,19 @@ class PopulationSchematic:
         import matplotlib.pyplot as plt
         from matplotlib.patches import Ellipse
 
+        from tvbo.plot import palette
+
         if fontsize is None:  # inherit the figure's metadata font_size
             fontsize = plt.rcParams["font.size"]
-        colors = {**SYNAPSE_COLORS, **(synapse_colors or {})}
+        colors = _synapse_colors(synapse_colors)
+        ink = palette.ink()
         if ax is None:
             _, ax = plt.subplots(figsize=figsize)
         user_hide = hide or (lambda c: False)
+        if self.n_areas > 1 and any(c.scope in ("input", "output") and not user_hide(c) for c in self.connections):
+            raise ValueError(
+                "inputs and outputs are drawn for one area only, since across areas they would run into the long-range links; plot n_areas=1 or hide them"
+            )
 
         def _hide(c):
             return bool(user_hide(c)) or (
@@ -446,6 +634,26 @@ class PopulationSchematic:
         pos, splines = _stretch_x(pos, splines, fill_width)
         real = {n: v for n, v in pos.items() if not n.startswith("dot")}
         r0 = next(iter(real.values()))[2]
+        ends = self._ends(
+            real,
+            [c for c in self.connections if not _hide(c)],
+            {n: self._loop_up(n, layout) for n in loops} if self_loop else {},
+        )
+        lift = (
+            2.0 * r0 if (self_loop and loops) or callable(glyph) else 1.1 * r0
+        )  # room for self-loops or what a custom glyph adds, or for the rings' strokes
+        content = (
+            [(x + i * 1.1 * r0, y + i * lift) for x, y, _ in pos.values() for i in (-1, 1)]
+            + [q for _, _, pts in splines for q in pts]
+            + [outer for _, _, outer, *_ in ends]
+        )
+        placement = _Placement(ax, content, r0, fit, fontsize)
+        # "tight" shrinks the box to its content; "width" keeps the box and pads the data limits.
+        ax.set_aspect("equal", adjustable="datalim" if fit == "width" else "box")
+        ax.axis("off")
+        before, foreign = {*ax.lines, *ax.patches}, set()
+        stroke = STROKES  # shares of a node's radius, which the placement turns into points
+        head = (0.4 * r0, 0.26 * r0)
 
         # edges (snapped to node edges) — behind nodes
         for t, h, pts in splines:
@@ -453,21 +661,24 @@ class PopulationSchematic:
             pts = list(pts)
             pts[0] = _snap(pts[0], pos[t], pos[t][2])
             pts[-1] = _snap(pts[-1], pos[h], pos[h][2])
-            _bspline(ax, pts, colors.get(syn, "#141414"), 1.6, dashed)
+            _bspline(ax, pts, colors.get(syn, ink), stroke["edge"], dashed)
             _head(
                 ax,
                 pts[-1],
                 (pts[-1][0] - pts[-2][0], pts[-1][1] - pts[-2][1]),
-                colors.get(syn, "#141414"),
+                colors.get(syn, ink),
                 "dot" if sign == "inhibitory" else "tri",
+                *head,
             )
         # self-loops (excitatory up, inhibitory down in stacked; all up otherwise)
         if self_loop:
             hgt, wid = self_loop
             for n, (syn, sign) in loops.items():
                 x, y, r = pos[n]
-                up = True if layout != "stacked" else (self._pop[n[:-1]].sign == "excitatory")
-                _self_loop(ax, x, y, r, up, colors.get(syn, "#141414"), "dot" if sign == "inhibitory" else "tri", hgt, wid)
+                up = self._loop_up(n, layout)
+                _self_loop(
+                    ax, x, y, r, up, colors.get(syn, ink), "dot" if sign == "inhibitory" else "tri", hgt, wid, stroke["edge"]
+                )
         # coupling blob between inner excitatory nodes (paired/mirror areas)
         if coupling_blob and self.n_areas >= 2:
             exc = [p.name for p in self.populations if p.sign == "excitatory"]
@@ -488,11 +699,24 @@ class PopulationSchematic:
         for n, (x, y, r) in real.items():
             p = self._pop[n[:-1]]
             if callable(glyph):
+                own = {*ax.lines, *ax.patches}
                 glyph(ax, x, y, r, p.sign, p.label)
+                foreign |= {*ax.lines, *ax.patches} - own
             elif glyph == "neurons":
-                _neuron_glyph(ax, x, y, r, p.sign, p.label)
+                _neuron_glyph(ax, x, y, r, p.sign, p.label, stroke["ring"], stroke["dot"])
             else:
-                _plain_node(ax, x, y, r, p.sign, p.label, fontsize)
+                placement.inner.append(_plain_node(ax, x, y, r, p.sign, p.label, fontsize, stroke["ring"]))
+        # inputs into and outputs out of the circuit, each labelled at its outer end
+        for c, edge, outer, d, fanned in ends:
+            at, ha, va = _label_place(outer, d, r0, fanned)
+            name = c.label or (c.source if c.scope == "input" else c.target)
+            colour = colors.get(c.synapse, ink) if c.scope == "input" else ink
+            tail, tip = (outer, edge) if c.scope == "input" else (edge, outer)
+            ax.plot(
+                [tail[0], tip[0]], [tail[1], tip[1]], color=colour, linewidth=stroke["edge"], solid_capstyle="round", zorder=3
+            )
+            _head(ax, tip, tip - tail, colour, "dot" if c.sign == "inhibitory" else "tri", *head)
+            placement.add_outer(ax.text(*at, name, ha=ha, va=va, fontsize=fontsize, color=ink, zorder=6), at, ha, va)
         # ellipsis: draw … at the centre of its reserved left/right columns
         cy = np.mean([y for _, y, _ in real.values()])
         for side in ("dotL", "dotR"):
@@ -500,30 +724,18 @@ class PopulationSchematic:
             if col:  # compact "…", scales with the base font
                 ax.text(np.mean(col), cy, "…", fontsize=fontsize * 1.3, ha="center", va="center")
 
-        allx = [x for x, _, _ in pos.values()]
-        ally = [y for _, y, _ in pos.values()]
-        x0, x1 = min(allx) - 1.0 * r0, max(allx) + 1.0 * r0
-        y0, y1 = min(ally) - 2.0 * r0, max(ally) + 2.0 * r0  # just enough for the self-loops
-        if isinstance(fit, (int, float)) and not isinstance(fit, bool):
-            # force an exact box width:height aspect — pad the shorter data dimension to match
-            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-            w, h = x1 - x0, y1 - y0
-            if w / h < fit:
-                w = h * fit
-            else:
-                h = w / fit
-            x0, x1, y0, y1 = cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2
-        ax.set_xlim(x0, x1)
-        ax.set_ylim(y0, y1)
-        # "tight" shrinks the box to its content; "width" keeps the width and pads the data limits.
-        adjustable = "datalim" if fit == "width" else "box"
-        ax.set_aspect("equal", adjustable=adjustable)
-        ax.axis("off")
         if legend:
-            self._legend(ax, colors, legend_labels, fontsize, legend_loc)
+            placement.markers = self._legend(ax, colors, legend_labels, fontsize, legend_loc)
+        own = [*({*ax.lines, *ax.patches} - before - foreign)]
+        placement.artists = [(artist, artist.get_linewidth()) for artist in own] + [
+            (line, STROKES["edge"]) for line in placement.markers
+        ]
+        ax.set_axes_locator(placement)
+        ax.apply_aspect(placement(ax, None))
         return ax
 
-    def _legend(self, ax, colors, legend_labels, fontsize, loc="below"):
+    def _legend(self, ax, colors, legend_labels, fontsize, loc):
+        """One entry per synapse type, its terminal the sign of that synapse's first connection. Returns the entries' lines, which the placement sizes as the drawing's links and arrowheads."""
         from matplotlib.lines import Line2D
 
         seen, items = set(), []
@@ -532,10 +744,9 @@ class PopulationSchematic:
                 seen.add(c.synapse)
                 lbl = (legend_labels or {}).get(c.synapse, c.synapse)
                 kind = "o" if c.sign == "inhibitory" else ">"
-                items.append((lbl, colors.get(c.synapse, "#141414"), kind, c.synapse))
-        # one legend entry per synapse; terminal reflects the dominant sign of that synapse
+                items.append((lbl, colors.get(c.synapse, colors[None]), kind, c.synapse))
         handles = [
-            Line2D([0], [0], color=col, lw=2.4, marker=mk, markersize=8, markerfacecolor=col, markeredgecolor=col, label=lbl)
+            Line2D([0], [0], color=col, marker=mk, markerfacecolor=col, markeredgewidth=0, label=lbl)
             for (lbl, col, mk, _s) in items
         ]
         if handles:
@@ -552,6 +763,8 @@ class PopulationSchematic:
                 bbox_to_anchor=anchor,
             )
             leg.set_clip_on(False)
+            return leg.get_lines()
+        return []
 
 
 def plot_population_schematic(dynamics=None, ax=None, n_areas=1, long_range_synapse="AMPA", synapse_map=None, **plot_kwargs):

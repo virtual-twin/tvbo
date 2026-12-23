@@ -229,7 +229,7 @@ def set_specific_symbols_to_zero(
 def dependency_tree(equations):
     """Build a directed dependency graph from a list of equations.
 
-    For each equation, the right-hand-side free symbols are treated as dependencies of the left-hand side, producing a `networkx.DiGraph` with an edge from each source symbol to its target.
+    For each equation, the right-hand-side free symbols are treated as dependencies of the left-hand side, producing a `networkx.DiGraph` with an edge from each source symbol to its target. The symbols of an equation are taken in the order of their names, so the graph and any drawing laid out from it come out the same in every run.
 
     Args:
         equations: An iterable of SymPy equations exposing `lhs` and `rhs`.
@@ -241,8 +241,7 @@ def dependency_tree(equations):
 
     dependencies = {}
     for eq in equations:
-        free_symbols = eq.rhs.free_symbols
-        dependencies[eq.lhs] = free_symbols
+        dependencies[eq.lhs] = sorted(eq.rhs.free_symbols, key=str)
 
     G = nx.DiGraph()
     node_symbols = {}

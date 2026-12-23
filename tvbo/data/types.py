@@ -28,6 +28,7 @@ import tvbo.jax.xarray_pytrees  # noqa: F401 – registers xr types as JAX pytre
 from tvbo.classes.network import Network
 from tvbo.codegen.dims import NODE, NODE_AXES, pair_dims
 from tvbo.data.experiment_result_io import RESULT_SECTIONS, write_container
+from tvbo.data.result_units import experiment_units
 from tvbo.utils import Bunch, as_list, format_pytree_as_string, keyed_items
 from tvbo.utils.pytree import Pytree
 
@@ -925,6 +926,8 @@ def reassemble_experiment_results(
     """
     import glob
 
+    import yaml
+
     roots = [os.fspath(shards_root)] if isinstance(shards_root, (str, os.PathLike)) else [os.fspath(p) for p in shards_root]
     src = os.path.commonpath([os.path.abspath(root) for root in roots]) if roots else ""
     h5_path = os.path.join(out_dir, f"{stem}.h5")
@@ -958,7 +961,7 @@ def reassemble_experiment_results(
     recorded = None if recipe is None else recipe(out_dir)
     if recorded is not None:
         grid.attrs["sidecar_file"] = f"{stem}.yaml"
-    write_container(grid, h5_path, compress)
+    write_container(grid, h5_path, compress, experiment_units(yaml.safe_load(recorded or "{}")))
     written = [h5_path]
 
     if recorded is not None:
@@ -3321,7 +3324,7 @@ class ExperimentResult:
                 }
             )
             h5 = os.path.join(out_dir, f"{stem}.h5")
-            write_container(ds, h5, compress)
+            write_container(ds, h5, compress, experiment_units(self.source))
             written.append(h5)
 
         if not is_shard and written and self.source is not None and hasattr(self.source, "freeze_yaml"):

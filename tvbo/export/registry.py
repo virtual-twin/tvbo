@@ -239,7 +239,7 @@ def refuse_unhonoured_timing(experiment, key: str) -> None:
 
 
 #: `ExportFormat.noise` for the run-only backends, which no format registers.
-RUN_ONLY_NOISE = {"pyrates": "none"}
+RUN_ONLY_NOISE = {"pyrates": "none", "python": "none"}
 
 
 def noise_backends(*draws: str) -> str:

@@ -278,13 +278,22 @@ def frame(fig, rule: dict, *, skip=()) -> None:
             if id(ax) in skip or not ruled(ax) or boxed(ax):
                 continue
             if offset is not None:
-                ax.spines["left"].set_position(("axes", -float(offset)))
-                ax.spines["bottom"].set_position(("axes", -float(offset)))
+                for side in ("left", "bottom"):
+                    _stand_off(ax.spines[side], float(offset))
             if trim:
                 trim_spine(ax, "x")
                 trim_spine(ax, "y")
     if rule.get("align_labels"):
         fig.align_labels()
+
+
+def _stand_off(spine, offset: float) -> None:
+    """Move *spine* off the plot by *offset*, in axes fractions. The move rebuilds the axis's tick labels, so each takes over how the one it replaces was slanted, anchored, sized and coloured."""
+    kept = ("rotation", "rotation_mode", "ha", "va", "size", "color")
+    set_before = [{prop: getattr(label, f"get_{prop}")() for prop in kept} for label in spine.axis.get_ticklabels()]
+    spine.set_position(("axes", -offset))
+    for label, props in zip(spine.axis.get_ticklabels(), set_before, strict=False):
+        label.set(**props)
 
 
 def trim_spine(ax, name: str) -> None:

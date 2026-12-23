@@ -261,17 +261,44 @@ def test_caption_walks_layout_order_not_declaration_order(figure):
     assert caption.startswith("Overview.")  # authored lead first
 
 
-def test_caption_derives_structure_and_keeps_authored_interpretation(figure):
-    caption = bsplot.compose_caption(figure)
-    assert "line of rate vs time from experiment sweep" in caption
-    assert "region as a matrix from analysis fc" in caption
-    assert "reproduces the gradient" in caption  # Panel.description survives
+def test_a_caption_states_what_a_panel_draws_only_where_nobody_described_it(figure):
+    """The layers' own account beside an authored sentence says one thing twice."""
+    assert bsplot.compose_caption(figure) == (
+        "Overview. **(a)** Time series. line of rate vs time from experiment sweep. **(b)** FC. reproduces the gradient."
+    )
 
 
-def test_write_caption_emits_a_partial(figure, tmp_path):
-    path = bsplot.write_caption(figure, tmp_path / "figures")
-    assert path.name == "fig-1.caption.qmd"
-    assert "**(a)**" in path.read_text()
+def test_a_caption_lists_its_panels_by_letter(tmp_path):
+    """A mosaic that stacks (b) under (a) reaches (c), beside (a), before (b); a reader looks a panel up by its letter."""
+    spec = tmp_path / "fig.yaml"
+    panels = "".join(f"      {k}: {{kind: legend, description: Panel {k}}}\n" for k in "abc")
+    spec.write_text(
+        f"title: T\ncitekey: t\nfigures:\n  - name: fig-1\n    layout: ac/bc\n    panels:\n{panels}", encoding="utf-8"
+    )
+    figure = tvbo.SimulationStudy.from_file(str(spec)).figures[0]
+    assert bsplot.compose_caption(figure) == "**(a)** Panel a. **(b)** Panel b. **(c)** Panel c."
+
+
+def test_a_figure_described_as_a_whole_gets_no_derived_panel_clauses(tmp_path):
+    spec = tmp_path / "fig.yaml"
+    panel = "{kind: cartesian, label: Rates, layers: [{used: {analysis: fc}, encoding: {x: time, y: rate}}]}"
+    spec.write_text(
+        f"title: T\ncitekey: t\nfigures:\n  - name: fig-1\n    layout: a b\n    description: Rates of both models (a, b).\n    panels:\n      a: {panel}\n      b: {panel}\n",
+        encoding="utf-8",
+    )
+    figure = tvbo.SimulationStudy.from_file(str(spec)).figures[0]
+    assert bsplot.compose_caption(figure) == "Rates of both models (a, b)."
+
+
+def test_a_cell_without_a_description_adds_nothing_to_a_described_letter(tmp_path):
+    spec = tmp_path / "fig.yaml"
+    layer = "layers: [{used: {analysis: fc}, encoding: {x: time, y: rate}}]"
+    spec.write_text(
+        f"title: T\ncitekey: t\nfigures:\n  - name: fig-1\n    layout: a1 a2\n    panels:\n      a1: {{kind: cartesian, description: Both rates, {layer}}}\n      a2: {{kind: cartesian, {layer}}}\n",
+        encoding="utf-8",
+    )
+    figure = tvbo.SimulationStudy.from_file(str(spec)).figures[0]
+    assert bsplot.compose_caption(figure) == "**(a)** Both rates."
 
 
 @pytest.fixture
@@ -656,61 +683,3 @@ def test_only_a_study_that_declares_results_writes_a_manifest(tmp_path, monkeypa
     study_run.run_tree(tvbo.SimulationStudy.from_file(str(spec)), str(spec))
     assert (tmp_path / "manuscript_results.yml").exists() is written
     assert not written or "379" in (tmp_path / "manuscript_results.yml").read_text()
-
-
-# ------------------------------------------------- caption staleness gate
-
-
-@pytest.fixture
-def figured(tmp_path):
-    """A collection with one composed figure whose caption is written to `figures/`."""
-    spec = tmp_path / "tvbo_manuscript.yaml"
-    spec.write_text(
-        "title: Fig test\ncitekey: figtest\n"
-        "figures:\n"
-        "  - name: fig-1\n"
-        "    layout: ab\n"
-        "    description: Overview.\n"
-        "    panels:\n"
-        "      a:\n"
-        "        kind: cartesian\n"
-        "        label: Time series\n"
-        "        layers: [{used: {experiment: sweep}, mark: line, encoding: {x: time, y: rate}}]\n"
-        "      b:\n"
-        "        kind: heatmap\n"
-        "        label: FC\n"
-        "        description: reproduces the gradient\n"
-        "        layers: [{used: {analysis: fc}, encoding: {x: region, y: region}}]\n",
-        encoding="utf-8",
-    )
-    inv = tvbo.SimulationStudy.from_file(str(spec))
-    caps = tmp_path / "figures"
-    bsplot.write_caption(inv.figures[0], caps)
-    return inv, caps
-
-
-def test_stale_captions_passes_when_committed_matches_spec(figured):
-    inv, caps = figured
-    assert I._stale_captions(inv, caps) == []
-
-
-def test_stale_captions_flags_a_drifted_committed_caption(figured):
-    """A spec edit not recomposed leaves a caption the manuscript would still render."""
-    inv, caps = figured
-    p = caps / "fig-1.caption.qmd"
-    p.write_text(p.read_text().replace("Overview.", "A different lead."), encoding="utf-8")
-    assert any("fig-1" in m and "stale" in m for m in I._stale_captions(inv, caps))
-
-
-def test_stale_captions_skips_a_figure_with_no_committed_partial(figured, tmp_path):
-    """No partial means nothing to be stale — the gate must not invent a problem."""
-    inv, _caps = figured
-    empty = tmp_path / "other-figures"
-    empty.mkdir()
-    assert I._stale_captions(inv, empty) == []
-
-
-def test_verify_surfaces_a_stale_caption_end_to_end(figured, tmp_path):
-    inv, caps = figured
-    (caps / "fig-1.caption.qmd").write_text("**Wrong.**\n", encoding="utf-8")
-    assert any("stale" in p for p in I.verify(inv, tmp_path, captions_dir=caps))

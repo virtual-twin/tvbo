@@ -2466,9 +2466,11 @@ def run_analysis(
 
     An analysis declared ``persist: false`` is written to this process's transient root for its study instead (:func:`tvbo.data.dataref.transient_root`, deleted at exit) and registered under that study, so the analyses and experiments that read it in the same run resolve it, a figure, report or kit is refused it, and nothing of it is left under the study. A persisted write drops any such registration, so what reads the analysis next reads the container under the study.
     """
+    import xarray as xr
     import yaml
 
     from tvbo.data.experiment_result_io import write_container
+    from tvbo.data.result_units import analysis_units
 
     name = analysis_name(analysis)
     _refuse_beside(analysis)
@@ -2482,21 +2484,22 @@ def run_analysis(
         ds = _gathered(analysis, axes, parts)
     else:
         refs = reference_context(results_root, datasets, source_dir, targets)
-        kwargs, node_coords = _on_one_node_order(analysis, _kwargs_of(analysis, refs))
-        view = analysis if located is None else _Overlay(analysis, environment=located)
-        if table is not None:
-            ds = _as_dataset(name, convert_table(analysis, source_dir, sha256, refs), _slot(analysis, "dims"), node_coords)
-        elif axes:
-            ds = _sweep(view, axes, kwargs, node_coords)
-        else:
-            ds = _evaluate(view, kwargs, node_coords)
+        with xr.set_options(keep_attrs=False):  # arithmetic on an input drops its unit, which the result need not be in
+            kwargs, node_coords = _on_one_node_order(analysis, _kwargs_of(analysis, refs))
+            view = analysis if located is None else _Overlay(analysis, environment=located)
+            if table is not None:
+                ds = _as_dataset(name, convert_table(analysis, source_dir, sha256, refs), _slot(analysis, "dims"), node_coords)
+            elif axes:
+                ds = _sweep(view, axes, kwargs, node_coords)
+            else:
+                ds = _evaluate(view, kwargs, node_coords)
         ds = ds.assign_coords(pins)
 
     persisted = is_persisted(analysis)
     out = results_root if write_root is None else write_root
     path = container_path(name, out if persisted else _dref.transient_root(results_root))
     path.parent.mkdir(parents=True, exist_ok=True)
-    write_container(ds, path, compress)
+    write_container(ds, path, compress, analysis_units(analysis))
     _dref.register_transient(results_root, name, None if persisted else path)
     record = _provenance(analysis, (str(v)[len("observation__") :] for v in ds.data_vars), cohorts, axes)
     if pins:

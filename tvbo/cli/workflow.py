@@ -2049,7 +2049,7 @@ def _experiment_targets(kit_dir: Path, experiment: str) -> list:
     snakefile = kit_dir / _ARTEFACT_NAME["snakemake"]
     if not snakefile.is_file():
         _common.die(f"--experiment needs the kit's {snakefile.name} to validate against, and {kit_dir} has none.")
-    # Rules emit as `exp_<key>` (standalone kit) or `<study>_exp_<key>` (study pack); match a selector to the rule whose name ends with `exp_<key>` either way.
+    # Rules emit as `exp_<key>` (standalone kit) or `<study>_exp_<key>` (study pack); a fanned experiment's rule carries the fan's wildcards, so its `_gather` rule is the target.
     rules = set(re.findall(r"^rule\s+([A-Za-z0-9_]+)\s*:", snakefile.read_text(), re.M))
     rules.discard("all")
     targets, missing = [], []
@@ -2057,7 +2057,8 @@ def _experiment_targets(kit_dir: Path, experiment: str) -> list:
         key = _rule_key(tok)
         match = [r for r in rules if r == "exp_" + key or r.endswith("_exp_" + key)]
         if match:
-            targets.append(match[0])
+            gather = match[0] + "_gather"
+            targets.append(gather if gather in rules else match[0])
         else:
             missing.append(key)
     if missing:

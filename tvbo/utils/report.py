@@ -443,13 +443,18 @@ def find_figure(name: str, *studies):
 
 
 def figure_caption(figure, *studies) -> str:
-    """A figure's public-facing caption — its own ``description:`` in the recipe.
+    """A figure's caption as its spec composes it (:func:`~tvbo.adapters.bsplot.compose_caption`), without the bold title the numbered float replaces.
 
-    Single source of truth: the caption cannot drift from the figure it describes, and it is never the paper's caption (that would be plagiarism) nor the internal A/B framing. Accepts a figure or its name (with the studies to look it up in — a study may span more than one spec). Returns "" for an unknown name, so a caption is missing rather than a crash.
+    Accepts a figure or its name, with the studies to look it up in, since a study may span more than one spec. A number a caption annotation reads comes from the containers in the folder of the first study. Returns "" for an unknown name, so a caption is missing rather than a crash.
     """
+    from tvbo.adapters.bsplot import compose_caption
+
     if isinstance(figure, str):
         figure = find_figure(figure, *studies)
-    return " ".join(str(slot(figure, "description", "") or "").split())
+    if figure is None:
+        return ""
+    source = slot(studies[0], "_source_file") if studies else None
+    return compose_caption(figure, Path(source).parent if source else None, titled=False)
 
 
 _FIGURE_ORDER = {"Fig": 0, "EDF": 1, "Supp": 2, "New": 3}
