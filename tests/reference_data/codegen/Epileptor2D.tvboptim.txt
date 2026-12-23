@@ -11,7 +11,7 @@ class Epileptor2D(AbstractDynamics):
     """Epileptor2D neural mass model."""
 
     STATE_NAMES = ("x1", "z")
-    INITIAL_STATE = (0.1, 0.1)
+    INITIAL_STATE = (0.1, 3.5)
     AUXILIARY_NAMES = ("x1cond", "zcond", "h")
 
     DEFAULT_PARAMS = Bunch(

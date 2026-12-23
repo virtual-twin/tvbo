@@ -8,22 +8,22 @@ from tvb.simulator.models.base import Model
 class CoupledStandardMaps3(Model):
 
     k0 = NArray(
-        label=r":math:`k0`",
+        label=":math:`k0`",
         default=np.array([1.0]),
         doc="""Nonlinearity parameter for map 0.""",
     )
     k1 = NArray(
-        label=r":math:`k1`",
+        label=":math:`k1`",
         default=np.array([1.0]),
         doc="""Nonlinearity parameter for map 1.""",
     )
     k2 = NArray(
-        label=r":math:`k2`",
+        label=":math:`k2`",
         default=np.array([1.0]),
         doc="""Nonlinearity parameter for map 2.""",
     )
     Gamma = NArray(
-        label=r":math:`Gamma`",
+        label=":math:`Gamma`",
         default=np.array([1.0]),
         doc="""Coupling strength Γ among nearest neighbors on a ring.""",
     )

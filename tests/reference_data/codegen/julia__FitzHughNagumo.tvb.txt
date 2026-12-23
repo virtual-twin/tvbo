@@ -8,22 +8,22 @@ from tvb.simulator.models.base import Model
 class FitzHughNagumo(Model):
 
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([3.0]),
         doc="""Excitability scaling parameter a.""",
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([0.2]),
         doc="""Recovery nullcline parameter b.""",
     )
     epsilon = NArray(
-        label=r":math:`epsilon`",
+        label=":math:`epsilon`",
         default=np.array([0.01]),
         doc="""Time-scale separation ε.""",
     )
     I = NArray(
-        label=r":math:`I`", default=np.array([0.0]), doc="""External input current I."""
+        label=":math:`I`", default=np.array([0.0]), doc="""External input current I."""
     )
 
     _nvar = 2

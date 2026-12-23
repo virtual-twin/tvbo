@@ -8,7 +8,7 @@ from tvb.simulator.models.base import Model
 class LorenzDiffusionless(Model):
 
     R = NArray(
-        label=r":math:`R`",
+        label=":math:`R`",
         default=np.array([4.7]),
         doc="""Constant parameter R controlling coexistence of attractors.""",
     )

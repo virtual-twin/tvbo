@@ -8,17 +8,17 @@ from tvb.simulator.models.base import Model
 class Gissinger(Model):
 
     mu = NArray(
-        label=r":math:`mu`",
+        label=":math:`mu`",
         default=np.array([0.119]),
         doc="""Growth parameter μ for dipole component Q.""",
     )
     nu = NArray(
-        label=r":math:`nu`",
+        label=":math:`nu`",
         default=np.array([0.1]),
         doc="""Damping parameter ν of D variable.""",
     )
     Gamma = NArray(
-        label=r":math:`Gamma`",
+        label=":math:`Gamma`",
         default=np.array([0.9]),
         doc="""Constant source term Γ in V equation.""",
     )

@@ -8,12 +8,12 @@ from tvb.simulator.models.base import Model
 class NLDCoupledLogisticMaps4(Model):
 
     lam = NArray(
-        label=r":math:`lam`",
+        label=":math:`lam`",
         default=np.array([1.2]),
         doc="""Local quadratic map parameter λ.""",
     )
     k = NArray(
-        label=r":math:`k`",
+        label=":math:`k`",
         default=np.array([0.08]),
         doc="""All-to-all coupling strength k.""",
     )

@@ -8,12 +8,12 @@ from tvb.simulator.models.base import Model
 class Spring(Model):
 
     k = NArray(
-        label=r":math:`k`",
+        label=":math:`k`",
         default=np.array([0.0001]),
         doc="""Spring stiffness constant""",
     )
     m = NArray(
-        label=r":math:`m`",
+        label=":math:`m`",
         default=np.array([1.0]),
         doc="""Mass of the oscillating body""",
     )

@@ -8,15 +8,15 @@ from tvb.simulator.models.base import Model
 class RulkovMap(Model):
 
     alpha = NArray(
-        label=r":math:`alpha`",
+        label=":math:`alpha`",
         default=np.array([4.1]),
         doc="""Nonlinearity parameter α controlling spiking/bursting.""",
     )
     beta = NArray(
-        label=r":math:`beta`", default=np.array([0.001]), doc="""Bias parameter β."""
+        label=":math:`beta`", default=np.array([0.001]), doc="""Bias parameter β."""
     )
     sigma = NArray(
-        label=r":math:`sigma`",
+        label=":math:`sigma`",
         default=np.array([0.001]),
         doc="""Coupling parameter σ from fast to slow variable.""",
     )

@@ -8,7 +8,7 @@ from tvb.simulator.models.base import Model
 class PomeauMannevilleMap(Model):
 
     z = NArray(
-        label=r":math:`z`", default=np.array([2.5]), doc="""Intermittency exponent z."""
+        label=":math:`z`", default=np.array([2.5]), doc="""Intermittency exponent z."""
     )
 
     _nvar = 1

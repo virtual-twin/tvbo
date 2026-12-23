@@ -8,19 +8,19 @@ from tvb.simulator.models.base import Model
 class Epileptor3DStefanescuMcDonald(Model):
 
     N = NArray(
-        label=r":math:`N`",
+        label=":math:`N`",
         default=np.array([1.0]),
         domain=Range(lo=0.1, hi=10.0, step=0.1),
         doc="""Effective population size / scaling of the resting-state regulation term.""",
     )
     x_0 = NArray(
-        label=r":math:`x_0`",
+        label=":math:`x_0`",
         default=np.array([-1.6]),
         domain=Range(lo=-2.4, hi=-0.5, step=0.01),
         doc="""Excitability parameter (Epileptor convention).""",
     )
     tau_z = NArray(
-        label=r":math:`tau_z`",
+        label=":math:`tau_z`",
         default=np.array([2857.0]),
         domain=Range(lo=100.0, hi=10000.0, step=1.0),
         doc="""Slow timescale for the z permittivity variable.""",

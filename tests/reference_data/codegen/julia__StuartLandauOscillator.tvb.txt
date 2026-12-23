@@ -8,17 +8,17 @@ from tvb.simulator.models.base import Model
 class StuartLandauOscillator(Model):
 
     mu = NArray(
-        label=r":math:`mu`",
+        label=":math:`mu`",
         default=np.array([1.0]),
         doc="""Linear growth (bifurcation) parameter μ.""",
     )
     omega = NArray(
-        label=r":math:`omega`",
+        label=":math:`omega`",
         default=np.array([1.0]),
         doc="""Base angular frequency ω.""",
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([1.0]),
         doc="""Nonlinear frequency shift coefficient b.""",
     )

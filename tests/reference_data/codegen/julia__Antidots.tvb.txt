@@ -8,15 +8,15 @@ from tvb.simulator.models.base import Model
 class Antidots(Model):
 
     d0 = NArray(
-        label=r":math:`d0`",
+        label=":math:`d0`",
         default=np.array([0.5]),
         doc="""Effective antidot diameter.""",
     )
     c = NArray(
-        label=r":math:`c`", default=np.array([0.2]), doc="""Smoothing factor c."""
+        label=":math:`c`", default=np.array([0.2]), doc="""Smoothing factor c."""
     )
     B = NArray(
-        label=r":math:`B`",
+        label=":math:`B`",
         default=np.array([1.0]),
         doc="""Magnetic field strength (normalized).""",
     )

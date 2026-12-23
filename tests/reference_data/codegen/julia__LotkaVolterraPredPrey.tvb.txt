@@ -8,22 +8,22 @@ from tvb.simulator.models.base import Model
 class LotkaVolterraPredPrey(Model):
 
     alpha = NArray(
-        label=r":math:`alpha`",
+        label=":math:`alpha`",
         default=np.array([1.5]),
         doc="""Prey intrinsic growth rate α.""",
     )
     beta = NArray(
-        label=r":math:`beta`",
+        label=":math:`beta`",
         default=np.array([1.0]),
         doc="""Predation interaction coefficient β.""",
     )
     delta = NArray(
-        label=r":math:`delta`",
+        label=":math:`delta`",
         default=np.array([1.0]),
         doc="""Predator growth efficiency δ.""",
     )
     gamma = NArray(
-        label=r":math:`gamma`",
+        label=":math:`gamma`",
         default=np.array([3.0]),
         doc="""Predator mortality rate γ.""",
     )

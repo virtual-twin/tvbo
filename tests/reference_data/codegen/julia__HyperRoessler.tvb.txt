@@ -7,11 +7,11 @@ from tvb.simulator.models.base import Model
 
 class HyperRoessler(Model):
 
-    a = NArray(label=r":math:`a`", default=np.array([0.25]), doc="""Parameter a.""")
-    b = NArray(label=r":math:`b`", default=np.array([3.0]), doc="""Parameter b.""")
-    c = NArray(label=r":math:`c`", default=np.array([0.5]), doc="""Parameter c.""")
+    a = NArray(label=":math:`a`", default=np.array([0.25]), doc="""Parameter a.""")
+    b = NArray(label=":math:`b`", default=np.array([3.0]), doc="""Parameter b.""")
+    c = NArray(label=":math:`c`", default=np.array([0.5]), doc="""Parameter c.""")
     d = NArray(
-        label=r":math:`d`",
+        label=":math:`d`",
         default=np.array([0.05]),
         doc="""Parameter d for fourth dimension coupling.""",
     )

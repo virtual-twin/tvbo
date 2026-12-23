@@ -8,7 +8,7 @@ from tvb.simulator.models.base import Model
 class Linear(Model):
 
     gamma = NArray(
-        label=r":math:`gamma`",
+        label=":math:`gamma`",
         default=np.array([-10.0]),
         domain=Range(lo=-100.0, hi=0.0, step=1.0),
         doc="""The damping coefficient specifies how quickly the node's activity relaxes, must be larger than the node's in-degree in order to remain stable.""",

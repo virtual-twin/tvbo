@@ -8,301 +8,301 @@ from tvb.simulator.models.base import Model
 class ZerlautAdaptationSecondOrder(Model):
 
     g_L = NArray(
-        label=r":math:`g_L`",
+        label=":math:`g_L`",
         default=np.array([10.0]),
         domain=Range(lo=0.1, hi=100.0, step=0.1),
         doc="""leak conductance [nS]""",
     )
     E_L_e = NArray(
-        label=r":math:`E_L_e`",
+        label=":math:`E_L_e`",
         default=np.array([-65.0]),
         domain=Range(lo=-90.0, hi=-60.0, step=0.1),
         doc="""leak reversal potential for excitatory [mV]""",
     )
     E_L_i = NArray(
-        label=r":math:`E_L_i`",
+        label=":math:`E_L_i`",
         default=np.array([-65.0]),
         domain=Range(lo=-90.0, hi=-60.0, step=0.1),
         doc="""leak reversal potential for inhibitory [mV]""",
     )
     C_m = NArray(
-        label=r":math:`C_m`",
+        label=":math:`C_m`",
         default=np.array([200.0]),
         domain=Range(lo=10.0, hi=500.0, step=10.0),
         doc="""membrane capacitance [pF]""",
     )
     b_e = NArray(
-        label=r":math:`b_e`",
+        label=":math:`b_e`",
         default=np.array([60.0]),
         domain=Range(lo=0.0, hi=150.0, step=1.0),
         doc="""Excitatory adaptation current increment [pA]""",
     )
     a_e = NArray(
-        label=r":math:`a_e`",
+        label=":math:`a_e`",
         default=np.array([4.0]),
         domain=Range(lo=0.0, hi=20.0, step=0.1),
         doc="""Excitatory adaptation conductance [nS]""",
     )
     b_i = NArray(
-        label=r":math:`b_i`",
+        label=":math:`b_i`",
         default=np.array([0.0]),
         domain=Range(lo=0.0, hi=100.0, step=0.1),
         doc="""Inhibitory adaptation current increment [pA]""",
     )
     a_i = NArray(
-        label=r":math:`a_i`",
+        label=":math:`a_i`",
         default=np.array([0.0]),
         domain=Range(lo=0.0, hi=20.0, step=0.1),
         doc="""Inhibitory adaptation conductance [nS]""",
     )
     tau_w_e = NArray(
-        label=r":math:`tau_w_e`",
+        label=":math:`tau_w_e`",
         default=np.array([500.0]),
         domain=Range(lo=1.0, hi=1000.0, step=1.0),
         doc="""Adaptation time constant of excitatory neurons [ms]""",
     )
     tau_w_i = NArray(
-        label=r":math:`tau_w_i`",
+        label=":math:`tau_w_i`",
         default=np.array([1.0]),
         domain=Range(lo=1.0, hi=1000.0, step=1.0),
         doc="""Adaptation time constant of inhibitory neurons [ms]""",
     )
     E_e = NArray(
-        label=r":math:`E_e`",
+        label=":math:`E_e`",
         default=np.array([0.0]),
         domain=Range(lo=-20.0, hi=20.0, step=0.01),
         doc="""excitatory reversal potential [mV]""",
     )
     E_i = NArray(
-        label=r":math:`E_i`",
+        label=":math:`E_i`",
         default=np.array([-80.0]),
         domain=Range(lo=-100.0, hi=-60.0, step=1.0),
         doc="""inhibitory reversal potential [mV]""",
     )
     Q_e = NArray(
-        label=r":math:`Q_e`",
+        label=":math:`Q_e`",
         default=np.array([1.5]),
         domain=Range(lo=0.0, hi=5.0, step=0.1),
         doc="""excitatory quantal conductance [nS]""",
     )
     Q_i = NArray(
-        label=r":math:`Q_i`",
+        label=":math:`Q_i`",
         default=np.array([5.0]),
         domain=Range(lo=0.0, hi=10.0, step=0.1),
         doc="""inhibitory quantal conductance [nS]""",
     )
     tau_e = NArray(
-        label=r":math:`tau_e`",
+        label=":math:`tau_e`",
         default=np.array([5.0]),
         domain=Range(lo=1.0, hi=10.0, step=1.0),
         doc="""excitatory decay [ms]""",
     )
     tau_i = NArray(
-        label=r":math:`tau_i`",
+        label=":math:`tau_i`",
         default=np.array([5.0]),
         domain=Range(lo=0.5, hi=10.0, step=0.01),
         doc="""inhibitory decay [ms]""",
     )
     N_tot = NArray(
-        label=r":math:`N_tot`",
+        label=":math:`N_tot`",
         default=np.array([10000]),
         domain=Range(lo=1000, hi=50000, step=1000),
         doc="""cell number""",
     )
     p_connect_e = NArray(
-        label=r":math:`p_connect_e`",
+        label=":math:`p_connect_e`",
         default=np.array([0.05]),
         domain=Range(lo=0.001, hi=0.2, step=0.001),
         doc="""connectivity probability""",
     )
     p_connect_i = NArray(
-        label=r":math:`p_connect_i`",
+        label=":math:`p_connect_i`",
         default=np.array([0.05]),
         domain=Range(lo=0.001, hi=0.2, step=0.001),
         doc="""connectivity probability""",
     )
     g = NArray(
-        label=r":math:`g`",
+        label=":math:`g`",
         default=np.array([0.2]),
         domain=Range(lo=0.01, hi=0.4, step=0.01),
         doc="""fraction of inhibitory cells""",
     )
     K_ext_e = NArray(
-        label=r":math:`K_ext_e`",
+        label=":math:`K_ext_e`",
         default=np.array([400]),
         domain=Range(lo=0, hi=10000, step=1),
         doc="""Number of excitatory connexions from external population""",
     )
     K_ext_i = NArray(
-        label=r":math:`K_ext_i`",
+        label=":math:`K_ext_i`",
         default=np.array([0]),
         domain=Range(lo=0, hi=10000, step=1),
         doc="""Number of inhibitory connexions from external population""",
     )
     T = NArray(
-        label=r":math:`T`",
+        label=":math:`T`",
         default=np.array([20.0]),
         domain=Range(lo=1.0, hi=20.0, step=0.1),
         doc="""time scale of describing network activity""",
     )
     P_e0 = NArray(
-        label=r":math:`P_e0`",
+        label=":math:`P_e0`",
         default=np.array([-0.04983106]),
         domain=Range(lo=-1.0, hi=1.0, step=1e-06),
         doc="""Polynome of excitatory phenomenological threshold (coefficient 0)""",
     )
     P_e1 = NArray(
-        label=r":math:`P_e1`",
+        label=":math:`P_e1`",
         default=np.array([0.005063550882777035]),
         domain=Range(lo=-1.0, hi=1.0, step=1e-06),
         doc="""Polynome of excitatory phenomenological threshold (coefficient 1)""",
     )
     P_e2 = NArray(
-        label=r":math:`P_e2`",
+        label=":math:`P_e2`",
         default=np.array([-0.023470121807314552]),
         domain=Range(lo=-1.0, hi=1.0, step=1e-06),
         doc="""Polynome of excitatory phenomenological threshold (coefficient 2)""",
     )
     P_e3 = NArray(
-        label=r":math:`P_e3`",
+        label=":math:`P_e3`",
         default=np.array([0.0022951513725067503]),
         domain=Range(lo=-1.0, hi=1.0, step=1e-06),
         doc="""Polynome of excitatory phenomenological threshold (coefficient 3)""",
     )
     P_e4 = NArray(
-        label=r":math:`P_e4`",
+        label=":math:`P_e4`",
         default=np.array([-0.0004105302652029825]),
         domain=Range(lo=-1.0, hi=1.0, step=1e-06),
         doc="""Polynome of excitatory phenomenological threshold (coefficient 4)""",
     )
     P_e5 = NArray(
-        label=r":math:`P_e5`",
+        label=":math:`P_e5`",
         default=np.array([0.010547051343547399]),
         domain=Range(lo=-1.0, hi=1.0, step=1e-06),
         doc="""Polynome of excitatory phenomenological threshold (coefficient 5)""",
     )
     P_e6 = NArray(
-        label=r":math:`P_e6`",
+        label=":math:`P_e6`",
         default=np.array([-0.03659252821136933]),
         domain=Range(lo=-1.0, hi=1.0, step=1e-06),
         doc="""Polynome of excitatory phenomenological threshold (coefficient 6)""",
     )
     P_e7 = NArray(
-        label=r":math:`P_e7`",
+        label=":math:`P_e7`",
         default=np.array([0.007437487505797858]),
         domain=Range(lo=-1.0, hi=1.0, step=1e-06),
         doc="""Polynome of excitatory phenomenological threshold (coefficient 7)""",
     )
     P_e8 = NArray(
-        label=r":math:`P_e8`",
+        label=":math:`P_e8`",
         default=np.array([0.001265064721846073]),
         domain=Range(lo=-1.0, hi=1.0, step=1e-06),
         doc="""Polynome of excitatory phenomenological threshold (coefficient 8)""",
     )
     P_e9 = NArray(
-        label=r":math:`P_e9`",
+        label=":math:`P_e9`",
         default=np.array([-0.04072161294490446]),
         domain=Range(lo=-1.0, hi=1.0, step=1e-06),
         doc="""Polynome of excitatory phenomenological threshold (coefficient 9)""",
     )
     P_i0 = NArray(
-        label=r":math:`P_i0`",
+        label=":math:`P_i0`",
         default=np.array([-0.05149122024209484]),
         domain=Range(lo=-1.0, hi=1.0, step=1e-06),
         doc="""Polynome of inhibitory phenomenological threshold (coefficient 0)""",
     )
     P_i1 = NArray(
-        label=r":math:`P_i1`",
+        label=":math:`P_i1`",
         default=np.array([0.004003689190271077]),
         domain=Range(lo=-1.0, hi=1.0, step=1e-06),
         doc="""Polynome of inhibitory phenomenological threshold (coefficient 1)""",
     )
     P_i2 = NArray(
-        label=r":math:`P_i2`",
+        label=":math:`P_i2`",
         default=np.array([-0.008352013668528155]),
         domain=Range(lo=-1.0, hi=1.0, step=1e-06),
         doc="""Polynome of inhibitory phenomenological threshold (coefficient 2)""",
     )
     P_i3 = NArray(
-        label=r":math:`P_i3`",
+        label=":math:`P_i3`",
         default=np.array([0.0002414237992765705]),
         domain=Range(lo=-1.0, hi=1.0, step=1e-06),
         doc="""Polynome of inhibitory phenomenological threshold (coefficient 3)""",
     )
     P_i4 = NArray(
-        label=r":math:`P_i4`",
+        label=":math:`P_i4`",
         default=np.array([-0.0005070645080016026]),
         domain=Range(lo=-1.0, hi=1.0, step=1e-06),
         doc="""Polynome of inhibitory phenomenological threshold (coefficient 4)""",
     )
     P_i5 = NArray(
-        label=r":math:`P_i5`",
+        label=":math:`P_i5`",
         default=np.array([0.0014345394104282397]),
         domain=Range(lo=-1.0, hi=1.0, step=1e-06),
         doc="""Polynome of inhibitory phenomenological threshold (coefficient 5)""",
     )
     P_i6 = NArray(
-        label=r":math:`P_i6`",
+        label=":math:`P_i6`",
         default=np.array([-0.014686689498949967]),
         domain=Range(lo=-1.0, hi=1.0, step=1e-06),
         doc="""Polynome of inhibitory phenomenological threshold (coefficient 6)""",
     )
     P_i7 = NArray(
-        label=r":math:`P_i7`",
+        label=":math:`P_i7`",
         default=np.array([0.004502706285435741]),
         domain=Range(lo=-1.0, hi=1.0, step=1e-06),
         doc="""Polynome of inhibitory phenomenological threshold (coefficient 7)""",
     )
     P_i8 = NArray(
-        label=r":math:`P_i8`",
+        label=":math:`P_i8`",
         default=np.array([0.0028472190352532454]),
         domain=Range(lo=-1.0, hi=1.0, step=1e-06),
         doc="""Polynome of inhibitory phenomenological threshold (coefficient 8)""",
     )
     P_i9 = NArray(
-        label=r":math:`P_i9`",
+        label=":math:`P_i9`",
         default=np.array([-0.015357804594594548]),
         domain=Range(lo=-1.0, hi=1.0, step=1e-06),
         doc="""Polynome of inhibitory phenomenological threshold (coefficient 9)""",
     )
     external_input_ex_ex = NArray(
-        label=r":math:`external_input_ex_ex`",
+        label=":math:`external_input_ex_ex`",
         default=np.array([0.0]),
         domain=Range(lo=0.0, hi=0.1, step=0.001),
         doc="""external drive""",
     )
     external_input_ex_in = NArray(
-        label=r":math:`external_input_ex_in`",
+        label=":math:`external_input_ex_in`",
         default=np.array([0.0]),
         domain=Range(lo=0.0, hi=0.1, step=0.001),
         doc="""external drive""",
     )
     external_input_in_ex = NArray(
-        label=r":math:`external_input_in_ex`",
+        label=":math:`external_input_in_ex`",
         default=np.array([0.0]),
         domain=Range(lo=0.0, hi=0.1, step=0.001),
         doc="""external drive""",
     )
     external_input_in_in = NArray(
-        label=r":math:`external_input_in_in`",
+        label=":math:`external_input_in_in`",
         default=np.array([0.0]),
         domain=Range(lo=0.0, hi=0.1, step=0.001),
         doc="""external drive""",
     )
     tau_OU = NArray(
-        label=r":math:`tau_OU`",
+        label=":math:`tau_OU`",
         default=np.array([5.0]),
         domain=Range(lo=0.1, hi=10.0, step=0.01),
         doc="""time constant noise""",
     )
     weight_noise = NArray(
-        label=r":math:`weight_noise`",
+        label=":math:`weight_noise`",
         default=np.array([10.5]),
         domain=Range(lo=0.0, hi=50.0, step=1.0),
         doc="""weight noise""",
     )
     S_i = NArray(
-        label=r":math:`S_i`",
+        label=":math:`S_i`",
         default=np.array([1.0]),
         domain=Range(lo=0.0, hi=2.0, step=0.01),
         doc="""Scaling of the remote input for the inhibitory population""",

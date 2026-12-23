@@ -8,22 +8,22 @@ from tvb.simulator.models.base import Model
 class Chua(Model):
 
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([15.6]),
         doc="""Parameter a scaling the active conductance term.""",
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([25.58]),
         doc="""Parameter b scaling the third state equation term.""",
     )
     m0 = NArray(
-        label=r":math:`m0`",
+        label=":math:`m0`",
         default=np.array([-1.1428571428571428]),
         doc="""Inner slope of Chua's piecewise-linear element.""",
     )
     m1 = NArray(
-        label=r":math:`m1`",
+        label=":math:`m1`",
         default=np.array([-0.7142857142857143]),
         doc="""Outer slope of Chua's piecewise-linear element.""",
     )
