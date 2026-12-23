@@ -24,7 +24,7 @@ Standalone usage (no model context):
 <%!
 from tvbo.codegen import render_expression, parse_eq
 from tvbo.codegen.code import get_printer, render_verbatim
-from tvbo.templates.base.utils import array_literal, docstring_text, renders_equation
+from tvbo.templates.base.utils import argument_literal, array_literal, docstring_text, renders_equation
 
 # =============================================================================
 # Helper Functions (Python code block - available to all defs)
@@ -65,11 +65,7 @@ def get_func_params_with_defaults(func):
             if hasattr(arg, 'value') and arg.value is not None:
                 # Skip pipeline inputs (in1, in2, etc.)
                 if arg.name not in ['in1', 'in2', 'in3', 'x', 'y']:
-                    value = arg.value
-                    # Quote string values that aren't numbers
-                    if isinstance(value, str) and not value.replace('.','').replace('-','').replace('e','').isdigit():
-                        value = f"'{value}'"
-                    params.append((arg.name, value))
+                    params.append((arg.name, argument_literal(arg.value)))
 
     # From equation parameters
     if func.equation and hasattr(func.equation, 'parameters') and func.equation.parameters:

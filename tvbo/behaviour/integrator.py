@@ -119,7 +119,9 @@ class IntegratorBehaviour(Catalogued):
             ValueError: If `format` is not a recognized backend.
         """
         from tvbo import templates
+        from tvbo.export import refuse_code_in_record
 
+        refuse_code_in_record(self, format)
         if format == "tvb":
             template = templates.lookup.get_template("tvbo-tvb-integration.py.mako")
             return template.render(integrator=self)

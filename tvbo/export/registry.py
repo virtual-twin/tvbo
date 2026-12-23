@@ -14,10 +14,12 @@ Adding a new backend = importing this module and calling :func:`register` once. 
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable
 from contextlib import nullcontext
 from dataclasses import asdict, dataclass
 from enum import StrEnum
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -259,6 +261,116 @@ def refuse_undrawn_noise(experiment, key: str) -> None:
         )
 
 
+_QUOTED = frozenset(
+    "label description definition comment acronym alternateName author reference references how_to_acknowledge symbol unit units output_variable_name region color diagnosis "
+    "source_code pycode "
+    "path bids_dir bids_root data_file dataLocation data_source mesh_file members_file subjects_file phenotype_file iri grounding url source_url".split()
+)
+"""The slots whose text may hold any character: prose, source code, and paths and addresses. A template that writes one quotes it."""
+
+_EQUATIONS = frozenset({"lhs", "rhs", "condition", "expression"})
+"""The slots that state an equation, or a condition or a case of one."""
+
+
+@cache
+def _equation_functions() -> frozenset[str]:
+    """The functions any equation may call beside those of mathematics: the array vocabulary and NumPy's element-wise functions."""
+    import numpy as np
+
+    from tvbo.codegen.code import _MODULE_ARRAY_FUNCTIONS
+    from tvbo.parse.expression import ARRAY_FUNCTIONS
+
+    elementwise = {name for name, function in vars(np).items() if isinstance(function, np.ufunc)}
+    return frozenset({*ARRAY_FUNCTIONS, *_MODULE_ARRAY_FUNCTIONS, *elementwise, "iround", "cross", "norm", "bandpass"})
+
+
+_BACKEND_NAMES = frozenset("t dt X X_ dX0 noise stimulus tau u p v_src v_dst e_dst obsout".split())
+"""What the code around an equation written as it stands defines besides the record's own names: the time, the state and first slope of an integration step, the time since an event fired, and the arguments of an event or an edge in Julia."""
+
+_STATEMENTS = re.compile(r"[;\n\r]|^[^(=]*(?<![<>!])=(?!=)")
+"""What an equation holds that is written for one backend, more than one statement or an assignment."""
+
+
+@cache
+def _slots(kind: type) -> tuple[tuple[str, bool], ...]:
+    """The slots of the record class *kind*, each with whether its text may hold any character (``_QUOTED``, and the free-form `source` a model or a parameter cites). None for a record tvbo reads itself and writes into no code: a graph generator, an atlas and its coordinate space, a reference to stored data, the import of a publisher's table, where a record came from and runs, and the command line of an outside program."""
+    from tvbo import datamodel as dm
+
+    read_by_tvbo = dm.GraphGenerator | dm.BrainAtlas | dm.CommonCoordinateSpace | dm.DataRef | dm.TableImport
+    if issubclass(kind, read_by_tvbo | dm.Provenance | dm.SoftwareEnvironment | dm.WorkflowConfig | dm.Command):
+        return ()
+    quoted = _QUOTED | {"source"} if issubclass(kind, dm.Dynamics | dm.Parameter) else _QUOTED
+    return tuple((slot, slot in quoted) for slot in kind.model_fields)
+
+
+def refuse_code_in_record(record, key: str) -> None:
+    """Raise where text of *record*, an experiment or a part of one that writes code of its own, could act in the code the backend *key* generates (:func:`tvbo.parse.text.require_writable`): a name, a value or a reference that holds a quote, a call or a line break. Every slot is checked but those a template quotes (``_QUOTED``). An equation (``_EQUATIONS``) may hold more, since a backend writes some as they stand, and call the functions the record declares and those of the array vocabulary (:func:`tvbo.parse.text.require_inert`).
+
+    The one check `render`, the run path and the code a part writes on its own share. A parameter of a node or an edge may be a mere property of the region, such as its colour, so it is checked where a model or a coupling declares one of its name, whose value it then replaces. A format whose ``parameter_starts`` is None writes a declaration, not code, and is not checked.
+    """
+    from pydantic import BaseModel
+
+    from tvbo import datamodel as dm
+    from tvbo.parse.text import NotMathematicsError, require_inert, require_writable
+
+    fmt = _REGISTRY.get(key.lower())
+    if fmt is not None and fmt.parameter_starts is None:
+        return
+    calls, owners, places = (dm.Function, dm.FunctionCall), (dm.Dynamics, dm.Coupling, dm.Integrator), (dm.Node, dm.Edge)
+    records, sequences = (BaseModel, dict), (str, list, tuple)
+    declared, placed, equations, texts, functions = set(), [], [], set(), set()
+
+    def refuse(rule, text: str, path: tuple, *known) -> None:
+        try:
+            rule(text, *known)
+        except NotMathematicsError as error:
+            raise NotMathematicsError(f"{'/'.join(map(str, path))}: {error}") from None
+
+    def check(node, path: tuple, own: frozenset | None = None, as_written: bool = False) -> None:
+        if isinstance(node, str):
+            if node not in texts:
+                refuse(require_writable, node, path)
+                texts.add(node)
+        elif isinstance(node, BaseModel):
+            if isinstance(node, calls):
+                functions.add(str(node.name))
+            elif isinstance(node, owners):
+                own, as_written = frozenset(getattr(node, "functions", None) or ()), isinstance(node, dm.Integrator)
+                texts.update(f"d{stage}" for stage in getattr(node, "intermediate_expressions", None) or ())
+            for slot, quoted in _slots(type(node)):
+                item = getattr(node, slot)
+                if item is None:
+                    continue
+                if slot == "parameters" and isinstance(item, dict):
+                    if isinstance(node, places):
+                        placed.append((item, (*path, slot)))
+                        continue
+                    declared.update(item)
+                if slot in _EQUATIONS and isinstance(item, str):
+                    as_it_stands = as_written or slot == "condition" or bool(_STATEMENTS.search(item.strip()))
+                    equations.append((item, (*path, slot), own, as_it_stands))
+                elif isinstance(item, records) or not quoted and isinstance(item, sequences):
+                    acts = isinstance(node, dm.Event) and slot in ("condition", "affect", "affect_negative")
+                    check(item, (*path, slot), own or frozenset() if acts else own, as_written or acts)
+        elif isinstance(node, dict):
+            for name, item in node.items():
+                check(name, (*path, name))
+                check(item, (*path, name), own, as_written)
+        elif isinstance(node, list | tuple):
+            for at, item in enumerate(node):
+                check(item, (*path, at), own, as_written)
+
+    check(record, ())
+    for parameters, path in placed:
+        check({name: item for name, item in parameters.items() if name in declared}, path)
+    names = (
+        _BACKEND_NAMES.union(*(re.findall(r"[^\W\d]\w*", text) for text in texts)) if any(e[-1] for e in equations) else None
+    )
+    for equation, path, own, as_it_stands in equations:
+        known = _equation_functions() | (functions if own is None else own)
+        refuse(require_inert, equation, path, names if as_it_stands else None, known)
+
+
 def render(experiment, fmt_key: str, **kwargs) -> str:
     """Resolve *fmt_key*, lower *experiment* (:func:`tvbo.multiscale.lower`) for a format that integrates and refuse a transform aimed at a layer its network lacks (`Network.refuse_transforms_without_a_layer`), invoke its renderer with every bound argument holding its value (`SimulationExperiment.arguments_bound`), refuse a render that does not read a bound array into its module constant, prune its dead imports, and format it.
 
@@ -278,6 +390,7 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     refuse_unapplied_model_events(experiment, fmt.key)
     refuse_unhonoured_timing(experiment, fmt.key)
     refuse_undrawn_noise(experiment, fmt.key)
+    refuse_code_in_record(experiment, fmt.key)
     refuse_unexpanded_run_cells(experiment)
     network = getattr(experiment, "network", None)
     if fmt.parameter_starts is not None and hasattr(network, "refuse_transforms_without_a_layer"):

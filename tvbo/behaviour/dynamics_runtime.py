@@ -15,6 +15,7 @@ import numpy as np
 from sympy import Eq, Symbol
 
 from tvbo.behaviour._runtime import Catalogued, Copyable, _dm
+from tvbo.parse.text import mathematical_values
 
 if TYPE_CHECKING:
     import owlready2
@@ -808,6 +809,7 @@ class DynamicsRuntime(Catalogued, Copyable):
         # Set all coupling inputs to 0 for fixed-point analysis
         for ci in self.coupling_inputs.keys():
             sub[ci] = 0
+        sub = mathematical_values(sub)
         return [eq.subs(sub) for eq in self.get_equations().values()]
 
     def get_dependency_tree(self, ontomapping=False, include_state_equations=False):
@@ -993,6 +995,9 @@ class DynamicsRuntime(Catalogued, Copyable):
             ValueError: If `format` is not a supported backend, or is one that emits a right-hand side per state variable and this model declares no state variable.
         """
         spec = templater.code_format(format)
+        from tvbo.export import refuse_code_in_record
+
+        refuse_code_in_record(self, format)
         if spec is not None and spec.template:
             if not self.state_variables:
                 raise ValueError(
@@ -1126,7 +1131,7 @@ class DynamicsRuntime(Catalogued, Copyable):
             except Exception as e:
                 raise RuntimeError("sympy2c is not installed. Install it to use format='c' or 'sympy2c'.") from e
 
-            params = self.keyed_parameters
+            params = mathematical_values(self.keyed_parameters)
             params.update({Symbol(str(ci)): 0.0 for ci in self.coupling_inputs})
             params.update({Symbol("local_coupling"): 0.0})
 
@@ -1506,7 +1511,7 @@ class DynamicsRuntime(Catalogued, Copyable):
                     rhs_exprs = [expr.subs(dv_subs).subs(dp_subs) for expr in rhs_exprs]
 
                 # Parameter substitutions
-                param_subs = {Symbol(p.name): p.value for p in self.parameters.values()}
+                param_subs = mathematical_values({Symbol(p.name): p.value for p in self.parameters.values()})
 
                 data = np.zeros((steps, len(state_order)), dtype=float)
                 data[0, :] = np.asarray(u_0, dtype=float).reshape(-1)

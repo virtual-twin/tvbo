@@ -1831,7 +1831,7 @@ def _sample_initial_conditions(state, key=None):
 # network_observation_measures) and passed in as `network_obs_measures`;
 # values are materialized at run_experiment() time from the network (or a
 # `network_observations` override).
-_NETWORK_OBS_MEASURES = {${', '.join("'%s': '%s'" % (k, v) for k, v in network_obs_measures.items())}}
+_NETWORK_OBS_MEASURES = ${dict(network_obs_measures)}
 % for _on in _measure_bound_obs:
 ${_on} = None  # network observation <- ${network_obs_measures[_on]}
 % endfor
@@ -4061,9 +4061,9 @@ ${map_trials(_pmode, _pbatch, _trial_indices + ['_trial_ics'])}\
 %>
         Bunch(
 % if ax.get('element_idx') is not None:
-            name='${ax.get('label', ax['name'])}[${ax['element_idx']}]',
+            name=${repr(f"{ax.get('label', ax['name'])}[{ax['element_idx']}]")},
 % else:
-            name='${ax.get('label', ax['name'])}',
+            name=${repr(str(ax.get('label', ax['name'])))},
 % endif
 % if ax.get('builder_expr'):
             ## A vector-valued point has no scalar to key on, so the coordinate is its index; a scalar-valued one keys on the value, which an index would replace with 0..n-1 downstream.
@@ -4327,9 +4327,9 @@ def run_experiment(
     model_fn = sim_result.model_fn
     default_state = sim_result.state
     result_transient = sim_result.result_transient
-    _log(f"  Simulation period: ${t1_default} ${time_unit}, dt: ${dt} ${time_unit}")
+    _log(${repr(f"  Simulation period: {t1_default} {time_unit}, dt: {dt} {time_unit}")})
     % if has_transient:
-    _log(f"  Transient period: ${transient_time} ${time_unit} (settled on (-${transient_time}, 0], warm-started via update_history)")
+    _log(${repr(f"  Transient period: {transient_time} {time_unit} (settled on (-{transient_time}, 0], warm-started via update_history)")})
     % endif
 
     # Use custom state if provided (e.g., from previous optimization)
@@ -5402,9 +5402,9 @@ if __name__ == "__main__":
 % if has_bids:
     # Load network from BIDS (BEP017)
     from tvbo import Network as TVBONetwork
-    logger.info("Loading network from BIDS: ${bids_dir}")
+    logger.info("Loading network from BIDS: %s", ${repr(bids_dir)})
     _network = TVBONetwork.from_bids(
-        "${bids_dir}",
+        ${repr(bids_dir)},
 % if structural_measures:
         structural_measures=${structural_measures},
 % endif

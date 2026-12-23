@@ -5,6 +5,7 @@ Extracts Python logic from Mako templates for cleaner, testable code.
 
 import keyword
 import math
+import re
 from typing import Any
 
 from tvbo.utils import as_list, keyed_items
@@ -407,6 +408,16 @@ def resolve_distribution(
         "own_seed": own_seed is not None,
         "seed": int(own_seed) if own_seed is not None else random_seed,
     }
+
+
+_NUMBER = re.compile(r"[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?")
+
+
+def argument_literal(value: Any) -> Any:
+    """The declared *value* of a function's argument as it is written into Python: text that states a number as it stands, any other text quoted, and what is no text unchanged."""
+    if not isinstance(value, str) or _NUMBER.fullmatch(value):
+        return value
+    return repr(value)
 
 
 def initial_state_distribution(sv: Any, random_seed: int) -> dict[str, Any]:

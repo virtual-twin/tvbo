@@ -134,7 +134,9 @@ class NoiseBehaviour(Pytree):
             The rendered source code as a string.
         """
         from tvbo import templates
+        from tvbo.export import refuse_code_in_record
 
+        refuse_code_in_record(self, format)
         name = "tvbo-tvb-noise.py.mako" if format == "tvb" else "jax-noise.py.mako"
         return templates.lookup.get_template(name).render(noise=self)
 

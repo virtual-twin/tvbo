@@ -1766,6 +1766,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         _export.refuse_unapplied_model_events(self, format)
         _export.refuse_unhonoured_timing(self, format)
         _export.refuse_undrawn_noise(self, format)
+        _export.refuse_code_in_record(self, format)
         refuse_unexpanded_run_cells(self)
 
         if format.lower() == "tvb":

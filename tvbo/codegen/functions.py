@@ -309,6 +309,9 @@ def function_to_callable(
     >>> sigmoid(0.0)
     0.5
     """
+    from tvbo.export import refuse_code_in_record
+
+    refuse_code_in_record(func, format)
     code = generate_function(func, format=format, user_functions=user_functions)
     return callable_from_code(code, str(func.name), format=format, namespace=namespace)
 

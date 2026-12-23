@@ -368,7 +368,7 @@ class ${class_name}(DataInput):
 
     def __init__(self, **kwargs):
         import numpy as _np
-        _samples = jnp.asarray(_np.load(r"${data_location}"), dtype=jnp.float32)
+        _samples = jnp.asarray(_np.load(${repr(str(data_location))}), dtype=jnp.float32)
         _samples = _samples.reshape(-1) if _samples.ndim == 1 else _samples.reshape(_samples.shape[0], -1)
         _times = ${onset} + jnp.arange(_samples.shape[0], dtype=jnp.float32) / ${sampling_rate}
         super().__init__(times=_times, data=_samples, interpolation="${interp_kind}")

@@ -39,7 +39,7 @@ from tvbo.codegen.dims import (
 )
 from tvbo.codegen.templater import canonical_observation_ref
 from tvbo.export.registry import StartKind
-from tvbo.parse.text import sympify
+from tvbo.parse.text import mathematical_values, sympify
 from tvbo.templates.base.utils import (  # noqa: F401  re-exported for the mako templates
     array_literal,
     distribution_family,
@@ -4884,8 +4884,8 @@ def resolve_step_expression(
             if arg.is_number:
                 return sp.Integer(tvb_iround(float(arg)))
 
-    scope = {str(k): v for k, v in (scope or {}).items() if v is not None}
-    literals, derived = dict(literals or {}), dict(derived or {})
+    scope = mathematical_values({str(k): v for k, v in (scope or {}).items() if v is not None})
+    literals, derived = mathematical_values(dict(literals or {})), dict(derived or {})
 
     subs = {}
     for pname, pexpr in derived.items():

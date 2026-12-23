@@ -41,6 +41,7 @@ from tvbo.data.registry import (
     stem_entities,
     told_apart,
 )
+from tvbo.parse.text import mathematical_values
 from tvbo.utils import edge_param, is_unset, keyed_items, normalize_params, to_dict, transform_target
 from tvbo.utils.pytree import Pytree, static_spec
 from tvbo.utils.source import constructing_as_written, current_source_dir
@@ -3191,7 +3192,9 @@ class NetworkBehaviour(YamlDocument, Pytree):
         """
         if format.lower() == "pyrates":
             from tvbo.codegen.pyrates import to_pyrates_yaml_string
+            from tvbo.export import refuse_code_in_record
 
+            refuse_code_in_record(self, "pyrates-yaml")
             return to_pyrates_yaml_string(network=self, filepath=filepath)
         else:
             from tvbo.utils import to_yaml as _to_yaml
@@ -5991,7 +5994,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
         if exp is None:
             return None, {}
         subs_map = {s: arg_values[str(s)] for s in exp.free_symbols if arg_values.get(str(s)) is not None}
-        exp = exp.subs(subs_map) if subs_map else exp
+        exp = exp.subs(mathematical_values(subs_map)) if subs_map else exp
 
         return prepare(exp, what=f"transform {transform_target(func) or '?'!r}")
 

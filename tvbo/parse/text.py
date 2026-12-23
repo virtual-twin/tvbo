@@ -1,16 +1,17 @@
 """SymPy's two string parsers, for text that may come from anyone.
 
-SymPy reads an expression by running it as Python (its own documentation says not to use it on unsanitized input), so an equation such as `open('x', 'w')` would act instead of being refused. tvbo reads equations from records other people wrote, so every reader of a string goes through [`sympify`](#sympify) or [`parse_expr`](#parse_expr) here, which take the same arguments as SymPy's and refuse text that is more than mathematics before SymPy sees it.
+SymPy reads an expression by running it as Python (its own documentation says not to use it on unsanitized input), so an equation such as `open('x', 'w')` would act instead of being refused. tvbo reads equations from records other people wrote, so every reader of a string goes through [`sympify`](#sympify) or [`parse_expr`](#parse_expr) here, which take the same arguments as SymPy's and refuse text that is more than mathematics before SymPy sees it. The values substituted into an equation go through [`mathematical_values`](#mathematical_values), the text written into generated code through [`require_writable`](#require_writable), and an equation written there as it stands through [`require_inert`](#require_inert).
 """
 
 from __future__ import annotations
 
+import ast
 import builtins
 import io
 import re
 import tokenize
 import unicodedata
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from functools import cache
 
 import sympy
@@ -56,6 +57,12 @@ def _is_mathematics(name: str) -> bool:
     return (getattr(known, "__module__", None) or "").startswith("sympy.functions.")
 
 
+def _refusal(text: str, reason: str) -> NotMathematicsError:
+    """The error that says why `text` is refused, quoting its start."""
+    shown = text if len(text) <= 80 else f"{text[:77]}..."
+    return NotMathematicsError(f"{shown!r} is not a mathematical expression: {reason}.")
+
+
 def _is_text_argument(tokens: list[tokenize.TokenInfo], at: int, callees: list[str]) -> bool:
     """Whether the quoted text at `at` is one word and a whole argument of a named call, the innermost of `callees`, as in `get_window('hann', 16)`. Standing alone, a word cannot be joined into other text; and because SymPy looks a word up as an expression, it must be mathematics too, except for `Symbol`, which only takes it as a name."""
     word = _WORD.fullmatch(tokens[at].string)
@@ -66,10 +73,9 @@ def _is_text_argument(tokens: list[tokenize.TokenInfo], at: int, callees: list[s
 
 def require_mathematics(text: str, declared: Collection[str] = ()) -> None:
     """Raises [`NotMathematicsError`](#NotMathematicsError) when `text` holds more than mathematics: quoted text that is not a word given to a function (`welch(x, 'density')` is allowed), an attribute (`x.name`), a construct that binds a name (`BINDING`), or a name such as `open` that is a function of Python or SymPy and not of mathematics. A name in `declared` means what the caller says it means. Text SymPy cannot split into tokens passes, since SymPy refuses it before running anything."""
-    shown = text if len(text) <= 80 else f"{text[:77]}..."
 
     def refuse(reason: str):
-        raise NotMathematicsError(f"{shown!r} is not a mathematical expression: {reason}.")
+        raise _refusal(text, reason)
 
     try:
         tokens = [t for t in tokenize.generate_tokens(io.StringIO(text.strip()).readline) if t.type not in _LAYOUT]
@@ -96,6 +102,112 @@ def require_mathematics(text: str, declared: Collection[str] = ()) -> None:
                 refuse(f"{name!r} is not a function of mathematics")
 
 
+_ACTS = re.compile(r"""[^\S ]|[(){}<>'"`;=|$@#\\]""")
+"""Every character that quotes, calls, assigns, comments or ends a statement in one of the languages tvbo writes, and every space but the plain one."""
+
+
+def require_writable(text: str) -> None:
+    """Raises [`NotMathematicsError`](#NotMathematicsError) when `text` could act in generated code of any language, between quotes or not. Text without a character that acts (`_ACTS`) is a name, a reference or plain arithmetic, such as `Jansen-Rit 1995`, `observations.fc` or `3/4`, and passes whether or not a language can spell it. Any other must be one mathematical expression on one line. This is stricter than [`require_mathematics`](#require_mathematics), which leaves the rest to SymPy's parser: ``run(`ls`)`` and `system(x)` mean nothing to SymPy but run a command in Julia and C."""
+    text = text.rstrip()
+    if not _ACTS.search(text):
+        return
+    require_mathematics(text)
+    try:
+        called = [node.func for node in ast.walk(ast.parse(text.strip(), mode="eval")) if isinstance(node, ast.Call)]
+    except (SyntaxError, ValueError):
+        called = [None]
+    known = all(isinstance(callee, ast.Name) and callee.id in _namespace() for callee in called)
+    if not known or re.search(r"#|[^\S ]", text):
+        raise _refusal(text, "it is no name either and could act in generated code")
+
+
+_TOKEN = re.compile(
+    r"""(?P<space>[^\S\n\r]+)|(?P<number>(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)|(?P<name>[^\W\d]\w*)|(?P<word>(['"])[A-Za-z_]\w*\5)|(?P<end>[;\n\r])|(?P<mark>\.(?:gt|lt|geq|leq|eq|neq|and|or)\.|[-+*/^%<>=!&~?:.,()\[\]{}]|\|(?!>)|@(?=\s))"""
+)
+"""What an equation written into generated code may consist of. LEMS writes a comparison as `.gt.`. Whatever else it holds, such as a macro, a comment, a pipe or the composition of two functions, no token matches."""
+
+_CONSTANTS = frozenset("and or not if else in is True False None true false pi e inf nan Inf NaN".split())
+"""The bare words of an equation that no record declares: those that join conditions, beside which a second word may stand, and the constants of Python and Julia."""
+
+_COMMANDS = frozenset(
+    "run Cmd String string Symbol pipeline read write open include eval ccall system popen fopen exit".split()
+)
+"""The functions of Julia and C that act or make text, which a record's own function may not be mistaken for where a backend does not define it."""
+
+
+def _calls_mathematics(name: str) -> bool:
+    """Whether `name` is a function SymPy or Python defines as mathematics. Of Python's classes only the numbers are, since `map` calls what it is given."""
+    known = _namespace().get(name)
+    if name in MATHEMATICAL_FUNCTIONS or known in (int, float):
+        return True
+    return known is not None and _is_mathematics(name) and vars(builtins).get(name) is not known
+
+
+def _statements(equation: str) -> Iterator[list[tuple[str, str, int]]]:
+    """The statements of `equation`, each as its tokens `(kind, text, depth)`, where `depth` counts the brackets open around a token. A line that breaks inside a bracket goes on in the next, as Python and Julia read it."""
+    statement, depth, at = [], 0, 0
+    while at < len(equation):
+        token = _TOKEN.match(equation, at)
+        if token is None:
+            raise _refusal(equation, f"it holds {equation[at : at + 20]!r}")
+        kind, text, at = token.lastgroup, token[0], token.end()
+        depth -= text in tuple(")]}")
+        if kind == "end" and depth <= 0:
+            yield statement
+            statement = []
+        elif text == ";":
+            statement.append(("mark", ",", depth))
+        elif kind not in ("end", "space"):
+            statement.append((kind, text, depth))
+        depth += text in tuple("([{")
+    yield statement
+
+
+def require_inert(equation: str, names: Collection[str] | None = None, functions: Collection[str] = ()) -> None:
+    """Raises [`NotMathematicsError`](#NotMathematicsError) when `equation` could act in generated code. It may hold what a backend's own equations hold and SymPy cannot read, such as the assignments of an event (`v = reset; w = w + b`), several lines or an index by name (`u[:P]`).
+
+    A function stands directly before its arguments and nowhere else, and is one of mathematics or of `functions`. A statement assigns one name or one entry of it, never a function. With `names`, for an equation written into the code as it stands, every other word is one of them, a name an earlier statement assigned or a constant. Without, for one a parser reads first, it is any name that is no function of Python and none of `_COMMANDS`, and a quoted word may be a whole argument, as in `get_window('hann', 16)`.
+    """
+
+    def refuse(reason: str):
+        raise _refusal(equation, reason)
+
+    def is_function(name: str) -> bool:
+        return _calls_mathematics(name) or (name in functions and name not in _COMMANDS and name not in vars(builtins))
+
+    def is_known(name: str) -> bool:
+        return name in _CONSTANTS or (name not in reserved if names is None else name in names or name in assigned)
+
+    reserved, assigned = {*_COMMANDS, *vars(builtins)}, set()
+    for statement in _statements(unicodedata.normalize("NFKC", equation)):
+        texts = ["", "", *(text for _, text, _ in statement), "", ""]
+        kinds = ["", "", *(kind for kind, _, _ in statement), "", ""]
+        assigns = [at for at, text in enumerate(texts) if text == "=" and not {texts[at - 1], texts[at + 1]} & set("=<>!")]
+        outer = [at for at in assigns if not statement[at - 2][2]]
+        target = [text for _, text, depth in statement[: outer[0] - 2] if not depth] if outer else []
+        if outer and (len(outer) > 1 or statement[0][0] != "name" or "".join(target[1:]) not in ("", "[]", *"+-*/")):
+            refuse("it assigns more than one name")
+        for at, (kind, text, _) in enumerate(statement, 2):
+            before, after = texts[at - 1], texts[at + 1]
+            if kind == "name" and text not in _CONSTANTS and (after == "(" or (after == "." and texts[at + 2] == "(")):
+                if not is_function(text):
+                    refuse(f"it calls {text!r}, which is no known function")
+            elif kind == "name" and at + 1 in assigns:
+                if is_function(text) and text not in (names or ()):
+                    refuse(f"it gives the function {text!r} another meaning")
+            elif kind == "name" and kinds[at + 1] == "name" and not {text, after} & _CONSTANTS:
+                refuse(f"it puts the words {text!r} and {after!r} in a row")
+            elif kind == "name" and (not is_known(text) or before == "."):
+                refuse(f"it names {text!r}, which nothing declares")
+            elif kind == "word" and not (names is None and before in ("(", ",", "=") and after in (")", ",")):
+                refuse(f"it holds {text}")
+            elif (text == "(" and before in (")", "]", "}")) or (
+                text == "!" and after != "=" and before not in ("", *"(,&|=")
+            ):
+                refuse(f"it calls {before + text!r}, which is no known function")
+        assigned.update(target[:1])
+
+
 def _texts(value):
     """Every string in `value`, which SymPy also reads as expressions when they stand in a list or a mapping."""
     if isinstance(value, str):
@@ -112,6 +224,13 @@ def sympify(a, locals=None, **options):
     for text in _texts(a):
         require_mathematics(text.replace("\n", ""), locals or ())
     return sympy.sympify(a, locals=locals, **options)
+
+
+def mathematical_values(values: Mapping) -> Mapping:
+    """`values` as they are, once [`require_mathematics`](#require_mathematics) accepts every string among them. SymPy's `subs` runs a value given as text, so a record's values pass through here on their way into an equation."""
+    for text in _texts(list(values.values())):
+        require_mathematics(text.replace("\n", ""))
+    return values
 
 
 def parse_expr(s: str, local_dict=None, **options):
