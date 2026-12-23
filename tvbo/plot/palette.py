@@ -66,6 +66,7 @@ GEOMETRY = (
     "grid_style",
     "grid_below",
     "colorbar_ends",
+    "colorbar_decimals",
     "colorbar_outline",
     "font_family",
     "font_size",

@@ -32,6 +32,7 @@ SLOTS = (
     "spine_trim",
     "align_labels",
     "colorbar_ends",
+    "colorbar_decimals",
 )
 """The Theme slots that make up the axis rule: the ones a figure's ``auto_format: false`` switches off together."""
 
@@ -113,6 +114,43 @@ def figure_axes(fig) -> list:
         seen.append(ax)
         pending.extend(getattr(ax, "child_axes", []))
     return seen
+
+
+def at_most(decimals, ticks):
+    """A formatter that writes every number to the same places: at most *decimals*, fewer where all of *ticks* end in zeros, more where the largest would keep less than two significant digits or two of them would read alike. Zero is written ``0``."""
+    ticks = [float(t) for t in ticks]
+    largest = max(map(abs, ticks), default=0.0)
+    decimals = max(int(decimals), 1 - int(np.floor(np.log10(largest)))) if largest else int(decimals)
+
+    def at(places):
+        return [round(t, places) for t in ticks]
+
+    while decimals < 12 and len(set(at(decimals))) < len(set(ticks)):
+        decimals += 1
+    while decimals and at(decimals - 1) == at(decimals):
+        decimals -= 1
+    return lambda v, pos: f"{v:.{decimals}f}" if round(v, decimals) else "0"
+
+
+def powers_in_math_font(fig) -> None:
+    r"""Print the powers on the log axes of *fig*, each axis in its own base, in the math font where that font is Computer Modern: matplotlib wraps them in `\mathdefault`, whose font there has no minus sign, so `10^{-1}` would show a dummy symbol in its place."""
+    from matplotlib import rcParams
+    from matplotlib.ticker import LogFormatterSciNotation
+
+    class MathPowers(LogFormatterSciNotation):
+        def __call__(self, x, pos=None):
+            return super().__call__(x, pos).replace(r"\mathdefault", "")
+
+    if rcParams["mathtext.fontset"] != "cm":
+        return
+    for ax in figure_axes(fig):
+        for axis in (ax.xaxis, ax.yaxis):
+            for drawn, replace in (
+                (axis.get_major_formatter(), axis.set_major_formatter),
+                (axis.get_minor_formatter(), axis.set_minor_formatter),
+            ):
+                if type(drawn) is LogFormatterSciNotation:
+                    replace(MathPowers(drawn._base, drawn.labelOnlyBase, drawn.minor_thresholds, drawn._linthresh))
 
 
 def ruled(ax) -> bool:

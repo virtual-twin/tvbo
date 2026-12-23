@@ -1136,6 +1136,44 @@ def test_a_spine_ends_on_the_ticks_a_panel_declares():
     assert bounds == (0.2, 0.75), "the data starts at 0.2, below the first tick, so the spine starts there"
 
 
+def test_powers_of_ten_keep_their_minus_under_computer_modern():
+    r"""Under the `cm` math font matplotlib's `\mathdefault` has no minus sign, so a log axis would print a dummy symbol in `10^{-1}`."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from tvbo.plot import axis_rule
+
+    with plt.rc_context({"mathtext.fontset": "cm"}):
+        fig, ax = plt.subplots()
+        ax.semilogy([1, 2], [1e-3, 1e1])
+        axis_rule.powers_in_math_font(fig)
+        fig.canvas.draw()
+        labels = [tick.get_text() for tick in ax.get_yticklabels()]
+        plt.close(fig)
+    assert "${10^{-1}}$" in labels and not any("mathdefault" in label for label in labels)
+
+
+def test_a_log_axis_keeps_its_own_base_under_computer_modern():
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from tvbo.plot import axis_rule
+
+    with plt.rc_context({"mathtext.fontset": "cm"}):
+        fig, ax = plt.subplots()
+        ax.set_xscale("log", base=2)
+        ax.plot([1, 2, 4, 64], [1, 2, 3, 4])
+        axis_rule.powers_in_math_font(fig)
+        fig.canvas.draw()
+        labels = [tick.get_text() for tick in ax.get_xticklabels()]
+        plt.close(fig)
+    assert {"${2^{0}}$", "${2^{6}}$"} <= set(labels)
+
+
 def test_custom_panel_legend_is_applied_after_its_drawer():
     """A custom panel's `legend:` names artists its drawer creates, and a custom panel gets no axis pass before it draws, so the legend rides the post-format pass. Without it the slot was accepted and silently never drawn."""
     figure = P.Figure(

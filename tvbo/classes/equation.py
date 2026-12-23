@@ -226,37 +226,43 @@ def set_specific_symbols_to_zero(
 # ----
 
 
-def dependency_tree(equations):
+def dependency_tree(equations, through_functions: bool = False):
     """Build a directed dependency graph from a list of equations.
 
-    For each equation, the right-hand-side free symbols are treated as dependencies of the left-hand side, producing a `networkx.DiGraph` with an edge from each source symbol to its target. The symbols of an equation are taken in the order of their names, so the graph and any drawing laid out from it come out the same in every run.
+    Each equation gives an edge from every symbol its right-hand side reads to its left-hand side. The sources of an equation are taken in the order of their names, so the graph and any drawing laid out from it come out the same in every run.
 
     Args:
         equations: An iterable of SymPy equations exposing `lhs` and `rhs`.
+        through_functions: Make each function the equations define one node between what its calls are given and the equations that call it: the symbols in a call's arguments point to the function, the function points to the calling equation, and the function's own equation gives it the symbols of its body without its formal arguments. Unset, a call counts as the symbols of its arguments, read by the calling equation.
 
     Returns:
         A `networkx.DiGraph` whose edges point from dependencies to dependents.
     """
     import networkx as nx
+    from sympy.core.function import AppliedUndef
 
-    dependencies = {}
-    for eq in equations:
-        dependencies[eq.lhs] = sorted(eq.rhs.free_symbols, key=str)
-
+    right_sides = {eq.lhs: eq.rhs for eq in equations}
+    defined = {lhs.func: lhs for lhs in right_sides if through_functions and isinstance(lhs, AppliedUndef)}
     G = nx.DiGraph()
-    node_symbols = {}
-    for target, sources in dependencies.items():
-        if str(target) not in node_symbols:
-            node_symbols[str(target)] = target
+    nodes = {}
 
-        for source in sources:
-            if source == target:
-                continue
-            if str(source) not in node_symbols:
-                node_symbols[str(source)] = source
+    def read(expression, target, bound=frozenset()):
+        """Add an edge to `target` from everything `expression` reads outside the calls of defined functions and from each function it calls, and let each such call fill its function."""
+        calls = [call for call in expression.atoms(AppliedUndef) if call.func in defined]
+        outermost = [call for call in calls if not any(other != call and other.has(call) for other in calls)]
+        marks = {call: sp.Dummy() for call in outermost}
+        sources = (expression.xreplace(marks).free_symbols - set(marks.values()) - bound) | {
+            defined[call.func] for call in outermost
+        }
+        for source in sorted(sources, key=str):
+            if source != target:
+                G.add_edge(nodes.setdefault(str(source), source), nodes.setdefault(str(target), target))
+        for call in sorted(outermost, key=str):
+            for argument in call.args:
+                read(argument, defined[call.func])
 
-            G.add_edge(node_symbols[str(source)], node_symbols[str(target)])
-
+    for target, right_side in right_sides.items():
+        read(right_side, target, frozenset(target.args) if target in defined.values() else frozenset())
     return G
 
 

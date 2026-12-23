@@ -4214,7 +4214,7 @@ classes:
             source_point:
                 range: string
                 description: >-
-                    The special points of the parent continuation the branch starts from, written '<kind>:<n>' for one point and '<kind>:all', or the bare '<kind>', for every point of that kind. <kind> is hopf, fold or bp; <n> is a nonzero integer counting from 1 for the first point, and negative counting back from -1 for the last. Anything else is refused. A periodic-orbit branch starts from Hopf points only, and unset starts from every one ('hopf:all'). A two-parameter branch must declare it: its kind decides whether a fold curve or a Hopf curve is continued, so an unset one is refused by name.
+                    The special points of the parent continuation the branch starts from, written '<kind>:<n>' for one point and '<kind>:all', or the bare '<kind>', for every point of that kind. <kind> is hopf, fold or bp; <n> is a nonzero integer counting from 1 for the first point, and negative counting back from -1 for the last. Anything else is refused. A periodic-orbit branch starts from Hopf points only, and unset starts from every one ('hopf:all'). A two-parameter branch must declare it: its kind decides whether a fold curve or a Hopf curve is continued, so an unset one is refused by name. A branch declared in the nested continuation of a periodic-orbit branch starts from that branch: from its folds ('fold:<n>', 'fold:all'), which continues the fold of limit cycles in both parameters, or 'at:<value>', from every limit cycle at which the parent continuation's free parameter takes that value, which continues the cycle in the second parameter with the first held there.
 
             # --- Branching perturbation ---
             delta_p:

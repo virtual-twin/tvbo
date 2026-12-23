@@ -265,3 +265,27 @@ def test_a_label_that_draws_nothing_is_allowed(blank):
     fig, ax = drawn(circuit, (3, 1.5))
     assert len(nodes(ax)) == 2
     plt.close(fig)
+
+
+@needs_dot
+def test_a_labelled_connection_carries_its_label_on_the_middle_of_its_arrow():
+    schematic = PopulationSchematic([Population("E"), Population("I", sign="inhibitory")], [Connection("E", "I", label="$w$")])
+    fig, ax = drawn(schematic, (3, 1.5))
+    (label,) = [text for text in ax.texts if text.get_text() == "$w$"]
+    left, right = nodes(ax)
+    assert left.center[0] + left.radius < label.get_position()[0] < right.center[0] - right.radius
+    assert label.get_fontsize() <= plt.rcParams["font.size"]
+    plt.close(fig)
+
+
+@needs_dot
+def test_a_population_is_filled_in_its_declared_colour():
+    from matplotlib.colors import to_hex
+
+    schematic = PopulationSchematic(
+        [Population("E", color="#70aabf"), Population("I", sign="inhibitory")], [Connection("E", "I")]
+    )
+    fig, ax = drawn(schematic, (3, 1.5))
+    left, right = nodes(ax)
+    assert to_hex(left.get_facecolor()) == "#70aabf" and to_hex(right.get_facecolor()) != "#70aabf"
+    plt.close(fig)

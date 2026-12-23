@@ -812,7 +812,7 @@ class DynamicsRuntime(Catalogued, Copyable):
         sub = mathematical_values(sub)
         return [eq.subs(sub) for eq in self.get_equations().values()]
 
-    def get_dependency_tree(self, ontomapping=False, include_state_equations=False):
+    def get_dependency_tree(self, ontomapping=False, include_state_equations=False, through_functions=False):
         """Build the equation dependency graph for this model.
 
         Nodes are the model's symbols; each edge points from a dependency to the quantity whose equation uses it (dependencies → dependents). State equations are excluded by default to avoid cycles in discrete systems.
@@ -820,6 +820,7 @@ class DynamicsRuntime(Catalogued, Copyable):
         Args:
             ontomapping: If `True`, also build an ontology-class version of the graph and the symbol↔ontology-class mappings.
             include_state_equations: If `True`, include state equations in the graph.
+            through_functions: If `True`, each function of the model is one node between what its calls are given and the equations that call it; otherwise a call counts as the symbols of its arguments.
 
         Returns:
             The dependency graph, or — when `ontomapping` is `True` — the tuple `(graph, ontology_graph, symbol_to_onto, onto_to_symbol)`.
@@ -834,7 +835,7 @@ class DynamicsRuntime(Catalogued, Copyable):
         if include_state_equations:
             eq_list.extend(eqs.get("state-equations", []))
 
-        G = _equation_mod.dependency_tree(eq_list)
+        G = _equation_mod.dependency_tree(eq_list, through_functions=through_functions)
 
         if not ontomapping:
             return G
@@ -915,13 +916,13 @@ class DynamicsRuntime(Catalogued, Copyable):
         else:
             return_fig = False
 
-        G = self.get_dependency_tree(include_state_equations=True)
+        G = self.get_dependency_tree(include_state_equations=True, through_functions=True)
         if isinstance(G, tuple):
             G = G[0]
 
         if color_nodes_by is not None:
             G, G_onto, symbol_onto_mapping, onto_symbol_mapping = self.get_dependency_tree(
-                ontomapping=True, include_state_equations=True
+                ontomapping=True, include_state_equations=True, through_functions=True
             )
             edgecolor = None
             cat_dict, categories = ontology_plot.get_node_color_mapping(G_onto, color_nodes_by, return_categories=True)
@@ -994,10 +995,10 @@ class DynamicsRuntime(Catalogued, Copyable):
         Raises:
             ValueError: If `format` is not a supported backend, or is one that emits a right-hand side per state variable and this model declares no state variable.
         """
-        spec = templater.code_format(format)
         from tvbo.export import refuse_code_in_record
 
         refuse_code_in_record(self, format)
+        spec = templater.code_format(format)
         if spec is not None and spec.template:
             if not self.state_variables:
                 raise ValueError(

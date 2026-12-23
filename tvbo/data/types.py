@@ -3142,6 +3142,36 @@ class ExperimentResult:
                     variables[f"{prefix}__{_san(vname)}"] = stored
             return bds.sizes[step], variables
 
+        def _orbit_profile_vars(prefix, branch, n_steps):
+            """The orbit waveforms of a *branch* of periodic solutions stored under *prefix*, as ``{"<prefix>__profile": [step, phase, var]}``; empty where the branch carries none for its *n_steps*.
+
+            A backend that reconstructs the orbits attaches them as ``orbit_profiles``, resampled over one period, so the waveform of every state variable at every step is in the container.
+            """
+            profiles = getattr(branch, "orbit_profiles", None)
+            if profiles is None:
+                return {}
+            profiles = np.asarray(profiles, dtype=float)
+            if profiles.ndim != 3 or profiles.shape[0] != n_steps:
+                return {}
+            names = list(getattr(getattr(branch, "model", None), "state_variables", None) or ())
+            names = (names + [f"v{j}" for j in range(len(names), profiles.shape[2])])[: profiles.shape[2]]
+            phase, var = f"{prefix}__phase", f"{prefix}__var"
+            return {
+                f"{prefix}__profile": xr.DataArray(
+                    profiles,
+                    dims=[f"{prefix}__step", phase, var],
+                    coords={phase: np.linspace(0.0, 1.0, profiles.shape[1]), var: names},
+                )
+            }
+
+        def _cycle_vars(prefix, branch):
+            """The variables of *branch* stored under *prefix* (`_branch_vars`), with its orbit waveforms where it carries them; empty for a branch without a stepped dataset."""
+            stepped = _branch_vars(prefix, branch)
+            if stepped is None:
+                return {}
+            n_steps, variables = stepped
+            return {**variables, **_orbit_profile_vars(prefix, branch, n_steps)}
+
         # Continuation branches (bifurcation results) persist through the SAME native Dataset — no per-figure array dump.
         for cont_name, bifres in (self.continuations or {}).items():
             cont_prefix = f"continuation__{_san(cont_name)}"
@@ -3151,42 +3181,16 @@ class ExperimentResult:
             _, branch_vars = branch
             data_vars.update(branch_vars)
 
-            # Child periodic-orbit branches (from a Hopf point) hang off the equilibrium branch in ``periodic_orbits``; each is stored under a nested ``__<po>__`` name, so a PO branch's amplitude envelope (max/min per state var) and period reach the ``.h5`` and the full bifurcation diagram is reproducible from ``tvbo run`` alone.
+            # Periodic-orbit branches hang off the equilibrium branch in ``periodic_orbits`` and are stored under ``__<po>__``, the cycles continued from one of them under ``__<po>__<name>__``.
             for i, po in enumerate(getattr(bifres, "periodic_orbits", None) or []):
                 po_prefix = f"{cont_prefix}__{_san(getattr(po, 'name', None) or f'po{i}')}"
-                po_branch = _branch_vars(po_prefix, po)
-                if po_branch is None:
-                    continue
-                n_po, po_vars = po_branch
-                data_vars.update(po_vars)
-
-                # Orbit waveforms: the adapter attaches ``orbit_profiles`` ([n_steps, n_phase, n_vars], phase-resampled over one period) when the engine reconstructs them. Serialize as one 3-D var so every orbit's actual E(t)/x(t)/u(t) profile (Fig-3B morphologies, Fig-3C orbit) is reproducible.
-                prof = getattr(po, "orbit_profiles", None)
-                if prof is not None:
-                    prof = np.asarray(prof, dtype=float)
-                    if prof.ndim == 3 and prof.shape[0] == n_po:
-                        _mdl = getattr(po, "model", None)
-                        _svs = getattr(_mdl, "state_variables", None)
-                        if hasattr(_svs, "keys"):
-                            _vn = list(_svs.keys())
-                        elif _svs is not None:
-                            _vn = [getattr(s, "name", f"v{j}") for j, s in enumerate(_svs)]
-                        else:
-                            _vn = []
-                        _vn = (_vn + [f"v{j}" for j in range(len(_vn), prof.shape[2])])[: prof.shape[2]]
-                        _pdim = f"{po_prefix}__phase"
-                        _vdim = f"{po_prefix}__var"
-                        data_vars[f"{po_prefix}__profile"] = xr.DataArray(
-                            prof,
-                            dims=[f"{po_prefix}__step", _pdim, _vdim],
-                            coords={_pdim: np.linspace(0.0, 1.0, prof.shape[1]), _vdim: _vn},
-                        )
+                data_vars.update(_cycle_vars(po_prefix, po))
+                for below in getattr(po, "periodic_orbits", None) or []:
+                    data_vars.update(_cycle_vars(f"{po_prefix}__{_san(below.name)}", below))
 
             # Codim-2 curves (fold, Hopf curves from a special point) hang off the equilibrium branch in ``codim2_curves``; each is stored under ``__<curve>__``, the name its backend gives it after its declared branch (`ContinuationAdapter.codim2_curve_name`), with both parameters under their own names.
             for curve in getattr(bifres, "codim2_curves", None) or []:
-                c2_branch = _branch_vars(f"{cont_prefix}__{_san(curve.name)}", curve)
-                if c2_branch is not None:
-                    data_vars.update(c2_branch[1])
+                data_vars.update(_cycle_vars(f"{cont_prefix}__{_san(curve.name)}", curve))
 
         # Spiking backends (Brian2) carry a raster in ``_extras["spikes"]`` — persist it so a spiking run reproduces from the container: per-population spike times + neuron indices as flat 1D variables (each population its own length), plus the population firing rates and sizes on a shared ``population`` axis, and the run window in the Dataset attrs. General to any spiking run; guarded on the presence of spikes.
         _spk = self._extras.get("spikes")

@@ -105,3 +105,22 @@ def test_each_cell_tunes_against_its_own_drive_and_seed(experiment):
     assert float(by_drive.sel({"drive.A": 1.0})) - float(by_drive.sel({"drive.A": 0.0})) > 0.5
     seeds = g.sel({"drive.A": 1.0}).values
     assert not np.isclose(seeds[0], seeds[1])
+
+
+def test_each_cell_tunes_from_the_initial_state_its_seed_draws():
+    """Without noise, only the drawn start can tell two cells of a seed axis apart in the tuned value."""
+    spec = _SPEC.replace("      noise: {additive: true, parameters: {sigma: {value: 0.05}}}\n", "")
+    spec = spec.replace("initial_value: 0.0\n", "distribution: {name: Uniform, domain: {lo: 0.5, hi: 2.0}}\n")
+    spec = (
+        spec.replace("step_size: 1.0", "step_size: 0.1")
+        .replace("n_iterations: 30", "n_iterations: 2")
+        .replace("drive.A: {explored_values: [0.0, 1.0]}", "drive.A: {explored_values: [0.0]}")
+    )
+    tuned = (
+        SimulationExperiment.from_string(spec)
+        .run("tvboptim", quiet=True)
+        .explorations["sweep"]
+        .observations["algorithm_tune_g"]
+    )
+    first, second = tuned.values.ravel()
+    assert not np.isclose(first, second)

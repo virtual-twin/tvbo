@@ -1,0 +1,1 @@
+- **An exploration axis over a name nothing declares is refused before the run.** The value bound on a state leaf nothing reads, so every cell ran the declared values and the sweep returned one result as many times as it had cells. The error names the axis, its owner, the close matches and the declared names. Migration: correct the name in `explorations.*.space[].parameter`.

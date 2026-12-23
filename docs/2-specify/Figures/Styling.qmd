@@ -224,7 +224,7 @@ How an axis is drawn is four statements, and a theme that makes none of them lea
 | `spine_offset` | How far the left and bottom spines stand off the plot, in axes fractions. 0 makes them meet at the origin. |
 | `spine_trim` | End each of those two spines on its outermost ticks instead of running it the length of the axis. |
 | `align_labels` | Put the axis labels of neighbouring panels on one line. |
-| `colorbar_ends`, `colorbar_outline` | Tick a colour bar at the ends and the centre of its range, each number written in full, instead of on the round values inside it; and whether the bar is framed. |
+| `colorbar_ends`, `colorbar_decimals`, `colorbar_outline` | Tick a colour bar at the ends and the centre of its range, instead of on the round values inside it; the most decimal places those numbers are written to; and whether the bar is framed. |
 
 `axis_ends` exists because an axis cannot always have round ticks, a tick at each end and no empty space at once. Data running from 0.2 to 0.91 gets round ticks at 0.2, 0.4, 0.6, 0.8. Ending the axis on a tick at both sides means 0 and 1, and the data then fills 71 % of its panel. Which of the three gives way is a decision about the figure, so the rule states it: `data` gives up the end ticks, `ticks` gives up the space, and `near` takes an end tick only where it is cheap.
 

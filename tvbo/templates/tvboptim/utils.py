@@ -20,6 +20,7 @@ Usage in templates:
 """
 
 import ast
+import difflib
 import inspect
 import math
 import re
@@ -350,6 +351,12 @@ def draw_expression(
     raise ValueError(f"no draw is implemented for the distribution family {family!r}")
 
 
+def initial_state_key(info: Mapping[str, Any]) -> str:
+    """JAX source of the key one state variable's initial condition is drawn with, from *info*, its `initial_state_distribution`: the distribution's own seed, else the run's, which the emitted local ``seed`` stands in for where it is not ``None``."""
+    seed = info["seed"] if info["own_seed"] else f"jnp.asarray({info['seed']} if seed is None else seed, dtype=jnp.uint32)"
+    return f"jax.random.key({seed})"
+
+
 def initial_condition_draw(info: Mapping[str, Any], key: str, shape: str) -> str:
     """JAX source drawing one state variable's initial condition from *info*, its `initial_state_distribution`."""
     if info["family"] == "normal":
@@ -602,6 +609,22 @@ def refuse_axis_on_parameter_start(
                     f"exploration axis '{axis}': parameter '{entry['name']}' is computed from '{name}' by its equation once, when the network is built, so the swept value would not reach it. "
                     f"Sweep '{entry['name']}' itself after dropping its equation, or drop the axis."
                 )
+
+
+def refuse_unknown_axis_parameter(axis: str, owner: str, name: str, declared: Iterable[str]) -> None:
+    """Raise where an exploration axis sweeps a parameter its *owner* does not declare.
+
+    The swept value would bind on a state leaf nothing reads, so every cell of the grid would run the declared values and return the same result.
+    """
+    known = sorted({str(n) for n in declared})
+    if name in known:
+        return
+    close = difflib.get_close_matches(name, known, n=3)
+    raise ValueError(
+        f"exploration axis '{axis}': {owner} declares no parameter '{name}'"
+        + (f"; did you mean {' or '.join(repr(n) for n in close)}?" if close else ".")
+        + f" Declared: {', '.join(known) or 'none'}."
+    )
 
 
 def free_parameter_ref(free: dict[str, Any]) -> str:

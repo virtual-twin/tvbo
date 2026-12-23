@@ -420,6 +420,22 @@ def test_a_study_with_no_theme_draws_its_axes_as_the_backend_places_them(tmp_pat
     )
 
 
+@pytest.mark.parametrize(
+    ("bar", "written"),
+    [
+        ("{}", ["0.003", "0.500", "0.997"]),
+        ("{decimals: 1}", ["0.0", "0.5", "1.0"]),
+        ("{ticks: [0.25, 0.5]}", ["0.25", "0.5"]),
+    ],
+)
+def test_a_theme_states_the_decimals_of_every_colour_bar_that_states_none(tmp_path, bar, written):
+    root = _study(tmp_path, "iri: tvbo:themes/bsplot\ncolorbar_decimals: 3\n")
+    spec = root / "Tiny.yaml"
+    spec.write_text(spec.read_text().replace("colorbar: {decimals: 1}", f"colorbar: {bar}"))
+    _, _, axes = _render(root, tmp_path)
+    assert [t.get_text() for t in axes["<colorbar>"].get_yticklabels()] == written
+
+
 def test_a_study_states_its_rule_once_in_a_theme_file_and_every_figure_follows_it(tmp_path):
     theme = "iri: tvbo:themes/bsplot\nfont_size: 7\npanel_number_case: upper\npanel_number_format: '({})'\nlegend_loc: lower right\nformat: pdf\n"
     figure, drawn, axes = _render(_study(tmp_path, theme), tmp_path)
@@ -534,3 +550,20 @@ def test_a_nested_study_takes_its_parents_theme_unless_it_states_its_own(tmp_pat
     hand_down_theme(parent)
     rule = {f.name: _rule(f).get("ticks") for s in (parent, *parent.studies) for f in s.figures}
     assert rule == {"own": "round", "inherits": "round", "keeps": "declared"}
+
+
+@pytest.mark.parametrize(
+    ("ticks", "written"),
+    [
+        ((-1.0, 0.0, 1.0), ["-1", "0", "1"]),
+        ((0.00737, 0.2209, 0.4345), ["0.01", "0.22", "0.43"]),
+        ((1.03, 2.97, 4.899), ["1.03", "2.97", "4.90"]),
+        ((1.1e-4, 2.2e-4, 3.3e-4), ["0.00011", "0.00022", "0.00033"]),
+        ((-0.00049, 0.00386), ["-0.0005", "0.0039"]),
+        ((8.564, 8.571, 8.578), ["8.56", "8.57", "8.58"]),
+        ((-0.001, 0.0, 100.0), ["-0.001", "0", "100.000"]),
+    ],
+)
+def test_the_decimals_of_a_theme_are_the_most_a_colour_bar_writes(ticks, written):
+    text = axis_rule.at_most(2, ticks)
+    assert [text(t, None) for t in ticks] == written

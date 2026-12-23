@@ -39,6 +39,7 @@ STROKES = {
     "dot": 0.04,
 }  # stroke widths as fractions of a node's radius on the page: links and self-loops, a node's ring, the neuron dots of the "neurons" glyph
 REACH = 1.1  # how far an input or output arrow reaches beyond its population, in node radii
+ON_ARROW = 0.5  # the most a label on an arrow measures, in node radii
 
 
 def _synapse_colors(overrides=None) -> dict:
@@ -54,11 +55,12 @@ def _synapse_colors(overrides=None) -> dict:
 
 @dataclass
 class Population:
-    """One neural population (a node). ``sign`` = ``"excitatory"`` (open node) / ``"inhibitory"`` (filled). ``label`` is the glyph inside the node (defaults to ``name``)."""
+    """One neural population (a node). ``sign`` = ``"excitatory"`` (open node) / ``"inhibitory"`` (filled). ``label`` is the glyph inside the node (defaults to ``name``). ``color`` fills the node, as a palette role, a hue or any colour the backend reads; unset, the sign decides the fill."""
 
     name: str
     sign: str = "excitatory"
     label: str | None = None
+    color: str | None = None
 
     def __post_init__(self):
         if self.label is None:
@@ -69,7 +71,7 @@ class Population:
 class Connection:
     """Directed connection ``source → target``.
 
-    ``synapse`` (NMDA/AMPA/GABA) sets colour; ``sign`` (``excitatory`` ▶ / ``inhibitory`` ●) sets the terminal; ``scope`` is ``"local"`` (within an area), ``"long_range"`` (between adjacent areas), ``"input"`` (into ``target`` from outside the circuit, ``source`` naming the input) or ``"output"`` (out of ``source``, ``target`` naming the signal); ``label`` is the text at an input's or output's outer end (defaults to that name). ``recurrent`` (self-loop) is inferred from ``source == target`` when omitted.
+    ``synapse`` (NMDA/AMPA/GABA) sets colour; ``sign`` (``excitatory`` ▶ / ``inhibitory`` ●) sets the terminal; ``scope`` is ``"local"`` (within an area), ``"long_range"`` (between adjacent areas), ``"input"`` (into ``target`` from outside the circuit, ``source`` naming the input) or ``"output"`` (out of ``source``, ``target`` naming the signal); ``label`` is the text at an input's or output's outer end (defaults to that name), and on a connection between populations the text set on the middle of its arrow (none by default). ``recurrent`` (self-loop) is inferred from ``source == target`` when omitted.
     """
 
     source: str
@@ -218,6 +220,15 @@ def _head(ax, tip, direction, color, kind, hlen, hw):
         ax.add_patch(Polygon([tip, b + n * hw * 0.5, b - n * hw * 0.5], closed=True, fc=color, linewidth=0, zorder=7))
 
 
+def _middle(pts) -> np.ndarray:
+    """The point halfway along a chain of cubic Bezier segments, counted in segments."""
+    half, odd = divmod((len(pts) - 1) // 3, 2)
+    if not odd:
+        return np.asarray(pts[3 * half], float)
+    start, pull, push, stop = np.asarray(pts[3 * half : 3 * half + 4], float)
+    return (start + 3 * pull + 3 * push + stop) / 8
+
+
 def _bspline(ax, pts, color, lw, dashed):
     from matplotlib.patches import PathPatch
     from matplotlib.path import Path
@@ -243,23 +254,23 @@ def _self_loop(ax, x, y, r, up, color, kind, height, width, lw):
     _head(ax, p3, (p3[0] - (x + spread), p3[1] - apex), color, kind, 0.4 * r, 0.26 * r)
 
 
-def _disc(ax, x, y, r, sign, ring):
-    """The ringed circle of a population, filled where it is inhibitory."""
+def _disc(ax, x, y, r, sign, ring, color=None):
+    """The ringed circle of a population, filled in `color` or, without one, where it is inhibitory."""
     from matplotlib.patches import Circle
 
     from tvbo.plot import palette
 
-    fill = palette.background() if sign == "excitatory" else palette.muted()
+    fill = palette.as_color(color) if color else palette.background() if sign == "excitatory" else palette.muted()
     ax.add_patch(Circle((x, y), r, fc=fill, ec=palette.ink(), lw=ring, zorder=5))
 
 
-def _neuron_glyph(ax, x, y, r, sign, label, ring, dot):
+def _neuron_glyph(ax, x, y, r, sign, label, ring, dot, color=None):
     """A population circle filled with small open 'neuron' dots (spiking-network glyph)."""
     from matplotlib.patches import Circle
 
     from tvbo.plot import palette
 
-    _disc(ax, x, y, r, sign, ring)
+    _disc(ax, x, y, r, sign, ring, color)
     pts = [(0, 0)]
     for rr, k, ph in ((0.5, 6, 0.0), (0.82, 9, 0.35)):
         for j in range(k):
@@ -269,10 +280,10 @@ def _neuron_glyph(ax, x, y, r, sign, label, ring, dot):
         ax.add_patch(Circle((x + px * r * 0.72, y + py * r * 0.72), r * 0.09, fc="none", ec=palette.ink(), lw=dot, zorder=6))
 
 
-def _plain_node(ax, x, y, r, sign, label, fontsize, ring):
+def _plain_node(ax, x, y, r, sign, label, fontsize, ring, color=None):
     from tvbo.plot import palette
 
-    _disc(ax, x, y, r, sign, ring)
+    _disc(ax, x, y, r, sign, ring, color)
     return ax.text(x, y, label, ha="center", va="center", fontsize=fontsize, fontweight="bold", color=palette.ink(), zorder=6)
 
 
@@ -316,7 +327,7 @@ class _Placement:
     def __init__(self, ax, content, r0, fit, fontsize):
         self.before, self.low, self.high = ax.get_axes_locator(), np.min(content, axis=0), np.max(content, axis=0)
         self.r0, self.fit, self.fontsize = r0, fit, fontsize
-        self.artists, self.markers, self.inner, self.outer = [], [], [], []
+        self.artists, self.markers, self.inner, self.outer, self.on_arrow = [], [], [], [], []
 
     def add_outer(self, text, at, ha, va):
         """Register the label of an input or output that stands at `at`."""
@@ -369,6 +380,8 @@ class _Placement:
             text.set_fontsize(_fitted(text.get_text(), self.fontsize, radius))
         for text, _, ha, _, width, lines in self.outer:
             text.set_fontsize(self._size(radius, ha, width, lines))
+        for text in self.on_arrow:
+            text.set_fontsize(min(self.fontsize, ON_ARROW * radius))
         return place
 
 
@@ -455,7 +468,7 @@ class PopulationSchematic:
                     loops[t] = (c.synapse, c.sign)
                 else:
                     edges.append((t, h))
-                    meta[(t, h)] = (c.synapse, c.sign, False)
+                    meta[(t, h)] = (c.synapse, c.sign, False, c.label)
         for a in range(N - 1):
             for c in self.connections:
                 if c.scope != "long_range" or hide(c):
@@ -464,7 +477,7 @@ class PopulationSchematic:
                 for lo, hi in ((a, a + 1), (a + 1, a)):
                     t, h = f"{c.source}{lo}", f"{c.target}{hi}"
                     edges.append((t, h))
-                    meta[(t, h)] = (c.synapse, c.sign, dashed)
+                    meta[(t, h)] = (c.synapse, c.sign, dashed, c.label)
         return nodes, edges, meta, loops, self._ranks(layout)
 
     def _layout(self, layout, node_size, ranksep, nodesep, hide=None, ellipsis=False):
@@ -657,7 +670,7 @@ class PopulationSchematic:
 
         # edges (snapped to node edges) — behind nodes
         for t, h, pts in splines:
-            syn, sign, dashed = meta[(t, h)]
+            syn, sign, dashed, label = meta[(t, h)]
             pts = list(pts)
             pts[0] = _snap(pts[0], pos[t], pos[t][2])
             pts[-1] = _snap(pts[-1], pos[h], pos[h][2])
@@ -670,6 +683,13 @@ class PopulationSchematic:
                 "dot" if sign == "inhibitory" else "tri",
                 *head,
             )
+            if label:
+                ground = {"boxstyle": "round,pad=0.15", "facecolor": palette.background(), "edgecolor": "none"}
+                placement.on_arrow.append(
+                    ax.text(
+                        *_middle(pts), label, ha="center", va="center", fontsize=fontsize, color=ink, zorder=4, bbox=ground
+                    )
+                )
         # self-loops (excitatory up, inhibitory down in stacked; all up otherwise)
         if self_loop:
             hgt, wid = self_loop
@@ -703,9 +723,9 @@ class PopulationSchematic:
                 glyph(ax, x, y, r, p.sign, p.label)
                 foreign |= {*ax.lines, *ax.patches} - own
             elif glyph == "neurons":
-                _neuron_glyph(ax, x, y, r, p.sign, p.label, stroke["ring"], stroke["dot"])
+                _neuron_glyph(ax, x, y, r, p.sign, p.label, stroke["ring"], stroke["dot"], p.color)
             else:
-                placement.inner.append(_plain_node(ax, x, y, r, p.sign, p.label, fontsize, stroke["ring"]))
+                placement.inner.append(_plain_node(ax, x, y, r, p.sign, p.label, fontsize, stroke["ring"], p.color))
         # inputs into and outputs out of the circuit, each labelled at its outer end
         for c, edge, outer, d, fanned in ends:
             at, ha, va = _label_place(outer, d, r0, fanned)

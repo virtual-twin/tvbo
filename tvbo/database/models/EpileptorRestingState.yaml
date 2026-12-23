@@ -271,7 +271,7 @@ state_variables:
       rhs: tt*(Iext + Kvf*c_glob0 + local_coupling*x1 + x1*x1cond + y1 - z)
       latex: false
     coupling_variable: true
-    initial_value: 0.1
+    initial_value: -1.6
   x2:
     domain:
       lo: -1.1
@@ -281,7 +281,7 @@ state_variables:
       rhs: tt*(Iext2 + Kf*c_glob1 + bb*g - x2**3 + x2 - y2 - 0.3*z + 1.05)
       latex: false
     coupling_variable: true
-    initial_value: 0.1
+    initial_value: -1.0
   x_rs:
     domain:
       lo: -2.0
@@ -301,7 +301,7 @@ state_variables:
       rhs: tt*(c - d*x1**2 - y1)
       latex: false
     coupling_variable: false
-    initial_value: 0.1
+    initial_value: -12.5
   y2:
     domain:
       lo: 0.001
@@ -311,7 +311,7 @@ state_variables:
       rhs: tt*(-y2 + y2cond)/tau
       latex: false
     coupling_variable: false
-    initial_value: 0.1
+    initial_value: 0.0055
   y_rs:
     domain:
       lo: -6.0
@@ -331,5 +331,5 @@ state_variables:
       rhs: r*tt*(Ks*c_glob0 - 4*x0 + 4*x1 - z + zcond)
       latex: false
     coupling_variable: false
-    initial_value: 0.1
+    initial_value: 3.8
 number_of_modes: 1

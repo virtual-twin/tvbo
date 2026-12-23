@@ -153,7 +153,7 @@ def _format_colorbar(cb, decimals, declared=None):
 
     Without ``colorbar_ends`` the backend's round ticks inside the bar stand, and only what the panel declared is applied: its ``colorbar_ticks`` were set when the bar was made, and its ``colorbar_decimals`` become the precision every number is written to.
 
-    Under ``colorbar_ends`` the bar is ticked at each end of its range and at its centre, each number written in full, to *decimals* where the spec declares them and with ``%g`` otherwise. A slim bar has nowhere to put a shared exponent: factored out, a field spanning 3e4 reads "3, 1, 0" and one spanning 1e-4 reads "3, 0, -1". When the data barely crosses the centre value two ticks land on the same pixel and print over each other, so the middle one goes. A panel that declared its own ``colorbar_ticks`` gets them back after the ends are placed and keeps every one of them, since dropping one because it crowds a neighbour would be the renderer overruling the spec; a declared tick outside the bar's colour range is dropped rather than set, because ``set_ticks`` would stretch the bar's axis to reach it and print a number beside empty paper.
+    Under ``colorbar_ends`` the bar is ticked at each end of its range and at its centre, each number written in full, to *decimals* where the panel declares them, to at most the theme's ``colorbar_decimals`` where only that is stated (:func:`_at_most`), and with ``%g`` otherwise. A slim bar has nowhere to put a shared exponent: factored out, a field spanning 3e4 reads "3, 1, 0" and one spanning 1e-4 reads "3, 0, -1". When the data barely crosses the centre value two ticks land on the same pixel and print over each other, so the middle one goes. A panel that declared its own ``colorbar_ticks`` gets them back after the ends are placed and keeps every one of them, since dropping one because it crowds a neighbour would be the renderer overruling the spec; a declared tick outside the bar's colour range is dropped rather than set, because ``set_ticks`` would stretch the bar's axis to reach it and print a number beside empty paper.
     """
     ax = cb.ax
     vertical = str(getattr(cb, "orientation", "vertical")) != "horizontal"   # the bar's declared orientation, not its slot's shape
@@ -173,7 +173,13 @@ def _format_colorbar(cb, decimals, declared=None):
                 or min(abs(t - ticks[0]), abs(t - ticks[-1])) / span > 0.12]
         if len(keep) != len(ticks):
             axis.set_ticks(keep)
-        _fmt = axis.get_major_formatter() if decimals is not None else (lambda v, pos: _tick_text(v))
+        _most = _RULE.get("colorbar_decimals") if declared is None else None
+        if decimals is not None:
+            _fmt = axis.get_major_formatter()
+        elif _most is not None:
+            _fmt = _axis_rule.at_most(_most, keep)
+        else:
+            _fmt = lambda v, pos: _tick_text(v)
         axis.set_major_formatter(lambda v, pos: _zeroless(_fmt(v, pos)))
     elif decimals is not None:
         from matplotlib.ticker import FormatStrFormatter
@@ -190,6 +196,10 @@ def _format_stray_colorbars(fig, known):
     for ax in fig.axes:
         if ax.get_label() == "<colorbar>" and id(ax) not in known:
             bsplot.style.format_colorbar(ax)
+            if _RULE.get("colorbar_decimals") is not None:
+                _box = ax.get_position()
+                axis = ax.yaxis if _box.width < _box.height else ax.xaxis
+                axis.set_major_formatter(_axis_rule.at_most(_RULE["colorbar_decimals"], axis.get_ticklocs()))
 
 
 def _tick_text(v):
@@ -1330,6 +1340,7 @@ def _compose(fig, axd, _pos=None, _pinned=None, _settled=None):
     _bars = {id(_cb.ax) for _cb, _, _ in _COLORBAR_POST} | {id(_a) for _a in _SCALE_AXES.values()}
     _exempt = _bars | {id(_a) for _a in _PLACEHOLDER_AXES}    # a bar has its own rule and a placeholder slot has no scale
     _axis_rule.mend_gridspecs(fig)
+    _axis_rule.powers_in_math_font(fig)
     _axis_rule.place(fig, _RULE, skip=_exempt, names={id(_a): _k for _k, _a in axd.items()},
                      shared={_n: [[axd[_k] for _k in _g if _k in axd] for _g in _gs] for _n, _gs in ${repr(shared_scales)}.items()})
     for _iax, _iopts in _INSET_POST:                        # an inset's declared frame, same rule as a panel's

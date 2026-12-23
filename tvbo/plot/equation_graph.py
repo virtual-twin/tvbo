@@ -3,7 +3,7 @@
 
 """The equation graph of a model: its state and derived variables in boxes with an arrow for every dependency, and everything that only enters an equation, the parameters and the inputs, as small symbols beside the variables they enter.
 
-Each derivative is merged with its state, so the feedback between the states is visible, which a tree of symbols above derivatives does not show. A variable's dependence on itself is left out.
+Each derivative is merged with its state, so the feedback between the states is visible, which a tree of symbols above derivatives does not show. A function of the model is drawn once, between what its calls are given and the variables whose equations call it. A variable's dependence on itself is left out.
 
 Example:
     ```python
@@ -50,15 +50,17 @@ def equation_graph(dynamics: Dynamics, coupling: Mapping | None = None, alone: b
         alone: Set the coupling inputs to zero, as they are for a single node, so that a term they multiply drops out.
 
     Returns:
-        A graph with an edge from every parameter, variable and input to the variable whose equation holds it.
+        A graph with an edge from every parameter, variable and input to the variable whose equation holds it. A function of the model is one node: what its calls are given points to it, and it points to every variable whose equation calls it.
     """
     equations = dynamics.get_equations(format="dict")
     absent = {sympy.Symbol(name): 0 for name in dynamics.coupling_inputs} if alone else {}
-    tree = dependency_tree(
+    kinds = ("derived-parameters", "functions", "derived-variables", "state-equations")
+    present = [
         sympy.Eq(equation.lhs, equation.rhs.subs(absent), evaluate=False)
-        for kind in ("derived-parameters", "functions", "derived-variables", "state-equations")
+        for kind in kinds
         for equation in equations.get(kind, [])
-    )
+    ]
+    tree = dependency_tree(present, through_functions=True)
     graph = nx.relabel_nodes(tree, {node: str(node.args[0] if isinstance(node, sympy.Derivative) else node) for node in tree})
     for slot, function in (coupling or {}).items():
         graph.add_edges_from((name, slot) for name in (*function.parameters, *function.local_states, WEIGHT))

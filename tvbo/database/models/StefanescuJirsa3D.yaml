@@ -156,7 +156,7 @@ state_variables:
       rhs: r*s*xi - r*tau - m_i
       latex: false
     coupling_variable: false
-    initial_value: 0.1
+    initial_value: 6.0
   alpha:
     domain: {lo: -4.0, hi: 4.0}
     description: Inhibitory fast variable (per mode).
@@ -188,5 +188,5 @@ state_variables:
       rhs: r*s*alpha - r*gamma - n_i
       latex: false
     coupling_variable: false
-    initial_value: 0.1
+    initial_value: 6.0
     record: false

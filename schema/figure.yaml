@@ -1401,6 +1401,10 @@ classes:
       colorbar_ends:
         range: boolean
         description: "Put a colour bar's ticks at the two ends of its range and at its centre (at zero where the range crosses it), each written in full, instead of on the round values inside it. A bar whose panel declares `colorbar_ticks` keeps those."
+      colorbar_decimals:
+        range: integer
+        minimum_value: 0
+        description: "The most decimal places the numbers `colorbar_ends` puts on a colour bar are written to, all three to the same places: 2 writes a range of 0.0074 to 0.4345 as 0.01 to 0.43 and one of -1 to 1 as -1 to 1. A bar gets more where its largest number would keep less than two significant digits or two of its numbers would read alike, so -0.00049 to 0.00386 is written as -0.0005 to 0.0039. A panel's own `colorbar: decimals` wins over it, and ticks a panel declares are written as declared."
       colorbar_outline:
         range: boolean
         description: "Draw the frame around a colour bar."

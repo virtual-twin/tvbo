@@ -269,6 +269,18 @@ def test_a_greyscale_scan_is_not_false_coloured(tmp_path):
     assert out.shape[-1] == 3 and np.allclose(out[..., 0], out[..., 2])
 
 
+def test_a_transparent_original_is_laid_on_white(tmp_path):
+    """A transparent pixel stores black, so dropping the alpha channel would hide black axes and labels on a black ground."""
+    import matplotlib.image as mpimg
+    import numpy as np
+
+    from tvbo.utils.figure_compare import _pane_image
+
+    clear = tmp_path / "clear.png"
+    mpimg.imsave(str(clear), np.zeros((4, 4, 4)))
+    assert np.allclose(_pane_image(clear), 1.0)
+
+
 @pytest.mark.parametrize(
     "document,expected",
     [

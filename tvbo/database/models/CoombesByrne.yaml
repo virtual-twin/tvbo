@@ -76,7 +76,7 @@ state_variables:
       rhs: alpha*q
       latex: false
     coupling_variable: true
-    initial_value: 0.1
+    initial_value: 1.5
   q:
     domain:
       lo: -0.5
