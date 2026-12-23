@@ -8,20 +8,20 @@ from tvb.simulator.models.base import Model
 class Lorenz84(Model):
 
     F = NArray(
-        label=r":math:`F`", default=np.array([6.846]), doc="""Baroclinic forcing F."""
+        label=":math:`F`", default=np.array([6.846]), doc="""Baroclinic forcing F."""
     )
     G = NArray(
-        label=r":math:`G`",
+        label=":math:`G`",
         default=np.array([1.287]),
         doc="""Annual cycle modulation G.""",
     )
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([0.25]),
         doc="""Linear damping parameter a.""",
     )
     b = NArray(
-        label=r":math:`b`", default=np.array([4.0]), doc="""Coupling parameter b."""
+        label=":math:`b`", default=np.array([4.0]), doc="""Coupling parameter b."""
     )
 
     _nvar = 3

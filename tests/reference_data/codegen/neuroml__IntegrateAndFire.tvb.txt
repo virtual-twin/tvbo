@@ -8,19 +8,19 @@ from tvb.simulator.models.base import Model
 class IntegrateAndFire(Model):
 
     leakReversal = NArray(
-        label=r":math:`leakReversal`",
+        label=":math:`leakReversal`",
         default=np.array([-50.0]),
     )
     tau = NArray(
-        label=r":math:`tau`",
+        label=":math:`tau`",
         default=np.array([30.0]),
     )
     thresh = NArray(
-        label=r":math:`thresh`",
+        label=":math:`thresh`",
         default=np.array([-55.0]),
     )
     reset = NArray(
-        label=r":math:`reset`",
+        label=":math:`reset`",
         default=np.array([-70.0]),
     )
 

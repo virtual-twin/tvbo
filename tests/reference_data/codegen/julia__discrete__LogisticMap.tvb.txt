@@ -8,7 +8,7 @@ from tvb.simulator.models.base import Model
 class LogisticMap(Model):
 
     r = NArray(
-        label=r":math:`r`", default=np.array([4.0]), doc="""Logistic growth rate r."""
+        label=":math:`r`", default=np.array([4.0]), doc="""Logistic growth rate r."""
     )
 
     _nvar = 1

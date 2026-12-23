@@ -111,6 +111,24 @@ def test_a_model_binds_each_name_once():
     assert not clashes, "one name, two declarations:\n  " + "\n  ".join(clashes)
 
 
+def test_a_model_starts_inside_its_own_range():
+    """Every state variable of a curated model starts inside its declared ``domain``.
+
+    A model that starts outside it need not reach the regime it is curated for: with its permittivity ``z`` at 0.1 against a domain of 2 to 5, `Epileptor5D` diverged at every step size instead of producing seizures.
+    """
+    outside = []
+    for path, target in CASES:
+        data = yaml.safe_load(path.read_text())
+        if target != "Dynamics" or not isinstance(data, dict):
+            continue
+        for name, state in (data.get("state_variables") or {}).items():
+            start, domain = state.get("initial_value"), state.get("domain") or {}
+            low, high = float(domain.get("lo", "-inf")), float(domain.get("hi", "inf"))
+            if start is not None and not low <= float(start) <= high:
+                outside.append(f"{path.relative_to(REPO)}: {name} starts at {start}, outside {low} to {high}")
+    assert not outside, "states that start outside their domain:\n  " + "\n  ".join(outside)
+
+
 def _descriptions(node, path=""):
     """``(path, text)`` for every ``description`` under *node*, a loaded record, at any depth."""
     if isinstance(node, dict):

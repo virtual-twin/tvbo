@@ -1685,7 +1685,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         # Checked here as well as at render, for the run paths that never render through the export registry (python, pyrates, gillespie).
         from tvbo.classes.software import Backend
-        from tvbo.export.registry import refuse_undrawn_noise
+        from tvbo.export.registry import refuse_code_in_record, refuse_undrawn_noise
         from tvbo.multiscale import lower
         from tvbo.run.cells import refuse_unexpanded_run_cells
         from tvbo.run.runners import RUNNERS
@@ -1695,6 +1695,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         lower(experiment)
         refuse_unsupported(experiment, format)
         refuse_undrawn_noise(experiment, format)
+        refuse_code_in_record(experiment, format)
         refuse_unexpanded_run_cells(experiment)
         runner = RUNNERS.get(key)
         if runner is None:

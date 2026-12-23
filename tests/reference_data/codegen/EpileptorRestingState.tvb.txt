@@ -8,162 +8,162 @@ from tvb.simulator.models.base import Model
 class EpileptorRestingState(Model):
 
     I_rs = NArray(
-        label=r":math:`I_rs`",
+        label=":math:`I_rs`",
         default=np.array([0.0]),
         domain=Range(lo=-5.0, hi=5.0, step=0.01),
         doc="""External input current to the third population (x_rs, y_rs)""",
     )
     Iext2 = NArray(
-        label=r":math:`Iext2`",
+        label=":math:`Iext2`",
         default=np.array([0.45]),
         domain=Range(lo=0.0, hi=1.0, step=0.05),
         doc="""External input current to the second population (x2, y2)""",
     )
     Iext = NArray(
-        label=r":math:`Iext`",
+        label=":math:`Iext`",
         default=np.array([3.1]),
         domain=Range(lo=1.5, hi=5.0, step=0.1),
         doc="""External input current to the first population (x1, y1)""",
     )
     K_rs = NArray(
-        label=r":math:`K_rs`",
+        label=":math:`K_rs`",
         default=np.array([1.0]),
         domain=Range(lo=0.0, hi=10.0, step=0.001),
         doc="""Coupling scaling on a fast time scale""",
     )
     Kf = NArray(
-        label=r":math:`Kf`",
+        label=":math:`Kf`",
         default=np.array([0.0]),
         domain=Range(lo=0.0, hi=4.0, step=0.5),
         doc="""Coupling scaling on a fast time scale""",
     )
     Ks = NArray(
-        label=r":math:`Ks`",
+        label=":math:`Ks`",
         default=np.array([0.0]),
         domain=Range(lo=-4.0, hi=4.0, step=0.1),
         doc="""Permittivity coupling, that is from the very fast time scale         toward the slow time scale""",
     )
     Kvf = NArray(
-        label=r":math:`Kvf`",
+        label=":math:`Kvf`",
         default=np.array([0.0]),
         domain=Range(lo=0.0, hi=4.0, step=0.5),
         doc="""Coupling scaling on a very fast time scale""",
     )
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([1.0]),
         doc="""Coefficient of the cubic term in the first state-variable x1""",
     )
     a_rs = NArray(
-        label=r":math:`a_rs`",
+        label=":math:`a_rs`",
         default=np.array([-2.0]),
         domain=Range(lo=-5.0, hi=5.0, step=0.01),
         doc="""Vertical shift of the configurable nullcline         in the state-variable y_rs""",
     )
     aa = NArray(
-        label=r":math:`aa`",
+        label=":math:`aa`",
         default=np.array([6.0]),
         doc="""Linear coefficient in the fifth state-variable y2""",
     )
     alpha_rs = NArray(
-        label=r":math:`alpha_rs`",
+        label=":math:`alpha_rs`",
         default=np.array([1.0]),
         domain=Range(lo=-5.0, hi=5.0, step=0.0001),
         doc="""Constant parameter to scale the rate of feedback from the         slow variable y_rs to the fast variable x_rs""",
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([3.0]),
         doc="""Coefficient of the squared term in the first state-variable x1""",
     )
     b_rs = NArray(
-        label=r":math:`b_rs`",
+        label=":math:`b_rs`",
         default=np.array([-10.0]),
         domain=Range(lo=-20.0, hi=15.0, step=0.01),
         doc="""Linear coefficient of the state-variable y_rs""",
     )
     bb = NArray(
-        label=r":math:`bb`",
+        label=":math:`bb`",
         default=np.array([2.0]),
         doc="""Linear coefficient of lowpass excitatory coupling in the fourth         state-variable x2""",
     )
     beta_rs = NArray(
-        label=r":math:`beta_rs`",
+        label=":math:`beta_rs`",
         default=np.array([1.0]),
         domain=Range(lo=-5.0, hi=5.0, step=0.0001),
         doc="""Constant parameter to scale the rate of feedback from the         slow variable y_rs to itself""",
     )
     c = NArray(
-        label=r":math:`c`",
+        label=":math:`c`",
         default=np.array([1.0]),
         doc="""Additive coefficient for the second state-variable y1,         called :math:'y_{0}' in Jirsa et al""",
     )
     d = NArray(
-        label=r":math:`d`",
+        label=":math:`d`",
         default=np.array([5.0]),
         doc="""Coefficient of the squared term in the second state-variable y1""",
     )
     d_rs = NArray(
-        label=r":math:`d_rs`",
+        label=":math:`d_rs`",
         default=np.array([0.02]),
         domain=Range(lo=0.0001, hi=1.0, step=0.0001),
         doc="""Temporal scaling of the whole third system (x_rs, y_rs)""",
     )
     e_rs = NArray(
-        label=r":math:`e_rs`",
+        label=":math:`e_rs`",
         default=np.array([3.0]),
         domain=Range(lo=-5.0, hi=5.0, step=0.0001),
         doc="""Coefficient of the squared term in the sixth state-variable x_rs""",
     )
     f_rs = NArray(
-        label=r":math:`f_rs`",
+        label=":math:`f_rs`",
         default=np.array([1.0]),
         domain=Range(lo=-5.0, hi=5.0, step=0.0001),
         doc="""Coefficient of the cubic term in the sixth state-variable x_rs""",
     )
     gamma_rs = NArray(
-        label=r":math:`gamma_rs`",
+        label=":math:`gamma_rs`",
         default=np.array([1.0]),
         domain=Range(lo=-1.0, hi=1.0, step=0.1),
         doc="""Constant parameter to reproduce FHN dynamics where         excitatory input currents are negative""",
     )
     p = NArray(
-        label=r":math:`p`",
+        label=":math:`p`",
         default=np.array([0.0]),
         domain=Range(lo=-1.0, hi=1.0, step=0.1),
         doc="""Linear coefficient""",
     )
     r = NArray(
-        label=r":math:`r`",
+        label=":math:`r`",
         default=np.array([0.00035]),
         domain=Range(lo=0.0, hi=0.001, step=5e-05),
         doc="""Temporal scaling in the third state-variable z,         called :math:'1/	au_{0}' in Jirsa et al""",
     )
     slope = NArray(
-        label=r":math:`slope`",
+        label=":math:`slope`",
         default=np.array([0.0]),
         domain=Range(lo=-16.0, hi=6.0, step=0.1),
         doc="""Linear coefficient in the first state-variable x1""",
     )
     tau = NArray(
-        label=r":math:`tau`",
+        label=":math:`tau`",
         default=np.array([10.0]),
         doc="""Temporal scaling coefficient in the fifth state-variable y2""",
     )
     tau_rs = NArray(
-        label=r":math:`tau_rs`",
+        label=":math:`tau_rs`",
         default=np.array([1.0]),
         domain=Range(lo=1.0, hi=5.0, step=0.01),
         doc="""Temporal scaling coefficient in the third population (x_rs, y_rs)""",
     )
     tt = NArray(
-        label=r":math:`tt`",
+        label=":math:`tt`",
         default=np.array([1.0]),
         domain=Range(lo=0.001, hi=10.0, step=0.001),
         doc="""Time scaling of the Epileptor""",
     )
     x0 = NArray(
-        label=r":math:`x0`",
+        label=":math:`x0`",
         default=np.array([-1.6]),
         domain=Range(lo=-3.0, hi=-1.0, step=0.1),
         doc="""Epileptogenicity parameter""",

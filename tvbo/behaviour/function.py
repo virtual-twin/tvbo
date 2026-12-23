@@ -21,6 +21,7 @@ import sympy
 from sympy import Eq, IndexedBase, Lambda, Symbol, lambdify
 
 from tvbo.behaviour._runtime import Catalogued
+from tvbo.parse.text import mathematical_values
 
 
 class FunctionBehaviour(Catalogued):
@@ -242,7 +243,9 @@ class FunctionBehaviour(Catalogued):
         """
         # Lazy import to avoid circular dependency
         from tvbo.codegen.functions import generate_function
+        from tvbo.export import refuse_code_in_record
 
+        refuse_code_in_record(self, format, user_functions or ())
         return generate_function(
             self,
             format=format,
@@ -353,7 +356,7 @@ class FunctionBehaviour(Catalogued):
         parameters.update(self.get_parameters())
         eq = equation.rhs
         if fill_in_parameters:
-            eq = eq.subs(parameters)
+            eq = eq.subs(mathematical_values(parameters))
         eq = eq.subs("e", "E")
         arguments = equation.lhs.args + tuple([k for k in parameters.keys() if Symbol(k) in eq.free_symbols])
         function = lambdify(arguments, eq, modules=modules)
@@ -553,7 +556,9 @@ class LossFunctionBehaviour(FunctionBehaviour):
         """
         # Lazy import to avoid circular dependency
         from tvbo.codegen.functions import generate_loss_function
+        from tvbo.export import refuse_code_in_record
 
+        refuse_code_in_record(self, format, user_functions or ())
         return generate_loss_function(
             self,
             format=format,

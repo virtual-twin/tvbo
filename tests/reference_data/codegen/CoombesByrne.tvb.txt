@@ -8,31 +8,31 @@ from tvb.simulator.models.base import Model
 class CoombesByrne(Model):
 
     Delta = NArray(
-        label=r":math:`Delta`",
+        label=":math:`Delta`",
         default=np.array([0.5]),
         domain=Range(lo=0.0, hi=10.0, step=0.01),
         doc="""Half-width of heterogeneous noise distribution""",
     )
     alpha = NArray(
-        label=r":math:`alpha`",
+        label=":math:`alpha`",
         default=np.array([0.95]),
         domain=Range(lo=0.0, hi=10.0, step=0.01),
         doc="""Parameter of the alpha-function""",
     )
     eta = NArray(
-        label=r":math:`eta`",
+        label=":math:`eta`",
         default=np.array([20.0]),
         domain=Range(lo=-10.0, hi=10.0, step=0.0001),
         doc="""Constant parameter to scale the rate of feedback from the             firing rate variable to itself""",
     )
     k = NArray(
-        label=r":math:`k`",
+        label=":math:`k`",
         default=np.array([1.0]),
         domain=Range(lo=0.0, hi=5.0, step=0.01),
         doc="""Local coupling strength""",
     )
     v_syn = NArray(
-        label=r":math:`v_syn`",
+        label=":math:`v_syn`",
         default=np.array([-10.0]),
         domain=Range(lo=-20.0, hi=0.0, step=0.01),
         doc="""QIF membrane reversal potential""",

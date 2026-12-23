@@ -103,7 +103,8 @@ coupling_inputs:
 state_variables:
   y0:
     name: y0
-    label: Pyramidal membrane potential (position)
+    label: EPSP from the pyramidal cells
+    description: Acts on the excitatory and the inhibitory interneurons.
     equation:
       rhs: y3
       latex: false
@@ -127,7 +128,8 @@ state_variables:
     equation_order: 1
   y1:
     name: y1
-    label: Excitatory interneuron membrane potential (position)
+    label: EPSP from the excitatory interneurons and external input
+    description: Acts on the pyramidal cells, whose membrane potential is y1 - y2.
     equation:
       rhs: y4
       latex: false
@@ -151,7 +153,8 @@ state_variables:
     equation_order: 1
   y2:
     name: y2
-    label: Inhibitory interneuron membrane potential (position)
+    label: IPSP from the inhibitory interneurons
+    description: Acts on the pyramidal cells, whose membrane potential is y1 - y2.
     equation:
       rhs: y5
       latex: false

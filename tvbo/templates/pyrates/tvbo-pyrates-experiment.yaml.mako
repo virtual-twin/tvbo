@@ -11,6 +11,8 @@
 <%
 import numpy as np
 
+from tvbo.codegen.pyrates import circuit_label
+
 # Can be used with either:
 # - A single Dynamics model (creates single-node experiment)
 # - A Network object (creates multi-node experiment)
@@ -38,7 +40,7 @@ nodes = {}
 edges = []
 
 if is_network:
-    circuit_name = getattr(network, 'label', None) or getattr(network, 'name', None) or "tvbo_circuit"
+    circuit_name = circuit_label(getattr(network, 'label', None) or getattr(network, 'name', None) or "tvbo_circuit")
 
     # Check if network has schema-based nodes with individual dynamics
     dynamics_library = context.get('dynamics') or {}
@@ -55,7 +57,7 @@ if is_network:
         for node in network.nodes:
             node_id = node.id
             node_label = getattr(node, 'label', None) or f"node_{node_id}"
-            safe_label = str(node_label).replace(" ", "_").replace("-", "_")
+            safe_label = circuit_label(node_label)
 
             # Get dynamics for this node
             dyn = None
@@ -113,8 +115,8 @@ if is_network:
                     if n.id == tgt_id:
                         tgt_label = getattr(n, 'label', None) or f"node_{tgt_id}"
 
-                src_label = str(src_label).replace(" ", "_").replace("-", "_")
-                tgt_label = str(tgt_label).replace(" ", "_").replace("-", "_")
+                src_label = circuit_label(src_label)
+                tgt_label = circuit_label(tgt_label)
 
                 src_model = nodes.get(src_label, "node")
                 tgt_model = nodes.get(tgt_label, "node")
@@ -211,7 +213,7 @@ if is_network:
 
         # Create nodes
         for i, label in enumerate(node_labels):
-            safe_label = str(label).replace(" ", "_").replace("-", "_")
+            safe_label = circuit_label(label)
             nodes[safe_label] = model_name
 
         # Create edges from weights matrix
@@ -229,8 +231,8 @@ if is_network:
                 for j in range(n_nodes):
                     w = float(weights[i, j])
                     if w != 0.0:
-                        src_label = str(node_labels[i]).replace(" ", "_").replace("-", "_")
-                        tgt_label = str(node_labels[j]).replace(" ", "_").replace("-", "_")
+                        src_label = circuit_label(node_labels[i])
+                        tgt_label = circuit_label(node_labels[j])
                         edges.append({
                             'src': src_label,
                             'tgt': tgt_label,

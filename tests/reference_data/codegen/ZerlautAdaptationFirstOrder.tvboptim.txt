@@ -11,7 +11,7 @@ class ZerlautAdaptationFirstOrder(AbstractDynamics):
     """ZerlautAdaptationFirstOrder neural mass model."""
 
     STATE_NAMES = ("E", "I", "W_e", "W_i", "ou_drift")
-    INITIAL_STATE = (0.1, 0.1, 0.1, 0.1, 0.1)
+    INITIAL_STATE = (0.1, 0.1, 0.1, 0.0, 0.0)
     AUXILIARY_NAMES = (
         "lc_E",
         "lc_I",

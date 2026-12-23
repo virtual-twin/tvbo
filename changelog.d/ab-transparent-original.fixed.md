@@ -1,0 +1,1 @@
+- The A/B composite lays a transparent original on white: its transparent pixels were drawn black, which hid black axes and labels.

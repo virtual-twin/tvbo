@@ -605,7 +605,7 @@ def test_a_band_whose_output_is_not_a_pair_of_edges_is_rejected():
 
     code = bsplot.render_code(_cartesian_figure(), TAHER_BASE, "out.png")
     scope: dict = {"np": np, "_resolve_dim": resolve_dim}
-    for name in ("_coord", "_channel", "_along", "_edges"):
+    for name in ("_coord", "_channel", "_without_single", "_along", "_edges"):
         exec(re.search(rf"^def {name}\(.*?(?=^def |\Z)", code, re.S | re.M).group(0), scope)
     x = np.arange(5.0)
     pair = xr.DataArray(np.stack([x - 1, x + 1], axis=1), dims=("time", "bound"), coords={"time": x})
@@ -1134,6 +1134,44 @@ def test_a_spine_ends_on_the_ticks_a_panel_declares():
     plt.close(fig)
     assert untrimmed is None
     assert bounds == (0.2, 0.75), "the data starts at 0.2, below the first tick, so the spine starts there"
+
+
+def test_powers_of_ten_keep_their_minus_under_computer_modern():
+    r"""Under the `cm` math font matplotlib's `\mathdefault` has no minus sign, so a log axis would print a dummy symbol in `10^{-1}`."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from tvbo.plot import axis_rule
+
+    with plt.rc_context({"mathtext.fontset": "cm"}):
+        fig, ax = plt.subplots()
+        ax.semilogy([1, 2], [1e-3, 1e1])
+        axis_rule.powers_in_math_font(fig)
+        fig.canvas.draw()
+        labels = [tick.get_text() for tick in ax.get_yticklabels()]
+        plt.close(fig)
+    assert "${10^{-1}}$" in labels and not any("mathdefault" in label for label in labels)
+
+
+def test_a_log_axis_keeps_its_own_base_under_computer_modern():
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from tvbo.plot import axis_rule
+
+    with plt.rc_context({"mathtext.fontset": "cm"}):
+        fig, ax = plt.subplots()
+        ax.set_xscale("log", base=2)
+        ax.plot([1, 2, 4, 64], [1, 2, 3, 4])
+        axis_rule.powers_in_math_font(fig)
+        fig.canvas.draw()
+        labels = [tick.get_text() for tick in ax.get_xticklabels()]
+        plt.close(fig)
+    assert {"${2^{0}}$", "${2^{6}}$"} <= set(labels)
 
 
 def test_custom_panel_legend_is_applied_after_its_drawer():
@@ -2578,3 +2616,13 @@ def test_render_code_bar_mark_with_categories_on_y_is_horizontal():
     code = bsplot.render_code(fig, TAHER_BASE, "out.png")
     assert "ax.barh(" in code
     assert "ax.bar(_x," not in code
+
+
+@pytest.mark.parametrize("corner", ["upper left", "upper right", "lower left", "lower right"])
+def test_an_inside_corner_places_the_letter_inside_the_axes_at_that_corner(corner):
+    """A letter is drawn by bsplot at (x_shift, 1 + y_shift) in axes fractions, so a lower corner's shift is counted down from the top of the axes."""
+    place = bsplot._PANEL_NUM_LOC[corner]
+    x, y = place["x_shift"], 1.0 + place["y_shift"]
+    vertical, horizontal = corner.split()
+    assert 0.0 <= x <= 1.0 and 0.0 <= y <= 1.0
+    assert (y < 0.5) == (vertical == "lower") and (x < 0.5) == (horizontal == "left")

@@ -8,7 +8,7 @@ from tvb.simulator.models.base import Model
 class MannevilleSimpleMap(Model):
 
     epsilon = NArray(
-        label=r":math:`epsilon`",
+        label=":math:`epsilon`",
         default=np.array([0.1]),
         doc="""Intermittency control ε.""",
     )

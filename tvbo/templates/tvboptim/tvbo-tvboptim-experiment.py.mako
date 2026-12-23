@@ -48,8 +48,8 @@ from tvbo.templates.tvboptim.utils import (
     graph_selection, observation_axes, parameter_keypath,
     has_host_pipeline, pipeline_stage_is_host, observation_closure, data_source_arrays, selection_settings, stage_clock_settings, stage_definitions, monitor_class_name,
     analysis_settings, set_literal, forward_traced_observations, functions_by_name,
-    resolve_distribution, distribution_family, draw_expression, initial_condition_draw, initial_state_distribution,
-    stochastic_moments, resolve_parameter_starts, refuse_axis_on_parameter_start, refuse_initial_value_on_parameter_start, free_parameter_ref,
+    resolve_distribution, distribution_family, draw_expression, initial_condition_draw, initial_state_key, initial_state_distribution,
+    stochastic_moments, resolve_parameter_starts, refuse_axis_on_parameter_start, refuse_unknown_axis_parameter, refuse_initial_value_on_parameter_start, free_parameter_ref,
     refuse_seed_outside_key_range, refuse_trial_starts_under_algorithms, resolve_optimization_starts, is_simple_callable,
     kwargs_code, literal_code, spells_literal, called_name, laid_functions,
 )
@@ -138,7 +138,9 @@ all_couplings = context['all_couplings']
 
 # External-input scope keys for the shared dotted-ref resolver AND for exploration/free-parameter axes: a swept or fitted `<event>.<param>` writes to `state.external.<event>.<param>`, where the emitted ExternalInput reads it, not to `state.dynamics`. Resolved here because `parameter_keypath` needs it from its first caller onwards.
 from tvbo.templates.tvboptim.utils import active_stimulus_events as _active_stimulus_events
-external_input_keys = {str(ev.name) for ev in _active_stimulus_events(experiment)}
+# Every external input also reads an `amplitude` and, where it draws or records several trials, a `trial`, declared or not.
+external_input_parameters = {str(ev.name): {'amplitude', 'trial', *map(str, ev.parameters or ())} for ev in _active_stimulus_events(experiment)}
+external_input_keys = set(external_input_parameters)
 
 # Which coupling feeds each coupling input (local terms dropped), and the coupling-input key tvboptim's state holds a coupling under.
 ci_coupling_map, _to_ci_key = coupling_input_wiring(model, all_couplings)
@@ -368,6 +370,7 @@ parameter_start_names = {(_g['owner_kind'], _g['owner'] if _g['owner_kind'] == '
 dyn_start_names = parameter_start_names.get(('dynamics', None), set())
 # What a seed axis reseeds without noise: the draws that follow the run's seed.
 seeded_parameter_starts = any(_g['seeded'] for _g in parameter_start_groups)
+seeded_initial_states = from_working_point is None and any(not _info['own_seed'] for _info in sv_distribution_info.values())
 edge_parameter_starts = any(_g['edges'] for _g in parameter_start_groups)
 trial_parameter_starts = any(_g['trial'] for _g in parameter_start_groups)
 # Handed to every create_network() call the module makes, so a runtime random_seed keys the draws as it keys the noise.
@@ -763,6 +766,14 @@ for expl in exploration_list:
             'element_idx': None,
             'reduce': _reduce_stat,
         }
+        if is_coupling_param:
+            refuse_unknown_axis_parameter(str(axis.parameter), f"coupling '{prefix}'", pname, (p.name for p in (all_couplings[prefix].parameters or {}).values()))
+        elif is_external_param:
+            refuse_unknown_axis_parameter(str(axis.parameter), f"external input '{prefix}'", pname, external_input_parameters[prefix])
+        elif source_key == 'execution':
+            refuse_unknown_axis_parameter(str(axis.parameter), "the execution", pname, ("random_seed",))
+        elif not (is_network_param or is_noise_param or is_ic):
+            refuse_unknown_axis_parameter(str(axis.parameter), f"the dynamics '{model.name}'", pname, param_names)
         # A parameter that declares its start is written from it at build time and in every seed cell, so an axis on it, or on what its equation reads, is refused.
         if is_coupling_param:
             refuse_axis_on_parameter_start(str(axis.parameter), 'coupling', prefix, pname, parameter_start_groups)
@@ -848,19 +859,19 @@ for expl in exploration_list:
         if source_key == 'execution' and pname == 'random_seed':
             # With no noise, or a strategy whose body never reaches the grid binding, every cell comes out identical under a genuine-looking ensemble dimension, so fail rather than ship a fake one.
             _bypasses_grid = _bypasses_grid_of(experiment, expl)
-            # A parameter drawn under the run's seed is a consumer too: every cell draws its own start.
-            _seed_unread = not has_noise and not seeded_parameter_starts
+            # A parameter or an initial state drawn under the run's seed is a consumer too: every cell draws its own.
+            _seed_unread = not has_noise and not seeded_parameter_starts and not seeded_initial_states
             if _seed_unread or _bypasses_grid:
                 _why = (
                     "this experiment's integration declares no noise (every state's "
-                    "sigma is 0)" if _seed_unread else
+                    "sigma is 0) and draws no parameter or initial state under the run's seed" if _seed_unread else
                     "this exploration's body (strategy %r) never reaches the per-cell grid "
                     "binding that applies the seed" % str(getattr(expl, 'strategy', None) or 'grid')
                 )
                 raise ValueError(
                     "exploration axis 'execution.random_seed' has no consumer in "
-                    "exploration %r: the seed reseeds the stochastic solver's PRNG key, "
-                    "but %s, so every cell would produce an identical result. Either "
+                    "exploration %r: the seed keys the solver's noise and every draw that "
+                    "follows the run's seed, but %s, so every cell would produce an identical result. Either "
                     "make the seed reachable (give the integration noise, and use the "
                     "default grid strategy), or drop the axis and vary the ensemble "
                     "through a mechanism that does apply here (e.g. Exploration.n_trials "
@@ -1766,21 +1777,17 @@ def create_network(
     )
 
 % if sv_distribution_info:
-def _sample_initial_conditions(state, key=None):
+def _sample_initial_conditions(state, seed=None):
     """Sample initial conditions from state variable distributions.
 
-    Each state variable with a ``distribution`` is redrawn per-node from it, keyed by that
-    distribution's OWN resolved seed (``distribution.seed`` overriding ``execution.random_seed``)
-    with the variable's index folded in — so variables that share a seed still draw independently,
-    which is the same key construction the trial ensemble uses. An explicit ``key`` overrides the
-    per-distribution seeds and is folded the same way.
+    Each state variable with a ``distribution`` is redrawn per-node from it, keyed by that distribution's resolved seed (``distribution.seed`` overriding ``execution.random_seed``) with the variable's index folded in, so variables that share a seed still draw independently, which is the same key construction the trial ensemble uses. *seed* stands in for the run's seed, as a cell of a seed axis passes its own: a distribution without a seed of its own draws under it, one with its own keeps its draw.
     """
     ic = state.initial_state.dynamics  # (n_states,) broadcast or (n_states, n_nodes)
     # Ensure per-node shape so sampling produces independent values per node
     if ic.ndim == 1:
         ic = jnp.broadcast_to(ic[:, None], (ic.shape[0], n_nodes)).copy()
 % for _si, (_sv_name, _sv_info) in enumerate(sv_distribution_info.items()):
-    _k${_si} = jax.random.fold_in(key if key is not None else jax.random.key(${_sv_info['seed']}), ${_si})
+    _k${_si} = jax.random.fold_in(${initial_state_key(_sv_info)}, ${_si})
     ic = ic.at[${_sv_info['idx']}].set(${initial_condition_draw(_sv_info, '_k%d' % _si, '(n_nodes,)')})
 % endfor
     state.initial_state.dynamics = ic
@@ -1814,7 +1821,7 @@ def _sample_initial_conditions(state, key=None):
 # network_observation_measures) and passed in as `network_obs_measures`;
 # values are materialized at run_experiment() time from the network (or a
 # `network_observations` override).
-_NETWORK_OBS_MEASURES = {${', '.join("'%s': '%s'" % (k, v) for k, v in network_obs_measures.items())}}
+_NETWORK_OBS_MEASURES = ${dict(network_obs_measures)}
 % for _on in _measure_bound_obs:
 ${_on} = None  # network observation <- ${network_obs_measures[_on]}
 % endfor
@@ -2212,7 +2219,7 @@ def run_simulation(
     def _open_window(_st):
         """The initial condition a scan opens from: sampled defaults, declared per-node overrides, then any supplied operating point."""
     % if sv_distribution_info:
-        _st = _sample_initial_conditions(_st)
+        _st = _sample_initial_conditions(_st, kwargs.get('random_seed'))
     % endif
         _st = _apply_node_overrides(_st)
     % if from_working_point:
@@ -3657,19 +3664,6 @@ ${folded_cells(_base_stream_names, _base_bs)}
         return _element_base_fn(s)
 % endif
 
-% if has_noise and any(ax.get('is_seed') for ax in expl['axes']):
-    ## config.noise.key is a live runtime leaf read per solve, so varying it per cell needs no re-prepare and composes with the vmap.
-    _seed_base_fn = observable_fn
-<% _seed_vals = next((ax['values'] for ax in expl['axes'] if ax.get('is_seed')), []) %>\
-    def observable_fn(s):
-        s.noise.key = jax.random.key(jnp.asarray(s.dynamics._noise_seed, dtype=jnp.uint32))
-        % for _tev in trial_bank_events:
-        ## The cell's position along the seed axis is the recorded trial it plays, so seed i of the ensemble meets trial i of the recording.
-        s.external.${_tev.name}.trial = jnp.argmax(jnp.asarray(${list(_seed_vals)}) == jnp.asarray(s.dynamics._noise_seed)).astype(float)
-        % endfor
-        return _seed_base_fn(s)
-% endif
-
 <%
     ic_axes = [ax for ax in expl['axes'] if ax.get('is_ic')]
 %>
@@ -3684,14 +3678,42 @@ ${folded_cells(_base_stream_names, _base_bs)}
 % endif
 
 <%
-    _seed_cell_starts = seeded_parameter_starts and any(ax.get('is_seed') for ax in expl['axes'])
+    _on_seed_axis = any(ax.get('is_seed') for ax in expl['axes'])
+    _seed_opens = seeded_initial_states and _on_seed_axis
+%>
+% if _seed_opens:
+    def _at_cell_seed(s):
+        """*s* opened from the initial state its cell's seed draws, under the declared per-node overrides and any supplied operating point, as the experiment declared at that seed opens."""
+        return _apply_seed_dynamics(_apply_node_overrides(_sample_initial_conditions(s, s.dynamics._noise_seed)))
+% endif
+% if _on_seed_axis and (has_noise or _seed_opens):
+    ## config.noise.key is a live runtime leaf read per solve, so varying it per cell needs no re-prepare and composes with the vmap. The seed is applied before the initial-condition axes, whose swept value is written over the state it draws.
+    _seed_base_fn = observable_fn
+<% _seed_vals = next(ax['values'] for ax in expl['axes'] if ax.get('is_seed')) %>\
+    def observable_fn(s):
+        % if has_noise:
+        s.noise.key = jax.random.key(jnp.asarray(s.dynamics._noise_seed, dtype=jnp.uint32))
+        % endif
+        % if _seed_opens and expl.get('n_trials', 1) <= 1:
+        ## Each trial of an ensemble draws its own initial state under the cell's seed instead (`_sample_ics`).
+        s = _at_cell_seed(s)
+        % endif
+        % for _tev in trial_bank_events:
+        ## The cell's position along the seed axis is the recorded trial it plays, so seed i of the ensemble meets trial i of the recording.
+        s.external.${_tev.name}.trial = jnp.argmax(jnp.asarray(${list(_seed_vals)}) == jnp.asarray(s.dynamics._noise_seed)).astype(float)
+        % endfor
+        return _seed_base_fn(s)
+% endif
+
+<%
+    _seed_cell_starts = seeded_parameter_starts and _on_seed_axis
     _trial_cell_starts = trial_parameter_starts and expl.get('n_trials', 1) > 1
     if _trial_cell_starts and expl['algorithms']:
         refuse_trial_starts_under_algorithms(expl['name'], parameter_start_groups)
     _trial_index = ['_ti'] if _trial_cell_starts or _trial_cell_network else []
     _trial_indices = ['jnp.arange(_n_trials)'] if _trial_cell_starts or _trial_cell_network else []
     # Each trial draws its starts under its cell's seed: the swept one on a seed axis, else the run's.
-    _trial_starts = f"_apply_parameter_starts(s, {'s.dynamics._noise_seed' if any(ax.get('is_seed') for ax in expl['axes']) else '_run_seed'}, _start_n, _start_edges, trial=_ti)"
+    _trial_starts = f"_apply_parameter_starts(s, {'s.dynamics._noise_seed' if _on_seed_axis else '_run_seed'}, _start_n, _start_edges, trial=_ti)"
 %>\
 % if _seed_cell_starts or _trial_cell_starts:
     # A cell of the seed axis is the experiment at that seed, and a trial of the ensemble that experiment's trial, so each starts from the parameters create_network() draws for it, over the same edges.
@@ -3700,7 +3722,7 @@ ${folded_cells(_base_stream_names, _base_bs)}
     _start_n = _network.graph.weights.shape[0]
     _start_edges = ${'_compact_edge_list(_network.graph)[0]' if edge_parameter_starts else 'None'}
 % endif
-% if _trial_cell_starts and not any(ax.get('is_seed') for ax in expl['axes']):
+% if _trial_cell_starts and not _on_seed_axis:
     _run_seed = ${random_seed} if kwargs.get('random_seed') is None else kwargs['random_seed']
 % endif
 % if expl.get('n_trials', 1) > 1 and stochastic_param_info:
@@ -3782,15 +3804,21 @@ ${map_trials(_pmode_s, _pbatch_s, _trial_noises)}\
     # Keyed fold_in(fold_in(key(seed), sv_index), i): the variable index first decorrelates variables sharing a seed, the trial index keeps each IC independent of n_trials.
     _n_trials = ${expl['n_trials']}
 
-    def _sample_ics(i):
+    def _sample_ics(i, seed=None):
         ic = _expl_state.initial_state.dynamics  # (n_states, n_nodes)
     % for _si, (_sv_name, _sv_info) in enumerate(sv_distribution_info.items()):
-        _k${_si} = jax.random.fold_in(jax.random.fold_in(jax.random.key(${_sv_info['seed']}), ${_si}), i)
+        _k${_si} = jax.random.fold_in(jax.random.fold_in(${initial_state_key(_sv_info)}, ${_si}), i)
         ic = ic.at[${_sv_info['idx']}].set(${initial_condition_draw(_sv_info, '_k%d' % _si, 'ic[%s].shape' % _sv_info['idx'])})
     % endfor
         return ic
 
+% if _seed_opens:
+    def _cell_trial_ics(s):
+        """The initial state of every trial of the cell *s*, drawn under the cell's seed."""
+        return jax.vmap(lambda i: _sample_ics(i, s.dynamics._noise_seed))(jnp.arange(_n_trials))
+% else:
     _trial_ics = jax.vmap(_sample_ics)(jnp.arange(_n_trials))  # (n_trials, n_states, n_nodes)
+% endif
 
     _base_ic_observable = observable_fn
 
@@ -3801,6 +3829,9 @@ ${map_trials(_pmode_s, _pbatch_s, _trial_noises)}\
 % if has_host_pipeline_obs or _rec_host:
     # A host pipeline callable cannot trace under jit, so trials run in a host loop with each solve still jitted.
     def observable_fn(s):
+    % if _seed_opens:
+        _trial_ics = _cell_trial_ics(s)
+    % endif
         def _run_trial(${', '.join(_trial_index + ['ic'])}):
     % if _trial_cell_starts:
             ${_trial_starts}
@@ -3815,6 +3846,9 @@ ${map_trials(_pmode_s, _pbatch_s, _trial_noises)}\
 % else:
     @jax.jit
     def observable_fn(s):
+    % if _seed_opens:
+        _trial_ics = _cell_trial_ics(s)
+    % endif
         def _run_trial(${', '.join(_trial_index + ['ic'])}):
     % if _trial_cell_starts:
             ${_trial_starts}
@@ -3910,6 +3944,9 @@ ${map_trials(_pmode, _pbatch, _trial_indices + ['_trial_ics'])}\
     def _algo_point_fn(_pt_state):
         # Bunch.copy() rebuilds the containers and shares the leaves, which is what a deepcopy cannot do here: the state carries a PRNG key, and deep-copying one while it is traced asserts, so a deepcopy pins the whole sweep to the sequential path.
         _ps = _pt_state.copy()
+% if _seed_opens:
+        _ps = _at_cell_seed(_ps)   # the cell's own opening, which the tuning below starts from too
+% endif
 % if _seed_cell_starts:
         _ps = _apply_parameter_starts(_ps, _ps.dynamics._noise_seed, _start_n, _start_edges)   # the cell's own start, which the tuning below then updates
 % endif
@@ -4045,9 +4082,9 @@ ${map_trials(_pmode, _pbatch, _trial_indices + ['_trial_ics'])}\
 %>
         Bunch(
 % if ax.get('element_idx') is not None:
-            name='${ax.get('label', ax['name'])}[${ax['element_idx']}]',
+            name=${repr(f"{ax.get('label', ax['name'])}[{ax['element_idx']}]")},
 % else:
-            name='${ax.get('label', ax['name'])}',
+            name=${repr(str(ax.get('label', ax['name'])))},
 % endif
 % if ax.get('builder_expr'):
             ## A vector-valued point has no scalar to key on, so the coordinate is its index; a scalar-valued one keys on the value, which an index would replace with 0..n-1 downstream.
@@ -4311,9 +4348,9 @@ def run_experiment(
     model_fn = sim_result.model_fn
     default_state = sim_result.state
     result_transient = sim_result.result_transient
-    _log(f"  Simulation period: ${t1_default} ${time_unit}, dt: ${dt} ${time_unit}")
+    _log(${repr(f"  Simulation period: {t1_default} {time_unit}, dt: {dt} {time_unit}")})
     % if has_transient:
-    _log(f"  Transient period: ${transient_time} ${time_unit} (settled on (-${transient_time}, 0], warm-started via update_history)")
+    _log(${repr(f"  Transient period: {transient_time} {time_unit} (settled on (-{transient_time}, 0], warm-started via update_history)")})
     % endif
 
     # Use custom state if provided (e.g., from previous optimization)
@@ -5384,9 +5421,9 @@ if __name__ == "__main__":
 % if has_bids:
     # Load network from BIDS (BEP017)
     from tvbo import Network as TVBONetwork
-    logger.info("Loading network from BIDS: ${bids_dir}")
+    logger.info("Loading network from BIDS: %s", ${repr(bids_dir)})
     _network = TVBONetwork.from_bids(
-        "${bids_dir}",
+        ${repr(bids_dir)},
 % if structural_measures:
         structural_measures=${structural_measures},
 % endif

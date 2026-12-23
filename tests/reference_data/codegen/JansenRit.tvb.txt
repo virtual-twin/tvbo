@@ -8,79 +8,79 @@ from tvb.simulator.models.base import Model
 class JansenRit(Model):
 
     A = NArray(
-        label=r":math:`A`",
+        label=":math:`A`",
         default=np.array([3.25]),
         domain=Range(lo=2.6, hi=9.75, step=0.05),
         doc="""Maximum amplitude of EPSP [mV]""",
     )
     B = NArray(
-        label=r":math:`B`",
+        label=":math:`B`",
         default=np.array([22.0]),
         domain=Range(lo=17.6, hi=110.0, step=0.2),
         doc="""Maximum amplitude of IPSP [mV]""",
     )
     J = NArray(
-        label=r":math:`J`",
+        label=":math:`J`",
         default=np.array([135.0]),
         domain=Range(lo=65.0, hi=1350.0, step=1.0),
         doc="""Average number of synapses between three neuronal populations of the model""",
     )
     a_1 = NArray(
-        label=r":math:`a_1`",
+        label=":math:`a_1`",
         default=np.array([1.0]),
         domain=Range(lo=0.5, hi=1.5, step=0.1),
         doc="""Average probability constant of the number of synapses made by the pyramidal cells to the dendrites of the excitatory interneurons  (feedback excitatory loop)""",
     )
     a_2 = NArray(
-        label=r":math:`a_2`",
+        label=":math:`a_2`",
         default=np.array([0.8]),
         domain=Range(lo=0.4, hi=1.2, step=0.1),
         doc="""Average probability constant of the number of synapses made by the EINs to the dendrites of the PCs""",
     )
     a_3 = NArray(
-        label=r":math:`a_3`",
+        label=":math:`a_3`",
         default=np.array([0.25]),
         domain=Range(lo=0.125, hi=0.375, step=0.005),
         doc="""Average probability constant of the number of synapses made by the PCs to the dendrites of the IINs""",
     )
     a_4 = NArray(
-        label=r":math:`a_4`",
+        label=":math:`a_4`",
         default=np.array([0.25]),
         domain=Range(lo=0.125, hi=0.375, step=0.005),
         doc="""Average probability constant of the number of synapses made by the IINs to the dendrites of the PCs""",
     )
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([0.1]),
         domain=Range(lo=0.05, hi=0.15, step=0.01),
         doc="""Reciprocal of the time constant of passive membrane and all other spatially distributed delays in the dendritic network. Also called average synaptic time constant.""",
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([0.05]),
         domain=Range(lo=0.025, hi=0.075, step=0.005),
         doc="""Rate constant of the inhibitory post-synaptic potential (IPSP)""",
     )
     mu = NArray(
-        label=r":math:`mu`",
+        label=":math:`mu`",
         default=np.array([0.22]),
         domain=Range(lo=0.0, hi=0.22, step=0.01),
         doc="""Mean excitatory external input to the derivative of the state-variable y4_JR (PCs) represented by a pulse density, that consists of activity originating from adjacent and more distant cortical columns, as well as from subcortical structures (e""",
     )
     nu_max = NArray(
-        label=r":math:`nu_max`",
+        label=":math:`nu_max`",
         default=np.array([0.0025]),
         domain=Range(lo=0.00125, hi=0.00375, step=1e-05),
         doc="""Asymptotic of the sigmoid function Sigm_JR corresponds to the maximum firing rate of the neural populations""",
     )
     r = NArray(
-        label=r":math:`r`",
+        label=":math:`r`",
         default=np.array([0.56]),
         domain=Range(lo=0.28, hi=0.84, step=0.01),
         doc="""Steepness (or gain) parameter of the sigmoid function Sigm_JR""",
     )
     v0 = NArray(
-        label=r":math:`v0`",
+        label=":math:`v0`",
         default=np.array([5.52]),
         domain=Range(lo=3.12, hi=6.0, step=0.02),
         doc="""Average firing threshold (PSP) for which half of the firing rate is achieved""",

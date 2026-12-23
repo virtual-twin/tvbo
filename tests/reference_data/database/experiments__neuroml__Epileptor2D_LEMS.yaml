@@ -247,7 +247,7 @@ dynamics:
       coupling_variable: false
       equation_type: differential
       equation_order: 1
-      initial_value: 0.1
+      initial_value: 3.5
   number_of_modes: 1
   model_type: phenomenological
   system_type: continuous

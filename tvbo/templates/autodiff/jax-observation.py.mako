@@ -1,6 +1,7 @@
 <%!
 from tvbo.adapters.observation_sampling import sampling_kind
 from tvbo.codegen import render_expression
+from tvbo.templates.base.utils import argument_literal
 from tvbo.templates.tvboptim.utils import obs_equation, obs_sources
 
 def get_callable_info(func):
@@ -46,14 +47,7 @@ def get_parameters(func, pipeline_outputs, obs_period=None, dt=None, sampling_ov
                 value = str(int(round(float(obs_period) / float(dt))))
         if value is None:
             continue
-        # Quote string values that aren't numeric or pipeline references
-        if isinstance(value, str):
-            is_numeric = value.replace('.','').replace('-','').isdigit()
-            if value in pipeline_outputs:
-                value = pipeline_local(value)
-            elif not is_numeric:
-                value = f"'{value}'"
-        params[arg.name] = value
+        params[arg.name] = pipeline_local(value) if isinstance(value, str) and value in pipeline_outputs else argument_literal(value)
     return params
 
 def get_equation_rhs(func):

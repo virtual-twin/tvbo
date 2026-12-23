@@ -1,0 +1,1 @@
+- **Two layers whose labels share one template each print their own value.** A key held the results of `label_used` by the label as written, so two layers labelled `{r:.2f}` were both printed with the number of the last one.

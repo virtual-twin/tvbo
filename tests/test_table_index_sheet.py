@@ -59,7 +59,7 @@ def test_a_bare_matrix_takes_the_labels_its_label_sheets_list_in_their_order(wor
     np.testing.assert_array_equal(da.values, MATRIX)
     np.testing.assert_array_equal(da["frequency"].values, FREQUENCIES)
     np.testing.assert_array_equal(da["segment"].values, TIMES)
-    assert da["frequency"].attrs["unit"] == "Hz"
+    assert da["frequency"].attrs["units"] == "Hz"
 
 
 def test_a_one_column_variable_lies_on_its_own_values_beside_the_matrix_they_label(workbook):

@@ -19,7 +19,7 @@ Output:
 from tvbo.adapters.base import baked_opening, declared_node_count, run_seed
 from tvbo.templates.base.utils import get_coupling_terms, get_func_name
 from tvbo.semantics.coupling import accumulated_states
-from tvbo.templates.rateml.utils import cuda_code, get_boundary_str
+from tvbo.templates.rateml.utils import cuda_code, get_boundary_str, right_sides
 from tvbo.utils import network_couplings
 
 # Model name: the one sanitized identifier.
@@ -45,6 +45,8 @@ derived_vars = list(model.in_dependency_order('derived_variables').items()) if m
 _all_ct, _global_ct, _local_ct = get_coupling_terms(model)
 coupling_terms = _all_ct or ['c_glob']
 accumulated = accumulated_states(model, network_couplings(getattr(_experiment, 'network', None)))
+
+right_side = right_sides(model)
 
 # Swept parameters (for parameter space exploration)
 if 'swept_params' not in context.keys():
@@ -123,7 +125,7 @@ extern "C" __global__ void ${model_name}(
     // Derived parameters
     const float rec_speed_dt = 1.0f / global_speed / dt;
     % for dp_name, dp in derived_params:
-    const float ${dp_name} = ${cuda_code(dp.equation)};
+    const float ${dp_name} = ${cuda_code(right_side[dp_name])};
     % endfor
 
     % if noisepresent:
@@ -219,12 +221,12 @@ extern "C" __global__ void ${model_name}(
 
             // Compute derived variables
             % for dv_name, dv in derived_vars:
-            ${dv_name} = ${cuda_code(dv.equation)};
+            ${dv_name} = ${cuda_code(right_side[dv_name])};
             % endfor
 
             // Compute derivatives (forward Euler)
             % for i, (sv_name, sv) in enumerate(state_vars):
-            d${sv_name} = dt * (${cuda_code(sv.equation)});
+            d${sv_name} = dt * (${cuda_code(right_side[sv_name])});
             % endfor
 
             // Update state: the Euler step, plus sigma * sqrt(dt) * N(0, 1) where the state declares noise.
@@ -289,6 +291,8 @@ bold_states = list(bold_model.state_variables.items()) if bold_model.state_varia
 bold_derived_params = dict(bold_model.in_dependency_order('derived_parameters').items()) if bold_model.derived_parameters else {}
 bold_derived_vars = list(bold_model.in_dependency_order('derived_variables').items()) if bold_model.derived_variables else []
 
+bold_right_side = right_sides(bold_model)
+
 def get_bold_param_val(name, default):
     p = bold_params.get(name)
     if p is None:
@@ -307,7 +311,7 @@ def get_bold_param_val(name, default):
 
 // Derived constants
 % for dp_name, dp in bold_derived_params.items():
-#define ${dp_name} (${cuda_code(dp.equation)})
+#define ${dp_name} (${cuda_code(bold_right_side[dp_name])})
 % endfor
 
 extern "C" __global__ void bold_update(int n_node, float dt,
@@ -336,7 +340,7 @@ extern "C" __global__ void bold_update(int n_node, float dt,
 
         // Compute derivatives
         % for sv_name, sv in bold_states:
-        float d${sv_name} = ${cuda_code(sv.equation)};
+        float d${sv_name} = ${cuda_code(bold_right_side[sv_name])};
         % endfor
 
         // Integrate with forward Euler
@@ -351,7 +355,7 @@ extern "C" __global__ void bold_update(int n_node, float dt,
 
         // Compute BOLD signal output
         % for dv_name, dv in bold_derived_vars:
-        out[i_node * nt + it] = ${cuda_code(dv.equation)};
+        out[i_node * nt + it] = ${cuda_code(bold_right_side[dv_name])};
         % endfor
     } // i_node
 } // kernel bold_update

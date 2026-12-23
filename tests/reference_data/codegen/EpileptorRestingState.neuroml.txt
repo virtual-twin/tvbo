@@ -178,7 +178,7 @@
   <!-- ════════════════════════════════════════════════════════════════
        Component instances (default parameter values)
        ════════════════════════════════════════════════════════════════ -->
-  <Component id="EpileptorRestingState_inst" type="EpileptorRestingState" I_rs="0.0" Iext2="0.45" Iext="3.1" K_rs="1.0" Kf="0.0" Ks="0.0" Kvf="0.0" a="1.0" a_rs="-2.0" aa="6.0" alpha_rs="1.0" b="3.0" b_rs="-10.0" bb="2.0" beta_rs="1.0" c="1.0" d="5.0" d_rs="0.02" e_rs="3.0" f_rs="1.0" gamma_rs="1.0" p="0.0" r="0.00035" slope="0.0" tau="10.0" tau_rs="1.0" tt="1.0" x0="-1.6" c_x1="0" c_x2="0" c_x_rs="0" local_coupling="0" g_0="0.1" x1_0="0.1" x2_0="0.1" x_rs_0="0.1" y1_0="0.1" y2_0="0.1" y_rs_0="0.1" z_0="0.1"/>
+  <Component id="EpileptorRestingState_inst" type="EpileptorRestingState" I_rs="0.0" Iext2="0.45" Iext="3.1" K_rs="1.0" Kf="0.0" Ks="0.0" Kvf="0.0" a="1.0" a_rs="-2.0" aa="6.0" alpha_rs="1.0" b="3.0" b_rs="-10.0" bb="2.0" beta_rs="1.0" c="1.0" d="5.0" d_rs="0.02" e_rs="3.0" f_rs="1.0" gamma_rs="1.0" p="0.0" r="0.00035" slope="0.0" tau="10.0" tau_rs="1.0" tt="1.0" x0="-1.6" c_x1="0" c_x2="0" c_x_rs="0" local_coupling="0" g_0="0.1" x1_0="-1.6" x2_0="-1.0" x_rs_0="0.1" y1_0="-12.5" y2_0="0.0055" y_rs_0="0.1" z_0="3.8"/>
 
 
 

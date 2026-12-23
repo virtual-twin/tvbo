@@ -2284,6 +2284,12 @@ classes:
                 inlined: true
                 description: >-
                     The labels of an axis of this analysis's output that its inputs do not label, keyed by the axis's name, each an `equation` over the analysis's arguments and literals, evaluated once, e.g. ``{frequency: {equation: {rhs: "rfftfreq(nperseg, 1 / rate)"}}}``. A coordinate of another length than the axis, on an axis no output carries or that its inputs label already, is refused.
+            units:
+                range: ResultUnit
+                multivalued: true
+                inlined: true
+                description: >-
+                    The unit of each output of this analysis and of each coordinate its inputs give none, by name, e.g. ``{peak: Hz, lag: ms}``. An analysis computes its outputs, so their units follow from no input and are stated here; a coordinate carried over from an input keeps that input's. They are written on the container's arrays as their ``units`` attribute, and a figure prints them on its axes (``Theme.unit_format``). They change no number, so stating one marks no result stale.
             type:
                 range: string
                 description: >-
@@ -2771,6 +2777,24 @@ classes:
                 range: string
                 description: >-
                     The labelled axis of the result a coordinate that is no dimension lies along. The `equation` reads an argument labelled along that axis, whose labels give the value's, and the value is joined to the result's labels, a label of the result the value lacks refused.
+
+    ResultUnit:
+        class_uri: tvbo:ResultUnit
+        description: >-
+            What one output or coordinate of an analysis is counted in, keyed by its name and written as the unit alone, e.g. ``{lag: ms, power: dB}``.
+        slots:
+            - name
+        attributes:
+            unit:
+                slot_uri: qudt:unit
+                any_of:
+                    - range: UnitEnum
+                    - range: string
+                required: true
+                annotations:
+                    simple_dict_value: true
+                description: >-
+                    The unit, from the curated vocabulary or, as on every ``unit`` slot, any other spelling recorded as written.
 
     StepArgument:
         class_uri: tvbo:StepArgument
@@ -4206,7 +4230,7 @@ classes:
             source_point:
                 range: string
                 description: >-
-                    The special points of the parent continuation the branch starts from, written '<kind>:<n>' for one point and '<kind>:all', or the bare '<kind>', for every point of that kind. <kind> is hopf, fold or bp; <n> is a nonzero integer counting from 1 for the first point, and negative counting back from -1 for the last. Anything else is refused. A periodic-orbit branch starts from Hopf points only, and unset starts from every one ('hopf:all'). A two-parameter branch must declare it: its kind decides whether a fold curve or a Hopf curve is continued, so an unset one is refused by name.
+                    The special points of the parent continuation the branch starts from, written '<kind>:<n>' for one point and '<kind>:all', or the bare '<kind>', for every point of that kind. <kind> is hopf, fold or bp; <n> is a nonzero integer counting from 1 for the first point, and negative counting back from -1 for the last. Anything else is refused. A periodic-orbit branch starts from Hopf points only, and unset starts from every one ('hopf:all'). A two-parameter branch must declare it: its kind decides whether a fold curve or a Hopf curve is continued, so an unset one is refused by name. A branch declared in the nested continuation of a periodic-orbit branch starts from that branch: from its folds ('fold:<n>', 'fold:all'), which continues the fold of limit cycles in both parameters, or 'at:<value>', from every limit cycle at which the parent continuation's free parameter takes that value, which continues the cycle in the second parameter with the first held there.
 
             # --- Branching perturbation ---
             delta_p:

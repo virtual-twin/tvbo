@@ -116,7 +116,7 @@ state_variables:
     coupling_variable: true
     equation_type: differential
     equation_order: 1
-    initial_value: 0.1
+    initial_value: 1.5
   q:
     name: q
     domain:

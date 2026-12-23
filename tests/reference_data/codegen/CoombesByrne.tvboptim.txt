@@ -11,7 +11,7 @@ class CoombesByrne(AbstractDynamics):
     """CoombesByrne neural mass model."""
 
     STATE_NAMES = ("V", "g", "q", "r")
-    INITIAL_STATE = (0.1, 0.1, 0.1, 0.1)
+    INITIAL_STATE = (0.1, 1.5, 0.1, 0.1)
     AUXILIARY_NAMES = ()
 
     DEFAULT_PARAMS = Bunch(

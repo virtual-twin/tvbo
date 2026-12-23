@@ -24,6 +24,7 @@ import sympy as sp
 from sympy.core.function import AppliedUndef
 
 from tvbo.parse.expression import ARRAY_FUNCTIONS, function_bodies
+from tvbo.parse.text import sympify
 
 EQUAL = "equal"
 DIFFERS = "differs"
@@ -304,7 +305,7 @@ class _PythonReader:
 
     def value(self, node):  # noqa: C901 — one branch per expression node kind
         if isinstance(node, ast.Constant):
-            return node.value if isinstance(node.value, str) else sp.sympify(node.value)
+            return node.value if isinstance(node.value, str) else sympify(node.value)
         if isinstance(node, ast.Name):
             if node.id not in self.environment:
                 raise Unreadable(f"line {node.lineno}: `{node.id}` is read before anything binds it")

@@ -717,7 +717,7 @@ def run_experiment(
     model_fn = sim_result.model_fn
     default_state = sim_result.state
     result_transient = sim_result.result_transient
-    _log(f"  Simulation period: 40.0 ms, dt: 1.0 ms")
+    _log("  Simulation period: 40.0 ms, dt: 1.0 ms")
 
     # Use custom state if provided (e.g., from previous optimization)
     if state is not None:

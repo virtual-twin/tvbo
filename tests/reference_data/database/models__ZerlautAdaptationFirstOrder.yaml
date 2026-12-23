@@ -878,7 +878,7 @@ state_variables:
     coupling_variable: false
     equation_type: differential
     equation_order: 1
-    initial_value: 0.1
+    initial_value: 0.0
   ou_drift:
     name: ou_drift
     domain:
@@ -895,7 +895,7 @@ state_variables:
     coupling_variable: false
     equation_type: differential
     equation_order: 1
-    initial_value: 0.1
+    initial_value: 0.0
 number_of_modes: 1
 model_type: mean_field
 system_type: continuous

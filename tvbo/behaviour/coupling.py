@@ -143,7 +143,9 @@ class CouplingBehaviour(Catalogued):
         """
         from tvbo import templates
         from tvbo.codegen import templater
+        from tvbo.export import refuse_code_in_record
 
+        refuse_code_in_record(self, format)
         coupling = self.fill_post_expression()
         fmt = format.lower()
         if fmt == "tvb":

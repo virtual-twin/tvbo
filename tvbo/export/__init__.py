@@ -15,6 +15,7 @@ from .registry import (  # noqa: F401
     list_formats,
     load,
     noise_backends,
+    refuse_code_in_record,
     refuse_undrawn_noise,
     register,
     render,

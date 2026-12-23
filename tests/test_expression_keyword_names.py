@@ -57,9 +57,14 @@ def test_an_analysis_equation_reading_a_python_keyword_is_refused_by_name():
 def test_the_keywords_a_python_expression_holds_parse_as_before():
     x = sp.Symbol("x")
     assert parse_eq("Piecewise((1, x > 0), (0, True))") == sp.Piecewise((1, x > 0), (0, True))
-    assert parse_eq("lambda x: x + 1") == sp.Lambda(x, x + 1)
     assert array_syntax("x == 1 if y is not None and not z or w else 0") == "Eq(x, 1) if y is not None and (not z) or w else 0"
     assert array_syntax("sum(x[i] for i in range(3)) @ y") == "matmul(sum((x[i] for i in range(3))), y)"
+
+
+def test_an_equation_defines_no_function_of_its_own():
+    """A `lambda` would give the names it binds another meaning than the record's."""
+    with pytest.raises(ValueError, match="'lambda' gives a name another meaning"):
+        parse_eq("lambda x: x + 1")
 
 
 @pytest.mark.parametrize(

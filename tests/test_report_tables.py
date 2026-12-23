@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from tvbo.datamodel import Figure
 from tvbo.utils import study_layout as layout_rules
 from tvbo.utils.report import (
     Scorecard,
@@ -123,6 +124,10 @@ def _fig(name, description="", label=""):
     return SimpleNamespace(name=name, description=description, label=label)
 
 
+def _figure(name, description=None):
+    return Figure(name=name, description=description, layout="a", panels={"a": {"kind": "custom"}})
+
+
 def _png(path, size=(40, 60)):
     import matplotlib
 
@@ -161,12 +166,12 @@ def test_an_unnumbered_unlabelled_figure_falls_back_to_its_name_not_a_number():
     assert figure_title(_fig("Pang2023_fit_landscape")) == "Fit landscape"
 
 
-def test_a_caption_is_the_recipe_description_with_its_line_breaks_flattened():
-    assert figure_caption(_fig("F_Fig1_a", "Two\n  lines   of prose.")) == "Two lines of prose."
+def test_a_caption_flattens_the_line_breaks_of_its_description():
+    assert figure_caption(_figure("F_Fig1_a", "Two\n  lines   of prose.")) == "Two lines of prose."
 
 
 def test_a_figure_without_a_description_captions_as_empty():
-    assert figure_caption(_fig("F_Fig1_a")) == ""
+    assert figure_caption(_figure("F_Fig1_a")) == ""
 
 
 TARGET_ROWS = [
@@ -262,6 +267,18 @@ def test_a_greyscale_scan_is_not_false_coloured(tmp_path):
     mpimg.imsave(str(grey), np.linspace(0, 1, 400).reshape(20, 20), cmap="gray")
     out = _pane_image(grey)
     assert out.shape[-1] == 3 and np.allclose(out[..., 0], out[..., 2])
+
+
+def test_a_transparent_original_is_laid_on_white(tmp_path):
+    """A transparent pixel stores black, so dropping the alpha channel would hide black axes and labels on a black ground."""
+    import matplotlib.image as mpimg
+    import numpy as np
+
+    from tvbo.utils.figure_compare import _pane_image
+
+    clear = tmp_path / "clear.png"
+    mpimg.imsave(str(clear), np.zeros((4, 4, 4)))
+    assert np.allclose(_pane_image(clear), 1.0)
 
 
 @pytest.mark.parametrize(

@@ -40,6 +40,9 @@ class ObservationBehaviour(Catalogued):
 
         from tvbo import templates
         from tvbo.codegen.templater import format_code
+        from tvbo.export import refuse_code_in_record
+
+        refuse_code_in_record(self, format)
 
         # Wrap single observation as the template expects experiment.observations dict
         class _Ctx:

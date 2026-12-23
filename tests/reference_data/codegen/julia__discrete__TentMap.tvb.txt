@@ -8,7 +8,7 @@ from tvb.simulator.models.base import Model
 class TentMap(Model):
 
     mu = NArray(
-        label=r":math:`mu`",
+        label=":math:`mu`",
         default=np.array([2.0]),
         doc="""Slope parameter μ ∈ [0,2].""",
     )

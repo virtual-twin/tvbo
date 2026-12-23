@@ -1,0 +1,1 @@
+- **`run("python")` refuses a noise it would drop.** The plain Python runner draws no noise, and an experiment that declared one ran without it and without a message, giving the trajectory of the noise-free model. It now raises `NotImplementedError` with the state variables the noise drives and the backends that draw it, as PyRates, ModelingToolkit and NeuroML do.

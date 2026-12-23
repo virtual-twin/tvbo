@@ -8,20 +8,20 @@ from tvb.simulator.models.base import Model
 class SwingingAtwood(Model):
 
     g = NArray(
-        label=r":math:`g`",
+        label=":math:`g`",
         default=np.array([9.81]),
         doc="""Gravitational acceleration.""",
     )
     l = NArray(
-        label=r":math:`l`",
+        label=":math:`l`",
         default=np.array([1.0]),
         doc="""Length of the pendulum string segment (nondimensionalized scale).""",
     )
     m1 = NArray(
-        label=r":math:`m1`", default=np.array([1.0]), doc="""Mass of pendulum bob."""
+        label=":math:`m1`", default=np.array([1.0]), doc="""Mass of pendulum bob."""
     )
     m2 = NArray(
-        label=r":math:`m2`", default=np.array([3.0]), doc="""Mass of counterweight."""
+        label=":math:`m2`", default=np.array([3.0]), doc="""Mass of counterweight."""
     )
 
     _nvar = 4

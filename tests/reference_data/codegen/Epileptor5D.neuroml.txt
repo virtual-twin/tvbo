@@ -159,7 +159,7 @@
   <!-- ════════════════════════════════════════════════════════════════
        Component instances (default parameter values)
        ════════════════════════════════════════════════════════════════ -->
-  <Component id="Epileptor5D_inst" type="Epileptor5D" Iext2="0.45" Iext="3.1" Kf="0.0" Ks="0.0" Kvf="0.0" a="1.0" aa="6.0" b="3.0" bb="2.0" c="1.0" d="5.0" modification="0.0" r="0.00035" s="4.0" slope="0.0" tau="10.0" tt="1.0" x0="-1.6" c_x1="0" c_x2="0" local_coupling="0" g_0="0.1" x1_0="0.1" x2_0="0.1" y1_0="0.1" y2_0="0.1" z_0="0.1"/>
+  <Component id="Epileptor5D_inst" type="Epileptor5D" Iext2="0.45" Iext="3.1" Kf="0.0" Ks="0.0" Kvf="0.0" a="1.0" aa="6.0" b="3.0" bb="2.0" c="1.0" d="5.0" modification="0.0" r="0.00035" s="4.0" slope="0.0" tau="10.0" tt="1.0" x0="-1.6" c_x1="0" c_x2="0" local_coupling="0" g_0="0.1" x1_0="0.1" x2_0="-1.0" y1_0="0.1" y2_0="0.1" z_0="3.5"/>
 
 
 

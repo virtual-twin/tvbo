@@ -8,107 +8,107 @@ from tvb.simulator.models.base import Model
 class hhcell_1(Model):
 
     C = NArray(
-        label=r":math:`C`",
+        label=":math:`C`",
         default=np.array([10.0]),
     )
     g_Na = NArray(
-        label=r":math:`g_Na`",
+        label=":math:`g_Na`",
         default=np.array([1200.0]),
     )
     g_K = NArray(
-        label=r":math:`g_K`",
+        label=":math:`g_K`",
         default=np.array([360.0]),
     )
     g_L = NArray(
-        label=r":math:`g_L`",
+        label=":math:`g_L`",
         default=np.array([3.0]),
     )
     E_Na = NArray(
-        label=r":math:`E_Na`",
+        label=":math:`E_Na`",
         default=np.array([50.0]),
     )
     E_K = NArray(
-        label=r":math:`E_K`",
+        label=":math:`E_K`",
         default=np.array([-77.0]),
     )
     E_L = NArray(
-        label=r":math:`E_L`",
+        label=":math:`E_L`",
         default=np.array([-54.3]),
     )
     thresh = NArray(
-        label=r":math:`thresh`",
+        label=":math:`thresh`",
         default=np.array([20.0]),
     )
     rate_am = NArray(
-        label=r":math:`rate_am`",
+        label=":math:`rate_am`",
         default=np.array([1.0]),
     )
     midpoint_am = NArray(
-        label=r":math:`midpoint_am`",
+        label=":math:`midpoint_am`",
         default=np.array([-40.0]),
     )
     scale_am = NArray(
-        label=r":math:`scale_am`",
+        label=":math:`scale_am`",
         default=np.array([10.0]),
     )
     rate_bm = NArray(
-        label=r":math:`rate_bm`",
+        label=":math:`rate_bm`",
         default=np.array([4.0]),
     )
     midpoint_bm = NArray(
-        label=r":math:`midpoint_bm`",
+        label=":math:`midpoint_bm`",
         default=np.array([-65.0]),
     )
     scale_bm = NArray(
-        label=r":math:`scale_bm`",
+        label=":math:`scale_bm`",
         default=np.array([-18.0]),
     )
     rate_ah = NArray(
-        label=r":math:`rate_ah`",
+        label=":math:`rate_ah`",
         default=np.array([0.07]),
     )
     midpoint_ah = NArray(
-        label=r":math:`midpoint_ah`",
+        label=":math:`midpoint_ah`",
         default=np.array([-65.0]),
     )
     scale_ah = NArray(
-        label=r":math:`scale_ah`",
+        label=":math:`scale_ah`",
         default=np.array([-20.0]),
     )
     rate_bh = NArray(
-        label=r":math:`rate_bh`",
+        label=":math:`rate_bh`",
         default=np.array([1.0]),
     )
     midpoint_bh = NArray(
-        label=r":math:`midpoint_bh`",
+        label=":math:`midpoint_bh`",
         default=np.array([-35.0]),
     )
     scale_bh = NArray(
-        label=r":math:`scale_bh`",
+        label=":math:`scale_bh`",
         default=np.array([10.0]),
     )
     rate_an = NArray(
-        label=r":math:`rate_an`",
+        label=":math:`rate_an`",
         default=np.array([0.1]),
     )
     midpoint_an = NArray(
-        label=r":math:`midpoint_an`",
+        label=":math:`midpoint_an`",
         default=np.array([-55.0]),
     )
     scale_an = NArray(
-        label=r":math:`scale_an`",
+        label=":math:`scale_an`",
         default=np.array([10.0]),
     )
     rate_bn = NArray(
-        label=r":math:`rate_bn`",
+        label=":math:`rate_bn`",
         default=np.array([0.125]),
     )
     midpoint_bn = NArray(
-        label=r":math:`midpoint_bn`",
+        label=":math:`midpoint_bn`",
         default=np.array([-65.0]),
     )
     scale_bn = NArray(
-        label=r":math:`scale_bn`",
+        label=":math:`scale_bn`",
         default=np.array([-80.0]),
     )
 

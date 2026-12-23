@@ -400,7 +400,7 @@ state_variables:
     coupling_variable: true
     equation_type: differential
     equation_order: 1
-    initial_value: 0.1
+    initial_value: -1.6
   x2:
     name: x2
     domain:
@@ -417,7 +417,7 @@ state_variables:
     coupling_variable: true
     equation_type: differential
     equation_order: 1
-    initial_value: 0.1
+    initial_value: -1.0
   x_rs:
     name: x_rs
     domain:
@@ -452,7 +452,7 @@ state_variables:
     coupling_variable: false
     equation_type: differential
     equation_order: 1
-    initial_value: 0.1
+    initial_value: -12.5
   y2:
     name: y2
     domain:
@@ -469,7 +469,7 @@ state_variables:
     coupling_variable: false
     equation_type: differential
     equation_order: 1
-    initial_value: 0.1
+    initial_value: 0.0055
   y_rs:
     name: y_rs
     domain:
@@ -503,7 +503,7 @@ state_variables:
     coupling_variable: false
     equation_type: differential
     equation_order: 1
-    initial_value: 0.1
+    initial_value: 3.8
 number_of_modes: 1
 model_type: phenomenological
 system_type: continuous

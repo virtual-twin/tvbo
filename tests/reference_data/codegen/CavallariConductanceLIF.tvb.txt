@@ -8,82 +8,82 @@ from tvb.simulator.models.base import Model
 class CavallariConductanceLIF(Model):
 
     V_leak = NArray(
-        label=r":math:`V_leak`",
+        label=":math:`V_leak`",
         default=np.array([-70.0]),
         doc="""Leak (resting) membrane potential, both cell types (Cavallari 2014 Methods; Martínez-Cañada 2021 Table 4A).""",
     )
     thresh = NArray(
-        label=r":math:`thresh`",
+        label=":math:`thresh`",
         default=np.array([-52.0]),
         doc="""Spike threshold, both cell types (Cavallari 2014 Methods; Martínez-Cañada 2021 Table 4A).""",
     )
     reset = NArray(
-        label=r":math:`reset`",
+        label=":math:`reset`",
         default=np.array([-59.0]),
         doc="""Reset potential after a spike, both cell types (Cavallari 2014 Methods; Martínez-Cañada 2021 Table 4A).""",
     )
     tau_refrac = NArray(
-        label=r":math:`tau_refrac`",
+        label=":math:`tau_refrac`",
         default=np.array([2.0]),
         doc="""Absolute refractory period: the spike event sets t_ref to it, and v stays at reset until t_ref has counted down to zero; interneuron: 1 ms (Cavallari 2014 Methods; Martínez-Cañada 2021 Table 4A).""",
     )
     tau_m = NArray(
-        label=r":math:`tau_m`",
+        label=":math:`tau_m`",
         default=np.array([20.0]),
         doc="""Membrane time constant, C_m / g_leak with C_m = 500 pF; interneuron: 10 ms, C_m = 200 pF (Cavallari 2014 Eq. 3; Martínez-Cañada 2021 Table 4A).""",
     )
     g_leak = NArray(
-        label=r":math:`g_leak`",
+        label=":math:`g_leak`",
         default=np.array([25.0]),
         doc="""Leak membrane conductance; interneuron: 20 nS (Cavallari 2014 Eq. 3; Martínez-Cañada 2021 Table 4A).""",
     )
     E_AMPA = NArray(
-        label=r":math:`E_AMPA`",
+        label=":math:`E_AMPA`",
         default=np.array([0.0]),
         doc="""AMPA reversal potential, both cell types (Cavallari 2014 Table 2; Martínez-Cañada 2021 Table 4B).""",
     )
     E_GABA = NArray(
-        label=r":math:`E_GABA`",
+        label=":math:`E_GABA`",
         default=np.array([-80.0]),
         doc="""GABA-A reversal potential, both cell types (Cavallari 2014 Table 2; Martínez-Cañada 2021 Table 4B).""",
     )
     tau_r_AMPA = NArray(
-        label=r":math:`tau_r_AMPA`",
+        label=":math:`tau_r_AMPA`",
         default=np.array([0.4]),
         doc="""AMPA rise time; interneuron: 0.2 ms (Cavallari 2014 Table 3; Martínez-Cañada 2021 Table 4B).""",
     )
     tau_d_AMPA = NArray(
-        label=r":math:`tau_d_AMPA`",
+        label=":math:`tau_d_AMPA`",
         default=np.array([2.0]),
         doc="""AMPA decay time; interneuron: 1 ms (Cavallari 2014 Table 3; Martínez-Cañada 2021 Table 4B).""",
     )
     tau_r_GABA = NArray(
-        label=r":math:`tau_r_GABA`",
+        label=":math:`tau_r_GABA`",
         default=np.array([0.25]),
         doc="""GABA-A rise time, both cell types (Cavallari 2014 Table 3; Martínez-Cañada 2021 Table 4B).""",
     )
     tau_d_GABA = NArray(
-        label=r":math:`tau_d_GABA`",
+        label=":math:`tau_d_GABA`",
         default=np.array([5.0]),
         doc="""GABA-A decay time, both cell types (Cavallari 2014 Table 3; Martínez-Cañada 2021 Table 4B).""",
     )
     g_AMPA_rec = NArray(
-        label=r":math:`g_AMPA_rec`",
+        label=":math:`g_AMPA_rec`",
         default=np.array([0.178]),
         doc="""Conductance of one recurrent AMPA synapse from a pyramidal cell; interneuron: 0.233 nS (Cavallari 2014 Table 2; Martínez-Cañada 2021 Table 4B).""",
     )
     g_AMPA_tha = NArray(
-        label=r":math:`g_AMPA_tha`",
+        label=":math:`g_AMPA_tha`",
         default=np.array([0.234]),
         doc="""Conductance of one thalamic (external, constant-rate) AMPA synapse; interneuron: 0.317 nS (Cavallari 2014 Table 2, AMPA external; Martínez-Cañada 2021 Table 4B).""",
     )
     g_AMPA_cort = NArray(
-        label=r":math:`g_AMPA_cort`",
+        label=":math:`g_AMPA_cort`",
         default=np.array([0.187]),
         doc="""Conductance of one cortico-cortical (external, OU-modulated rate) AMPA synapse; interneuron: 0.254 nS (Martínez-Cañada 2021 Table 4B).""",
     )
     g_GABA = NArray(
-        label=r":math:`g_GABA`",
+        label=":math:`g_GABA`",
         default=np.array([2.01]),
         doc="""Conductance of one GABA-A synapse from an interneuron; interneuron target: 2.70 nS (Cavallari 2014 Table 2; Martínez-Cañada 2021 Table 4B).""",
     )

@@ -8,47 +8,47 @@ from tvb.simulator.models.base import Model
 class JansenRit1995(Model):
 
     A = NArray(
-        label=r":math:`A`",
+        label=":math:`A`",
         default=np.array([3.25]),
         doc="""Maximum amplitude of excitatory PSP (EPSP)""",
     )
     B = NArray(
-        label=r":math:`B`",
+        label=":math:`B`",
         default=np.array([22]),
         doc="""Maximum amplitude of inhibitory PSP (IPSP)""",
     )
     C = NArray(
-        label=r":math:`C`",
+        label=":math:`C`",
         default=np.array([135]),
         doc="""Lumped connectivity constant (C = C1)""",
     )
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([100]),
         doc="""Reciprocal of EPSP time constant""",
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([50]),
         doc="""Reciprocal of IPSP time constant""",
     )
     v0 = NArray(
-        label=r":math:`v0`",
+        label=":math:`v0`",
         default=np.array([6]),
         doc="""PSP for 50% firing rate (sigmoid midpoint)""",
     )
     e0 = NArray(
-        label=r":math:`e0`",
+        label=":math:`e0`",
         default=np.array([2.5]),
         doc="""Half of maximum firing rate (2*e0 = max rate)""",
     )
     r = NArray(
-        label=r":math:`r`",
+        label=":math:`r`",
         default=np.array([0.56]),
         doc="""Steepness of sigmoid transformation""",
     )
     p = NArray(
-        label=r":math:`p`",
+        label=":math:`p`",
         default=np.array([220]),
         doc="""Mean external input (afferent pulse density)""",
     )

@@ -41,6 +41,7 @@ from tvbo.data.registry import (
     stem_entities,
     told_apart,
 )
+from tvbo.parse.text import mathematical_values
 from tvbo.utils import edge_param, is_unset, keyed_items, normalize_params, to_dict, transform_target
 from tvbo.utils.pytree import Pytree, static_record, static_spec
 from tvbo.utils.source import constructing_as_written, current_source_dir
@@ -3189,7 +3190,9 @@ class NetworkBehaviour(YamlDocument, Pytree):
         """
         if format.lower() == "pyrates":
             from tvbo.codegen.pyrates import to_pyrates_yaml_string
+            from tvbo.export import refuse_code_in_record
 
+            refuse_code_in_record(self, "pyrates-yaml")
             return to_pyrates_yaml_string(network=self, filepath=filepath)
         else:
             from tvbo.utils import to_yaml as _to_yaml
@@ -4453,14 +4456,12 @@ class NetworkBehaviour(YamlDocument, Pytree):
         """
         G = nx.MultiDiGraph()
 
-        # Priority 1: explicit nodes, unless the edges are only matrix descriptors (no source/target).
+        # Priority 1: explicit nodes, unless the connections are in a matrix and no edge names two nodes, as a generated or stored connectome has them.
         nodes = getattr(self, "nodes", None)
-        edges = getattr(self, "edges", None) or []
-        pair_edges = [e for e in edges if getattr(e, "source", None) is not None and getattr(e, "target", None) is not None]
-        matrix_only_edges = bool(edges) and not pair_edges
+        pair_edges = self._placed_edges()
         D = self.integrated_delays(dt, time_unit) if self.lengths_matrix is not None or self.declares_delays() else None
 
-        if nodes and len(nodes) > 0 and not matrix_only_edges:
+        if nodes and (pair_edges or all(part is None for part in self._stored("weight"))):
             # Build graph from explicit node/edge representation
             for node in nodes:
                 node_id = getattr(node, "id", None)
@@ -4518,7 +4519,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
 
         for i in range(N_regions):
             lab = label_list[i] if i < len(label_list) else f"node_{i}"
-            G.add_node(i, label=lab)
+            G.add_node(i, label=lab, **({"dynamics": getattr(nodes[i], "dynamics", None)} if nodes else {}))
 
         # Receiver-row W: emit j -> i so edges point in signal direction (see docstring).
         for i in range(N_regions):
@@ -5985,7 +5986,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
         if exp is None:
             return None, {}
         subs_map = {s: arg_values[str(s)] for s in exp.free_symbols if arg_values.get(str(s)) is not None}
-        exp = exp.subs(subs_map) if subs_map else exp
+        exp = exp.subs(mathematical_values(subs_map)) if subs_map else exp
 
         return prepare(exp, what=f"transform {transform_target(func) or '?'!r}")
 

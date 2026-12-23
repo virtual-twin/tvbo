@@ -2115,6 +2115,19 @@ def test_experiment_targets_matches_study_prefixed_rule_names(tmp_path):
     assert sorted(_experiment_targets(tmp_path, "30,34")) == ["Schirner2023_exp_30", "Schirner2023_exp_34"]
 
 
+def test_experiment_targets_names_the_gather_rule_of_a_fanned_experiment(tmp_path):
+    """A fanned experiment's own rule carries the fan's wildcards, which Snakemake refuses as a target; its gather rule is the one that stands for the experiment."""
+    from tvbo.cli.workflow import _experiment_targets
+
+    (tmp_path / "Snakefile").write_text(
+        "rule all:\n    input: []\n"
+        "rule Study_exp_4:\n    output: 'out/4/seed={seed}/result.h5'\n    shell: 'true'\n"
+        "rule Study_exp_4_gather:\n    output: 'out/4/result.h5'\n    shell: 'true'\n"
+        "rule Study_exp_11:\n    shell: 'true'\n"
+    )
+    assert _experiment_targets(tmp_path, "4,11") == ["Study_exp_4_gather", "Study_exp_11"]
+
+
 def test_experiment_selector_without_a_snakefile_is_an_error(tmp_path):
     """With no rules to check against, every token reads as missing.
 

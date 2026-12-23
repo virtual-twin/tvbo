@@ -25,6 +25,7 @@ Copyright:
     Copyright (c) 2023 Charité Universitätsmedizin Berlin
 """
 
+import ast
 import collections
 import functools
 import os
@@ -1340,7 +1341,7 @@ def get_class_properties(cls):
             val = val[0]
             if annot_prop.python_name in ["value", "defaultValue"]:
                 try:
-                    val = eval(val)
+                    val = ast.literal_eval(val)
                 except Exception:
                     pass
             prop["annotation_properties"][annot_prop.python_name] = val
@@ -1451,6 +1452,21 @@ def compare_models(model1, model2, by="ParameterCatalogue") -> pd.DataFrame:
 # Parameter Properties #
 
 
+def read_number(text: str) -> int | float:
+    """The number *text* states: a literal as written, else the value of an arithmetic of constants such as `pi * 2.0`, read as mathematics and never run as Python.
+
+    Raises:
+        TypeError: If the expression holds a symbol, so it states no number.
+        ValueError: If *text* is not mathematics.
+    """
+    from tvbo.parse.text import sympify
+
+    try:
+        return ast.literal_eval(text)
+    except (ValueError, SyntaxError):
+        return float(sympify(text))
+
+
 def get_range(variable, return_array=False) -> tuple | np.ndarray:
     """Retrieves the range for a given ontology variable.
 
@@ -1478,7 +1494,7 @@ def get_range(variable, return_array=False) -> tuple | np.ndarray:
             vrange = vrange.replace("lo=", "").replace("hi=", "").replace("step=", "")
             vrange = vrange.split(",")
             if vrange:
-                return tuple([eval(v.strip(), {}, {"pi": np.pi}) for v in vrange])
+                return tuple(read_number(v.strip()) for v in vrange)
         else:
             lo = (
                 variable.defaultValue.first()
@@ -1849,7 +1865,7 @@ def import_model(
 
     if references := model_data.has_reference:
         try:
-            references = eval(references)
+            references = ast.literal_eval(references)
         except Exception:
             if isinstance(references, str):
                 references = [references]

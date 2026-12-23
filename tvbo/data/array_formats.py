@@ -590,14 +590,14 @@ def table_array(read, variable, what: str) -> xr.DataArray:
                 raise ValueError(
                     f"{what}: `index` gives {dim!r} a unit, and nothing labels it; index it by a column or by position."
                 )
-            da[dim].attrs["unit"] = _text(by["unit"])
+            da[dim].attrs["units"] = _text(by["unit"])
     return da.assign_attrs(_FillValue="") if dtype == "str" else da
 
 
 def import_table(path, variables) -> xr.Dataset:
     """The arrays *variables* declare in the table file *path*, as one Dataset: the importer the ``table`` format registers (`tvbo.export.formats`), and what an analysis's ``table`` converts.
 
-    Each variable is a mapping (`TableVariable`): its ``name``, unique among them, the ``sheet`` it is on (a workbook's; a text file has none) and the ``range`` of it holding its table, if the table does not start in cell A1, the ``column`` it is (absent for the whole sheet), its ``dims``, ``index`` and ``dtype`` (`table_array`) and, as the array's attributes, its ``unit``, ``description`` and ``locus``. A text array carries ``_FillValue: ""``, so a blank cell is written to the container as the empty string and read back missing. Variables that share a dim name must agree on its length, its labels, an unlabelled one included, and their unit: one container holds one axis per name, so anything else is refused rather than padded or relabelled. A workbook is opened once and each sheet or range read once, however many variables and labels are on it.
+    Each variable is a mapping (`TableVariable`): its ``name``, unique among them, the ``sheet`` it is on (a workbook's; a text file has none) and the ``range`` of it holding its table, if the table does not start in cell A1, the ``column`` it is (absent for the whole sheet), its ``dims``, ``index`` and ``dtype`` (`table_array`) and, as the array's attributes, its ``unit`` (as ``units``), ``description`` and ``locus``. A text array carries ``_FillValue: ""``, so a blank cell is written to the container as the empty string and read back missing. Variables that share a dim name must agree on its length, its labels, an unlabelled one included, and their unit: one container holds one axis per name, so anything else is refused rather than padded or relabelled. A workbook is opened once and each sheet or range read once, however many variables and labels are on it.
     """
     if not variables:
         raise ValueError(
@@ -614,7 +614,7 @@ def import_table(path, variables) -> xr.Dataset:
             what = ", ".join(
                 part for part in (Path(path).name, _where(var.get("sheet"), var.get("range")), f"variable {name!r}") if part
             )
-            attrs = {key: var.get(key) for key in ("unit", "description", "locus")}
+            attrs = {"units": var.get("unit"), "description": var.get("description"), "locus": var.get("locus")}
             arrays[name] = table_array(read, var, what).assign_attrs({k: _text(v) for k, v in attrs.items() if v is not None})
     axes: dict = {}
     for name, da in arrays.items():
@@ -623,7 +623,7 @@ def import_table(path, variables) -> xr.Dataset:
             axis = (
                 da.sizes[dim],
                 tuple(da[dim].values.tolist()) if labelled else None,
-                da[dim].attrs.get("unit") if labelled else None,
+                da[dim].attrs.get("units") if labelled else None,
             )
             first, held = axes.setdefault(dim, (name, axis))
             if held != axis:

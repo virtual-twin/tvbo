@@ -8,68 +8,68 @@ from tvb.simulator.models.base import Model
 class Epileptor2D(Model):
 
     Iext = NArray(
-        label=r":math:`Iext`",
+        label=":math:`Iext`",
         default=np.array([3.1]),
         domain=Range(lo=1.5, hi=5.0, step=0.1),
         doc="""External input current to the first state-variable x_E2D, in Epileptor2D (Proix et al""",
     )
     Ks = NArray(
-        label=r":math:`Ks`",
+        label=":math:`Ks`",
         default=np.array([0.0]),
         domain=Range(lo=-4.0, hi=4.0, step=0.1),
         doc="""Permittivity coupling on the slow permittivity state-variable z_E2D in Epileptor2D (Proix et al""",
     )
     Kvf = NArray(
-        label=r":math:`Kvf`",
+        label=":math:`Kvf`",
         default=np.array([0.0]),
         domain=Range(lo=0.0, hi=4.0, step=0.5),
         doc="""Coupling scaling on a very fast time scale""",
     )
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([1.0]),
         doc="""Coefficient of the cubic term in the first state-variable x_E2D via the function f(x)_E2D, in Epileptor2D Proix et al""",
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([3.0]),
         doc="""Coefficient of the squared term in the first state-variable x_E2D via the function f_E2D, in Epileptor2D (Proix et al""",
     )
     c = NArray(
-        label=r":math:`c`",
+        label=":math:`c`",
         default=np.array([1.0]),
         doc="""Additive coefficient for the second state-variable x_{2},         called :math:`y_{0}` in Jirsa paper""",
     )
     d = NArray(
-        label=r":math:`d`",
+        label=":math:`d`",
         default=np.array([5.0]),
         doc="""Coefficient of the squared term in the first state-variable x_E2D via the function f in Epileptor2D (Proix et al""",
     )
     modification = NArray(
-        label=r":math:`modification`",
+        label=":math:`modification`",
         default=np.array([0.0]),
         doc="""When modification is True, the function h_E2D uses a nonlinear influence on z_E2D""",
     )
     r = NArray(
-        label=r":math:`r`",
+        label=":math:`r`",
         default=np.array([0.00035]),
         domain=Range(lo=0.0, hi=0.001, step=5e-05),
         doc="""Temporal scaling in the slow state-variable, \\         called :math:`1\\tau_{0}` in Jirsa paper (see class Epileptor)""",
     )
     slope = NArray(
-        label=r":math:`slope`",
+        label=":math:`slope`",
         default=np.array([0.0]),
         domain=Range(lo=-16.0, hi=6.0, step=0.1),
         doc="""Linear coefficient in the first state-variable x_E2D via the function f_E2D, in Epileptor2D (Proix et al""",
     )
     tt = NArray(
-        label=r":math:`tt`",
+        label=":math:`tt`",
         default=np.array([1.0]),
         domain=Range(lo=0.001, hi=1.0, step=0.001),
         doc="""Characteristic time scale of the whole-system Epileptor2D""",
     )
     x0 = NArray(
-        label=r":math:`x0`",
+        label=":math:`x0`",
         default=np.array([-1.6]),
         domain=Range(lo=-3.0, hi=-1.0, step=0.1),
         doc="""Degree of excitability or epileptogenicity in Epileptor2D (Proix et al""",

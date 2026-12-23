@@ -68,7 +68,7 @@ class ${coupling.name}(${base_class}):
         domain=Range(lo=${getattr(param.domain, 'lo', '0.0')},
                      hi=${getattr(param.domain, 'hi', '1.0')},
                      step=${getattr(param.domain, 'step', '0.01')}),
-        doc="${docstring_text(getattr(param, 'description', ''))}"
+        doc="""${docstring_text(getattr(param, 'description', ''))}"""
     )
     % endfor
 
