@@ -10,7 +10,7 @@ Many published repositories contain not just inputs but the authors' own *derive
 |---|---|---|
 | `identity` | deterministic, same inputs, same algorithm | RMSE ≲ 1e-12. **A failure is OUR bug.** |
 | `convergent` | deterministic but solver-tolerance-limited | agreement stated *with its floor* |
-| `stochastic` | depends on an unpublished seed | distributional only — matching an exact number would mean we tuned to it |
+| `stochastic` | depends on a seed you cannot set | distributional only — matching an exact number would mean we tuned to it |
 
 Identity is a *discriminating instrument*, not a rubber stamp — it localises bugs that a correlation would hide. Four traps it caught in one study (Pang2023), each of which would have produced plausible, wrong figures:
 
@@ -24,6 +24,14 @@ Two mechanical ones worth a checklist line: when loading a `.mat`/HDF5 reference
 **A cross-check experiment should RECORD on the grid it will be compared against.** When one experiment exists to bound another's error, declare its observation at the *other* run's sampling period (`iri: tvbo:observation_models/subsample`, `period: <the other run's dt>`, `reduce: streaming`) rather than recording its own — much finer — solver step. The two then share one time coordinate by construction, so the comparison needs no interpolation and no positional decimation, and the container stops being an artifact in its own right: Pang2023's vertex-space check went 2.3 GB → 151 MB and 10 min → 1m23, because the *write*, not the solve, was eight of those ten minutes. Recording every step of a 32,492-node field "in case we need it" is also how you stall the whole machine — that write filled the page cache and collapsed throughput for unrelated work that followed, which reads as a hung job rather than as the disk-bound write it is.
 
 **Report a cross-check that does not converge AS unresolved.** Do not quote a bound from a diverged run, and do not quietly drop the target. Say what was measured (the step sizes tried, where it left the physical range, the growth rate at each), separate what that *does* exonerate (here: the analysis chain, verified end to end on the diverged container) from what stays open (the discretisation), and mark the row `short` with the open question as its reason — it was attempted and its criterion is not met, which is the one verdict that says so. An unresolved verification honestly reported is a result; a missing one is a gap in the replication.
+
+## A stochastic model whose published code runs: hand it your draws, and the check is identity
+
+A difference between two trial ensembles has many candidate causes, and each costs a run to rule out. One check comes before all of them: give the published simulator the numbers the recipe drew, the opening state and the noise of every step, and compare the two trajectories. Them2026's ensembles differed at one dose (no silent trial in ten of the published function, two in ten of the recipe). The initial history, the noise amplitude and a shared opening state were each tried as the cause before this check showed that the two integrate the same equations and that the count belongs to the draw. Three things decide whether the check means anything:
+
+- **Start it in the regime under test.** From the recipe's declared initial values that network is silent within 2 s, so the first version of the check compared two silent networks and passed at 1e-8 over 120 s. Open from a state drawn the way a trial draws it, and assert that the compared window shows the behaviour the target is about.
+- **Match the precision before reading a residual.** Read what the published simulator stores its numbers in (`traps.md`, "Precision is a divergence-register question"). TVB integrates the state in double precision and keeps the delayed coupling in single, which alone leaves 3e-10 at the first step; with its history declared in double the first step is bit-identical. A mixed precision that the recipe's `execution.precision` cannot express is a row of the register, not a tolerance.
+- **State the horizon.** An oscillating or chaotic network multiplies a rounding difference at a fixed rate, here about forty-fold per second, so the two runs are different trials after a few seconds whatever the code. Measure the rate, check identity inside the horizon it sets, and show that the published code parts from itself in the same way when only its precision differs. Beyond the horizon the comparison is `stochastic`, and so is every statement about which trial does what.
 
 ## A container can contradict ITSELF, and that check is free
 
