@@ -12,10 +12,11 @@ from typer.testing import CliRunner
 from tvbo.classes.experiment import SimulationExperiment
 from tvbo.cli import app
 from tvbo.data.types import reassemble_experiment_results
-from tvbo.datamodel import Exploration, ExplorationAxis, Timing
+from tvbo.datamodel import Exploration, ExplorationAxis, Noise, Parameter, Timing
 from tvbo.run import study as study_run
-from tvbo.run.cells import run_cells
+from tvbo.run.cells import cell_pins, run_cell_axes
 from tvbo.run.workflow import gathered_axes, plan
+from tvbo.utils import coerce_value
 
 xr = pytest.importorskip("xarray")
 
@@ -78,7 +79,7 @@ def _gather(tmp_path, *cells, axes=None):
 
 def test_a_cell_is_one_simulation_unless_declared_a_run():
     assert Exploration(name="grid").each_cell == "simulation"
-    assert run_cells(SimulationExperiment.from_file(_EXP)) == []
+    assert cell_pins(run_cell_axes(SimulationExperiment.from_file(_EXP))) == []
 
 
 def test_the_cells_and_their_axes_do_not_depend_on_declaration_order():
@@ -90,13 +91,13 @@ def test_the_cells_and_their_axes_do_not_depend_on_declaration_order():
 
     forward, backward = _two([_SEED, _W]), _two([_W, _SEED])
     assert (
-        run_cells(forward)
-        == run_cells(backward)
+        cell_pins(run_cell_axes(forward))
+        == cell_pins(run_cell_axes(backward))
         == [
-            {_W: 0.3, _SEED: 0},
-            {_W: 0.3, _SEED: 3},
-            {_W: 0.5, _SEED: 0},
-            {_W: 0.5, _SEED: 3},
+            [(_W, 0.3), (_SEED, 0)],
+            [(_W, 0.3), (_SEED, 3)],
+            [(_W, 0.5), (_SEED, 0)],
+            [(_W, 0.5), (_SEED, 3)],
         ]
     )
     planned = [plan(study_key="s", experiment=e, backend="tvboptim", engine="snakemake") for e in (forward, backward)]
@@ -114,12 +115,16 @@ def test_cells_are_labelled_in_the_type_of_their_slot_and_pinned_at_their_declar
     exp.explorations = {
         "g": Exploration(name="g", each_cell="run", space={_W: {"parameter": _W, "explored_values": [1.0, 2.0]}})
     }
-    assert run_cells(exp) == [{_W: 1.0}, {_W: 2.0}] and all(isinstance(cell[_W], float) for cell in run_cells(exp))
+    cells = cell_pins(run_cell_axes(exp))
+    assert cells == [[(_W, 1.0)], [(_W, 2.0)]] and all(isinstance(value, float) for ((_, value),) in cells)
     labels = gathered_axes(exp)[0][_W]
     assert labels == (1.0, 2.0) and all(isinstance(v, float) for v in labels)
 
 
-@pytest.mark.parametrize("values, said", [((0.5, 1), r"takes integers.*0.5"), ((float("nan"), 1), r"not finite.*nan")])
+@pytest.mark.parametrize(
+    "values, said",
+    [((0.5, 1), r"at 0.5, which its slot does not take.*integer"), ((float("nan"), 1), r"at NaN, which labels no cell")],
+)
 def test_values_its_slot_cannot_take_are_refused_when_planned(values, said, tmp_path):
     with pytest.raises(
         ValueError, match=rf"exploration 'seeds' runs each cell as a whole run.*axis 'execution.random_seed'.*{said}"
@@ -190,7 +195,7 @@ def _again(tmp_path, axis=None, **slots):
 
 def test_an_axis_reading_one_value_from_a_reference_is_one_point_beside_the_static_axes(tmp_path):
     exp = _referencing(tmp_path, ((), 0.42))
-    assert run_cells(exp) == [{_SEED: 0}, {_SEED: 3}]
+    assert cell_pins(run_cell_axes(exp)) == [[(_SEED, 0)], [(_SEED, 3)]]
     assert gathered_axes(exp) == ({_SEED: (0, 3)}, {_SEED})
     planned = plan(study_key="s", experiment=exp, backend="tvboptim", engine="snakemake")
     assert [ax.parameter for ax in planned.workflow_axes] == [_SEED] and planned.n_workflow_cells == 2
@@ -253,8 +258,8 @@ def test_a_reference_beside_listed_points_is_refused_when_the_run_is_planned(tmp
 @pytest.mark.parametrize(
     "parameter, held, said",
     [
-        (_W, np.nan, r"axis 'ReducedWongWang.w' at values that are not finite \(\[nan\]\)"),
-        (_THREADS, 2.5, r"axis 'execution.n_threads', whose slot takes integers, at \[2.5\]"),
+        (_W, np.nan, r"axis 'ReducedWongWang.w' at NaN, which labels no cell"),
+        (_THREADS, 2.5, r"axis 'execution.n_threads' at 2.5, which its slot does not take.*integer"),
     ],
 )
 def test_a_referenced_value_its_slot_cannot_take_is_refused_naming_the_axis(parameter, held, said, tmp_path, monkeypatch):
@@ -277,7 +282,7 @@ def test_a_referenced_value_is_pinned_in_the_type_of_its_slot(tmp_path, monkeypa
 
 
 def test_an_axis_repeating_a_value_is_refused():
-    with pytest.raises(ValueError, match=r"axis 'execution.random_seed' repeating a value of \[0.0, 1.0, 0.0\]"):
+    with pytest.raises(ValueError, match=r"axis 'execution.random_seed' repeating a label of \[0.0, 1.0, 0.0\]"):
         plan(study_key="s", experiment=_rww(0, 1, 0), backend="tvboptim", engine="snakemake")
 
 
@@ -815,8 +820,9 @@ def test_a_snakemake_kit_fans_whole_run_cells_and_gathers_them_on_the_cluster(tm
 
 
 def test_a_kit_renders_no_script_for_whole_run_cells_on_a_noise_seed_axis(tmp_path):
-    """A noise seed is an axis kind a backend may vectorise, unlike a parameter; its whole-run cells still render each its own run, so no script of the unpinned experiment is attempted."""
+    """A noise seed is an axis kind a backend may vectorise, unlike a parameter; its whole-run cells still render each its own run, so no script of the unpinned experiment is attempted. The noise is declared on the integration, whose seed the axis sets."""
     exp = _rww(0, 3)
+    exp.integration.noise = Noise()
     exp.explorations["seeds"].space = {
         "integration.noise.seed": {"parameter": "integration.noise.seed", "explored_values": [0, 3]}
     }
@@ -986,3 +992,24 @@ def test_a_figure_layer_within_the_extent_every_cell_holds_is_drawn(tmp_path, _s
     }
     assert float(bsplot.load_layer(layer)) == pytest.approx(0.6)
     assert namespace["_frame_positions"]([[layer["container"], "loss"]], "step", None) == [0, 1]
+
+
+def test_a_pin_on_a_coupling_s_parameter_beside_an_axis_reading_the_model_s_parameter_of_its_name_sets_each(
+    tmp_path, monkeypatch
+):
+    """`FastLinearCoupling.w` is the coupling's own `w`, so the model's `w` still reads 0.42 from its reference."""
+    exp = _referencing(tmp_path, ((), 0.42))
+    exp.network.coupling["FastLinearCoupling"].parameters["w"] = Parameter(name="w", value=1.0)
+    ran = []
+
+    def _cell(run, backend, out_dir, options, prov_ctx, **_):
+        coupling = run.network.coupling["FastLinearCoupling"].parameters["w"].value
+        ran.append((run.execution.random_seed, run.dynamics.parameters["w"].value, coupling))
+        _cell_container(Path(out_dir) / f"{run.get_result_stem()}.h5", 2, False, run.execution.random_seed, pins={_W: 0.42})
+
+    monkeypatch.setattr(study_run, "_exec_one", _cell)
+    pinned = study_run.RunOptions(pins=[("FastLinearCoupling.w", coerce_value("5"))])
+    study_run.run_experiment(exp, "x.yaml", tmp_path, options=pinned)
+    assert ran == [(0, 0.42, 5), (3, 0.42, 5)]
+    with xr.open_dataset(tmp_path / f"{_STEM}.h5", engine="h5netcdf") as ds:
+        assert ds[_SEED].values.tolist() == [0, 3] and float(ds[_W]) == 0.42

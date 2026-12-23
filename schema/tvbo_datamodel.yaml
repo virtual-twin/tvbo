@@ -762,7 +762,7 @@ enums:
             simulation:
                 description: "One simulation at the cell's point, evaluated by the backend together with the other cells."
             run:
-                description: "The whole experiment at the cell's point, as a run of its own, gathered with the other cells into one container."
+                description: "The whole experiment with each axis's value set at its path, as a run of its own, gathered with the other cells into one container."
 
 classes:
     ScalarValue:
@@ -3526,7 +3526,7 @@ classes:
                 range: ExplorationAxis
                 inlined: true
                 description: >-
-                    Exploration axes spanning the search space, keyed by the dotted parameter reference each axis sweeps (e.g. "ReducedWongWang.w" or "FastLinearCoupling.G"). Insertion order is preserved and defines the grid axis order. Each axis references an existing Parameter and supplies the Range to sweep; no new Parameter is created here.
+                    Exploration axes spanning the search space, keyed by the dotted parameter reference each axis sweeps (e.g. "ReducedWongWang.w" or "FastLinearCoupling.G"). Insertion order is preserved and defines the grid axis order. Each axis references an existing Parameter and supplies the Range to sweep, or, on an exploration whose every cell is a whole run (`each_cell: run`), names any slot of the experiment by its dotted path; no new Parameter is created here.
             parameters:
                 multivalued: true
                 range: Parameter
@@ -3605,7 +3605,7 @@ classes:
                 range: ExplorationCell
                 ifabsent: string(simulation)
                 description: >-
-                    What one cell of the exploration computes. 'simulation' (the default): one simulation at the cell's point, which the backend evaluates together with the other cells and may vectorise. 'run': the whole experiment at the cell's point, every algorithm, optimization and observation, as its own run, exactly what a run pinned there (`tvbo run --pin <axis>=<value>`) computes. Each cell then keeps its own wall-time budgets, histories, timing record and stopping records; `tvbo run` runs the cells one after another and a Snakemake kit fans them out as separate jobs, and either way the cells' containers are gathered into the experiment's one container, every output stacked on the swept axes, which are named by their parameter. An output whose length differs between cells (a fit that stops early) is padded with NaN to the longest, and a reference or figure layer selecting one cell (`sel`) reads back the length that cell wrote, matching the swept value exactly; a reference or figure layer across the cells that would reach the padding, along an axis they hold at different extents or of an output some cells never wrote, is refused, and so is a start from the gathered container (`initial_state.from_experiment`). Each cell is labelled and pinned in the type of its slot. Repeating a fit or a tuning under each seed of an `execution.random_seed` axis is the typical use. The axes take static, distinct, finite values (`domain` or `explored_values`) that their slot can take (integers on `execution.random_seed`), or the one value a `values` reference holds, an axis of one point that fans nothing out, read when the experiment runs and recorded by every cell as a scalar coordinate, and are fanned by Snakemake only, never vectorised and never beside another fanned axis; `--shard`, `--limit` and `--rendered` do not apply, no optimization may start from the exploration (`depends_on`), and the slots that shape an in-process sweep (`observable`, `record`, `algorithms`, `objectives`, `parameters`, `execution`, a non-grid `strategy`, `mode: zip`, `sweep_seeding: from_previous`, `n_trials` above 1, `average`, `n_parallel`, `parallel_mode`, `parallel_batch_size`, `block_size`, and an axis's `builder`, `element_domains`, `reduce` or `transform`) are refused, since the whole run is what each cell computes.
+                    What one cell of the exploration computes. 'simulation' (the default): one simulation at the cell's point, which the backend evaluates together with the other cells and may vectorise. 'run': the whole experiment at the cell's point, every algorithm, optimization and observation, as its own run, exactly what a run pinned there (`tvbo run --pin <axis>=<value>`) computes. Each cell then keeps its own wall-time budgets, histories, timing record and stopping records; `tvbo run` runs the cells one after another and a Snakemake kit fans them out as separate jobs, and either way the cells' containers are gathered into the experiment's one container, every output stacked on the swept axes, each named by its `name`, else by its parameter. An output whose length differs between cells (a fit that stops early) is padded with NaN to the longest, and a reference or figure layer selecting one cell (`sel`) reads back the length that cell wrote, matching the swept value exactly; a reference or figure layer across the cells that would reach the padding, along an axis they hold at different extents or of an output some cells never wrote, is refused, and so is a start from the gathered container (`initial_state.from_experiment`). Each cell is pinned at its value, set at the axis's path as `tvbo run --set` sets it, and labelled by its label (`explored_labels`), a number in the type of its slot. Repeating a fit or a tuning under each seed of an `execution.random_seed` axis is the typical use. The axes take static, distinct values (`domain` or `explored_values`) that their slot can take, `inf` included and NaN not (integers on `execution.random_seed`), or the one value a `values` reference holds, an axis of one point that fans nothing out, read when the experiment runs and recorded by every cell as a scalar coordinate, and are fanned by Snakemake only, never vectorised and never beside another fanned axis; `--shard`, `--limit` and `--rendered` do not apply, no optimization may start from the exploration (`depends_on`), and the slots that shape an in-process sweep (`observable`, `record`, `algorithms`, `objectives`, `parameters`, `execution`, a non-grid `strategy`, `mode: zip`, `sweep_seeding: from_previous`, `n_trials` above 1, `average`, `n_parallel`, `parallel_mode`, `parallel_batch_size`, `block_size`, and an axis's `builder`, `element_domains`, `reduce` or `transform`) are refused, since the whole run is what each cell computes. Pins are set outermost first, so an axis on a bare model parameter beside a `dynamics` axis sets the parameter of the model each cell runs, and a parameter qualified by a model's or a coupling's name is set on that model or coupling only, a model named by its name in any case, its label or its tvboptim class; every cell is pinned as its run pins it before any cell runs, and one that cannot be built, such as one whose model has no such parameter, is refused, and so are two axes on one slot, an axis named like a variable or an axis the result container writes bare, a record value whose `iri` names no curated record, a pin at a label the axis does not list and a pin inside a whole-run axis left unpinned. An axis over the whole `execution` record counts as one on the backend and the accelerator it sets. Refused too is an axis on the experiment's `id`, on its `explorations` or a path into a whole-run exploration or through any exploration's `space`, on a `workflow.` path, on a path through a list or through a record the experiment leaves unset (declare the record in the experiment), and, under `tvbo run`, on `execution.accelerator`, which a Snakemake kit runs, each cell's job taking the GPU its own accelerator asks for. Every cell writes under the result stem of the experiment as declared, whatever model it pins.
 
     AnalysisExploration:
         class_uri: tvbo:AnalysisExploration
@@ -3629,7 +3629,7 @@ classes:
     ExplorationAxis:
         class_uri: tvbo:ExplorationAxis
         description: >-
-            One axis of a parameter exploration grid. Points to an existing Parameter (by dotted reference, e.g. "ReducedWongWang.w" or "FastLinearCoupling.G") and supplies the sweep specification (domain, explored_values, or per-element overrides). No new Parameter is created.
+            One axis of an exploration grid. Points to an existing Parameter (by dotted reference, e.g. "ReducedWongWang.w" or "FastLinearCoupling.G") or, on an exploration whose every cell is a whole run (`each_cell: run`), to any slot of the experiment by its dotted path, and supplies the sweep specification (domain, explored_values with their explored_labels, or per-element overrides). No new Parameter is created.
         slots:
             - label
             - description
@@ -3642,7 +3642,11 @@ classes:
                 annotations:
                     collection_key: true
                 description: >-
-                    Dotted reference to the quantity being swept; also the key of the enclosing `Exploration.space` collection. Format "<scope>.<name>", where <scope> is a Dynamics class name (e.g. "ReducedWongWang.a"), a coupling key (e.g. "FastLinearCoupling.G"), or one of the reserved scopes: "network." for a connectome leaf (e.g. "network.conduction_speed", "network.edges.weight", "network.edges.delay"), "execution.random_seed" for a per-cell noise-seed ensemble, or "initial_conditions.<state_var>" to sweep the initial value of one state variable (a deterministic initial-condition ensemble). On an analysis the one scope is "arguments.<name>", the literal value of one of its declared arguments. Resolved against the enclosing experiment or analysis at runtime.
+                    Dotted reference to the quantity being swept; also the key of the enclosing `Exploration.space` collection. Format "<scope>.<name>", where <scope> is a Dynamics class name (e.g. "ReducedWongWang.a"), a coupling key (e.g. "FastLinearCoupling.G"), or one of the reserved scopes: "network." for a connectome leaf (e.g. "network.conduction_speed", "network.edges.weight", "network.edges.delay"), "execution.random_seed" for a per-cell noise-seed ensemble, or "initial_conditions.<state_var>" to sweep the initial value of one state variable (a deterministic initial-condition ensemble). On an exploration whose every cell is a whole run (`each_cell: run`) it is any dotted path into the experiment, a model parameter being one: `execution.backend`, `execution.precision`, `integration.step_size`, `dynamics`, `network.number_of_nodes`, or a slot of another exploration such as its `parallel_batch_size`, and each cell is the experiment with the axis's value set at that path as `tvbo run --set <path>=<value>` sets it. On an analysis the one scope is "arguments.<name>", the literal value of one of its declared arguments. Resolved against the enclosing experiment or analysis at runtime.
+            name:
+                range: string
+                description: >-
+                    The name of this axis's dimension and coordinate in the container an exploration whose every cell is a whole run (`each_cell: run`) gathers its cells into, which a reference's or a figure layer's `sel` matches and an equation reduces over; the parameter's path where it states none. A `--pin`, a kit's wildcard and a cell's own recorded pin keep the parameter's path. An exploration the backend evaluates in one program names its dimension by the parameter, so an axis of one states no name.
             domain:
                 range: Range
                 inlined: true
@@ -3654,8 +3658,18 @@ classes:
                     Optional decode applied to this axis's value before it is bound to the referenced Parameter: 'none' (default) or 'log10' (the parameter is set to 10 ** value, so an adaptive strategy searches the raw bounds in log10 units — e.g. sigma searched over domain {lo: -2.0, hi: -0.5}). Distinct from a logarithmic grid *spacing*; this is an evaluation-time decode. Forward-compatible with the harmonised `Axis`.
             explored_values:
                 multivalued: true
-                range: float
-                description: "Explicit list of values to sweep (overrides domain)."
+                any_of:
+                    - range: float
+                    - range: string
+                    - range: boolean
+                    - range: ScalarValue
+                description: >-
+                    Explicit list of values to sweep (overrides domain). An exploration the backend evaluates in one program sweeps numbers; a whole-run exploration (`each_cell: run`) takes any value its slot takes: a number, a string such as a backend or a precision, a boolean, or a mapping such as `{iri: tvbo:models/Kuramoto}` or a whole record. A value is read in its slot's type: text that spells a number, such as `1e-3`, which YAML reads as text, is a number where the slot is numeric and stays text where the slot takes text.
+            explored_labels:
+                multivalued: true
+                range: string
+                description: >-
+                    The label of each of `explored_values`, one per value and in its order, which names the cell as its wildcard, its `--pin` value and its coordinate in the gathered container. A scalar is its own label, a boolean spelled as YAML writes it (`true`, `false`), and a mapping whose only key is `iri` is labelled by that IRI; a whole-run exploration whose values include any other mapping, such as a whole `integration` record, declares a label for every value. Each label is one word of letters, digits and `_.:/+-`, distinct from the others, with no `..` segment and no leading `/`, so its cell's results stay in the experiment's folder, whose value as a command line reads it back names that label alone (`01` and `1e3` serve, `true` does not, nor do two numbers within a relative 1e-9 of each other).
             values:
                 range: DataRef
                 inlined: true
@@ -4852,6 +4866,9 @@ classes:
             - part
             - environment
             - explorations
+        slot_usage:
+            model:
+                readonly: "Set from `dynamics.name` when the experiment loads; name or change the model under `dynamics`."
         attributes:
             id:
                 identifier: true

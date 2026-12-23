@@ -281,7 +281,8 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     refuse_unapplied_model_events(experiment, fmt.key)
     refuse_unhonoured_timing(experiment, fmt.key)
     refuse_undrawn_noise(experiment, fmt.key)
-    refuse_unexpanded_run_cells(experiment)
+    if fmt.parameter_starts is not None:
+        refuse_unexpanded_run_cells(experiment)
     network = getattr(experiment, "network", None)
     couplings = [coupling for _, coupling in keyed_items(getattr(network, "coupling", None), "coupling")]
     refuse_reserved_names([*dynamics_library(experiment).values(), *couplings, experiment], fmt.language)

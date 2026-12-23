@@ -15,6 +15,7 @@ from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
 from tvbo.run import workflow as _wf
+from tvbo.run.cells import label_text
 
 PROJECT_DIR = "projectDir"
 """The Groovy variable a task's script names the kit's root by: the directory of ``main.nf``."""
@@ -41,10 +42,15 @@ def literal(value) -> str:
     return "'" + str(value).replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
+def _labels(axis: dict) -> list[str]:
+    """The label of each value of *axis* as a kit spells it in a path and a ``--pin`` value (:func:`tvbo.run.cells.label_text`)."""
+    return [label_text(v) for v in axis["values"]]
+
+
 def _cells(axes: list[dict]) -> list[dict[str, str]]:
-    """Every cell of *axes*, their whole product, as the value of each axis by its name."""
+    """Every cell of *axes*, their whole product, as the label of each axis by its name."""
     names = [a["name"] for a in axes]
-    return [dict(zip(names, values, strict=True)) for values in itertools.product(*(a["values"] for a in axes))]
+    return [dict(zip(names, labels, strict=True)) for labels in itertools.product(*map(_labels, axes))]
 
 
 def _cell_flags(axes: list[dict]) -> list[str]:
@@ -119,7 +125,7 @@ def _process(name: str, tag: str, axes: list[dict], after: list[str], lines: lis
         "name": name,
         "tag": groovy(tag, keep),
         "axes": [a["name"] for a in axes],
-        "values": [[literal(v) for v in a["values"]] for a in axes],
+        "values": [list(map(literal, _labels(a))) for a in axes],
         "after": sorted(set(after)),
         "script": [*script, groovy('touch "$task_dir/done"')],
         "directives": directives,
@@ -156,7 +162,7 @@ def _experiment(
         [
             f"tvbo run {spec}",
             *(["$RENDERED"] if ep.get("scripts_relpath") else []),
-            f"--backend={ep['backend']}",
+            *([f"--backend={ep['backend']}"] if ep.get("backend") else []),
             *select,
             *([f"--max-iterations {ep['max_iterations']}"] if ep.get("max_iterations") is not None else []),
             *_cell_flags(axes),
