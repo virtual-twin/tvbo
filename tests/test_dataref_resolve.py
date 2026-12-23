@@ -201,6 +201,22 @@ def test_select_nearest_on_index_dim():
     assert float(dr.select_labeled(da, {"k": 2.2})) == 20.0
 
 
+def test_select_nearest_on_an_axis_whose_values_are_declared_in_no_order():
+    da = xr.DataArray([10.0, 20.0, 30.0], dims=["sigma"], coords={"sigma": [0.01, 0.0, 0.00283]})
+    assert float(dr.select_labeled(da, {"sigma": 0.01})) == 10.0
+    assert float(dr.select_labeled(da, {"sigma": 0.003})) == 30.0
+    kept = dr.select_labeled(da, {"sigma": [0.0, 0.01]})
+    np.testing.assert_array_equal(kept, [20.0, 10.0])
+    np.testing.assert_array_equal(kept.sigma, [0.0, 0.01])
+
+
+@pytest.mark.parametrize("labels", [[2.0, 1.0, 2.0], [1.0, 1.0, 2.0]], ids=["unordered", "ordered"])
+def test_a_number_an_axis_repeats_is_refused(labels):
+    da = xr.DataArray([10.0, 20.0, 30.0], dims=["sigma"], coords={"sigma": labels})
+    with pytest.raises(Exception, match="unique"):
+        dr.select_labeled(da, {"sigma": 1.0})
+
+
 def test_select_exact_label():
     da = xr.DataArray([10.0, 20.0], dims=["node"], coords={"node": ["A", "B"]})
     assert float(dr.select_labeled(da, {"node": "B"})) == 20.0

@@ -839,16 +839,52 @@ def _join_cells(datasets: list, cells: dict[tuple, int], fanned: list[str], axes
     return grid.transpose(*(parameter for parameter in axes if parameter in grid.dims), ...)
 
 
+_FREE_PARAMETER = re.compile(r"optimization__.+?__(?:fitted|history|selected|start)__")
+"""The name of a variable holding a free parameter of a fit: its fitted value, its path over the steps, or its value in the selected fit and at the starts of a multi-start one."""
+
+_NODE_AXES = frozenset({"node", "node_i", "node_j"})
+"""The axes a free parameter takes when each node or edge has a value of its own."""
+
+
+def _free_parameters_on_shared_axes(datasets: list) -> list:
+    """*datasets*, the cells of a whole-run exploration, with a free parameter that some of them fit as one value and others per node or edge laid on the node axes in all of them.
+
+    A parameter fitted as one value holds at every node, so laying it on the nodes of its own cell, or on those of the cell fitting it per node where its own cell stores nothing on nodes, states what the cell fitted. Any other difference of axes is left for the caller to refuse.
+    """
+    fullest: dict = {}
+    for ds in datasets:
+        for name in filter(_FREE_PARAMETER.match, map(str, ds.data_vars)):
+            if name not in fullest or len(ds[name].dims) > len(fullest[name][name].dims):
+                fullest[name] = ds
+
+    def _laid_out(ds, name):
+        dims = fullest[name][name].dims
+        missing = set(dims) - set(ds[name].dims)
+        if not missing or not missing <= _NODE_AXES or not set(ds[name].dims) <= set(dims):
+            return ds[name]
+        holder = {d: ds if d in ds.dims else fullest[name] for d in missing}
+        return (
+            ds[name]
+            .expand_dims({d: h[d].values if d in h.indexes else h.sizes[d] for d, h in holder.items()})
+            .transpose(*dims)
+        )
+
+    return [ds.assign({name: _laid_out(ds, name) for name in fullest if name in ds}) for ds in datasets]
+
+
 def _pad_whole_runs(paths: list[str], datasets: list, cells: dict[tuple, int], fanned: list[str], axes: dict[str, tuple]):
     """The cells of an exploration whose every cell is a whole run, *datasets* at the points *cells* gives on the *fanned* axes, joined into one grid (:func:`_join_cells`).
 
     Whole runs differ where a run decides its own length: a history a wall-time budget cut short, a stop only some fits reached. An axis the cells hold at different labels is joined on its labels, or on its positions where no cell labels it, and padded with NaN, and what each cell holds is recorded on the grid (:func:`recorded_extents`), so a reference that selects one cell reads back, label by label, what the cell wrote, and a reference that reaches padding, labels some of its cells do not hold or an output some of them never wrote, is refused (:func:`tvbo.data.dataref.trim_to_cell`). Each fanned axis is marked ``each_cell: run`` (:data:`tvbo.data.dataref.WHOLE_RUN_AXIS`), so a reference selects its cells by exact value.
+
+    A free parameter that some cells fit as one value and others per node is laid on the nodes in every cell (:func:`_free_parameters_on_shared_axes`).
 
     Raises:
         ValueError: A variable is stored on different axes in different cells, or one cell labels an axis that another holds by position; each names the two cells.
     """
     from tvbo.data.dataref import WHOLE_RUN_AXIS
 
+    datasets = _free_parameters_on_shared_axes(datasets)
     for name in sorted({str(n) for ds in datasets for n in ds.data_vars}):
         held = [i for i, ds in enumerate(datasets) if name in ds]
         other = next((i for i in held if datasets[i][name].dims != datasets[held[0]][name].dims), None)
