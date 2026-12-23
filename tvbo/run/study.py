@@ -433,7 +433,7 @@ def _experiment_inputs(experiment, spec: str, root, ctx: dict, subject: str | No
 
     try:
         refs = [ref for ref in experiment.declared_references() if not names_a_network(ref, spec_base(spec))]
-        refs += [DataRef(experiment=source) for source in result_dependencies(experiment, spec)]
+        refs += [DataRef(experiment=source) for source in result_dependencies(experiment, spec, refs=())]
         return input_containers(refs, results_root=root, study_root=ctx["study_root"], subject=subject)
     except Exception as e:  # noqa: BLE001 — the run goes ahead; only its record lacks the inputs
         logger.warning(
@@ -1264,7 +1264,7 @@ def warn_stale_analyses(
 def _warn_stale_experiments(records, spec: str, root: Path, ran: set[str], analyses: set[str]) -> None:
     """Name the experiments of *records* that did not run, whose saved result under *root* read the result of an experiment that ran (*ran*, in any spelling) or one of *analyses*."""
     from tvbo.data.dataref import AmbiguousContainerError, locate_exp_container
-    from tvbo.run.workflow import reference_experiment
+    from tvbo.run.workflow import result_dependencies
 
     def has_result(record) -> bool:
         try:
@@ -1273,9 +1273,9 @@ def _warn_stale_experiments(records, spec: str, root: Path, ran: set[str], analy
             return False
 
     def reads_a_change(record) -> bool:
-        return any(
-            reference_experiment(ref, spec) in ran or getattr(ref, "analysis", None) in analyses
-            for ref in record.declared_references()
+        refs = record.declared_references()
+        return not ran.isdisjoint(result_dependencies(record, spec, refs)) or any(
+            getattr(ref, "analysis", None) in analyses for ref in refs
         )
 
     stale = [str(r.id) for r in records if not experiment_ids(r) & ran and reads_a_change(r) and has_result(r)]

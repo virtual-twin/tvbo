@@ -41,7 +41,7 @@ def iri2prefix(iri: str) -> str:
 def tvbo_iri(reference) -> str | None:
     """The full IRI of *reference* when it names a term of the TVB-O namespace, written ``tvbo:X`` or in full, scoped (``tvbo:coupling_functions/Linear``) or not, else ``None``."""
     iri = full_iri(reference)
-    return iri if iri.removeprefix(TVBO_NAMESPACE) not in ("", iri) else None
+    return iri if iri.startswith(TVBO_NAMESPACE) and iri != TVBO_NAMESPACE else None
 
 
 def class_at_iri(iri: str) -> Any:

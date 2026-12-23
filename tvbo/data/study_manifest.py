@@ -263,6 +263,7 @@ def container_problems(
         study_analyses,
         used_cohorts,
     )
+    from tvbo.run.cells import cell_name
 
     datasets = getattr(inv, "datasets", None)
     source_dir = Path(source_file).parent if source_file else None
@@ -280,9 +281,8 @@ def container_problems(
         sidecar = _dataref.sidecar_path(path)
         written = (yaml.safe_load(sidecar.read_text()) or {}) if sidecar.is_file() else {}
         if pins := written.get("pins"):
-            held = ", ".join(f"{parameter} = {value!r}" for parameter, value in pins.items())
             problems[name] = (
-                f"its container holds one cell of its sweep, pinned at {held}, not the analysis (run it without `--pin`)"
+                f"its container holds one cell of its sweep, pinned at {cell_name(pins.items())}, not the analysis (run it without `--pin`)"
             )
             continue
         recorded = written.get("declaration_digest")

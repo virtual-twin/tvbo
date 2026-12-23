@@ -419,15 +419,16 @@ tvbo:CouplingDependentAuxiliaryRecording a tvbo:SimulationTask ;
 # §4.1f Techniques.
 # ─────────────────────────────────────────────────────────────────
 #
-# Each individual's label, definition and synonyms match the openMINDS term of the same name.
+# Each individual's definition, and its label or a synonym where another term holds the label, match the openMINDS term of the same name.
 
 tvbo:Technique a owl:Class ;
     rdfs:label "Technique"@en ;
     rdfs:comment "A method by which data are produced or by which data or a model are analysed."@en .
 
 tvbo:SimulationTechnique a tvbo:Technique ;
-    rdfs:label "Simulation"@en ;
-    rdfs:comment "A computational technique that computes the behavior of a system over time by numerically solving a mathematical model of it."@en .
+    rdfs:label "Simulation technique"@en ;
+    rdfs:comment "A computational technique that computes the behavior of a system over time by numerically solving a mathematical model of it."@en ;
+    skos:altLabel "simulation"@en .
 
 tvbo:BrainNetworkModeling a tvbo:Technique ;
     rdfs:label "Brain network modeling"@en ;

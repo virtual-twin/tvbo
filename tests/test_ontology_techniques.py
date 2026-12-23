@@ -70,3 +70,11 @@ def test_term_is_a_described_technique(axioms, local):
 def test_technique_keeps_its_first_type(axioms, local, first_type):
     """A technique that is also a simulation task or an analysis observable keeps that type."""
     assert (TVBO[local], RDF.type, first_type) in axioms
+
+
+@pytest.mark.parametrize("module", ["axioms", "bifurcation", "coupling", "neuroml"])
+def test_no_other_term_holds_the_label_of_a_technique(axioms, module):
+    """A technique's label is its own, since the merged ontology is not built with a label two terms share."""
+    labels = {str(label): term for local in TECHNIQUES for term in [TVBO[local]] for label in axioms.objects(term, RDFS.label)}
+    terms = Graph().parse(AXIOMS_PATH.with_name(f"tvb-o-{module}.ttl"), format="turtle").subject_objects(RDFS.label)
+    assert [(term, str(label)) for term, label in terms if labels.get(str(label), term) != term] == []

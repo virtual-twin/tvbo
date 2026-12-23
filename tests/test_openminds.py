@@ -683,8 +683,8 @@ def test_runs_on_different_machines_keep_their_own_environment(tmp_path):
         }
 
     runs = [
-        _Run.of("exp3/a", record("derivatives/tvbo/a_result.h5", "node-1"), tmp_path),
-        _Run.of("exp3/b", record("derivatives/tvbo/b_result.h5", "node-2"), tmp_path),
+        _Run.of("exp3/a", record("derivatives/tvbo/a_result.h5", "node-1")),
+        _Run.of("exp3/b", record("derivatives/tvbo/b_result.h5", "node-2")),
     ]
     first, second = _computations(runs, tmp_path)
     assert (first.environment.hardware.name, second.environment.hardware.name) == ("node-1", "node-2")
