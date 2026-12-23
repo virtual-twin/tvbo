@@ -8,33 +8,29 @@ from tvb.simulator.models.base import Model
 class CoupledRoessler(Model):
 
     omega1 = NArray(
-        label=r":math:`omega1`",
+        label=":math:`omega1`",
         default=np.array([0.18]),
         doc="""Frequency scaling of first oscillator.""",
     )
     omega2 = NArray(
-        label=r":math:`omega2`",
+        label=":math:`omega2`",
         default=np.array([0.22]),
         doc="""Frequency scaling of second oscillator.""",
     )
     a = NArray(
-        label=r":math:`a`",
-        default=np.array([0.2]),
-        doc="""Linear term coefficient a.""",
+        label=":math:`a`", default=np.array([0.2]), doc="""Linear term coefficient a."""
     )
-    b = NArray(
-        label=r":math:`b`", default=np.array([0.2]), doc="""Drive parameter b."""
-    )
+    b = NArray(label=":math:`b`", default=np.array([0.2]), doc="""Drive parameter b.""")
     c = NArray(
-        label=r":math:`c`", default=np.array([5.7]), doc="""Folding parameter c."""
+        label=":math:`c`", default=np.array([5.7]), doc="""Folding parameter c."""
     )
     k1 = NArray(
-        label=r":math:`k1`",
+        label=":math:`k1`",
         default=np.array([0.115]),
         doc="""Diffusive coupling from oscillator 2 to 1.""",
     )
     k2 = NArray(
-        label=r":math:`k2`",
+        label=":math:`k2`",
         default=np.array([0.0]),
         doc="""Diffusive coupling from oscillator 1 to 2.""",
     )

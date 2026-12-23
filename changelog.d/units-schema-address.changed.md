@@ -1,0 +1,1 @@
+- **The units module of the schema is `https://w3id.org/tvbo/schema/units`.** It was `https://w3id.org/tvbo/units`, an address among the ontology's properties, where the `units` of an analysis would be the same thing as the module. It lies beside the other modules of the schema now, such as `schema/figure`. The address of every unit stays as it was.

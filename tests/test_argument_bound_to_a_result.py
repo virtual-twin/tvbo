@@ -364,6 +364,17 @@ def test_a_kit_freezes_a_bound_array_with_the_file_it_reads_and_reruns_when_a_st
     assert '"derivatives/tvbo/ana-search_result.h5"' in inputs
 
 
+def test_a_kit_freezes_the_script_of_an_experiment_whose_producer_reads_an_analysis(tmp_path):
+    """The frozen spec's producer reads its argument from the authoring study's results, as a run on the node reads it from the kit's, so the script that spec renders is frozen and the kit carries the array the producer makes."""
+    producer = "{producer: {callable: {module: numpy, name: mean}, arguments: {a: {used: {analysis: search, output: selected_target}}}}}"
+    spec = _study(tmp_path / "study", _EXPERIMENT.format(id=1, **_LITERAL).replace("{value: 0.0628}", producer))
+    kit = tmp_path / "kit"
+    result = _kit(spec, kit)
+    assert result.exit_code == 0, result.stdout
+    (produced,) = re.findall(r'_load_param\(\s*"([^"]+)"', (kit / "scripts" / "1.py").read_text())
+    assert (kit / "constants" / Path(produced).name).is_file()
+
+
 def test_a_source_that_is_not_finite_is_refused_naming_the_argument(tmp_path):
     spec = _study(tmp_path, _EXPERIMENT.format(id=1, **_BOUND))
     xr.Dataset({"observation__l_s": ((), np.nan)}).to_netcdf(

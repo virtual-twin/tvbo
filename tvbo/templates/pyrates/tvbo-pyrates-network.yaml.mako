@@ -11,6 +11,8 @@
 <%
 import numpy as np
 
+from tvbo.codegen.pyrates import circuit_label
+
 # Can be used with either:
 # - A single Dynamics model (creates single-node circuit)
 # - A Network object (creates multi-node circuit with edges)
@@ -48,7 +50,7 @@ node_models = {}
 edges = []
 
 if is_network:
-    circuit_name = getattr(network, 'label', None) or getattr(network, 'name', None) or "tvbo_circuit"
+    circuit_name = circuit_label(getattr(network, 'label', None) or getattr(network, 'name', None) or "tvbo_circuit")
 
     # Check if network has a .graph attribute (NetworkX graph-based)
     if hasattr(network, 'graph') and network.graph is not None:
@@ -79,7 +81,7 @@ if is_network:
 
         # Create nodes
         for i, label in enumerate(node_labels):
-            safe_label = str(label).replace(" ", "_").replace("-", "_")
+            safe_label = circuit_label(label)
             node_models[safe_label] = model_name
 
         # Create edges from weights matrix
@@ -88,8 +90,8 @@ if is_network:
                 for j in range(n_nodes):
                     w = float(weights[i, j])
                     if w != 0.0:
-                        src_label = str(node_labels[i]).replace(" ", "_").replace("-", "_")
-                        tgt_label = str(node_labels[j]).replace(" ", "_").replace("-", "_")
+                        src_label = circuit_label(node_labels[i])
+                        tgt_label = circuit_label(node_labels[j])
                         edges.append((src_label, tgt_label, {'weight': w, 'delay': 0.0}))
 else:
     # Single model case

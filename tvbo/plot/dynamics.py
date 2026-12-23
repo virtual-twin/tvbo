@@ -10,7 +10,8 @@ import bsplot
 import matplotlib.pyplot as plt
 import numpy as np
 import sympy as sp
-from sympy.parsing.sympy_parser import parse_expr
+
+from tvbo.parse.text import parse_expr
 
 # Symbolic helpers
 

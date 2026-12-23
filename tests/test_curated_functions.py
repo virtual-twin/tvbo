@@ -38,10 +38,12 @@ SOFTWARE_BASED = [
     "ConsistencyThreshold",
     "Correlation",
     "CurveDistance",
+    "DipTest",
     "FalseDiscoveryControl",
     "FCDDistribution",
     "FCDMatrix",
     "GridAgreement",
+    "GridLocalMinima",
     "GroupedCorrelation",
     "HierarchicalClustering",
     "Histogram",
@@ -60,7 +62,9 @@ SOFTWARE_BASED = [
     "PhaseLagIndex",
     "PhaseLockingValue",
     "Rank",
+    "Reduce",
     "ScanAgreement",
+    "SharedGridMedian",
     "SpecialPoints",
     "SpinPermutations",
     "SpreadBand",
@@ -68,7 +72,7 @@ SOFTWARE_BASED = [
     "TwoSampleKS",
     "ZeroCrossing",
 ]
-"""The curated functions that record a callable rather than an equation; ``tests/test_curated_statistics.py``, ``tests/test_curated_connectome.py``, ``tests/test_mesh_operators.py``, ``tests/test_mesh_gradient.py``, ``tests/test_resampling_tables.py``, ``tests/test_curated_connectome_factorization.py``, ``tests/test_phase_synchrony_reducers.py``, ``tests/test_optimum_and_concordance.py``, ``tests/test_spread_band.py``, ``tests/test_named_dimension_correlation.py``, ``tests/test_lattice_field.py``, ``tests/test_hierarchical_clustering.py``, ``tests/test_curated_fcd_functions.py``, ``tests/test_curated_comparison.py`` and ``tests/test_curated_curves.py`` check what they compute."""
+"""The curated functions that record a callable rather than an equation; ``tests/test_curated_statistics.py``, ``tests/test_curated_connectome.py``, ``tests/test_mesh_operators.py``, ``tests/test_mesh_gradient.py``, ``tests/test_resampling_tables.py``, ``tests/test_curated_connectome_factorization.py``, ``tests/test_phase_synchrony_reducers.py``, ``tests/test_optimum_and_concordance.py``, ``tests/test_spread_band.py``, ``tests/test_named_dimension_correlation.py``, ``tests/test_lattice_field.py``, ``tests/test_hierarchical_clustering.py``, ``tests/test_curated_fcd_functions.py``, ``tests/test_curated_comparison.py``, ``tests/test_curated_curves.py``, ``tests/test_curated_reduce.py`` and ``tests/test_curated_series_modality_minima.py`` check what they compute."""
 
 
 def test_every_curated_function_resolves_by_iri():
@@ -150,6 +154,18 @@ def test_soft_peak_frequency_takes_one_per_column_of_a_frequency_by_anything_arr
     one = _curated("SoftPeakFrequency", fmt)
     for column in np.ndindex(*columns):
         assert abs(got[column] - float(one(psd[(slice(None), *column)], freqs, 150.0, 3))) < 1e-10
+
+
+@pytest.mark.parametrize("fmt", FORMATS)
+def test_soft_peak_frequency_adds_eps_to_the_maximum(fmt, rng):
+    """`eps` is added to the maximum the power is normalised by: 0 by default, which gives the value without it exactly, and otherwise `softmax(beta * psd / (max(psd) + eps))`, as a workflow guarding against an all-zero spectrum writes it with 1e-12."""
+    freqs = np.fft.rfftfreq(256, 1 / 100.0)
+    psd = rng.random(freqs.size) + 0.1
+    soft_peak = _curated("SoftPeakFrequency", fmt)
+    assert float(soft_peak(psd, freqs, 150.0, 3)) == float(soft_peak(psd, freqs, 150.0, 3, 0.0))
+    for eps in (1e-12, 0.5):
+        want = float(scipy.special.softmax(150.0 * psd[3:] / (psd[3:].max() + eps)) @ freqs[3:])
+        assert abs(float(soft_peak(psd, freqs, 150.0, 3, eps)) - want) < 1e-10
 
 
 @pytest.mark.parametrize("fmt", FORMATS)

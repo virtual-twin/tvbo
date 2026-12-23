@@ -28,18 +28,18 @@ project:
     - Developer/*.qmd
     - agents/*.qmd
     - "!_archive/**"
+    - "!examples/first-simulation/**"
   output-dir: _site
 
 # Sidebar configuration lives in _toc.yml (single unified sidebar).
 metadata-files:
     - _toc.yml
 
-# phase-badge stamps the spine phase; usecase-tags lists the published studies TVB-O replicates with recipes that exercise the page. Both read generated maps under _static/.
+# phase-badge stamps the spine phase from the generated map under _static/.
 filters:
     - filters/phase-badge.lua
     - filters/cards.lua
     - filters/running-example.lua
-    - filters/usecase-tags.lua
 
 website:
     title: "TVB-O Documentation"
@@ -108,6 +108,8 @@ format:
           body-width: 900px
           margin-width: 300px
         out-width: "100%"
+        # A figure shrunk to fit a phone opens full screen on a tap, where it can be zoomed.
+        lightbox: auto
 
 bibliography: references.bib
 csl: https://raw.githubusercontent.com/citation-style-language/styles/master/ieee.csl

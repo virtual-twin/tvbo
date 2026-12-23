@@ -22,9 +22,11 @@ parameters:
   fcd_edges:
     description: 'Edges of the bins of the empirical FCD-value histogram `fcd_hist`, from -1 to 1: tvboptim''s `fcd_edges` in `src/tvboptim/data/functional/dk_average/data.npz`.'
     measure: fcd/edges
+    dims: [fcd_edge]
   fcd_hist:
     description: 'The empirical FCD-value histogram tvboptim ships with dk_average, one value per bin of `fcd_edges`: tvboptim''s `fcd_hist` in `src/tvboptim/data/functional/dk_average/data.npz`. `tvboptim.data.load_fcd_distribution` divides it by its sum and the bin width to give the density on the bin midpoints that Pille et al. (2026) fit the FCD to. tvboptim describes it as a typical empirical FCD value-distribution shape on DK-84, intended as a qualitative reference for testing and examples rather than a calibrated benchmark, and states that the sliding-window parameters used to build it are not recorded, so the window and step of a simulated FCD compared with it are the study''s choice.'
     measure: fcd/hist
+    dims: [bin]
 parcellation:
   atlas:
     name: DesikanKilliany

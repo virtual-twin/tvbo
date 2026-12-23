@@ -12,11 +12,12 @@ The number resolution is shared: a manifest emit and a ``verify`` coverage pass 
 from __future__ import annotations
 
 from collections.abc import Iterable
+from numbers import Number
 from pathlib import Path
 from typing import Any
 
 from tvbo.data.dataref import resolve_dataref
-from tvbo.utils import as_list
+from tvbo.utils import as_list, is_unset
 from tvbo.utils.study_layout import file_relpath
 
 MANIFEST_NAME = file_relpath("results_manifest")
@@ -200,7 +201,9 @@ def emit_manifest(inv: Any, results_root: Path | None, out_path: Path) -> tuple[
 def _analysis_fingerprint(analysis: Any, cohorts: Any = None, sources: Any = None) -> str:
     """A stable digest of the one analysis, over the fields that change its numbers.
 
-    *cohorts* (:func:`tvbo.data.analysis_io.used_cohorts`) are the cohorts it reads with their members, and *sources* (:func:`tvbo.data.analysis_io.source_digests`) what it reads from outside the study's containers, each by a digest: a network it reads a layer of, over its declaration and its arrays, the file its ``table`` converts, over its bytes, and a file or folder its command takes as a path, over what it holds. Both change its numbers as surely as its own declaration does. An analysis that reads neither digests exactly as its declaration alone.
+    A slot that is empty (``None``, an empty list or mapping) or at its default is left out, at every depth, so a slot added to the datamodel leaves the digest of every declaration that does not set it unchanged (:func:`_set_slots`).
+
+    *cohorts* (:func:`tvbo.data.analysis_io.used_cohorts`) are the cohorts it reads with their members, and *sources* (:func:`tvbo.data.analysis_io.source_digests`) what it reads from outside the study's containers, each by a digest: a network it reads a layer of, over its declaration and its arrays, the file its ``table`` converts, over its bytes, and a file or folder its command takes as a path, over what it holds. Both change its numbers as surely as its own declaration does. An analysis that reads neither digests exactly as its declaration alone. Its ``workflow`` places its rule in a kit and its ``units`` name what its numbers are counted in; neither changes a number, so neither is digested.
     """
     import hashlib
     import json
@@ -212,15 +215,33 @@ def _analysis_fingerprint(analysis: Any, cohorts: Any = None, sources: Any = Non
             return [plain(o, depth + 1) for o in obj]
         if hasattr(obj, "items"):
             return {str(k): plain(v, depth + 1) for k, v in sorted(obj.items())}
-        fields = getattr(obj, "model_fields", None) or getattr(obj, "__dict__", {})
-        return {str(k): plain(getattr(obj, k, None), depth + 1) for k in sorted(fields) if not str(k).startswith("_")}
+        return {k: plain(v, depth + 1) for k, v in sorted(_set_slots(obj).items())}
 
-    blob = json.dumps(plain(analysis), sort_keys=True, default=str)
+    digested = plain(analysis)
+    if isinstance(digested, dict):
+        for slot in ("workflow", "units"):
+            digested.pop(slot, None)
+    blob = json.dumps(digested, sort_keys=True, default=str)
     if cohorts:
         blob += json.dumps(plain(cohorts), sort_keys=True, default=str)
     if sources:
         blob += json.dumps(plain(sources), sort_keys=True, default=str)
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
+
+def _set_slots(obj: Any) -> dict:
+    """The slots of *obj*, a datamodel record or a plain object, that it sets: neither unset (:func:`tvbo.utils.is_unset`) nor a scalar at the slot's default. Every default is a scalar or empty, so a value of any other type, an array among them, is set and never compared."""
+    fields = getattr(type(obj), "model_fields", None)
+    names = fields or getattr(obj, "__dict__", {})
+    out = {}
+    for name in names:
+        value = getattr(obj, name, None)
+        if str(name).startswith("_") or is_unset(value):
+            continue
+        if fields and isinstance(value, (str, Number)) and value == fields[name].get_default(call_default_factory=True):
+            continue
+        out[str(name)] = value
+    return out
 
 
 def stale_or_missing_analyses(inv: Any, results_root: Path, source_file: Path | None, *, missing: bool = True) -> list[str]:
@@ -261,7 +282,7 @@ def stale_or_missing_analyses(inv: Any, results_root: Path, source_file: Path | 
             continue
         try:
             cohorts = used_cohorts(analysis, datasets, source_dir)
-            sources = source_digests(analysis, source_dir)
+            sources = source_digests(analysis, source_dir, targets=getattr(inv, "targets", None))
         except (LookupError, ValueError, OSError) as error:
             problems.append(f"{name}: {error}")
             continue
@@ -294,34 +315,6 @@ def _read_manifest_keys(path: Path) -> set[str]:
     return set((data.get("results") or {}).keys())
 
 
-def _stale_captions(inv: Any, captions_dir: Path) -> list[str]:
-    """Committed caption partials whose text no longer matches what the spec composes.
-
-    Each figure's ``<name>.caption.qmd`` is generated by ``tvbo figure caption`` and included by the manuscript; a spec edit that moves a panel or rewrites a description without recomposing leaves a committed caption the document still renders. That drift is silent — Quarto has no way to know the partial is stale — so this recomposes each caption from the spec and fails on a mismatch. A number a caption annotation reads from a container may be any value (:func:`~tvbo.adapters.bsplot.caption_matches`), since the containers are absent where the build runs. A figure with no committed partial is skipped (nothing to be stale).
-    """
-    captions_dir = Path(captions_dir)
-    if not captions_dir.is_dir():
-        return []
-    try:
-        from tvbo.adapters.bsplot import caption_matches
-    except Exception as e:
-        return [f"cannot import the caption composer to check staleness: {e}"]
-    problems: list[str] = []
-    for fig in as_list(getattr(inv, "figures", None)):
-        name = getattr(fig, "name", None)
-        if not name:
-            continue
-        path = captions_dir / f"{name}.caption.qmd"
-        if not path.exists():
-            continue
-        if not caption_matches(fig, path.read_text(encoding="utf-8")):
-            problems.append(
-                f"figure {name!r}: committed caption {path.name} is stale — the spec composes a "
-                f"different caption; regenerate with `tvbo figure caption`"
-            )
-    return problems
-
-
 def verify(
     inv: Any,
     base: Path,
@@ -329,11 +322,10 @@ def verify(
     results_root: Path | None = None,
     manuscript_keys: Iterable[str] | None = None,
     manifest_path: Path | None = None,
-    captions_dir: Path | None = None,
 ) -> list[str]:
     """Check a study-of-studies is buildable, returning a list of problems (empty = OK).
 
-    Structural checks run in both modes: every member recipe exists, every declared figure carries a cross-reference id, and every committed ``<figure>.caption.qmd`` still matches the caption its spec composes (a stale caption fails here, not silently in the rendered PDF).
+    Structural checks run in both modes: every member recipe exists and every declared figure carries a cross-reference id.
     What differs is how the numbers are checked:
 
     * **offline** (``manifest_path`` is None) — resolve every ``results:`` binding against its run container and check analysis staleness. The full gate, run where the containers live.
@@ -350,7 +342,6 @@ def verify(
         if not getattr(fig, "name", None):
             label = getattr(fig, "label", None) or "?"
             problems.append(f"figure {label!r} has no `name` (needed for its @fig- cross-reference)")
-    problems += _stale_captions(inv, captions_dir if captions_dir is not None else base / "figures")
 
     declared = {getattr(b, "key", None) for b in as_list(getattr(inv, "results", None))}
     declared.discard(None)

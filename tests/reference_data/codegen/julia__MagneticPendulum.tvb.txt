@@ -8,25 +8,25 @@ from tvb.simulator.models.base import Model
 class MagneticPendulum(Model):
 
     gamma = NArray(
-        label=r":math:`gamma`",
+        label=":math:`gamma`",
         default=np.array([1.0]),
         doc="""Base magnetic strength γ (if γs not explicitly varied).""",
     )
     d = NArray(
-        label=r":math:`d`",
+        label=":math:`d`",
         default=np.array([0.3]),
         doc="""Vertical offset of pendulum from magnet plane.""",
     )
     alpha = NArray(
-        label=r":math:`alpha`",
+        label=":math:`alpha`",
         default=np.array([0.2]),
         doc="""Linear damping coefficient α.""",
     )
     omega = NArray(
-        label=r":math:`omega`", default=np.array([0.5]), doc="""Natural frequency ω."""
+        label=":math:`omega`", default=np.array([0.5]), doc="""Natural frequency ω."""
     )
     N = NArray(
-        label=r":math:`N`",
+        label=":math:`N`",
         default=np.array([3]),
         doc="""Number of magnets equally spaced on unit circle.""",
     )

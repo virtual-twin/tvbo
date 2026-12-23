@@ -256,8 +256,12 @@ _PLACEHOLDER_ASPECT = 1.4
 
 
 def _as_rgb(array: np.ndarray) -> np.ndarray:
-    """A greyscale scan as RGB — `imshow` would otherwise false-colour it through a colormap."""
-    return np.repeat(array[..., None], 3, axis=-1) if array.ndim == 2 else array[..., :3]
+    """An image as RGB: a greyscale scan repeated over three channels, which `imshow` would otherwise false-colour through a colormap, and a transparent one laid on white."""
+    if array.ndim == 2:
+        return np.repeat(array[..., None], 3, axis=-1)
+    if array.shape[-1] == 4:
+        return array[..., :3] * array[..., 3:] + (1 - array[..., 3:])
+    return array
 
 
 def _pane_image(images) -> np.ndarray | None:

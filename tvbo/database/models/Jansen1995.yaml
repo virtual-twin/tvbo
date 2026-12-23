@@ -70,7 +70,8 @@ coupling_inputs:
     description: "Long-range input to the pyramidal population (pre-filter)."
 state_variables:
   y0:
-    label: "Pyramidal membrane potential (position)"
+    label: "EPSP from the pyramidal cells"
+    description: "Acts on the excitatory and the inhibitory interneurons."
     equation:
       rhs: y3
     unit: mV
@@ -80,7 +81,8 @@ state_variables:
       rhs: A*a*Sigm(y1 - y2) - 2*a*y3 - a**2*y0
     unit: mV_per_ms
   y1:
-    label: "Excitatory interneuron membrane potential (position)"
+    label: "EPSP from the excitatory interneurons and external input"
+    description: "Acts on the pyramidal cells, whose membrane potential is y1 - y2."
     equation:
       rhs: y4
     coupling_variable: true
@@ -91,7 +93,8 @@ state_variables:
       rhs: A*a*(p + C2*Sigm(C1*y0) + c_glob) - 2*a*y4 - a**2*y1
     unit: mV_per_ms
   y2:
-    label: "Inhibitory interneuron membrane potential (position)"
+    label: "IPSP from the inhibitory interneurons"
+    description: "Acts on the pyramidal cells, whose membrane potential is y1 - y2."
     equation:
       rhs: y5
     coupling_variable: true

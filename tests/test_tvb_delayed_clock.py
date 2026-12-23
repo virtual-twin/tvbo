@@ -87,7 +87,7 @@ def test_a_delayed_tvb_run_counts_its_settle_on_the_corrected_clock():
     """The settle is the samples stamped at or before ``t = 0`` once the history's steps are taken off, and every sample of the whole run, settle included, is the closed form at its own stamp."""
     result = SimulationExperiment(**_settled(SETTLE)).run("tvb").integration
     _assert_on_the_measurement_clock(result, SETTLE)
-    full = result.full.isel(mode=0).transpose("time", "variable", "node")
+    full = result.full.transpose("time", "variable", "node")
     x, y = full.sel(variable="x").values, full.sel(variable="y").values
     _assert_reads_its_opening(x, y, full["time"].values, SETTLE)
 

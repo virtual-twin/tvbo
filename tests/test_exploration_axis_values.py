@@ -1,6 +1,6 @@
 """An exploration axis takes its values from another run's array, `ExplorationAxis.values: <DataRef>`, run on tvboptim.
 
-The array's leading axis gives the axis's points: a fit that stored one per-node vector per repetition sweeps those vectors. The reference is read on the Python side when the experiment runs, as a builder's arguments are, so the script never carries the array, and the source is a dependency of the experiment. Refused, each by name: a zipped exploration whose axes hold different numbers of points, whether listed or referenced; `values` beside another source of points; `values` on the seed axis; a reference that leaves one value or holds node-labelled points first; and an exploration on PyRates, which reads no other run's array.
+The array's leading axis gives the axis's points, and an array of one value is one point: a fit that stored one per-node vector per repetition sweeps those vectors. The reference is read on the Python side when the experiment runs, as a builder's arguments are, so the script never carries the array, and the source is a dependency of the experiment. Refused, each by name: a zipped exploration whose axes hold different numbers of points, whether listed or referenced; `values` beside another source of points; `values` on the seed axis; a reference that holds node-labelled points first; and an exploration on PyRates, which reads no other run's array.
 """
 
 from __future__ import annotations
@@ -152,13 +152,18 @@ def test_points_stored_after_the_nodes_are_refused(tmp_path):
         study_run.run_experiment(_experiment(spec), str(spec))
 
 
-def test_a_reference_that_leaves_one_value_is_refused(tmp_path):
-    """A `sel` that leaves a single value gives the axis no leading axis to take points from: the refusal says so instead of an index error."""
+def test_a_reference_that_leaves_one_value_is_an_axis_of_one_point(tmp_path):
+    """A `sel` that leaves a single value gives the axis one point, which a zip pairs with one drive, so the run is one cell at that rate."""
     spec = _study(
-        tmp_path, rates="values: {experiment: 7, output: observation__fitted_k, sel: {start: 0, repetition: 0, node: 0}}"
+        tmp_path,
+        drives=(0.1,),
+        rates="values: {experiment: 7, output: observation__fitted_k, sel: {start: 0, repetition: 0, node: 0}}",
     )
-    with pytest.raises(ValueError, match=r"MaskDecay\.k.*one value"):
-        study_run.run_experiment(_experiment(spec), str(spec))
+    study_run.run_experiment(_experiment(spec), str(spec))
+    (container,) = study_path("results", root=tmp_path).glob("exp-1_*_result.h5")
+    with xr.open_dataset(container, engine="h5netcdf") as ds:
+        final = ds["x_last"].load().squeeze()
+    np.testing.assert_allclose(final.values, _final_x(np.full(3, FITTED[0, 0, 0]), 0.1), rtol=1e-6)
 
 
 def test_a_values_axis_is_not_taken_for_a_branch_axis(tmp_path):
@@ -189,7 +194,14 @@ def test_pyrates_refuses_an_axis_whose_points_a_reference_holds():
         SimulationExperiment.from_string(spec).run("pyrates")
 
 
-def test_the_report_names_the_reference_an_axis_reads(tmp_path):
-    """The methods sentence gives a referenced axis's extent as the reference it reads, also one that names no `output`."""
-    assert "experiment '7'" in report._axis_range(ExplorationAxis(parameter="k", values={"experiment": 7, "output": "fit"}))
-    assert "None" not in report._axis_range(ExplorationAxis(parameter="k", values={"iri": "fits.h5"}))
+@pytest.mark.parametrize(
+    ("reference", "extent"),
+    [
+        ({"experiment": 7, "output": "fit"}, "output `fit` of exp 7"),
+        ({"cohort": "young", "output": "fit"}, "output `fit` of cohort young"),
+        ({"iri": "fits.h5"}, "the values of fits.h5"),
+    ],
+)
+def test_the_report_names_the_reference_an_axis_reads(reference, extent):
+    """The methods sentence gives a referenced axis's extent as the output it reads and where that is stored, also for a reference that names no `output`."""
+    assert report._axis_range(ExplorationAxis(parameter="k", values=reference)) == extent

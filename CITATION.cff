@@ -2,8 +2,8 @@ cff-version: 1.2.0
 message: "If you use tvbo, please cite the software and the preprint below."
 title: "The Virtual Brain Ontology (tvbo)"
 abstract: "TVB-O (The Virtual Brain Ontology) is a Python package for understanding and generating large-scale brain network models, integrating data, simulation components and ontological knowledge representations."
-version: "0.9.2"
-date-released: 2026-12-03
+version: "0.10.0"
+date-released: 2026-12-11
 license: EUPL-1.2
 repository-code: "https://github.com/virtual-twin/tvbo"
 url: "https://github.com/virtual-twin/tvbo"
@@ -18,7 +18,7 @@ authors:
     family-names: Martin
     orcid: "https://orcid.org/0000-0002-2599-0165"
     affiliation: Berlin Institute of Health (BIH) at Charité - Universitätsmedizin Berlin
-    email: leon.martin@charite.de
+    email: leon.martin@bih-charite.de
   - given-names: Konstantin
     family-names: Bülau
     orcid: "https://orcid.org/0000-0001-5266-7235"
@@ -43,6 +43,7 @@ authors:
     affiliation: Berlin Institute of Health (BIH) at Charité - Universitätsmedizin Berlin
   - given-names: Michael
     family-names: Schirner
+    orcid: "https://orcid.org/0000-0001-8227-8476"
     affiliation: Berlin Institute of Health (BIH) at Charité - Universitätsmedizin Berlin
   - given-names: Leon
     family-names: Stefanovski
@@ -50,8 +51,9 @@ authors:
     affiliation: Charité – Universitätsmedizin Berlin
   - given-names: Petra
     family-names: Ritter
+    orcid: "https://orcid.org/0000-0002-4643-4782"
     affiliation: Berlin Institute of Health (BIH) at Charité - Universitätsmedizin Berlin
-    email: petra.ritter@charite.de
+    email: petra.ritter@bih-charite.de
 preferred-citation:
   type: article
   title: "The Virtual Brain Ontology: A Digital Knowledge Framework for Reproducible Brain Network Modeling"
@@ -76,12 +78,14 @@ preferred-citation:
       family-names: Perdikis
     - given-names: Michael
       family-names: Schirner
+      orcid: "https://orcid.org/0000-0001-8227-8476"
     - given-names: Petra
       family-names: Ritter
+      orcid: "https://orcid.org/0000-0002-4643-4782"
   journal: bioRxiv
   doi: 10.1101/2025.11.19.689211
-  publisher: Cold Spring Harbor Laboratory
+  publisher:
+    name: Cold Spring Harbor Laboratory
   year: 2025
   month: 11
   url: "https://doi.org/10.1101/2025.11.19.689211"
-references: []

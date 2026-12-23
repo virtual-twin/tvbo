@@ -32,6 +32,7 @@ GEOMETRY = (
     "minor_tick_width",
     "mirror_ticks",
     "tick_format",
+    "unit_format",
     "ticks",
     "max_ticks",
     "tick_steps",
@@ -47,6 +48,7 @@ GEOMETRY = (
     "align_labels",
     "line_width",
     "line_cap",
+    "dash_cap",
     "marker_size",
     "marker_edge_width",
     "marker_edge_color",
@@ -64,6 +66,7 @@ GEOMETRY = (
     "grid_style",
     "grid_below",
     "colorbar_ends",
+    "colorbar_decimals",
     "colorbar_outline",
     "font_family",
     "font_size",
@@ -92,7 +95,12 @@ GEOMETRY = (
     "format",
     "transparent",
     "editable_text",
+    "text_hinting",
     "layout_engine",
+    "margins",
+    "wspace",
+    "hspace",
+    "panel_pad",
     "style",
     "opts",
 )
@@ -156,7 +164,7 @@ def load(source) -> dict:
     spec = {**DEFAULT, **_fields(raw, where)}
     if not isinstance(spec["palette"], list) or not spec["palette"]:
         raise ValueError(f"{where}: 'palette' must be a non-empty list of colours")
-    spec["colormaps"] = {**DEFAULT["colormaps"], **(spec["colormaps"] or {})}
+    spec["colormaps"] = {**DEFAULT["colormaps"], **keyed_values(spec["colormaps"] or {})}
     for role, value in spec["colormaps"].items():
         _as_colormap(value, f"{where}: colormaps.{role}")
     _refuse_shadowed_names(spec, where)
@@ -170,6 +178,11 @@ def load(source) -> dict:
         if not is_color_like(value):
             raise ValueError(f"{where}: {key} is {value!r}, which matplotlib cannot read as a colour")
     return spec
+
+
+def keyed_values(entries: dict) -> dict:
+    """A keyed collection, such as a theme's ``colormaps`` or ``opts``, as ``{key: value}``: a member written as the record the datamodel dumps, ``{name, value}``, gives its value, and a bare value stays as it is."""
+    return {key: (value["value"] if isinstance(value, dict) and "value" in value else value) for key, value in entries.items()}
 
 
 @cache
@@ -250,8 +263,14 @@ def _as_colormap(value, where: str):
 
 
 def _rcparam_cmap(value):
-    """What ``image.cmap`` can hold: a registered name stays a name, a list becomes the colormap it builds."""
-    return _as_colormap(value, "colormaps.sequential") if isinstance(value, list) else str(value)
+    """What ``image.cmap`` can hold, a registered name: a list becomes the colormap it builds, registered as ``colormaps.sequential``, because matplotlib looks the rcParam up by name. The registration lives only as long as the palette that made it."""
+    from matplotlib import colormaps
+
+    colormaps.unregister("colormaps.sequential")
+    if not isinstance(value, list):
+        return str(value)
+    colormaps.register(_as_colormap(value, "colormaps.sequential"))
+    return "colormaps.sequential"
 
 
 def colormap(role: str = "sequential"):

@@ -22,7 +22,8 @@ FITTED = {
 
 @pytest.fixture
 def written(tmp_path):
-    result = ExperimentResult(optimizations={"spectral_gradient_fit": SimpleNamespace(fitted_params=FITTED, final_loss=0.062)})
+    fit = SimpleNamespace(fitted_params=FITTED, final_loss=0.062, _extras={"parameter_dims": {"dynamics.a": ("node",)}})
+    result = ExperimentResult(optimizations={"spectral_gradient_fit": fit})
     paths = result.save(str(tmp_path), compress=False, record_only=False)
     h5 = [p for p in paths if p.endswith(".h5")]
     assert h5, f"expected an .h5 result, got {paths}"

@@ -253,12 +253,12 @@ jobs:
             extra_args: ""
             xla_device_count: "8"
             test_timeout: "900"
-          # Stable RWW only (EI/JR too heavy). device_count=1: forced host CPU devices add cores=0, memory=8x → OOM.
-          - shard: tvboptim-rww
-            doc_pattern: "RWW_tvboptim"
+          # The pages that fit the runner's 16 GB on one device only, as each device holds a trajectory of its own: TBPTT peaks at 7 GB on one and 12 GB on two (jax 0.12.2).
+          - shard: tvboptim-one-device
+            doc_pattern: "RWW_tvboptim or TBPTT_tvboptim"
             extra_args: "--run-slow"
             xla_device_count: "1"
-            test_timeout: "900"
+            test_timeout: "3600"
           # The heaviest renders: nvmap_auto_cap lets the 2GB memory budget rather than a fixed count set the batch size, and one device keeps each grid on a single vmap.
           - shard: replication
             doc_pattern: "Replication"
@@ -270,7 +270,7 @@ jobs:
             allow_empty: "true"
           # The remaining tvboptim fitting workflows, which `SLOW_DIRS` marks slow, so they need --run-slow to run at all. Eight devices because the pages ask for that themselves: the Pareto page splits a GA population over `n_pmap` and one device leaves it nothing to split.
           - shard: fitting
-            doc_pattern: "_tvboptim and not RWW_tvboptim"
+            doc_pattern: "_tvboptim and not (RWW_tvboptim or TBPTT_tvboptim)"
             extra_args: "--run-slow"
             xla_device_count: "8"
             test_timeout: "1800"
@@ -383,8 +383,9 @@ jobs:
           echo "Version $PKG_VERSION is consistent."
 
       - name: Verify package installs cleanly from wheel
+        working-directory: ${{ runner.temp }}
         run: |
-          uv pip install dist/*.whl
+          uv pip install "$GITHUB_WORKSPACE"/dist/*.whl
           python -c "from tvbo import Dynamics, SimulationExperiment; print('Import OK')"
 
       - name: Upload release-ready artifacts

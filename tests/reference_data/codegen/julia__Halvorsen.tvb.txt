@@ -8,17 +8,17 @@ from tvb.simulator.models.base import Model
 class Halvorsen(Model):
 
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([1.4]),
         doc="""Linear damping / coupling strength.""",
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([0.4]),
         doc="""Quadratic saturation coefficient.""",
     )
     c = NArray(
-        label=r":math:`c`", default=np.array([1.0]), doc="""Constant drive parameter."""
+        label=":math:`c`", default=np.array([1.0]), doc="""Constant drive parameter."""
     )
 
     _nvar = 3

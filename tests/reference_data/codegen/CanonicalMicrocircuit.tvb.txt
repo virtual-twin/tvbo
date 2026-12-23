@@ -8,82 +8,82 @@ from tvb.simulator.models.base import Model
 class CanonicalMicrocircuit(Model):
 
     G1 = NArray(
-        label=r":math:`G1`",
+        label=":math:`G1`",
         default=np.array([0.8]),
         doc="""Intrinsic self-inhibitory connection of the spiny stellate population. SPM default 4*200 = 800 s^-1.""",
     )
     G2 = NArray(
-        label=r":math:`G2`",
+        label=":math:`G2`",
         default=np.array([0.8]),
         doc="""Intrinsic inhibitory connection from superficial pyramidal to spiny stellate cells. SPM default 4*200 = 800 s^-1.""",
     )
     G3 = NArray(
-        label=r":math:`G3`",
+        label=":math:`G3`",
         default=np.array([1.6]),
         doc="""Intrinsic inhibitory connection from inhibitory interneurons to spiny stellate cells. SPM default 8*200 = 1600 s^-1.""",
     )
     G4 = NArray(
-        label=r":math:`G4`",
+        label=":math:`G4`",
         default=np.array([0.8]),
         doc="""Intrinsic self-inhibitory connection of the inhibitory interneuron population. SPM default 4*200 = 800 s^-1.""",
     )
     G5 = NArray(
-        label=r":math:`G5`",
+        label=":math:`G5`",
         default=np.array([0.8]),
         doc="""Intrinsic excitatory connection from spiny stellate cells to inhibitory interneurons. SPM default 4*200 = 800 s^-1.""",
     )
     G6 = NArray(
-        label=r":math:`G6`",
+        label=":math:`G6`",
         default=np.array([0.4]),
         doc="""Intrinsic excitatory connection from deep pyramidal cells to inhibitory interneurons. SPM default 2*200 = 400 s^-1.""",
     )
     G7 = NArray(
-        label=r":math:`G7`",
+        label=":math:`G7`",
         default=np.array([0.8]),
         doc="""Intrinsic self-inhibitory connection of the superficial pyramidal population, the inverse of its synaptic gain; the first free intrinsic parameter in SPM (P.G(:,1)) and the one SPM lets deep-pyramidal depolarisation modulate. SPM default 4*200 = 800 s^-1.""",
     )
     G8 = NArray(
-        label=r":math:`G8`",
+        label=":math:`G8`",
         default=np.array([0.8]),
         doc="""Intrinsic excitatory connection from spiny stellate to superficial pyramidal cells. SPM default 4*200 = 800 s^-1.""",
     )
     G9 = NArray(
-        label=r":math:`G9`",
+        label=":math:`G9`",
         default=np.array([0.4]),
         doc="""Intrinsic inhibitory connection from inhibitory interneurons to deep pyramidal cells. SPM default 2*200 = 400 s^-1.""",
     )
     G10 = NArray(
-        label=r":math:`G10`",
+        label=":math:`G10`",
         default=np.array([0.2]),
         doc="""Intrinsic self-inhibitory connection of the deep pyramidal population. SPM default 1*200 = 200 s^-1.""",
     )
     T1 = NArray(
-        label=r":math:`T1`",
+        label=":math:`T1`",
         default=np.array([2.0]),
         doc="""Synaptic time constant of the spiny stellate population.""",
     )
     T2 = NArray(
-        label=r":math:`T2`",
+        label=":math:`T2`",
         default=np.array([2.0]),
         doc="""Synaptic time constant of the superficial pyramidal population.""",
     )
     T3 = NArray(
-        label=r":math:`T3`",
+        label=":math:`T3`",
         default=np.array([16.0]),
         doc="""Synaptic time constant of the inhibitory interneuron population.""",
     )
     T4 = NArray(
-        label=r":math:`T4`",
+        label=":math:`T4`",
         default=np.array([28.0]),
         doc="""Synaptic time constant of the deep pyramidal population.""",
     )
     R = NArray(
-        label=r":math:`R`",
+        label=":math:`R`",
         default=np.array([0.6666666666666666]),
         doc="""Slope (gain) of the sigmoid activation function that maps a population's voltage to its firing; SPM scales it by exp(P.S) with prior mean P.S = 0.""",
     )
     U = NArray(
-        label=r":math:`U`",
+        label=":math:`U`",
         default=np.array([0.0]),
         doc="""Constant exogenous drive to the spiny stellate population, in the same units as the intrinsic terms. SPM forms it as C*u*32 (exogenous) or u*512 (endogenous) in s^-1 and defaults to no input.""",
     )

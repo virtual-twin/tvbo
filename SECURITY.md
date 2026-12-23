@@ -14,7 +14,7 @@ Security fixes land on the latest minor release. Older minors are not patched �
 Report privately, not as a public issue:
 
 - **Preferred** — [open a draft advisory](https://github.com/virtual-twin/tvbo/security/advisories/new) on this repository.
-- **Alternative** — email <l.martin@brainmodes.com> and <petra.ritter@charite.de>.
+- **Alternative** — email <l.martin@brainmodes.com> and <petra.ritter@bih-charite.de>.
 
 Tell us what you can reproduce: the affected version, the shortest input that triggers it (a recipe YAML, a network file, a CLI invocation), what happens, and what you expected. A proof of concept is welcome but not required to report.
 

@@ -8,219 +8,219 @@ from tvb.simulator.models.base import Model
 class KIonEx(Model):
 
     Cm = NArray(
-        label=r":math:`Cm`",
+        label=":math:`Cm`",
         default=np.array([1.0]),
         domain=Range(lo=0.5, hi=1.5, step=0.1),
         doc="""membrane capacitance""",
     )
     Delta = NArray(
-        label=r":math:`Delta`",
+        label=":math:`Delta`",
         default=np.array([1.0]),
         domain=Range(lo=0.0, hi=10.0, step=0.01),
         doc="""HWHM heterogeneous noise""",
     )
     E = NArray(
-        label=r":math:`E`",
+        label=":math:`E`",
         default=np.array([0.0]),
         domain=Range(lo=-80.0, hi=0.0, step=0.5),
         doc="""Reversal Potential""",
     )
     J = NArray(
-        label=r":math:`J`",
+        label=":math:`J`",
         default=np.array([0.1]),
         domain=Range(lo=0.001, hi=40.0, step=0.01),
         doc="""Mean Synaptic weight""",
     )
     K_bath = NArray(
-        label=r":math:`K_bath`",
+        label=":math:`K_bath`",
         default=np.array([5.5]),
         domain=Range(lo=3.0, hi=40.0, step=0.25),
         doc="""Potassium concentration in bath""",
     )
     R_minus = NArray(
-        label=r":math:`R_minus`",
+        label=":math:`R_minus`",
         default=np.array([0.5]),
         domain=Range(lo=0.0001, hi=5.0, step=0.01),
         doc="""curvature left parabola""",
     )
     R_plus = NArray(
-        label=r":math:`R_plus`",
+        label=":math:`R_plus`",
         default=np.array([-0.5]),
         domain=Range(lo=-5.0, hi=-0.0001, step=0.01),
         doc="""curvature right parabola""",
     )
     Vstar = NArray(
-        label=r":math:`Vstar`",
+        label=":math:`Vstar`",
         default=np.array([-31.0]),
         domain=Range(lo=-55.0, hi=-15.0, step=0.5),
         doc="""x-coordinate meeting point of parabolas""",
     )
     c_minus = NArray(
-        label=r":math:`c_minus`",
+        label=":math:`c_minus`",
         default=np.array([-40.0]),
         domain=Range(lo=-100.0, hi=-10.0, step=0.5),
         doc="""x-coordinate left parabola""",
     )
     c_plus = NArray(
-        label=r":math:`c_plus`",
+        label=":math:`c_plus`",
         default=np.array([-20.0]),
         domain=Range(lo=-80.0, hi=0.0, step=0.5),
         doc="""x-coordinate right parabola""",
     )
     epsilon = NArray(
-        label=r":math:`epsilon`",
+        label=":math:`epsilon`",
         default=np.array([0.001]),
         domain=Range(lo=0.0005, hi=0.0015, step=0.0001),
         doc="""diffusion rate""",
     )
     eta = NArray(
-        label=r":math:`eta`",
+        label=":math:`eta`",
         default=np.array([0.0]),
         domain=Range(lo=-10.0, hi=10.0, step=0.1),
         doc="""Mean heterogeneous noise""",
     )
     gamma = NArray(
-        label=r":math:`gamma`",
+        label=":math:`gamma`",
         default=np.array([0.04]),
         domain=Range(lo=0.02, hi=0.06, step=0.005),
         doc="""conversion factor""",
     )
     tau_n = NArray(
-        label=r":math:`tau_n`",
+        label=":math:`tau_n`",
         default=np.array([4.0]),
         domain=Range(lo=2.0, hi=6.0, step=0.5),
         doc="""time constant of gating variable""",
     )
     Chn = NArray(
-        label=r":math:`Chn`",
+        label=":math:`Chn`",
         default=np.array([0.4]),
         domain=Range(lo=0.4, hi=0.4, step=0.0),
     )
     Ckp = NArray(
-        label=r":math:`Ckp`",
+        label=":math:`Ckp`",
         default=np.array([5.5]),
         domain=Range(lo=5.5, hi=5.5, step=0.0),
     )
     Cl_i0 = NArray(
-        label=r":math:`Cl_i0`",
+        label=":math:`Cl_i0`",
         default=np.array([5.0]),
         domain=Range(lo=5.0, hi=5.0, step=0.0),
         doc="""initial concentration of intracellular Cl""",
     )
     Cl_o0 = NArray(
-        label=r":math:`Cl_o0`",
+        label=":math:`Cl_o0`",
         default=np.array([112.0]),
         domain=Range(lo=112.0, hi=112.0, step=0.0),
         doc="""initial concentration of extracellular Cl""",
     )
     Cmna = NArray(
-        label=r":math:`Cmna`",
+        label=":math:`Cmna`",
         default=np.array([-24.0]),
         domain=Range(lo=-24.0, hi=-24.0, step=0.0),
     )
     Cnap = NArray(
-        label=r":math:`Cnap`",
+        label=":math:`Cnap`",
         default=np.array([21.0]),
         domain=Range(lo=21.0, hi=21.0, step=0.0),
     )
     Cnk = NArray(
-        label=r":math:`Cnk`",
+        label=":math:`Cnk`",
         default=np.array([-19.0]),
         domain=Range(lo=-19.0, hi=-19.0, step=0.0),
     )
     DChn = NArray(
-        label=r":math:`DChn`",
+        label=":math:`DChn`",
         default=np.array([-8.0]),
         domain=Range(lo=-8.0, hi=-8.0, step=0.0),
     )
     DCkp = NArray(
-        label=r":math:`DCkp`",
+        label=":math:`DCkp`",
         default=np.array([1.0]),
         domain=Range(lo=1.0, hi=1.0, step=0.0),
     )
     DCmna = NArray(
-        label=r":math:`DCmna`",
+        label=":math:`DCmna`",
         default=np.array([12.0]),
         domain=Range(lo=12.0, hi=12.0, step=0.0),
     )
     DCnap = NArray(
-        label=r":math:`DCnap`",
+        label=":math:`DCnap`",
         default=np.array([2.0]),
         domain=Range(lo=2.0, hi=2.0, step=0.0),
     )
     DCnk = NArray(
-        label=r":math:`DCnk`",
+        label=":math:`DCnk`",
         default=np.array([18.0]),
         domain=Range(lo=18.0, hi=18.0, step=0.0),
     )
     K_i0 = NArray(
-        label=r":math:`K_i0`",
+        label=":math:`K_i0`",
         default=np.array([130.0]),
         domain=Range(lo=130.0, hi=130.0, step=0.0),
         doc="""initial concentration of intracellular K""",
     )
     K_o0 = NArray(
-        label=r":math:`K_o0`",
+        label=":math:`K_o0`",
         default=np.array([4.8]),
         domain=Range(lo=4.8, hi=4.8, step=0.0),
         doc="""initial concentration of extracellular K""",
     )
     Na_i0 = NArray(
-        label=r":math:`Na_i0`",
+        label=":math:`Na_i0`",
         default=np.array([16.0]),
         domain=Range(lo=16.0, hi=16.0, step=0.0),
         doc="""initial concentration of intracellular Na""",
     )
     Na_o0 = NArray(
-        label=r":math:`Na_o0`",
+        label=":math:`Na_o0`",
         default=np.array([138.0]),
         domain=Range(lo=138.0, hi=138.0, step=0.0),
         doc="""initial concentration of extracellular Na""",
     )
     g_Cl = NArray(
-        label=r":math:`g_Cl`",
+        label=":math:`g_Cl`",
         default=np.array([7.5]),
         domain=Range(lo=7.5, hi=7.5, step=0.0),
         doc="""chloride conductance""",
     )
     g_K = NArray(
-        label=r":math:`g_K`",
+        label=":math:`g_K`",
         default=np.array([22.0]),
         domain=Range(lo=22.0, hi=22.0, step=0.0),
         doc="""maximal potassium conductance""",
     )
     g_Kl = NArray(
-        label=r":math:`g_Kl`",
+        label=":math:`g_Kl`",
         default=np.array([0.12]),
         domain=Range(lo=0.12, hi=0.12, step=0.0),
         doc="""potassium leak conductance""",
     )
     g_Na = NArray(
-        label=r":math:`g_Na`",
+        label=":math:`g_Na`",
         default=np.array([40.0]),
         domain=Range(lo=40.0, hi=40.0, step=0.0),
         doc="""maximal sodiumconductance""",
     )
     g_Nal = NArray(
-        label=r":math:`g_Nal`",
+        label=":math:`g_Nal`",
         default=np.array([0.02]),
         domain=Range(lo=0.02, hi=0.02, step=0.0),
         doc="""sodium leak conductance""",
     )
     rho = NArray(
-        label=r":math:`rho`",
+        label=":math:`rho`",
         default=np.array([250.0]),
         domain=Range(lo=250.0, hi=250.0, step=0.0),
         doc="""maximal Na/K pump current""",
     )
     w_i = NArray(
-        label=r":math:`w_i`",
+        label=":math:`w_i`",
         default=np.array([2160.0]),
         domain=Range(lo=2160.0, hi=2160.0, step=0.0),
         doc="""intracellular volume""",
     )
     w_o = NArray(
-        label=r":math:`w_o`",
+        label=":math:`w_o`",
         default=np.array([720.0]),
         domain=Range(lo=720.0, hi=720.0, step=0.0),
         doc="""extracellular volume""",

@@ -8,22 +8,22 @@ from tvb.simulator.models.base import Model
 class LorenzBounded(Model):
 
     beta = NArray(
-        label=r":math:`beta`",
+        label=":math:`beta`",
         default=np.array([2.667]),
         doc="""β parameter from original Lorenz with confinement.""",
     )
     r = NArray(
-        label=r":math:`r`",
+        label=":math:`r`",
         default=np.array([64.0]),
         doc="""Radius of confining potential sphere.""",
     )
     rho = NArray(
-        label=r":math:`rho`",
+        label=":math:`rho`",
         default=np.array([28.0]),
         doc="""ρ parameter as in Lorenz.""",
     )
     sigma = NArray(
-        label=r":math:`sigma`",
+        label=":math:`sigma`",
         default=np.array([10.0]),
         doc="""σ parameter as in Lorenz.""",
     )

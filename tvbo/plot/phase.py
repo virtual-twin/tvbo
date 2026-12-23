@@ -147,7 +147,7 @@ def plot_vector_field(
         sym_dict[pname] = symbols(pname)
 
     # Parse RHS expressions
-    from sympy.parsing.sympy_parser import parse_expr
+    from tvbo.parse.text import parse_expr
 
     rhs_x = parse_expr(str(all_svs[xlabel].equation.rhs), local_dict=sym_dict)
     rhs_y = parse_expr(str(all_svs[ylabel].equation.rhs), local_dict=sym_dict)

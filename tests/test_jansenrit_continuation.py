@@ -169,7 +169,9 @@ def _auto_runs(monkeypatch, experiment) -> list[dict]:
     monkeypatch.setitem(sys.modules, "auto", fake)
     monkeypatch.setattr("tvbo.utils.auto.check_auto_dir", lambda: None)
     monkeypatch.setattr(numcont, "_initial_state_dict", lambda model, cont: {1: 0.0})
-    monkeypatch.setattr(BifurcationResult, "from_auto", classmethod(lambda cls, *a, **k: SimpleNamespace(periodic_orbits=[])))
+    monkeypatch.setattr(
+        BifurcationResult, "from_auto", classmethod(lambda cls, *a, **k: SimpleNamespace(periodic_orbits=[], codim2_curves=[]))
+    )
     NumContAdapter(experiment).run()
     return calls
 
@@ -386,6 +388,111 @@ def test_a_spec_no_backend_runs_is_refused_by_name_before_rendering(tmp_path, ba
             call()
 
 
+def _below_the_orbit(source_point):
+    """An edit that gives the periodic-orbit branch one branch of its own, started from *source_point* and continued in ``C``."""
+
+    def edit(spec):
+        below = {"along_C": {"source_point": source_point, "continuation": {"name": "along_C", "free_parameters": _free("C")}}}
+        _eq_in_p(spec)["branches"]["po_alpha_rhythm"].setdefault("continuation", {"name": "po"})["branches"] = below
+
+    return edit
+
+
+@pytest.mark.parametrize(
+    ("source_point", "message"),
+    [
+        ("at:900", "branch 'along_C' starts at p = 900, outside the range"),
+        ("at:high", "after 'at:' stands the value of the parent's free parameter"),
+        ("hopf:1", r"starts from its folds \('fold:<n>', 'fold:all'\) or from the cycle at a value"),
+    ],
+)
+def test_auto_refuses_a_branch_of_a_periodic_orbit_branch_it_cannot_start(tmp_path, source_point, message):
+    adapter = NumContAdapter(_variant(tmp_path, _below_the_orbit(source_point)))
+    with pytest.raises(ValueError, match=f"continuation 'eq_in_p'(?s:.*){message}"):
+        adapter.render_code()
+
+
+@pytest.mark.parametrize("backend", [b for b in BACKENDS if b is not NumContAdapter], ids=lambda cls: cls.__name__)
+def test_a_backend_that_runs_no_branch_of_a_periodic_orbit_branch_refuses_it_by_name(tmp_path, backend):
+    adapter = backend(_variant(tmp_path, _below_the_orbit("fold:all")))
+    with pytest.raises(
+        ValueError,
+        match="declares the branches 'along_C', and .* runs no branch of a periodic-orbit branch; continue it on auto-07p",
+    ):
+        adapter.render_code()
+
+
+def test_auto_continues_the_folds_of_every_orbit_in_two_parameters(tmp_path, monkeypatch):
+    """A fold of limit cycles is restarted as the extended periodic problem, whose first run only builds its starting data."""
+    calls = _auto_runs(monkeypatch, _variant(tmp_path, _below_the_orbit("fold:all")))
+    folds = [kw for kw in calls if (kw.get("IPS"), kw.get("ISW")) == (2, 2)]
+    assert [kw["ICP"] for kw in folds] == [["p", "C", "PERIOD"]] * 12
+    assert [kw["data"] for kw in folds[:4:2]] == ["LP1", "LP2"]
+    assert all(not isinstance(kw["data"], str) for kw in folds[1::2])
+    assert [kw["JAC"] for kw in calls[:2]] == [-1, -1]
+
+
+def _fake_auto(run, labels, point):
+    """AUTO's interface with *run* in place of its solver, and a run whose bundle carries *labels*, each reading as ``point(label)``."""
+
+    class Bundle(list):
+        def __call__(self, label):
+            return point(label)
+
+    bundle = Bundle([SimpleNamespace(labels=SimpleNamespace(by_label=labels))])
+    return SimpleNamespace(run=run, sv=lambda *a: None, merge=lambda r: r), bundle
+
+
+def _branch_in_C(name, source_point):
+    """A branch that continues in C from *source_point*, and the continuation in p it stands below."""
+    free = SimpleNamespace(name="C", domain=SimpleNamespace(lo=0.0, hi=1.0))
+    nested = SimpleNamespace(free_parameters=[free], bothside=None)
+    branch = SimpleNamespace(name=name, source_point=source_point, bothside=None, continuation=nested)
+    return branch, SimpleNamespace(free_parameters=[SimpleNamespace(name="p")])
+
+
+@pytest.mark.parametrize("source_point", ["fold:3", "fold:all"])
+def test_a_cycle_fold_auto_cannot_continue_leaves_the_rest_standing(source_point):
+    """An orbit may have fewer folds than the ordinal asks for, and AUTO may fail from one it has."""
+
+    def run(data, **_):
+        if data == "LP1":
+            raise RuntimeError("no convergence")
+        return data
+
+    auto, bundle = _fake_auto(run, {"LP": {1: None, 2: None}}, lambda label: label)
+    fold, cont = _branch_in_C("folds", source_point)
+    kwargs = {"ICP": ["p", "PERIOD"], "RL0": 0.0, "RL1": 1.0}
+    with pytest.warns(UserWarning, match="Continuation of branch 'folds' from .* failed"):
+        curves = NumContAdapter(SimpleNamespace())._run_cycle_folds(
+            auto, bundle, fold, cont, kwargs, SimpleNamespace(parameters={}), "po_HB1"
+        )
+    assert [name for name, *_ in curves] == ([] if source_point == "fold:3" else ["po_HB1_folds_LP2"])
+
+
+def test_auto_marks_the_orbits_at_the_value_a_branch_below_them_starts_from(tmp_path, monkeypatch):
+    calls = _auto_runs(monkeypatch, _variant(tmp_path, _below_the_orbit("at:120")))
+    orbits = [kw for kw in calls if (kw.get("IPS"), kw.get("ISW")) == (2, 1)]
+    assert [kw["UZR"] for kw in orbits] == [{"p": [120.0]}] * 3
+
+
+def test_auto_continues_a_cycle_in_its_second_parameter_from_each_cycle_at_the_declared_value():
+    values = {"UZ1": 120.0, "UZ2": 200.0, "UZ3": 120.0000001}
+    started = []
+    auto, bundle = _fake_auto(
+        lambda **kw: started.append(kw) or "R",
+        {"UZ": dict.fromkeys(values)},
+        lambda label: SimpleNamespace(PAR={"p": values[label]}, label=label),
+    )
+    branch, cont = _branch_in_C("along_C", "at:120")
+    runs = NumContAdapter(SimpleNamespace())._run_cycles_from(
+        auto, bundle, branch, cont, {"ICP": ["p", "PERIOD"]}, SimpleNamespace(parameters={}), {120.0, 200.0}
+    )
+    assert [(name, free) for name, free, _ in runs] == [("along_C_1", "C"), ("along_C_2", "C")]
+    assert [kw["data"].label for kw in started] == ["UZ1", "UZ3"]
+    assert all((kw["IPS"], kw["ISW"], kw["ICP"], kw["UZSTOP"]) == (2, 1, ["C", "PERIOD"], {"C": [0.0, 1.0]}) for kw in started)
+
+
 # ── Bounds, start value, alias ────────────────────────────────────────────
 
 
@@ -551,6 +658,39 @@ def test_auto07p_finds_both_folds_and_three_hopf_points(experiment, monkeypatch,
     # With the analytic Jacobian both curves reach their Bogdanov-Takens point at the equilibrium's newton_tol.
     for curve in curves.values():
         _assert_near(_special(curve, "bt"), [15.937])
+
+
+@pytest.mark.slow
+def test_auto07p_continues_the_cycles_and_their_folds_in_a_second_parameter(monkeypatch, tmp_path):
+    _needs_auto()
+
+    def edit(spec):
+        free = [{"name": "C", "domain": {"lo": 120.0, "hi": 150.0}}]
+        below = {
+            "along_C": {
+                "source_point": "at:150",
+                "bothside": True,
+                "continuation": {"name": "along_C", "free_parameters": free},
+            },
+            "cycle_folds": {
+                "source_point": "fold:1",
+                "bothside": True,
+                "continuation": {"name": "cycle_folds", "free_parameters": free},
+            },
+        }
+        # The orbit from the first Hopf point folds at p near 137, some 500 steps along it.
+        _eq_in_p(spec)["branches"]["po_alpha_rhythm"]["continuation"].update(branches=below, max_steps=700)
+
+    monkeypatch.chdir(tmp_path)
+    result = _variant(tmp_path, edit).run("auto-07p").continuations["eq_in_p"]
+    along = [cycles for orbit in result.periodic_orbits for cycles in orbit.periodic_orbits]
+    assert along and all(cycles.name.startswith("along_C_") and cycles.ICS == "C" for cycles in along)
+    folds = [curve for curve in result.codim2_curves if curve._source_type == "cycle fold"]
+    assert folds and all((curve._ics_name, curve._fp2_name) == ("p", "C") for curve in folds)
+    for cycles in (*along, *folds):
+        second = cycles.branch["param" if cycles in along else "param2"]
+        assert 120 - 1e-6 <= float(second.min()) < 135 < float(second.max()) <= 150 + 1e-6
+        assert cycles.orbit_profiles.shape[0] == cycles.n_steps > 10
 
 
 @pytest.mark.slow

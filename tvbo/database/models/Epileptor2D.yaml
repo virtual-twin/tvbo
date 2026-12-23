@@ -156,5 +156,5 @@ state_variables:
       rhs: r*tt*(Ks*c_glob + h - z)
       latex: false
     coupling_variable: false
-    initial_value: 0.1
+    initial_value: 3.5
 number_of_modes: 1

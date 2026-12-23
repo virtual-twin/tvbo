@@ -664,11 +664,11 @@ class TestBrian2ResultContainer:
         # per-population rasters present; sizes and rates on the shared population axis, in order.
         import numpy as np
 
-        assert list(np.asarray(ds["population_size"])) == [15.0, 10.0]
-        assert ds["firing_rate"].sizes["population"] == 2
+        assert list(np.asarray(ds["population__size"])) == [15.0, 10.0]
+        assert ds["population__firing_rate"].sizes["population"] == 2
         # the population axis is KEYED (never positional): the coord labels equal attrs and the per-population raster tokens, so a rate is selectable by name and maps to its raster.
-        assert list(ds["firing_rate"].coords["population"].values) == pops
-        assert float(ds["population_size"].sel(population="ExcitatoryCell_2")) == 15.0
+        assert list(ds["population__firing_rate"].coords["population"].values) == pops
+        assert float(ds["population__size"].sel(population="ExcitatoryCell_2")) == 15.0
         for p in pops:
             assert f"spikes__{p}__t" in ds.data_vars and f"spikes__{p}__i" in ds.data_vars
         # the driven population fired; the container raster matches the in-memory run exactly.

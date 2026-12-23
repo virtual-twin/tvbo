@@ -20,6 +20,7 @@ Sections (auto-numbered, conditional):
 Context Variables:
 - experiment: SimulationExperiment instance
 - derivative_notation: 'dot' or 'd' (default: 'dot')
+- reorder: print each equation's terms in SymPy's canonical order rather than as written (default: False)
 </%doc>
 <%def name="fit_controls(owner)">\
 % if getattr(owner, 'gradient_clip', None) is not None:
@@ -37,6 +38,7 @@ from pathlib import PurePath
 from sympy import latex, Eq, Symbol
 from tvbo.utils import as_list, noise_targets, parameters_acted_on, report, transform_target
 from tvbo.parse.expression import parse_eq
+from tvbo.run.cells import axis_labels
 
 # ── Short-hands ──
 exp = experiment
@@ -74,6 +76,7 @@ references = getattr(exp, 'references', []) or []
 
 derivative_notation = context.get('derivative_notation', 'dot')
 mul_symbol = context.get('mul_symbol', None)
+reorder = context.get('reorder', False)
 
 # ── Auto-numbering ──
 _sec = [0]
@@ -153,8 +156,8 @@ def safe_latex(expr_str, extra_symbols=None):
         return ''
     try:
         syms = list(all_param_names) + (extra_symbols or [])
-        parsed = parse_eq(str(expr_str), parameters=syms, functions=all_func_names)
-        return latex(parsed, mul_symbol='dot')
+        parsed = parse_eq(str(expr_str), parameters=syms, functions=all_func_names, evaluate=reorder)
+        return report.equation_latex(parsed, mul_symbol=mul_symbol or 'dot', reorder=reorder)
     except Exception:
         return str(expr_str)
 
@@ -165,8 +168,8 @@ def eq_latex(lhs, rhs, extra_symbols=None):
     try:
         syms = list(all_param_names) + (extra_symbols or [])
         lhs_sym = Symbol(lhs) if isinstance(lhs, str) else lhs
-        rhs_parsed = parse_eq(str(rhs), parameters=syms, functions=all_func_names)
-        return latex(Eq(lhs_sym, rhs_parsed), mul_symbol='dot')
+        rhs_parsed = parse_eq(str(rhs), parameters=syms, functions=all_func_names, evaluate=reorder)
+        return report.equation_latex(Eq(lhs_sym, rhs_parsed), mul_symbol=mul_symbol or 'dot', reorder=reorder)
     except Exception:
         return f"{lhs} = {rhs}"
 
@@ -251,7 +254,7 @@ ${'; '.join(model_summary)}.
 
 **State Equations**
 
-% for _eq in report.model_equations_latex(model, 'state', derivative_notation, mul_symbol):
+% for _eq in report.model_equations_latex(model, 'state', derivative_notation, mul_symbol, reorder):
 $$${_eq}$$
 % endfor
 
@@ -367,10 +370,10 @@ out_names = [n for n in out_names if n not in dvars]
     stimuli = list(stimulus_waveforms(exp))
 %>\
 % if stimuli:
-${report.event_equations(events, stimuli, derivative_notation, report.symbol_scope(model))}
+${report.event_equations(events, stimuli, derivative_notation, report.symbol_scope(model), reorder)}
 
 % endif
-${report.event_table(events, derivative_notation, report.symbol_scope(model), shown_above=stimuli)}
+${report.event_table(events, derivative_notation, report.symbol_scope(model), shown_above=stimuli, reorder=reorder)}
 
 % endif
 % endif
@@ -528,16 +531,8 @@ for attr, label in (
     if value:
         coupling_meta.append(f"{label}: {value}")
 
-# Full assembled coupling equation (post[gx -> Sum_j w[i,j]*pre])
-full_latex = ''
-try:
-    sym = cpl_obj.symbolic() if hasattr(cpl_obj, 'symbolic') else None
-    if sym is not None:
-        full_latex = latex(sym, mul_symbol='dot')
-    elif hasattr(cpl_obj, 'equation') and cpl_obj.equation is not None:
-        full_latex = latex(cpl_obj.equation, mul_symbol='dot')
-except Exception:
-    full_latex = ''
+# Full assembled coupling equation (post[gx -> Sum_j w[i,j]*pre]), named by the model inputs it feeds
+full_latex = report.coupling_latex(cpl_obj, [name for name, fed in exp.couplings_by_input().items() if fed is cpl_obj], reorder)
 %>\
 
 **Coupling: ${cpl_label or cpl_name}**
@@ -547,7 +542,7 @@ ${cpl_desc.strip()}
 
 % endif
 % if full_latex:
-$$c = ${full_latex}$$
+$$${full_latex}$$
 
 % endif
 % if coupling_meta or incoming or local_states or cpl_delayed or _p(cpl_obj, 'sparse', False) or _p(cpl_obj, 'symmetry', None):
@@ -910,14 +905,10 @@ ${expl_desc.strip()}
 % for ep_name, ep in ep_items:
 <%
 domain = _p(ep, 'domain', None)
-explored = _p(ep, 'explored_values', None)
-if explored:
-    vals = [str(v) for v in explored]
-    if len(vals) <= 8:
-        range_str = '{' + ', '.join(vals) + '}'
-    else:
-        range_str = f"[{vals[0]}, ..., {vals[-1]}]"
-    n = len(vals)
+labels = axis_labels(ep)
+if labels:
+    range_str = report.range_text(ep)
+    n = len(labels)
 elif domain:
     lo = _p(domain, 'lo', '?')
     hi = _p(domain, 'hi', '?')

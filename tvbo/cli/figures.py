@@ -129,15 +129,9 @@ def _select(figures, name: str | None, spec_path: Path) -> list:
     return [f for f in figures if getattr(f, "name", None) in wanted]
 
 
-@app.command("caption", help="Compose figure captions from the spec (no rendering) into .caption.qmd partials.")
+@app.command("caption", help="Print the caption of each figure, composed from the spec, as one JSON object by figure name.")
 def caption(
     spec: str = typer.Argument(..., help="Path to a Figure or SimulationStudy YAML."),
-    out: Path = typer.Option(
-        None,
-        "-o",
-        "--out",
-        help="Directory for the .caption.qmd partials (default: the study's figures directory from the layout record).",
-    ),
     name: str = typer.Option(
         None,
         "-n",
@@ -145,31 +139,21 @@ def caption(
         help="Caption only the figure(s) with this name (comma-separated). Default: all.",
     ),
 ) -> None:
-    """Compose each figure's caption from its spec and write a ``<name>.caption.qmd`` partial.
+    """Print ``{figure name: caption}``, composed from the spec without rendering anything.
 
-    The render-free sibling of ``figure render``: it emits only the composed captions (figure lead + per-panel structural descriptor + authored ``Panel.description``), so the prose can ``{{< include >}}`` a caption that regenerates from the spec without recomputing the figure.
+    A document build reads the captions from here (a Quarto filter, a template), so a caption exists only in the spec and in the document built from it.
     """
+    import json
+
     from tvbo.adapters import bsplot
 
     spec_path = Path(spec).expanduser()
     if not spec_path.is_file():
         _common.die(f"No such spec file: {spec_path}")
-    figures, kind = _load_figures(spec_path)
-    if not figures:
-        _common.info(f"{spec_path.name}: no figures to caption.")
-        return
-    from tvbo.utils.study_layout import study_path
-
-    figures = _select(figures, name, spec_path)
-    base = _study_run.spec_dir(spec)
-    origins = figure_origins(spec_path)
-    out_dir = out.expanduser().resolve() if out else study_path("figures", root=base)
-    for figure in figures:
-        fig_name = getattr(figure, "name", None) or "figure"
-        if not bsplot.compose_caption(figure):
-            _common.info(f"{fig_name}: nothing to caption (no description or panel labels).")
-            continue
-        _common.info(f"wrote {bsplot.write_caption(figure, out_dir, base_dir=origins.get(fig_name, base))}")
+    figures, _ = _load_figures(spec_path)
+    base, origins = _study_run.spec_dir(spec), figure_origins(spec_path)
+    captions = {f.name: bsplot.compose_caption(f, origins.get(f.name, base)) for f in _select(figures, name, spec_path)}
+    typer.echo(json.dumps(captions, ensure_ascii=False, indent=1))
 
 
 @app.command("compare", help="Measure how a rendered figure's LAYOUT differs from a reference image.")

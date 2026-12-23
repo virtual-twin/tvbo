@@ -10,6 +10,7 @@ from __future__ import annotations
 import functools
 import itertools
 import re
+from collections import Counter
 from contextlib import contextmanager
 from contextvars import ContextVar
 from enum import Enum
@@ -24,19 +25,27 @@ from tvbo.utils import as_list
 def open_container(path):
     """Open a result container with xarray — public API, the opener of the emitted plot script and of the adapter's own panels alike.
 
-    An empty path means the layer reads an experiment whose container was not on disk when the script was generated. A path that is not a file, such as the one an analysis writes before the analysis has run (:func:`_container_path` with ``planned``), is refused naming that path and the command that writes it; the script holds the path, so it reads the container once it is there. A panel declaring a ``placeholder`` catches either and draws the label; one that does not gets the reason, where xarray would open the empty path as the working directory and fail on a directory.
+    A container not on disk is refused by :func:`_on_disk`, where xarray would open an empty path as the working directory and fail on a directory.
     """
     import xarray as xr
 
+    return xr.open_dataset(_on_disk(path), engine="h5netcdf")
+
+
+def _on_disk(path) -> Path:
+    """*path*, the result container a binding reads, refused with :class:`FileNotFoundError` when it is not on disk.
+
+    An empty path means the binding reads an experiment whose container was not on disk when the script was generated. A path that is not a file, such as the one an analysis writes before the analysis has run (:func:`_container_path` with ``planned``), is refused naming that path and the command that writes it; the script holds the path, so it reads the container once it is there. A panel declaring a ``placeholder`` catches either and draws the label; one that does not gets the reason.
+    """
     if not path:
         raise FileNotFoundError(
-            "this layer's result container was not found when the figure was generated. Run the study so the source is on disk, then re-render."
+            "this binding's result container was not found when the figure was generated. Run the study so the source is on disk, then re-render."
         )
     if not Path(path).is_file():
         raise FileNotFoundError(
             f"the result container {path} is not on disk. Run the analysis or experiment that writes it (`tvbo run <study> --analysis <name>` for an analysis), or stage the file at that path, then render the figure again."
         )
-    return xr.open_dataset(path, engine="h5netcdf")
+    return Path(path)
 
 
 _open_ds = functools.cache(open_container)
@@ -825,6 +834,304 @@ def atlas_strip(ax, da, positions, strip: dict) -> None:
     )
 
 
+def _rows_drawn(positions):
+    """Where a heatmap's rows are drawn: at *positions*, or at 0, 1, … where those are names, which matplotlib places as categories."""
+    import numpy as _np
+
+    positions = _np.asarray(positions)
+    return positions.astype(float) if _np.issubdtype(positions.dtype, _np.number) else _np.arange(float(len(positions)))
+
+
+def placed_by_index(values) -> bool:
+    """Whether a heatmap draws the cells of the coordinate *values* at their indices — public API, imported by the emitted plot script: numbers in neither ascending nor descending order, such as units in the order of a clustering, are identities and not positions."""
+    import numpy as _np
+
+    values = _np.asarray(values)
+    if values.dtype.kind not in "iuf" or len(values) < 2:
+        return False
+    step = _np.diff(values.astype(float))
+    return not (_np.all(step > 0) or _np.all(step < 0))
+
+
+def row_tree(ax, labels, positions, tree: dict) -> None:
+    """Draw a heatmap panel's ``row_tree`` beside its rows (see the ``RowTree`` class) — public API, imported by the emitted plot script.
+
+    *labels* are the rows' labels in the order they are stored and *positions* where they are drawn; leaf ``k`` of the tree is the ``k``-th of the sorted labels, as :func:`tvbo.analysis.statistics.hierarchical_clustering` numbers them. Each merge is drawn as scipy's ``dendrogram`` lays it out, its leaves taken from scipy's spacing of ten onto the rows and its heights onto the panel's width, in the panel's own axes: x in axes fractions and y in data, so the tree follows the rows wherever the axis puts them and moves no limit.
+    """
+    import matplotlib as mpl
+    import numpy as _np
+    from matplotlib.collections import LineCollection
+    from scipy.cluster.hierarchy import dendrogram
+
+    drawn = dendrogram(_np.asarray(load_layer(tree["used"]).values, dtype=float), no_plot=True)
+    named = _np.sort(_np.asarray(labels))  # leaf k is the k-th of the sorted labels
+    if len(drawn["leaves"]) != len(named) or not _np.array_equal(named[drawn["leaves"]], _np.asarray(labels)):
+        leaves = named[drawn["leaves"]].tolist() if len(drawn["leaves"]) == len(named) else drawn["leaves"]
+        raise ValueError(
+            f"panel {tree['panel']}: `row_tree` joins its leaves in the order {leaves}, and the heatmap's rows run {_np.asarray(labels).tolist()}. A tree beside rows in another order joins rows it did not cluster: put the matrix in the tree's leaf order in the analysis that clusters it."
+        )
+    rows = _rows_drawn(positions)
+    y = _np.interp(drawn["icoord"], 10.0 * _np.arange(len(rows)) + 5.0, rows)
+    depth = tree["pad"] + tree["fraction"] * _np.asarray(drawn["dcoord"]) / _np.max(drawn["dcoord"])
+    x = -depth if tree["side"] == "left" else 1.0 + depth
+    ax.add_collection(
+        LineCollection(
+            [_np.column_stack(merge) for merge in zip(x, y, strict=True)],
+            colors=resolve_color(tree["color"] or "ink"),
+            linewidths=tree["width"] or mpl.rcParams["axes.linewidth"],
+            transform=ax.get_yaxis_transform(),
+            clip_on=False,
+        ),
+        autolim=False,
+    )
+
+
+def row_groups(ax, labels, positions, groups: dict) -> None:
+    """Draw a heatmap panel's ``row_groups`` beside its tick labels (see the ``RowGroups`` class) — public API, imported by the emitted plot script.
+
+    *labels* and *positions* are :func:`row_tree`'s. A row is as tall as ``pcolormesh`` draws it, the distance between its neighbours' midpoints, so each group's line runs from a quarter of its first row inside that row's outer edge to a quarter of its last row inside that one's. The name stands outside the line, as far beyond its edge as a tick label stands from its tick. Both are drawn in the panel's axes as the tree is.
+    """
+    import matplotlib as mpl
+    import numpy as _np
+    from matplotlib.lines import Line2D
+    from matplotlib.transforms import offset_copy
+
+    where = f"panel {groups['panel']}: `row_groups`"
+    group_of = _group_of(groups["used"], where)
+    labels = _np.asarray(labels).tolist()
+    missing = [label for label in labels if label not in group_of]
+    if missing:
+        raise ValueError(
+            f"{where} holds no group for the rows labelled {missing[:5]}{' …' if len(missing) > 5 else ''}; the groups are placed by label, so they must name every row's."
+        )
+    runs = _group_runs([group_of[label] for label in labels], where)
+    names, colours = _group_marks(len(runs), groups, where)
+    rows = _rows_drawn(positions)
+    step = _np.gradient(rows) if len(rows) > 1 else _np.ones(1)
+    outward = -1.0 if groups["side"] == "left" else 1.0
+    x = 0.5 + outward * (0.5 + groups["pad"])
+    width = groups["width"] or mpl.rcParams["axes.linewidth"]
+    size = groups["label_size"] or mpl.rcParams["font.size"]
+    away = width / 2 + mpl.rcParams["ytick.major.pad"]
+    beside = offset_copy(ax.get_yaxis_transform(), fig=ax.figure, x=outward * away, units="points")
+    inner_edge = "right" if outward < 0 else "left"  # the name's edge that faces its line
+    for (_group, first, last), name, colour in zip(runs, names, colours, strict=True):
+        ends = [rows[first] - step[first] / 4, rows[last] + step[last] / 4]
+        ax.add_artist(
+            Line2D(
+                [x, x],
+                ends,
+                color=colour,
+                linewidth=width,
+                solid_capstyle="butt",
+                transform=ax.get_yaxis_transform(),
+                clip_on=False,
+            )
+        )
+        if name is not None:
+            ax.text(
+                x,
+                sum(ends) / 2,
+                str(name),
+                rotation=90,
+                fontweight="bold",
+                fontsize=size,
+                color=colour,
+                ha=inner_edge,
+                va="center",
+                transform=beside,
+                clip_on=False,
+            )
+
+
+def backdrop(fig, entry: dict) -> None:
+    """Print one of a figure's ``backdrops`` (see the ``Backdrop`` class) on its page, behind every panel — public API, imported by the emitted plot script.
+
+    *entry* is its resolved form (:func:`_backdrops`). The tint is an image stretched over the rectangle, fading out toward the edge ``fade`` names so the page shows through there whatever its colour, or flat without one. It is an artist of the figure rather than of a panel, so a layout engine, which places the axes, leaves it out, and a trimmed save keeps it whole as it keeps every figure artist.
+    """
+    import numpy as _np
+    from matplotlib.colors import LinearSegmentedColormap, Normalize, to_rgba
+    from matplotlib.image import BboxImage
+    from matplotlib.transforms import Bbox, TransformedBbox
+
+    ramp = _np.linspace(0.0, 1.0, 256)
+    shade = {"right": ramp[None, :], "left": ramp[None, ::-1], "top": ramp[:, None], "bottom": ramp[::-1, None]}.get(
+        entry["fade"], _np.zeros((1, 1))
+    )
+    x0, y0, x1, y1 = entry["bounds"]
+    tint = to_rgba(entry["color"])
+    image = BboxImage(
+        TransformedBbox(Bbox([[x0, y0], [x1, y1]]), fig.transFigure),
+        cmap=LinearSegmentedColormap.from_list("backdrop", [tint, (*tint[:3], 0.0)]),
+        norm=Normalize(0.0, 1.0),
+        interpolation="bilinear",
+        origin="lower",
+        zorder=-1,  # below the axes, which stand at zero
+    )
+    image.set_data(shade)
+    fig.add_artist(image)
+
+
+def connector(fig, start_ax, end_ax, line: dict) -> None:
+    """Draw one of a figure's ``connectors`` (see the ``Connector`` class) — public API, imported by the emitted plot script.
+
+    *start_ax* and *end_ax* are the axes its ends stand on and *line* its entry (:func:`_connectors`). Every point keeps each coordinate in the frame it is stated in (:func:`_connector_point`): a waypoint's stated coordinate in the figure's fractions, its unset one in the frame of the point before. Each leg is a ``ConnectionPatch`` between two points, each in the frame blended from its two, so the line follows the panels wherever the layout puts them; only the last leg carries the head, and ``dot`` sets a marker of that diameter on the start.
+    """
+    import matplotlib as mpl
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import ConnectionPatch
+    from matplotlib.transforms import blended_transform_factory
+
+    points = [_connector_point(start_ax, line["start"], line["connector"])]
+    for x, y in line["via"]:
+        before_x, before_y = points[-1]
+        points.append((before_x if x is None else (x, fig.transFigure), before_y if y is None else (y, fig.transFigure)))
+    points.append(_connector_point(end_ax, line["end"], line["connector"]))
+    style = {
+        "color": line["color"],
+        "linewidth": line["width"] or mpl.rcParams["axes.linewidth"],
+        "capstyle": "round",  # two legs meet at a corner without a notch
+        "shrinkA": 0.0,
+        "shrinkB": 0.0,
+    }
+    legs = list(itertools.pairwise(points))
+    for n, (((xa, frame_xa), (ya, frame_ya)), ((xb, frame_xb), (yb, frame_yb))) in enumerate(legs, start=1):
+        fig.add_artist(
+            ConnectionPatch(
+                (xa, ya),
+                (xb, yb),
+                blended_transform_factory(frame_xa, frame_ya),
+                blended_transform_factory(frame_xb, frame_yb),
+                arrowstyle=line["head"] if n == len(legs) else "-",
+                **style,
+            )
+        )
+    if line["dot"]:
+        (x0, frame_x0), (y0, frame_y0) = points[0]
+        frame = blended_transform_factory(frame_x0, frame_y0)
+        fig.add_artist(
+            Line2D(
+                [x0],
+                [y0],
+                transform=frame,
+                marker="o",
+                markersize=line["dot"],
+                markeredgewidth=0.0,  # the dot is as wide as declared, with no edge around it
+                color=line["color"],
+                linestyle="none",
+            )
+        )
+
+
+def _connector_point(ax, end: dict, connector: int) -> tuple:
+    """Where a connector's *end* stands on *ax*, as ``((x, frame), (y, frame))``: a binding's point in *ax*'s data, read from the coordinates the end names on the one point the binding selects (:func:`load_layer`) and placed where the panel draws them (:func:`_drawn_at`), or the end's axes fractions in *ax*. A coordinate the point does not carry, or carries more than one value of, is refused, naming the connector."""
+    if end["layer"] is None:
+        return (end["x"], ax.transAxes), (end["y"], ax.transAxes)
+    from tvbo.data.dataref import resolve_dim
+
+    da = load_layer(end["layer"])
+    point = []
+    for channel, name in (("x", end["x"]), ("y", end["y"])):
+        held = resolve_dim(da, str(name))
+        if held not in da.coords:
+            raise ValueError(
+                f"connector {connector}: its end stands at the coordinate {name!r} of {end['layer']['output']!r}, which has none; its coordinates are {list(map(str, da.coords))}."
+            )
+        values = da.coords[held].values
+        if values.size != 1:
+            raise ValueError(
+                f"connector {connector}: its end stands at the coordinate {name!r} of {end['layer']['output']!r}, which holds {values.size} values where a point holds one; select the point with `sel`."
+            )
+        point.append((_drawn_at(ax, channel, name, values.ravel()[0], end, connector), ax.transData))
+    return tuple(point)
+
+
+def _drawn_at(ax, channel: str, name: str, value, end: dict, connector: int) -> float:
+    """Where *ax* draws the *value* of the coordinate *name* along its *channel* axis, ``x`` or ``y``: at the index of the cell holding it where the heatmap layer the end stands on (``heatmap``) places its cells by index (:func:`placed_by_index`, and every ``triangle``, whose ``gap`` slides one half along one axis), otherwise where the axis's units put it, a label at its category. A value no such cell holds is refused, naming the connector."""
+    import numpy as _np
+
+    from tvbo.data.dataref import resolve_dim
+
+    layer = end["heatmap"]
+    if layer is not None:
+        da = load_layer(layer)
+        cells = _labels_along(da, resolve_dim(da, str(name)))
+        if layer["triangle"] or placed_by_index(cells):
+            held = value.item() if isinstance(value, _np.generic) else value
+            if held not in cells:
+                raise ValueError(
+                    f"connector {connector}: its end stands at {name} = {held!r}, and no cell of the heatmap it stands on holds that value; its cells run {cells}."
+                )
+            slid = layer["triangle"] == {"x": "upper", "y": "lower"}[channel]
+            return float(cells.index(held) + (end["gap"] if slid else 0))
+    return float(getattr(ax, f"{channel}axis").convert_units(value))
+
+
+def _group_of(used: dict, where: str) -> dict:
+    """``{label: group}`` from the array of groups the resolved layer *used* reads, in the array's order, each entry labelled by its coordinate or, where it has none, by its position. An array of more than one dimension and one that holds a label twice are refused, naming *where*."""
+    import numpy as _np
+
+    da = load_layer(used)
+    if da.ndim != 1:
+        raise ValueError(
+            f"{where}: the groups are one array along one axis, and {used['output']!r} has {da.ndim}: {', '.join(map(str, da.dims))}."
+        )
+    labels = _labels_along(da, da.dims[0])
+    _refuse_repeated(labels, where)
+    return dict(zip(labels, _np.asarray(da.values).tolist(), strict=True))
+
+
+def _refuse_repeated(labels: list, where: str) -> None:
+    """Refuse *labels* that hold one label more than once, naming *where*: an entry is placed by its label, so two entries of one label could not be told apart."""
+    repeated = [label for label, n in Counter(labels).items() if n > 1]
+    if repeated:
+        raise ValueError(
+            f"{where}: the labels {repeated[:5]} each stand for more than one entry, and an entry is placed by its label."
+        )
+
+
+def _labels_along(da, dim) -> list:
+    """The labels of *da* along its axis *dim*: its coordinate there, or the positions 0, 1, … where it has none."""
+    import numpy as _np
+
+    return _np.asarray(da.coords[dim].values if dim in da.coords else _np.arange(da.sizes[dim])).tolist()
+
+
+def _group_runs(groups: list, where: str) -> list[tuple]:
+    """Each group of *groups*, the group of every entry in the order they are drawn, as ``(group, first, last)``: the positions of its first and last entry, in the order the groups first appear. A group whose entries stand apart is refused, naming *where*, since one mark per group would then span another group's entries."""
+    runs, first = [], 0
+    for group, members in itertools.groupby(groups):
+        last = first + len(list(members)) - 1
+        if any(group == seen for seen, _, _ in runs):
+            raise ValueError(
+                f"{where}: group {group} stands in two places in the order the entries are drawn, so one mark for it would span another group's. Order the entries by group where they are computed."
+            )
+        runs.append((group, first, last))
+        first = last + 1
+    return runs
+
+
+def _group_marks(n: int, groups: dict, where: str) -> tuple[list, list]:
+    """The name and the colour of each of *n* groups from the ``labels`` and ``colors`` *groups* declares: no name and ``ink`` where it declares none, and a list of another length refused, naming *where*."""
+    for slot in ("labels", "colors"):
+        stated = groups[slot]
+        if stated and len(stated) != n:
+            raise ValueError(
+                f"{where}: {len(stated)} `{slot}` for {n} groups; declare one per group, in the order the groups first appear."
+            )
+    return groups["labels"] or [None] * n, [resolve_color(c) for c in groups["colors"] or ["ink"] * n]
+
+
+def _groups_entry(groups, base_dir) -> dict:
+    """A ``Groups`` record as the plain values :func:`row_groups` and :func:`_facets` read: its binding resolved as a layer's is, its names, colours and type size."""
+    return {
+        "used": _resolve_layer(_UsedOnly(groups.used), "cartesian", base_dir, planned=True),
+        "labels": list(groups.labels or []),
+        "colors": list(groups.colors or []),
+        "label_size": groups.label_size,
+    }
+
+
 def _check_placeable(labels, table, kind: str, atlas: str) -> None:
     """Refuse a layer carrying a region the atlas does not know.
 
@@ -842,7 +1149,7 @@ def _check_placeable(labels, table, kind: str, atlas: str) -> None:
 def _colour_limits(values, opts, symmetric_default: bool):
     """``(vmin, vmax)`` for a brain map, from whichever of them the panel did not declare.
 
-    A declared end is a fixed scale to honour, so each is filled independently. ``symmetric`` centres the range on zero, for a map of signed deviations that an off-centre scale would misread; ``percentile`` clips the range so one outlier region cannot wash the map out, and it applies whether or not the range is centred — a one-sided quantity has outliers too.
+    A declared end is a fixed scale to honour, so each is filled independently. ``symmetric`` centres the range on zero, for a map of signed deviations that an off-centre scale would misread; ``percentile`` clips the range so one outlier region cannot wash the map out, at the ``100 - percentile`` and ``percentile`` percentiles, and it applies whether or not the range is centred — a one-sided quantity has outliers too. Ends that leave no range over values that have one, as a percentile of 50 or below with neither end declared or a declared ``vmin`` above the clipped top, are refused.
     """
     import numpy as _np
 
@@ -860,7 +1167,12 @@ def _colour_limits(values, opts, symmetric_default: bool):
         lo, hi = (float(v) for v in _np.percentile(finite, [100.0 - percentile, percentile]))
     else:
         return vmin, vmax
-    return (lo if vmin is None else vmin), (hi if vmax is None else vmax)
+    lo, hi = (lo if vmin is None else vmin), (hi if vmax is None else vmax)
+    if lo >= hi and finite.min() < finite.max():
+        raise ValueError(
+            f"`percentile: {percentile:g}` and the declared ends leave the colour scale no range: it would run from {lo:g} to {hi:g} over values from {finite.min():g} to {finite.max():g}; clip at a higher percentile or change a declared end."
+        )
+    return lo, hi
 
 
 def _limits_source(layers, values):
@@ -874,6 +1186,47 @@ def _limits_source(layers, values):
     if not layer or layer.get("frame_dim") is None or layer.get("frame_pos") is None:
         return values
     return _np.asarray(load_layer({**layer, "frame_pos": None}).values, dtype=float)
+
+
+def spanned_limits(values, opts):
+    """``(vmin, vmax)`` of a colour bar's scale over *values*: :func:`_colour_limits`, not centred unless *opts* say ``symmetric``, with an end it leaves open spanning the finite values — public API, imported by the emitted plot script, which scales a heatmap by the same rule."""
+    import numpy as _np
+
+    vmin, vmax = _colour_limits(values, opts, False)
+    finite = values[_np.isfinite(values)]
+    if finite.size:
+        vmin = float(finite.min()) if vmin is None else vmin
+        vmax = float(finite.max()) if vmax is None else vmax
+    return vmin, vmax
+
+
+def _painted_on_disk(layer: dict):
+    """The values a resolved *layer*'s colour scale spans, flat: its whole array, or the cells a ``triangle`` keeps of every frame's matrix as the mesh orients it (:func:`_triangle_cells`, :func:`heatmap_orientation`) unless ``color_range: whole`` scales it over that matrix, the values off every frame's diagonal under ``color_range: off_diagonal`` (:func:`off_diagonal`), or those that are not zero under ``color_range: nonzero``. Nothing while its container is not on disk."""
+    import numpy as _np
+
+    try:
+        da = load_layer(layer)
+    except FileNotFoundError:
+        return _np.empty(0)
+    values = _np.asarray(da.values, dtype=float)
+    color_range = layer.get("color_range")
+    if color_range == "off_diagonal" or (layer.get("triangle") and not color_range):
+        n = values.shape[-1]
+        values = heatmap_orientation(da, values, layer["x"], layer["y"], n, n)
+        if not color_range:
+            return values[..., _triangle_cells(values.shape[-2:], layer["triangle"])]
+    return spanned_values(values, color_range)
+
+
+def shared_colour_limits(layers: list, scale: dict) -> dict:
+    """The scale every member of one ``share_color`` group is drawn at — public API, imported by the emitted plot script.
+
+    *layers* are the resolved layers the group draws and *scale* what its members declare (:func:`_colour_groups`). The values the layers paint are pooled and scaled by the rule one colour bar follows (:func:`spanned_limits`), and the ``cmap`` and ``center`` a member declares come with the two ends, so map and bar draw each value in one colour. A layer whose container is not on disk adds nothing (:func:`_painted_on_disk`): its panel falls back to its placeholder alone, and a group with nothing on disk leaves each member the ends it declares. Each layer is read whole, since the script hands over the layers as they were resolved, bound to no frame: an animated group keeps one scale on every frame, as :func:`_limits_source` keeps one map's.
+    """
+    import numpy as _np
+
+    vmin, vmax = spanned_limits(_np.concatenate([_painted_on_disk(layer) for layer in layers]), scale)
+    return {**{a: scale[a] for a in ("cmap", "center") if a in scale}, "vmin": vmin, "vmax": vmax}
 
 
 def _region_labels(da):
@@ -1301,7 +1654,7 @@ def colorbar_panel(fig, ax, ctx):
 
     ``shrink`` is the bar's length as a fraction of its slot, centred in it, and ``extend`` ends it in an arrow where its scale is clipped.
 
-    A spec declares all of this as ``colorbar:`` — the `Colorbar` class names and documents every attribute. This is the one panel that states its own scale: a bar attached to another panel keys the field beside it and is refused a ``colormap`` of its own. With a layer bound, an end the bar does not declare is read from the data by the rule the surface, volume and network kinds follow (:func:`_colour_limits`): ``symmetric`` centres the scale on zero, ``percentile`` clips it, and without either it spans the data, so the bar cannot drift from what it describes. ``center`` resolves exactly as the mesh resolves its own, so a bar keying centred heatmaps is the scale they were drawn on. ``decimals`` writes every tick number to that many places. ``ticklabels`` without ``ticks`` are spread evenly from the bar's lower end to its upper end, so ``[low, high]`` labels a quantity in arbitrary units at its two ends rather than with numbers that mean nothing; with ``ticks`` they name those ticks one to one, and lists of different lengths are refused, as is ``decimals`` beside them, since the labels replace the numbers it would write.
+    A spec declares all of this as ``colorbar:`` — the `Colorbar` class names and documents every attribute. This is the one panel that states its own scale: a bar attached to another panel keys the field beside it and is refused a ``colormap`` of its own. With a layer bound, an end the bar does not declare is read from the data by the rule the surface, volume and network kinds follow (:func:`_colour_limits`): ``symmetric`` centres the scale on zero, ``percentile`` clips it, and without either it spans the data, so the bar cannot drift from what it describes. A bar in a ``share_color`` group is handed the group's scale, both ends and any ``colormap`` or ``center`` a member declares (:func:`shared_colour_limits`), and its own is one of the declarations it follows. ``center`` resolves exactly as the mesh resolves its own, so a bar keying centred heatmaps is the scale they were drawn on. ``decimals`` writes every tick number to that many places. ``ticklabels`` without ``ticks`` are spread evenly from the bar's lower end to its upper end, so ``[low, high]`` labels a quantity in arbitrary units at its two ends rather than with numbers that mean nothing; with ``ticks`` they name those ticks one to one, and lists of different lengths are refused, as is ``decimals`` beside them, since the labels replace the numbers it would write.
 
     Returns the bar's own axes, so a declared frame (ticks, formats, label padding) lands on the scale rather than on the blanked slot behind it.
     """
@@ -1313,12 +1666,7 @@ def colorbar_panel(fig, ax, ctx):
     vmin, vmax = opts.get("vmin"), opts.get("vmax")
     layers = ctx.get("layers") or []
     if (vmin is None or vmax is None) and layers:
-        values = _np.asarray(load_layer(layers[0]).values, dtype=float)
-        vmin, vmax = _colour_limits(values, opts, False)
-        finite = values[_np.isfinite(values)]
-        if finite.size:
-            vmin = float(finite.min()) if vmin is None else vmin
-            vmax = float(finite.max()) if vmax is None else vmax
+        vmin, vmax = spanned_limits(_np.asarray(load_layer(layers[0]).values, dtype=float), opts)
 
     vertical = str(opts.get("orientation", "vertical")) == "vertical"
     frac = float(opts.get("width", 0.22))
@@ -1343,6 +1691,7 @@ def colorbar_panel(fig, ax, ctx):
     )
     theme = ctx.get("theme", {})
     cb.outline.set_linewidth(float(theme.get("axis_width", 0.6)))
+    cb.outline.set_visible(bool(theme.get("colorbar_outline", True)))
     cb.ax.tick_params(direction=str(theme.get("tick_direction", "in")), labelsize=plt.rcParams["ytick.labelsize"])
     ticks, ticklabels = opts.get("ticks"), opts.get("ticklabels")
     count = tick_count(opts.get("tick_count"), ticks)
@@ -1387,15 +1736,22 @@ def legend_panel(fig, ax, ctx):
 
     The entries are parallel declared lists rather than one encoded string per entry, so each is a typed value the spec can validate: ``labels`` names them and ``colors`` / ``linestyles`` / ``markers`` / ``handles`` style them, each falling back to a sensible default when shorter than ``labels``. A colour may be a palette role or hue, resolved as every other colour is; a ``patch`` handle is a filled swatch, the sample a coloured area is keyed by.
 
+    A key that names ``panels:`` instead takes its entries from their marks once every panel is drawn, by :func:`draw_key`, so its slot is only cleared here.
+
     A spec declares all of this as ``legend:`` — the same slot every other panel uses for its own key, because this panel IS one. The `Legend` class names and documents every attribute; here the entry lists are what it is for.
+
+    The key takes no part in the layout (:func:`_out_of_layout`).
     """
     from matplotlib.lines import Line2D
     from matplotlib.patches import Patch
 
     opts = ctx.get("opts", {})
+    if opts.get("panels"):
+        ax.axis("off")
+        return
     labels = [str(t) for t in (opts.get("labels") or [])]
     if not labels:
-        raise ValueError("legend panel: declare the entries it names in `labels:`.")
+        raise ValueError("legend panel: name the panels it keys in `panels:`, or its entries in `labels:`.")
 
     def _at(name, i, default):
         values = list(opts.get(name) or [])
@@ -1423,14 +1779,21 @@ def legend_panel(fig, ax, ctx):
             )
         )
     ax.axis("off")
+    draw_key(ax, handles, labels, opts)
+
+
+def draw_key(ax, handles, labels, opts):
+    """Draw a free-standing key of *handles* and *labels* in the slot *ax*, placed and titled by a ``kind: legend`` panel's *opts* — public API, imported by the emitted plot script."""
     extra = {k: opts[k] for k in ("ncols", "frameon") if opts.get(k) is not None}
-    ax.legend(
-        handles,
-        labels,
-        loc=str(opts.get("loc", "center")),
-        title=opts.get("title"),
-        handlelength=float(opts.get("handlelength", 2.2)),
-        **extra,
+    _out_of_layout(
+        ax.legend(
+            handles,
+            labels,
+            loc=str(opts.get("loc", "center")),
+            title=opts.get("title"),
+            handlelength=float(opts.get("handlelength", 2.2)),
+            **extra,
+        )
     )
 
 
@@ -1566,9 +1929,41 @@ def fill_fields(text: str, read) -> str:
 def format_fields(text: str, layer: dict) -> str:
     """*text* with its format fields filled from the resolved *layer*, for a number a figure prints (public API, imported by the emitted script).
 
-    A positional field (``{:.2f}``) prints the layer's one number (:func:`load_scalar`); a named field (``{spearman:.2f}``) prints that output of the layer's container, matched as a layer's ``output`` is and read at the layer's selection, so one label can state several numbers of one result.
+    A positional field (``{:.2f}``) prints the layer's one number (:func:`load_scalar`); a field naming a dimension the layer selects on prints the label selected there, text or number (:func:`_selected_label`); any other named field (``{spearman:.2f}``) prints that output of the layer's container, matched as a layer's ``output`` is and read at the layer's selection, so one label can state several numbers of one result.
     """
-    return fill_fields(text, lambda name: load_scalar({**layer, "output": name} if name else layer))
+
+    def read(name):
+        if name in (layer.get("sel") or {}):
+            return _selected_label(layer, name)
+        return load_scalar({**layer, "output": name} if name else layer)
+
+    return fill_fields(text, read)
+
+
+class _PrintedLabel(str):
+    """A key label or a title whose fields a result fills: the text as written, whose ``repr`` is the call that prints it, so the emitted script gives each mark its own printed label and two marks sharing one template stay two entries."""
+
+    def __new__(cls, text: str, layer: dict):
+        label = super().__new__(cls, text)
+        label.layer = layer
+        return label
+
+    def __repr__(self) -> str:
+        return f"_format_fields({str(self)!r}, {self.layer!r})"
+
+
+def _selected_label(layer: dict, dim: str):
+    """The label along *dim* a resolved *layer* selects, as its container holds it: the nearest sampled value under a number, never the number asked for."""
+    if not layer.get("output"):
+        raise ValueError(
+            f"a printed field names {dim!r}, which {layer.get('container')} is selected on, but the reference names no `output` to read the label from."
+        )
+    da = load_layer(layer)
+    if dim not in da.coords or da.coords[dim].size != 1:
+        raise ValueError(
+            f"output {layer['output']!r} of {layer.get('container')} keeps no single label along {dim!r}, so a printed field cannot name it."
+        )
+    return da.coords[dim].values.item()
 
 
 def _refuse_table_extras(panel, key) -> None:
@@ -1590,6 +1985,147 @@ def _refuse_table_extras(panel, key) -> None:
         raise ValueError(
             f"panel {key}: a table's layer names where its outputs are and nothing else, but states {', '.join(stated)}; the rows' formats name the outputs."
         )
+
+
+@register_panel("equation")
+def equation_panel(fig, ax, ctx):
+    """The equations of the experiment a panel's ``equation.used`` names, one per line — the built-in ``kind: equation``.
+
+    The lines are the experiment's equations as a network of its nodes, the coupling substituted for the input it feeds (:func:`_experiment_equations`), each set by matplotlib's mathtext at the figure's body size, as one block centred in the slot with its lines aligned left and left out of the layout (:func:`_out_of_layout`). The container is read when the panel is drawn, as a layer's is, so a kit's script, bound to the container the run will write, typesets the equations once the run has written them, and a result not on disk raises :class:`FileNotFoundError` for a declared ``placeholder`` to catch.
+    """
+    ax.axis("off")
+    lines = [_mathtext(line) for line in _experiment_equations(ctx["opts"]["container"], bool(ctx["opts"].get("reorder")))]
+    _out_of_layout(
+        ax.text(0.5, 0.5, "\n".join(lines), ha="center", va="center", multialignment="left", transform=ax.transAxes)
+    )
+
+
+_BLOCK = "tvbo-slot-block"
+"""The gid of a key or an equation drawn out of the layout (:func:`_out_of_layout`)."""
+
+
+def _out_of_layout(block):
+    """Leave *block*, the key of a legend panel or the equations of an equation panel, out of the layout, so a layout engine sizes its slot from the mosaic alone and a block larger than its slot cannot shrink the axes beside it.
+
+    Such a block may spread into the margins around its slot, where a key taller than the axes beside it belongs. :func:`refuse_colliding_blocks` refuses one that runs into another panel or off the figure, and :func:`saved_kwargs` keeps it in a trimmed file.
+    """
+    block.set_in_layout(False)
+    block.set_gid(_BLOCK)
+
+
+def _printed_extents(ax, renderer) -> list:
+    """What the panel *ax* prints, one box per piece in display units: its axes box and axes when they are drawn, and each artist it lays out. A box per piece, not their union, so a block standing in a gap between two of them, as an equation under a heading its neighbour carries above, is not taken for one inside the panel. Its insets and grid cells are axes of their own (:func:`~tvbo.plot.axis_rule.figure_axes`) and are left out here."""
+    from matplotlib.axis import Axis
+    from matplotlib.spines import Spine
+
+    drawn = [
+        a
+        for a in ax.get_children()
+        if a.get_visible()
+        and a.get_in_layout()
+        and a is not ax.patch
+        and a not in ax.child_axes
+        and not isinstance(a, (Axis, Spine))
+    ]
+    extents = [a.get_tightbbox(renderer) for a in drawn]
+    if ax.axison:
+        extents += [ax.bbox, ax.xaxis.get_tightbbox(renderer), ax.yaxis.get_tightbbox(renderer)]
+    return [e for e in extents if e is not None and e.width > 0 and e.height > 0]  # an empty title measures as the null box
+
+
+def _hosts(ax, parents) -> list:
+    """*ax* and every axes it is drawn in, an inset or grid cell's *parents* entry naming the axes holding it, the panel of the mosaic last."""
+    chain = [ax]
+    while chain[-1] in parents:
+        chain.append(parents[chain[-1]])
+    return chain
+
+
+def refuse_colliding_blocks(fig) -> None:
+    """Refuse a key or an equation, drawn out of the layout (:func:`_out_of_layout`), that runs into another panel or off the figure — public API, called by the emitted plot script once the layout has run.
+
+    What every panel, inset and grid cell prints (:func:`~tvbo.plot.axis_rule.figure_axes`) is read by :func:`_printed_extents`, and another block counts too. A block drawn in an inset or a grid cell stands inside the axes holding it, which do not count against it; a neighbouring cell does. The message names both panels of the mosaic, so the slot can be widened in the mosaic's ratios or the block shortened.
+    """
+    from tvbo.plot.axis_rule import figure_axes
+
+    blocks = fig.findobj(lambda artist: artist.get_gid() == _BLOCK)
+    if not blocks:
+        return
+    fig.draw_without_rendering()
+    renderer = fig.canvas.get_renderer()
+    axes = figure_axes(fig)
+    parents = {child: ax for ax in axes for child in ax.child_axes}
+    printed = [(ax, ax, extent) for ax in axes if ax.get_visible() for extent in _printed_extents(ax, renderer)]
+    printed += [(block, block.axes, block.get_window_extent(renderer)) for block in blocks]
+    for block in blocks:
+        hosts = _hosts(block.axes, parents)
+        extent = block.get_window_extent(renderer).padded(-1.0)  # the pixel a neighbour may share
+        what = f"panel {hosts[-1].get_label()}: its {'key runs' if block is block.axes.get_legend() else 'equations run'}"
+        if not fig.bbox.padded(1.0).contains(extent.x0, extent.y0) or not fig.bbox.padded(1.0).contains(extent.x1, extent.y1):
+            raise ValueError(f"{what} off the figure; widen its slot in the mosaic's ratios or shorten what it prints.")
+        for owner, ax, other in printed:
+            if owner is not block and owner not in hosts and extent.overlaps(other):
+                raise ValueError(
+                    f"{what} into panel {_hosts(ax, parents)[-1].get_label()}; widen its slot in the mosaic's ratios or shorten what it prints."
+                )
+
+
+def saved_kwargs(fig, kwargs: dict) -> dict:
+    """*kwargs* for ``savefig``, a trimmed save (``bbox_inches="tight"``) given the region that also holds every block drawn out of the layout (:func:`_out_of_layout`), which matplotlib's tight box leaves out — public API, called by the emitted plot script."""
+    from matplotlib import rcParams
+    from matplotlib.transforms import Bbox
+
+    blocks = fig.findobj(lambda artist: artist.get_gid() == _BLOCK)
+    if kwargs.get("bbox_inches") != "tight" or not blocks:
+        return kwargs
+    fig.draw_without_rendering()
+    renderer = fig.canvas.get_renderer()
+    to_inches = fig.dpi_scale_trans.inverted()
+    region = Bbox.union([fig.get_tightbbox(renderer), *(b.get_window_extent(renderer).transformed(to_inches) for b in blocks)])
+    rest = {k: v for k, v in kwargs.items() if k != "pad_inches"}
+    return {**rest, "bbox_inches": region.padded(kwargs.get("pad_inches", rcParams["savefig.pad_inches"]))}
+
+
+@functools.cache
+def _experiment_equations(container: str, reorder: bool = False) -> tuple[str, ...]:
+    """The equations of the experiment whose result is *container* as a network of its nodes, as LaTeX, one line per state variable with each coupling substituted for the input it feeds, as written unless *reorder* (:func:`~tvbo.utils.report.network_equations_latex`).
+
+    The experiment is rebuilt from the recipe its run froze beside the container (:func:`~tvbo.data.dataref.result_record`), from its dynamics, its network's couplings and the parameters its nodes set, which are all the equations read, so the network's own data need not be on disk. Read once per container, so a movie typesets them once.
+
+    Raises:
+        FileNotFoundError: The container is not on disk (:func:`_on_disk`).
+        ValueError: The container has no recipe or its recipe records no dynamics, as an analysis result's does (:func:`~tvbo.data.dataref.run_dynamics`).
+    """
+    from tvbo import SimulationExperiment
+    from tvbo.data.dataref import result_record, run_dynamics
+    from tvbo.utils import report
+
+    recipe = {"dynamics": run_dynamics(str(_on_disk(container)))}
+    network = result_record(container).get("network") or {}
+    if network.get("coupling"):
+        nodes = [{"id": n["id"], "parameters": n["parameters"]} for n in network.get("nodes") or [] if n.get("parameters")]
+        recipe["network"] = {"coupling": network["coupling"], **({"nodes": nodes} if nodes else {})}
+    return tuple(report.network_equations_latex(SimulationExperiment.from_dict(recipe), reorder))
+
+
+@functools.cache
+def _mathtext(latex: str) -> str:
+    r"""*latex*, a display equation of the report, as matplotlib text in math mode, refused with mathtext's own parse error when mathtext cannot set it.
+
+    Mathtext sets an equation in text style, which shrinks a fraction's numerator and denominator, where the report's display sets a fraction standing in the equation itself at full size. A fraction outside every brace group is therefore written ``\dfrac``, so it reads as the report's does, and one inside a group (an exponent, a subscript, another fraction, a function's argument) keeps mathtext's smaller size. The check runs here rather than at the draw, because the draw happens when the figure is saved, outside the panel a ``placeholder`` guards, and fails there for the whole figure. The report typesets an equation written in branches as ``cases``, which mathtext has no command for.
+    """
+    from matplotlib.mathtext import MathTextParser
+
+    depth, pieces = 0, []
+    for piece in re.split(r"(\\frac\b|(?<!\\)[{}])", latex):
+        depth += {"{": 1, "}": -1}.get(piece, 0)
+        pieces.append(r"\dfrac" if piece == r"\frac" and depth == 0 else piece)
+    text = f"${''.join(pieces)}$"
+    try:
+        MathTextParser("path").parse(text)
+    except ValueError as err:
+        raise ValueError(f"equation panel: matplotlib's mathtext cannot set {text}: {str(err).splitlines()[-1]}") from None
+    return text
 
 
 def box_mark(ax, ds, da, layer: dict) -> None:
@@ -1650,7 +2186,7 @@ def network_layer(path: str, output: str, source_dir: str):
 
 
 def heatmap_orientation(da, C, x, y, nx, ny):
-    """A heatmap's array as ``(y, x)``, the order ``pcolormesh`` reads (public API).
+    """A heatmap's array as ``(y, x)``, the order ``pcolormesh`` reads, any further axes (an animation's frames) kept in front (public API).
 
     Decided by DIM NAME whenever the encoding names dims of the array. A SQUARE grid makes the two orientations indistinguishable by shape, so a shape test transposes half of them at random — silently swapping which axis the field varies along, which is a wrong figure rather than an ugly one. Falls back to the shape test only when the encoded channels are not dims of the array (a matrix addressed by index), where names cannot decide it.
 
@@ -1664,10 +2200,110 @@ def heatmap_orientation(da, C, x, y, nx, ny):
         nx: Length of the x coordinate, for the fallback.
         ny: Length of the y coordinate, for the fallback.
     """
+    import numpy as np
+
     dims = [str(d) for d in getattr(da, "dims", ())]
     if str(x) in dims and str(y) in dims:
-        return C.T if dims.index(str(x)) < dims.index(str(y)) else C
-    return C.T if C.shape == (nx, ny) else C
+        return np.moveaxis(C, [dims.index(str(y)), dims.index(str(x))], [-2, -1])
+    return np.swapaxes(C, -1, -2) if C.shape[-2:] == (nx, ny) else C
+
+
+def triangle(C, which, gap=0):
+    """One triangle of a square matrix, the other half NaN, so two layers compose one image — public API, imported by the emitted plot script.
+
+    The halves are named as drawn: with the matrix convention (row 0 at top, ``invert_y``) ``upper`` is the top-right triangle. ``gap`` widens the matrix by that many cells and slides the two halves apart along the diagonal, leaving a blank band between them — without it the two quantities touch and read as one field.
+    """
+    import numpy as np
+
+    keep = _triangle_cells(C.shape, which)
+    n, g = C.shape[0], int(gap)
+    out = np.full((n + g, n + g), np.nan)
+    if which == "upper":
+        out[:n, g:] = np.where(keep, C, np.nan)  # slid right, above the band
+    else:
+        out[g:, :n] = np.where(keep, C, np.nan)  # slid down, below the band
+    return out
+
+
+@functools.cache
+def _image_style_keys() -> frozenset:
+    """The style keys the image of a ``shading: averaged`` layer takes: the properties an image sets, the ends of its scale and the keys the plot script's ``_mesh_style`` reads, none of those :func:`averaged_image` fixes itself."""
+    from matplotlib.artist import ArtistInspector
+    from matplotlib.image import AxesImage
+
+    taken = set(ArtistInspector(AxesImage).get_setters()) | set(_SHARED_SCALE)
+    return frozenset(taken - {"extent", "interpolation", "interpolation_stage"})
+
+
+def averaged_image(ax, x, y, values, **style):
+    """Draw *values* on *ax* as the image a ``shading: averaged`` heatmap layer is, returning it — public API, called by the emitted plot script.
+
+    Each printed pixel takes a weighted mean of the values of the cells around it and is coloured after, as matplotlib 3.4's ``imshow`` drew every image (``interpolation_stage="data"``), so a matrix with more cells than the print has pixels shows the structure of its cells. The cells stand where ``pcolormesh`` puts them, centred on *x* and *y*, on axes that run as its do, and a coordinate of labels places them in its order through the axis's units as the mesh's does; the axes keep spanning every layer of the panel, and *style* is the mesh's. A cell without a value blanks every pixel whose mean reaches it. Refused when either coordinate is spaced unevenly, which an image cannot draw.
+    """
+    import numpy as _np
+
+    values = _np.asanyarray(values)
+    edges = []
+    for dim, name, centres in ((1, "x", x), (0, "y", y)):
+        axis = getattr(ax, f"{name}axis")
+        axis.update_units(centres)
+        centres = _np.asarray(axis.convert_units(centres), dtype=float)
+        step = _np.diff(centres)
+        if step.size and not _np.allclose(step, step[0]):
+            raise ValueError(
+                f"`shading: averaged` draws the matrix as an image of evenly spaced cells, and the layer's {name} coordinate is spaced unevenly."
+            )
+        if step.size and step[0] < 0:
+            centres, values = centres[::-1], _np.flip(values, axis=dim)
+        half = step[0] / 2 if step.size else 0.5
+        edges.append((centres[0] - abs(half), centres[-1] + abs(half)))
+    image = ax.imshow(
+        values,
+        origin="lower",
+        extent=(*edges[0], *edges[1]),
+        aspect="auto",
+        interpolation="auto",
+        interpolation_stage="data",
+        **style,
+    )
+    ax.autoscale_view()
+    return image
+
+
+def spanned_values(values, color_range):
+    """The values of a heatmap's matrix, oriented as the mesh draws it, that its colour scale spans under *color_range*, flat: those off every frame's diagonal under ``off_diagonal`` (:func:`_off_diagonal`), those that are not zero under ``nonzero``, every one under ``whole`` or unset — public API, imported by the emitted plot script, and the rule a ``share_color`` group reads its members by (:func:`_painted_on_disk`)."""
+    import numpy as _np
+
+    if color_range == "off_diagonal":
+        return _off_diagonal(values)
+    if color_range == "nonzero":
+        return values[values != 0]
+    return _np.ravel(values)
+
+
+def _off_diagonal(values):
+    """The values of a square matrix off its diagonal, flat, from every matrix of a stack — what a ``color_range: off_diagonal`` heatmap's colour scale spans (:func:`spanned_values`).
+
+    The diagonal of a connectivity or FC matrix holds each node's value with itself, a 1 or a 0 the analysis set rather than measured, and would otherwise set one end of the scale. Refused on an array whose last two axes are not square, which has no diagonal, and on a matrix of one node, which has nothing off it.
+    """
+    import numpy as np
+
+    values = np.asarray(values, dtype=float)
+    if values.ndim < 2 or values.shape[-1] != values.shape[-2] or values.shape[-1] < 2:
+        raise ValueError(
+            f"`color_range: off_diagonal` scales a square matrix of two nodes or more over its values off the diagonal, and this layer paints an array of shape {values.shape}."
+        )
+    return values[..., ~np.eye(values.shape[-1], dtype=bool)].ravel()
+
+
+def _triangle_cells(shape, which):
+    """The cells of a square matrix of *shape* that :func:`triangle` keeps for *which*, the diagonal excluded."""
+    import numpy as np
+
+    if len(shape) != 2 or shape[0] != shape[1]:
+        raise ValueError(f"triangle needs a square matrix, got shape {tuple(shape)}")
+    ones = np.ones(shape, dtype=bool)
+    return np.triu(ones, 1) if which == "upper" else np.tril(ones, -1)
 
 
 def registered(registry, name, kind):
@@ -1764,10 +2400,7 @@ def fan_colors(n: int) -> list:
     hues = palette.palette()
     if n <= len(hues):
         return list(hues[:n])
-    import matplotlib.pyplot as plt
-
-    cmap = plt.get_cmap(resolve_colormap(None))
-    return [cmap(i / max(n - 1, 1)) for i in range(n)]
+    return palette.ramp(n, lo=0.0, hi=1.0)
 
 
 def color_dim(ds, da, name):
@@ -1815,7 +2448,7 @@ def fan_entries(ds, da, name, cmap, declared):
     import numpy as _np
 
     dim, labels, values = color_dim(ds, da, name)
-    ramp = plt.get_cmap(cmap)
+    ramp = plt.get_cmap(scale_colormap(cmap))
     if values is not None:
         norm = mcolors.Normalize(vmin=float(_np.nanmin(values)), vmax=float(_np.nanmax(values)))
         return dim, labels, [ramp(norm(v)) for v in _np.atleast_1d(values)]
@@ -1841,6 +2474,10 @@ _FIGURE_LOOK = (
     "spines",
     "spine_offset",
     "layout_engine",
+    "margins",
+    "wspace",
+    "hspace",
+    "panel_pad",
     "panel_numbers",
     "panel_number_format",
     "panel_number_loc",
@@ -1848,6 +2485,9 @@ _FIGURE_LOOK = (
     "style",
 )
 """The look slots a Figure carries directly. Each is the same word on the Theme, where it is the study's default and the figure's own value is the override."""
+
+_KEYED_LOOK = ("colormaps", "opts")
+"""The look slots written as ``{key: value}``: a theme adds one key without restating the others."""
 
 
 def adopt_theme(figure, theme):
@@ -1862,17 +2502,16 @@ def adopt_theme(figure, theme):
 def _stated(theme) -> dict:
     """What a Theme states, as plain Python: a slot left unset is absent, so it never hides the layer beneath it.
 
-    An unset multivalued slot arrives empty rather than None and is dropped with the rest, as is a ``colormaps`` role left unset. ``opts`` is flattened to ``{setting: value}`` whichever way it was written, as Argument records or as a plain mapping in a curated file.
+    An unset multivalued slot arrives empty rather than None and is dropped with the rest. The keyed ``colormaps`` and ``opts`` are flattened to ``{key: value}`` whichever way they were written, as records or as a plain mapping in a curated file.
     """
+    from tvbo.plot.palette import keyed_values
+
     if theme is None:
         return {}
-    opts = theme.get("opts") if isinstance(theme, dict) else getattr(theme, "opts", None)
-    out = {k: v for k, v in (_plain(theme) or {}).items() if k != "opts" and v not in (None, [], {})}
-    if isinstance(out.get("colormaps"), dict):
-        out["colormaps"] = {role: name for role, name in out["colormaps"].items() if name is not None}
-    if opts:
-        flat = _arg_dict(opts)
-        out["opts"] = {k: (v["value"] if isinstance(v, dict) and "value" in v else v) for k, v in flat.items()}
+    out = {k: v for k, v in (_plain(theme) or {}).items() if v not in (None, [], {})}
+    for keyed in _KEYED_LOOK:
+        if keyed in out:
+            out[keyed] = keyed_values(out[keyed])
     return out
 
 
@@ -1890,7 +2529,7 @@ def _curated_theme(iri: str) -> dict:
 def _layer(under: dict, over: dict) -> dict:
     """*over* laid on *under*: a stated slot replaces the one beneath it. The colormap roles and the raw backend settings merge key by key instead, so a theme adds one of either without restating the rest."""
     merged = {**under, **over}
-    for keyed in ("colormaps", "opts"):
+    for keyed in _KEYED_LOOK:
         if under.get(keyed) or over.get(keyed):
             merged[keyed] = {**(under.get(keyed) or {}), **(over.get(keyed) or {})}
     return merged
@@ -1953,12 +2592,15 @@ _THEME_RCPARAMS = {
     "marker_edge_width": ("lines.markeredgewidth",),
     "bar_edge_width": ("patch.linewidth",),
     "line_cap": ("lines.solid_capstyle", "lines.dash_capstyle"),
+    "dash_cap": ("lines.dash_capstyle",),  # after `line_cap`, whose value it replaces for broken lines
     "errorbar_cap_size": ("errorbar.capsize",),
     "legend_loc": ("legend.loc",),
     "legend_label_spacing": ("legend.labelspacing",),
     "legend_handle_text_pad": ("legend.handletextpad",),
     "legend_marker_scale": ("legend.markerscale",),
     "transparent": ("savefig.transparent",),
+    "wspace": ("figure.subplot.wspace",),
+    "hspace": ("figure.subplot.hspace",),
 }
 """Which rcParams each Theme slot fixes, value unchanged. The one place the spec's vocabulary meets matplotlib's, so a second backend replaces this table rather than the schema."""
 
@@ -1982,6 +2624,7 @@ _THEME_RCPARAM_VALUES = {
         True: {"pdf.fonttype": 42, "ps.fonttype": 42, "svg.fonttype": "none"},
         False: {"pdf.fonttype": 3, "ps.fonttype": 3, "svg.fonttype": "path"},
     },
+    "text_hinting": {True: {"text.hinting": "force_autohint"}, False: {"text.hinting": "none"}},
 }
 """The Theme slots whose value selects a set of rcParams rather than being one."""
 
@@ -1996,7 +2639,7 @@ _TYPE_SCALES = {
 _BODY_SIZED = ("font.size", "figure.titlesize")
 """The rcParams a declared body size fixes at that size itself."""
 
-_SCRIPT_LOOK = ("colorbar_outline", "panel_number_weight", "panel_number_case", "panel_number_scale")
+_SCRIPT_LOOK = ("colorbar_outline", "panel_number_weight", "panel_number_case", "panel_number_scale", "unit_format")
 """The Theme slots the emitted script or the caption applies itself, so they are neither an rcParam nor part of the axis rule."""
 
 THEME_CONSUMERS = frozenset(
@@ -2038,6 +2681,12 @@ def theme_rcparams(theme: dict) -> dict:
     for slot, params in _THEME_COLOUR_RCPARAMS.items():
         if theme.get(slot) is not None:
             out.update(dict.fromkeys(params, resolve_color(theme[slot])))
+    for side, free in (theme.get("margins") or {}).items():
+        if free is not None:
+            out[f"figure.subplot.{side}"] = free if side in ("left", "bottom") else 1 - free
+    if theme.get("panel_pad"):
+        width, height = theme["panel_pad"]
+        out.update({"figure.constrained_layout.w_pad": width, "figure.constrained_layout.h_pad": height})
     faces = [str(f) for f in (theme.get("font_family") or [])]
     if faces:
         if faces[0] in _GENERIC_FONT_FAMILIES:
@@ -2230,8 +2879,8 @@ _LEGEND_DIRECTIVES = (
     "legend_handle_length",
     "legend_order",
 )
-_KEY_ENTRY_DIRECTIVES = ("legend_order", "key_markers", "key_texts")
-"""The directives that shape the key's entries rather than its placement, read by the template's ``_key_entries``: the labels the legend's ``order`` keys first, and, gathered from the layers, the labels keyed by their marker alone and the labels whose numbers are read from a result."""
+_KEY_ENTRY_DIRECTIVES = ("legend_order", "key_markers")
+"""The directives that shape the key's entries rather than its placement, read by the template's ``_key_entries``: the labels the legend's ``order`` keys first, and, gathered from the layers, the labels keyed by their marker alone."""
 _DRAWER_DIRECTIVES = (*_LEGEND_DIRECTIVES, "xlabel", "ylabel", "xlabel_pad", "ylabel_pad")
 """What a custom panel declares about its axes that only the template can honour: its drawer owns the interior and gets no axis pass, so the labels and the legend go on once it has drawn."""
 _CAMERA_DIRECTIVES = ("elev", "azim", "zoom")
@@ -2283,7 +2932,7 @@ _POST_FORMAT_OPTS = {
 }
 
 
-_KIND_SLOTS = ("surface", "volume", "network", "grid", "colorbar", "spring", "table")
+_KIND_SLOTS = ("surface", "volume", "network", "grid", "colorbar", "spring", "table", "equation")
 """The panel slots that carry a whole kind's options as one object. Ordered, so what a panel resolves to does not depend on the order its slots happen to be declared in."""
 
 _SCALE_ATTRS = ("colormap", "vmin", "vmax", "symmetric", "percentile")
@@ -2354,6 +3003,8 @@ _KIND_ATTRS = {
         "row_label_rotation",
         "between",
         "trailing",
+        "facet",
+        "groups",
     ),
     "colorbar": (
         *_SCALE_ATTRS,
@@ -2374,12 +3025,14 @@ _KIND_ATTRS = {
         "extend",
     ),
     "table": ("dimension", "columns", "rows", "corner", "row_label_width", "text_scale"),
+    "equation": ("used", "reorder"),
     "legend": (
         "show",
         "loc",
         "frame",
         "columns",
         "title",
+        "panels",
         "labels",
         "colors",
         "linestyles",
@@ -2408,6 +3061,7 @@ _KIND_RENAMES = {
     "grid": {},
     "spring": {},
     "table": {},
+    "equation": {"used": "container"},
     "colorbar": {
         "show": "colorbar",
         **{
@@ -2501,6 +3155,8 @@ def _declared_kind(panel) -> dict:
                 value = raw
             elif attr == "used":
                 value = _plain(raw)  # a binding: _resolve_drawable finds its container, knowing the study
+            elif attr == "groups":
+                value = raw  # kept whole: its binding's `sel` resolves only from the record (_groups_entry)
             else:
                 value = _enum_value(raw)  # an enum member, whichever of the two loaders produced it
             out[renames.get(attr, attr)] = HEMISPHERES.get(value, value) if attr == "hemi" else value
@@ -2611,7 +3267,7 @@ def _declared_legend(panel) -> dict:
         spec = {k: v for k, v in items if not k.startswith("_") and v is not None and v != []}
     if spec.get("show") is False:
         return {}
-    if _enum_value(getattr(panel, "kind", None)) == "legend" and spec.get("order"):
+    if _enum_value(getattr(panel, "kind", None)) == "legend" and spec.get("order") and not spec.get("panels"):
         raise ValueError(
             f"panel {getattr(panel, 'panel_key', '?')}: a free-standing key lists its `labels` in the order they are written, so `order` has nothing to reorder."
         )
@@ -2693,12 +3349,13 @@ _ANNOT_LOC = {
 # How much larger than the body font a panel letter is drawn when the figure does not say. Journals set panel letters well above the body size; matching the body size makes the letter read as another tick label.
 _PANEL_NUMBER_SCALE = 1.6
 
-# Panel-number placement per corner -> kwargs for bsplot.panels.add_panel_number. In its coord="axes" mode the label lands at (x_shift, 1.0 + y_shift), so ha/va anchor the text and the shifts hug it just inside the corresponding spine.
+# Panel-number placement per corner -> kwargs for the emitted `_panel_number`: an inside corner goes to bsplot.panels.add_panel_number, whose coord="axes" mode lands the label at (x_shift, 1.0 + y_shift) with ha/va hugging it just inside the spine; "outside" makes it the axes' left title.
 _PANEL_NUM_LOC = {
     "upper left": {"x_shift": 0.02, "y_shift": -0.02, "ha": "left", "va": "top"},
     "upper right": {"x_shift": 0.98, "y_shift": -0.02, "ha": "right", "va": "top"},
-    "lower left": {"x_shift": 0.02, "y_shift": 0.02, "ha": "left", "va": "bottom"},
-    "lower right": {"x_shift": 0.98, "y_shift": 0.02, "ha": "right", "va": "bottom"},
+    "lower left": {"x_shift": 0.02, "y_shift": -0.98, "ha": "left", "va": "bottom"},
+    "lower right": {"x_shift": 0.98, "y_shift": -0.98, "ha": "right", "va": "bottom"},
+    "outside upper left": {"outside": True},
 }
 
 
@@ -2808,6 +3465,16 @@ SIGNIFICANCE_LEVELS = (0.05, 0.01, 0.001)
 """The thresholds an annotation's ``significance`` counts asterisks against when it declares none."""
 
 
+def _title(panel, key, base_dir) -> str | None:
+    """The heading of a panel, its named fields printed from the outputs and selected labels of ``title_used`` where it declares one; ``label`` is the older spelling a spec may still carry."""
+    title, used = getattr(panel, "title", None), getattr(panel, "title_used", None)
+    if used is None:
+        return title or getattr(panel, "label", None)
+    if not title:
+        raise ValueError(f"panel {key}: `title_used` fills the fields of a `title`, and the panel declares none.")
+    return _PrintedLabel(title, _resolve_layer(_UsedOnly(used), "cartesian", base_dir, planned=True))
+
+
 def _significance(annotation, base_dir=Path(".")) -> dict | None:
     """An annotation's ``significance`` as ``{layer, levels}``: where the render script reads the p-value, and the thresholds it sets one asterisk for."""
     declared = getattr(annotation, "significance", None)
@@ -2831,24 +3498,10 @@ def _in_caption(annotation) -> bool:
     return str(getattr(annotation, "placement", None) or "panel") == "caption"
 
 
-_ANY_VALUE = "\x00"
-"""What a bound caption annotation's number becomes in a caption composed for :func:`caption_matches`: a character no authored text contains."""
-
-_MAYBE = ("\x01", "\x02")
-"""The marks around a sentence a caption composed for :func:`caption_matches` may or may not hold: a bound caption annotation of a panel with a ``placeholder``, which a caption written while its container is absent leaves out."""
-
-
-class _AnyNumber:
-    """A value that formats as :data:`_ANY_VALUE` under any format spec, so the text around a bound number reads exactly as :meth:`str.format` writes it around a real one."""
-
-    def __format__(self, spec: str) -> str:
-        return _ANY_VALUE
-
-
 def _binding_key(annotation) -> tuple[str, str]:
     """What makes two bound caption annotations one statement: the template text and the data reference it is formatted with.
 
-    The rendered sentence cannot tell them apart or together: two outputs may hold the same number, and a caption composed without its containers writes every number as the same stand-in.
+    The rendered sentence cannot tell them apart: two outputs may hold the same number.
     """
     import json
 
@@ -2870,10 +3523,10 @@ def load_scalar(layer: dict) -> float:
     return float(values[0])
 
 
-def _caption_annotations(panel, base_dir, any_value: bool = False) -> list[tuple]:
+def _caption_annotations(panel, base_dir) -> list[tuple]:
     """What a panel's ``placement: caption`` annotations, and those of its insets and grid cells, add to its caption clause, as ``(identity, sentence)`` pairs, each ``text`` formatted with the value its ``used:`` binding reads under *base_dir*.
 
-    The identity is what a sibling panel's annotation must share to be the same statement (:func:`_binding_key` for a bound annotation, the sentence itself for a literal one), the same whether the number is read or stood in for. Without *base_dir* a bound text keeps its format field (``N={:.0f}``); with *any_value* the number becomes :data:`_ANY_VALUE`, and a sentence a placeholder may stand in for is wrapped in :data:`_MAYBE`. A binding whose container is absent contributes nothing when the panel declares a ``placeholder``, since the panel then draws that label instead of the data; without one it raises, as rendering the panel would.
+    The identity is what a sibling panel's annotation must share to be the same statement: :func:`_binding_key` for a bound annotation, the sentence itself for a literal one. Without *base_dir* a bound text keeps its format field (``N={:.0f}``). A binding whose container is absent contributes nothing when the panel declares a ``placeholder``, since the panel then draws that label instead of the data; without one it raises, as rendering the panel would.
     """
     sentences = []
     owners = [panel, *(inset for _, inset in _items(getattr(panel, "insets", None))), *(getattr(panel, "cells", None) or [])]
@@ -2886,14 +3539,10 @@ def _caption_annotations(panel, base_dir, any_value: bool = False) -> list[tuple
             sentences.append((literal, literal))
             continue
         key = _binding_key(a)
-        if base_dir is None and not any_value:
+        if base_dir is None:
             sentences.append((key, literal))
             continue
         placeholder = getattr(owner, "placeholder", None) or getattr(panel, "placeholder", None)
-        if any_value:
-            sentence = _sentence(fill_fields(str(a.text), lambda name: _AnyNumber()))
-            sentences.append((key, f"{_MAYBE[0]}{sentence}{_MAYBE[1]}" if placeholder else sentence))
-            continue
         layer = _resolve_layer(_UsedOnly(used), "cartesian", Path(base_dir))
         if not layer.get("container"):
             if placeholder:
@@ -3004,7 +3653,7 @@ def _container_path(iri, base_dir: Path, results_dir: Path | None = None, *, pla
 def load_layer(layer: dict):
     """Open a custom panel's resolved layer into a DataArray (public API).
 
-    A registered ``custom`` panel receives ``ctx`` with a ``layers`` list of resolved-layer dicts (container path, output, transform, selector — all resolved by ``build_context``); it calls ``bsplot.load_layer(ctx["layers"][i])`` to open the i-th one as an xarray ``DataArray`` with the declared ``transform``, ``.sel`` and ``encoding.display`` already applied, the selection taken as every ``DataRef`` reader takes it (:func:`~tvbo.data.dataref.select_labeled`). A layer whose ``used`` names a network reads that network's layer instead (:func:`network_layer`). A ``Layer.transform`` runs before the selection and a ``DataRef.transform`` after it, which is the order the two slots are documented in and the only thing that distinguishes them, and a ``Layer.transform`` over a container gathered from whole-run cells is refused where the selection would reach the gather's padding (:func:`~tvbo.data.dataref.refuse_padding`); the display conversion runs last (:func:`to_display`), so the selection reads the stored values. The shared container cache means opening the same file across panels is free.
+    A registered ``custom`` panel receives ``ctx`` with a ``layers`` list of resolved-layer dicts (container path, output, transform, selector — all resolved by ``build_context``); it calls ``bsplot.load_layer(ctx["layers"][i])`` to open the i-th one as an xarray ``DataArray`` with the declared ``transform``, ``.sel`` and ``encoding.display`` already applied, the selection taken as every ``DataRef`` reader takes it (:func:`~tvbo.data.dataref.select_labeled`). A layer whose ``used`` names a network reads that network's layer instead (:func:`network_layer`). A ``Layer.transform`` runs before the selection and a ``DataRef.transform`` after it, which is the order the two slots are documented in and the only thing that distinguishes them, and a ``Layer.transform`` over a container whose cells were padded onto one grid is refused where the whole array it reads reaches that padding or sets timing records of different machine classes side by side (:func:`~tvbo.data.dataref.refuse_padding`), which a selection made after it cannot narrow; the display conversion runs last (:func:`to_display`), so the selection reads the stored values. The shared container cache means opening the same file across panels is free.
 
     Under an animation the emitted script binds ``frame_dim``/``frame_pos`` onto each layer before handing the context over, so a drawer that knows nothing about animation still draws the frame the rest of the figure is at.
     """
@@ -3014,36 +3663,71 @@ def load_layer(layer: dict):
     from tvbo.data.dataref import network_trial, output_array, refuse_padding, select_labeled
 
     if layer.get("network"):
-        da, sel = network_layer(layer["network"], layer["output"], layer["network_root"]), layer.get("sel")
+        ds, sel = None, layer.get("sel")
+        da = network_layer(layer["network"], layer["output"], layer["network_root"])
     else:
+        ds = _open_ds(layer["container"])
         trial, sel = network_trial(layer["output"], layer.get("sel"))
-        da = output_array(_open_ds(layer["container"]), layer["container"], layer["output"], trial)
+        da = output_array(ds, layer["container"], layer["output"], trial)
     if fn:
         refuse_padding(da, sel)
         da = fn(da)
     da = select_labeled(da, sel)
     if ref_fn:
         da = ref_fn(da)
-    return _load_frame(to_display(da, layer.get("display")), layer)
+    return _load_frame(to_display(da, layer.get("display"), ds), layer)
 
 
-def to_display(da, display):
+def cut_to(arr, coords):
+    """*arr* at the plotted array's own place on every axis the two share, so a quantity read beside the plotted one is the one recorded with it — public API, imported by the emitted plot script.
+
+    A scalar coord (its node, its trial, the frame an animation shows) picks its entry, and a 1-D coord picks the entries it holds (the trail of an animation, the same nodes in another order) unless its values are *arr*'s own on that axis, which are already aligned. The ``time`` axis takes the nearest sample within half of *arr*'s widest sampling step, so a frame lands on the sample recorded at it; every other axis takes the exact entry, so a sibling recorded on a subset of nodes, trials or sweep values raises ``KeyError`` rather than pairing with a neighbour.
+    """
+    import numpy as np
+
+    for k, v in coords.items():
+        if k not in arr.dims or v.dims not in ((), (k,)) or (v.dims and np.array_equal(v.values, arr[k].values)):
+            continue
+        steps = np.abs(np.diff(arr[k].values)) if k == "time" else []
+        near = {"method": "nearest", "tolerance": steps.max() / 2} if len(steps) else {}
+        arr = arr.sel({k: v.values}, **near)
+    return arr
+
+
+def _with_sibling(da, ds, channel, name):
+    """*da* with the variable *name* of its container *ds* as a coordinate, at *da*'s own place on the axes they share (:func:`cut_to`) and without the length-1 axes only the variable has; a name *ds* does not settle is refused for ``display.``*channel*."""
+    from tvbo.data.dataref import declared_axes, match_output
+
+    try:
+        key = match_output(ds.data_vars, name)
+    except KeyError as unmatched:
+        raise ValueError(
+            f"`display.{channel}`: {name!r} is not a coordinate of the array this layer draws (coordinates {list(da.coords)}), and no one variable beside it: {unmatched.args[0]}"
+        ) from unmatched
+    sibling = cut_to(declared_axes(ds[key], key), da.coords)
+    sibling = sibling.squeeze([d for d in sibling.dims if d not in da.dims and sibling.sizes[d] == 1])
+    return da.assign_coords({name: (sibling.dims, sibling.values)})
+
+
+def to_display(da, display, ds=None):
     """*da* as its axes show it, from a resolved layer's ``display`` (:func:`_resolve_display`) — public API, imported by the emitted plot script.
 
-    Each channel multiplies the coordinate it names by its factor or, where the array has no such coordinate, the layer's own values if that channel draws them. A channel naming neither, or naming a coordinate of labels, is refused, since converting anything else would draw a plausible wrong axis. Callers run it after the layer's ``sel``, so the selection reads the stored values, and nothing is written back to the container.
+    Each channel counts the coordinate it names from its origin and multiplies it by its factor or, where the array has no such coordinate, the layer's own values if that channel draws them. A channel naming another variable of the array's container *ds*, such as the wall time recorded beside a loss, puts that variable on the array as a coordinate (:func:`cut_to`) and converts it there. A channel naming none of these, or naming a coordinate of labels, is refused, since converting anything else would draw a plausible wrong axis. Callers run it after the layer's ``sel``, so the selection reads the stored values, and nothing is written back to the container.
     """
     import numpy as np
 
     for channel, shown in (display or {}).items():
-        name, factor = shown["name"], shown["factor"]
+        name, factor, origin = shown["name"], shown["factor"], shown.get("origin", 0.0)
+        if ds is not None and name is not None and name not in da.coords and not shown["values"]:
+            da = _with_sibling(da, ds, channel, name)
         if name is not None and name in da.coords:
             if not np.issubdtype(da.coords[name].dtype, np.number):
                 raise ValueError(
                     f"`display.{channel}`: coordinate {name!r} holds labels, not numbers, so there is nothing to convert."
                 )
-            da = da.assign_coords({name: da.coords[name] * factor})
+            da = da.assign_coords({name: (da.coords[name] - origin) * factor})
         elif shown["values"]:
-            da = da * factor
+            da = (da - origin) * factor
         else:
             raise ValueError(
                 f"`display.{channel}`: {name!r} is not a coordinate of the array this layer draws (coordinates {list(da.coords)}), and {channel} does not draw the layer's own values, so there is nothing to convert."
@@ -3105,33 +3789,52 @@ def _used_ref(used):
     return str(ana) if ana is not None else None
 
 
-def _refuse_by_label(used) -> None:
-    """Refuse a figure binding that declares ``reconcile: by_label``, naming it.
+def _refuse_unread_slots(used) -> None:
+    """Refuse a figure binding that declares ``reconcile: by_label`` or a ``coordinate``, naming it.
 
-    A figure draws what a binding reads in its container's order and lays nothing out on another node order, so the directive would pass for an alignment that never happened. Every binding a figure opens is checked here before its container is looked up: by :func:`_resolve_layer` a layer of any panel, inset or grid cell, its ``label_used``, and an annotation's ``used``, ``tail_used`` and ``significance``, and by :func:`_mesh_container` a surface's mesh. The slot defaults to ``none``, so only a declared ``by_label`` is refused.
+    A figure draws what a binding reads in its container's order and lays nothing out on another node order, so the directive would pass for an alignment that never happened; and it draws the values a binding reads, so a ``coordinate`` to hand over in their place would be ignored. Every binding a figure opens is checked here before its container is looked up: by :func:`_resolve_layer` a layer of any panel, inset or grid cell, its ``label_used``, and an annotation's ``used``, ``tail_used`` and ``significance``, and by :func:`_bound_container` a surface's mesh and an equation panel's experiment. ``reconcile`` defaults to ``none``, so only a declared ``by_label`` is refused.
     """
-    from tvbo.data.dataref import _reference_text, reconcile_mode
+    from tvbo.data.dataref import reconcile_mode, reference_text
 
     if reconcile_mode(used) == "by_label":
         raise ValueError(
-            f"`reconcile: by_label` on {_reference_text(used)} lays it out on a node order by label, and a figure draws what it reads in its container's order, so it would pass for an alignment that never happened. "
+            f"`reconcile: by_label` on {reference_text(used)} lays it out on a node order by label, and a figure draws what it reads in its container's order, so it would pass for an alignment that never happened. "
             "A `surface`, `volume` or `network` panel places a per-node layer on its nodes by label without it; on a figure's bindings, drop `reconcile`."
         )
+    if getattr(used, "coordinate", None) is not None:
+        raise ValueError(
+            f"`coordinate: {used.coordinate}` on {reference_text(used)} hands over a coordinate in place of the values, and a figure draws the values its binding reads. Draw the coordinate as an axis of those values through the layer's `encoding`, or read it in an analysis and bind that."
+        )
 
 
-def _mesh_container(ref: dict, base_dir) -> str:
-    """The result container a surface's ``used`` binding names, found by the lookup a layer's ``used`` takes, or the path its analysis writes while that analysis has not run (:func:`_container_path` with ``planned``).
+def _bound_container(ref: dict, base_dir, subject: str) -> str:
+    """The result container a kind object's ``used`` binding names, found by the lookup a layer's ``used`` takes, or the path its analysis writes while that analysis has not run (:func:`_container_path` with ``planned``).
 
-    A mesh is the container's ``vertices`` and ``faces`` together, so the binding says only where the result is: an ``output``, ``sel`` or ``transform`` on it would be accepted and then ignored, and is refused instead, as ``reconcile: by_label`` is on every figure binding (:func:`_refuse_by_label`).
+    A surface's mesh is the container's ``vertices`` and ``faces`` together and an equation panel's experiment is the recipe beside the container, so such a binding says only where the result is: an ``output``, ``sel`` or ``transform`` on it would be accepted and then ignored, and is refused instead, naming *subject*, as ``reconcile: by_label`` and a ``coordinate`` are on every figure binding (:func:`_refuse_unread_slots`).
     """
     used = SimpleNamespace(**ref)
-    _refuse_by_label(used)
+    _refuse_unread_slots(used)
     stated = sorted(name for name in ("output", "sel", "transform") if ref.get(name))
     if stated:
-        raise ValueError(
-            f"surface panel: the mesh's `used:` names where its result is and nothing else, but states {', '.join(stated)}."
-        )
+        raise ValueError(f"{subject}'s `used:` names where its result is and nothing else, but states {', '.join(stated)}.")
     return _layer_container(_used_ref(used), base_dir, planned=True)
+
+
+def _equation_container(panel, key, opts: dict, base_dir) -> str:
+    """The result container a ``kind: equation`` panel typesets the experiment of, from its resolved *opts*.
+
+    Refused, naming the panel: a panel without ``equation``, which has nothing to typeset, and a layer on it, which it would ignore, since it typesets the experiment's recipe and draws no data.
+    """
+    if opts.get("container") is None:
+        raise ValueError(
+            f"panel {key}: a `kind: equation` panel typesets the equations of the experiment its `equation: {{used: …}}` names, and it names none."
+        )
+    layers = list(getattr(panel, "layers", None) or [])
+    if layers:
+        raise ValueError(
+            f"panel {key}: an equation panel typesets the recipe of the experiment its `equation.used` names and draws no layer; it has {len(layers)}."
+        )
+    return _bound_container(opts["container"], base_dir, f"panel {key}: the experiment")
 
 
 def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False):
@@ -3139,7 +3842,7 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
 
     Under an ``animation`` the layer also gets its frame role. Undeclared, the role is read off the data: a layer carrying the animated dimension is what moves, one that does not is the fixed backdrop. That inference is the whole reason a two-panel movie needs no per-layer annotation, and a `frame:` on the layer overrides it.
 
-    Every layer and annotation binding a figure draws or prints passes through here, so a ``used`` declaring ``reconcile: by_label`` is refused here (:func:`_refuse_by_label`), before anything is opened.
+    Every layer and annotation binding a figure draws or prints passes through here, so a ``used`` declaring ``reconcile: by_label`` or a ``coordinate`` is refused here (:func:`_refuse_unread_slots`), before anything is opened.
 
     A ``used`` naming a network (:func:`~tvbo.data.dataref.names_a_network`) is read from that network (:func:`network_layer`), and the entry carries its sidecar under ``network``; an entry gains ``twin`` when the layer is drawn on its panel's second y axis. Both keys are absent otherwise, so an entry that uses neither is what it always was.
 
@@ -3150,7 +3853,8 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
     from tvbo.data.dataref import names_a_network
 
     used, enc = layer.used, getattr(layer, "encoding", None)
-    _refuse_by_label(used)
+    _refuse_unread_slots(used)
+    container = _layer_container(_used_ref(used), base_dir, planned=planned)
     network = names_a_network(used, base_dir)
     # str() collapses the MarkType enum (dataclass flavor) to a plain string the template compares.
     mark = str(layer.mark) if layer.mark else ("heatmap" if panel_kind == "heatmap" else "line")
@@ -3203,6 +3907,14 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
         raise ValueError(
             f"{mark} layer reading {used.output!r}: `shading` sets how a heatmap fills its cells, and this layer paints none."
         )
+    if shading == "averaged" and outline is not None:
+        raise ValueError(
+            f"heatmap layer reading {used.output!r}: `shading: averaged` draws the matrix as an image, which has no cells for an `outline` to trace."
+        )
+    if shading == "averaged" and (refused := sorted(set(kwargs) - _image_style_keys())):
+        raise ValueError(
+            f"heatmap layer reading {used.output!r}: `shading: averaged` draws the matrix as an image, which takes no {', '.join(f'`{k}`' for k in refused)} from the layer's style."
+        )
     if shading == "gouraud" and (outline is not None or triangle):
         raise ValueError(
             f"heatmap layer reading {used.output!r}: `shading: gouraud` blends the colour between values, so there are no cells for an `outline` to trace and no values in a `triangle`'s masked half to blend toward."
@@ -3224,6 +3936,10 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
             raise ValueError(
                 f"{mark} layer reading {used.output!r}: `{slot}` shapes the key entry of the layer's `label`, and this layer keys no artist by a label of its own."
             )
+    if label_used is not None:
+        kwargs["label"] = _PrintedLabel(
+            str(label), _resolve_layer(_UsedOnly(label_used), "cartesian", base_dir, planned=planned)
+        )
     if legend_marker and mark != "line":
         raise ValueError(
             f"{mark} layer reading {used.output!r}: `legend_marker` keys a `line` layer by its marker without the line, and a {mark} has no line to leave out."
@@ -3234,6 +3950,7 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
         )
     if _fans_by_color or _shades_points or (mark == "box" and color):
         kwargs.pop("color", None)  # a per-entry/per-point colour and a layer-wide one collide
+    values = _value_channel(mark, panel_kind, enc)
     return {
         **({"network": str(network), "network_root": str(base_dir)} if network else {}),
         **({"twin": True} if getattr(layer, "twin", None) else {}),
@@ -3248,7 +3965,7 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
             if outline is not None
             else {}
         ),
-        "container": _layer_container(_used_ref(used), base_dir, planned=planned),
+        "container": container,
         "output": used.output,
         "mark": mark,
         "x": getattr(enc, "x", None),
@@ -3262,49 +3979,86 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
         "sel": _sel_dict(used),
         "triangle": str(triangle) if triangle else None,
         **({"shading": shading} if shading else {}),
-        **({"color_range": "whole"} if color_range == "whole" else {}),
+        **({"color_range": color_range} if color_range not in (None, "drawn") else {}),
         **({"detail": str(detail)} if detail else {}),
-        **(
-            {"label_used": _resolve_layer(_UsedOnly(label_used), "cartesian", base_dir, planned=planned)}
-            if label_used is not None
-            else {}
-        ),
         **({"legend_marker": True} if legend_marker else {}),
         "style": kwargs,
         "frame": _frame_role(layer, animation),
-        "display": _resolve_display(used, enc, mark, panel_kind),
+        "value_channel": values,
+        "display": _resolve_display(used, enc, mark, values, container, base_dir),
     }
 
 
-def _resolve_display(used, enc, mark, panel_kind) -> dict:
-    """The encoding's ``display`` as ``{channel: {name, factor, values}}``, what :func:`to_display` converts and a default axis label names: the name the channel encodes, the factor its numbers are drawn at, and whether the channel draws the layer's own values (:func:`_value_channel`).
+def _display_scale(scale, container, name, where: str, absent: bool = False) -> dict:
+    """What one ``DisplayScale`` makes of the quantity *name* of *container*: the ``factor`` its numbers are drawn at, the ``unit`` that puts them in where one is declared, and the ``origin`` they are counted from where one is, each from what the study declares (:mod:`tvbo.data.result_units`), where no unit means dimensionless. *container* is ``None`` for a network, which declares no unit, and for a run that is *absent*, whose declaration cannot be asked."""
+    from tvbo.data.result_units import declared_value, unit_of
+    from tvbo.utils.units import unit_factor
 
-    Refused, naming the channel: a key that is not ``x``, ``y``, ``z`` or ``color``, a factor that is not positive, a coordinate two channels convert (it would be multiplied twice), and any conversion on a ``stream`` layer, which draws the model's field from the run's sidecar, where the conversion does not reach.
+    def ratio(source, target):
+        source = source or "dimensionless"
+        try:
+            return float(unit_factor(source, target))
+        except ValueError:
+            raise ValueError(
+                f"{where}: {name!r} is {source!r} by its declaration, which does not convert to {target!r}."
+            ) from None
+
+    unit, factor, origin = _enum_value(scale.unit), scale.factor, scale.origin
+    if (unit is None) == (factor is None) and (unit is not None or origin is None):
+        raise ValueError(f"{where}: state the `unit` to show or a `factor`, one of the two, or an `origin`.")
+    if factor is not None and not float(factor) > 0:
+        raise ValueError(
+            f"{where}: factor {factor} is not positive. A display factor rescales an axis; `invert_x` or `invert_y` turns one round."
+        )
+    if absent:
+        return {"factor": 1.0, **({"unit": str(unit)} if unit is not None else {})}
+    stored = unit_of(container, name) if container and (unit is not None or origin is not None) else None
+    shown = {"factor": ratio(stored, unit) if unit is not None else float(factor or 1.0)}
+    if unit is not None:
+        shown["unit"] = str(unit)
+    if origin is not None:
+        try:
+            shown["origin"] = float(origin)
+        except ValueError:
+            if container is None:
+                raise ValueError(
+                    f"{where}: `origin` {origin!r} names a parameter of a run, and this layer reads a network."
+                ) from None
+            value, counted_in = declared_value(container, origin)
+            shown["origin"] = value * (ratio(counted_in, stored) if counted_in and stored else 1.0)
+    return shown
+
+
+def _resolve_display(used, enc, mark, values, container, base_dir) -> dict:
+    """The encoding's ``display`` as ``{channel: {name, factor, values}}``, with the ``unit`` and ``origin`` of a channel that declares them, what :func:`to_display` converts and an axis label names: the name the channel encodes, how its numbers are drawn (:func:`_display_scale`), and whether the channel is *values*, the one that draws the layer's own values (:func:`_value_channel`).
+
+    Refused, naming the channel: a key that is not ``x``, ``y``, ``z`` or ``color``, a factor that is not positive, a coordinate two channels convert (it would be multiplied twice), and any conversion on a ``stream`` layer, which draws the model's field from the run's sidecar, where the conversion does not reach. A run that is not on disk has no numbers to convert, so its factor is a stand-in and only the unit to show is kept.
     """
-    from tvbo.data.dataref import _reference_text
+    from tvbo.data.dataref import names_a_network, reference_text
+    from tvbo.data.result_units import declaring_container
     from tvbo.utils import keyed_items
 
-    values = _value_channel(mark, panel_kind, enc)
+    declaring = declaring_container(container, base_dir) if container else None
+    absent = not container and not names_a_network(used, base_dir)
     out: dict = {}
     for channel, scale in keyed_items(getattr(enc, "display", None), "display"):
         channel = str(channel)  # the dataclass form keys by a str subclass, whose repr the emitted script cannot read
-        where = f"`display.{channel}` on the layer reading {_reference_text(used)}"
+        where = f"`display.{channel}` on the layer reading {reference_text(used)}"
         if channel not in ("x", "y", "z", "color"):
             raise ValueError(f"{where}: {channel!r} is not a channel; a display converts `x`, `y`, `z` or `color`.")
         if mark == "stream":
             raise ValueError(
                 f"{where}: a `stream` layer draws the model's field from the run's sidecar, which a display conversion does not reach."
             )
-        factor = float(scale.factor)
-        if not factor > 0:
-            raise ValueError(
-                f"{where}: factor {scale.factor} is not positive. A display factor rescales an axis; `invert_x` or `invert_y` turns one round."
-            )
         name = getattr(enc, channel, None)
         twin = next((c for c, shown in out.items() if name is not None and shown["name"] == name), None)
         if twin is not None:
             raise ValueError(f"{where}: {name!r} is converted by `display.{twin}` already; declare its conversion once.")
-        out[channel] = {"name": name, "factor": factor, "values": channel == values}
+        out[channel] = {
+            "name": name,
+            "values": channel == values,
+            **_display_scale(scale, declaring, name or used.output, where, absent),
+        }
     return out
 
 
@@ -3321,9 +4075,58 @@ def _value_channel(mark, panel_kind, enc) -> str | None:
 
 
 def _default_label(layer, channel, fallback="") -> str:
-    """The label a panel that declares none prints on *channel*: the name the resolved *layer* encodes there, or *fallback*, with the factor it is displayed at before it (`1000 × K`)."""
+    """The label a panel that declares none prints on *channel*: the name the resolved *layer* encodes there, or *fallback*, with the factor it is displayed at before it (`1000 × K`) where no unit says what it is displayed in."""
     text, shown = layer[channel] or fallback, layer["display"].get(channel)
-    return f"{shown['factor']:g} × {text}" if text and shown else text
+    return f"{shown['factor']:g} × {text}" if text and shown and "unit" not in shown and shown["factor"] != 1 else text
+
+
+def _shown_unit(layer, channel, values: bool, base_dir) -> str | None:
+    """The unit *channel* of a resolved *layer* is read in: the one its ``display`` converts to, else the one declared for the quantity it draws (:func:`tvbo.data.result_units.unit_of`), which is the coordinate the channel names or, where *values*, the layer's output. ``None`` where the figure rescales or transforms the quantity, since what it draws is then in no declared unit."""
+    from tvbo.data.result_units import declaring_container, unit_of
+
+    shown = layer["display"].get(channel) or {}
+    if "unit" in shown:
+        return shown["unit"]
+    name = layer[channel] or (layer["output"] if values else None)
+    transformed = layer["transform"] or layer["ref_transform"]
+    if name is None or not layer["container"] or transformed or shown.get("factor", 1.0) != 1.0:
+        return None
+    return unit_of(declaring_container(layer["container"], base_dir), name)
+
+
+def _label_units(drawables, unit_format: str | None, base_dir) -> None:
+    """Put the unit of what each axis and colour bar shows behind its label, in place, across panels, insets and grid cells: the theme's ``unit_format`` of the unit's symbol, from the first layer drawn on the axis (:func:`_shown_unit`). An empty label stays empty, and each label of a custom drawer takes the unit of the first layer that encodes its channel. The layers a custom drawer is handed carry the same text as ``unit_text``, by channel, for the axes the drawer makes itself."""
+    from tvbo.utils.units import unit_to_symbol
+
+    def text(layer, channel, values=False):
+        symbol = unit_to_symbol(_shown_unit(layer, channel, values, base_dir)) if unit_format else ""
+        return unit_format.format(symbol) if symbol else ""
+
+    def write(labels, slot, layer, channel, values=False):
+        if labels.get(slot):
+            labels[slot] += text(layer, channel, values)
+
+    for drawable in drawables:
+        layers, kind, twin = drawable["layers"], drawable["kind"], drawable.get("twin")
+        drawn = [layer for layer in layers if not layer.get("twin")]
+        for layer in layers if kind == "custom" else ():
+            layer["unit_text"] = {channel: text(layer, channel) for channel in "xyz" if layer[channel]}
+        for channel in "xyz" if drawn else "":
+            first = next((layer for layer in drawn if layer[channel]), drawn[0]) if kind == "custom" else drawn[0]
+            values = kind == "cartesian" and channel == first["value_channel"]
+            for labels in (drawable["axopts"], drawable["post_axopts"]):
+                write(labels, f"{channel}label", first, channel, values)
+        painted = next(
+            (layer for layer in layers if layer["mark"] == "heatmap" or (layer["mark"] == "scatter" and layer["color"])), None
+        )
+        if painted:
+            write(drawable, "colorbar_label", painted, "color", painted["value_channel"] == "color")
+        if kind == "colorbar" and drawable["ctx"] and drawable["ctx"]["layers"]:
+            write(drawable["ctx"]["opts"], "label", drawable["ctx"]["layers"][0], "color", True)
+        second = next((layer for layer in layers if layer.get("twin")), None)
+        for labels in (twin["axopts"], twin["post"]) if twin else ():
+            write(labels, "ylabel", second, "y", True)
+        _label_units(drawable["insets"], unit_format, base_dir)
 
 
 def _frame_role(layer, animation) -> str | None:
@@ -3340,10 +4143,10 @@ def _frame_role(layer, animation) -> str | None:
 
 
 # Interior drawn by a callable or sub-axes rather than by the grammar.
-_DRAWER_KINDS = {"custom", "surface", "volume", "network", "grid", "line3d", "spring", "table"}
+_DRAWER_KINDS = {"custom", "surface", "volume", "network", "grid", "line3d", "spring", "table", "equation"}
 
 # Kinds whose interior is a built-in callable, needing no `render:` and no code_modules.
-_BUILTIN_PANELS = {"surface", "volume", "network", "colorbar", "legend", "spring", "table"}
+_BUILTIN_PANELS = {"surface", "volume", "network", "colorbar", "legend", "spring", "table", "equation"}
 
 # Kinds whose axes span what no frame moves (a mesh, a brain, a picture, a key), so a movie has no extent to pin on them.
 _FIXED_EXTENT_KINDS = {"surface", "volume", "network", "image", "colorbar", "legend"}
@@ -3371,7 +4174,11 @@ class _GridCell:
         self.number = self.number_loc = self.insets = None
 
 
-def _grid_geometry(opts, n_cells):
+_GRID_GAP = 0.02
+"""The gap between a grid's cells, across and down, as a fraction of the panel, where the grid declares no ``wspace`` or ``hspace``."""
+
+
+def _grid_geometry(opts, n_cells, places=None, groups=()):
     """Cell boxes and label anchors of a ``grid``, in the host panel's axes fractions.
 
     Rows and columns are labelled ONCE, at the left and top, which is the whole reason a paper's composite panel is one lettered panel rather than n of them: declaring each cell as its own mosaic entry repeats the row name in every cell and renumbers panels the paper letters once. The label strips are reserved out of the drawable area (``left`` and ``top``), so the cells shrink to make room instead of being drawn over.
@@ -3384,21 +4191,24 @@ def _grid_geometry(opts, n_cells):
     ``xlabel``/``ylabel`` name the quantity the cells SHARE, once, in the reserved strip — the same argument that makes row and column labels grid-level rather than per-cell, applied to the axes. They are what a paper prints under and beside such a block instead of repeating one axis title ten times, and they are inert as per-cell opts because a grid's own axes is turned off. ``ylabel_side: right`` puts the label opposite ``left``, which is where it belongs when the cells carry their ticks on the right. Both sit at the strip's OUTER edge, because the strip also holds the tick labels of the cells nearest it and an axis title anchored just outside the cells is drawn straight over them.
 
     Every fraction is of the HOST PANEL, cells included: a cell is ``cw - wspace`` wide, so a ``wspace`` approaching ``cw`` collapses the cells rather than merely separating them.
+
+    *places* are the cells' ``(row, column)``, which a faceted grid's groups decide (:func:`_facets`); unset, the cells fill the rows in turn. *groups* are a faceted grid's groups as ``(first row, last row, name, colour)``, each name written in the left strip as a row label is, centred on its group's rows, bold and in its colour.
     """
     rows = list(opts.get("row_labels") or [])
     cols = list(opts.get("col_labels") or [])
-    ncols = int(opts.get("ncols", n_cells) or 1)
-    nrows = int(opts.get("nrows") or -(-n_cells // ncols))
-    wspace, hspace = float(opts.get("wspace", 0.02)), float(opts.get("hspace", 0.02))
-    left = float(opts.get("left", 0.16 if rows else 0.0))
+    ncols = int(opts.get("ncols") or (1 + max(c for _, c in places) if places else n_cells) or 1)
+    places = places or [divmod(n, ncols) for n in range(n_cells)]
+    nrows = int(opts.get("nrows") or 1 + max((r for r, _ in places), default=0))
+    wspace, hspace = float(opts.get("wspace", _GRID_GAP)), float(opts.get("hspace", _GRID_GAP))
+    named = [group for group in groups if group[2] is not None]
+    left = float(opts.get("left", 0.16 if rows or named else 0.0))
     right = float(opts.get("right", 0.0))
     top = float(opts.get("top", 0.10 if cols else 0.0))
     bottom = float(opts.get("bottom", 0.0))
     cw, ch = (1.0 - left - right) / ncols, (1.0 - top - bottom) / nrows
 
     boxes = []
-    for n in range(n_cells):
-        r, c = divmod(n, ncols)
+    for r, c in places:
         if r >= nrows:
             break
         boxes.append([left + c * cw + wspace / 2, 1.0 - top - (r + 1) * ch + hspace / 2, cw - wspace, ch - hspace])
@@ -3424,22 +4234,30 @@ def _grid_geometry(opts, n_cells):
             _text(text, left + (c + 0.5) * cw, 1.0 - top + float(opts.get("col_label_pad", 0.012)), va="bottom", **_col_size)
         )
     rotation = float(opts.get("row_label_rotation", 0.0))
+
+    def _row_label(text, middle, **kw):
+        return _text(
+            text,
+            left * (0.55 if rotation else 0.9),
+            1.0 - top - middle * ch,
+            ha="center" if rotation else "right",
+            **({"rotation": rotation} if rotation else {}),
+            **kw,
+        )
+
     for r, text in enumerate(rows[:nrows]):
+        labels.append(_row_label(text, r + 0.5))
+    size = getattr(opts.get("groups"), "label_size", None)
+    for first, last, name, colour in named:
         labels.append(
-            _text(
-                text,
-                left * (0.55 if rotation else 0.9),
-                1.0 - top - (r + 0.5) * ch,
-                ha="center" if rotation else "right",
-                **({"rotation": rotation} if rotation else {}),
-            )
+            _row_label(name, (first + last + 1) / 2, weight="bold", color=colour, **({"size": size} if size else {}))
         )
     for n, text in enumerate(list(opts.get("between") or [])[:n_cells]):
         if str(text).strip():
-            r, c = divmod(n, ncols)
+            r, c = places[n]
             labels.append(_text(text, left + c * cw, 1.0 - top - (r + 0.5) * ch))
     if opts.get("trailing"):
-        r, c = divmod(n_cells - 1, ncols)
+        r, c = places[n_cells - 1]
         labels.append(_text(opts["trailing"], min(left + (c + 1) * cw + wspace / 4, 0.99), 1.0 - top - (r + 0.5) * ch))
     if opts.get("xlabel"):
         labels.append(_text(opts["xlabel"], left + ncols * cw / 2, float(opts.get("xlabel_pad", 0.01)), va="bottom"))
@@ -3451,9 +4269,9 @@ def _grid_geometry(opts, n_cells):
 
 
 def _grid_cells(panel, key, base_dir, opts) -> tuple:
-    """Resolve a ``grid`` panel into positioned cell drawables plus its label annotations.
+    """Resolve a ``grid`` panel into positioned cell drawables, its label annotations and the bands behind its groups.
 
-    Cells come either from ``cells:`` (one entry each, with its own layers) or from the panel's ``layers:``, one cell per layer drawn by the shared ``cell:`` template.
+    Cells come from ``cells:`` (one entry each, with its own layers), from the panel's ``layers:``, one cell per layer drawn by the shared ``cell:`` template, or, with ``facet``, from its one layer, one cell per label along that dimension, each drawing the layer at its label and titled by it (:func:`_facets`).
 
     An opt named ``row.<name>`` or ``col.<name>`` supplies ``<name>`` one value per row or column, which is how an option that belongs to the ROW — the same frames shown laterally and then medially — is declared once instead of repeated in every cell of it.
     """
@@ -3473,27 +4291,114 @@ def _grid_cells(panel, key, base_dir, opts) -> tuple:
             f"grid panel {key!r}: `layers:` fills the grid with cells drawn by `cell:`, "
             "which declares what kind of cell they are; it is missing."
         )
+    facet = opts.get("facet")
+    if opts.get("groups") is not None and not facet:
+        raise ValueError(f"grid panel {key!r}: `groups` orders the cells a `facet` draws, and this grid names no `facet`.")
 
-    ncols = int(opts.get("ncols", len(declared or layers)) or 1)
+    items, facets, places, groups = declared or layers, [], None, []
+    if facet:
+        faceted = _facets(panel, key, base_dir, opts)
+        if faceted is None:
+            return [], [], []
+        facets, places, groups = faceted
+        items = layers * len(facets)
+    ncols = int(opts.get("ncols", len(items)) or 1)
+    places = places or [divmod(n, ncols) for n in range(len(items))]
     row_opts = {k.split(".", 1)[1]: v for k, v in opts.items() if k.startswith("row.")}
     col_opts = {k.split(".", 1)[1]: v for k, v in opts.items() if k.startswith("col.")}
     cells = []
-    for n, item in enumerate(declared or layers):
-        r, c = divmod(n, ncols)
+    for n, item in enumerate(items):
+        r, c = places[n]
         merged = dict(template_opts)
         merged.update({k: v[min(r, len(v) - 1)] for k, v in row_opts.items() if len(v)})
         merged.update({k: v[min(c, len(v) - 1)] for k, v in col_opts.items() if len(v)})
         cell = item if declared else None
         merged.update(_panel_opts(cell) if cell is not None else {})
+        if facets:
+            merged["title"] = str(facets[n])
         cell_layers = list(getattr(cell, "layers", None) or []) if declared else [item]
         cells.append(_GridCell(template, cell, cell_layers, merged, getattr(panel, "placeholder", None)))
 
-    boxes, labels = _grid_geometry(opts, len(cells))
+    boxes, labels = _grid_geometry(opts, len(cells), places, groups)
     resolved = [
         dict(_resolve_drawable(cell, f"{key}_cell{i}", base_dir), bounds=box)
         for i, (cell, box) in enumerate(zip(cells, boxes, strict=False))  # nrows crops: fewer boxes than cells is legal
     ]
-    return resolved, labels
+    for entry, label in zip(resolved, facets, strict=False):
+        entry["layers"][0]["sel"] = {**(entry["layers"][0]["sel"] or {}), facet: label}
+    record = opts.get("groups")
+    if getattr(record, "opacity", None) is None:
+        return resolved, labels, []
+    hspace = float(opts.get("hspace", _GRID_GAP))
+    reach = hspace - (hspace / 2 if record.gap is None else record.gap)
+    return resolved, labels, _group_bands(groups, boxes, places, record.opacity, reach)
+
+
+def _facets(panel, key, base_dir, opts) -> tuple | None:
+    """A faceted grid's cells, read when the script is generated, since they decide how many cells there are (see the ``Grid`` class's ``facet`` and the ``CellGroups`` class).
+
+    Returns ``(labels, places, groups)``: the label of the layer each cell draws, in the order the cells are drawn; each cell's ``(row, column)``, each group starting a row and wrapping at ``ncols`` within itself, or held in one row where ``ncols`` is unset; and each group as ``(first row, last row, name, colour)``, the cells forming one group where the grid declares no ``groups``. The labels are read from the study's own containers, also while a kit binds its script to the ones its rules will write (:func:`reading_containers`). Returns ``None`` when a container is not on disk and the grid declares a ``placeholder``, which then is the panel; without one that is refused.
+    """
+    from tvbo.data.dataref import resolve_dim
+
+    facet, template = opts["facet"], panel.cell
+    declared, layers = list(getattr(panel, "cells", None) or []), list(getattr(panel, "layers", None) or [])
+    if declared or len(layers) != 1:
+        stated = f"{len(declared)} `cells:`" if declared else f"{len(layers)} layers"
+        raise ValueError(f"grid panel {key!r}: `facet` draws a cell per label of one layer, and this grid declares {stated}.")
+    if getattr(template, "title", None) is not None:
+        raise ValueError(
+            f"grid panel {key!r}: `facet` titles each cell by its label, and `cell:` declares a `title` the labels would replace."
+        )
+    (layer,) = layers
+    if facet in (_sel_dict(layer.used) or {}):
+        raise ValueError(
+            f"grid panel {key!r}: `facet` draws a cell per label of {facet!r}, and its layer already selects one."
+        )
+    record = opts.get("groups")
+    where = f"grid panel {key!r}: `groups`"
+    try:
+        with reading_containers({}):  # the study's own containers: a kit's are written after its script is generated
+            groups = _groups_entry(record, base_dir) if record is not None else None
+            da = load_layer(_resolve_layer(layer, _enum_value(template.kind), base_dir, planned=True))
+            group_of = _group_of(groups["used"], where) if groups else None
+    except FileNotFoundError as err:
+        if getattr(panel, "placeholder", None):
+            return None
+        raise ValueError(f"grid panel {key!r}: `facet` reads its labels when the script is generated, and {err}") from err
+    dim = resolve_dim(da, facet)
+    if dim not in da.dims:
+        raise ValueError(
+            f"grid panel {key!r}: `facet` names {facet!r}, which is no axis of {layer.used.output!r}: {', '.join(map(str, da.dims))}."
+        )
+    labels = _labels_along(da, dim)
+    _refuse_repeated(labels, f"grid panel {key!r}: `facet` {facet!r}")
+    runs = [(None, 0, len(labels) - 1)]
+    if group_of is not None:
+        if set(group_of) != set(labels):
+            raise ValueError(
+                f"{where} places the labels {list(group_of)}, and the layer's {facet!r} runs over {labels}. A cell is drawn per label, so the groups must place every label of the layer and no other."
+            )
+        labels, runs = list(group_of), _group_runs(list(group_of.values()), where)
+    names, colours = _group_marks(len(runs), groups, where) if groups else ([None], [None])
+    ncols = int(opts.get("ncols") or max(last - first + 1 for _, first, last in runs))
+    places, spans = [], []
+    for (_group, first, last), name, colour in zip(runs, names, colours, strict=True):
+        start = places[-1][0] + 1 if places else 0
+        places += [(start + i // ncols, i % ncols) for i in range(last - first + 1)]
+        spans.append((start, places[-1][0], name, colour))
+    return labels, places, spans
+
+
+def _group_bands(groups, boxes, places, opacity, reach) -> list:
+    """The band of its colour behind each of a faceted grid's *groups*, as ``{bounds, color, opacity}`` in the host panel's axes fractions: across the panel, from the bottom of the group's last row of cells to *reach* above the top of its first (see the ``CellGroups`` class). A group ``nrows`` crops away has none."""
+    bands = []
+    for first, last, _name, colour in groups:
+        own = [box for box, (r, _c) in zip(boxes, places, strict=False) if first <= r <= last]
+        if own:
+            bottom, top = min(b[1] for b in own), max(b[1] + b[3] for b in own) + reach
+            bands.append({"bounds": [0.0, bottom, 1.0, top - bottom], "color": colour, "opacity": float(opacity)})
+    return bands
 
 
 def _inset_bounds(inset, key, i) -> list:
@@ -3514,7 +4419,40 @@ def _strip_entry(strip, base_dir) -> dict:
     return {**_recipe_dict(strip), "axis": axis, "positions": f"_{axis}", "base_dir": str(base_dir)}
 
 
-def _resolve_drawable(panel, key, base_dir, animation=None) -> dict:
+def _row_marks(panel, key, layers, opts, base_dir) -> dict:
+    """A panel's ``row_tree`` and ``row_groups`` as template entries, ``None`` where it declares none, read when the script draws them (:func:`row_tree`, :func:`row_groups`). Both stand beside the rows of the panel's last layer, so a panel whose last layer is no heatmap is refused, as is a tree above or below the rows."""
+    tree, groups = getattr(panel, "row_tree", None), getattr(panel, "row_groups", None)
+    for slot, stated in (("row_tree", tree), ("row_groups", groups)):
+        if stated is not None and (not layers or layers[-1]["mark"] != "heatmap"):
+            raise ValueError(
+                f"panel {key}: `{slot}` stands beside the rows of the panel's last layer, which only a heatmap layer draws; this panel's last layer is {layers[-1]['mark'] if layers else 'missing'!r}."
+            )
+    side = _enum_value(getattr(tree, "side", None)) or "left"
+    if side not in ("left", "right"):
+        raise ValueError(f"panel {key}: `row_tree` stands on the `left` or `right` of the rows it joins, not {side!r}.")
+    entries = {"row_tree": None, "row_groups": None}
+    if tree is not None:
+        entries["row_tree"] = {
+            "panel": key,
+            "used": _resolve_layer(_UsedOnly(tree.used), "cartesian", base_dir, planned=True),
+            "side": side,
+            "fraction": 0.2 if tree.fraction is None else tree.fraction,
+            "pad": tree.pad or 0.0,
+            "color": tree.color,
+            "width": tree.width,
+        }
+    if groups is not None:
+        entries["row_groups"] = {
+            **_groups_entry(groups, base_dir),
+            "panel": key,
+            "side": opts.get("ytick_side") or "left",
+            "pad": 0.1 if groups.pad is None else groups.pad,
+            "width": groups.width,
+        }
+    return entries
+
+
+def _resolve_drawable(panel, key, base_dir, animation=None, keyed: bool = False) -> dict:
     """Resolve one drawable — a mosaic Panel or an Inset — into its template entry.
 
     An inset is a panel in everything that draws, so both go through this one function and the template emits both from one partial. Splitting them would let an inset's heatmap, triangle gap or colourbar quietly diverge from the identical panel beside it.
@@ -3525,10 +4463,16 @@ def _resolve_drawable(panel, key, base_dir, animation=None) -> dict:
         _refuse_table_extras(panel, key)
     elif getattr(panel, "table", None) is not None:
         raise ValueError(f"panel {key}: `table` sets what a `kind: table` panel prints, and this panel is a {kind!r} one.")
+    if kind == "equation":
+        opts["container"] = _equation_container(panel, key, opts, base_dir)
+    elif getattr(panel, "equation", None) is not None:
+        raise ValueError(
+            f"panel {key}: `equation` names the experiment a `kind: equation` panel typesets, and this panel is a {kind!r} one."
+        )
     if opts.get("mesh_result") is not None:
-        opts["mesh_result"] = _mesh_container(opts["mesh_result"], base_dir)
+        opts["mesh_result"] = _bound_container(opts["mesh_result"], base_dir, "surface panel: the mesh")
     # A grid's `layers:` belong to its cells, so they are not also drawn on the host axes.
-    cells, cell_labels = _grid_cells(panel, key, base_dir, opts) if kind == "grid" else ([], [])
+    cells, cell_labels, bands = _grid_cells(panel, key, base_dir, opts) if kind == "grid" else ([], [], [])
     layers = (
         []
         if kind == "grid"
@@ -3567,7 +4511,7 @@ def _resolve_drawable(panel, key, base_dir, animation=None) -> dict:
         colorbar_kwargs["extend"] = str(opts["colorbar_extend"])
     # Default the axis labels to the first layer's x-dim / output and the display it declares; opts override them.
     axopts = _axopts(panel)
-    axopts.update(_key_entries(layers, key, axopts))
+    axopts.update(_key_entries(layers, key, axopts, keyed))
     # A DECLARED frame (the paper's own tick marks and ranges) is re-applied after the theme's axis rule has placed everything nobody declared, so intent written in the spec is never replaced by it. A custom panel's declared labels and legend go on then too, because its drawer gets no axis pass of its own and nothing else would apply them.
     post = {k: v for k, v in axopts.items() if k in _POST_FORMAT_OPTS or (kind == "custom" and k in _DRAWER_DIRECTIVES)}
     if kind in ("cartesian", "heatmap", "line3d") and layers:
@@ -3606,8 +4550,7 @@ def _resolve_drawable(panel, key, base_dir, animation=None) -> dict:
         "fill_cell": bool(opts.get("fill_cell")),
         "aspect": opts.get("aspect"),
         "drawer": kind in _DRAWER_KINDS,
-        # The declared heading; `label` is the older spelling a spec may still carry.
-        "title": getattr(panel, "title", None) or getattr(panel, "label", None),
+        "title": _title(panel, key, base_dir),
         "path": path,
         "capture": capture,
         "render": render,
@@ -3626,6 +4569,8 @@ def _resolve_drawable(panel, key, base_dir, animation=None) -> dict:
         # Cells of blank band between two triangle layers, so the halves read as two quantities rather than one field (the paper's own `extra_diagonal`).
         "triangle_gap": int(opts.get("triangle_gap", 0) or 0),
         "atlas_strip": _strip_entry(strip, base_dir) if strip else None,
+        **_row_marks(panel, key, layers, opts, base_dir),
+        "bands": bands,
         "axopts": axopts,
         "post_axopts": {} if placeholder_only else post,
         "ctx": ctx,
@@ -3680,19 +4625,78 @@ def _twin_axis(panel, key, kind, layers, axopts) -> dict | None:
     }
 
 
-def _key_entries(layers, key, axopts) -> dict:
-    """The key-entry directives the layers of panel *key* declare: the labels keyed by their marker alone and the labels whose numbers ``label_used`` reads, each by the label as written.
+def _keyed_panels(figure) -> dict:
+    """``{key panel: [panels it keys]}`` for every ``kind: legend`` panel that names ``panels``, refused where one is unknown, draws no marks of its own, or stands beside entries typed by hand."""
+    panels = dict(_items(figure.panels))
+    keyed = {}
+    for key, panel in panels.items():
+        legend = getattr(panel, "legend", None)
+        sources = [str(s) for s in (getattr(legend, "panels", None) or [])]
+        if not sources:
+            continue
+        if _enum_value(getattr(panel, "kind", None)) != "legend":
+            raise ValueError(
+                f"panel {key}: `legend.panels` names what a `kind: legend` panel keys; a panel's own key takes its entries from its own marks."
+            )
+        typed = [slot for slot in ("labels", "colors", "linestyles", "markers", "handles") if getattr(legend, slot, None)]
+        if typed:
+            raise ValueError(
+                f"panel {key}: `legend.panels` takes labels and looks from the marks, so {', '.join(f'`{t}`' for t in typed)} beside it would be ignored."
+            )
+        stray = [
+            s
+            for s in sources
+            if s not in panels or _enum_value(getattr(panels[s], "kind", None)) in ("legend", "colorbar", "grid")
+        ]
+        if stray:
+            raise ValueError(
+                f"panel {key}: `legend.panels` names {stray}, which are not panels that draw marks; the figure has {list(panels)}."
+            )
+        keyed[key] = sources
+    return keyed
 
-    Refused where the panel draws no key, since the entry they shape is never drawn.
+
+def _key_entries(layers, key, axopts, keyed: bool = False) -> dict:
+    """The key-entry directives the layers of panel *key* declare: the labels keyed by their marker alone, and the declared ``order`` with each label written as a template standing for the labels printed from it.
+
+    Refused where the panel draws no key and no free-standing one names it (*keyed*), since the entry they shape is never drawn.
     """
-    markers = [layer["style"]["label"] for layer in layers if layer.get("legend_marker")]
-    texts = {layer["style"]["label"]: layer["label_used"] for layer in layers if layer.get("label_used")}
-    if (markers or texts) and not axopts.get("legend"):
-        slots = [slot for slot, stated in (("legend_marker", markers), ("label_used", texts)) if stated]
+    labels = [layer["style"].get("label") for layer in layers]
+    markers = [label for label, layer in zip(labels, layers, strict=True) if layer.get("legend_marker")]
+    printed = [label for label in labels if isinstance(label, _PrintedLabel)]
+    if (markers or printed) and not (axopts.get("legend") or keyed):
+        slots = [slot for slot, stated in (("legend_marker", markers), ("label_used", printed)) if stated]
         raise ValueError(
             f"panel {key}: {' and '.join(f'`{s}`' for s in slots)} shape an entry of the key, and the panel declares no `legend`."
         )
-    return {**({"key_markers": markers} if markers else {}), **({"key_texts": texts} if texts else {})}
+    order = _printed_order(axopts.get("legend_order"), printed)
+    return {**({"key_markers": markers} if markers else {}), **({"legend_order": order} if order else {})}
+
+
+def _printed_order(order, printed) -> list:
+    """A key's declared *order* with each label written as a template standing for the labels *printed* from it."""
+    return [match for name in order or [] for match in ([p for p in printed if p == name] or [name])]
+
+
+def _shared_keys(keyed: dict, panels: list[dict]) -> list[dict]:
+    """The free-standing keys of :func:`_keyed_panels` as the template draws them: the key's panel, each panel it keys with the labels keyed there by their marker alone, the key's options, and whether a keyed panel may stand as its placeholder, which leaves the key without that panel's marks."""
+    by_key = {p["key"]: p for p in panels}
+    keys = []
+    for key, sources in keyed.items():
+        drawn = [by_key[s] for s in sources]
+        labels = [layer["style"].get("label") for p in drawn for layer in p["layers"]]
+        opts = by_key[key]["ctx"]["opts"]
+        order = _printed_order(opts.get("order"), [label for label in labels if isinstance(label, _PrintedLabel)])
+        markers = [(p["twin"]["entries"] if p.get("twin") else p["axopts"]).get("key_markers") for p in drawn]
+        keys.append(
+            {
+                "key": key,
+                "sources": list(zip(sources, markers, strict=True)),
+                "opts": {**opts, **({"order": order} if order else {})},
+                "partial": any(p["placeholder"] for p in drawn),
+            }
+        )
+    return keys
 
 
 def _legend_kwargs(directives: dict) -> dict:
@@ -3827,9 +4831,9 @@ _SCATTER_EDGE_ALIASES = {"linewidth": "linewidths", "lw": "linewidths", "edgecol
 def _theme_reach(drawables, theme: dict) -> None:
     """Carry the theme's declared line weights and tick direction to the marks matplotlib does not take them from, in place, across panels, insets and grid cells.
 
-    ``axis_width`` frames every colour bar and ``tick_direction`` ticks a standalone one, ``line_width`` draws every panel rule that states no width of its own, and ``marker_edge_width`` and ``marker_edge_color`` outline every scatter point whose layer states no ``linewidths`` or ``edgecolors`` of its own; a scatter takes neither from the rcParams, and its layer's colour would otherwise colour the edge too. ``tick_format: shortest`` or ``repr``, which no rcParam states, becomes the tick format of every cartesian and heatmap axis that declares none of its own. A slot the theme leaves unset changes nothing, so each mark keeps what it is drawn with without a theme.
+    ``axis_width`` frames every colour bar, ``colorbar_outline`` draws or hides a standalone one's frame and ``tick_direction`` ticks it, ``line_width`` draws every panel rule that states no width of its own, and ``marker_edge_width`` and ``marker_edge_color`` outline every scatter point whose layer states no ``linewidths`` or ``edgecolors`` of its own; a scatter takes neither from the rcParams, and its layer's colour would otherwise colour the edge too. ``tick_format: shortest`` or ``repr``, which no rcParam states, becomes the tick format of every cartesian and heatmap axis that declares none of its own. A slot the theme leaves unset changes nothing, so each mark keeps what it is drawn with without a theme.
     """
-    bar = {slot: theme[slot] for slot in ("axis_width", "tick_direction") if theme.get(slot) is not None}
+    bar = {slot: theme[slot] for slot in ("axis_width", "colorbar_outline", "tick_direction") if theme.get(slot) is not None}
     rule_width = theme.get("line_width")
     edges = {}
     if theme.get("marker_edge_width") is not None:
@@ -3897,15 +4901,203 @@ def outline_cells(ax, mesh, color, width=None, straight=False) -> None:
 
 
 def _script_helpers(drawables) -> list[str]:
-    """The adapter helpers the emitted script imports beyond its fixed set: ``box_mark`` for a box layer, ``network_layer`` for a layer reading a network and ``outline_cells`` for an outlined heatmap layer, found across panels, insets and grid cells. Imported only where used, so a script that needs none is what it always was."""
+    """The adapter helpers the emitted script imports beyond its fixed set: ``box_mark`` for a box layer, ``network_layer`` for a layer reading a network, ``outline_cells`` for an outlined heatmap layer, ``row_tree`` and ``row_groups`` for a heatmap panel's tree and groups and ``shared_colour_limits`` for a member of a ``share_color`` group (marked by :func:`_colour_groups`), found across panels, insets and grid cells. Imported only where used, so a script that needs none is what it always was."""
     found: set = set()
     for drawable in drawables:
+        found |= {"shared_colour_limits"} if drawable.get("colour_group") is not None else set()
         for layer in drawable.get("layers") or []:
             found |= {"box_mark"} if layer["mark"] == "box" else set()
             found |= {"network_layer"} if layer.get("network") else set()
             found |= {"outline_cells"} if layer.get("outline") else set()
+            found |= {"shared_colour_limits"} if layer.get("colour_group") is not None else set()
+        found |= {name for name in ("row_tree", "row_groups") if drawable.get(name)}
         found |= set(_script_helpers(drawable.get("insets") or []))
     return sorted(found)
+
+
+_SHARED_SCALE = tuple(_COLORBAR_PANEL_DIRECTIVES[a] for a in (*_SCALE_ATTRS, "center"))
+"""What a member of a ``share_color`` group declares for the whole group, in the names a colour bar's options and a heatmap layer's style both carry: a colour bar any of them, a heatmap layer its ``colormap`` and, in ``style.opts``, its two ends and ``center``."""
+
+
+def _nested(drawable):
+    """*drawable* and every inset and grid cell inside it, at any depth."""
+    yield drawable
+    for inset in drawable["insets"]:
+        yield from _nested(inset)
+
+
+def _colour_members(drawable, where):
+    """What *drawable* puts on the scale of the ``share_color`` group *where* names, as ``(member, the scale it declares, its name in an error, the layers it reads)``: each heatmap layer it draws, and itself when it is a colour bar.
+
+    A kind a drawer paints (``_DRAWER_KINDS``) is refused, since its drawing takes no limits from a group; a ``grid`` is not, since it only holds cells, each a drawable of its own.
+    """
+    kind, key = drawable["kind"], drawable["key"]
+    if drawable["drawer"] and kind != "grid":
+        raise ValueError(
+            f"{where}: {key!r} is a {kind} panel, whose drawing takes no limits from a group; a group sets the scale of heatmap layers and colour bars."
+        )
+    for layer in drawable["layers"]:
+        if layer["mark"] == "heatmap":
+            yield (
+                layer,
+                {a: layer["style"].get(a) for a in _SHARED_SCALE},
+                f"heatmap layer {layer['output']!r} in {key!r}",
+                [layer],
+            )
+    if kind == "colorbar":
+        ctx = drawable["ctx"]
+        yield drawable, {a: ctx["opts"].get(a) for a in _SHARED_SCALE}, f"colour bar {key!r}", ctx["layers"]
+
+
+def _share_groups(figure, slot) -> list[list[str]]:
+    """The panel keys of each group the figure's ``share_<slot>`` lists, each entry split at its commas, blanks dropped."""
+    return [[k.strip() for k in str(g).split(",") if k.strip()] for g in (getattr(figure, f"share_{slot}", None) or [])]
+
+
+def _colour_groups(figure, panels) -> list[dict]:
+    """Each ``share_color`` group of *figure* as the arguments of :func:`shared_colour_limits`: the layers its values are pooled from and the scale its members declare.
+
+    A group reaches every heatmap layer and every ``kind: colorbar`` drawable in its panels, their insets and grid cells included (:func:`_colour_members`), and marks each with the group's index under ``colour_group``, which the emitted script draws it at. Refused, naming the group: a key that is no panel of the figure, a panel in two groups, a panel that draws no heatmap and holds no colour bar, a group that reads no layer, and two members declaring one end, rule, colormap or centre of the scale differently.
+    """
+    drawables = {p["key"]: p for p in panels}
+    keyed = _share_groups(figure, "color")
+    entries = [",".join(keys) for keys in keyed]
+    owner: dict = {}
+    groups = []
+    for index, (entry, keys) in enumerate(zip(entries, keyed, strict=True)):
+        where = f"share_color group {entry!r}"
+        layers, declared = [], {}
+        for key in dict.fromkeys(keys):
+            if key not in drawables:
+                raise ValueError(f"{where}: there is no panel {key!r} in the figure.")
+            if owner.setdefault(key, index) != index:
+                raise ValueError(
+                    f"{where}: panel {key!r} is in two `share_color` groups, this one and {entries[owner[key]]!r}; a panel is drawn on one colour scale."
+                )
+            members = [m for drawable in _nested(drawables[key]) for m in _colour_members(drawable, where)]
+            if not members:
+                raise ValueError(
+                    f"{where}: panel {key!r} draws no heatmap and holds no colour bar, so it has no colour scale to share."
+                )
+            for member, scale, name, read in members:
+                member["colour_group"] = index
+                layers += read
+                for attr, value in scale.items():
+                    if value is None:
+                        continue
+                    first, by = declared.setdefault(attr, (value, name))
+                    if first != value:
+                        raise ValueError(
+                            f"{where}: {by} declares `{attr}: {first}` and {name} `{attr}: {value}`; the group is drawn on one scale, so declare it once, or alike."
+                        )
+        if not layers:
+            raise ValueError(
+                f"{where}: none of its heatmaps and colour bars reads a layer, so there are no values to set its scale from."
+            )
+        groups.append({"layers": layers, "scale": {attr: value for attr, (value, _) in declared.items()}})
+    return groups
+
+
+def _backdrops(figure) -> list[dict]:
+    """Each of *figure*'s ``backdrops`` as the entry :func:`backdrop` prints: its ``bounds``, its tint resolved, ``surface`` when unset, and the edge it fades toward. Refused, naming the backdrop: ``bounds`` that are not four numbers between 0 and 1 with each upper corner past its lower one, and a colour matplotlib does not read."""
+    from matplotlib.colors import is_color_like
+
+    out = []
+    for n, declared in enumerate(getattr(figure, "backdrops", None) or []):
+        bounds = [float(v) for v in declared.bounds or []]
+        if (
+            len(bounds) != 4
+            or not all(0.0 <= v <= 1.0 for v in bounds)
+            or not (bounds[0] < bounds[2] and bounds[1] < bounds[3])
+        ):
+            raise ValueError(
+                f"backdrop {n}: `bounds` {bounds} is no rectangle on the page; it is `[x0, y0, x1, y1]` in fractions of the figure, each between 0 and 1 and each upper corner past its lower one."
+            )
+        color = resolve_color(declared.color or "surface")
+        if not is_color_like(color):
+            raise ValueError(
+                f"backdrop {n}: `color` {declared.color!r} is no colour; it is a palette role, a hue or any colour matplotlib reads."
+            )
+        out.append({"bounds": bounds, "color": color, "fade": _enum_value(declared.fade)})
+    return out
+
+
+def _connectors(figure, panels, base_dir) -> list[dict]:
+    """Each of *figure*'s ``connectors`` as the entry :func:`connector` draws: its ends (:func:`_connector_end`), its ``via`` points as ``[x, y]`` in figure fractions with ``None`` for a coordinate kept from the point before, and its line's colour, weight, head and dot. Refused, naming the connector: a waypoint stating neither coordinate and a head matplotlib does not know."""
+    from matplotlib.patches import ArrowStyle
+
+    drawables = {p["key"]: p for p in panels}
+    out = []
+    for n, declared in enumerate(getattr(figure, "connectors", None) or []):
+        where = f"connector {n}"
+        via = [[point.x, point.y] for point in declared.via or []]
+        empty = next((i for i, (x, y) in enumerate(via) if x is None and y is None), None)
+        if empty is not None:
+            raise ValueError(
+                f"{where}: `via` {empty} states neither `x` nor `y`, so it is the point before it and adds nothing."
+            )
+        head = declared.head or "-|>"
+        try:
+            ArrowStyle(head)
+        except ValueError as err:
+            raise ValueError(f"{where}: `head` {head!r} is no arrow style matplotlib knows ({err}).") from err
+        out.append(
+            {
+                "connector": n,
+                "start": _connector_end(declared.start, drawables, base_dir, where),
+                "end": _connector_end(declared.end, drawables, base_dir, where),
+                "via": via,
+                "color": resolve_color(declared.color or "ink"),
+                "width": declared.width,
+                "head": head,
+                "dot": declared.dot,
+            }
+        )
+    return out
+
+
+def _connector_end(end, drawables, base_dir, where) -> dict:
+    """Where a connector's *end* stands, as ``{key, layer, x, y}``: ``key`` the drawable it stands on, a mosaic panel or a grid cell, which is marked ``anchor`` so the emitted script keeps its axes; with a binding, ``layer`` its point, resolved with the ``x`` and ``y`` conversions of the drawable's last layer, ``x`` and ``y`` the coordinates that layer encodes on those channels, ``heatmap`` that layer where it is a heatmap, whose cells place the point (:func:`_drawn_at`), and ``gap`` the panel's ``triangle_gap``; without one, ``layer`` ``None`` and ``x`` and ``y`` the axes fractions. An end on a cell of a grid that is its placeholder as a whole, as a faceted one is while its container is not on disk, stands on the grid's own axes, so the connector is left out with it. Refused, naming the connector *where*: a panel the figure does not have, a ``cell`` on a panel that is no grid or beyond its cells, an end stating a binding beside ``x`` or ``y``, neither, or only one of ``x`` and ``y``, and a binding on a drawable whose last layer encodes no ``x`` or no ``y``."""
+    panel = drawables.get(end.panel)
+    if panel is None:
+        raise ValueError(f"{where}: there is no panel {end.panel!r} in the figure.")
+    drawable, name = panel, f"panel {end.panel!r}"
+    if end.cell is not None:
+        if panel["kind"] != "grid":
+            raise ValueError(
+                f"{where}: `cell` {end.cell} names a cell of a grid, and {name} is no grid but a {panel['kind']!r} one."
+            )
+        if panel["placeholder_only"]:
+            return {"key": panel["key"], "layer": None, "x": 0.5, "y": 0.5}
+        cells = [d for d in panel["insets"] if d["key"].startswith(f"{panel['key']}_cell")]
+        if not 0 <= end.cell < len(cells):
+            raise ValueError(f"{where}: there is no cell {end.cell} of {name}, which draws {len(cells)} cells.")
+        drawable, name = cells[end.cell], f"cell {end.cell} of {name}"
+        drawable["anchor"] = True
+    if end.used is None:
+        if end.x is None and end.y is None:
+            raise ValueError(f"{where}: its end on {name} states neither a binding nor `x` and `y`, so it stands nowhere.")
+        if end.x is None or end.y is None:
+            raise ValueError(f"{where}: an end in axes fractions needs both `x` and `y`, and its end on {name} states one.")
+        return {"key": drawable["key"], "layer": None, "x": float(end.x), "y": float(end.y)}
+    if end.x is not None or end.y is not None:
+        raise ValueError(f"{where}: an end stands at a binding's point or at `x` and `y`, and its end on {name} states both.")
+    layer = drawable["layers"][-1] if drawable["layers"] else None
+    if layer is None or not (layer["x"] and layer["y"]):
+        encodes = "draws no layer" if layer is None else f"has a last layer encoding `x` {layer['x']!r} and `y` {layer['y']!r}"
+        raise ValueError(
+            f"{where}: a bound end stands at the coordinates the last layer of {name} encodes as `x` and `y`, and {name} {encodes}."
+        )
+    point = _resolve_layer(_UsedOnly(end.used), "cartesian", base_dir, planned=True)
+    point["display"] = {channel: shown for channel, shown in layer["display"].items() if channel in ("x", "y")}
+    return {
+        "key": drawable["key"],
+        "layer": point,
+        "x": layer["x"],
+        "y": layer["y"],
+        "heatmap": layer if layer["mark"] == "heatmap" else None,
+        "gap": drawable["triangle_gap"],
+    }
 
 
 def build_context(figure, base_dir, outfile: str) -> dict:
@@ -3917,14 +5109,20 @@ def build_context(figure, base_dir, outfile: str) -> dict:
     theme = theme_spec(figure, base_dir)
     _palette_mod.use({k: v for k, v in theme.items() if k in _palette_mod.FIELDS})
     animation = _animation(figure)
-    panels = [_resolve_drawable(panel, key, base_dir, animation) for key, panel in _items(figure.panels)]
+    keys = _keyed_panels(figure)
+    keyed = {source for sources in keys.values() for source in sources}
+    panels = [_resolve_drawable(panel, key, base_dir, animation, keyed=key in keyed) for key, panel in _items(figure.panels)]
     _theme_reach(panels, theme)
+    _label_units(panels, theme.get("unit_format"), base_dir)
+    colour_groups = _colour_groups(figure, panels)
+    connectors = _connectors(figure, panels, base_dir)
+    backdrops = _backdrops(figure)
     if figure.layout:
         layout = _mosaic(str(figure.layout).replace("/", "\n"))  # bsplot mosaics split rows on newline
     else:
         # One row of the declared keys. A multi-character key has to go out as a token row: concatenated it would read as one cell per character.
-        keys = [str(p["key"]) for p in panels] or ["a"]
-        layout = [keys] if any(len(k) > 1 for k in keys) else "".join(keys)
+        names = [str(p["key"]) for p in panels] or ["a"]
+        layout = [names] if any(len(k) > 1 for k in names) else "".join(names)
     fmt = theme.get("panel_number_format") or "{}"
     fig_loc = theme.get("panel_number_loc")  # unset -> keep bsplot's own default placement
     font_size = theme.get("font_size")
@@ -3950,7 +5148,7 @@ def build_context(figure, base_dir, outfile: str) -> dict:
             place.update(_PANEL_NUM_LOC.get(str(loc), _PANEL_NUM_LOC["upper left"]))
         if number_size:
             place["fontsize"] = number_size
-        if offset:
+        if offset and not place.get("outside"):  # an outside letter's place is measured from its panel
             place["x_shift"] = place.get("x_shift", 0.0) + offset[0]
             place["y_shift"] = place.get("y_shift", 0.0) + offset[1]
         p["number_kwargs"] = place  # resolved here; the template just splats it
@@ -3980,10 +5178,7 @@ def build_context(figure, base_dir, outfile: str) -> dict:
 
     rule = {slot: theme[slot] for slot in _axis_rule.SLOTS if theme.get(slot) is not None}
 
-    shared = {
-        axis: [[k.strip() for k in str(g).split(",") if k.strip()] for g in (getattr(figure, f"share_{axis}", None) or [])]
-        for axis in ("x", "y")
-    }
+    shared = {axis: _share_groups(figure, axis) for axis in ("x", "y")}
 
     return {
         "name": figure.name or "figure",
@@ -3994,11 +5189,15 @@ def build_context(figure, base_dir, outfile: str) -> dict:
         # A movie rebuilds the mosaic per frame, so the emitted script keeps the arguments that made it.
         "mosaic_kwargs": {"mosaic": layout, **{k: v for k, v in subplots_kwargs.items() if k.endswith("_ratios")}},
         "shared_scales": shared,
+        "colour_groups": colour_groups,
+        "connectors": connectors,
+        "backdrops": backdrops,
         "style": style_entries,
         "palette": {k: v for k, v in theme.items() if k in _palette_mod.FIELDS},
         "outfile": outfile,
         "panels": panels,
-        "helpers": _script_helpers(panels),
+        "keys": _shared_keys(keys, panels),
+        "helpers": _script_helpers(panels) + (["connector"] if connectors else []) + (["backdrop"] if backdrops else []),
         "subplots_kwargs": subplots_kwargs,
         "layout_engine": theme.get("layout_engine"),
         "spine_rcparams": rcparams,
@@ -4024,13 +5223,19 @@ def render_code(figure, base_dir=".", outfile="figure.png") -> str:
 
 
 def render(figure, base_dir=".", outfile="figure.png", script_path=None):
-    """Render and run the figure. Writes the script to *script_path* if given."""
-    code = render_code(figure, base_dir, outfile)
-    if script_path:
-        Path(script_path).write_text(code, encoding="utf-8")
+    """Render and run the figure. Writes the script to *script_path* if given.
+
+    The script runs in this process, so the matplotlib settings it makes are undone when it returns: a study's figures render one after another, and each starts from the settings it would find run alone.
+    """
+    import matplotlib
+
     namespace: dict = {}
-    exec(compile(code, script_path or "<figure>", "exec"), namespace)
-    return namespace["main"]()
+    with matplotlib.rc_context():
+        code = render_code(figure, base_dir, outfile)
+        if script_path:
+            Path(script_path).write_text(code, encoding="utf-8")
+        exec(compile(code, script_path or "<figure>", "exec"), namespace)
+        return namespace["main"]()
 
 
 # --------------------------------------------------------------------------- captions
@@ -4114,7 +5319,7 @@ def _used_source(used) -> tuple:
 
 
 def _panel_descriptor(panel) -> str:
-    """The auto-derived structural half of a panel's caption clause, read from its spec.
+    """What a panel draws, read from its spec: the caption clause of a panel whose letter carries no authored description (:func:`compose_caption`).
 
     From each layer's ``mark`` + ``encoding`` (which quantity is on which axis) and its ``used:`` DataRef (which run/analysis it came from), so the description follows the figure: move a panel or rebind a layer and the sentence changes with it. Units live in the runtime container and are folded in by the renderer, not typed here.
 
@@ -4122,9 +5327,11 @@ def _panel_descriptor(panel) -> str:
     """
     kind = str(getattr(panel, "kind", "") or "")
     if kind == "image":
-        # Provenance, and only where nothing better was written: a filename in a journal caption is noise beside an authored sentence.
         src = getattr(panel, "source", None)
-        return f"rendered from {Path(str(src)).name}" if src and not getattr(panel, "description", None) else ""
+        return f"rendered from {Path(str(src)).name}" if src else ""
+    if kind == "equation":
+        src, _ = _used_source(getattr(getattr(panel, "equation", None), "used", None))
+        return f"equations from {src}" if src else kind
     # A grid's cells all draw the same kind, which names them better than "grid" does.
     cell_kind = str(getattr(getattr(panel, "cell", None), "kind", "") or "") if kind == "grid" else ""
 
@@ -4137,6 +5344,8 @@ def _panel_descriptor(panel) -> str:
         mark = str(getattr(layer, "mark", None) or "")
         shape = mark or ("" if kind == "custom" else "line")  # a custom drawer decides how an unmarked layer looks
         src, out = _used_source(getattr(layer, "used", None))
+        if kind == "custom" and not (mark or x or y or z):
+            continue  # a layer that only hands its data to the drawer says nothing structural; the authored description says what is drawn
         if kind == "heatmap":
             body = f"{y or x or 'field'} as a matrix"
         elif mark == "rule":
@@ -4155,10 +5364,7 @@ def _panel_descriptor(panel) -> str:
         clauses = by_source.setdefault(src or "", [])
         if body and body not in clauses:
             clauses.append(body)
-    # A custom panel with no bound layers has nothing structural to say: its authored description is the whole clause.
-    return "; ".join(", ".join(c) + (f" from {s}" if s else "") for s, c in by_source.items()) or (
-        "" if kind == "custom" else kind
-    )
+    return "; ".join(", ".join(c) + (f" from {s}" if s else "") for s, c in by_source.items())
 
 
 def _sentence(text: str) -> str:
@@ -4169,20 +5375,22 @@ def _sentence(text: str) -> str:
     return text if text.endswith((".", "!", "?", ":")) else text + "."
 
 
-def compose_caption(figure, base_dir=None, *, any_value: bool = False) -> str:
+def compose_caption(figure, base_dir=None, *, titled: bool = True) -> str:
     """Compose a figure's caption from its spec — the authored lead plus one clause per panel.
 
-    Each panel contributes ``(letter) label — <structural descriptor> <Panel.description> <caption annotations>`` in layout order, the caption annotations' numbers read from the containers under *base_dir* (:func:`_caption_annotations`), the letter taken from the same identity the panel draws (:func:`_letter_identity`) so caption and figure cannot disagree. Cells sharing a paper letter share its clause, each adding only what the clause does not already say, so a grid does not repeat one descriptor per cell and a sibling's authored prose is not dropped with its letter. A sibling that authors no prose and derives no descriptor contributes nothing at all: its drawn title is a label on the figure, not a sentence in the caption. The structural descriptor is derived from the panel's layers (:func:`_panel_descriptor`); the authored ``Figure.description`` (lead) and ``Panel.description`` (per-panel interpretation) are the only parts a human writes. With *any_value* each bound number is left as :data:`_ANY_VALUE` and each sentence a placeholder may stand in for is marked with :data:`_MAYBE`, for :func:`caption_matches`.
+    Each panel contributes ``(letter) label <Panel.description> <caption annotations>`` in the order of the letters, the caption annotations' numbers read from the containers under *base_dir* (:func:`_caption_annotations`), the letter taken from the same identity the panel draws (:func:`_letter_identity`) so caption and figure cannot disagree. Cells sharing a paper letter share its clause, each adding only what the clause does not already say, so a grid does not repeat one descriptor per cell and a sibling's authored prose is not dropped with its letter. A sibling that authors no prose and derives no descriptor contributes nothing at all: its drawn title is a label on the figure, not a sentence in the caption. A lettered panel no part of which says anything gets no clause, so its letter does not stand alone. Only where no cell of a letter has a description does the clause state what the panel's layers draw instead (:func:`_panel_descriptor`), so a caption never says one thing twice. Where the figure has a description and none of its panels has one, that description is the whole account of the panels and only their caption annotations join it. The authored ``Figure.description`` (lead) and ``Panel.description`` (per-panel interpretation) are the only parts a human writes. *titled* opens the caption with the bold ``Figure.label``; a float that a document numbers itself leaves it out.
     """
     spec_by_key = {k: p for k, p in _items(figure.panels)}
     case = theme_spec(figure).get("panel_number_case")  # the drawn letter's case, so `(A)` in the caption is `A` on the panel
     lead: list[str] = []
     label = getattr(figure, "label", None)
-    if label:
+    if label and titled:
         lead.append(f"**{str(label).strip()}.**")  # journal convention: a bold figure title
     lead.append(_sentence(getattr(figure, "description", None) or ""))
-    clauses: list[str] = []
+    clauses: list[list] = []  # [rank of the letter, text]
     seen: set[str] = set()
+    described = {_group_letter(key) for key, panel in spec_by_key.items() if getattr(panel, "description", None)}
+    told_once = bool(lead[-1]) and not described
     group_clause: dict[str, int] = {}
     # What each group's clause has already said, by the identity of each part (its text, or a bound annotation's template and reference), never by containment in the clause TEXT: a cell called "network" would lose its name to an earlier sentence that merely used the word.
     group_parts: dict[str, set] = {}
@@ -4191,18 +5399,19 @@ def compose_caption(figure, base_dir=None, *, any_value: bool = False) -> str:
         if panel is None:
             continue
         ident = letter_case(_letter_identity(getattr(panel, "number", None), key, seen), case)
+        group = _group_letter(key)
         authored = [
-            _sentence(getattr(panel, "label", None) or ""),
-            _sentence(_panel_descriptor(panel)),
+            "" if told_once else _sentence(getattr(panel, "label", None) or ""),
+            "" if told_once or group in described else _sentence(_panel_descriptor(panel)),
             _sentence(getattr(panel, "description", None) or ""),
         ]
-        parts = [(s, s) for s in authored] + _caption_annotations(panel, base_dir, any_value)
-        group = _group_letter(key)
+        parts = [(s, s) for s in authored] + _caption_annotations(panel, base_dir)
         said = group_parts.setdefault(group, set())
         if ident is not None:
             group_clause[group] = len(clauses)
             said.update(k for k, s in parts if s)
-            clauses.append(f"**({ident})** {' '.join(s for _, s in parts if s)}".strip())
+            text = f"**({ident})** {' '.join(s for _, s in parts if s)}".strip()
+            clauses.append([(len(str(ident)), str(ident).lower()), text])
             continue
         # A cell of a paper panel already lettered, or whose letter the author suppressed: it shares that panel's clause.
         index = group_clause.get(group)
@@ -4214,46 +5423,12 @@ def compose_caption(figure, base_dir=None, *, any_value: bool = False) -> str:
         said.update(k for k, s in parts if s)
         if index is None:
             group_clause[group] = len(clauses)
-            clauses.append(fresh)
+            clauses.append([clauses[-1][0] if clauses else (0, ""), fresh])
         else:
-            clauses[index] = f"{clauses[index]} {fresh}".strip()
-    return " ".join(s for s in (lead + clauses) if s).strip()
-
-
-def caption_matches(figure, text: str) -> bool:
-    """Whether *text* is the caption *figure* composes, any number its caption annotations read standing in for their format fields.
-
-    What lets a committed caption be checked against its spec where the containers its numbers come from are absent, as they are in a build. A sentence of a panel with a ``placeholder`` (:data:`_MAYBE`) may be missing along with one space that joins it to its neighbours, since a caption written while that panel's container was absent leaves it out.
-    """
-    composed = compose_caption(figure, any_value=True)
-    pattern, at = [], 0
-    for match in re.finditer(f"( ?){_MAYBE[0]}(.*?){_MAYBE[1]}( ?)", composed):
-        lead, body, trail = match.groups()
-        pattern.append(_caption_pattern(composed[at : match.start()]))
-        pattern.append(
-            f"(?: {_caption_pattern(body)})?{re.escape(trail)}" if lead else f"(?:{_caption_pattern(body + trail)})?"
-        )
-        at = match.end()
-    pattern.append(_caption_pattern(composed[at:]))
-    return re.fullmatch("".join(pattern), text.rstrip("\n")) is not None
-
-
-def _caption_pattern(composed: str) -> str:
-    """*composed* caption text as a regular expression matching it literally, with any number standing at each :data:`_ANY_VALUE`."""
-    return ".+?".join(re.escape(part) for part in composed.split(_ANY_VALUE))
-
-
-def write_caption(figure, out_dir, *, name: str | None = None, base_dir=None) -> Path:
-    """Write a figure's composed caption to ``<out_dir>/<name>.caption.qmd`` and return the path, its caption annotations' numbers read under *base_dir*.
-
-    A Quarto partial the manuscript pulls in with ``{{< include <name>.caption.qmd >}}``, so the caption is generated from the figure spec and regenerates whenever a panel moves or a layer is rebound — never hand-maintained beside the figure it describes.
-    """
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    stem = name or getattr(figure, "name", None) or "figure"
-    path = out_dir / f"{stem}.caption.qmd"
-    path.write_text(compose_caption(figure, base_dir) + "\n", encoding="utf-8")
-    return path
+            clauses[index][1] = f"{clauses[index][1]} {fresh}".strip()
+    said_nothing = re.compile(r"\*\*\([^)]*\)\*\*")
+    told = [text for _, text in sorted(clauses, key=lambda clause: clause[0]) if not said_nothing.fullmatch(text)]
+    return " ".join(" ".join(lead + told).split())
 
 
 from tvbo.adapters import bsplot_distributions  # noqa: E402,F401  (registers the histogram and joint_density panels)

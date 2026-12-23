@@ -8,38 +8,36 @@ from tvb.simulator.models.base import Model
 class HindmarshRose(Model):
 
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([1.0]),
         doc="""Cubic nonlinearity scaling a.""",
     )
     b = NArray(
-        label=r":math:`b`", default=np.array([3.0]), doc="""Quadratic term scaling b."""
+        label=":math:`b`", default=np.array([3.0]), doc="""Quadratic term scaling b."""
     )
     c = NArray(
-        label=r":math:`c`",
+        label=":math:`c`",
         default=np.array([1.0]),
         doc="""Constant current term c in y equation.""",
     )
     d = NArray(
-        label=r":math:`d`",
+        label=":math:`d`",
         default=np.array([5.0]),
         doc="""Scaling of x^2 in y equation.""",
     )
     r = NArray(
-        label=r":math:`r`", default=np.array([0.001]), doc="""Slow adaptation rate r."""
+        label=":math:`r`", default=np.array([0.001]), doc="""Slow adaptation rate r."""
     )
     s = NArray(
-        label=r":math:`s`",
+        label=":math:`s`",
         default=np.array([4.0]),
         doc="""Adaptation coupling strength s.""",
     )
     xr = NArray(
-        label=r":math:`xr`",
-        default=np.array([-1.6]),
-        doc="""Reference potential x_r.""",
+        label=":math:`xr`", default=np.array([-1.6]), doc="""Reference potential x_r."""
     )
     I = NArray(
-        label=r":math:`I`",
+        label=":math:`I`",
         default=np.array([2.0]),
         doc="""External applied current I.""",
     )

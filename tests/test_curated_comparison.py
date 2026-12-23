@@ -257,6 +257,30 @@ def test_grid_agreement_counts_no_steps_along_an_axis_the_reference_does_not_spa
     assert _curated("GridAgreement")(grid, row.transpose("q", "p"))["argmin_steps"] == 4.0
 
 
+def test_grid_agreement_counts_the_steps_of_a_uniform_grid_as_an_integer():
+    """Two minima two cells apart on a 32 x 32 grid built with `linspace`, where the distance over the mean spacing is 2.0000000000000004: the step count is the difference of their positions, 2 exactly; on a grid whose spacing is not uniform it stays the distance over the mean spacing."""
+    g, w = np.linspace(0.0, 1.0, 32), np.linspace(0.3, 0.9, 32)
+    assert abs(g[9] - g[7]) / np.diff(g).mean() != 2
+    grid = xr.DataArray(np.add.outer((g - g[7]) ** 2, (w - w[4]) ** 2), dims=["G", "w"], coords={"G": g, "w": w})
+    reference = grid.copy(data=np.add.outer((g - g[9]) ** 2, (w - w[4]) ** 2))
+    steps = _curated("GridAgreement")(grid, reference)["argmin_steps"]
+    assert steps == 2.0 and type(steps) is float
+    uneven = np.array([0.0, 1.0, 3.0, 6.0])
+    grid = xr.DataArray(np.add.outer((uneven - 0.0) ** 2, np.zeros(2)), dims=["G", "w"], coords={"G": uneven, "w": [0.0, 1.0]})
+    reference = grid.copy(data=np.add.outer((uneven - 3.0) ** 2, np.zeros(2)))
+    assert _curated("GridAgreement")(grid, reference)["argmin_steps"] == pytest.approx(3.0 / 2.0)
+
+
+def test_grid_agreement_counts_the_steps_of_a_float32_grid_as_a_whole_number():
+    """A grid stored in float32 on `linspace` axes, whose spacings differ by float32 roundoff and where the distance over the mean spacing is 1.9999999403953552: the axes are evenly spaced to float32's tolerance, so the step count is 2.0 exactly."""
+    g, w = np.linspace(0.0, 1.0, 32, dtype=np.float32), np.linspace(0.3, 0.9, 32, dtype=np.float32)
+    assert abs(float(g[9]) - float(g[7])) / np.diff(g.astype(float)).mean() != 2
+    grid = xr.DataArray(np.add.outer((g - g[7]) ** 2, (w - w[4]) ** 2), dims=["G", "w"], coords={"G": g, "w": w})
+    reference = grid.copy(data=np.add.outer((g - g[9]) ** 2, (w - w[4]) ** 2))
+    steps = _curated("GridAgreement")(grid, reference)["argmin_steps"]
+    assert steps == 2.0 and type(steps) is float
+
+
 def test_grid_agreement_refuses_a_reference_without_a_cell():
     grid = _squared_grid()
     with pytest.raises(ValueError, match="no finite cell"):
@@ -380,8 +404,48 @@ def test_lag_profile_reads_each_diagonal_and_weights_the_baseline_by_its_count()
     )
     assert np.isnan(out["sem"].values[2])
     assert out["baseline"] == pytest.approx(0.25)
+    assert out["n_windows"] == 4
     with pytest.raises(ValueError, match="no baseline"):
         _curated("LagProfile")(fcd, max_lag=3)
+
+
+def _fcd(rng, windows):
+    """A symmetric windows-by-windows matrix of values in [-1, 1] with a unit diagonal."""
+    upper = np.triu(rng.uniform(-1.0, 1.0, (windows, windows)), 1)
+    return upper + upper.T + np.eye(windows)
+
+
+def test_lag_profile_keeps_a_last_window_whose_row_holds_no_value(rng):
+    """A region constant within the last window makes that window's row and column NaN; it is one of the matrix's windows, not padding, so the profile keeps it, its lags counting no value from it."""
+    fcd = _fcd(rng, 10)
+    fcd[9, :] = fcd[:, 9] = np.nan
+    out = _curated("LagProfile")(fcd, max_lag=2)
+    assert out["n_windows"] == 10 and out["mean"]["lag"].values.tolist() == list(range(1, 10))
+    assert out["n"].values.tolist() == [8, 7, 6, 5, 4, 3, 2, 1, 0]
+
+
+def test_lag_profile_counts_a_window_whose_row_holds_no_value_before_the_last(rng):
+    """An FCD whose main diagonal and first lag are left out, and one whose window of a constant region made its row and column NaN, still hold every window."""
+    fcd = _fcd(rng, 10)
+    for k in (-1, 0, 1):
+        fcd[np.eye(10, k=k, dtype=bool)] = np.nan
+    assert _curated("LagProfile")(fcd, max_lag=2)["n_windows"] == 10
+    fcd = _fcd(rng, 10)
+    fcd[4, :] = fcd[:, 4] = np.nan
+    out = _curated("LagProfile")(fcd, max_lag=2)
+    assert out["n_windows"] == 10 and out["n"].sel(lag=1) == 7
+
+
+def test_lag_profile_baseline_starts_at_a_fraction_of_the_windows_of_the_matrix(rng):
+    """The baseline takes the lags above the larger of max_lag and the fraction of the windows rounded down: on 16 windows a quarter is lag 4, and the lags 5 to 8 hold 8 or more values."""
+    fcd = _fcd(rng, 16)
+    mean, n = np.array([np.diagonal(fcd, k).mean() for k in range(1, 16)]), 16 - np.arange(1, 16)
+    out = _curated("LagProfile")(fcd, max_lag=2, baseline_fraction=0.25)
+    assert out["baseline"] == pytest.approx(np.average(mean[4:8], weights=n[4:8]), abs=1e-15)
+    late = _curated("LagProfile")(fcd, max_lag=6, baseline_fraction=0.25)["baseline"]
+    assert late == pytest.approx(np.average(mean[6:8], weights=n[6:8]), abs=1e-15)
+    alone = _curated("LagProfile")(fcd, max_lag=2)["baseline"]
+    assert alone == pytest.approx(np.average(mean[2:8], weights=n[2:8]), abs=1e-15)
 
 
 # ------------------------------------------------------------------ the two equations
@@ -470,7 +534,7 @@ def test_the_fcd_losses_relate_as_their_records_state(rng):
 
 
 def test_an_analysis_names_the_difference_and_the_median_selection_by_iri(tmp_path, rng):
-    ours = xr.DataArray(rng.normal(size=(5, 5)), dims=["node", "node_j"])
+    ours = xr.DataArray(rng.normal(size=(5, 5)), dims=["node_i", "node_j"])
     _seed(tmp_path, "ours", ours)
     _seed(tmp_path, "theirs", ours + 0.25)
     arguments = {

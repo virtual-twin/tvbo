@@ -44,7 +44,7 @@ State a negative result in **Results** (with the evidence) and interpret it in *
 3. The result's own chapter: every sentence around a recomputed slot, read at the new value and at zero.
 4. The Results summary chapter, the Summary and the Discussion: every sentence whose subject is a count, a level or what a cell's outcome shows.
 5. The departures table in Methods and the supplement chapter, if the result is a variant of a setting, and the call to that chapter from the main text.
-6. The figure: rendered again together with its caption sidecar and its A/B composite, the caption still naming every panel.
+6. The figure: rendered again together with its A/B composite, the caption still naming every panel.
 7. The study's task list: strike what the result closes, add what it opens.
 8. The internal build rendered, and the public one once no target is `not attempted`; then the guards under "Render and verify".
 
@@ -95,7 +95,7 @@ print(STUDY.report("qmd", level=3, part="supplementary"))  # the experiments dem
 print(EXP.dynamics.render("markdown", citeformat="quarto"))  # one model's equations, standalone
 ```
 
-Mark an experiment `part: supplementary` in the recipe to move its paragraph out of the main Methods; it keeps its row in the comparison table, and it still runs. `part` is placement only, and it defaults to `main` — an experiment you never mark is described in full.
+Mark an experiment `part: supplementary` in the recipe to move it out of the main Methods, which then describes and tabulates only the main experiments; the supplementary part, printed after the main part in the same document, tabulates its own experiments and refers to the main section for every model a main experiment also uses. A supplementary experiment still runs. `part` is placement only, and it defaults to `main` — an experiment you never mark is described in full.
 
 What the study call gives you that a loop cannot:
 
@@ -211,7 +211,7 @@ A replication report is mostly the *same* report ten times over. Everything shar
 | Which build is this | `is_internal()`, `may_show_original(cleared)` | reading `QUARTO_DOCUMENT_FILE` yourself |
 | A/B figure | `report_figure(...)` | a hand-rolled `ab()`, `show_report_figure` |
 | Figure order | `figures_in_paper_order` | a hardcoded list of stems |
-| Figure caption | the sidecar `docs/figures/<name>.caption.qmd`, printed through `crossref_div` | a caption typed in the report, `figure_caption` |
+| Figure caption | `figure_caption(name, STUDY)`, printed through `crossref_div` | a caption typed in the report or stored in a file |
 | Number for prose | `fmt`, `sci` | a local formatter per report |
 | Result container | `open_result`, `result_sidecar`, `sidecar_value` | globbing the results dir inline |
 | Declared analysis | `analysis_dataset`, `analysis_output`, `analysis_scalar` | recomputing what the recipe computed |
@@ -239,7 +239,7 @@ A `CREDIT` constant at the top of the report is one careless argument away from 
 
 An uncaptioned table is a wall of numbers the reader has to reverse-engineer. Caption both, and caption them from metadata wherever metadata exists.
 
-- **Figures**: the caption is typed in the figure spec and nowhere else. Rendering a figure (`tvbo run`, `tvbo figure caption`) composes it from `Figure.description` and each `Panel.description` into a sidecar beside the image, `docs/figures/<name>.caption.qmd`, and the report passes the sidecar's text as the caption of the figure's cross-reference div (the cell is printed below). The div is what gives the figure its number. **What a caption is, stated here once:** it is written in our own words, short and descriptive. It describes every panel, in one clause each, and says what each axis quantity means in words before its variable name ("response time for correct answers (PMAT24_A_RTCR)"); it says what is drawn and never what was found, which is the job of Results. Ids, analysis names and provenance are not caption text. Under `Theme.caption_structure: metadata`, the default, a panel with an authored `description:` drops the derived structural clause (which analysis, which variable against which) from the text and carries it in the sidecar's front matter; a panel without a description keeps the clause, so an undescribed panel shows in the rendered caption. `inline` keeps the clause in the text of every panel. Never write in the report what the spec should say.
+- **Figures**: the caption is typed in the figure spec and nowhere else. `figure_caption` composes it from `Figure.description` and each `Panel.description` while the report is built, and the report passes it as the caption of the figure's cross-reference div (the cell is printed below). Nothing stores a composed caption, so none can differ from its spec. The div is what gives the figure its number. **What a caption is, stated here once:** it is written in our own words, short and descriptive. It describes every panel, in one clause each, and says what each axis quantity means in words before its variable name ("response time for correct answers (PMAT24_A_RTCR)"); it says what is drawn and never what was found, which is the job of Results. Ids, analysis names and provenance are not caption text. Describe every panel in its own `description:`: a panel without one gets a derived structural clause instead (which analysis, which variable against which), so an undescribed panel shows in the rendered caption. Only a figure that describes no panel separately is captioned by `Figure.description` alone. Never write in the report what the spec should say.
 - **A display selection is declared in the caption.** When a panel draws less than was computed (every fourth simulated point, one seed of an ensemble, a window of a longer run), the selection is part of what the reader is looking at. Declare it in the figure spec and never as a slice inside a drawer: as the layer's `used.sel`, a selection by coordinate label that thins every variable the layer reads, or, for the markers of a drawn line, as `markevery` under the layer's `style.opts`. A selection neither can express is computed upstream, as a declared analysis whose output the layer binds. State the selection in that panel's own caption sentence in both terms, what was computed and what is drawn ("100 points simulated per branch, every fourth drawn"). **Replication only:** when the selection follows the published panel, the evidence that the original makes it goes in `docs/analysis/figures.md`.
 - **Every float has a number.** A figure shown with `display(Image(...))` and a table returned from a cell as `Markdown(...)` land in the flow with no number and no caption, and nothing in the text can point at them. Print the cross-reference div from an `output: asis` cell instead.
 - **Replication only — the caption is anchored to the published display item.** It keeps that item's panels and lettering, its quantities, its units and its stated ranges, so that our figure answers the question the paper's figure asks. The words that open it are not typed: the figure names the item in `Figure.published_item`, an object with two fields, `reference` (the citekey in the study's `references.bib`) and `item` (the item's own label in that publication, "Fig. 3a" or "Supplementary Fig. 4"), and tvbo derives the opening words of the caption from it ("After Fig. 3a of @Paper."). The slot sits beside `reference_image`, which stays the path of the A/B image, and the figure's name carries the same item number (`fig-3_desc-…`, `fig-S4_desc-…`); a name and a slot that disagree are a defect. A figure of ours without a published counterpart leaves the slot unset and gets no opener. Every deviation is said in the caption: a substituted input, a wider sweep, a panel the paper splits and we merge, a display selection. The anchor carries over neither the paper's wording nor its conclusions: never the paper's sentences (plagiarism, and they describe panels and data that are not ours), never a claim. It is there because a caption drafted from our own figure drifts into describing what we happened to draw, which is how a panel comes to answer a question the paper never asked. Which half of an internal composite is whose is not caption text: the pane titles say it, and the caption reads the same in both builds, so it never uses the A/B wording ("left: paper, right: ours").
@@ -248,19 +248,14 @@ An uncaptioned table is a wall of numbers the reader has to reverse-engineer. Ca
 - **Hand-written markdown tables**: put `: Caption text {#tbl-x}` on the line after the table.
 - A caption **defines its terms**. If a column says `core`/`extended` or `mech`/`dec`, the caption says what those mean; the reader should not have to find the study's targets.
 
-**Print each figure as a numbered float whose caption is its sidecar.** Do it from an **`#| output: asis`** cell, as a cross-reference div. The caption is the sidecar's text without its front matter, which holds the structural metadata, and without its bold label lead, which the numbered float replaces. `FIGS` is the layout's figure directory from the setup cell, and `staged` is the path `report_figure` returned for this figure ("The A/B pair is composed by tvbo"):
+**Print each figure as a numbered float with its composed caption.** Do it from an **`#| output: asis`** cell, as a cross-reference div. `figure_caption` leaves out the bold title, which the numbered float replaces, and `staged` is the path `report_figure` returned for this figure ("The A/B pair is composed by tvbo"):
 
     ```{python}
     #| output: asis
-    import re
-
-    sidecar = (FIGS / f"{fig.name}.caption.qmd").read_text()
-    text = sidecar.split("\n---\n", 1)[-1] if sidecar.startswith("---\n") else sidecar
-    caption = re.sub(r"^\s*\*\*[^*()]+\.\*\*\s*", "", text)
-    print(crossref_div(f"fig-{fig.name.replace('_', '-')}", f"![]({embed_path(staged)})", caption))
+    print(crossref_div(f"fig-{fig.name.replace('_', '-')}", f"![]({embed_path(staged)})", figure_caption(fig, STUDY)))
     ```
 
-The pattern removes only a bold run that ends in a period, which is the figure's label; a panel letter such as `**(a)**` opening an unlabelled caption stays. The caption reads the same in the public and the internal build.
+The caption reads the same in the public and the internal build. A document without a Python cell, such as a manuscript in plain Quarto, reads the captions from `tvbo figure caption <study.yaml>`, which prints them as JSON by figure name, in a Lua filter that runs before the others.
 
 **Use `output: asis`, not an inline `` `{python}` `` expression.** Inline-code output is inserted *verbatim* and is NOT re-parsed as markdown, so `**bold**` shows its asterisks and `$I_0$` shows its dollar signs. `output: asis` prints raw markdown that Quarto DOES process — so the description may use **LaTeX math** (`$I_0$`, `$\sigma$`, `$\Gamma$`) and computed `` `{python} M[...]` `` values, and no Unicode is needed (the whole point: LaTeX-compatible symbols, never font-fragile glyphs). Keep `Figure.description` in LaTeX + ASCII for this reason.
 
@@ -343,7 +338,7 @@ Embed the path `report_figure` returns through `crossref_div`, which gives the f
 
 ### Take every figure's facts from the recipe, never a hand-written list
 
-A list of `(stem, paper_image, caption)` tuples in the report is three things that drift from the `figures:` block. Place each figure in the chapter of the result it supports and take everything about it from the metadata: its place among the chapter's figures from `figures_in_paper_order`, its original from `reference_image_for` (the declared `reference_image:`), its caption from the sidecar. A figure renamed or re-captioned in the recipe then changes in the report with nothing typed.
+A list of `(stem, paper_image, caption)` tuples in the report is three things that drift from the `figures:` block. Place each figure in the chapter of the result it supports and take everything about it from the metadata: its place among the chapter's figures from `figures_in_paper_order`, its original from `reference_image_for` (the declared `reference_image:`), its caption from `figure_caption`. A figure renamed or re-captioned in the recipe then changes in the report with nothing typed.
 
 Derive each chapter's outcome sentence the same way: give each target the `locus` naming the result of the original study it belongs to (the `Result` column of the scorecard), and build the sentence from the scorecard rows whose `Result` is the chapter's, so the sentence under a chapter heading and the tally in the summary cannot disagree. `figure_targets(fig, TARGET_ROWS)` joins on the `Fig(s)` column where a figure needs the targets it supports.
 

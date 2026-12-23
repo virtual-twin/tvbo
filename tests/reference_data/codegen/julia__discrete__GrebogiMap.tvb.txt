@@ -8,17 +8,17 @@ from tvb.simulator.models.base import Model
 class GrebogiMap(Model):
 
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([1.32]),
         doc="""Coefficient a in angle update.""",
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([0.9]),
         doc="""Coefficient b in angle update.""",
     )
     J0 = NArray(
-        label=r":math:`J0`", default=np.array([0.3]), doc="""Drive amplitude J0."""
+        label=":math:`J0`", default=np.array([0.3]), doc="""Drive amplitude J0."""
     )
 
     _nvar = 2

@@ -1,0 +1,8 @@
+name: Reduce
+label: Reduce along a dimension by a named statistic
+description: Values reduced along one dimension by a statistic named as text, so that a categorical sweep over the statistic is one axis of an exploration. mean, median and min leave out NaN entries, as numpy's nanmean, nanmedian and nanmin do, and a slice of nothing but NaN gives NaN; first is the first entry along the dimension in its stored order; none keeps every entry. The dimension stays as one unlabelled axis, of one entry for a reduction and of every entry for none, so the results of all statistics have the same dimensions and an exploration over the statistic stacks them, padding the shorter with NaN. Every other dimension keeps its labels.
+arguments:
+  values: {description: 'The values, a labelled array running along `dim` with any further dimensions, or a bare 1-D array along it.'}
+  dim: {description: 'Name of the dimension reduced, such as `repetition`.'}
+  statistic: {description: '`mean`, `median` or `min` of the entries that are not NaN, `first` for the first entry, or `none` to keep every entry.'}
+callable: {name: reduce_along, module: tvbo.analysis.statistics}

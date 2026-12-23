@@ -8,39 +8,39 @@ from tvb.simulator.models.base import Model
 class ModelJansen1995(Model):
 
     A = NArray(
-        label=r":math:`A`",
+        label=":math:`A`",
         default=np.array([3.25]),
     )
     B = NArray(
-        label=r":math:`B`",
+        label=":math:`B`",
         default=np.array([22]),
     )
     C = NArray(
-        label=r":math:`C`",
+        label=":math:`C`",
         default=np.array([135]),
     )
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([0.1]),
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([0.05]),
     )
     v0 = NArray(
-        label=r":math:`v0`",
+        label=":math:`v0`",
         default=np.array([6]),
     )
     e0 = NArray(
-        label=r":math:`e0`",
+        label=":math:`e0`",
         default=np.array([0.0025]),
     )
     r = NArray(
-        label=r":math:`r`",
+        label=":math:`r`",
         default=np.array([0.56]),
     )
     p = NArray(
-        label=r":math:`p`",
+        label=":math:`p`",
         default=np.array([0.24]),
     )
 

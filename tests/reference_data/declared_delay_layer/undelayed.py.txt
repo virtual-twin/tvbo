@@ -9,7 +9,7 @@ logger = logging.getLogger("tvbo.run")
 
 import jax
 
-jax.config.update("jax_enable_x64", True)  # Required for stable gradient computation
+jax.config.update("jax_enable_x64", True)  # from execution.precision
 import jax.numpy as jnp
 import jax.scipy.signal
 import equinox as eqx
@@ -309,7 +309,7 @@ def _apply_seed_params(state):
     return state
 
 
-# observation name -> the axis names its reduction declares (utils.reduction_dims).
+# observation name -> its axis names, declared or followed through what it computes (utils.observation_axes).
 _OBSERVATION_DIMS = {}
 # Steps of settle at the head of the scan, the last of them at t=0 — the cut index on the trajectory, and what a caller needs to read the window this module integrated.
 _N_TRANSIENT = 0
@@ -718,7 +718,7 @@ def run_experiment(
     model_fn = sim_result.model_fn
     default_state = sim_result.state
     result_transient = sim_result.result_transient
-    _log(f"  Simulation period: 40.0 ms, dt: 1.0 ms")
+    _log("  Simulation period: 40.0 ms, dt: 1.0 ms")
 
     # Use custom state if provided (e.g., from previous optimization)
     if state is not None:

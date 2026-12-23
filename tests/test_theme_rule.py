@@ -310,6 +310,48 @@ def test_an_enum_slot_reaches_the_backend_as_its_value():
         matplotlib.rcParams.update(rc)
 
 
+def test_a_theme_and_a_figure_place_the_panels_on_the_page():
+    """The strips kept free at the page's edges and the gaps between panels are the study's, and the figure's own win."""
+    theme = dm.Theme(
+        margins={"left": 0.1, "right": 0.2, "top": 0.05}, wspace=0.3, hspace=0.4, panel_pad=[0.01, 0.02], text_hinting=False
+    )
+    figure = bsplot.adopt_theme(dm.Figure(name="f", layout_engine="none", hspace=0.0), theme)
+    rc = bsplot.theme_rcparams(bsplot.theme_spec(figure))
+    assert (rc["figure.subplot.left"], rc["figure.subplot.right"], rc["figure.subplot.top"]) == (0.1, 0.8, 0.95)
+    assert "figure.subplot.bottom" not in rc, "a side left unset keeps the backend's own margin"
+    assert (rc["figure.subplot.wspace"], rc["figure.subplot.hspace"]) == (0.3, 0.0)
+    assert (rc["figure.constrained_layout.w_pad"], rc["figure.constrained_layout.h_pad"]) == (0.01, 0.02)
+    assert rc["text.hinting"] == "none"
+    with matplotlib.rc_context(rc):
+        box = matplotlib.pyplot.figure().add_gridspec(1, 1)[0].get_position(matplotlib.pyplot.gcf())
+        matplotlib.pyplot.close()
+    assert (round(box.x0, 6), round(box.x1, 6), round(box.y1, 6)) == (0.1, 0.8, 0.95)
+
+
+def test_broken_lines_end_as_the_theme_says_and_like_solid_ones_otherwise():
+    assert bsplot.theme_rcparams({"line_cap": "round"})["lines.dash_capstyle"] == "round"
+    apart = bsplot.theme_rcparams({"dash_cap": "butt", "line_cap": "round"})
+    assert (apart["lines.solid_capstyle"], apart["lines.dash_capstyle"]) == ("round", "butt")
+
+
+def test_a_spine_stood_off_the_plot_leaves_its_tick_labels_as_they_were_set():
+    """Moving a spine rebuilds the tick labels, and a slanted name centred under its tick runs into the next one."""
+    fig, ax = plt.subplots()
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.set_xticks([0, 1, 2], ["alpha", "beta", "gamma"], rotation=45, rotation_mode="anchor", ha="right", fontsize=5)
+    axis_rule.frame(fig, {"spine_offset": 0.02})
+    fig.canvas.draw()
+    assert ax.spines["bottom"].get_position() == ("axes", -0.02)
+    for label in ax.get_xticklabels():
+        assert (label.get_rotation(), label.get_rotation_mode(), label.get_ha(), label.get_size()) == (
+            45,
+            "anchor",
+            "right",
+            5,
+        )
+    plt.close(fig)
+
+
 def test_type_sizes_are_multiples_of_one_body_size():
     sized = bsplot.type_scales({"font_size": 7, "label_scale": 1.15})
     assert sized["font.size"] == 1.0 and sized["axes.labelsize"] == 1.15 and sized["xtick.labelsize"] == 1.0
@@ -378,6 +420,22 @@ def test_a_study_with_no_theme_draws_its_axes_as_the_backend_places_them(tmp_pat
     )
 
 
+@pytest.mark.parametrize(
+    ("bar", "written"),
+    [
+        ("{}", ["0.003", "0.500", "0.997"]),
+        ("{decimals: 1}", ["0.0", "0.5", "1.0"]),
+        ("{ticks: [0.25, 0.5]}", ["0.25", "0.5"]),
+    ],
+)
+def test_a_theme_states_the_decimals_of_every_colour_bar_that_states_none(tmp_path, bar, written):
+    root = _study(tmp_path, "iri: tvbo:themes/bsplot\ncolorbar_decimals: 3\n")
+    spec = root / "Tiny.yaml"
+    spec.write_text(spec.read_text().replace("colorbar: {decimals: 1}", f"colorbar: {bar}"))
+    _, _, axes = _render(root, tmp_path)
+    assert [t.get_text() for t in axes["<colorbar>"].get_yticklabels()] == written
+
+
 def test_a_study_states_its_rule_once_in_a_theme_file_and_every_figure_follows_it(tmp_path):
     theme = "iri: tvbo:themes/bsplot\nfont_size: 7\npanel_number_case: upper\npanel_number_format: '({})'\nlegend_loc: lower right\nformat: pdf\n"
     figure, drawn, axes = _render(_study(tmp_path, theme), tmp_path)
@@ -411,6 +469,20 @@ def test_a_figure_overrides_its_studys_rule_without_restating_it(tmp_path):
     assert len(axes["<colorbar>"].get_yticks()) > 3, "and its bar keeps the backend's round ticks"
 
 
+@pytest.mark.parametrize("outline", [True, False])
+def test_a_standalone_colour_bar_is_framed_as_the_theme_says(tmp_path, outline):
+    figure = dm.Figure(
+        name="bar",
+        layout="a",
+        panel_numbers=False,
+        theme={"colorbar_outline": outline},
+        panels={"a": dm.Panel(panel_key="a", kind="colorbar", colorbar={"colormap": "viridis", "vmin": 0.0, "vmax": 1.0})},
+    )
+    (slot,) = bsplot.render(figure, str(tmp_path), str(tmp_path / "bar.png")).axes
+    (bar,) = slot.child_axes
+    assert bar.spines["outline"].get_visible() is outline
+
+
 def test_a_panels_scientific_axis_writes_its_exponent_the_way_the_theme_does(tmp_path):
     figure = "    theme: {exponent_as_power: false}\n"
     root = _study(tmp_path, figure=figure)
@@ -421,6 +493,41 @@ def test_a_panels_scientific_axis_writes_its_exponent_the_way_the_theme_does(tmp
     spec.write_text(spec.read_text().replace("    theme: {exponent_as_power: false}\n", ""))
     _, drawn, axes = _render(root, tmp_path)
     assert axes["a"].yaxis.get_major_formatter().get_useMathText() is True
+
+
+@pytest.mark.parametrize(
+    ("colormaps", "named", "top"),
+    [
+        ("meg: plasma", "meg", plt.get_cmap("plasma")(1.0)),
+        ("ramp: ['#000000', '#ffffff']", "ramp", (1.0, 1.0, 1.0, 1.0)),
+        ("sequential: ['#000000', '#ff0000']", None, (1.0, 0.0, 0.0, 1.0)),
+    ],
+)
+def test_a_theme_names_scales_of_its_own_and_a_panel_draws_with_them(tmp_path, colormaps, named, top):
+    """A theme's `colormaps` takes keys of the project's own, each a registered name or the colours to ramp between, and a panel names one as it would name `viridis`; a ramp under `sequential` is what a panel naming none is drawn with."""
+    root = _study(tmp_path, f"colormaps:\n  {colormaps}\n")
+    if named:
+        spec = root / "Tiny.yaml"
+        spec.write_text(
+            spec.read_text().replace("encoding: {x: j, y: i}}", f"encoding: {{x: j, y: i}}, style: {{colormap: {named}}}}}")
+        )
+    _, drawn, axes = _render(root, tmp_path)
+    mesh = next(c for c in axes["c"].collections if hasattr(c, "get_cmap"))
+    assert mesh.get_cmap()(1.0) == pytest.approx(top)
+
+
+def test_a_line_fan_wider_than_the_hues_is_drawn_from_a_sequential_ramp(tmp_path):
+    """Eight lines outrun the six hues, so the fan samples the theme's `sequential`, which is a list of colours here rather than a registered name."""
+    root = _study(tmp_path, "colormaps:\n  sequential: ['#000000', '#ff0000']\n")
+    spec = root / "Tiny.yaml"
+    spec.write_text(
+        spec.read_text().replace(
+            "{used: {iri: exp-1, output: v}, encoding: {x: time, y: v}}",
+            "{used: {iri: exp-1, output: m}, encoding: {x: j, y: m, color: i}}",
+        )
+    )
+    _, drawn, axes = _render(root, tmp_path)
+    assert axes["a"].get_lines()[-1].get_color()[:3] == pytest.approx((1.0, 0.0, 0.0))
 
 
 def test_declared_ticks_are_enforced_at_render_time(tmp_path):
@@ -443,3 +550,20 @@ def test_a_nested_study_takes_its_parents_theme_unless_it_states_its_own(tmp_pat
     hand_down_theme(parent)
     rule = {f.name: _rule(f).get("ticks") for s in (parent, *parent.studies) for f in s.figures}
     assert rule == {"own": "round", "inherits": "round", "keeps": "declared"}
+
+
+@pytest.mark.parametrize(
+    ("ticks", "written"),
+    [
+        ((-1.0, 0.0, 1.0), ["-1", "0", "1"]),
+        ((0.00737, 0.2209, 0.4345), ["0.01", "0.22", "0.43"]),
+        ((1.03, 2.97, 4.899), ["1.03", "2.97", "4.90"]),
+        ((1.1e-4, 2.2e-4, 3.3e-4), ["0.00011", "0.00022", "0.00033"]),
+        ((-0.00049, 0.00386), ["-0.0005", "0.0039"]),
+        ((8.564, 8.571, 8.578), ["8.56", "8.57", "8.58"]),
+        ((-0.001, 0.0, 100.0), ["-0.001", "0", "100.000"]),
+    ],
+)
+def test_the_decimals_of_a_theme_are_the_most_a_colour_bar_writes(ticks, written):
+    text = axis_rule.at_most(2, ticks)
+    assert [text(t, None) for t in ticks] == written

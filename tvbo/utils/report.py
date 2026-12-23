@@ -16,6 +16,7 @@ Functions:
 ----------
 """
 
+import math
 import operator
 import re
 from collections.abc import Sequence
@@ -25,7 +26,7 @@ from typing import Any, NamedTuple
 
 from tvbo.codegen.dims import shape_terms
 from tvbo.data import db
-from tvbo.data.dataref import _reference_text as _dataref_text
+from tvbo.data.dataref import reference_source
 from tvbo.utils import as_list, delay_declaration, keyed_items, normalize_params
 from tvbo.utils.yaml_loader import looks_like_path
 
@@ -38,6 +39,13 @@ _CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
 _MATHRM_RE = re.compile(r"\\mathrm\{([^}]*)\}")
 _CMD_RE = re.compile(r"\\[a-zA-Z]+")
 _MARKUP_RE = re.compile(r"[{}\\_^$]")
+_WORD_RE = re.compile(r"\$[^$]*\$|[_-]*[^\s_-]+[_-]*|[_-]+")
+_BAR_RE = re.compile(r"(\$[^$]*\$|`[^`]*`)|(?<!\\)\|")
+_WIDE_RE = re.compile(r"[A-Zmw]")
+_LINE, _GAP = 96, 2.4
+"""The digits one line of a table and the gap between two of its columns hold, at the size and margins the study templates set."""
+_RULE = 3
+"""The characters of the shortest rule pandoc reads as one, aligned to both sides."""
 
 
 def _visual_width(cell: Any) -> int:
@@ -49,6 +57,37 @@ def _visual_width(cell: Any) -> int:
     s = _CMD_RE.sub("x", s)
     s = _MARKUP_RE.sub("", s)
     return max(len(s.strip()), 1)
+
+
+def _bars_kept(cell: str) -> str:
+    """*cell* with its bars escaped, so that none ends it. A formula and a code span keep theirs, since pandoc reads each as one piece."""
+    return _BAR_RE.sub(lambda found: found[1] or r"\|", cell)
+
+
+def _longest_word(cell: Any, cap: int) -> int:
+    """The width, in digits, of the longest piece of a cell that a line cannot break, at most *cap*: a formula, or a word, which ends at a space or after an underscore or hyphen. A capital or an m or w is half as wide again as a digit, and a word counts for at most half the *cap*, so that one long name does not take the line from the texts beside it."""
+    return max(
+        (
+            min(_visual_width(word) + math.ceil(len(_WIDE_RE.findall(word)) / 2), cap if word.startswith("$") else cap // 2)
+            for word in _WORD_RE.findall(str(cell))
+        ),
+        default=1,
+    )
+
+
+def _column_widths(columns: Sequence[Sequence[str]], cap: int, floor: int) -> list[int]:
+    """The characters of each column's rule, from which pandoc takes its share of the PDF's line, less the gaps between the columns.
+
+    A column asks for its widest cell, clamped to ``[floor, cap]``, and for no less than its longest word, below which its cells run into the next column. Where the columns together ask for more than the line holds, each keeps its longest word, and what is left goes to them in proportion to what they still ask for.
+    """
+    line = _LINE - math.ceil(_GAP * (len(columns) - 1))
+    kept = [max(_RULE, *(_longest_word(cell, cap) for cell in column)) for column in columns]
+    asked = [max(floor, keep, min(max(map(_visual_width, column)), cap)) for column, keep in zip(columns, kept, strict=True)]
+    if sum(asked) <= line:
+        return asked
+    wanting = [ask - keep for ask, keep in zip(asked, kept, strict=True)]
+    share = max(line - sum(kept), 0) / (sum(wanting) or 1)
+    return [keep + round(share * want) for keep, want in zip(kept, wanting, strict=True)]
 
 
 def _as_prose(headers: Sequence[str], rows: Sequence[Sequence[str]], keep: Sequence[int]) -> str:
@@ -90,13 +129,13 @@ def md_table(
         aligns: Per-column alignment, ``'l'``/``'r'``/``'c'``; defaults to left.
         empty: Placeholder rendered for an empty cell in a kept column.
         col_cap: Width above which a column stops earning more of the page.
-        col_floor: Width below which a column stops giving it up, so a short column keeps enough room to typeset its own cells.
+        col_floor: Width below which a column stops giving it up, while the columns fit the line; past it, a column keeps the width of its longest word.
 
     Returns:
         The markdown table — header, rule, and body rows — or the surviving column's values as a list when fewer than two columns carry data.
     """
     n = len(headers)
-    norm = [[("" if c is None else str(c)).strip() for c in row] for row in rows]
+    norm = [[_bars_kept("" if c is None else str(c)).strip() for c in row] for row in rows]
 
     def _blank(cell: str) -> bool:
         return cell in _EMPTY_MARKERS
@@ -107,10 +146,12 @@ def md_table(
 
     aligns = list(aligns) if aligns else ["l"] * n
 
-    # Size each kept column's separator to its rendered content width, clamped to [col_floor, col_cap], so pandoc/LaTeX allocates PDF column widths *proportional to content* instead of equally: a lone name column no longer hogs space while a long description is squished. The floor matters as much as the cap -- a 3-character `ID` column beside two 44-character prose columns gets ~3 % of the text width, which is narrower than the word it holds, so its cells collide with the next column.
+    widths = dict(
+        zip(keep, _column_widths([[headers[j], *(r[j] for r in norm)] for j in keep], col_cap, col_floor), strict=True)
+    )
+
     def _sep(j):
-        widths = [_visual_width(headers[j])] + [_visual_width(r[j]) for r in norm]
-        width = max(col_floor, min(max(widths), col_cap))
+        width = widths[j]
         a = aligns[j] if j < len(aligns) else "l"
         if a == "r":
             return "-" * (width - 1) + ":"
@@ -443,13 +484,18 @@ def find_figure(name: str, *studies):
 
 
 def figure_caption(figure, *studies) -> str:
-    """A figure's public-facing caption — its own ``description:`` in the recipe.
+    """A figure's caption as its spec composes it (:func:`~tvbo.adapters.bsplot.compose_caption`), without the bold title the numbered float replaces.
 
-    Single source of truth: the caption cannot drift from the figure it describes, and it is never the paper's caption (that would be plagiarism) nor the internal A/B framing. Accepts a figure or its name (with the studies to look it up in — a study may span more than one spec). Returns "" for an unknown name, so a caption is missing rather than a crash.
+    Accepts a figure or its name, with the studies to look it up in, since a study may span more than one spec. A number a caption annotation reads comes from the containers in the folder of the first study. Returns "" for an unknown name, so a caption is missing rather than a crash.
     """
+    from tvbo.adapters.bsplot import compose_caption
+
     if isinstance(figure, str):
         figure = find_figure(figure, *studies)
-    return " ".join(str(slot(figure, "description", "") or "").split())
+    if figure is None:
+        return ""
+    source = slot(studies[0], "_source_file") if studies else None
+    return compose_caption(figure, Path(source).parent if source else None, titled=False)
 
 
 _FIGURE_ORDER = {"Fig": 0, "EDF": 1, "Supp": 2, "New": 3}
@@ -889,21 +935,22 @@ class Scorecard:
 
 
 def published_values_table(study, results_root, source_dir=None, digits: int = 4) -> str:
-    """Every published number *study*'s ``targets:`` declare, beside the reproduced one, both read now from the containers under *results_root* (:func:`tvbo.analysis.targets.pairs`).
+    """Every published number the scored targets of *study*'s ``targets:`` declare (:func:`tvbo.analysis.targets.scored`), beside the reproduced one, both read now from the containers under *results_root* (:func:`tvbo.analysis.targets.pairs`).
 
     One row per quantity with a published side, in declaration order: its target, the published value (a literal as printed, a reading as read, ``pending`` while its container is missing), the unit, where it is published, its provenance, and the reproduced value with its relative deviation (:func:`tvbo.analysis.replication.pairs_payload`), or ``pending`` while a container either side reads is missing, ``unsourced`` where no reproduced side is declared and ``unreadable`` where a side cannot be read as one number. Numbers keep *digits* significant digits.
     """
     from tvbo.analysis.replication import pairs_payload
     from tvbo.analysis.targets import _text, pairs, quantities
 
-    rows, _, unsourced, unreadable = pairs(study, results_root, source_dir)
+    rows, pending, unsourced, unreadable = pairs(study, results_root, source_dir)
     deviations = pairs_payload(rows)["deviation"] if rows else []
     joined = {r["quantity"]: (r, d) for r, d in zip(rows, deviations, strict=True)}
+    listed = {*joined, *pending, *unsourced, *unreadable}
     body = []
-    for name, (target, q) in quantities(study).items():
-        published = q.published
-        if published is None:
+    for name, (target, q) in quantities(study.targets).items():
+        if name not in listed:
             continue
+        published = q.published
         row, deviation = joined.get(name, (None, None))
         number = row["published"] if row is not None else published.value
         state = "unsourced" if name in unsourced else "unreadable" if name in unreadable else "pending"
@@ -987,13 +1034,31 @@ def display_symbol(obj, name):
     return _symbol_latex(sym) if sym else _symbol_latex(name)
 
 
+_LISTED = 8
+"""How many values a report cell lists before it says how many there are."""
+
+
+def _told_by_span(value) -> bool:
+    """Whether a report cell tells *value* by its count and span: it is a list of more than :data:`_LISTED` numbers."""
+    return (
+        isinstance(value, (list, tuple))
+        and len(value) > _LISTED
+        and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value)
+    )
+
+
 def format_number(value, decimals=4):
     """APA-style numeric formatting for report-table cells.
 
-    Rounds to at most ``decimals`` decimal places and strips trailing zeros, so raw floats render publication-clean — ``0.8333333333`` → ``0.8333``, ``314.1592653589793`` → ``314.1593``, ``40000.0`` → ``40000``, ``0.0`` → ``0`` — while very large or very small magnitudes fall back to scientific notation (``1e-06``). Non-numeric values (strings, symbolic expressions, arrays) and booleans pass through unchanged.
+    Rounds to at most ``decimals`` decimal places and strips trailing zeros, so raw floats render publication-clean — ``0.8333333333`` → ``0.8333``, ``314.1592653589793`` → ``314.1593``, ``40000.0`` → ``40000``, ``0.0`` → ``0`` — while very large or very small magnitudes fall back to scientific notation (``1e-06``). A list of more than ``_LISTED`` numbers is told by their count and span, since a cell holding all of them runs over pages. Other values (strings, symbolic expressions, shorter lists) and booleans pass through unchanged.
     """
     if isinstance(value, bool):
         return value
+    if _told_by_span(value):
+        finite = [v for v in value if math.isfinite(v)]
+        span = f"{format_number(min(finite), decimals)} to {format_number(max(finite), decimals)}" if finite else "none finite"
+        missing = f", {len(value) - len(finite)} not finite" if finite and len(finite) < len(value) else ""
+        return f"{len(value)} values, {span}{missing}"
     try:
         x = float(value)
     except (TypeError, ValueError):
@@ -1024,13 +1089,14 @@ def unit_text(unit):
 
 
 def range_text(range_obj):
-    """One-line summary of an explored range / domain (values, ``[lo, hi]``, step, n)."""
+    """One-line summary of an explored range / domain (the labels of its values, ``[lo, hi]``, step, n)."""
+    from tvbo.run.cells import axis_labels
+
     if not range_obj:
         return ""
-    values = slot(range_obj, "explored_values", None)
+    values = [str(format_number(v)) for v in axis_labels(range_obj)]
     if values:
-        values = [str(format_number(v)) for v in values]
-        return "{" + ", ".join(values[:8]) + ("..." if len(values) > 8 else "") + "}"
+        return "{" + ", ".join(values[:_LISTED]) + ("..." if len(values) > _LISTED else "") + "}"
     lo, hi = slot(range_obj, "lo"), slot(range_obj, "hi")
     step, n_points = slot(range_obj, "step"), slot(range_obj, "n")
     parts = []
@@ -1062,7 +1128,7 @@ def distribution_text(distribution):
 
 
 def metadata_text(obj):
-    """Domain / Sampling cell: bounds + enforcement + distribution."""
+    """Domain / sampling cell: bounds + enforcement + distribution."""
     from tvbo.utils import domain_enforcement
 
     bits = []
@@ -1101,26 +1167,67 @@ _STATE_VAR_FLAGS = [("coupling_variable", "coupling"), ("stimulation_variable", 
 _PARAM_FLAGS = [("heterogeneous", "heterogeneous")]
 
 
-def equation_latex(eq, derivative_notation="dot", symbol_names=None, mul_symbol=None):
-    r"""One SymPy equation as LaTeX, with the derivative written the report's way.
+def equation_latex(eq, derivative_notation="dot", symbol_names=None, mul_symbol=None, reorder=False):
+    r"""One SymPy equation as LaTeX, with the derivative written the report's way and a float that holds a whole number written as that number.
 
     Takes an already-parsed ``Eq`` — never a source string. Re-parsing an authored right-hand side needs a symbol vocabulary assembled by hand, and every symbol the assembler forgets (an event's name, a coupling term) turns into a silent fall-back to raw Python in the middle of the Methods section. ``Dynamics.get_equations()`` has already done that resolution against the model's own scope, so this only prints.
 
+    The terms stand in the order *eq* holds them, which is the recipe's for an equation parsed unevaluated (:func:`as_written`); *reorder* prints an evaluated one in SymPy's canonical order instead. Either way it is set by :data:`PRINTING`.
+
     Args:
-        eq: A SymPy ``Eq``; a derivative left-hand side gets dot notation.
+        eq: A SymPy ``Eq`` or expression, parsed unevaluated unless *reorder*; a derivative left-hand side gets dot notation, over the state alone where the state is written as a function of time.
         derivative_notation: ``"dot"`` for ``\\dot{x}``, anything else for ``dx/dt``.
         symbol_names: ``{Symbol: latex}`` display overrides (``Dynamics.symbol_map()``).
         mul_symbol: Passed through to ``sympy.latex``.
+        reorder: Print the terms in SymPy's canonical order rather than as written.
     """
-    from sympy import Derivative, Eq, latex
+    from sympy import Derivative, Eq, Float, Integer, Symbol, evaluate, latex
+    from sympy.core.function import AppliedUndef
 
-    symbol_names = symbol_names or {}
+    settings = {**PRINTING, "order": None if reorder else "none", "mul_symbol": mul_symbol, "symbol_names": symbol_names or {}}
+    with evaluate(reorder):
+        # 2.0 prints as 2, as a paper writes it
+        eq = eq.xreplace({number: Integer(int(number)) for number in eq.atoms(Float) if float(number).is_integer()})
+    if not reorder:
+        eq = as_written(eq)
     if derivative_notation == "dot" and isinstance(eq, Eq) and isinstance(eq.lhs, Derivative):
         deriv = eq.lhs
-        base = latex(deriv.expr, mul_symbol=mul_symbol, symbol_names=symbol_names)
-        lhs = derivative_latex(base, time_order(deriv))
-        return f"{lhs} = {latex(eq.rhs, mul_symbol=mul_symbol, symbol_names=symbol_names)}"
-    return latex(eq, mul_symbol=mul_symbol, symbol_names=symbol_names)
+        state = Symbol(deriv.expr.func.__name__) if isinstance(deriv.expr, AppliedUndef) else deriv.expr
+        lhs = derivative_latex(latex(state, **settings), time_order(deriv))
+        return f"{lhs} = {latex(eq.rhs, **settings)}"
+    return latex(eq, **settings)
+
+
+PRINTING = {"long_frac_ratio": 2}
+r"""How every equation is set, beside the order of its terms: a fraction whose numerator runs long splits after its leading factors, ``\frac{a}{N} \sum_j …`` and ``\frac{2 \pi}{1000} \left(…\right)``, where SymPy stands the whole product over the denominator."""
+
+
+def as_written(expr):
+    r"""*expr*, parsed unevaluated, in the form SymPy's printer sets as written: nested sums and products flattened in their order, and the numbers of a product folded into one leading coefficient, left out where it is one.
+
+    SymPy prints an unevaluated product that holds a number past its first factor factor by factor, ``\left(…\right) 2 \pi \frac{1}{1000}``, and a coefficient of one as ``1 x``; the order of the terms of a sum, which is what the recipe's author chose, is kept. Every other node is kept as it stands, and rebuilt unevaluated where one of its arguments changed, since evaluating would turn ``\sin(\theta_j - \theta_i)`` into ``-\sin(\theta_i - \theta_j)``; a constructor that alters its arguments even then, as a ``Sum`` puts a factor of one before its summand, is bypassed.
+    """
+    from sympy import Basic, Mul, evaluate
+    from sympy.concrete.expr_with_limits import ExprWithLimits
+
+    args = [as_written(arg) for arg in expr.args]
+    if expr.is_Add or expr.is_Mul:
+        args = [term for arg in args for term in (arg.args if arg.func is expr.func else (arg,))]
+    if expr.is_Mul:
+        coefficient = Mul(*(arg for arg in args if arg.is_Number))
+        args = [*([] if coefficient == 1 else [coefficient]), *(arg for arg in args if not arg.is_Number)]
+        if len(args) < 2:
+            return args[0] if args else coefficient
+    if len(args) == len(expr.args) and all(new is old for new, old in zip(args, expr.args, strict=True)):
+        return expr
+    with evaluate(False):
+        rebuilt = expr.func(*args)
+    if rebuilt.args == tuple(args):
+        return rebuilt
+    kept = Basic.__new__(expr.func, *args)
+    if isinstance(expr, ExprWithLimits):
+        kept.is_commutative = expr.is_commutative  # its constructor sets it, and a product holding it reads it
+    return kept
 
 
 def time_order(derivative):
@@ -1132,9 +1239,19 @@ def time_order(derivative):
 
 
 def derivative_latex(base, order):
-    """``base`` under ``order`` time derivatives, dotted where dots exist."""
+    r"""``base`` under ``order`` time derivatives, dotted where dots exist, the dot on the symbol and not on its subscript (``\dot{y}_{0}``, and ``\dot{\theta}_{i}`` for a state indexed by node, which prints ``{\theta}_{i}``)."""
     dots = {1: "dot", 2: "ddot", 3: "dddot"}.get(order)
-    return f"\\{dots}{{{base}}}" if dots else f"\\frac{{d^{order}}}{{d t^{order}}} {base}"
+    if not dots:
+        return f"\\frac{{d^{order}}}{{d t^{order}}} {base}"
+    symbol = re.fullmatch(r"\{?(\\?[A-Za-z]+)\}?(_\{.*\}|_\w)?", base)
+    return f"\\{dots}{{{symbol[1]}}}{symbol[2] or ''}" if symbol else f"\\{dots}{{{base}}}"
+
+
+def equation_block(equations):
+    """LaTeX equations (``lhs = rhs``) as one display block aligned at their equals signs, the form a group of model equations takes in a report."""
+    lines = [equation.replace(" = ", " &= ", 1) for equation in equations]
+    separator = " \\\\[0.6em]\n" if any("\\frac" in line for line in lines) else " \\\\\n"  # fractions need air between rows
+    return "$$\n\\begin{aligned}\n" + separator.join(lines) + "\n\\end{aligned}\n$$"
 
 
 EQUATION_GROUPS = {
@@ -1155,16 +1272,17 @@ def equation_name(eq):
     return lhs.name if isinstance(lhs, Symbol) else type(lhs).__name__
 
 
-def model_equation_groups(model, delta=None):
-    """Every equation a model states, grouped for display and already parsed.
+def model_equation_groups(model, delta=None, reorder=False):
+    """Every equation a model states, grouped for display and already parsed, as written unless *reorder* (:func:`equation_latex`).
 
     One call to :meth:`Dynamics.get_equations`, which resolves each equation against the model's own scope and folds conditional branches into a ``Piecewise``. A template that rebuilds any of these groups from ``equation.rhs`` instead re-parses without that scope — the mistake :func:`equation_latex` exists to prevent — and drops outright every equation written purely as branches, whose ``rhs`` is ``None``.
 
     Args:
         model: The `Dynamics` to read.
         delta: Optional `model_delta` result; state and derived variables are narrowed to the ones it reports as changed, so a derived model shows only its own additions.
+        reorder: Parse them evaluated, for SymPy's canonical order, rather than as written.
     """
-    groups = model.get_equations(format="dict")
+    groups = model.get_equations(format="dict", evaluate=reorder)
     equations = {name: list(groups.get(key, [])) for name, key in EQUATION_GROUPS.items()}
     if delta is not None:
         equations["state"] = [eq for eq in equations["state"] if equation_name(eq) in delta.eq_svars]
@@ -1172,8 +1290,8 @@ def model_equation_groups(model, delta=None):
     return equations
 
 
-def model_equations(model, kind="state", derivative_notation="dot", mul_symbol=None):
-    """``(name, latex)`` for a model's equations of one kind, from its symbolic form.
+def model_equations(model, kind="state", derivative_notation="dot", mul_symbol=None, reorder=False):
+    """``(name, latex)`` for a model's equations of one kind, from its symbolic form, as written unless *reorder* (:func:`equation_latex`).
 
     ``kind`` selects ``state`` (state variables) or ``derived`` (derived variables). The equations come from :meth:`Dynamics.get_equations`, so the report shows the same expressions the backend integrates. The *name* comes back with the LaTeX because a numbered report has to anchor each equation on the variable it defines, and because a variant prints only the subset its delta names.
     """
@@ -1181,15 +1299,15 @@ def model_equations(model, kind="state", derivative_notation="dot", mul_symbol=N
     members = getattr(model, collection, None) or {}
     symbol_names = model.symbol_map() if hasattr(model, "symbol_map") else {}
     return [
-        (name, equation_latex(eq, derivative_notation, symbol_names, mul_symbol))
-        for name, eq in _equations_of(model).items()
+        (name, equation_latex(eq, derivative_notation, symbol_names, mul_symbol, reorder))
+        for name, eq in _equations_of(model, evaluate=reorder).items()
         if name in members
     ]
 
 
-def model_equations_latex(model, kind="state", derivative_notation="dot", mul_symbol=None):
+def model_equations_latex(model, kind="state", derivative_notation="dot", mul_symbol=None, reorder=False):
     """A model's equations of one kind, each as LaTeX (names dropped)."""
-    return [ltx for _, ltx in model_equations(model, kind, derivative_notation, mul_symbol)]
+    return [ltx for _, ltx in model_equations(model, kind, derivative_notation, mul_symbol, reorder)]
 
 
 def _model_vocabulary(model):
@@ -1200,8 +1318,8 @@ def _model_vocabulary(model):
     return names, [n for n, _ in name_items(slot(model, "functions", None))]
 
 
-def model_functions(model, derivative_notation="dot", mul_symbol=None):
-    """``(name, latex)`` for a model's named functions, written ``f(args) = rhs``.
+def model_functions(model, derivative_notation="dot", mul_symbol=None, reorder=False):
+    """``(name, latex)`` for a model's named functions, written ``f(args) = rhs``, as written unless *reorder* (:func:`equation_latex`).
 
     Unlike the state equations these are not in ``get_equations()``, so the authored right-hand side is parsed against the model's own vocabulary — assembled from the model rather than by hand, so a symbol the assembler would have forgotten cannot fall back to raw Python in the middle of the Methods.
     """
@@ -1215,9 +1333,8 @@ def model_functions(model, derivative_notation="dot", mul_symbol=None):
             continue
         args = [str(slot(a, "name", a)) for a in as_list(slot(func, "arguments", None) or None)]
         try:
-            body = equation_latex(
-                parse_eq(str(rhs), parameters=symbols + args, functions=functions), derivative_notation, None, mul_symbol
-            )
+            parsed = parse_eq(str(rhs), parameters=symbols + args, functions=functions, evaluate=reorder)
+            body = equation_latex(parsed, derivative_notation, None, mul_symbol, reorder)
         except Exception:
             body = str(rhs)
         out.append((name, f"\\operatorname{{{name}}}({', '.join(args)}) = {body}"))
@@ -1269,16 +1386,75 @@ def variant_sentence(variant, equations, baseline):
     return f"Experiment{'s' if many else ''} {ids} use{'' if many else 's'} {subject} {changes}{against}."
 
 
+def _coupling_key(cpl) -> str:
+    """What makes two experiments' couplings one coupling of the report: its name, else its label."""
+    return str(slot(cpl, "name", None) or slot(cpl, "label", None) or id(cpl))
+
+
 def coupling_of(experiments):
     """The distinct couplings these experiments use, in declared order."""
     seen, out = set(), []
     for exp in experiments:
         for cpl in as_list(slot(exp, "coupling", None) or slot(slot(exp, "network"), "coupling", None)):
-            key = str(slot(cpl, "name", None) or slot(cpl, "label", None) or id(cpl))
+            key = _coupling_key(cpl)
             if key not in seen:
                 seen.add(key)
                 out.append(cpl)
     return out
+
+
+def network_equations_latex(experiment, reorder=False) -> list[str]:
+    r"""The equations of *experiment* as a network of its nodes, each as LaTeX, one line per state variable as a paper prints its network model, as written unless *reorder* (:func:`equation_latex`).
+
+    The model's state equations and derived variables are written at a receiving node with each coupling substituted for the input it feeds (:meth:`SimulationExperiment.couplings_by_input`), every quantity that varies over the nodes indexed by node and every state read at its time where a coupling is delayed (:meth:`SimulationExperiment.symbolic`); the model's functions follow. A symbol the model declares for display (``Dynamics.symbol_map()``) prints as it does in the report's own equations. A model no coupling feeds is a single node, and prints its own equations.
+    """
+    model = experiment.dynamics
+    functions = [latex for _, latex in model_functions(model, reorder=reorder)]
+    feeds = experiment.couplings_by_input()
+    names = model.symbol_map()
+    if not feeds:
+        state, derived = (model_equations_latex(model, kind, reorder=reorder) for kind in ("state", "derived"))
+        return [*state, *derived, *functions]
+    delays = any(slot(c, "delayed", False) for c in feeds.values())
+    system = experiment.symbolic(integrate=True, indexed=True, delays=delays, evaluate=reorder)
+    equations = (_named_at_node(eq, names) for eq in (*system["state"], *system["derived"]))
+    return [*(equation_latex(eq, symbol_names=shown, reorder=reorder) for eq, shown in equations), *functions]
+
+
+def _named_at_node(eq, names) -> tuple:
+    """*eq*, an equation of a network whose states are functions of time (``theta_i(t)``), with the display overrides *names* (``Dynamics.symbol_map()``) reaching them: each state one names is a symbol standing for it, returned in the overrides beside the equation, since SymPy prints a function by its own name."""
+    from sympy import Symbol, evaluate, latex
+    from sympy.core.function import AppliedUndef
+
+    shown, stand_in = dict(names), {}
+    for read in eq.atoms(AppliedUndef):
+        state, _, node = read.func.__name__.rpartition("_")
+        if Symbol(state) in names:
+            stand_in[read] = Symbol(str(read))
+            shown[stand_in[read]] = (
+                rf"{{{names[Symbol(state)]}}}_{{{node}}}{{\left({latex(read.args[0], **PRINTING)} \right)}}"
+            )
+    with evaluate(False):
+        return eq.xreplace(stand_in), shown
+
+
+def coupling_latex(coupling, inputs=(), reorder=False) -> str:
+    r"""The assembled equation of *coupling* as the report prints it: ``c_{glob} = …``, named by the model *inputs* it feeds (:meth:`SimulationExperiment.couplings_by_input`), its right-hand side alone when it feeds none, or empty when it cannot be assembled.
+
+    The symbolic form (:meth:`Coupling.symbolic`) reads every state at its time where the coupling declares ``delayed``, so a delayed coupling does not read as its instantaneous twin, and is printed as written unless *reorder* (:func:`equation_latex`), as a network's equation (:func:`network_equations_latex`) prints the coupling it substitutes; a coupling it cannot build falls back to :attr:`Coupling.equation`, and one neither can build prints no equation.
+    """
+    from sympy import Symbol, latex
+
+    try:
+        assembled = coupling.symbolic(delays=bool(getattr(coupling, "delayed", False)))
+        rhs = "" if assembled is None else equation_latex(assembled, reorder=reorder)
+    except Exception:
+        try:
+            assembled = coupling.equation
+            rhs = "" if assembled is None else latex(assembled)
+        except Exception:
+            rhs = ""
+    return " = ".join([*(latex(Symbol(name)) for name in inputs), rhs]) if rhs else ""
 
 
 def node_parameters(experiments):
@@ -1306,17 +1482,29 @@ def node_parameters(experiments):
     return {name: f"per region, {format_number(min(v))} to {format_number(max(v))}" for name, v in values.items()}
 
 
-def coupling_prose(experiments, equations=None):
+def coupling_prose(experiments, equations=None, reorder=False):
     """Each distinct coupling a family uses, rendered by the coupling's own report.
 
     ``Coupling.report`` already writes this block — equation, pre/post decomposition and incoming states — so the study report calls it rather than carrying a second rendering of the same object that could drift from it. Its parameter table is suppressed: :func:`symbol_table` lists those symbols with the model's, where they are captioned and numbered, and most of them are the model's own.
 
-    Pass the report's *equations* so the coupling equation is numbered into the same sequence as the state equations. Without it the coupling is the one display equation on the page a reader cannot cite — eleven of them across ten studies, and in every case the equation that joins the nodes into a network.
+    Each coupling is named by the model inputs it feeds in these experiments, so its equation and the state equations that read it use one symbol, and printed as written unless *reorder* (:func:`equation_latex`). Pass the report's *equations* so the coupling equation is numbered into the same sequence as the state equations. Without it the coupling is the one display equation on the page a reader cannot cite — eleven of them across ten studies, and in every case the equation that joins the nodes into a network.
     """
+    fed = {}
+    for exp in experiments:
+        for name, cpl in exp.couplings_by_input().items():
+            fed.setdefault(_coupling_key(cpl), {})[name] = None
     blocks = []
     for cpl in coupling_of(experiments):
         try:
-            blocks.append(cpl.report("markdown", parameters=False, equations=equations).strip())
+            blocks.append(
+                cpl.report(
+                    "markdown",
+                    parameters=False,
+                    equations=equations,
+                    inputs=tuple(fed.get(_coupling_key(cpl), ())),
+                    reorder=reorder,
+                ).strip()
+            )
         except Exception:
             label = slot(cpl, "label", None) or slot(cpl, "name", "coupling")
             blocks.append(f"**Coupling: {label}**")
@@ -1334,22 +1522,22 @@ def symbol_scope(model=None):
     return BUILTIN_SHADOW if system is None else BUILTIN_SHADOW.extend(system.scope())
 
 
-def _parse(text, scope=None):
-    """*text* parsed in *scope* — any mapping of names, the builtin shadow when none is given. `parse_eq` copies the mapping before SymPy writes into it, so a caller's scope is never mutated."""
+def _parse(text, scope=None, evaluate=True):
+    """*text* parsed in *scope* — any mapping of names, the builtin shadow when none is given — evaluated or as written. `parse_eq` copies the mapping before SymPy writes into it, so a caller's scope is never mutated."""
     from tvbo.parse.expression import parse_eq
     from tvbo.parse.symbols import BUILTIN_SHADOW
 
-    return parse_eq(str(text), local_dict=BUILTIN_SHADOW if scope is None else scope)
+    return parse_eq(str(text), local_dict=BUILTIN_SHADOW if scope is None else scope, evaluate=evaluate)
 
 
-def event_table(events, derivative_notation="dot", scope=None, shown_above=()):
+def event_table(events, derivative_notation="dot", scope=None, shown_above=(), reorder=False):
     """Markdown table of a model's events (spike conditions, stimuli, resets).
 
     An event is part of the model's definition — a stimulus protocol is not decoration — so it belongs in the report beside the state equations. Its condition and effect are rendered symbolically like every other equation, parsed in *scope* — the owning model's, from `symbol_scope` — or in the builtin shadow when none is given.
 
     A continuous event may declare ``affect_negative``, a separate effect for the downcrossing; it gets its own column, which drops out for the usual case where one effect serves both crossings.
 
-    An event named in *shown_above* has its effect left out of its row, for a report that writes it as a display equation above the table (`event_equations`).
+    An event named in *shown_above* has its effect left out of its row, for a report that writes it as a display equation above the table (`event_equations`). Each expression is printed as written unless *reorder* (:func:`equation_latex`).
     """
 
     def _expr(obj, *names):
@@ -1361,7 +1549,7 @@ def event_table(events, derivative_notation="dot", scope=None, shown_above=()):
             if rhs in (None, ""):
                 continue
             try:
-                return f"${equation_latex(_parse(rhs, scope), derivative_notation)}$"
+                return f"${equation_latex(_parse(rhs, scope, reorder), derivative_notation, reorder=reorder)}$"
             except Exception:
                 return f"`{rhs}`"
         return ""
@@ -1403,14 +1591,14 @@ def _targets(event) -> str:
     return f"nodes {listed} with weights {', '.join(format_number(w) for w in weights)}" if weights else f"nodes {listed}"
 
 
-def event_equations(events, stimuli, derivative_notation="dot", scope=None) -> str:
-    """The events named in *stimuli* as display equations, one ``name(t) = ...`` per event.
+def event_equations(events, stimuli, derivative_notation="dot", scope=None, reorder=False) -> str:
+    """The events named in *stimuli* as display equations, one ``name(t) = ...`` per event, as written unless *reorder* (:func:`equation_latex`).
 
     *stimuli* are the stimulus waveforms the run's container holds (`tvbo.data.types.stimulus_waveforms`), so the report states a drive exactly when the container records it. A stimulus is a function of time added to the port it is named after; written as a display equation it reads like the state equations beside it, where the row of `event_table` can only hold it inline.
     """
     by_name = dict(name_items(events))
     return "\n".join(
-        f"$${name}(t) = {equation_latex(_parse(slot(by_name[name], 'equation').rhs, scope), derivative_notation)}$$"
+        f"$${name}(t) = {equation_latex(_parse(slot(by_name[name], 'equation').rhs, scope, reorder), derivative_notation, reorder=reorder)}$$"
         for name in stimuli
     )
 
@@ -1429,7 +1617,7 @@ def state_variable_table(svars):
         ]
         for name, sv in name_items(svars)
     ]
-    return md_table(["Variable", "Initial Value", "Unit", "Equation", "Domain / Sampling", "Flags", "Description"], rows)
+    return md_table(["Variable", "Initial value", "Unit", "Equation", "Domain / sampling", "Flags", "Description"], rows)
 
 
 def param_table(collection, name_header="Parameter", symbolic=True, flags=None, derived=None):
@@ -1462,7 +1650,7 @@ def param_table(collection, name_header="Parameter", symbolic=True, flags=None, 
         for name, p in name_items(collection)
     ]
     return md_table(
-        [name_header, "Value", "Default", "Unit", "Domain / Sampling", "Flags", "Description"],
+        [name_header, "Value", "Default", "Unit", "Domain / sampling", "Flags", "Description"],
         rows,
         aligns=["l", "r", "l", "l", "l", "l", "l"],
     )
@@ -1689,19 +1877,19 @@ def experiment_models(experiment):
     return out or list(catalogue.values())
 
 
-def _equations_of(model):
-    """A model's symbolic equations, however it was built.
+def _equations_of(model, evaluate=True):
+    """A model's symbolic equations, however it was built, evaluated or as written (:meth:`Dynamics.get_equations`).
 
     Every ``Dynamics`` answers ``get_equations`` — the generated class carries it from ``DynamicsBehaviour`` — so a per-node model on a heterogeneous network is read where it stands, against the same parse the backend integrates. Treating it as "no equations" printed a Methods section with **no mathematics at all** for every heterogeneous study: Mongillo2008's twenty-nine experiments got symbol tables and nothing else, and Deco2014 lost both of its spiking families.
 
     The promotion below is for something that is not a ``Dynamics`` at all: the authored right-hand sides must not be re-parsed here against a hand-assembled vocabulary (see :func:`equation_latex`), so ``Dynamics.from_datamodel`` gives back the same resolution instead. A model that still cannot resolve is a legitimate miss, not a crash.
     """
     if hasattr(model, "get_equations"):
-        return model.get_equations() or {}
+        return model.get_equations(evaluate=evaluate) or {}
     try:
         from tvbo.classes.dynamics import Dynamics
 
-        return Dynamics.from_datamodel(model).get_equations() or {}
+        return Dynamics.from_datamodel(model).get_equations(evaluate=evaluate) or {}
     except Exception:
         return {}
 
@@ -1787,16 +1975,19 @@ def _initial_text(sv):
     return str(format_number(initial_value(sv)))
 
 
+def _source_name(used):
+    """What a reader knows the source of a stored value by: its experiment's number, its cohort's or analysis' name, or its IRI."""
+    source, name = reference_source(used) or ("", "another run")
+    return {"experiment": f"exp {name}", "cohort": f"cohort {name}"}.get(source, str(name))
+
+
 def _sourced_text(p):
     """Where a parameter read from another run's result takes its value, or '' for one the recipe sets itself.
 
     A sourced parameter's declared `value` is a placeholder the run replaces, so printing it would state a number that never ran.
     """
     used = slot(p, "used")
-    if not present(used):
-        return ""
-    experiment = slot(used, "experiment")
-    return f"from exp {experiment}" if present(experiment) else f"from {slot(used, 'analysis', None) or 'another run'}"
+    return f"from {_source_name(used)}" if present(used) else ""
 
 
 def _value_text(p, swept=None):
@@ -1820,7 +2011,7 @@ def _meaning(obj, name=""):
     return str(slot(obj, "description", "") or slot(obj, "definition", "") or slot(obj, "label", "") or "")
 
 
-def symbol_table(model, swept=None, couplings=(), per_node=None):
+def symbol_table(model, swept=None, couplings=(), per_node=None, reorder=False):
     """One dense glossary of every symbol in a model: state, parameters, derived, coupling.
 
     ``Symbol | Kind | Meaning | Value | Unit``, where every row fills every cell — a state variable contributes the value it starts at, a parameter its value (or the range a sweep gives it), a derived parameter its defining expression. Replaces the three separate tables (state variables, parameters, derived parameters), whose column sets do not overlap and which therefore cannot be merged without leaving most of the grid empty. Derived *variables* are deliberately absent: they are equations and appear as equations, so listing them here would print each one twice.
@@ -1832,6 +2023,7 @@ def symbol_table(model, swept=None, couplings=(), per_node=None):
         swept: Optional ``{parameter name: range text}``, so a parameter an experiment sweeps shows the range it takes rather than a single value it never holds.
         couplings: Couplings whose parameters belong to the same system.
         per_node: Optional ``{parameter name: range text}`` from :func:`node_parameters`, so a parameter the network sets region by region shows that span rather than the model's value.
+        reorder: Print a derived parameter's expression in SymPy's canonical order rather than as written (:func:`equation_latex`).
     """
     swept = swept or {}
     per_node = per_node or {}
@@ -1874,7 +2066,7 @@ def symbol_table(model, swept=None, couplings=(), per_node=None):
                 f"${display_symbol(dp, name)}$",
                 "derived",
                 _meaning(dp, name),
-                f"${_safe_latex(rhs, scope)}$" if rhs != "" else "",
+                f"${_safe_latex(rhs, scope, reorder)}$" if rhs != "" else "",
                 unit_text(slot(dp, "unit")),
             ]
         )
@@ -1899,10 +2091,10 @@ def symbol_table(model, swept=None, couplings=(), per_node=None):
     return table_or_prose(["Symbol", "Kind", "Meaning", "Value", "Unit"], rows, aligns=["l", "l", "l", "r", "l"])
 
 
-def _safe_latex(expression, scope=None):
-    """A derived parameter's right-hand side as LaTeX, parsed in *scope* (the builtin shadow when none is given), falling back to its source text."""
+def _safe_latex(expression, scope=None, reorder=False):
+    """A derived parameter's right-hand side as LaTeX, parsed in *scope* (the builtin shadow when none is given) and printed as written unless *reorder* (:func:`equation_latex`), falling back to its source text."""
     try:
-        return equation_latex(_parse(expression, scope))
+        return equation_latex(_parse(expression, scope, reorder), reorder=reorder)
     except Exception:
         return str(expression)
 
@@ -1919,7 +2111,8 @@ def _axis_range(axis):
         return text
     values = slot(axis, "values", None)
     if present(values):
-        return f"the values read from {_dataref_text(values)}"
+        output = slot(values, "output")
+        return f"output `{output}` of {_source_name(values)}" if present(output) else f"the values of {_source_name(values)}"
     builder = slot(axis, "builder", None)
     if present(builder):
         name = slot(builder, "name", None) or slot(slot(builder, "callable", None), "name", None)
@@ -1930,14 +2123,23 @@ def _axis_range(axis):
 def sweep_axes(experiment):
     """``{axis name: range text}`` for every parameter an experiment explores.
 
-    Axis names are scoped (``network.G``, ``execution.random_seed``); a bare name is a model parameter, which is what lets a swept parameter show its *range* in the symbol and experiment tables instead of a single value it never actually holds.
+    Axis names are scoped (``network.G``, ``execution.random_seed``); an axis over a model parameter, however its path spells it, is keyed by the parameter's bare name, which is what lets a swept parameter show its *range* in the symbol and experiment tables instead of a single value it never actually holds.
 
     Reads ``space``, which is what an exploration sweeps. ``parameters`` is the exploration's own hyper-parameters — tolerances, sampler settings — and reading those returned nothing for every curated recipe, so no report ever showed a range; where an exploration did declare one, its domain would have been printed as if it were swept.
 
     ``explorations`` is keyed by name, so iterate the values: iterating the mapping walks the keys, and a string has no slots, which is the other half of why this was empty.
     """
+    from tvbo.run.cells import slots_written
+
+    def swept(path):
+        match slots_written(experiment, path):
+            case [("dynamics", "parameters", name, "value")]:
+                return name
+            case _:
+                return path
+
     return {
-        slot(axis, "name", None) or str(name): _axis_range(axis)
+        swept(str(slot(axis, "parameter", None) or name)): _axis_range(axis)
         for exploration in as_list(slot(experiment, "explorations", None))
         for name, axis in name_items(slot(exploration, "space", None))
     }
@@ -2027,12 +2229,14 @@ def _run_frame(experiment):
     return net, integ, _integration_unit(integ), nodes
 
 
-def experiment_facts(experiment, shared_parameters=()):
+def experiment_facts(experiment, shared_parameters=(), told=None):
     """Ordered ``{column: cell}`` of everything an experiment can differ from its siblings in.
 
     Spans the model parameters the family shares, the network, the integrator and the sweep — because the differences that matter are rarely all of one kind: Jansen1995's seven experiments differ in node count, delay and duration and in **not one** model parameter, so a parameters-only comparison would come out blank.
 
     Only parameters *every* member of the family defines are included. A parameter a variant introduces has no counterpart in the base and would leave a hole in the column, which is the one thing a merged table must not do; the variant's own delta describes it instead.
+
+    A cell that gives only the count and span of a long list reads alike for different lists, so a caller that compares cells passes a *told* mapping, which receives every number of such a list under its column.
     """
     net, integ, unit, nodes = _run_frame(experiment)
     swept = sweep_axes(experiment)
@@ -2046,7 +2250,10 @@ def experiment_facts(experiment, shared_parameters=()):
 
     params = dict(name_items(slot(slot(experiment, "dynamics"), "parameters", {})))
     for name in sorted(shared_parameters):
-        facts[f"${_symbol_latex(name)}$"] = _value_text(params[name], swept.get(name)) if name in params else ""
+        column, value = f"${_symbol_latex(name)}$", slot(params.get(name), "value")
+        facts[column] = _value_text(params[name], swept.get(name)) if name in params else ""
+        if told is not None and name not in swept and _told_by_span(value):
+            told[column] = tuple(value)
     for axis, extent in swept.items():
         if axis in params:
             continue
@@ -2062,12 +2269,14 @@ def experiment_table(experiments, shared_parameters=(), orient="auto", caption_o
 
     Orientation is chosen to keep the table narrow, because columns are the axis that cannot be paged: whichever of the two axes is shorter becomes the columns, ties going to experiments-as-rows (the conventional study-design layout). Pass ``orient`` as ``"rows"`` or ``"columns"`` — meaning where the *experiments* go — to pin it, so a study's Methods keeps its shape when a seventh experiment lands.
     """
-    facts = [experiment_facts(exp, shared_parameters) for exp in experiments]
+    lists = [{} for _ in experiments]
+    facts = [experiment_facts(exp, shared_parameters, told) for exp, told in zip(experiments, lists, strict=True)]
     if not facts:
         return ""
     keys = list(facts[0])
     if caption_only_varying:
-        keys = [k for k in keys if k in ("Exp",) or len({f.get(k, "") for f in facts}) > 1]
+        settings = {k: {(f.get(k, ""), told.get(k)) for f, told in zip(facts, lists, strict=True)} for k in keys}
+        keys = [k for k in keys if k == "Exp" or len(settings[k]) > 1]
     if len(keys) < 2:
         return ""
     if orient == "auto":
@@ -2492,7 +2701,7 @@ _ET_AL_MARKERS = frozenset({"others", "et al.", "al."})
 
 
 def _format_person(person) -> str:
-    """One author as `Last, F.`, using only the name parts the entry actually carries.
+    """One author as APA 7 writes it, `Last, F. M.`, with an initial for every given and middle name and `J.-P.` for a hyphenated one, using only the name parts the entry actually carries.
 
     BibTeX truncates an author list by ending it with `and others`, which pybtex parses as a person whose sole name is `others` and who has no first name; the same idiom appears in the wild as `et al.`. Taking a first initial unconditionally raised `IndexError` on every entry written that way.
 
@@ -2501,12 +2710,17 @@ def _format_person(person) -> str:
     last = " ".join([*person.prelast_names, *person.last_names]).strip()
     if last.strip("{}").lower() in _ET_AL_MARKERS:
         return "et al."
-    initials = " ".join(f"{name[0]}." for name in person.first_names if name)
+    initials = " ".join(filter(None, map(_initial, [*person.first_names, *person.middle_names])))
     return f"{last}, {initials}" if initials else last
 
 
+def _initial(name: str) -> str:
+    """A given name as its initial, `J.` for Jean and `J.-P.` for Jean-Paul; empty for a name that is only braces."""
+    return "-".join(f"{part[0]}." for part in (piece.strip("{}") for piece in name.split("-")) if part)
+
+
 def _format_authors(persons) -> str:
-    """An APA author list: `A`, `A & B`, `A, B, & C` — with a trailing `et al.` absorbed."""
+    """An APA 7 author list: `A`, `A, & B`, `A, B, & C`, with a trailing `et al.` absorbed."""
     names = [_format_person(p) for p in persons]
     if not names:
         return ""
@@ -2515,8 +2729,6 @@ def _format_authors(persons) -> str:
         return f"{', '.join(others)} et al." if others else "et al."
     if len(names) == 1:
         return names[0]
-    if len(names) == 2:
-        return f"{names[0]} & {names[1]}"
     return f"{', '.join(names[:-1])}, & {names[-1]}"
 
 
@@ -2563,45 +2775,35 @@ def render_citation(citation: Any, style: str = "apa") -> str:
 
 
 def get_citation(citation_key) -> str:
-    """Retrieve a BibTeX entry by its citation key and render it as an APA-style plain text citation.
+    """The bibliography entry *citation_key* as an APA 7 reference in Markdown: authors, year, title, the journal and volume in italics, issue, pages and the DOI as a link.
 
     Args:
         citation_key (str): The citation key to retrieve.
 
     Returns:
-        str: The citation formatted in APA style, or an error message if not found.
+        str: The reference, or a message naming the key when the bibliography lacks it.
     """
-    bib_data = db.load_bibliography()
-    if citation_key in bib_data.entries:
-        entry = bib_data.entries[citation_key]
-        author_str = _format_authors(entry.persons.get("author", []))
+    from pybtex.richtext import Text
 
-        # Format title
-        title = entry.fields.get("title", "").capitalize()
-
-        # Format year
-        year = entry.fields.get("year", "n.d.")
-
-        # Format journal or book title
-        source = entry.fields.get("journal", entry.fields.get("booktitle", ""))
-
-        # Format volume, issue, and pages
-        volume = entry.fields.get("volume", "")
-        number = entry.fields.get("number", "")
-        pages = entry.fields.get("pages", "")
-
-        # Assemble APA-style citation
-        citation = f"{author_str} ({year}). {title}. *{source}*"
-        if volume:
-            citation += f", {volume}"
-            if number:
-                citation += f"({number})"
-        if pages:
-            citation += f", {pages.replace('--', '-')}"
-        citation += "."
-        return citation
-    else:
+    entry = db.load_bibliography().entries.get(citation_key)
+    if entry is None:
         return f"Citation key '{citation_key}' not found."
+    # plain text, without BibTeX's braces and accent commands
+    fields = {name: str(Text.from_latex(value)) for name, value in entry.fields.items()}
+    citation = f"{_format_authors(entry.persons.get('author', []))} ({fields.get('year', 'n.d.')}). {fields.get('title', '').rstrip('.')}."
+    source = fields.get("journal") or fields.get("booktitle")
+    if source:
+        citation += f" *{source}*"
+        if fields.get("volume"):
+            citation += f", *{fields['volume']}*" + (f"({fields['number']})" if fields.get("number") else "")
+        if fields.get("pages"):
+            citation += f", {re.sub(r'-+', '–', fields['pages'])}"
+        citation += "."
+    elif fields.get("publisher"):
+        citation += f" {fields['publisher']}."
+    if fields.get("doi"):
+        citation += f" <https://doi.org/{fields['doi']}>"
+    return citation
 
 
 def to_pdf(render, outputfile):

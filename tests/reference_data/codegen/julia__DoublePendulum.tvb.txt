@@ -8,21 +8,21 @@ from tvb.simulator.models.base import Model
 class DoublePendulum(Model):
 
     G = NArray(
-        label=r":math:`G`",
+        label=":math:`G`",
         default=np.array([10.0]),
         doc="""Gravitational acceleration.""",
     )
     L1 = NArray(
-        label=r":math:`L1`", default=np.array([1.0]), doc="""Length of first rod."""
+        label=":math:`L1`", default=np.array([1.0]), doc="""Length of first rod."""
     )
     L2 = NArray(
-        label=r":math:`L2`", default=np.array([1.0]), doc="""Length of second rod."""
+        label=":math:`L2`", default=np.array([1.0]), doc="""Length of second rod."""
     )
     M1 = NArray(
-        label=r":math:`M1`", default=np.array([1.0]), doc="""Mass of first bob."""
+        label=":math:`M1`", default=np.array([1.0]), doc="""Mass of first bob."""
     )
     M2 = NArray(
-        label=r":math:`M2`", default=np.array([1.0]), doc="""Mass of second bob."""
+        label=":math:`M2`", default=np.array([1.0]), doc="""Mass of second bob."""
     )
 
     _nvar = 4

@@ -120,7 +120,7 @@ def test_tvb_refuses_a_limited_sweep(tmp_path, monkeypatch, spec, limit):
     monkeypatch.setattr(study_run, "_exec_one", lambda *args, **kwargs: ran.append(kwargs))
     with pytest.raises(study_run.StudyRunError, match="does not vectorise"):
         study_run._run_one(
-            SimulationExperiment.from_string(spec), "tvb", tmp_path, study_run.RunOptions(backend="tvb", limit=limit), None
+            SimulationExperiment.from_string(spec), tmp_path, study_run.RunOptions(backend="tvb", limit=limit), None
         )
     assert ran == []
 

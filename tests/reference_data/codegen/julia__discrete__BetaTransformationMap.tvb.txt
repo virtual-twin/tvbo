@@ -8,7 +8,7 @@ from tvb.simulator.models.base import Model
 class BetaTransformationMap(Model):
 
     beta = NArray(
-        label=r":math:`beta`",
+        label=":math:`beta`",
         default=np.array([2.0]),
         doc="""Expansion factor β; Lyapunov exponent ln(β).""",
     )

@@ -154,7 +154,7 @@ class SimulationStudyBehaviour(Catalogued):
 
         The document is read once, through `yaml_loader.load_as_dict`, which resolves anchors and `!include` fragments and normalises exactly as every other load path does, and it serves three readers. The study is constructed from a copy of it. Its raw experiment dicts are kept, so an experiment can be materialised through `SimulationExperiment.from_dict`, the path that iri-sources dynamics and coupling from the registry, which constructing the record does not, and that keeps every mapping in its declared order. And the nested studies are wired from it rather than by reloading each recipe: `!include` has already read every one of them, and a tree of twenty-odd studies parsed twice costs seconds on every command that only wants to know what it contains.
 
-        The resolved absolute path is stored on the returned instance so that experiments materialised later can locate sibling data files, and the recipe's callable code is made importable — an explicit `code_source` when declared, else the `code/` directory beside the YAML — so custom builders and callables resolve by bare module name. A value an experiment of the tree takes through `used:` from its own result, through any chain of analyses and experiments, is refused here (:func:`tvbo.run.workflow.refuse_circular_bindings`).
+        The resolved absolute path is stored on the returned instance so that experiments materialised later can locate sibling data files, and the recipe's callable code is made importable — an explicit `code_source` when declared, else the `code/` directory beside the YAML — so custom builders and callables resolve by bare module name. A value an experiment of the tree takes through `used:` from its own result, through any chain of analyses and experiments, is refused here (:func:`tvbo.run.workflow.refuse_circular_bindings`), and so is a reference to a target quantity that cannot be read (:func:`tvbo.analysis.targets.check_quantity_references`).
 
         Args:
             filepath: Path to the study YAML file.
@@ -164,6 +164,7 @@ class SimulationStudyBehaviour(Catalogued):
         """
         import copy
 
+        from tvbo.analysis.targets import check_quantity_references
         from tvbo.run.workflow import refuse_circular_bindings
         from tvbo.utils import register_recipe_code_paths, yaml_loader
 
@@ -177,6 +178,7 @@ class SimulationStudyBehaviour(Catalogued):
         _wire_nested(study, raw)
         hand_down_theme(study)
         for _, member in study.walk_studies():
+            check_quantity_references(member)
             refuse_circular_bindings(member)
         return study
 
@@ -300,6 +302,7 @@ class SimulationStudyBehaviour(Catalogued):
         outputfile: str | None = None,
         derivative_notation: str = "dot",
         mul_symbol: str | None = None,
+        reorder: bool = False,
     ) -> str:
         r"""Render one Methods section for the whole study.
 
@@ -307,7 +310,7 @@ class SimulationStudyBehaviour(Catalogued):
 
         Args:
             format: ``markdown`` / ``md`` (``\\tag`` numbering), ``qmd`` (Quarto ``{#eq-…}`` / ``{#tbl-…}`` anchors), or ``pdf``.
-            part: ``main``, ``supplementary`` or ``all`` — which experiments carry their full paragraph, read from each experiment's declared ``part``. Every experiment appears in the comparison table regardless, so a demoted one is still visible; ``part`` never changes what runs.
+            part: ``main``, ``supplementary`` or ``all`` — which experiments carry their full paragraph and their row in the comparison tables, read from each experiment's declared ``part``. ``supplementary`` renders in full only the models no main experiment uses and refers to the main section for the others, so a document printing both parts carries each model and anchor once, and it is printed in the document that prints the main part, whose anchors its references name; ``part`` never changes what runs.
             level: Heading depth of the model sections, so the block nests under the section that hosts it; experiments sit one level deeper.
             equations: ``semantic`` anchors on model and variable (stable when an experiment is inserted), ``sequential`` anchors on the number, ``none`` leaves equations unnumbered.
             orient: ``auto`` keeps the experiment table narrow, or pin it with ``rows`` / ``columns`` (where the *experiments* go) so the Methods keeps its shape.
@@ -315,6 +318,7 @@ class SimulationStudyBehaviour(Catalogued):
             outputfile: Write the render here; the extension (``.md`` / ``.qmd`` / ``.pdf``) overrides ``format``.
             derivative_notation: ``dot`` for :math:`\\dot x`, anything else for ``dx/dt``.
             mul_symbol: Passed to ``sympy.latex``.
+            reorder: Print each equation's terms in SymPy's canonical order rather than as the recipe writes them (:func:`tvbo.utils.report.equation_latex`).
         """
         ext_format = {".md": "markdown", ".markdown": "markdown", ".qmd": "qmd", ".pdf": "pdf"}
         if outputfile:
@@ -340,6 +344,7 @@ class SimulationStudyBehaviour(Catalogued):
             orient=orient,
             derivative_notation=derivative_notation,
             mul_symbol=mul_symbol,
+            reorder=reorder,
         )
 
         if outputfile:

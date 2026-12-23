@@ -33,7 +33,7 @@ Examples of representing a project or community include using an official projec
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported by contacting Leon Martin (leon.martin@charite.de).
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported by contacting Leon Martin (leon.martin@bih-charite.de).
 Confidentiality will be respected in reporting.
 
 Enforcement of this Code can include (but is not limited to):

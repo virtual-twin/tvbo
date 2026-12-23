@@ -348,7 +348,7 @@ state_variables:
     coupling_variable: false
     equation_type: differential
     equation_order: 1
-    initial_value: 0.1
+    initial_value: 6.0
   alpha:
     name: alpha
     domain:
@@ -409,7 +409,7 @@ state_variables:
     coupling_variable: false
     equation_type: differential
     equation_order: 1
-    initial_value: 0.1
+    initial_value: 6.0
 number_of_modes: 3
 model_type: neural_mass
 system_type: continuous

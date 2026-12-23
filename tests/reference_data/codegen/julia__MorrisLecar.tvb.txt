@@ -8,50 +8,46 @@ from tvb.simulator.models.base import Model
 class MorrisLecar(Model):
 
     I = NArray(
-        label=r":math:`I`", default=np.array([0.15]), doc="""Applied current I."""
+        label=":math:`I`", default=np.array([0.15]), doc="""Applied current I."""
     )
     V3 = NArray(
-        label=r":math:`V3`",
+        label=":math:`V3`",
         default=np.array([0.1]),
         doc="""Half-activation parameter V3.""",
     )
     V1 = NArray(
-        label=r":math:`V1`",
+        label=":math:`V1`",
         default=np.array([-0.0]),
         doc="""Half-activation parameter V1.""",
     )
     V2 = NArray(
-        label=r":math:`V2`", default=np.array([0.15]), doc="""Slope factor V2."""
+        label=":math:`V2`", default=np.array([0.15]), doc="""Slope factor V2."""
     )
-    V4 = NArray(
-        label=r":math:`V4`", default=np.array([0.1]), doc="""Slope factor V4."""
-    )
+    V4 = NArray(label=":math:`V4`", default=np.array([0.1]), doc="""Slope factor V4.""")
     VCa = NArray(
-        label=r":math:`VCa`",
+        label=":math:`VCa`",
         default=np.array([1.0]),
         doc="""Calcium reversal potential.""",
     )
     VL = NArray(
-        label=r":math:`VL`",
-        default=np.array([-0.5]),
-        doc="""Leak reversal potential.""",
+        label=":math:`VL`", default=np.array([-0.5]), doc="""Leak reversal potential."""
     )
     VK = NArray(
-        label=r":math:`VK`",
+        label=":math:`VK`",
         default=np.array([-0.7]),
         doc="""Potassium reversal potential.""",
     )
     gCa = NArray(
-        label=r":math:`gCa`", default=np.array([1.2]), doc="""Calcium conductance."""
+        label=":math:`gCa`", default=np.array([1.2]), doc="""Calcium conductance."""
     )
     gK = NArray(
-        label=r":math:`gK`", default=np.array([2.0]), doc="""Potassium conductance."""
+        label=":math:`gK`", default=np.array([2.0]), doc="""Potassium conductance."""
     )
     gL = NArray(
-        label=r":math:`gL`", default=np.array([0.5]), doc="""Leak conductance."""
+        label=":math:`gL`", default=np.array([0.5]), doc="""Leak conductance."""
     )
     tau = NArray(
-        label=r":math:`tau`",
+        label=":math:`tau`",
         default=np.array([3.0]),
         doc="""Recovery time constant τ.""",
     )

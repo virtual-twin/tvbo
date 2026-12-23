@@ -8,119 +8,119 @@ from tvb.simulator.models.base import Model
 class EpileptorCodim3SlowMod(Model):
 
     mu1_Ain = NArray(
-        label=r":math:`mu1_Ain`",
+        label=":math:`mu1_Ain`",
         default=np.array([0.05494]),
         domain=Range(lo=-1.0, hi=1.0, step=1.0),
         doc="""The bifurcation parameter mu1 at the initial point at bursting offset.""",
     )
     mu2_Ain = NArray(
-        label=r":math:`mu2_Ain`",
+        label=":math:`mu2_Ain`",
         default=np.array([0.2731]),
         domain=Range(lo=-1.0, hi=1.0, step=1.0),
         doc="""The bifurcation parameter mu2 at the initial point at bursting offset.""",
     )
     nu_Ain = NArray(
-        label=r":math:`nu_Ain`",
+        label=":math:`nu_Ain`",
         default=np.array([0.287]),
         domain=Range(lo=-1.0, hi=1.0, step=1.0),
         doc="""The bifurcation parameter nu at the initial point at bursting offset.""",
     )
     mu1_Bin = NArray(
-        label=r":math:`mu1_Bin`",
+        label=":math:`mu1_Bin`",
         default=np.array([-0.0461]),
         domain=Range(lo=-1.0, hi=1.0, step=1.0),
         doc="""The bifurcation parameter mu1 at the initial point at bursting onset.""",
     )
     mu2_Bin = NArray(
-        label=r":math:`mu2_Bin`",
+        label=":math:`mu2_Bin`",
         default=np.array([0.243]),
         domain=Range(lo=-1.0, hi=1.0, step=1.0),
         doc="""The bifurcation parameter mu2 at the initial point at bursting onset.""",
     )
     nu_Bin = NArray(
-        label=r":math:`nu_Bin`",
+        label=":math:`nu_Bin`",
         default=np.array([0.3144]),
         domain=Range(lo=-1.0, hi=1.0, step=1.0),
         doc="""The bifurcation parameter nu at the initial point at bursting onset.""",
     )
     mu1_Aend = NArray(
-        label=r":math:`mu1_Aend`",
+        label=":math:`mu1_Aend`",
         default=np.array([0.06485]),
         domain=Range(lo=-1.0, hi=1.0, step=1.0),
         doc="""The bifurcation parameter mu1 at the final point at bursting offset.""",
     )
     mu2_Aend = NArray(
-        label=r":math:`mu2_Aend`",
+        label=":math:`mu2_Aend`",
         default=np.array([0.07337]),
         domain=Range(lo=-1.0, hi=1.0, step=1.0),
         doc="""The bifurcation parameter mu2 at the final point at bursting offset.""",
     )
     nu_Aend = NArray(
-        label=r":math:`nu_Aend`",
+        label=":math:`nu_Aend`",
         default=np.array([-0.3878]),
         domain=Range(lo=-1.0, hi=1.0, step=1.0),
         doc="""The bifurcation parameter nu at the final point at bursting offset.""",
     )
     mu1_Bend = NArray(
-        label=r":math:`mu1_Bend`",
+        label=":math:`mu1_Bend`",
         default=np.array([0.03676]),
         domain=Range(lo=-1.0, hi=1.0, step=1.0),
         doc="""The bifurcation parameter mu1 at the final point at bursting onset.""",
     )
     mu2_Bend = NArray(
-        label=r":math:`mu2_Bend`",
+        label=":math:`mu2_Bend`",
         default=np.array([-0.02792]),
         domain=Range(lo=-1.0, hi=1.0, step=1.0),
         doc="""The bifurcation parameter mu2 at the final point at bursting onset.""",
     )
     nu_Bend = NArray(
-        label=r":math:`nu_Bend`",
+        label=":math:`nu_Bend`",
         default=np.array([-0.3973]),
         domain=Range(lo=-1.0, hi=1.0, step=1.0),
         doc="""The bifurcation parameter nu at the final point at bursting onset.""",
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([1.0]),
         doc="""Unfolding type of the degenerate Takens-Bogdanov bifurcation, default is a focus type.""",
     )
     R = NArray(
-        label=r":math:`R`",
+        label=":math:`R`",
         default=np.array([0.4]),
         domain=Range(lo=0.0, hi=2.5, step=1.0),
         doc="""Radius in unfolding.""",
     )
     c = NArray(
-        label=r":math:`c`",
+        label=":math:`c`",
         default=np.array([0.002]),
         domain=Range(lo=0.0, hi=0.01, step=1.0),
         doc="""Speed of the slow variable.""",
     )
     cA = NArray(
-        label=r":math:`cA`",
+        label=":math:`cA`",
         default=np.array([0.0001]),
         domain=Range(lo=0.0, hi=0.001, step=1.0),
         doc="""Speed of the ultra-slow transition of the initial point.""",
     )
     cB = NArray(
-        label=r":math:`cB`",
+        label=":math:`cB`",
         default=np.array([0.00012]),
         domain=Range(lo=0.0, hi=0.001, step=1.0),
         doc="""Speed of the ultra-slow transition of the final point.""",
     )
     dstar = NArray(
-        label=r":math:`dstar`",
+        label=":math:`dstar`",
         default=np.array([0.3]),
         domain=Range(lo=-0.1, hi=0.5, step=1.0),
         doc="""Threshold for the inversion of the slow variable.""",
     )
     Ks = NArray(
-        label=r":math:`Ks`",
+        label=":math:`Ks`",
         default=np.array([0.0]),
         doc="""Slow permittivity coupling strength, the default is no coupling.""",
     )
     modification = NArray(
-        label=r":math:`modification`",
+        label=":math:`modification`",
         default=np.array([1.0]),
         doc="""Toggle the +0.1*(z-0.5)^7 stabilising term in z_dot: >0 (True, default) includes it, 0 (False) omits it.""",
     )

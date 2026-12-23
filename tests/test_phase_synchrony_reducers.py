@@ -106,7 +106,7 @@ def test_the_whole_run_emit_equals_the_curated_function(function, block_len, rng
     phase, skip = _random_walk(rng), 37
     streamed = _fold(function, phase, skip=skip, block_len=block_len)
     host = Function.from_string(f"iri: tvbo:functions/{function}").resolved_callable(phase[skip:], dim="time")
-    assert host.dims == ("node", "node_j")
+    assert host.dims == ("node_i", "node_j")
     np.testing.assert_allclose(streamed, host.values, rtol=0, atol=1e-12)
 
 

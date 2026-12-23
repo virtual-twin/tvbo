@@ -8,55 +8,55 @@ from tvb.simulator.models.base import Model
 class GastSchmidtKnosche_SD(Model):
 
     Delta = NArray(
-        label=r":math:`Delta`",
+        label=":math:`Delta`",
         default=np.array([2.0]),
         domain=Range(lo=0.0, hi=10.0, step=0.01),
         doc="""Half-width of heterogeneous noise distribution""",
     )
     I = NArray(
-        label=r":math:`I`",
+        label=":math:`I`",
         default=np.array([0.0]),
         domain=Range(lo=-10.0, hi=10.0, step=0.01),
         doc="""External homogeneous current""",
     )
     J = NArray(
-        label=r":math:`J`",
+        label=":math:`J`",
         default=np.array([21.2132]),
         domain=Range(lo=-25.0, hi=25.0, step=0.01),
         doc="""Synaptic weight""",
     )
     alpha = NArray(
-        label=r":math:`alpha`",
+        label=":math:`alpha`",
         default=np.array([0.5]),
         domain=Range(lo=0.0, hi=1.0, step=0.1),
         doc="""adaptation rate""",
     )
     cr = NArray(
-        label=r":math:`cr`",
+        label=":math:`cr`",
         default=np.array([1.0]),
         domain=Range(lo=0.0, hi=1.0, step=0.1),
         doc="""It is the weight on Coupling through variable r""",
     )
     cv = NArray(
-        label=r":math:`cv`",
+        label=":math:`cv`",
         default=np.array([0.0]),
         domain=Range(lo=0.0, hi=1.0, step=0.1),
         doc="""It is the weight on Coupling through variable V""",
     )
     eta = NArray(
-        label=r":math:`eta`",
+        label=":math:`eta`",
         default=np.array([-6.0]),
         domain=Range(lo=-10.0, hi=10.0, step=0.0001),
         doc="""Mean of heterogeneous noise distribution""",
     )
     tau_A = NArray(
-        label=r":math:`tau_A`",
+        label=":math:`tau_A`",
         default=np.array([10.0]),
         domain=Range(lo=0.0, hi=15.0, step=0.01),
         doc="""Adaptation time scale""",
     )
     tau = NArray(
-        label=r":math:`tau`",
+        label=":math:`tau`",
         default=np.array([1.0]),
         domain=Range(lo=0.0, hi=15.0, step=0.01),
         doc="""Characteristic time""",
