@@ -8635,6 +8635,7 @@ all = [
     { name = "graphviz" },
     { name = "ipython" },
     { name = "juliacall" },
+    { name = "juliapkg" },
     { name = "jupyter" },
     { name = "libigl" },
     { name = "librosa" },
@@ -8738,6 +8739,7 @@ docs = [
 ]
 julia = [
     { name = "juliacall" },
+    { name = "juliapkg" },
     { name = "tree-sitter" },
     { name = "tree-sitter-julia" },
 ]
@@ -8847,6 +8849,8 @@ requires-dist = [
     { name = "jsonschema", specifier = ">=4.0.0" },
     { name = "juliacall", marker = "extra == 'all'", specifier = ">=0.9.37" },
     { name = "juliacall", marker = "extra == 'julia'", specifier = ">=0.9.37" },
+    { name = "juliapkg", marker = "extra == 'all'", specifier = ">=0.1.27,<0.2" },
+    { name = "juliapkg", marker = "extra == 'julia'", specifier = ">=0.1.27,<0.2" },
     { name = "jupyter", marker = "extra == 'all'" },
     { name = "jupyter", marker = "extra == 'docs'" },
     { name = "libigl", marker = "extra == 'all'", specifier = ">=2.6.2" },

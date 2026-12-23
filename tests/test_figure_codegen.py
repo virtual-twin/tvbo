@@ -1469,7 +1469,7 @@ def test_emit_figure_rules_resources():
     assert "cpus_per_task=4" in text
     assert "mem_mb=8192" in text
     assert "runtime=120" in text
-    assert "slurm_partition='gpu'" in text
+    assert 'slurm_partition="gpu"' in text
     assert "output:" in text
     assert "figures/taher_fig1.png" in text
 

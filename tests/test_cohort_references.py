@@ -202,6 +202,28 @@ def test_a_member_named_by_another_result_is_read_as_a_written_one(root, tmp_pat
     np.testing.assert_array_equal(read.values, _raw("02")[1])
 
 
+@pytest.mark.parametrize("drawn", [True, False], ids=["result-there", "result-not-run-yet"])
+def test_validate_reads_a_member_named_by_another_result_as_its_run_does(root, tmp_path, drawn):
+    """`tvbo validate study` reads the member `sel: {subject: {used: ...}}` takes from `drawn` as the run does, before the member's files are looked for: the analysis passes where `drawn` was run, as its run does, and waits for `drawn` where it was not."""
+    from types import SimpleNamespace
+
+    from tvbo.utils import study_checks
+
+    if drawn:
+        xr.Dataset({"observation__member": ((), "02")}).to_netcdf(
+            analysis_io.container_path("drawn", tmp_path), engine="h5netcdf"
+        )
+    picked = _member("length", sel={"subject": {"used": {"analysis": "drawn", "output": "member"}}})
+    analyses = [
+        Analysis(name="drawn", callable={"module": "numpy", "name": "mean"}, arguments={"a": {"value": 1}}),
+        Analysis(name="picked", callable={"module": "numpy", "name": "mean"}, arguments={"a": {"used": picked}}),
+    ]
+    study = SimpleNamespace(experiments=[], analyses=analyses, datasets=[_dataset(root)])
+    assert study_checks.binding_problems(study, tmp_path) == ([], 0, 0 if drawn else 1)
+    if drawn:
+        analysis_io.run_analysis(analyses[1], tmp_path, datasets=[_dataset(root)])
+
+
 def _analyses():
     common = {
         "execution": {"backend": "tvboptim"},

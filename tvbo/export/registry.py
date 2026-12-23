@@ -372,11 +372,14 @@ def refuse_code_in_record(record, key: str) -> None:
 
 
 def render(experiment, fmt_key: str, **kwargs) -> str:
-    """Resolve *fmt_key*, lower *experiment* (:func:`tvbo.multiscale.lower`) for a format that integrates and refuse a transform aimed at a layer its network lacks (`Network.refuse_transforms_without_a_layer`), invoke its renderer with every bound argument holding its value (`SimulationExperiment.arguments_bound`), refuse a render that does not read a bound array into its module constant, prune its dead imports, and format it.
+    """Resolve *fmt_key*, lower *experiment* (:func:`tvbo.multiscale.lower`) for a format that integrates and refuse a transform aimed at a layer its network lacks (`Network.refuse_transforms_without_a_layer`) and a model, a coupling or the experiment's own functions declaring a name the format's language reserves (:func:`tvbo.codegen.code.refuse_reserved_names`), invoke its renderer with every bound argument holding its value (`SimulationExperiment.arguments_bound`), refuse a render that does not read a bound array into its module constant, prune its dead imports, and format it.
 
     All three happen here rather than in each renderer so that every backend — including the ones that render through an adapter and never touch the template helpers — is held to the same house style. Pruning precedes formatting because it edits statements and black only edits layout. See :mod:`tvbo.codegen.prune` and :mod:`tvbo.codegen.style`.
     """
+    from tvbo.adapters.base import dynamics_library
+    from tvbo.codegen.code import refuse_reserved_names
     from tvbo.run.cells import refuse_unexpanded_run_cells
+    from tvbo.utils import keyed_items
 
     fmt = resolve(fmt_key)
     if fmt.renderer is None:
@@ -391,8 +394,11 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     refuse_unhonoured_timing(experiment, fmt.key)
     refuse_undrawn_noise(experiment, fmt.key)
     refuse_code_in_record(experiment, fmt.key)
-    refuse_unexpanded_run_cells(experiment)
+    if fmt.parameter_starts is not None:
+        refuse_unexpanded_run_cells(experiment)
     network = getattr(experiment, "network", None)
+    couplings = [coupling for _, coupling in keyed_items(getattr(network, "coupling", None), "coupling")]
+    refuse_reserved_names([*dynamics_library(experiment).values(), *couplings, experiment], fmt.language)
     if fmt.parameter_starts is not None and hasattr(network, "refuse_transforms_without_a_layer"):
         network.refuse_transforms_without_a_layer()
     bind = getattr(experiment, "arguments_bound", None) if fmt.parameter_starts is not None else None

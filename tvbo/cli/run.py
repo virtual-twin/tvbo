@@ -20,6 +20,7 @@ from typing import Any
 import typer
 
 from tvbo.run import study as _study_run
+from tvbo.utils import coerce_value
 
 from . import _common
 
@@ -337,6 +338,8 @@ def run(
             _study_run.run_named_analyses(obj, spec, analysis, out_dir, reads=results_root, pins=pins, parts=parts)
         return
 
+    if experiment is not None and kind != "study":
+        _common.die(f"--experiment selects an experiment of a study; {spec} resolves to a {kind}, so drop --experiment.")
     options = _run_options(
         backend=backend,
         set_=set_,
@@ -421,7 +424,7 @@ def _run_options(
 def _assignments(items: list[str], flag: str, form: str) -> tuple[tuple[str, Any], ...]:
     """Each ``KEY=VALUE`` of a repeatable *flag* as a ``(key, value)`` pair, the value coerced to the type it spells."""
     pairs = (_common.parse_assignment(raw, flag, form) for raw in items)
-    return tuple((key, _common.coerce_value(value)) for key, value in pairs)
+    return tuple((key, coerce_value(value)) for key, value in pairs)
 
 
 def _parse_chunk(s: str) -> tuple[int, int]:

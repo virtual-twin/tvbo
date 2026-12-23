@@ -1,6 +1,6 @@
 """A study analysis that runs another framework's released program as a process (``callable.command`` under ``execution.backend: command``), the form a comparator takes.
 
-The toy program stands in for the Pille2026 comparators: an interpreter of its own reading an array the study hands it and writing one back, a container image binding a folder of inputs at a fixed path, a thread count swept over, and the passes timed as a run's are.
+The toy program stands in for the Pille2026 comparators: an interpreter of its own reading an array the study hands it and writing one back, a container image binding a folder of inputs at a fixed path, a thread count swept over, and the evaluations timed as a run's are.
 """
 
 import os
@@ -21,7 +21,7 @@ import os, sys
 import numpy as np
 assert not os.listdir("."), "the working directory was not emptied"
 with open(sys.argv[3], "a") as log:
-    log.write("pass\\n")
+    log.write("evaluation\\n")
 np.save("y.npy", 2 * np.load(sys.argv[1]) + float(sys.argv[2]))
 np.savetxt("total.txt", [float(sys.argv[2])])
 """
@@ -29,7 +29,7 @@ np.savetxt("total.txt", [float(sys.argv[2])])
 
 @pytest.fixture
 def study(tmp_path):
-    """A study root with the toy program and its pass log as files, and a container `source` holding the array `w` it doubles."""
+    """A study root with the toy program and its log of evaluations as files, and a container `source` holding the array `w` it doubles."""
     root = tmp_path / "Toy2000"
     (root / "sourcedata").mkdir(parents=True)
     (root / "Toy2000.yaml").write_text("tvbo_class: tvbo:SimulationStudy\ncitekey: Toy2000\n")
@@ -93,7 +93,7 @@ def test_a_command_reads_its_inputs_and_writes_arrays_the_container_holds(study)
     assert ds["observation__y"].dims == ("node", "time")
     assert float(ds["observation__total"]) == 1.0
     assert not any(str(v).startswith("observation__timing__") for v in ds.data_vars)
-    assert (study / "log.txt").read_text() == "pass\n"
+    assert (study / "log.txt").read_text() == "evaluation\n"
     record = yaml.safe_load(analysis_io._dref.sidecar_path(path).read_text())
     assert record["command"]["name"] == "toy"
     assert record["command"]["argv"] == ["{python}", "{program}", "{w}", "{offset}", "{log}"]
@@ -101,12 +101,12 @@ def test_a_command_reads_its_inputs_and_writes_arrays_the_container_holds(study)
     assert record["arguments"]["program"] == {"used": {"iri": "sourcedata/program.py"}}
 
 
-def test_a_timed_command_runs_every_pass_from_an_empty_directory_and_stores_a_run_record(study):
+def test_a_timed_command_runs_every_evaluation_from_an_empty_directory_and_stores_a_run_record(study):
     """Under `execution.timing` the process runs warmup + repeats times, each in an emptied working directory, and the record has a run's names, with part `command` and no device memory."""
     ds, _ = _run(_command(timing={"warmup": 2, "repeats": 3}), study)
-    assert (study / "log.txt").read_text() == "pass\n" * 5
+    assert (study / "log.txt").read_text() == "evaluation\n" * 5
     wall = analysis_io._dref.output_array(ds, None, "timing__wall_time")
-    assert wall.dims == ("pass",) and wall.sizes["pass"] == 3 and (wall > 0).all()
+    assert wall.dims == ("evaluation",) and wall.sizes["evaluation"] == 3 and (wall > 0).all()
     assert list(ds["observation__timing__part_wall_time"]["part"].values) == ["command"]
     assert float(ds["observation__timing__finite"]) == 1.0
     assert float(ds["observation__timing__first_call"]) > 0
@@ -115,7 +115,7 @@ def test_a_timed_command_runs_every_pass_from_an_empty_directory_and_stores_a_ru
 
 
 def test_a_timed_command_records_a_non_finite_output_rather_than_refusing_it(study):
-    """`timing__finite` states whether the last pass wrote finite values, as a run's does."""
+    """`timing__finite` states whether the last evaluation wrote finite values, as a run's does."""
     ds, _ = _run(_command(timing={"repeats": 1}, arguments=_arguments(offset={"value": "nan"})), study)
     assert float(ds["observation__timing__finite"]) == 0.0
 
@@ -126,8 +126,8 @@ def test_a_swept_argument_stacks_outputs_and_timing_along_its_axis(study):
     analysis.explorations = _explorations(offset=[1, 4])
     ds, _ = _run(analysis, study)
     np.testing.assert_array_equal(ds["observation__total"].sel(offset=4).values, 4.0)
-    assert ds["observation__timing__wall_time"].dims == ("offset", "pass")
-    assert (study / "log.txt").read_text() == "pass\n" * 6
+    assert ds["observation__timing__wall_time"].dims == ("offset", "evaluation")
+    assert (study / "log.txt").read_text() == "evaluation\n" * 6
 
 
 def test_an_interpreter_that_is_not_there_is_refused_by_name(study):
@@ -194,7 +194,11 @@ def test_a_container_image_or_runtime_that_is_not_there_is_refused(study, runtim
         (lambda a: setattr(a.arguments["offset"], "value", [1, 2]), ValueError, "argument 'offset'.*is a list; sweep"),
         (lambda a: setattr(a.callable.command, "binds", ["{log}:/log"]), ValueError, "declares `binds` and no `container`"),
         (lambda a: setattr(a.callable, "module", "toy"), ValueError, "declared with no `module`"),
-        (lambda a: a.callable.command.outputs["y"].__setattr__("file", "../y.npy"), ValueError, "outside the pass's working"),
+        (
+            lambda a: a.callable.command.outputs["y"].__setattr__("file", "../y.npy"),
+            ValueError,
+            "outside the evaluation's working",
+        ),
         (
             lambda a: a.callable.command.outputs["y"].__setattr__("file", "z.npy"),
             FileNotFoundError,
@@ -234,7 +238,7 @@ def test_a_command_declaration_that_cannot_hold_is_refused_by_name(study, change
 
 
 def test_an_argument_named_like_the_working_directory_is_refused(study):
-    """`workdir` is the placeholder of the pass's working directory."""
+    """`workdir` is the placeholder of the evaluation's working directory."""
     analysis = _command(
         argv=["{python}", "{program}", "{w}", "{offset}", "{log}", "{workdir}"], arguments=_arguments(workdir={"value": "x"})
     )
@@ -298,7 +302,7 @@ def test_a_relative_file_reference_resolves_under_the_study_root(study, monkeypa
 ALLOCATE = "import sys, numpy as np; a = np.ones(int(sys.argv[1]) * 131072); a += 1; np.save('y.npy', a[:1])"
 
 
-def test_peak_memory_is_the_largest_pass_of_each_cell_alone(study):
+def test_peak_memory_is_the_largest_evaluation_of_each_cell_alone(study):
     """`timing__peak_memory` is the peak of the cell's own processes, so a small cell timed after a large one does not inherit its peak."""
     (study / "sourcedata" / "allocate.py").write_text(ALLOCATE)
     analysis = _command(
@@ -473,7 +477,7 @@ PYTHON = {"python": {"value": sys.executable}}
         "uv-run-wrapped",
         "conda-run-wrapped",
         "apptainer-wrapped",
-        "null-pass",
+        "null-argv",
         "flag-value",
         "flag-swept",
         "study-code",
@@ -662,8 +666,8 @@ def test_a_file_is_read_once_per_process_for_each_size_and_modification_time(stu
     assert count == 2 and len(reads) == 3
 
 
-def test_a_timed_command_names_its_machine_and_records_no_baseline_without_a_null_pass(study):
-    """Every timing variable carries the machine as attributes; a command that declares no `null_argv` has no pass that imported its code and read its inputs without working, so it records no baseline rather than one its peak less which would hold start-up and input reading."""
+def test_a_timed_command_names_its_machine_and_records_no_baseline_without_a_null_argv(study):
+    """Every timing variable carries the machine as attributes; a command that declares no `null_argv` has no evaluation that imported its code and read its inputs without working, so it records no baseline rather than one its peak less which would hold start-up and input reading."""
     import socket
 
     ds, _ = _run(_command(timing={"warmup": 0, "repeats": 1}), study)
@@ -673,19 +677,19 @@ def test_a_timed_command_names_its_machine_and_records_no_baseline_without_a_nul
     assert "observation__timing__baseline_memory" not in ds
 
 
-def test_a_null_pass_is_timed_as_its_own_part_and_kept_out_of_the_wall_time(study):
-    """A declared `null_argv` runs the same passes as part `null` before the command's, its largest peak is the baseline, and the wall time and first call are the command's alone."""
+def test_a_null_argv_is_timed_as_its_own_part_and_kept_out_of_the_wall_time(study):
+    """A declared `null_argv` runs the same evaluations as part `null` before the command's, its largest peak is the baseline, and the wall time and first call are the command's alone."""
     analysis = _command(timing={"warmup": 1, "repeats": 2}, null_argv=["{python}", "-c", "pass"])
     ds, _ = _run(analysis, study)
     parts = ds["observation__timing__part_wall_time"]
     assert list(parts["part"].values) == ["null", "command"]
     np.testing.assert_allclose(ds["observation__timing__wall_time"].values, parts.sel(part="command").values)
     assert 0 < float(ds["observation__timing__baseline_memory"]) <= float(ds["observation__timing__peak_memory"])
-    assert (study / "log.txt").read_text() == "pass\n" * 3
+    assert (study / "log.txt").read_text() == "evaluation\n" * 3
 
 
-def test_a_tvbo_run_states_its_peak_before_the_first_pass_as_the_baseline(monkeypatch):
-    """The first timed run of a process reads its peak before the first pass of its first part, so the peak less it is what the passes added."""
+def test_a_tvbo_run_states_its_peak_before_the_first_evaluation_as_the_baseline(monkeypatch):
+    """The first timed run of a process reads its peak before the first evaluation of its first part, so the peak less it is what the evaluations added."""
     from tvbo.run import timing as timing_module
 
     monkeypatch.setattr(timing_module, "_TIMED_IN_PROCESS", False)
@@ -697,7 +701,7 @@ def test_a_tvbo_run_states_its_peak_before_the_first_pass_as_the_baseline(monkey
 
 
 def test_a_tvbo_run_after_another_in_its_process_records_no_baseline_and_says_why(monkeypatch):
-    """A process's peak only grows, so after an earlier timed run of the same process the peak less any baseline would not be what the later passes added: the later record keeps its peak, records no baseline, and says why in an attribute of the peak; a run measured in processes of its own (a command) is not affected."""
+    """A process's peak only grows, so after an earlier timed run of the same process the peak less any baseline would not be what the later evaluations added: the later record keeps its peak, records no baseline, and says why in an attribute of the peak; a run measured in processes of its own (a command) is not affected."""
     from tvbo.run import timing as timing_module
 
     monkeypatch.setattr(timing_module, "_TIMED_IN_PROCESS", False)
@@ -717,7 +721,7 @@ XEON, EPYC = {"cpu_model": "Intel Xeon Gold 6140"}, {"cpu_model": "AMD EPYC 9334
 
 def _timing_source(root, name, host, machine=XEON):
     path = analysis_io.container_path(name, root / "derivatives" / "tvbo")
-    wall = xr.DataArray(np.ones(2), dims=["pass"], attrs={"host": host, **machine})
+    wall = xr.DataArray(np.ones(2), dims=["evaluation"], attrs={"host": host, **machine})
     xr.Dataset({"observation__timing__wall_time": wall}).to_netcdf(path, engine="h5netcdf")
 
 
@@ -759,7 +763,8 @@ def test_a_stack_compares_machines_along_its_declared_axis_and_labels_each_entry
     analysis = Analysis(
         name="speedup", equation={"rhs": "x.mean()"}, arguments={"x": {"stack": {"dims": ["device"], "entries": entries}}}
     )
-    x = analysis_io._kwargs_of(analysis, analysis_io.reference_context(study / "derivatives" / "tvbo", source_dir=study))["x"]
+    refs = analysis_io.reference_context(study / "derivatives" / "tvbo", source_dir=study)
+    x = analysis_io._kwargs_of(analysis, refs)[0]["x"]
     assert (
         x.sel(device="gpu")["cpu_model"].item() == "AMD EPYC 9334" and x.sel(device="gpu")["gpu_model"].item() == "NVIDIA H200"
     )
@@ -775,7 +780,8 @@ def test_a_stack_of_one_machine_keeps_it_as_attributes(study):
     analysis = Analysis(
         name="mean", equation={"rhs": "x.mean()"}, arguments={"x": {"stack": {"dims": ["run"], "entries": entries}}}
     )
-    x = analysis_io._kwargs_of(analysis, analysis_io.reference_context(study / "derivatives" / "tvbo", source_dir=study))["x"]
+    refs = analysis_io.reference_context(study / "derivatives" / "tvbo", source_dir=study)
+    x = analysis_io._kwargs_of(analysis, refs)[0]["x"]
     assert x.attrs["cpu_model"] == "Intel Xeon Gold 6140" and "cpu_model" not in x.coords
 
 

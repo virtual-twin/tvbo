@@ -86,14 +86,9 @@ def _hoist_coupling_parameters(parameters) -> None:
 
 
 def _fill_network_couplings(network):
-    """Fill each of *network*'s couplings from the function it names, then give it the default post-expression where it still declares none.
-
-    An entry is keyed by its role in the network ('excitatory', 'delayed'), so the function it instantiates is what its ``iri`` states — written ``iri:`` or under the older spelling ``type:``, which the schema declares as an alias of it. One that already carries its expressions names nothing to fill. The default comes after the fill, so a curated function's own post-expression is the one its coupling takes (`Coupling.fill_post_expression`). A parameter nothing reads is refused where a backend reads the couplings (`BaseAdapter.resolve_couplings`), not here, so an experiment or result saved with one still loads.
-    """
+    """Fill each of *network*'s couplings from the function it names (`Coupling.filled`). A parameter nothing reads is refused where a backend reads the couplings (`BaseAdapter.resolve_couplings`), not here, so an experiment or result saved with one still loads."""
     for coup in network_couplings(network).values():
-        if not getattr(coup, "pre_expression", None):
-            coup.enrich()
-        coup.fill_post_expression()
+        coup.filled()
 
 
 def _resolve_coupling(experiment):
@@ -185,6 +180,38 @@ def _reject_unnamed_members(experiment) -> None:
             entries = getattr(model, slot, None)
             if entries:
                 _reject_unnamed(kind, entries)
+
+
+def _refuse_written_names(experiment) -> None:
+    """Refuse an observation or exploration of *experiment* whose name, its key or its ``name``, meets in the result container a name tvbo gives a meaning there or the name of another entry, each as the container spells it (`tvbo.data.experiment_result_io.container_name`).
+
+    An observation is stored under its bare key at the top of a sweep's container and beside what tvbo writes under the integration, an exploration and an algorithm, so it may take no name of `tvbo.data.experiment_result_io.WRITTEN_NAMES` and no slot of the experiment. An exploration's name is only the first segment of its outputs (``<exploration>__results``) and a part of the timing record, whose forward run is the part ``integration``, and the container's tree reads its outputs as a group of that name, so it may take no name of `tvbo.data.experiment_result_io.PART_NAMES` or `tvbo.data.experiment_result_io.AXIS_NAMES` and no slot of the experiment. Two entries of one section, observations, explorations, algorithms, optimizations, inferences or continuations, spelled alike in the container (``x_mean`` and ``x__mean``) would write one variable, since each key leads the names of its outputs.
+
+    Raises:
+        ValueError: Naming the entries and the name they take.
+    """
+    from tvbo.data.experiment_result_io import AXIS_NAMES, PART_NAMES, WRITTEN_NAMES, container_name
+
+    slots = set(type(experiment).model_fields)
+    who = getattr(experiment, "label", None) or getattr(experiment, "id", None)
+    for slot, taken, listed in (
+        ("observations", slots | WRITTEN_NAMES, "WRITTEN_NAMES"),
+        ("explorations", slots | PART_NAMES | AXIS_NAMES, "PART_NAMES` or `AXIS_NAMES"),
+        *((slot, frozenset(), "") for slot in ("algorithms", "optimizations", "inferences", "continuations")),
+    ):
+        spelled: dict[str, str] = {}
+        for key, entry in keyed_items(getattr(experiment, slot, None), slot):
+            for name in dict.fromkeys(str(n) for n in (key, getattr(entry, "name", None)) if n is not None):
+                written = container_name(name)
+                if written in taken:
+                    raise ValueError(
+                        f"{slot} {name!r} of experiment {who!r} would take a name the result already uses, {written!r}, a slot of the experiment or a name tvbo writes into the result container itself (`tvbo.data.experiment_result_io.{listed}`); give it a name of its own."
+                    )
+                first = spelled.setdefault(written, str(key))
+                if first != str(key):
+                    raise ValueError(
+                        f"{slot} {first!r} and {str(key)!r} of experiment {who!r} are both written to the result container as {written!r}, which collapses a run of underscores; give them names that differ there."
+                    )
 
 
 def axis_values(axis):
@@ -349,11 +376,16 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def settle(self) -> None:
         """Give this experiment what it runs with, from what it declares; idempotent.
 
-        Every addressed name is held to being a name. ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. An observation naming a curated model by ``iri`` takes that model's pipeline, parameters and class reference where it states none of its own, and the helper functions the model ships join the experiment's. A network is given where none is declared and settled against the recipe's directory, and then each of its couplings, the ones its file states among them, is filled from the function it names. An integrator is given where none is declared and populated from the ontology, so a loaded one ends up populated exactly like a defaulted one.
+        Every addressed name is held to being a name, no observation or exploration takes a name the result already uses (`_refuse_written_names`), each value an exploration axis lists as text that spells a number is read as one where the axis's slot is numeric (`tvbo.run.cells.numbers_from_text`), and an exploration the backend evaluates in one program lists numbers only (`tvbo.run.cells.refuse_whole_run_values`). ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. An observation naming a curated model by ``iri`` takes that model's pipeline, parameters and class reference where it states none of its own, and the helper functions the model ships join the experiment's. A network is given where none is declared and settled against the recipe's directory, and then each of its couplings, the ones its file states among them, is filled from the function it names. An integrator is given where none is declared and populated from the ontology, so a loaded one ends up populated exactly like a defaulted one.
 
         Coupling resolution (incoming states, the default network coupling) is deliberately left to `configure`, so it runs at the execution boundary across all backends and the resolved state is observable only once the experiment is explicitly prepared.
         """
+        from tvbo.run.cells import numbers_from_text, refuse_whole_run_values
+
         _reject_unnamed_members(self)
+        _refuse_written_names(self)
+        numbers_from_text(self)
+        refuse_whole_run_values(self)
 
         if getattr(self, "model", None) and not getattr(self, "dynamics", None):
             self.dynamics = _dm().Dynamics(name=self.model)
@@ -1084,6 +1116,8 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         - `"autodiff"` / `"jax"`: the JAX `kernel` callable (JIT-compiled unless `jit=False`).
         - `"pde"` / `"pde-fem"` / `"pde-python"`: the generated namespace.
 
+        What it returns computes at the 64-bit setting JAX has in force where it is called, which the tvboptim script sets to the declared `execution.precision` when it is executed.
+
         Args:
             format: Backend identifier selecting what to build.
             rendered_code: Optional pre-rendered backend script to execute instead of calling `render_code(format)`. When given, no code is generated: the string is executed as-is, so a kit frozen once (via `render_code(format)`) runs on a stock tvbo runtime with no codegen step. Must match `format`. When `None` (default) the behaviour is unchanged — the code is rendered on the fly.
@@ -1695,18 +1729,30 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             initial_conditions: Optional history to seed the simulation (used by the JAX backend); defaults to conditions collected from the experiment.
             results_root: Directory under which sibling experiments' saved results are searched when this experiment's `initial_state.method == from_experiment` (see `_resolve_from_experiment_seed`). Defaults to the current directory; the CLI passes the run's output-directory parent.
             rendered_code: Optional pre-rendered backend script executed instead of generating code at run time (forwarded to `execute`). All orchestration around it — subject/dataset resolution, seeds, network observations, saving — is unchanged, so a frozen script and the from-spec render produce byte-identical results. `None` (default) keeps the render-at-runtime behaviour.
-            **kwargs: Backend-specific run options. A `duration` value is applied to the integration settings before running, `active_subject` and `active_session` name the subject the run is of and the session of that subject (`_activate_subject`), and other keys (e.g. `benchmark`, `mode`) are passed through to the backend runner.
+            **kwargs: Backend-specific run options. `enable_x64`, where given, decides whether the run computes in 64 bits in place of `execution.precision`. A `duration` value is applied to the integration settings before running, `active_subject` and `active_session` name the subject the run is of and the session of that subject (`_activate_subject`), and other keys (e.g. `benchmark`, `mode`) are passed through to the backend runner.
+
+        The run computes at the declared `execution.precision` whatever 64-bit setting JAX has where it is called, a caller's `enable_x64` context included, and leaves JAX's process-wide setting and the calling thread's own as it found them (`tvbo.utils.jax_precision.computing_at`), so what the process computes after a float32 run is not computed in float32.
 
         Returns:
             An `ExperimentResult` holding the integrated time series and any observations, with `source` set to this experiment.
+
+        Raises:
+            StudyRunError: The experiment declares a package this environment lacks or holds at a version it excludes; a run inside one that checked its own packages already, a study's or a sweep's, asks for none (:func:`tvbo.run.study.declared_checked`).
 
         Everything the backend needs but the spec does not carry inline is resolved just before the call: network-sourced observations such as an empirical FC target, this subject's dataset-sourced targets reconciled to the model's node labels, parameters sourced from another experiment's operating point (injected as `seed_params`), exploration-builder arguments sourced from another experiment (injected as `builder_data`), and, against *results_root*, the network's ``used:`` references and the arguments bound to another run's or an analysis's output, which the rendered code carries as literals (`references_bound`). Each is set only when present, so an experiment declaring none is unaffected.
 
         """
         from tvbo.adapters.base import require_observations
+        from tvbo.run.study import declared_checked
+        from tvbo.utils.jax_precision import computing_at
 
+        x64 = kwargs.pop("enable_x64", None)
         self._activate_subject(kwargs)
-        with self.references_bound(results_root, arguments=rendered_code is None):
+        with (
+            declared_checked(self),
+            computing_at(self._declares_x64() if x64 is None else bool(x64)),
+            self.references_bound(results_root, arguments=rendered_code is None),
+        ):
             result = self._run_backend(format, initial_conditions, results_root, rendered_code, **kwargs)
             require_observations(self, result, self._backend(format))
         return result
@@ -1714,6 +1760,10 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def _backend(self, format=None) -> str:
         """The backend a run uses: *format*, else the experiment's declared ``execution.backend``, else tvboptim."""
         return format or getattr(getattr(self, "execution", None), "backend", None) or "tvboptim"
+
+    def _declares_x64(self) -> bool:
+        """Whether a run computes in 64 bits: its ``execution.precision`` is ``float64`` or unset, the schema's default."""
+        return str(getattr(self.execution, "precision", None) or "float64") == "float64"
 
     def _activate_subject(self, kwargs: dict) -> None:
         """Take the subject a run is of and the session of that subject out of its *kwargs*, so that every reference the run reads follows them and no backend runner receives either.
@@ -1788,7 +1838,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                 """Run *simulator* over the declared window: the simulator, the step it opened at, and what its monitors recorded. TVB stamps step k at k * dt, and `execute`'s one configure on a history of H rows counted H - 1 steps before the first."""
                 return simulator, simulator.current_step, simulator.run(**kwargs)
 
-            # A timed pass integrates a simulator built anew from the same script, off the clock, so every pass covers the declared window from the declared opening.
+            # A timed evaluation integrates a simulator built anew from the same script, off the clock, so every evaluation covers the declared window from the declared opening.
             simulator_, start_step, simres = (
                 integrate(build())
                 if timing is None
@@ -1959,12 +2009,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         elif format.lower() in ["autodiff", "jax"]:
             state = self.collect_state(initial_conditions=initial_conditions)
-            if kwargs.get("enable_x64", True):
-                jax.config.update("jax_enable_x64", True)
-                state = state.convert_dtype(target_dtype=jnp.float64)
-            else:
-                jax.config.update("jax_enable_x64", False)
-                state = state.convert_dtype(target_dtype=jnp.float32)
+            state = state.convert_dtype(target_dtype=jnp.float64 if jax.config.read("jax_enable_x64") else jnp.float32)
 
             jax_model, _jax_ns = self.execute(format="jax", _return_namespace=True, rendered_code=rendered_code, **kwargs)
             _run_fn = _jax_ns.get("run_experiment")
@@ -2593,10 +2638,11 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                 )
 
     def _validate_fit_controls(self) -> None:
-        """Hold each algorithm's wall-time budget to a positive number of seconds, its budget to a caller that does not trace it (`tvbo.classes.optimization.refuse_budget_under_a_trace`), its history interval and stage history to an algorithm that keeps such a history (`refuse_unkept_history`), and each optimization's gradient clip, wall-time budget, history interval and multi-start declaration to what its fit honours (`tvbo.classes.optimization.refuse_unhonoured_fit_controls`)."""
+        """Hold each algorithm's wall-time budget to a positive number of seconds, its budget to a caller that does not trace it (`tvbo.classes.optimization.refuse_budget_under_a_trace`), its history interval and stage history to an algorithm that keeps such a history (`refuse_unkept_history`), its tracked quantities to names its history does not keep for itself (`refuse_reserved_tracks`), and each optimization's gradient clip, wall-time budget, history interval and multi-start declaration to what its fit honours (`tvbo.classes.optimization.refuse_unhonoured_fit_controls`)."""
         from tvbo.classes.optimization import (
             refuse_budget_under_a_trace,
             refuse_nonpositive_budget,
+            refuse_reserved_tracks,
             refuse_unhonoured_fit_controls,
             refuse_unkept_history,
         )
@@ -2607,6 +2653,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             refuse_nonpositive_budget(f"algorithm {name!r}", getattr(algorithm, "wall_time_budget", None))
         refuse_budget_under_a_trace(algorithms, explorations, self.dataset_on_device())
         refuse_unkept_history(algorithms, explorations, self.dataset_on_device())
+        refuse_reserved_tracks(algorithms)
         optimizations = keyed_items(self.optimizations, "optimizations")
         for name, optimization in optimizations:
             refuse_unhonoured_fit_controls(str(name), optimization, explorations, algorithms, len(optimizations))

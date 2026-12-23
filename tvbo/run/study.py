@@ -8,17 +8,21 @@ Nothing here exits the process. A run that refuses its input or cannot finish ra
 from __future__ import annotations
 
 import difflib
+import functools
 import logging
 import re
 import shlex
 from collections.abc import Iterable, Sequence
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from tvbo.datamodel.dialect import slot_record, state_nulls
 from tvbo.run.backends import effective_backend, resolve_backend
 from tvbo.run.workflow import declared_requirements, dynamics_parameter, extract_axes, is_per_node, unmet_requirements
+from tvbo.utils import keyed_items
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +32,10 @@ class StudyRunError(RuntimeError):
 
     Raised only where that message is the whole story, so it is addressed to the person who asked for the run rather than to a traceback reader.
     """
+
+
+CELL_ERRORS = (StudyRunError, ValueError, LookupError, OSError)
+"""What pinning a cell (:func:`apply_axis_pins`), and building what its pins set, raises where the cell cannot be built."""
 
 
 @dataclass(frozen=True)
@@ -298,6 +306,23 @@ def require_declared(*owners) -> None:
         )
 
 
+_DECLARED_CHECKED: ContextVar[bool] = ContextVar("tvbo_declared_checked", default=False)
+
+
+@contextmanager
+def declared_checked(*owners):
+    """The scope of a run of *owners*, whose declared packages are checked on entry (:func:`require_declared`) unless a run enclosing it checked its own; nothing run inside asks again, since a study's ``workflow`` may replace the packages one of its experiments declares (:func:`tvbo.run.workflow.required`)."""
+    if _DECLARED_CHECKED.get():
+        yield
+        return
+    require_declared(*owners)
+    token = _DECLARED_CHECKED.set(True)
+    try:
+        yield
+    finally:
+        _DECLARED_CHECKED.reset(token)
+
+
 def _running(study, experiments: list, analyses: list):
     """*study* holding only what one run of it runs: *experiments*, *analyses*, and none of its sub-studies, each of which runs on its own."""
     return study.model_copy(update={"experiments": experiments, "analyses": analyses, "studies": None})
@@ -385,20 +410,17 @@ def _record_run(ctx: dict | None, experiment, saved) -> None:
 def apply_overrides(experiment, overrides: Iterable[tuple[str, Any]]) -> list:
     """Apply ``(dotted.path, value)`` overrides to a resolved experiment in place, and return what they invalidated.
 
-    Traverses attributes and keyed collections (LinkML keyed dicts) so one recipe can stay the single source of truth while a run uses test settings. A key of a mapping may itself hold dots (`explorations.sweep.space.Model.g.domain.n`). A mapping set on a slot that holds one record class is built as that record (:func:`_record_for_slot`), as the recipe would have built it. Mutates the loaded object only — the recipe file is untouched.
+    Traverses attributes and keyed collections (LinkML keyed dicts) so one recipe can stay the single source of truth while a run uses test settings. A key of a mapping may itself hold dots (`explorations.sweep.space.Model.g.domain.n`). A mapping set on a slot that holds one record class is built as that record (:func:`_record_for_slot`), and one set as an entry of a keyed collection as a record of the collection's class named by its key (:func:`set_slot`), as the recipe would have built either. A slot set to none over a value is one the record states as null (:func:`tvbo.datamodel.dialect.state_nulls`), so the record written out, a kit's frozen spec among them, says so instead of taking the curated value back. Mutates the loaded object only — the recipe file is untouched.
 
     Anything on the path that has already MATERIALISED from its declaration is invalidated before the value is written, and the path is then walked again, so what the invalidation puts back (the nodes and the count a node selection replaced) cannot overwrite the value and the rebuild starts from it. Without this an override of, say, a graph generator's connectome is reported and then ignored — the network resolved at load time and keeps the matrix it built — and the run completes, looks right, and is not the run that was asked for. An override of the experiment's ``execution.random_seed`` invalidates its network when the network drew a random subset of its source's nodes from it (:func:`_invalidate_drawn_network`), so the rebuild draws again. The invalidated objects are returned once each, in the order the overrides reached them, for :func:`rebuild_invalidated` to rebuild after every override has landed, since a declaration several overrides change together is consistent only at the end.
     """
+    from tvbo.run.cells import slot_step
 
     def _step(cur, seg):
-        if isinstance(cur, dict) and seg in cur:
-            return cur[seg]
-        if hasattr(cur, seg):
-            return getattr(cur, seg)
-        try:  # LinkML keyed collection (dict-like __getitem__)
-            return cur[seg]
-        except Exception as e:
-            raise StudyRunError(f"--set: cannot resolve {seg!r} on {type(cur).__name__}") from e
+        try:
+            return slot_step(cur, seg)
+        except LookupError as e:
+            raise StudyRunError(f"--set: {e}") from e
 
     def _walk(segs) -> list:
         chain = [experiment]
@@ -423,20 +445,12 @@ def apply_overrides(experiment, overrides: Iterable[tuple[str, Any]]) -> list:
     for path, value in overrides:
         segs = _keys(path)
         target = _invalidate_on_path(_walk(segs[:-1])) or _invalidate_drawn_network(experiment, segs)
-        cur, leaf = _walk(segs[:-1])[-1], segs[-1]
+        chain = _walk(segs[:-1])
         try:
-            value = _record_for_slot(cur, leaf, value)
+            value = _record_for_slot(chain[-1], segs[-1], value)
         except (TypeError, ValueError) as exc:
             raise StudyRunError(f"--set {path}: {exc}") from exc
-        if isinstance(cur, dict):
-            cur[leaf] = value
-        elif hasattr(cur, leaf):
-            setattr(cur, leaf, value)
-        else:
-            try:
-                cur[leaf] = value
-            except Exception:
-                setattr(cur, leaf, value)
+        set_slot(chain, segs, value)
         if target is not None:
             invalidated.setdefault(id(target), target)
         logger.info(
@@ -445,18 +459,78 @@ def apply_overrides(experiment, overrides: Iterable[tuple[str, Any]]) -> list:
     return list(invalidated.values())
 
 
-def _record_for_slot(holder, leaf: str, value):
-    """*value* as the datamodel record the slot *leaf* of *holder* holds, built as a recipe builds it, when *value* is a mapping and the slot's type names one record class (``node_selection``, ``graph_generator``); any other value unchanged, a keyed collection included."""
-    import typing
+def set_slot(chain: list, segs: list[str], value) -> None:
+    """Set *value* at the last of *segs* on ``chain[-1]``, what the segments before it name from ``chain[0]``: an entry of a keyed collection a record declares as the entry a recipe declaring the value there holds (:func:`keyed_entry`), by assigning the collection anew on that record, ``chain[-2]``, so the datamodel builds the entry, named by its key, and validates it as a recipe's does; a slot of a record by assignment, one set to none over a value stated as null (:func:`tvbo.datamodel.dialect.state_nulls`); a key of any other mapping by item. Every coupling the value set is or holds, a whole network's and a network's ``coupling`` collection's included, is filled from the function it names as a loaded recipe's is (:meth:`tvbo.behaviour.coupling.CouplingBehaviour.filled`)."""
+    from tvbo.datamodel import Coupling, Network
+    from tvbo.utils import network_couplings
 
-    from pydantic import BaseModel
+    cur, leaf = chain[-1], segs[-1]
+    if isinstance(cur, dict) and len(chain) > 1 and segs[-2] in getattr(type(chain[-2]), "model_fields", {}):
+        owner, collection = chain[-2], segs[-2]
+        setattr(owner, collection, {**cur, leaf: keyed_entry(owner, collection, leaf, value)})
+        held = getattr(owner, collection)[leaf]
+    elif isinstance(cur, dict):
+        cur[leaf] = held = value
+    elif hasattr(cur, leaf):
+        before = getattr(cur, leaf)
+        setattr(cur, leaf, value)
+        held = getattr(cur, leaf)
+        if value is None and before is not None and leaf in getattr(type(cur), "model_fields", {}):
+            state_nulls(cur, {leaf})
+    else:
+        try:
+            cur[leaf] = held = value
+        except Exception:
+            setattr(cur, leaf, value)
+            held = value
+    couplings = network_couplings(held) if isinstance(held, Network) else held if isinstance(held, dict) else {leaf: held}
+    for coupling in couplings.values():
+        if isinstance(coupling, Coupling):
+            coupling.filled()
 
-    field = getattr(type(holder), "model_fields", {}).get(leaf)
-    if not isinstance(value, dict) or field is None:
+
+def keyed_entry(owner, collection: str, key: str, value):
+    """*value* as the entry *key* of *owner*'s keyed *collection* holds it where a recipe declares *value* there: its shortcuts lifted as the loader lifts them, and, where it names the record the collection holds there or none (``iri``), merged over that entry as a recipe refining the record states it, a null dropping its key (:func:`tvbo.utils.deep_merge`) and stated as null by the entry, beside the nulls the held one states (:func:`tvbo.datamodel.dialect.restate_nulls`), so ``dynamics.parameters.a: {value: 1.0}`` keeps the domain and description of ``a``, ``domain: null`` leaves it unbounded, and ``algorithm: null`` leaves the slot at its default; a value naming another record, or set where the collection holds none, is a new record, which takes nothing from the held one and is built as a recipe builds it, its ``iri`` expanded before its nulls apply; *value* as given where it is a built record.
+
+    Raises:
+        ValueError: *value* states a name other than *key*, naming both.
+    """
+    from tvbo.behaviour._enrich import _schema_class
+    from tvbo.datamodel.dialect import KEYED_COLLECTIONS, STATED_NULLS, fold_aliases, lift_shortcuts, restate_nulls
+    from tvbo.utils import deep_merge, record_dict
+
+    schema_class = _schema_class(type(owner))
+    identifier = KEYED_COLLECTIONS.get(schema_class, {}).get(collection)
+    if isinstance(value, dict) and value.get(identifier, key) != key:
+        raise ValueError(
+            f"the entry {key!r} of `{collection}` states the {identifier} {value[identifier]!r}, and an entry is named by its key; leave its {identifier} out, or set the entry {value[identifier]!r}"
+        )
+    if hasattr(value, "model_fields"):
         return value
-    hint = field.annotation
-    records = [t for t in typing.get_args(hint) or (hint,) if isinstance(t, type) and issubclass(t, BaseModel)]
-    return records[0](**value) if len(records) == 1 else value
+    stated = lift_shortcuts(schema_class, fold_aliases(schema_class, {collection: {key: value}}))[collection][key]
+    held = (getattr(owner, collection, None) or {}).get(key)
+    iri = getattr(held, "iri", None)
+    if held is None or not isinstance(stated, dict) or stated.get("iri", iri) != iri:
+        return stated
+    member = _schema_class(type(held))
+    merged = restate_nulls(member, deep_merge(restate_nulls(member, record_dict(held)), stated, drop_null=True), stated)
+    nulls = merged.pop(STATED_NULLS, ())
+    merged.pop("iri", None)  # The held entry is expanded already; a second expansion brings a nulled slot back.
+    entry = type(held)(**merged)
+    if iri is not None:
+        entry.iri = iri
+    state_nulls(entry, nulls)
+    return entry
+
+
+def _record_for_slot(holder, leaf: str, value):
+    """*value* as the datamodel record the slot *leaf* of *holder* holds, built as a recipe builds it, its ``iri`` expanded before its nulls apply, when *value* is a mapping and the slot holds one record class (:func:`~tvbo.datamodel.dialect.slot_record`), such as ``node_selection`` or ``graph_generator``; any other value unchanged, a keyed collection included."""
+    from tvbo.behaviour._enrich import _schema_class
+
+    if not isinstance(value, dict):
+        return value
+    record, keyed = slot_record(_schema_class(type(holder)), leaf)
+    return record(**value) if record is not None and not keyed else value
 
 
 def _invalidate_on_path(chain: list):
@@ -472,13 +546,18 @@ def _invalidate_on_path(chain: list):
     return None
 
 
-def _invalidate_drawn_network(experiment, segs: list[str]):
-    """Invalidate *experiment*'s network when the override path *segs* sets the ``execution.random_seed`` the network drew a random subset of its source's nodes from, so the rebuild draws again from the seed set. Returns the network invalidated, or ``None``."""
+def _seed_redraws_network(experiment, segs: list[str]) -> bool:
+    """Whether the override path *segs* sets the ``execution.random_seed`` *experiment*'s network drew a random subset of its source's nodes from."""
     network = getattr(experiment, "network", None)
-    if segs not in (["execution"], ["execution", "random_seed"]) or network is None or not network._draws_a_subset():
+    return segs in (["execution"], ["execution", "random_seed"]) and network is not None and network._draws_a_subset()
+
+
+def _invalidate_drawn_network(experiment, segs: list[str]):
+    """Invalidate *experiment*'s network where the override path *segs* sets the seed it drew its nodes from (:func:`_seed_redraws_network`), so the rebuild draws again from the seed set. Returns the network invalidated, or ``None``."""
+    if not _seed_redraws_network(experiment, segs):
         return None
-    network.invalidate_resolution()
-    return network
+    experiment.network.invalidate_resolution()
+    return experiment.network
 
 
 def rebuild_invalidated(objects, experiment=None) -> None:
@@ -534,17 +613,61 @@ def apply_axis_pins(experiment, pins: Iterable[tuple[str, Any]]) -> None:
 
     For each ``(parameter, value)``: set the axis's parameter on the experiment so the base (representative) run uses it — every DECLARED observation, host or not, is computed on that run, so this is what makes a fanned cell's host observation land at the cell's coordinates — AND drop that axis from every exploration so the sweep does not re-expand it. An exploration left with no axes is removed, collapsing the run to a single point. The run's container records each axis pinned whole as a scalar coordinate at the pinned value, so a cell of a fan-out says which point of the sweep it is and keeps the dimensions of an unpinned run.
 
+    A pin's path names a slot of the experiment, which it means in every cell, or a name, a model, coupling, network or noise parameter or an initial condition, which means something only in the experiment a cell runs (:func:`tvbo.run.cells.pin_scope`). The pins on slots are set first, an outer slot before one inside it, so a model parameter, or the amplitude of the noises a model drives, is set on the model a ``dynamics`` pin sets. Every other pin and every axis still declared, whole-run or swept inside the run, is then read on the experiment as those pins leave it, as the slots it writes (:func:`tvbo.run.cells.slots_written`), and what cannot be set together is refused (:func:`tvbo.run.cells.colliding`) before the other pins are set. A pin drops its own axis, whatever value it sets, and every axis writing exactly its slots, however that axis spells it, and records each as its coordinate under the axis's own parameter at the pin's label. A pin of a whole-run axis names one of the points the axis lists by its label (:func:`tvbo.run.cells.pinned_value`), which is set and recorded as the coordinate, so a cell of a ``dynamics`` axis is pinned and placed by the IRI of its model; a pin of any other axis sets the value it gives. A run whose pins set another model keeps the model the experiment declared before them in its result stem, none where it declared none (:func:`tvbo.adapters.bids.stem_model`), and a run whose pins set no other model names whatever model its dynamics declares when it is saved.
+
     A parameter written ``<path>[<element>]`` pins one element of a per-node parameter (:func:`_pin_element`): the element is the index its ``element:`` declares or a node label, and the other elements keep sweeping.
     """
-    for parameter, value in pins:
-        element = _ELEMENT_PIN.fullmatch(str(parameter))
-        if element is not None:
-            _pin_element(experiment, element["path"], element["element"], value)
-        else:
-            _set_axis_parameter(experiment, parameter, value)
-            if _drop_exploration_axis(experiment, parameter):
-                _record_pin(experiment, str(parameter), value)
-        logger.info(f"--pin {parameter} = {value!r}")
+    from tvbo.adapters.bids import declared_model, stem_model
+    from tvbo.run.cells import (
+        ELEMENT_PIN,
+        colliding,
+        explored_axes,
+        pin_scope,
+        pinned_value,
+        run_explorations,
+        runs_each_cell,
+        slots_written,
+    )
+
+    pins = [(str(parameter), label) for parameter, label in pins]
+    if not pins:
+        return
+    declared = stem_model(experiment)
+    whole_run = explored_axes(run_explorations(experiment))
+    elements = [pin for pin in pins if ELEMENT_PIN.fullmatch(pin[0])]
+    pins = [pin for pin in pins if not ELEMENT_PIN.fullmatch(pin[0])]
+    axes = [
+        (str(name), str(getattr(axis, "parameter", None) or key), runs_each_cell(expl))
+        for name, expl in keyed_items(getattr(experiment, "explorations", None), "explorations")
+        for key, axis in keyed_items(getattr(expl, "space", None), "space")
+    ]
+
+    def value(parameter, label):
+        try:
+            return pinned_value(whole_run[parameter], label) if parameter in whole_run else label
+        except ValueError as exc:
+            raise StudyRunError(f"--pin {parameter}={label}: {exc}") from exc
+
+    on_slots = {parameter for parameter, _ in pins if pin_scope(experiment, parameter)[0] == "slot"}
+    for parameter, label in sorted((pin for pin in pins if pin[0] in on_slots), key=lambda pin: pin[0].count(".")):
+        _set_axis_parameter(experiment, parameter, value(parameter, label))
+    slots = {parameter: set(slots_written(experiment, parameter)) for parameter in {*dict(pins), *(q for _, q, _ in axes)}}
+    if why := colliding(pins, axes, slots):
+        raise StudyRunError(f"--pin: {why}")
+    for parameter, label in pins:
+        if parameter not in on_slots:
+            _set_axis_parameter(experiment, parameter, value(parameter, label))
+        for dropped in _drop_exploration_axis(
+            experiment, lambda q, own=parameter: q == own or slots[q] == slots[own] != set()
+        ):
+            _record_pin(experiment, dropped, label)
+        logger.info(f"--pin {parameter} = {label!r}")
+    for parameter, label in elements:
+        element = ELEMENT_PIN.fullmatch(parameter)
+        _pin_element(experiment, element["path"], element["element"], label)
+        logger.info(f"--pin {parameter} = {label!r}")
+    if declared_model(experiment) != declared:
+        experiment._declared_model = declared
 
 
 def _record_pin(owner, parameter: str, value) -> None:
@@ -559,7 +682,6 @@ def pin_analysis_cell(analysis, pins: Iterable[tuple[str, Any]]) -> None:
         StudyRunError: A pin names no argument the analysis sweeps (:func:`tvbo.data.analysis_io.swept_axes`); its axis over curated functions is no argument and is not pinned.
     """
     from tvbo.data.analysis_io import CURATED_AXIS, analysis_name, cell_value, swept_axes
-    from tvbo.utils import keyed_items
 
     swept = {axis.parameter: axis for axis in swept_axes(analysis) if axis.parameter != CURATED_AXIS}
     arguments = dict(keyed_items(analysis.arguments))
@@ -570,12 +692,9 @@ def pin_analysis_cell(analysis, pins: Iterable[tuple[str, Any]]) -> None:
             )
         argument = arguments[parameter.partition(".")[2]]
         argument.value = cell_value(argument.value, value, swept[parameter])
-        _drop_exploration_axis(analysis, parameter)
+        _drop_exploration_axis(analysis, lambda p, pinned=parameter: p == pinned)
         _record_pin(analysis, parameter, argument.value)
         logger.info(f"--pin {parameter} = {value!r}")
-
-
-_ELEMENT_PIN = re.compile(r"(?P<path>[^\[\]]+)\[(?P<element>[^\[\]]+)\]")
 
 
 def _pin_element(experiment, path: str, element: str, value) -> None:
@@ -667,72 +786,98 @@ def _node_index(experiment, element: str, what: str) -> int:
 
 
 def _set_axis_parameter(experiment, parameter: str, value) -> None:
-    """Write an exploration axis's value onto its parameter target on the experiment.
+    """Write an exploration axis's value onto the slot its path names, in the scope a rendered sweep binds it in (:func:`tvbo.run.cells.pin_scope`), so a pinned run and the swept grid write the same target.
 
-    Mirrors the codegen axis classifier (tvbo-tvboptim-experiment.py.mako): ``network.<p>`` is a network scalar; ``<coupling-name>.<p>`` is a coupling parameter; anything else ``<x>.<p>`` (or a bare ``<p>``) is a dynamics parameter; and an experiment-scoped path (``execution.random_seed``, ``integration.<p>``) falls back to the :func:`apply_overrides` attribute walk, which resolves those correctly. Kept in step with that classifier so a pinned run and the swept grid write the same target.
+    A slot path is set as ``tvbo run --set`` sets it (:func:`apply_overrides`), which rebuilds what the value invalidates. A parameter's path sets the value of that parameter of the record it names on the experiment as it stands (:func:`tvbo.run.cells.parameter_holder`), the network, a network coupling, an external input or the dynamics, and a ``noise.`` path the amplitude of every noise that drives a state variable (:func:`_set_noise_amplitude`).
+
+    Raises:
+        StudyRunError: The path names nothing the experiment holds, such as a prefix that names none of its couplings, external inputs or dynamics, an initial condition, which no slot holds, or a record the experiment does not declare, or its slot does not take *value*, naming ``--pin`` and why.
     """
+    from tvbo.run.cells import parameter_holder, pin_scope, refusal, slot_step
 
-    def _set_in(coll, name) -> bool:
-        if coll is None:
-            return False
+    scope, key, leaf = pin_scope(experiment, parameter)
+    where = f"--pin: cannot resolve axis parameter {parameter!r}"
+    if scope == "slot":
         try:
-            entry = coll[name] if name in coll else None
-        except TypeError:
-            entry = getattr(coll, name, None)
-        if entry is None:
-            return False
-        entry.value = value
-        return True
-
-    if parameter.startswith("network."):
-        leaf = parameter[len("network.") :]
-        net = getattr(experiment, "network", None)
-        if net is not None and _set_in(getattr(net, "parameters", None), leaf):
-            return
-        raise StudyRunError(f"--pin: cannot resolve network parameter {leaf!r} on the network.")
-    if "." in parameter:
-        prefix, name = parameter.rsplit(".", 1)
-        cpl = getattr(experiment, "coupling", None)
-        if cpl is not None and getattr(cpl, "name", None) == prefix and _set_in(getattr(cpl, "parameters", None), name):
-            return
-        net = getattr(experiment, "network", None)
-        net_cpl = getattr(net, "coupling", None) if net is not None else None
-        entry = net_cpl.get(prefix) if hasattr(net_cpl, "get") else None
-        if entry is not None and _set_in(getattr(entry, "parameters", None), name):
-            return
-        dyn = getattr(experiment, "dynamics", None)
-        if dyn is not None and _set_in(getattr(dyn, "parameters", None), name):
-            return
-        # An experiment-scoped axis has an attribute path, so the override walk resolves it.
-        rebuild_invalidated(apply_overrides(experiment, [(parameter, value)]), experiment)
+            invalidated = apply_overrides(experiment, [(parameter, value)])
+        except (StudyRunError, ValueError) as exc:
+            raise StudyRunError(f"{where}: {refusal(exc)}") from exc
+        rebuild_invalidated(invalidated, experiment)
         return
-    dyn = getattr(experiment, "dynamics", None)
-    if dyn is not None and _set_in(getattr(dyn, "parameters", None), parameter):
+    if scope == "noise":
+        _set_noise_amplitude(experiment, leaf, value, where)
         return
-    raise StudyRunError(f"--pin: cannot resolve axis parameter {parameter!r}.")
+    if scope is None:
+        dynamics = getattr(experiment, "dynamics", None)
+        model = f"not the dynamics {dynamics.name!r}" if dynamics is not None else "the experiment declares no dynamics"
+        raise StudyRunError(f"{where}: {key!r} names no coupling of the network, no external input, and {model}")
+    if scope == "initial_conditions":
+        raise StudyRunError(
+            f"{where}: an initial condition, which a sweep the backend evaluates in one program sets and no slot of the experiment holds"
+        )
+    holder, path = experiment, parameter_holder(scope, key)
+    for segment in path:
+        holder = slot_step(holder, segment)
+        if holder is None:
+            raise StudyRunError(f"{where}: the experiment declares no {segment}")
+    parameters = getattr(holder, "parameters", None) or {}
+    entry = parameters.get(leaf)
+    if entry is None:
+        raise StudyRunError(f"{where}: {getattr(holder, 'name', None) or '.'.join(path)!r} has no parameter {leaf!r}")
+    entry.value = value
 
 
-def _drop_exploration_axis(experiment, parameter: str) -> bool:
-    """Remove the axis with this ``parameter`` from every exploration, and whether any exploration swept it; drop an exploration left with no axes so a fully-pinned run collapses to a single point (no empty sweep)."""
-    explorations = getattr(experiment, "explorations", None) or {}
+def _set_noise_amplitude(experiment, leaf: str, value, where: str) -> None:
+    """Set the parameter *leaf* of every noise a ``noise.<leaf>`` pin writes (:func:`tvbo.run.cells.noise_holders`), the integration's and each state variable's own wherever it drives at an amplitude, to *value*, so every driven state runs at it, as a ``noise.<leaf>`` axis of a rendered sweep drives them.
+
+    Raises:
+        StudyRunError: *leaf* names no noise parameter an axis sweeps, the experiment drives no state variable, or it drives them at different amplitudes, which one value would overwrite; each message starts with *where*.
+    """
+    from tvbo import datamodel as dm
+    from tvbo.run.cells import noise_holders, slot_step
+    from tvbo.templates.tvboptim.utils import noise_axis_param
+    from tvbo.utils import NOISE_SCOPE
+
+    try:
+        noise_axis_param(NOISE_SCOPE + leaf)
+        driven = experiment.noise_driven
+    except ValueError as exc:
+        raise StudyRunError(f"{where}: {exc}") from exc
+    if not driven:
+        raise StudyRunError(f"{where}: the experiment drives no state variable with noise, so it has no amplitude to set")
+    if len(set(driven.values())) > 1:
+        raise StudyRunError(
+            f"{where}: the experiment drives its state variables at the noise amplitudes {driven}, which one value would overwrite"
+        )
+    for path in noise_holders(experiment):
+        noise = functools.reduce(slot_step, path, experiment)
+        parameters = noise.parameters if noise.parameters is not None else {}
+        if leaf in parameters:
+            parameters[leaf].value = value
+        else:
+            parameters[leaf] = dm.Parameter(name=leaf, value=value)
+        noise.parameters = parameters
+
+
+def _drop_exploration_axis(owner, pinned) -> list[str]:
+    """Remove from every exploration of *owner* each axis whose parameter *pinned* accepts, and return their parameters; drop an exploration left with no axes so a fully-pinned run collapses to a single point (no empty sweep)."""
+    explorations = getattr(owner, "explorations", None) or {}
     expl_items = list(explorations.items()) if hasattr(explorations, "items") else list(enumerate(list(explorations)))
-    emptied = []
-    dropped = False
+    emptied, dropped = [], []
     for key, expl in expl_items:
         space = getattr(expl, "space", None)
         if not space:
             continue
         if hasattr(space, "items"):  # keyed by parameter (LinkML keyed collection)
             for axk in list(space.keys()):
-                if str(getattr(space[axk], "parameter", axk)) == parameter:
+                if pinned(parameter := str(getattr(space[axk], "parameter", axk))):
                     del space[axk]
-                    dropped = True
+                    dropped.append(parameter)
             if len(space) == 0:
                 emptied.append(key)
         else:  # plain list of axes
-            kept = [ax for ax in space if str(getattr(ax, "parameter", None)) != parameter]
-            dropped = dropped or len(kept) < len(space)
-            expl.space = kept
+            dropped += [str(ax.parameter) for ax in space if pinned(str(getattr(ax, "parameter", None)))]
+            expl.space = [ax for ax in space if not pinned(str(getattr(ax, "parameter", None)))]
             if len(expl.space) == 0:
                 emptied.append(key)
     # Reverse order so deleting by positional index from a list-form explorations does not shift later indices (dict keys are order-independent).
@@ -768,39 +913,48 @@ def run_experiment(
     """
     options = options or RunOptions()
     rebuild_invalidated(apply_overrides(experiment, options.overrides), experiment)
-    apply_axis_pins(experiment, options.pins)
-    apply_max_iterations(experiment, options.max_iterations)
     # A study's run checks its packages and declares what its sample produces once, for every experiment it runs.
-    reading = nullcontext()
+    checked = reading = nullcontext()
     if owner is None:
-        require_declared(experiment)
+        checked = declared_checked(experiment)
         reading = _reading_sample(spec, out_dir, base, options, experiments=experiment_ids(experiment), analyses=())
     ctx = provenance_ctx(spec, experiment if owner is None else owner, out_dir, base=base)
-    with reading:
-        _run_one(
-            experiment,
-            effective_backend(experiment, options.backend),
-            results_root(spec, out_dir, base=base, sample=options.sample),
-            options,
-            ctx,
-        )
+    with checked, reading:
+        _run_one(experiment, results_root(spec, out_dir, base=base, sample=options.sample), options, ctx)
 
 
-def _run_one(experiment, backend: str, out_dir: Path, options: RunOptions, prov_ctx: dict | None) -> None:
-    """Run *experiment* whole, or the slice of its sweep that ``options.shard`` or ``options.limit`` selects.
+def pin_run(experiment, pins, results_root) -> list[tuple[str, Any]]:
+    """Pin *experiment* at *pins*, each spelled as the axis whose slots it writes (:func:`tvbo.run.cells.axis_spelling`), and at the point each whole-run axis no pin names reads from a reference (:func:`tvbo.run.cells.referenced_pins`), read against *results_root*, where they pin every whole-run axis it lists (:func:`apply_axis_pins`); where they leave one unpinned, return them instead, the pins every whole-run cell takes besides its own (:func:`tvbo.run.cells.built_cells`), since a name is read only in the cell it is set in. A cell's pins, listed and referenced, are thus set in one call and one order, in ``tvbo run`` and in a kit's job alike."""
+    from tvbo.run.cells import axis_spelling, referenced_pins, run_cell_axes
 
-    The backend that builds the sweep slices it (:func:`tvbo.templates.tvboptim.callbacks.sweep_slice`) and counts its cells, so an axis expanded per element or sized by a builder at run time is counted as what it runs; the counts are logged from the result. A shard past the last cell of a sweep sized at run time runs none of it and writes no container, so every array task of a kit succeeds whatever the sweep's size and the gather job reassembles the shards that hold cells. A backend that does not vectorise a swept axis refuses the slice by name: it runs a sweep only through a workflow kit, whose tasks run one cell each. An experiment with an exploration whose every cell is a whole run first holds each of its axes that reads its one point from a reference at that point (:func:`tvbo.run.cells.referenced_pins`), then runs its cells through :func:`_run_cells`.
+    pins = [(str(parameter), label) for parameter, label in pins]
+    listed = [axis.parameter for axis in run_cell_axes(experiment)]
+    beside = [parameter for parameter, _ in pins] + listed
+    pins = [(axis_spelling(experiment, parameter, beside), label) for parameter, label in pins]
+    pinned = {parameter for parameter, _ in pins}
+    pins += referenced_pins(experiment, results_root, pinned)
+    if any(parameter not in pinned for parameter in listed):
+        return pins
+    apply_axis_pins(experiment, pins)
+    return []
+
+
+def _run_one(experiment, out_dir: Path, options: RunOptions, prov_ctx: dict | None) -> None:
+    """Run *experiment* pinned at ``options.pins`` (:func:`pin_run`), whole, or the slice of its sweep that ``options.shard`` or ``options.limit`` selects, on the backend it resolves once pinned (:func:`tvbo.run.backends.effective_backend`), each run capped at ``options.max_iterations`` iterations once pinned (:func:`_exec_one`).
+
+    The backend that builds the sweep slices it (:func:`tvbo.templates.tvboptim.callbacks.sweep_slice`) and counts its cells, so an axis expanded per element or sized by a builder at run time is counted as what it runs; the counts are logged from the result. A shard past the last cell of a sweep sized at run time runs none of it and writes no container, so every array task of a kit succeeds whatever the sweep's size and the gather job reassembles the shards that hold cells. A backend that does not vectorise a swept axis refuses the slice by name: it runs a sweep only through a workflow kit, whose tasks run one cell each. An experiment with an exploration whose every cell is a whole run, still once pinned, runs its cells through :func:`_run_cells`.
 
     Raises:
         ValueError: An exploration whose every cell is a whole run declares what only a sweep evaluated in one program reads (:func:`tvbo.run.cells.refuse_run_cell_slots`), whether its axes are static or read a reference.
     """
-    from tvbo.run.cells import referenced_pins, refuse_run_cell_slots, run_explorations
+    from tvbo.run.cells import refuse_run_cell_slots, run_explorations
 
     refuse_run_cell_slots(experiment)
-    apply_axis_pins(experiment, referenced_pins(experiment, _source_root(options, out_dir)))
+    shared = pin_run(experiment, options.pins, _source_root(options, out_dir))
     if run_explorations(experiment):
-        _run_cells(experiment, backend, out_dir, options, prov_ctx)
+        _run_cells(experiment, out_dir, options, prov_ctx, shared)
         return
+    backend = effective_backend(experiment, options.backend)
     shard, limit = options.shard, options.limit
     if shard is None and limit is None:
         _exec_one(experiment, backend, out_dir, options, prov_ctx)
@@ -833,36 +987,49 @@ def _run_one(experiment, backend: str, out_dir: Path, options: RunOptions, prov_
     _exec_one(experiment, backend, out_dir, options, prov_ctx, shard=shard, limit=None if shard is not None else limit)
 
 
-def _run_cells(experiment, backend: str, out_dir: Path, options: RunOptions, prov_ctx: dict | None) -> None:
-    """Run each cell of *experiment*'s explorations whose every cell is a whole run (:func:`tvbo.run.cells.run_cells`) as its own run of the experiment pinned at the cell (:func:`apply_axis_pins`), one after another, and gather the cells' containers into the experiment's one container in *out_dir* by the gather a kit runs (:func:`tvbo.data.types.reassemble_experiment_results`), beside the recipe of the whole experiment and the ``dataset_description.json`` a run writes.
+def _run_cells(experiment, out_dir: Path, options: RunOptions, prov_ctx: dict | None, shared) -> None:
+    """Run each cell of *experiment*'s explorations whose every cell is a whole run as its own run of the experiment pinned at the cell and at the *shared* pins every cell takes (:func:`tvbo.run.cells.built_cells`, :func:`pin_run`), one after another, every cell built once before the first runs and again as it runs, so no two are held at once, and gather the cells' containers into the experiment's one container in *out_dir* by the gather a kit runs (:func:`tvbo.data.types.reassemble_experiment_results`), beside the recipe of the whole experiment and the ``dataset_description.json`` a run writes.
 
     The cells' own containers are written to a temporary directory and removed once gathered, so the results directory holds the one container a reference to the experiment reads.
 
+    Each cell runs on the backend it resolves once pinned (:func:`tvbo.run.backends.effective_backend`), so an ``execution.backend`` axis runs each of its cells on its own backend.
+
     Raises:
-        StudyRunError: ``--shard`` or ``--limit`` asks for a slice of a sweep a backend vectorises, or ``--rendered`` for one script, which every cell would run in place of its own.
+        StudyRunError: ``--shard`` or ``--limit`` asks for a slice of a sweep a backend vectorises, ``--rendered`` for one script, which every cell would run in place of its own, ``--backend`` for every cell of an axis that sets ``execution.backend``, or an axis sets ``execution.accelerator``, which one process does not change between cells, each whole ``execution`` record included (:func:`tvbo.run.cells.axis_setting`).
+        ValueError: A cell cannot be built, naming it, before any cell runs.
     """
-    import copy
     import tempfile
 
     from tvbo.data.types import reassemble_experiment_results, write_dataset_description
-    from tvbo.run.cells import run_cells
+    from tvbo.run.cells import axis_names, axis_setting, built_cells, cell_name, pinned_cell
     from tvbo.run.workflow import gathered_axes
 
-    asked = {"--shard": options.shard, "--limit": options.limit, "--rendered": options.rendered_code}
+    pinned = {str(parameter) for parameter, _ in shared}
+    declared, whole_run = gathered_axes(experiment)
+    axes, whole_run = {k: v for k, v in declared.items() if k not in pinned}, whole_run - pinned
+    asked = {
+        "--shard": options.shard,
+        "--limit": options.limit,
+        "--rendered": options.rendered_code,
+        "--backend": options.backend if axis_setting(whole_run, ("execution", "backend")) else None,
+    }
     refused = [flag for flag, value in asked.items() if value is not None]
     if refused:
         raise StudyRunError(
-            f"{refused[0]} does not apply to experiment {getattr(experiment, 'id', None)!r}, which runs every cell of its exploration as a whole run (`each_cell: run`), each rendering its own code: run one cell with --pin, or fan the cells out with `tvbo workflow snakemake`."
+            f"{refused[0]} does not apply to experiment {getattr(experiment, 'id', None)!r}, which runs every cell of its exploration as a whole run (`each_cell: run`), each rendering its own code on the backend it sets: run one cell with --pin, or fan the cells out with `tvbo workflow snakemake`."
         )
-    axes, whole_run = gathered_axes(experiment)
+    if accelerator := axis_setting(whole_run, ("execution", "accelerator")):
+        raise StudyRunError(
+            f"experiment {getattr(experiment, 'id', None)!r} sweeps `execution.accelerator` over whole runs on its axis {accelerator!r}, and `tvbo run` runs every cell in one process on the accelerator it started with; fan the cells out with `tvbo workflow snakemake`, whose jobs each start on their own."
+        )
+    points = [pins for pins, _ in built_cells(experiment, lambda run: None, shared)]
     stem = experiment.get_result_stem()
     with tempfile.TemporaryDirectory(prefix="tvbo-cells-") as tmp:
         parts = []
-        for i, cell in enumerate(run_cells(experiment)):
-            logger.info(f"cell {i + 1}: {', '.join(f'{k} = {v!r}' for k, v in cell.items())}")
-            run = copy.deepcopy(experiment)
-            apply_axis_pins(run, cell.items())
-            _exec_one(run, backend, Path(tmp) / str(i), options, None)
+        for i, pins in enumerate(points):
+            run = pinned_cell(experiment, pins)
+            logger.info(f"cell {i + 1}: {cell_name(pins)}")
+            _exec_one(run, effective_backend(run, options.backend), Path(tmp) / str(i), options, None)
             parts.append(str(Path(tmp) / str(i) / f"{run.get_result_stem()}.h5"))
         written = reassemble_experiment_results(
             parts,
@@ -872,6 +1039,7 @@ def _run_cells(experiment, backend: str, out_dir: Path, options: RunOptions, pro
             compress=options.compress,
             axes=lambda: axes,
             whole_run=whole_run,
+            names=axis_names(experiment),
         )
     written += write_dataset_description(str(out_dir), experiment)
     logger.info(f"gathered {len(parts)} cells into {written[0]}")
@@ -899,10 +1067,11 @@ def _cell_counts(result) -> tuple[int | None, int | None]:
 def _exec_one(
     experiment, backend: str, out_dir: Path, options: RunOptions, prov_ctx: dict | None, shard=None, limit=None
 ) -> None:
-    """Run one experiment and persist its container into ``out_dir``, *shard* and *limit* handed to the backend that slices its sweep and the cells it ran logged from the counts it recorded; a shard task whose share holds no cell of the sweep persists nothing.
+    """Run one experiment, pinned already, with its iterations capped at ``options.max_iterations`` (:func:`apply_max_iterations`), and persist its container into ``out_dir``, *shard* and *limit* handed to the backend that slices its sweep and the cells it ran logged from the counts it recorded; a shard task whose share holds no cell of the sweep persists nothing. Every run of ``tvbo run`` and of a kit's job, a whole-run cell's included, runs through here, so the cap applies after every pin, an axis on an iteration count included.
 
     ``out_dir`` is the study's results directory, already resolved by :func:`results_root`: a run always persists, so nothing here has to warn that the figures a caller is about to draw came from a previous run. ``options.results_root`` still wins as the place a warm start reads from, for a run whose cross-experiment sources live elsewhere.
     """
+    apply_max_iterations(experiment, options.max_iterations)
     kwargs = options.backend_kwargs()
     if shard is not None:
         kwargs["shard"] = shard
@@ -1214,19 +1383,19 @@ def run_named_analyses(
             f"--analysis {','.join(names)} reads {', '.join(absent)}, whose container is not under --results-root {read}. Produce it there first (`tvbo run {spec} --analysis {','.join(absent)} -o {read}`)."
         )
     ordered = [a for a in analyses if analysis_name(a) in needed]
-    require_declared(_running(study, [], ordered))
-    if len(ordered) > len(names):
-        logger.info(f"also producing {len(ordered) - len(names)} upstream analysis container(s) that do not exist yet")
-    _run_study_analyses(
-        study,
-        ordered,
-        spec,
-        read,
-        stage="named",
-        out_dir=out_dir,
-        write_root=write,
-        parts={names[0]: parts} if parts else None,
-    )
+    with declared_checked(_running(study, [], ordered)):
+        if len(ordered) > len(names):
+            logger.info(f"also producing {len(ordered) - len(names)} upstream analysis container(s) that do not exist yet")
+        _run_study_analyses(
+            study,
+            ordered,
+            spec,
+            read,
+            stage="named",
+            out_dir=out_dir,
+            write_root=write,
+            parts={names[0]: parts} if parts else None,
+        )
     if read == write and not pins:
         _rescore(study, spec, out_dir)
     warn_stale_analyses(analyses, spec, write, recomputed=needed, records=select_experiments(study))
@@ -1453,10 +1622,12 @@ def run_study(
         _refuse_reads_of_later_analyses(records, after)
     staged = before if whole else _transient_reads(study, before, records, base)
     running = staged + (after if whole else [])
-    require_declared(_running(study, records, running))
     produced = [analysis_name(a) for a in running]
     ran = [i for r in records for i in experiment_ids(r)]
-    with _reading_sample(spec, out_dir, base, options, experiments=ran, analyses=produced):
+    with (
+        declared_checked(_running(study, records, running)),
+        _reading_sample(spec, out_dir, base, options, experiments=ran, analyses=produced),
+    ):
         _run_study_analyses(study, staged, spec, root, stage="before", out_dir=out_dir, base=base)
         for record in records:
             logger.info(f"running experiment: {getattr(record, 'key', None) or getattr(record, 'label', None)}")

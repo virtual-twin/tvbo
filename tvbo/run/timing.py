@@ -21,7 +21,7 @@ _TIMED_IN_PROCESS = False
 """Whether this process has recorded a timed run of its own, whose peak, which only grows, every later run's baseline would carry."""
 
 NULL_PART = "null"
-"""The part that times a do-nothing pass of the same process (``Command.null_argv``), kept out of the sums over the parts so its start-up cost is read beside them and never folded in."""
+"""The part that times a do-nothing evaluation of the same process (``Command.null_argv``), kept out of the sums over the parts so its start-up cost is read beside them and never folded in."""
 
 
 def usable_cpu_count() -> int:
@@ -153,18 +153,18 @@ def all_finite(tree: Any) -> bool:
 
 
 class RunTiming:
-    """The passes of one run and what they cost.
+    """The evaluations of one run and what they cost.
 
     Args:
-        warmup: Passes of each part evaluated before the timed ones.
-        repeats: Timed passes of each part.
+        warmup: Evaluations of each part made before the timed ones, which lie along no dimension of the record.
+        repeats: Timed evaluations of each part; sets the length of the record's ``evaluation`` dimension.
 
     Examples:
         >>> timing = RunTiming(warmup=1, repeats=3)
         >>> timing.run("integration", lambda: sum(range(1000)))
         499500
         >>> timing.record()["wall_time"].dims
-        ('pass',)
+        ('evaluation',)
     """
 
     def __init__(self, warmup: int, repeats: int):
@@ -187,18 +187,18 @@ class RunTiming:
         setup: Callable[[], Any] | None = None,
         read: Callable[[Any], Any] = lambda result: result,
     ) -> Any:
-        """Evaluate *call* ``warmup + repeats`` times and keep the seconds of each pass under *part*.
+        """Evaluate *call* ``warmup + repeats`` times and keep the seconds of each evaluation under *part*.
 
-        The clock of a pass stops when every device array *call* returned is ready, and the result of a pass is released before the next is computed, so the passes do not add to the peak memory. The process's peak before the first pass of the first part run is kept as the record's ``baseline_memory``, unless an earlier timed run of this process was recorded (:func:`record`), whose peak it would carry.
+        The clock of an evaluation stops when every device array *call* returned is ready, and the result of an evaluation is released before the next is computed, so the evaluations do not add to the peak memory. The process's peak before the first evaluation of the first part run is kept as the record's ``baseline_memory``, unless an earlier timed run of this process was recorded (:func:`record`), whose peak it would carry.
 
         Args:
             part: Name of the timed part, a label of the record's ``part`` dimension.
             call: The evaluation to time. It takes what *setup* returned when one is given, and nothing otherwise.
-            setup: Called before each pass, off the clock, to build what the pass evaluates.
+            setup: Called before each evaluation, off the clock, to build what it evaluates.
             read: Maps what *call* returned to the arrays whose finiteness the record states, for a result that is not itself a tree of arrays.
 
         Returns:
-            What the last pass returned.
+            What the last evaluation returned.
         """
         seconds, result = [], None
         if not self.started:
@@ -213,7 +213,7 @@ class RunTiming:
         return result
 
     def add(self, part: str, seconds, finite: bool) -> None:
-        """Keep the seconds of each of the ``warmup + repeats`` passes of *part*, timed where it ran, under *part*, with whether what its last pass returned was finite."""
+        """Keep the seconds of each of the ``warmup + repeats`` evaluations of *part*, timed where it ran, under *part*, with whether what its last evaluation returned was finite."""
         self.parts[part] = (np.asarray(seconds, dtype=float), bool(finite))
 
     def record(
@@ -221,20 +221,20 @@ class RunTiming:
     ) -> dict[str, xr.DataArray]:
         """Assemble the record as the labelled arrays the result container stores under ``timing__<name>``, each carrying the :func:`machine` as attributes.
 
-        ``wall_time`` (pass) and ``first_call``, summed over the parts but :data:`NULL_PART`, ``part_wall_time`` (part, pass) and ``finite`` are present when a part was timed. ``peak_memory``, ``load_average`` and ``n_cpus`` describe the process and the machine at the moment of the call, and ``device_peak_memory`` (device) is present where a JAX device reports its memory. ``baseline_memory`` is the peak of the measured process before its first pass, so ``peak_memory`` less it is what the passes, and for this process what it did after them before this call, added. This process's own is stated only for its first recorded timed run: a later one's peak would carry the earlier run's, so it has none, and its ``peak_memory`` says why in the attribute ``no_baseline_memory``.
+        ``wall_time`` (evaluation) and ``first_call``, summed over the parts but :data:`NULL_PART`, ``part_wall_time`` (part, evaluation) and ``finite`` are present when a part was timed. The ``repeats`` timed evaluations lie along ``evaluation``; the ``warmup`` evaluations before them lie along no dimension, and ``first_call`` is the first evaluation of all. ``peak_memory``, ``load_average`` and ``n_cpus`` describe the process and the machine at the moment of the call, and ``device_peak_memory`` (device) is present where a JAX device reports its memory. ``baseline_memory`` is the peak of the measured process before its first evaluation, so ``peak_memory`` less it is what the evaluations, and for this process what it did after them before this call, added. This process's own is stated only for its first recorded timed run: a later one's peak would carry the earlier run's, so it has none, and its ``peak_memory`` says why in the attribute ``no_baseline_memory``.
 
         Args:
-            child_peak_memory: Bytes the passes held at their peak when each ran as a process of its own, which only their caller measures; the record then states it in place of this process's peak, and no device memory, which those processes never touched here.
-            child_baseline_memory: Bytes such a process held once it had imported its code and read its inputs, before its first pass, stated beside *child_peak_memory* in place of this process's baseline; ``None`` where no such process was measured.
+            child_peak_memory: Bytes the evaluations held at their peak when each ran as a process of its own, which only their caller measures; the record then states it in place of this process's peak, and no device memory, which those processes never touched here.
+            child_baseline_memory: Bytes such a process held once it had imported its code and read its inputs, before its first evaluation, stated beside *child_peak_memory* in place of this process's baseline; ``None`` where no such process was measured.
         """
         global _TIMED_IN_PROCESS
         record = {}
         if self.parts:
-            seconds = np.stack([passes for passes, _ in self.parts.values()])
+            seconds = np.stack([evaluations for evaluations, _ in self.parts.values()])
             timed = xr.DataArray(
                 seconds[:, self.warmup :],
-                dims=["part", "pass"],
-                coords={"part": list(self.parts), "pass": np.arange(self.repeats)},
+                dims=["part", "evaluation"],
+                coords={"part": list(self.parts), "evaluation": np.arange(self.repeats)},
             )
             run = [part != NULL_PART for part in self.parts]
             record |= {
@@ -249,7 +249,7 @@ class RunTiming:
         if not child and self.started:
             if baseline is None:
                 peak.attrs["no_baseline_memory"] = (
-                    "an earlier timed run in this process raised its peak, which only grows, so the peak less any baseline would not be what these passes added"
+                    "an earlier timed run in this process raised its peak, which only grows, so the peak less any baseline would not be what these evaluations added"
                 )
             _TIMED_IN_PROCESS = True
         record |= {

@@ -9,7 +9,7 @@ import xarray as xr
 
 pytest.importorskip("jax")
 
-from tvbo.data import analysis_io
+from tvbo.data import analysis_io, dataref
 from tvbo.datamodel import Analysis
 
 RNG = np.random.default_rng(0)
@@ -125,3 +125,21 @@ def test_a_callable_mapped_over_an_axis_named_like_one_of_its_outputs_keeps_both
     assert ds["observation__statistic"].dims == ("statistic",)
     assert ds["statistic"].values.tolist() == ["mean", "median"]
     assert ds["observation__n"].values.tolist() == [5, 5]
+
+
+def first_positive(x):
+    """The largest entry of *x*, and the position of its first positive entry where it has one."""
+    x = np.asarray(x)
+    return {"largest": float(x.max())} | ({"first_positive": int(np.argmax(x > 0))} if (x > 0).any() else {})
+
+
+def test_an_output_some_cells_of_an_unlabelled_axis_never_wrote_is_found_by_their_positions():
+    """The cells of an axis no argument labels are named by their positions, the labels a selection reads on such an axis: a read across the cells, or of the one that never wrote the output, is refused, naming it, and a read of a cell that wrote it reads its value."""
+    x = xr.DataArray([[1.0, -2.0], [-1.0, -3.0], [-1.0, 4.0]], dims=["trial", "k"])
+    analysis = _analysis("trial", callable={"module": "tests.test_apply_on_several_dimensions", "name": "first_positive"})
+    out = analysis_io._evaluate(analysis, {"x": x}, None)["observation__first_positive"]
+    with pytest.raises(ValueError, match=r"never written by the cell at trial = 1"):
+        dataref.trim_to_cell(out)
+    with pytest.raises(ValueError, match=r"never written by the cell at trial = 1"):
+        dataref.select_labeled(out, {"trial": 1})
+    assert dataref.select_labeled(out, {"trial": 2}).item() == 1

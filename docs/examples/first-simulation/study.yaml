@@ -43,7 +43,7 @@ figures:
               layers:
                   - used:
                         experiment: 1
-                        output: integration
+                        output: integration__trajectory
                         sel: { variable: V }
               network:
                   connectome: tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat
@@ -55,7 +55,7 @@ figures:
               layers:
                   - used:
                         experiment: 1
-                        output: integration
+                        output: integration__trajectory
                         sel: { variable: V }
 
               surface:
@@ -71,7 +71,7 @@ figures:
               layers:
                   - used:
                         experiment: 1
-                        output: integration
+                        output: integration__trajectory
                         sel: { variable: V }
                     mark: line
                     frame: static
@@ -80,7 +80,7 @@ figures:
 
                   - used:
                         experiment: 1
-                        output: integration
+                        output: integration__trajectory
                         sel: { variable: V }
                     mark: rule
                     frame: cursor

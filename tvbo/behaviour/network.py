@@ -43,7 +43,7 @@ from tvbo.data.registry import (
 )
 from tvbo.parse.text import mathematical_values
 from tvbo.utils import edge_param, is_unset, keyed_items, normalize_params, to_dict, transform_target
-from tvbo.utils.pytree import Pytree, static_spec
+from tvbo.utils.pytree import Pytree, static_record, static_spec
 from tvbo.utils.source import constructing_as_written, current_source_dir
 from tvbo.utils.yaml_loader import resolve_edge_var_aliases
 
@@ -1206,10 +1206,8 @@ class NetworkBehaviour(YamlDocument, Pytree):
         object.__setattr__(self, "_count_set", self.number_of_nodes)
 
     def _take_written_count(self) -> None:
-        """Take a ``number_of_nodes`` written on this network since its resolution or its invalidation last set it, such as a ``--set`` of it, as the count it states beside its source (:meth:`_keep_stated_count`). A network that lists its nodes counts them, so a count written on it states nothing."""
-        if not getattr(self, "_declares_its_nodes", False) and self.number_of_nodes != getattr(
-            self, "_count_set", self.number_of_nodes
-        ):
+        """Take a ``number_of_nodes`` written on this network since its resolution or its invalidation last set it, such as a ``--set`` of it, as the count it states beside its source (:meth:`_keep_stated_count`); a network neither has set yet, such as one a study constructs as written, states the count it holds, whatever is written there before its first resolution. A network that lists its nodes counts them, so a count written on it states nothing."""
+        if not getattr(self, "_declares_its_nodes", False) and self.number_of_nodes != getattr(self, "_count_set", None):
             object.__setattr__(self, "_stated_count", self.number_of_nodes or None)
 
     def _draws_a_subset(self) -> bool:
@@ -3238,9 +3236,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
 
         The arrays are installed as they arrive — tracers under a transformation — and `matrix` keeps a JAX array a JAX array, its declared transforms applied in ``jnp``, so what a traced computation reads is the leaf JAX gave it and never a pre-trace attribute.
         """
-        import json as _json
-
-        obj = cls(**_json.loads(static))
+        obj = static_record(cls, static)
         object.__setattr__(obj, "_arrays", dict(leaves))
         return obj
 

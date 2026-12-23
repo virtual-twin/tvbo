@@ -3,8 +3,7 @@
 
 """Function Code Generation.
 
-Generate executable Python code from TVBO Function and LossFunction objects.
-Supports standalone usage without SimulationExperiment or Dynamics context.
+Generate executable Python code from TVBO Function and LossFunction objects. Supports standalone usage without SimulationExperiment or Dynamics context. A function declaring a name Python reserves, an argument ``pass``, is refused by name (:func:`tvbo.codegen.code.refuse_reserved_names`).
 
 Usage
 -----
@@ -41,6 +40,15 @@ With aggregation (LossFunction):
 """
 
 from collections.abc import Callable
+
+
+def _render_def(name: str, func, **context) -> str:
+    """The def *name* of ``base/function-def.mako`` rendered for *func* with *context*; a function declaring a name Python reserves is refused by name (:func:`tvbo.codegen.code.refuse_reserved_names`), since the code declares each name as it is written."""
+    from tvbo.codegen.code import refuse_reserved_names  # lazy, to avoid a circular import
+    from tvbo.templates import lookup
+
+    refuse_reserved_names([func], "python")
+    return lookup.get_template("base/function-def.mako").get_def(name).render(func=func, **context).strip()
 
 
 def generate_function(
@@ -87,20 +95,7 @@ def generate_function(
     def sigmoid(x):
         return 1/(1 + jnp.exp(-x))
     """
-    # Lazy import to avoid circular dependency
-    from tvbo.templates import lookup
-
-    template = lookup.get_template("base/function-def.mako")
-    return (
-        template.get_def("function_def")
-        .render(
-            func=func,
-            format=format,
-            user_functions=user_functions,
-            render_func=render_func,
-        )
-        .strip()
-    )
+    return _render_def("function_def", func, format=format, user_functions=user_functions, render_func=render_func)
 
 
 def generate_loss_function(
@@ -142,19 +137,8 @@ def generate_loss_function(
     ... )
     >>> print(generate_loss_function(loss, inner_func_names=['correlation'])) def spectral_loss(sim, target): def _per_element_loss(sim, target): return 1 - correlation(sim, target) per_element_losses = jax.vmap(_per_element_loss)(sim, target) return jnp.mean(per_element_losses)
     """
-    # Lazy import to avoid circular dependency
-    from tvbo.templates import lookup
-
-    template = lookup.get_template("base/function-def.mako")
-    return (
-        template.get_def("function_def_with_aggregation")
-        .render(
-            func=func,
-            format=format,
-            user_functions=user_functions,
-            inner_func_names=inner_func_names,
-        )
-        .strip()
+    return _render_def(
+        "function_def_with_aggregation", func, format=format, user_functions=user_functions, inner_func_names=inner_func_names
     )
 
 
@@ -183,19 +167,7 @@ def generate_indexed_function(
     str
         Python code string
     """
-    # Lazy import to avoid circular dependency
-    from tvbo.templates import lookup
-
-    template = lookup.get_template("base/function-def.mako")
-    return (
-        template.get_def("indexed_function")
-        .render(
-            func=func,
-            format=format,
-            user_functions=user_functions,
-        )
-        .strip()
-    )
+    return _render_def("indexed_function", func, format=format, user_functions=user_functions)
 
 
 def generate_callable_function(
@@ -221,19 +193,7 @@ def generate_callable_function(
     str
         Python code string
     """
-    # Lazy import to avoid circular dependency
-    from tvbo.templates import lookup
-
-    template = lookup.get_template("base/function-def.mako")
-    return (
-        template.get_def("callable_function")
-        .render(
-            func=func,
-            format=format,
-            callable_ref=callable_ref,
-        )
-        .strip()
-    )
+    return _render_def("callable_function", func, format=format, callable_ref=callable_ref)
 
 
 def generate_inline_function(
@@ -263,19 +223,7 @@ def generate_inline_function(
     >>> print(generate_inline_function(func))
     lambda x: x**2
     """
-    # Lazy import to avoid circular dependency
-    from tvbo.templates import lookup
-
-    template = lookup.get_template("base/function-def.mako")
-    return (
-        template.get_def("inline_function")
-        .render(
-            func=func,
-            format=format,
-            user_functions=user_functions,
-        )
-        .strip()
-    )
+    return _render_def("inline_function", func, format=format, user_functions=user_functions)
 
 
 def function_to_callable(

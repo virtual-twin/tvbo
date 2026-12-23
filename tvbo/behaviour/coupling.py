@@ -304,6 +304,15 @@ class CouplingBehaviour(Catalogued):
             )
         return scalings[0] if scalings else None
 
+    def filled(self):
+        """Fill the coupling from the function it names, then give it the default post-expression where it still declares none, and return it: as a loaded network fills each of its couplings (`tvbo.behaviour.experiment._fill_network_couplings`) and a cell's coupling set from an axis value (`tvbo.run.study.set_slot`).
+
+        A coupling is keyed by its role in the network ('excitatory', 'delayed'), so the function it instantiates is what its ``iri`` states — written ``iri:`` or under the older spelling ``type:``, which the schema declares as an alias of it — else its ``name`` (:meth:`IriEnrichable.enrich`). One that already carries its pre-expression names nothing to fill. The default comes after the fill, so a curated function's own post-expression is the one the coupling takes (:meth:`fill_post_expression`).
+        """
+        if not getattr(self, "pre_expression", None):
+            self.enrich()
+        return self.fill_post_expression()
+
     def fill_post_expression(self):
         """Give the coupling the default post-expression where it declares none, warn when its global scaling acts twice, and return it.
 

@@ -38,7 +38,7 @@ from tvbo.codegen.dims import (
     expression_dims,
     text_arguments,
 )
-from tvbo.codegen.templater import canonical_observation_ref
+from tvbo.codegen.templater import canonical_observation_ref, model_names
 from tvbo.export.registry import StartKind
 from tvbo.parse.text import mathematical_values, sympify
 from tvbo.templates.base.utils import (  # noqa: F401  re-exported for the mako templates
@@ -640,7 +640,7 @@ def resolve_optimization_starts(
 
     *stage* is its one parsed stage (`parse_free_param` entries under ``free_parameters``), *explorations* the parsed explorations by name, *keypath* the experiment's `parameter_keypath`. The result holds the optimization's ``name``, the start ``source`` (``exploration``: the best cells of the grid exploration ``exploration``, by ``criterion``, ``mode`` and ``count`` or ``fraction``, with ``ranks_observable`` true where the criterion is the exploration's observable, which its result holds under its own label; ``uniform``: ``count`` draws over every free parameter's bounds; ``declared``: one start at the declared values), ``repetitions``, ``n_parallel`` and the ``free_parameters``, each with its ``path``, ``name``, bounds (``lo``, ``hi``) and for an exploration the ``axis`` whose cell values start it, or None where it keeps its declared start.
 
-    Refused: an exploration axis that is no scalar sweep of one of the free parameters, a draw for a free parameter without finite bounds, and repetitions on an experiment without noise, where every repetition would integrate the same trajectory.
+    Refused: an exploration axis that does not sweep one of the free parameters whole, a draw for a free parameter without finite bounds, and repetitions on an experiment without noise, where every repetition would integrate the same trajectory.
     """
     from tvbo.classes.optimization import seed_name
 
@@ -674,14 +674,11 @@ def resolve_optimization_starts(
     if exploration is not None:
         for axis in exploration["axes"]:
             label = axis.get("label", axis["name"])
-            scalar = (
-                not any(axis.get(flag) for flag in ("builder_expr", "is_seed", "is_ic", "is_branch"))
-                and axis.get("element_idx") is None
-            )
-            path = axis_keypath(axis) if scalar else None
+            whole = not any(axis.get(flag) for flag in ("is_seed", "is_ic", "is_branch")) and axis.get("element_idx") is None
+            path = axis_keypath(axis) if whole else None
             if path not in by_path:
                 raise ValueError(
-                    f"optimization {name!r} starts from the cells of exploration {seed!r}, and its axis {label!r} is not a free parameter of the fit swept one value per cell; sweep only free parameters, or fit the axis's parameter too."
+                    f"optimization {name!r} starts from the cells of exploration {seed!r}, and its axis {label!r} does not sweep a whole free parameter of the fit; sweep only free parameters, or fit the axis's parameter too."
                 )
             by_path[path]["axis"] = label
         return {
@@ -5585,7 +5582,7 @@ def normalize_n_parallel(expl: Any):
 def refuse_untimed_parts(explorations: list[dict[str, Any]], forward_run: bool) -> None:
     """Raise where a declared timing record (``execution.timing``) has a part the generated script cannot time, or no part at all.
 
-    *explorations* are the experiment's resolved explorations and *forward_run* whether its run integrates the base simulation, which a run with algorithms does not. An exploration is timed at its one mapped execution. A search (``strategy: nsga2``), a warm-started sweep (``sweep_seeding: from_previous``, which an adiabatic scan is) and a branch restart have none: each is a host loop over many compiled calls, compiled anew when repeated. The forward run is recorded as the part ``integration``, a name no timed exploration can take.
+    *explorations* are the experiment's resolved explorations and *forward_run* whether its run integrates the base simulation, which a run with algorithms does not. An exploration is timed at its one mapped execution. A search (``strategy: nsga2``), a warm-started sweep (``sweep_seeding: from_previous``, which an adiabatic scan is) and a branch restart have none: each is a host loop over many compiled calls, compiled anew when repeated. The forward run is recorded as the part ``integration``, a name no exploration can take, since it names a slot of the experiment (`tvbo.behaviour.experiment.SimulationExperiment.settle`).
     """
     untimed = [
         x["name"]
@@ -5597,14 +5594,9 @@ def refuse_untimed_parts(explorations: list[dict[str, Any]], forward_run: bool) 
             f"`execution.timing` times an exploration at its one mapped execution, and {', '.join(map(repr, untimed))} has none: a search, a warm-started sweep and a branch restart are host loops over many compiled calls. "
             "Time such an exploration in an experiment that declares it as a grid, or remove `execution.timing`."
         )
-    if any(x["name"] == "integration" for x in explorations):
-        raise NotImplementedError(
-            "`execution.timing` records the forward run as the part `integration` and each exploration under its own name, so an exploration named `integration` cannot be told from the forward run. "
-            "Rename the exploration, or remove `execution.timing`."
-        )
     if not forward_run and not explorations:
         raise NotImplementedError(
-            "`execution.timing` times the forward run and the explorations, and this experiment has neither: its algorithms tune in place of the forward run and it declares no exploration, so a pass would evaluate nothing. "
+            "`execution.timing` times the forward run and the explorations, and this experiment has neither: its algorithms tune in place of the forward run and it declares no exploration, so there would be nothing to evaluate. "
             "Time the forward run in an experiment without algorithms, or remove `execution.timing`."
         )
 
@@ -6095,6 +6087,33 @@ def parameter_keypath(ref: Any, *, couplings: Any = (), coupling_key: Any = None
     if text == _RANDOM_SEED_SCOPE:
         return "dynamics._noise_seed"
     return f"dynamics.{leaf}"
+
+
+def axis_scope(ref: Any, *, couplings: Any = (), external: Any = (), model: Any = None) -> tuple[str | None, str | None, str]:
+    """The scope an exploration axis's dotted *ref* binds in, as ``(scope, key, leaf)``: the one reading of an axis's path that the axis classifier of a rendered sweep and a pin of the axis (:func:`tvbo.run.cells.pin_scope`) share, so a kit pins every axis a swept grid sweeps.
+
+    The reserved prefixes ``noise.``, ``network.`` and ``initial_conditions.`` are the scopes of that name, *leaf* the rest of the path; ``<prefix>.<leaf>`` is a ``coupling`` where *prefix* is one of *couplings*, an ``external`` input where it is one of the event names *external*, ``execution`` where it is ``execution``, and the ``dynamics`` where *model* answers to it (:func:`tvbo.codegen.templater.model_names`), *key* the prefix; a bare name is a parameter of the ``dynamics``, *key* ``None``. A prefix that names none of them has the scope ``None``.
+    """
+    text = str(ref)
+    for scope, prefix in (
+        ("noise", NOISE_SCOPE),
+        ("network", _NETWORK_SCOPE),
+        ("initial_conditions", _INITIAL_CONDITIONS_SCOPE),
+    ):
+        if text.startswith(prefix):
+            return scope, None, text[len(prefix) :]
+    if "." not in text:
+        return "dynamics", None, text
+    prefix, leaf = text.rsplit(".", 1)
+    if prefix in (couplings or ()):
+        return "coupling", prefix, leaf
+    if prefix in (external or ()):
+        return "external", prefix, leaf
+    if prefix == "execution":
+        return "execution", prefix, leaf
+    if model is not None and prefix.lower() in model_names(model):
+        return "dynamics", prefix, leaf
+    return None, prefix, leaf
 
 
 def _network_const_refs(experiment: Any, observer_params: bool = False) -> list:

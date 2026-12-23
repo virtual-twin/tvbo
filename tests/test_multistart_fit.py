@@ -130,13 +130,72 @@ def test_the_final_loss_of_a_lane_is_taken_under_its_own_noise_key():
         )
 
 
-def test_the_lanes_are_vectorised_for_one_device_whatever_the_shared_device_count(monkeypatch, caplog):
-    monkeypatch.setattr(callbacks, "estimate_per_cell_bytes", lambda *a, **k: 1000)
+def _host(monkeypatch, n_devices, cores, flag="--xla_cpu_multi_thread_eigen=false"):
+    """Make the callbacks see *n_devices* host devices and *cores* usable cores under the XLA *flag*."""
+    monkeypatch.setattr(callbacks, "_devices", lambda: (SimpleNamespace(platform="cpu"),) * n_devices)
+    monkeypatch.setattr(callbacks, "usable_cpu_count", lambda: cores)
     monkeypatch.setattr(callbacks, "auto_nvmap_budget_bytes", lambda: 4000)
-    monkeypatch.setattr(callbacks, "shared_ram_device_count", lambda: 64)
+    monkeypatch.setenv("XLA_FLAGS", flag)
+    monkeypatch.delenv("TVBO_NVMAP_MAX", raising=False)
+
+
+@pytest.mark.parametrize(
+    ("n_devices", "cores", "spec", "n_lanes", "per_lane", "split"),
+    [
+        (16, 16, "auto", 100, 3000, (16, 1)),
+        (8, 8, "auto", 32, 100, (8, 4)),
+        (64, 2, "auto", 100, 200, (2, 10)),
+        (16, 16, 8, 100, None, (8, 1)),
+        (4, 4, 8, 100, None, (4, 2)),
+        (8, 8, 9, 100, None, (8, 1)),
+        (8, 8, "auto", 100, 210, (8, 2)),
+        (16, 16, "auto", 3, 100, (3, 1)),
+        (1, 1, "auto", 100, 1000, (1, 4)),
+    ],
+)
+def test_the_lanes_held_at_once_are_shared_among_the_devices(monkeypatch, n_devices, cores, spec, n_lanes, per_lane, split):
+    """Auto uses every device a core stands behind and fills the budget over all of them; a declared width is the lanes held at once whatever the device count."""
+    _host(monkeypatch, n_devices, cores)
+    assert callbacks.resolve_lane_split(spec, n_lanes, per_lane) == split
+
+
+def test_a_lowered_width_cap_lowers_the_lanes_held_on_any_number_of_devices(monkeypatch):
+    _host(monkeypatch, 16, 16)
+    monkeypatch.setenv("TVBO_NVMAP_MAX", "4")
+    assert callbacks.resolve_lane_split("auto", 100, 10) == (4, 1)
+    assert callbacks.resolve_lane_split(64, 100) == (4, 1)
+
+
+def test_host_devices_whose_ffts_can_deadlock_leave_the_lanes_on_one(monkeypatch, caplog):
+    _host(monkeypatch, 16, 16, flag="--xla_force_host_platform_device_count=16")
+    assert callbacks.resolve_lane_split("auto", 100, 1000) == (1, 4)
+    assert "one of 16 host devices" in caplog.text
+
+
+@pytest.mark.skipif(jax.local_device_count() < 2, reason="needs two devices")
+@pytest.mark.parametrize("n_starts", [4, 5])
+def test_the_device_count_does_not_change_the_fits(monkeypatch, caplog, n_starts):
+    """Lanes shared by two devices, evenly and with a share the lanes do not fill, walk the paths they walk on one, in their order and each under its own noise key, beside an empty array in the state."""
+
+    def noisy(state):
+        return _loss(state) + jnp.sum(state.dynamics.x * jax.random.normal(state.noise.key, (3,)))
+
+    def fit(n_pmap):
+        monkeypatch.setattr(callbacks, "resolve_lane_split", lambda *a: (n_pmap, 1))
+        lanes = _lanes(np.random.default_rng(0).normal(size=(n_starts, 3)))
+        lanes.noise = StateBunch(key=jax.random.key(0))
+        lanes.external = StateBunch(data=jnp.ones(2), empty=jnp.zeros((0, 2)))
+        keys = jax.random.split(jax.random.key(1), n_starts)
+        return fit_lanes(noisy, lanes, optax.adam(0.1), keys=keys, max_steps=6, save_every=2)
+
     caplog.set_level(logging.INFO, logger="tvbo.run")
-    fit_lanes(_loss, _lanes([[0.0, 0.0, 0.0]] * 4), optax.adam(0.1), max_steps=1, save_every=1, n_parallel="auto")
-    assert "4 fits, 4 vectorised at a time" in caplog.text
+    (one, one_record), (two, two_record) = fit(1), fit(2)
+    assert f"{n_starts} fits on 2 devices" in caplog.text
+    np.testing.assert_allclose(np.asarray(two.dynamics.x.value), np.asarray(one.dynamics.x.value), rtol=1e-6, atol=1e-9)
+    for name in ("loss", "final_loss"):
+        np.testing.assert_allclose(np.asarray(two_record[name]), np.asarray(one_record[name]), rtol=1e-6, atol=1e-9)
+    for a, b in zip(two_record["parameters"], one_record["parameters"], strict=True):
+        np.testing.assert_allclose(np.asarray(a.dynamics.x.value), np.asarray(b.dynamics.x.value), rtol=1e-6, atol=1e-9)
 
 
 def test_lane_state_repeats_each_start_and_broadcasts_a_cell_value_over_the_parameter():
@@ -145,6 +204,13 @@ def test_lane_state_repeats_each_start_and_broadcasts_a_cell_value_over_the_para
     assert lanes.dynamics.x.value.shape == (6, 3)
     kept = lane_state(_state([0.5, 0.5, 0.5]), ["dynamics.x"], {}, 2)
     assert kept.dynamics.x.value.shape == (2, 3) and float(kept.dynamics.x.value[1, 0]) == 0.5
+
+
+def test_starts_of_another_shape_than_the_parameter_are_refused():
+    lanes = _lanes([[0.0, 0.0, 0.0]])
+    lanes.dynamics.x.value = jnp.asarray(0.0)
+    with pytest.raises(ValueError, match=r"'dynamics.x' have shape \(3,\) each and the parameter has shape \(\)"):
+        lane_state(lanes, ["dynamics.x"], {"dynamics.x": np.zeros((2, 3))}, 1)
 
 
 def test_select_lane_hands_back_one_fit_as_an_unbatched_state():
@@ -211,6 +277,20 @@ def test_the_best_cells_are_ranked_by_the_observable():
 def test_the_best_cells_are_ranked_by_a_recorded_observation_in_max_mode():
     best = _grid().best_cells("corr", mode="max", count=1)
     assert best["M.w"].tolist() == [0.2] and best["C.G"].tolist() == [2.0]
+
+
+def test_the_best_cells_of_an_axis_of_arrays_are_its_arrays():
+    """An axis of per-node vectors holds the point's index as its coordinate, and its best cells are the vectors at the best indices."""
+    vectors = np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
+    grid = ExplorationResult(
+        name="grid",
+        results=np.array([0.3, 0.1, 0.2]),
+        axes=[Bunch(name="M.a", n=3, explored_values=np.arange(3))],
+        observable="rmse",
+        cell_coords={"M.a": np.arange(3)},
+        axis_points={"M.a": vectors},
+    )
+    assert grid.best_cells("rmse", count=2)["M.a"].tolist() == [[3.0, 4.0], [5.0, 6.0]]
 
 
 def test_a_fraction_takes_the_floor_of_the_cell_count_and_at_least_one():

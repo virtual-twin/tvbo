@@ -299,6 +299,52 @@ def test_included_file_envelope_is_dropped_on_both_include_forms(tmp_path: Path)
     assert "tvbo_class" in yaml_loader.load_as_dict(frag)
 
 
+SHARED_FRAGMENTS = {
+    "desc-io_parameter.yaml": ("Parameter", "value: 0.32\ndescription: external input\n"),
+    "desc-gating_stateVariable.yaml": ("StateVariable", "initial_value: 0.3\ndomain: {lo: 0.0, hi: 1.0}\n"),
+    "desc-noise_noise.yaml": ("Noise", "additive: true\nparameters:\n  sigma: {value: 0.01}\n"),
+    "desc-tuning_algorithm.yaml": ("Algorithm", "type: fic\nhyperparameters:\n  - {name: eta, value: 0.1}\n"),
+}
+"""A parameter, a state variable, a noise and an algorithm, each a fragment a study shares between experiments, by file name: the class its envelope declares and its body."""
+
+SHARING_EXPERIMENT = """\
+id: 1
+dynamics:
+  iri: tvbo:models/ReducedWongWang
+  parameters:
+    I_o: !include desc-io_parameter.yaml
+  state_variables:
+    S: !include desc-gating_stateVariable.yaml
+integration:
+  method: Heun
+  step_size: 0.1
+  duration: 10.0
+  noise: !include desc-noise_noise.yaml
+algorithms:
+  fic:
+    <<: !include desc-tuning_algorithm.yaml
+    n_iterations: 2
+"""
+"""An experiment that includes each of :data:`SHARED_FRAGMENTS` as a slot's value, and the algorithm merged with ``<<:``."""
+
+
+def test_a_shared_fragment_loads_with_its_envelope_as_without_it(tmp_path: Path) -> None:
+    """A fragment named for its class carries the envelope that says so; the experiment including it is the one the bare mapping gives."""
+    from tvbo import SimulationExperiment
+
+    loaded = []
+    for envelope in (True, False):
+        folder = tmp_path / str(envelope)
+        folder.mkdir()
+        for name, (cls, body) in SHARED_FRAGMENTS.items():
+            (folder / name).write_text((f"tvbo_class: tvbo:{cls}\n" if envelope else "") + body)
+        (folder / "exp-1_experiment.yaml").write_text(SHARING_EXPERIMENT)
+        loaded.append(SimulationExperiment.from_file(str(folder / "exp-1_experiment.yaml")).model_dump())
+    assert loaded[0] == loaded[1]
+    assert loaded[0]["dynamics"]["parameters"]["I_o"]["value"] == 0.32
+    assert loaded[0]["algorithms"]["fic"]["n_iterations"] == 2
+
+
 def test_document_root_envelope_never_reaches_the_target_class(tmp_path: Path) -> None:
     """A file may name its own class; that declaration is not a slot of it.
 

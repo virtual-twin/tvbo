@@ -9,7 +9,7 @@ logger = logging.getLogger("tvbo.run")
 
 import jax
 
-jax.config.update("jax_enable_x64", True)  # Required for stable gradient computation
+jax.config.update("jax_enable_x64", True)  # from execution.precision
 import jax.numpy as jnp
 import jax.scipy.signal
 import equinox as eqx

@@ -41,7 +41,7 @@ analyses:
   - name: mean
     callable: {module: stats, name: mean}
     arguments:
-      x: {used: {experiment: 1, output: integration}}
+      x: {used: {experiment: 1, output: integration__trajectory}}
   - name: doubled
     persist: false
     callable: {module: stats, name: twice}
@@ -58,7 +58,7 @@ analyses:
   - name: by_label
     callable: {module: stats, name: mean}
     arguments:
-      x: {used: {experiment: decay, output: integration}}
+      x: {used: {experiment: decay, output: integration__trajectory}}
 """
 
 STATS = '''"""The callables of the kit study."""
@@ -151,7 +151,7 @@ targets:
     label: The number the kit's analysis reads
     tier: core
     quantities:
-      - {name: q, published: {used: {experiment: 1, output: integration}, provenance: released_array, locus: Source Data}}
+      - {name: q, published: {used: {experiment: 1, output: integration__trajectory}, provenance: released_array, locus: Source Data}}
 """
 """An analysis `scored` reading the quantity `q`, whose published side reads experiment 1, appended to the study's analyses."""
 
@@ -262,7 +262,7 @@ analyses:
   - name: mean
     callable: {module: stats, name: mean}
     arguments:
-      x: {used: {experiment: 1, output: integration}}
+      x: {used: {experiment: 1, output: integration__trajectory}}
   - name: scaled
     callable: {module: stats, name: scale}
     arguments:
@@ -324,7 +324,7 @@ analyses:
   - name: mean
     callable: {module: stats, name: mean}
     arguments:
-      x: {used: {experiment: 1, output: integration}}
+      x: {used: {experiment: 1, output: integration__trajectory}}
   - name: scaled
     callable: {module: stats, name: scale}
     arguments:
@@ -510,6 +510,43 @@ def test_a_gather_of_cells_holding_any_gres_runs_on_the_host():
     }
 
 
+def test_the_kit_builds_the_requirements_layer_a_rule_prepends_though_its_first_experiment_runs_in_a_venv(tmp_path):
+    """The kit's first experiment runs in a venv of its own and needs no layer, but an analysis rule without one prepends the kit's requirements venv, so the kit builds it."""
+    study = RESOURCED_STUDY.replace(
+        '      slurm: {partition: gpu, gres: "gpu:1"}\n',
+        '      slurm: {partition: gpu, gres: "gpu:1", venv: /opt/gpu-venv}\n',
+        1,
+    ).replace(
+        '      slurm: {mem: 16G, gres: "gpu:1"}\n',
+        '      slurm: {mem: 16G, gres: "gpu:1"}\n      requirements:\n        - {name: lapy, version_spec: ">=1.6"}\n',
+    )
+    kit = _emit_kit(tmp_path, "KitTiers", study, STATS + SCALE)
+    assert ".tvbo-extras-venv" not in _rule((kit / "Snakefile").read_text(), "KitTiers_exp_1")
+    assert ".tvbo-extras-venv" in _rule((kit / "Snakefile").read_text(), "KitTiers_ana_mean")
+    assert (kit / "setup.sh").is_file()
+
+
+@pytest.mark.parametrize(
+    ("extra", "clash"),
+    [
+        (
+            "  - name: scaled_gather\n    callable: {module: stats, name: twice}\n    arguments:\n      m: {used: {analysis: mean, output: m}}\n",
+            "KitTiers_ana_scaled_gather",
+        ),
+        (
+            "  - name: mean-x\n    callable: {module: stats, name: twice}\n    arguments:\n      m: {used: {analysis: mean, output: m}}\n  - name: mean_x\n    callable: {module: stats, name: twice}\n    arguments:\n      m: {used: {analysis: mean, output: m}}\n",
+            "KitTiers_ana_mean_",
+        ),
+    ],
+    ids=["gather", "spelling"],
+)
+def test_two_declarations_that_render_as_one_rule_are_refused(tmp_path, extra, clash):
+    """A rule name keeps only letters and digits, and a fanned rule's gather appends `_gather`, so two declarations can meet in one Snakemake rule, which Snakemake refuses when the kit runs; the emission refuses it, naming the rule."""
+    made = _emit(_write_study(tmp_path, "KitTiers", RESOURCED_STUDY + extra, STATS + SCALE), tmp_path / "kit")
+    assert made.exit_code != 0
+    assert clash in made.output and "rename one" in " ".join(made.output.split())
+
+
 def _table_study(key: str, analyses: str) -> str:
     """A study *key* of one decay experiment, which none of its *analyses*, the items of its ``analyses:`` list, reads."""
     return f"""tvbo_class: tvbo:SimulationStudy
@@ -616,7 +653,7 @@ LABELLED_STUDY = _table_study(
     """  - name: labeller
     callable: {module: stats, name: mean}
     arguments:
-      x: {used: {experiment: 1, output: integration}}
+      x: {used: {experiment: 1, output: integration__trajectory}}
   - name: grid
     table:
       source: sourcedata/sheet.csv
