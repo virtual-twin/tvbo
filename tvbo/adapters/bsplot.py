@@ -2546,9 +2546,9 @@ def theme_spec(figure, base_dir=None) -> dict:
 
     look = {**palette.DEFAULT, **palette.DEFAULT_GEOMETRY}
     auto = getattr(figure, "auto_format", None)
-    layers = [{"iri": _HOUSE_RULE}] if auto is True else []
-    layers += [_stated(getattr(figure, "_study_theme", None)), _stated(getattr(figure, "theme", None))]
-    for stated in layers:
+    if auto is True:
+        look = _layer(look, {slot: value for slot, value in _curated_theme(_HOUSE_RULE).items() if slot in axis_rule.SLOTS})
+    for stated in (_stated(getattr(figure, "_study_theme", None)), _stated(getattr(figure, "theme", None))):
         iri = stated.pop("iri", None)
         if iri:
             look = _layer(look, _curated_theme(str(iri)))
@@ -2726,16 +2726,16 @@ def letter_case(ident, case):
     return str(ident).upper() if str(case) == "upper" else str(ident).lower()
 
 
-def _style_entries(figure, base_dir, styles=None) -> list:
+def _style_entries(figure, base_dir, styles=None, themed=False) -> list:
     """Classify each style layer as a registered bsplot style or a path to an .mplstyle.
 
-    The layers are *styles* where the caller has resolved them against the study's theme, and the figure's own ``style`` otherwise.
+    The layers are *styles* where the caller has resolved them against the study's theme, and the figure's own ``style`` otherwise. With none declared, a *themed* figure has no layer at all, its theme being the whole look, and one without a theme takes bsplot's ``tvbo`` style.
 
     These are the looks TVB-O does not own: bsplot's registered styles, a journal's sheet, the rcParams of a paper being reproduced. Colour is not among them — a figure's colours come from its ``theme``, which is applied after every layer here, so a sheet cannot quietly reintroduce a cycle the project has replaced. ``tvbo-palette`` is read as the theme rather than as a layer, and is dropped here. Only the path form is resolved against base_dir; a registered name is not a filesystem reference.
     """
-    styles = [s for s in (list(styles or getattr(figure, "style", None) or []) or ["tvbo"]) if str(s) != _SHIPPED_PALETTE]
+    styles = [s for s in (styles or getattr(figure, "style", None) or []) if str(s) != _SHIPPED_PALETTE]
     out = []
-    for s in styles:
+    for s in styles or ([] if themed else ["tvbo"]):
         s = str(s)
         if s.endswith((".yaml", ".yml")):
             raise ValueError(
@@ -5154,7 +5154,10 @@ def build_context(figure, base_dir, outfile: str) -> dict:
         p["number_kwargs"] = place  # resolved here; the template just splats it
 
     # bsplot.figure.subplots kwargs, resolved here so the template just splats them.
-    style_entries = _style_entries(figure, base_dir, theme.get("style"))
+    themed = any(_stated(getattr(figure, source, None)) for source in ("_study_theme", "theme"))
+    style_entries = _style_entries(figure, base_dir, theme.get("style"), themed)
+    if not style_entries and (theme.get("spine_offset") or theme.get("spine_trim")):
+        theme.setdefault("spines", "open")  # a closed box has no spine to stand off or to trim
     dpi = theme.get("dpi") or _style_dpi(style_entries)
     subplots_kwargs = {"layout": layout, "dpi": dpi}
     width, height = getattr(figure, "width", None), getattr(figure, "height", None)

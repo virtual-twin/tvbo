@@ -490,6 +490,14 @@ def test_render_code_font_size_emitted():
     assert "_body =" not in _emit()
 
 
+def test_a_theme_needs_no_style_sheet():
+    """A figure with a theme, its own or its study's, starts from the backend's defaults and loads no style sheet; one without a theme keeps bsplot's."""
+    themed = _emit(theme={"font_size": 7.0})
+    assert "style.use(" not in themed and "plt.rcdefaults()" in themed
+    for unthemed in (_emit(), _emit(style=["tvbo-palette"])):
+        assert "bsplot.style.use('tvbo')" in unthemed and "plt.rcdefaults()" not in unthemed
+
+
 def test_render_code_font_size_wins_over_mplstyle():
     """A declared ``font_size`` must be applied AFTER the study .mplstyle, not before.
 
@@ -1088,7 +1096,7 @@ def test_a_drawn_tick_label_states_its_tick():
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from matplotlib.ticker import FixedLocator, FormatStrFormatter, FuncFormatter
+    from matplotlib.ticker import FixedFormatter, FixedLocator, FormatStrFormatter, FuncFormatter
 
     ns: dict = {}
     exec(compile(bsplot.render_code(_cartesian_figure(), TAHER_BASE, "out.png"), "<figure>", "exec"), ns)
@@ -1097,6 +1105,10 @@ def test_a_drawn_tick_label_states_its_tick():
         ([0.001131, 0.001134], FormatStrFormatter("%.5f")),
         ([0.0, 0.5, 1.0], FormatStrFormatter("%.1f")),
         ([1e4, 2e4, 3e4], FuncFormatter(lambda v, _pos: f"{v / 1e4:.0f}")),
+        ([0.0, 0.5, 1.0, 1.5, 2.0], FixedFormatter(["0", "0.5", "1", "0.5", "1"])),
+        ([0.0, 0.001], FixedFormatter(["0", "1"])),
+        ([0.5, 1.5, 2.5], FixedFormatter(["1", "2", "3"])),
+        ([123400.0, 123450.0], FormatStrFormatter("%.2e")),
     ]
     fig, axes = plt.subplots(1, len(cases))
     for ax, (ticks, formatter) in zip(axes, cases, strict=True):
@@ -1111,6 +1123,10 @@ def test_a_drawn_tick_label_states_its_tick():
     assert labels[1] == ["0.001131", "0.001134"]
     assert labels[2] == ["0.0", "0.5", "1.0"]
     assert labels[3] == ["1", "2", "3"]
+    assert labels[4] == ["0", "0.5", "1", "0.5", "1"], "two blocks that each count from 0 were rewritten as one scale"
+    assert labels[5] == ["0", "1"], "mantissas beside an exponent were rewritten as the values themselves"
+    assert labels[6] == ["1", "2", "3"], "the numbers naming three bins were rewritten as the bins' centres"
+    assert labels[7] == ["123400", "123450"], "two ticks printing one number in exponent notation kept it"
 
 
 def test_a_spine_ends_on_the_ticks_a_panel_declares():
