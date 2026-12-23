@@ -1256,8 +1256,10 @@ def reconcile_by_label(
 
     Each is relabelled source -> canonical through ``alias_map`` (alias-aware, so a divergent nomenclature or a hemisphere-swapped convention still matches) then restricted to ``model_labels`` in the model's order — on *both* axes of a per-edge matrix. Unlabelled axes are left untouched (assumed already in model order). Pass ``node_dims`` to restrict reconciliation to a known set of node axes (so a labelled *non-node* dimension is not mistaken for one); the default reconciles every node axis that shares a label with the model. Whether a reference is laid out at all is :func:`on_node_order`'s decision.
 
-    A model label a node axis does not carry, or carries more than once, raises a ``ValueError`` that names the labels, the axis, *what* is being reconciled and the labels the axis offers: all of them on a short axis, the nearest by spelling on a long one (:func:`tvbo.utils.labels_offered`). An empty ``model_labels``, a network with no nodes, raises naming *what*, since there is no order to lay anything out on.
+    An axis that already carries the model's labels in the model's order stays where it is, a label the model itself repeats included. Otherwise a model label a node axis does not carry, or carries more than once, raises a ``ValueError`` that names the labels, the axis, *what* is being reconciled and the labels the axis offers: all of them on a short axis, the nearest by spelling on a long one (:func:`tvbo.utils.labels_offered`). Labels the model does not have are left out, repeated or not. An axis that has to move beside an unlabelled one as long that is named as a node axis (:data:`~tvbo.codegen.dims.NODE_AXES`), the other half of a per-edge matrix, raises too, since only its own half would be reordered. An empty ``model_labels``, a network with no nodes, raises naming *what*, since there is no order to lay anything out on.
     """
+    from tvbo.codegen.dims import NODE_AXES
+
     where = what or "an array"
     if len(model_labels) == 0:
         raise ValueError(
@@ -1272,7 +1274,10 @@ def reconcile_by_label(
         mapped = [alias_map.get(str(v), str(v)) for v in da.coords[d].values]
         offered = set(mapped)
         if node_dims is None and not (model_set & offered):
-            continue  # an axis sharing no label with the model is not a node axis, and forcing it through .sel raises
+            continue  # an axis sharing no label with the model is not a node axis
+        if mapped == order:
+            da = da.assign_coords({d: mapped})
+            continue
         absent = [m for m in order if m not in offered]
         if absent:
             from tvbo.utils import labels_offered
@@ -1286,9 +1291,13 @@ def reconcile_by_label(
             raise ValueError(
                 f"{where}: its nodes are matched by name, and {repeated[:6]}{', ...' if len(repeated) > 6 else ''} label more than one entry along {d!r}, so a name picks no single one. `reconcile: none` reads the array in its stored order instead."
             )
-        da = da.assign_coords({d: mapped})
-        if mapped != order:
-            da = da.sel({d: order})
+        unlabelled = [o for o in da.dims if o in NODE_AXES and o not in da.coords and da.sizes[o] == da.sizes[d]]
+        if unlabelled:
+            raise ValueError(
+                f"{where}: its nodes are matched by name, and {d!r} names them in another order than the network while its node axis {unlabelled[0]!r} carries no labels, so only one of the two would be reordered. Label {unlabelled[0]!r} with its nodes; `reconcile: none` reads the array in its stored order instead."
+            )
+        position = {label: at for at, label in enumerate(mapped)}
+        da = da.assign_coords({d: mapped}).isel({d: [position[m] for m in order]})
     return da
 
 

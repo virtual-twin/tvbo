@@ -74,7 +74,7 @@ enums:
         permissible_values:
             by_label:
                 description: >-
-                    Lay the array out on the consuming network's nodes by name (keyed ``.sel``), in the network's order, on every node axis (a vector on its node axis, a matrix on both), and refuse what cannot be matched. Never positional.
+                    Lay the array out on the consuming network's nodes by name (keyed ``.sel``), in the network's order, on every node axis (a vector on its node axis, a matrix on both), and refuse a reader that has no nodes to lay it out on and an analysis argument nothing can be matched with.
             none:
                 description: "Read the array in its stored order, whatever its nodes are named; the node sets are taken to be identical."
 

@@ -1681,7 +1681,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         """
         values, arguments = _axis_references(getattr(self, "explorations", None))
         out = {key: np.asarray(self._resolve_ref(ref, results_root).values) for key, ref in arguments}
-        out |= {key: _axis_points(key, self._resolve_ref(ref, results_root)) for key, ref in values}
+        out |= {key: _axis_points(key, self._resolve_axis_values(ref, results_root)) for key, ref in values}
         return out or None
 
     def _loss_references(self) -> list[tuple[str, Any]]:
@@ -1719,6 +1719,19 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         from tvbo.data import dataref as _dref
 
         return _dref.resolve_dataref(ref, results_root=results_root, **self._reference_context())
+
+    def _resolve_axis_values(self, ref, results_root=None):
+        """Resolve the ``values`` reference of an exploration axis to its labelled array, each point's nodes laid out on the model's by name (:func:`tvbo.data.dataref.on_node_order`).
+
+        The leading axis gives the points (:func:`_axis_points`), so an array with no other axis keeps its stored order, also where its points are named like nodes, unless the reference asks for ``by_label``: a zipped axis pairs its points with these by position.
+        """
+        from tvbo.data import dataref as _dref
+
+        da = _dref.resolve_dataref(ref, results_root=results_root, reconcile=False, **self._reference_context())
+        mode = _dref.reconcile_mode(ref)
+        if mode is None and da.ndim < 2:
+            return da
+        return _dref.on_node_order(da, mode, self._node_order, _dref.reference_text(ref))
 
     def run(self, format=None, initial_conditions=None, results_root=None, rendered_code=None, **kwargs):
         """Configure, build, and run the experiment on a backend.

@@ -504,10 +504,12 @@ REGION = {
     "Left-Thalamus-Proper": 1.0,
     "Right-Thalamus-Proper": 2.0,
     "R_V1_ROI": 3.0,
+    "L_Thal": 1.0,
+    "R_Thal": 2.0,
     "THALAMUS_LEFT": 1.0,
     "THALAMUS_RIGHT": 2.0,
 }
-"""The value every array below carries for a region, under either spelling of it."""
+"""The value every array below carries for a region, under every spelling of it."""
 
 OURS = ["Left-Thalamus-Proper", "R_V1_ROI", "Right-Thalamus-Proper"]
 THEIRS = ["THALAMUS_RIGHT", "THALAMUS_LEFT", "R_V1_ROI"]
@@ -624,6 +626,39 @@ def test_arguments_the_aliases_do_not_make_one_set_keep_their_names_and_order(tm
     seen = _pair(tmp_path, calls, arguments)
 
     assert {key: rows for key, rows, *_ in _on_regions(seen)} == {"ours": OURS, "theirs": theirs}
+
+
+@pytest.mark.parametrize(
+    "declared", [("ours", "bridge", "theirs"), ("theirs", "bridge", "ours")], ids=["ours-first", "theirs-first"]
+)
+def test_spellings_two_networks_each_link_to_a_third_are_one_region(tmp_path, calls, declared):
+    """No one network gives `Left-Thalamus-Proper` and `L_Thal` as aliases; each gives its own beside the `THALAMUS_LEFT` a third argument carries."""
+    short = {"L_Thal": "THALAMUS_LEFT", "R_Thal": "THALAMUS_RIGHT"}
+    arguments = {
+        "ours": _from_network(tmp_path, "iri", "ours", OURS, **SPELLED_BY["alternate-names"]),
+        "bridge": _from_network(tmp_path, "iri", "bridge", THEIRS),
+        "theirs": _from_network(tmp_path, "iri", "theirs", ["R_V1_ROI", *short], aliases=short),
+    }
+
+    seen = _pair(tmp_path, calls, {key: arguments[key] for key in declared})
+
+    (names,) = {tuple(rows) for _, rows, *_ in _on_regions(seen)}
+    values = np.array([REGION[name] for name in names])
+    for *_, matrix in _on_regions(seen):
+        np.testing.assert_array_equal(matrix, 10 * values[:, None] + values[None, :])
+
+
+def test_a_network_whose_atlas_is_ambiguous_is_refused_naming_the_reference(tmp_path, calls):
+    """The atlas is looked up only to match the names, so the refusal says which reference asks for it and how to do without."""
+    band = xr.DataArray(np.arange(3.0), dims=["band"], coords={"band": _BANDS[:3]})
+    _stored(tmp_path, calls, band=band)
+    ours = _from_network(tmp_path, "iri", "ours", OURS, bids={"atlas": "Schaefer2018"})
+
+    with pytest.raises(ValueError, match=r"analysis 'pair': .*ours_network.yaml.*Schaefer2018.*`reconcile: none`"):
+        _pair(tmp_path, calls, {"ours": ours, "band": _used("band")})
+
+    ours["used"]["reconcile"] = "none"
+    assert list(_pair(tmp_path, calls, {"ours": ours, "band": _used("band")})["band"]["band"].values) == _BANDS[:3]
 
 
 def test_an_argument_with_two_entries_for_one_region_is_refused(tmp_path, calls):

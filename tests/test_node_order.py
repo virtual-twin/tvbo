@@ -95,6 +95,33 @@ def test_an_axis_that_names_only_some_of_the_nodes_or_one_twice_is_refused(mode,
     xr.testing.assert_identical(_read(_vector(labels), "none"), _vector(labels))
 
 
+@pytest.mark.parametrize("mode", [None, "by_label"])
+def test_further_nodes_are_left_out_also_where_they_share_a_name(mode):
+    np.testing.assert_array_equal(_read(_vector(["C", "Unknown", "A", "B", "Unknown"]), mode), BY_NAME)
+
+
+@pytest.mark.parametrize("mode", [None, "by_label"])
+def test_an_axis_that_already_is_the_readers_stays_though_the_reader_repeats_a_name(mode):
+    """A run started from an earlier run of its own network, whose nodes share a name, has nothing to move."""
+    nodes = ["A", "A", "B"]
+    da = xr.DataArray([1.0, 2.0, 3.0], dims=["node"], coords={"node": nodes})
+    xr.testing.assert_identical(_read(da, mode, nodes=nodes), da)
+
+
+@pytest.mark.parametrize("mode", [None, "by_label"])
+def test_a_matrix_labelled_on_one_node_axis_is_refused_only_where_it_would_move(mode):
+    """Reordering the rows alone would scramble the matrix; an unlabelled axis that is no node axis, such as the modes of a square eigenbasis, follows its rows."""
+
+    def half(labels, column="node_j"):
+        return xr.DataArray(_matrix(AS_STORED), dims=["node_i", column], coords={"node_i": labels})
+
+    with pytest.raises(ValueError, match="node axis 'node_j' carries no labels.*`reconcile: none`"):
+        _read(half(STORED), mode)
+    xr.testing.assert_identical(_read(half(NODES), mode), half(NODES))
+    xr.testing.assert_identical(_read(half(STORED), "none"), half(STORED))
+    np.testing.assert_array_equal(_read(half(STORED, "mode"), mode), _matrix(AS_STORED)[[1, 2, 0]])
+
+
 def test_a_reader_without_nodes_reads_as_stored_and_refuses_only_by_label():
     for mode in (None, "none"):
         xr.testing.assert_identical(dataref.on_node_order(_vector(), mode, None, "the array"), _vector())
@@ -226,6 +253,20 @@ def test_a_builder_argument_is_laid_out_by_name(results, stated, values):
     experiment = _experiment(results, explorations=[{"name": "scan", "space": [{"parameter": "g", "builder": builder}]}])
     (value,) = experiment._resolve_builder_datarefs(results).values()
     np.testing.assert_array_equal(value, values)
+
+
+def test_the_points_of_an_exploration_axis_keep_their_order_and_their_nodes_are_laid_out(results):
+    """The leading axis holds points, which a zipped axis pairs by position, also where they are named like the nodes or like some of them."""
+
+    def points(output, **stated):
+        axis = {"parameter": "g", "values": _ref(output, **stated)}
+        return _experiment(results, explorations=[{"name": "scan", "space": [axis]}])._resolve_builder_datarefs(results)["g"]
+
+    np.testing.assert_array_equal(points("vector"), AS_STORED)
+    np.testing.assert_array_equal(points("vector", sel={"node": {"value": ["C", "A"]}}), AS_STORED[:2])
+    np.testing.assert_array_equal(points("vector", reconcile="by_label"), BY_NAME)
+    np.testing.assert_array_equal(points("sweep"), np.outer([1, 2], BY_NAME))
+    np.testing.assert_array_equal(points("sweep", reconcile="none"), np.outer([1, 2], AS_STORED))
 
 
 @pytest.mark.parametrize(("stated", "values"), STATED)

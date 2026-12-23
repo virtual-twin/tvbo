@@ -2293,7 +2293,7 @@ def _on_one_node_order(analysis, kwargs: dict, refs: dict) -> tuple[dict, dict]:
 def _shared_names(analysis, names: dict, refs: dict) -> dict[str, str]:
     """The one name each node label of *names* (``{argument: {axis: labels}}``) goes by among the arguments of *analysis*, its own where it is left out.
 
-    Two spellings of a region are one name where a network an argument is read from, against *refs*, gives them as aliases (:func:`tvbo.data.dataref.source_aliases`). The networks are applied in an order of their own, so the names do not depend on the order the arguments are declared in. They are read only for arguments that name equally many nodes differently, since no others can come out on one set. An axis on which two entries would go by one name is refused.
+    Two spellings of a region are one name where a network an argument is read from, against *refs*, gives them as aliases (:func:`tvbo.data.dataref.source_aliases`), and so are two that a third one carried here links, each to it in another network. The networks are applied in an order of their own, so the names do not depend on the order the arguments are declared in. They are read only for arguments that name equally many nodes differently, since no others can come out on one set. An axis on which two entries would go by one name is refused, and so is a network whose aliases are ambiguous, naming the reference that reads it.
     """
     sets: dict[int, dict] = {}
     for key, axes in names.items():
@@ -2308,10 +2308,25 @@ def _shared_names(analysis, names: dict, refs: dict) -> dict[str, str]:
         for key in asked
         for ref in argument_refs(arguments[key])
     }
-    maps = [_dref.source_aliases(ref, **refs) for ref in sources.values()]
+    maps = []
+    for ref in sources.values():
+        try:
+            maps.append(_dref.source_aliases(ref, **refs))
+        except ValueError as e:
+            raise ValueError(
+                f"analysis {analysis_name(analysis)!r}: its arguments name equally many entries differently, and the region aliases that could match them cannot be read from the network behind {_dref.reference_text(ref)}: {e} `reconcile: none` on that reference reads it in its stored order and asks for no aliases."
+            ) from e
     shared = {label: label for axes in names.values() for held in axes.values() for label in held}
     for aliases in sorted(maps, key=lambda aliases: sorted(aliases.items())):
         shared = {label: aliases.get(name, name) for label, name in shared.items()}
+    for aliases in maps:
+        spellings: dict[str, list] = {}
+        for label in shared:
+            spellings.setdefault(aliases.get(label, label), []).append(label)
+        for spelled in spellings.values():
+            linked = {shared[label] for label in spelled}
+            if len(linked) > 1:
+                shared = {label: min(linked) if name in linked else name for label, name in shared.items()}
     for key, axes in names.items():
         for d, held in axes.items():
             if len({shared[label] for label in held}) < len(set(held)):
