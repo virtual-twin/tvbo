@@ -45,7 +45,7 @@ def _openminds():
 def to_openminds(owner, filepath: str | os.PathLike | None = None, results: str | os.PathLike | None = None) -> dict:
     """The openMINDS graph of the runs *owner* recorded, as JSON-LD, also written to *filepath* when given.
 
-    *owner* is a ``SimulationStudy``, whose graph holds the runs of every study of its tree and one ``WorkflowExecution`` with them all as stages, configured by the study document, or a ``SimulationExperiment``, whose graph holds its own runs: of the experiment as its file declares it, or, for one loaded from the sidecar of a container, of the run that wrote it. Each study's runs are read where ``tvbo run`` puts them (:func:`tvbo.run.study.run_tree`); *results* is the directory the runs wrote into when they were redirected, as ``tvbo run -o`` or the results directory of ``SimulationStudy.run(root=...)``. Paths in the graph are relative to the directory of *filepath*, or to the dataset root when the graph is not written, so a graph file is read back from wherever it was written.
+    *owner* is a ``SimulationStudy``, whose graph holds the runs of every study of its tree and one ``WorkflowExecution`` with them all as stages, configured by the study document, or a ``SimulationExperiment``, whose graph holds its own runs: of the experiment as its file declares it, or, for one loaded from the sidecar of a container, of the run that wrote it. Each study's runs are read where ``tvbo run`` puts them (:func:`tvbo.run.study.run_tree`); *results* is the directory the runs wrote into when they were redirected, as ``tvbo run -o`` or the results directory of ``SimulationStudy.run(root=...)``. Paths in the graph are relative to the directory of *filepath*, or of the document the runs followed when the graph is not written, so a graph file is read back from wherever it was written.
 
     Raises:
         ValueError: *owner* was not loaded from a file, has no recorded run, its document no longer declares what a run ran, or its graph does not validate against openMINDS.
@@ -63,16 +63,16 @@ def to_openminds(owner, filepath: str | os.PathLike | None = None, results: str 
             f"{what} was not loaded from a file, so it has no recorded run: save it, run it with `tvbo run <file>`, and export it from that file."
         )
     spec = Path(owner._source_file).resolve()
-    own = None if study else _own_run(spec)
+    own = None if study else _own_run(owner, spec)
     if own is not None:
-        sources = [(_recorded_root(own["plan"], _results_owner(spec.parent) or spec.parent), spec.parent, own["plan"])]
-        iri = own["iri"]
+        document, iri = own
+        sources = [(spec.parent, document)]
     else:
         sources = _sources(owner, spec, results, study)
         iri = None if study else experiment_iri(getattr(owner, "_study_id", None) or study_id(owner, str(spec)), owner)
     runs = _runs(sources, iri, what, spec)
     _verify(runs, spec)
-    frame = Path(filepath).resolve().parent if filepath is not None else sources[0][0]
+    frame = Path(filepath).resolve().parent if filepath is not None else sources[0][1].parent
     computations = _computations(runs, frame)
     if study:
         configuration = om.v5.core.Configuration(
@@ -98,90 +98,62 @@ def to_openminds(owner, filepath: str | os.PathLike | None = None, results: str 
 
 @dataclass(frozen=True)
 class _Run:
-    """One recorded run, every file its record names resolved: the label :func:`tvbo.data.provenance.read_records` keys it by, its record, the results directory it was read from, the document it followed, the container and sidecar it wrote, and the containers it used."""
+    """One recorded run, every file its record names resolved: the label :func:`tvbo.data.provenance.read_records` keys it by, its record, the results directory it was read from, the document it followed, or ``None`` for a record that names none, the container and sidecar it wrote, and the containers it used."""
 
     label: str
     record: dict
     results: Path
-    plan: Path
+    plan: Path | None
     container: Path
     sidecar: Path
     used: tuple[Path, ...]
 
     @classmethod
-    def of(cls, label: str, record: dict, root: Path, results: Path) -> _Run:
-        """The run *record* describes, its files named relative to the dataset *root*."""
+    def of(cls, label: str, record: dict, results: Path) -> _Run:
+        """The run *record*, read from *results*, describes, its files named relative to the root it states."""
         act, ent = record["act"], record["ent"]
+        root = Path(ent["root"])
         return cls(
             label,
             record,
             results,
-            _located(act["plan"], root),
+            _located(act["plan"], root) if act.get("plan") else None,
             _located(ent["container"], root),
             _located(ent["sidecar"], root),
             tuple(_located(used, root) for used in act.get("used") or ()),
         )
 
 
-def _sources(owner, spec: Path, results, study: bool) -> list[tuple[Path, Path, str]]:
-    """Where the runs of *owner*, loaded from *spec*, are recorded: ``(root, results directory, document)`` once per place, *owner*'s first so that its root is the default frame, then, for a study, each nested study's where :func:`tvbo.run.study.run_tree` ran it (:func:`tvbo.run.study.nested_places`)."""
-    from tvbo.data.provenance import entity_name
-    from tvbo.run.study import nested_places, provenance_root, results_root
+def _sources(owner, spec: Path, results, study: bool) -> list[tuple[Path, Path]]:
+    """Where the runs of *owner*, loaded from *spec*, are recorded: ``(results directory, document)`` once per place, *owner*'s first, then, for a study, each nested study's where :func:`tvbo.run.study.run_tree` ran it (:func:`tvbo.run.study.nested_places`)."""
+    from tvbo.run.study import nested_places, results_root
+    from tvbo.utils.study_layout import role_root
 
     redirected = Path(results).resolve() if results is not None else None
-    base = _results_owner(redirected) if redirected is not None else None
+    base = role_root("results", redirected) if redirected is not None else None
     places = [(str(spec), None if base is not None else redirected, base)]
     if study:
         places += [(source, None, root) for _, _, source, root in nested_places(owner, str(spec), base)]
-    found: dict[tuple[Path, Path, str], None] = {}
-    for source, out, at in places:
-        root = provenance_root(source, out, base=at)
-        found[root, results_root(source, out, base=at), entity_name(source, root)] = None
-    return list(found)
+    return list(dict.fromkeys((results_root(source, out, base=at), Path(source).resolve()) for source, out, at in places))
 
 
-def _own_run(spec: Path) -> dict | None:
-    """The activity of the run that wrote the container *spec* is the sidecar of; ``None`` for any other file.
+def _own_run(experiment, spec: Path) -> tuple[Path, str] | None:
+    """The document the run that wrote a container followed and the run's IRI, when *spec*, which *experiment* was loaded from, is the sidecar of that container; ``None`` for any other file.
 
     Raises:
         ValueError: The record names no document its run followed, as records written before runs named one do not.
     """
-    if not spec.with_suffix(".h5").is_file():
+    from tvbo.data.provenance import recorded_root
+
+    record = experiment.provenance if spec.with_suffix(".h5").is_file() else None
+    if record is None or not record.activities or not record.activities[0].iri:
         return None
-    activity = (_provenance(spec).get("activities") or [None])[0]
-    if not activity or not activity.get("iri"):
-        return None
-    if not activity.get("plan"):
+    activity = record.activities[0]
+    if not (activity.plan and record.root):
         raise ValueError(
             f"the record in {spec.name} names no document its run followed, as records written before runs named one do not: rerun the study or experiment file it ran, and export that."
         )
-    return activity
-
-
-def _provenance(sidecar: Path) -> dict:
-    """The provenance record the sidecar *sidecar* of a result container holds, empty when it holds none."""
-    import yaml
-
-    return (yaml.safe_load(sidecar.read_text(encoding="utf-8")) or {}).get("provenance") or {}
-
-
-def _results_owner(results: Path) -> Path | None:
-    """The root whose results directory *results* is (:func:`tvbo.utils.study_layout.study_path`), or ``None`` for a directory a run was redirected to with ``tvbo run -o``."""
-    from tvbo.utils.study_layout import study_path
-
-    return next((above for above in results.parents if study_path("results", root=above) == results), None)
-
-
-def _recorded_root(document: str, base: Path) -> Path:
-    """The root a run writing into the results of *base* named *document* relative to (:func:`tvbo.run.study.provenance_root`): *base* when *document* is there, else the study dataset *base* lies in, which a recipe in a subdirectory of its dataset or a run redirected inside it records against."""
-    from tvbo.utils.study_layout import study_root
-
-    if _located(document, base).is_file():
-        return base
-    try:
-        return study_root(base)
-    except FileNotFoundError:
-        return base
+    return _located(activity.plan, recorded_root(spec, record.root)), activity.iri
 
 
 def _runs(sources: list, iri: str | None, what: str, spec: Path) -> list[_Run]:
@@ -195,20 +167,20 @@ def _runs(sources: list, iri: str | None, what: str, spec: Path) -> list[_Run]:
     from tvbo.run.study import sampled_roots
 
     runs, others, unplanned = [], set(), 0
-    for root, results_dir, document in sources:
-        if not _located(document, root).is_file():
-            raise FileNotFoundError(f"the runs of {what} followed {document}, which is not at {_located(document, root)}.")
-        for label, record in read_records(root, results_dir).items():
-            plan = record["act"].get("plan")
-            if plan == document and iri in (None, record["ent"]["produced_by"]):
-                runs.append(_Run.of(label, record, root, results_dir))
-            elif plan is None:
+    for results_dir, document in sources:
+        if not document.is_file():
+            raise FileNotFoundError(f"the runs of {what} followed {document}, which is not there.")
+        for label, record in read_records(results_dir, results_dir).items():
+            run = _Run.of(label, record, results_dir)
+            if run.plan == document and iri in (None, record["ent"]["produced_by"]):
+                runs.append(run)
+            elif run.plan is None:
                 unplanned += 1
-            elif plan != document:
-                others.add(plan)
+            elif run.plan != document:
+                others.add(str(run.plan))
     if runs:
         return runs
-    searched = sorted({results_dir for _, results_dir, _ in sources})
+    searched = sorted({results_dir for results_dir, _ in sources})
     sampled = [str(found) for where in searched for found in sampled_roots(where)]
     notes = [
         f"no recorded run of {what} under {', '.join(map(str, searched))}: an openMINDS graph describes what was run, so run it first with `tvbo run {spec}`, and name the directory a redirected run wrote into as `results=`."
@@ -227,20 +199,17 @@ def _runs(sources: list, iri: str | None, what: str, spec: Path) -> list[_Run]:
 
 
 def _verify(runs: list[_Run], spec: Path) -> None:
-    """Refuse *runs* whose document no longer declares what they ran: an experiment's run by the digest its record holds of the experiment as it ran (:func:`tvbo.data.provenance.experiment_digest`), an analysis's by whether it is still declared and by the digest of its declaration its container's sidecar holds (:func:`tvbo.data.study_manifest.stale_or_missing_analyses`).
+    """Refuse *runs* whose document no longer declares what they ran: an experiment's run by the digest its record holds of the experiment as it ran (:func:`tvbo.data.provenance.experiment_digest`), an analysis's by whether its container is still declared and by the digest of its declaration the container's sidecar holds (:func:`tvbo.data.study_manifest.container_problems`).
 
     Raises:
         ValueError: A run's document declares something else now, or an experiment's record holds no digest of what it ran.
     """
-    from tvbo.analysis.targets import CONTAINERS
-    from tvbo.data.analysis_io import analysis_name, is_persisted, study_analyses
     from tvbo.data.dataref import iri_scope
     from tvbo.data.provenance import experiment_digest
-    from tvbo.data.study_manifest import stale_or_missing_analyses
-    from tvbo.utils import as_list
+    from tvbo.data.study_manifest import container_problems
 
     documents: dict[Path, Any] = {}
-    stale: dict[tuple, tuple[set[str], list[str]]] = {}
+    containers: dict[tuple, dict[str, str | None]] = {}
     digests: dict[tuple, str] = {}
     changed: list[str] = []
     for run in runs:
@@ -250,17 +219,12 @@ def _verify(runs: list[_Run], spec: Path) -> None:
         held = documents[run.plan]
         recorded = run.record["ent"].get("experiment_yaml_hash")
         if kind == "ana":
-            if (run.plan, study, run.results) not in stale:
+            if (run.plan, study, run.results) not in containers:
                 owner = _declaring_study(held, run.plan, study)
-                declared = {analysis_name(a) for a in study_analyses(owner) if is_persisted(a)}
-                stale[run.plan, study, run.results] = (
-                    declared | (set(CONTAINERS) if as_list(getattr(owner, "targets", None)) else set()),
-                    stale_or_missing_analyses(owner, run.results, run.plan, missing=False),
-                )
-            declared, problems = stale[run.plan, study, run.results]
-            if name not in declared:
-                changed.append(f"{run.label}: {run.plan} declares no analysis {name!r} any more")
-            changed += [problem for problem in problems if problem.startswith(f"{name}: ")]
+                containers[run.plan, study, run.results] = container_problems(owner, run.results, run.plan)
+            problem = containers[run.plan, study, run.results].get(name, f"{run.plan} declares no analysis {name!r} any more")
+            if problem is not None:
+                changed.append(f"{run.label}: {problem}")
         elif recorded is None:
             changed.append(
                 f"{run.label}: its record holds no digest of an experiment, as a run of a slice of a sweep (`--limit`, `--shard`) or of a rendered script (`--rendered`) holds none"
@@ -332,11 +296,10 @@ def _computations(runs: list[_Run], frame: Path) -> list:
 
 def _run_id(iri: str, label: str) -> str:
     """The node IRI of the run *iri* names, a ``tvbo:`` CURIE written out, with the container stem appended when *label* keys one container of several (``<label>/<stem>``)."""
-    from tvbo.data.registry import NAMESPACE
+    from tvbo.data.registry import full_iri
 
-    full = NAMESPACE + iri.removeprefix("tvbo:") if iri.startswith("tvbo:") else iri
     _, _, stem = label.partition("/")
-    return f"{full}/{stem}" if stem else full
+    return f"{full_iri(iri)}/{stem}" if stem else full_iri(iri)
 
 
 def _file(path: str):
@@ -458,7 +421,7 @@ def _study(nodes: list, root):
 
 def _experiment(nodes: list, root, run: str | None):
     """The ``SimulationExperiment`` the ``Simulation`` labelled *run* among *nodes* ran, or that every one ran when *run* is ``None``: the experiment its run IRI names, as the document it followed declares it, once the digest each run recorded shows it is the experiment that ran (:func:`tvbo.data.provenance.experiment_digest`)."""
-    from tvbo.data.dataref import iri_scope
+    from tvbo.data.dataref import iri_scope, result_record
     from tvbo.data.provenance import experiment_digest
 
     simulations = [node for node in nodes if isinstance(node, _openminds().v5.computation.Simulation)]
@@ -484,7 +447,8 @@ def _experiment(nodes: list, root, run: str | None):
                 raise FileNotFoundError(
                     f"the record of simulation {node.lookup_label} is not at {written}, so whether {path} still declares the experiment it ran cannot be told: pass the directory the graph was written to as `root=`."
                 )
-            if _provenance(written).get("experiment_yaml_hash") != digest:
+            record = result_record(written.with_suffix(".h5")).get("provenance") or {}
+            if record.get("experiment_yaml_hash") != digest:
                 raise ValueError(
                     f"{path} no longer declares the experiment simulation {node.lookup_label} ran, as its record {sidecar.path} states it: rerun it and export the graph again."
                 )

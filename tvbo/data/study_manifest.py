@@ -223,8 +223,10 @@ def _analysis_fingerprint(analysis: Any, cohorts: Any = None, sources: Any = Non
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 
-def stale_or_missing_analyses(inv: Any, results_root: Path, source_file: Path | None, *, missing: bool = True) -> list[str]:
-    """Analyses whose container is missing, or written from a different declaration; with *missing* False, only the second, so a study that has not run everything yet is still checked for what it has. The containers a study's ``targets:`` write are checked alike (:func:`tvbo.analysis.targets.stale`). Each problem starts with the name of its analysis or container and a colon, by which a caller picks out one analysis's problems.
+def container_problems(
+    inv: Any, results_root: Path, source_file: Path | None, *, missing: bool = True
+) -> dict[str, str | None]:
+    """Every container the study's analyses and ``targets:`` declare, by name, with what is wrong with it or ``None``: that it is missing, unless *missing* is False, or that it was written from a different declaration. The containers of the ``targets:`` are checked by :func:`tvbo.analysis.targets.container_problems`.
 
     Staleness is per analysis, keyed on a digest of THAT analysis's own declaration, not on the spec file's mtime. Comparing against the file made every unrelated edit — a caption, a new figure, a typo in a description — mark every analysis as needing a re-run, so a one-word change failed the build and demanded hours of recomputation it could not affect.
 
@@ -244,15 +246,16 @@ def stale_or_missing_analyses(inv: Any, results_root: Path, source_file: Path | 
 
     datasets = getattr(inv, "datasets", None)
     source_dir = Path(source_file).parent if source_file else None
-    problems: list[str] = []
+    problems: dict[str, str | None] = {}
     for analysis in study_analyses(inv):
         if not is_persisted(analysis):
             continue  # a transient analysis keeps no container: it is recomputed by every run that reads it
         name = analysis_name(analysis)
+        problems[name] = None
         path = container_path(name, results_root)
         if not path.exists():
             if missing:
-                problems.append(f"{name}: analysis container missing (never run): {path}")
+                problems[name] = f"analysis container missing (never run): {path}"
             continue
         sidecar = _dataref.sidecar_path(path)
         written = (yaml.safe_load(sidecar.read_text()) or {}) if sidecar.is_file() else {}
@@ -263,12 +266,12 @@ def stale_or_missing_analyses(inv: Any, results_root: Path, source_file: Path | 
             cohorts = used_cohorts(analysis, datasets, source_dir)
             sources = source_digests(analysis, source_dir)
         except (LookupError, ValueError, OSError) as error:
-            problems.append(f"{name}: {error}")
+            problems[name] = str(error)
             continue
         unpinned = sorted(key for key, digest in sources.items() if digest is None)
         if unpinned:
-            problems.append(
-                f"{name}: its source {', '.join(unpinned)} is named by a tag, not pinned to its content (`@sha256:`), so whether it changed cannot be told"
+            problems[name] = (
+                f"its source {', '.join(unpinned)} is named by a tag, not pinned to its content (`@sha256:`), so whether it changed cannot be told"
             )
             continue
         if recorded == _analysis_fingerprint(analysis, cohorts, sources):
@@ -276,14 +279,18 @@ def stale_or_missing_analyses(inv: Any, results_root: Path, source_file: Path | 
         read = written.get("source_digests") or {}
         changed = sorted(key for key in {*sources, *read} if sources.get(key) != read.get(key))
         if changed and recorded == _analysis_fingerprint(analysis, cohorts, read):
-            problems.append(
-                f"{name}: its source {', '.join(changed)} changed since its container was written (not re-run since)"
-            )
+            problems[name] = f"its source {', '.join(changed)} changed since its container was written (not re-run since)"
         else:
-            problems.append(f"{name}: analysis declaration changed since its container was written (edited but not re-run)")
-    from tvbo.analysis.targets import stale
+            problems[name] = "analysis declaration changed since its container was written (edited but not re-run)"
+    from tvbo.analysis import targets
 
-    return problems + stale(inv, results_root, missing=missing)
+    return problems | targets.container_problems(inv, results_root, missing=missing)
+
+
+def stale_or_missing_analyses(inv: Any, results_root: Path, source_file: Path | None, *, missing: bool = True) -> list[str]:
+    """The containers with a problem, each as ``<name>: <problem>`` (:func:`container_problems`); with *missing* False, only those written from a different declaration, so a study that has not run everything yet is still checked for what it has."""
+    found = container_problems(inv, results_root, source_file, missing=missing)
+    return [f"{name}: {problem}" for name, problem in found.items() if problem is not None]
 
 
 def _read_manifest_keys(path: Path) -> set[str]:

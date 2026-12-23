@@ -276,6 +276,7 @@ _BUILTINS = [
         description="openMINDS v5.0 graph of the experiment's recorded runs; needs a run recorded by `tvbo run` and the openminds extra.",
         importer=_import_openminds,
         writes_file=True,
+        options=("results",),
         parameter_starts=None,
     ),
     # reports

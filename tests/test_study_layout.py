@@ -40,6 +40,11 @@ def test_every_directory_role_is_unique(record):
     assert len(roles) == len(set(roles)), "duplicate directory role in the layout record"
 
 
+def test_the_root_of_a_role_directory_is_read_back_from_it(tmp_path):
+    assert layout_rules.role_root("results", layout_rules.study_path("results", root=tmp_path)) == tmp_path.resolve()
+    assert layout_rules.role_root("results", tmp_path) is None
+
+
 def test_sanctioned_directories_are_actually_sanctioned_by_bids(record):
     """``bids: sanctioned`` is a claim about the standard, checked against the standard."""
     for rel, directory in layout_rules.walk(record, REPLICATION):

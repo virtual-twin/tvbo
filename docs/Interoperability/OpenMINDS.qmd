@@ -139,7 +139,7 @@ assert first == again
 
 A graph names, for each run, the document the run followed. A study's graph holds the runs of every study of its tree, each read from where `tvbo run` put it: a sub-study written inline shares the study's document, and one held by `!include` from a file of its own ran in that file's folder and is named by that file. It leaves out runs of other documents, such as a separate experiment run in the same dataset. An experiment of a study comes back as that experiment of the study, a lone experiment as its own document, an experiment of a sub-study as that experiment of the sub-study, and a cohort experiment run once per subject as the one experiment, with one `Simulation` per subject. An experiment loaded from the frozen spec beside a container exports the run that wrote it.
 
-A run redirected with `tvbo run -o <folder>` wrote its containers into that folder, so the export is told where: `to_openminds(path, results=<folder>)`, or `--results <folder>` on the command line. A study run with `run(root=<folder>)` wrote into `<folder>/derivatives/tvbo` and each held study into a folder of its own below `<folder>`; naming the first as `results=` finds them all.
+A run redirected with `tvbo run -o <folder>` wrote its containers into that folder, so the export is told where: `to_openminds(path, results=<folder>)`, or `--results <folder>` on the command line. A study run with `run(root=<folder>)` wrote into `<folder>/derivatives/tvbo` and each held study into a folder of its own below `<folder>`; naming the first as `results=` finds them all. Each record states the folder its files are named relative to, as a path from its own folder, so a dataset can be moved as a whole after its runs and still be exported.
 
 ## From the command line
 

@@ -80,6 +80,12 @@ def _curie(iri: str) -> str:
     return "tvbo:" + iri[len(NAMESPACE) :] if iri.startswith(NAMESPACE) else iri
 
 
+def full_iri(iri: str) -> str:
+    """*iri* written out in full under :data:`NAMESPACE` when it is a ``tvbo:`` CURIE, else as given (stripped): the inverse of :func:`_curie`."""
+    iri = str(iri).strip()
+    return NAMESPACE + iri.removeprefix("tvbo:") if iri.startswith("tvbo:") else iri
+
+
 def _scoped(iri: str) -> tuple[str, str] | None:
     """``(folder, name)`` for an IRI scoped to a curated folder, or ``None`` when it carries no such scope.
 

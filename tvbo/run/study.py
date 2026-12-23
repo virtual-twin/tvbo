@@ -369,6 +369,7 @@ def _emit_provenance(ctx: dict | None, container: Path, produced_by: str, output
             produced_by=produced_by,
             outputs=outputs,
             used=used,
+            root=ctx.get("study_root"),
             plan=ctx.get("plan"),
             experiment_yaml_hash=ctx.get("experiment_yaml_hash"),
             started_at=ctx.get("started_at"),

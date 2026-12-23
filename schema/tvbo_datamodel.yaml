@@ -1121,6 +1121,10 @@ classes:
                 close_mappings:
                     - prov:wasAttributedTo
                 description: "Software/agent identifier: the prov:Agent this artifact is attributed to."
+            root:
+                range: string
+                description: >-
+                    The directory every file this record names is relative to, the study dataset a run belongs to, as a path from the directory of the sidecar the record is in, so the record holds wherever the two are moved together.
             experiment_yaml_hash:
                 range: string
                 description: >-

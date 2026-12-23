@@ -4,6 +4,7 @@ The frozen spec beside a container is the recipe; this record is the run — the
 """
 
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -288,6 +289,16 @@ def test_two_containers_from_one_producer_are_both_read(study):
     sets = provenance.read_records(root)
     assert len(sets) == 2
     assert {r["ent"]["container"].rsplit("/", 1)[1] for r in sets.values()} == {container.name, other.name}
+
+
+def test_a_record_states_the_root_its_files_are_named_from(study):
+    """The root is a path from the sidecar's folder, and a reader names the container from it whatever directory it is given."""
+    root, container = study
+    _root, document = _record(study, root=root)
+    assert not Path(document["provenance"]["root"]).is_absolute()
+    entity = provenance.read_records(container.parent, container.parent)["exp3"]["ent"]
+    assert entity["root"] == str(root.resolve())
+    assert entity["container"] == provenance.entity_name(container, root)
 
 
 def test_an_absent_results_directory_reads_as_no_records(tmp_path):

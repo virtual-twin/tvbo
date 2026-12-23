@@ -435,6 +435,22 @@ def test_a_cohort_experiment_run_per_subject_comes_back_as_one_experiment(cohort
     assert "loaded SimulationExperiment" in _cli("import", cohort.parent / "exp-1.jsonld")
 
 
+def test_runs_are_found_after_their_folder_moved_and_became_a_dataset(tmp_path):
+    """A record states the root its files are named relative to, as a path from its own folder, so neither moving the folder nor a ``dataset_description.json`` written later loses the runs."""
+    _needs_runs()
+    spec = _write_demo(tmp_path / "before" / "code")
+    _cli("run", spec)
+    (tmp_path / "before").rename(tmp_path / "after")
+    (tmp_path / "after" / "dataset_description.json").write_text('{"Name": "Demo", "BIDSVersion": "1.10.0"}', encoding="utf-8")
+    moved = tmp_path / "after" / "code" / spec.name
+    study = tvbo.SimulationStudy.from_file(str(moved))
+    study.to_openminds(moved.parent / "Demo.jsonld")
+    _round_trips(study, moved.parent / "Demo.jsonld")
+    (sidecar,) = study_path("results", root=moved.parent).glob("*_result.yaml")
+    graph = tvbo.SimulationExperiment.from_file(str(sidecar)).to_openminds()
+    assert "Demo.yaml" in {file["path"] for file in _nodes(graph, "LocalFile")}
+
+
 def test_a_study_graph_holds_only_the_runs_of_its_own_file(tmp_path):
     """A lone experiment run in a study's dataset read its own file, so the study's graph leaves it out and its own graph holds it."""
     _needs_runs()
@@ -502,7 +518,7 @@ def test_a_graph_naming_an_experiment_its_document_does_not_declare_is_refused(d
 def test_results_is_refused_for_a_format_that_reads_no_runs(demo):
     refused = CliRunner().invoke(app, ["export", "yaml", str(demo), "--results", str(demo.parent)])
     assert refused.exit_code != 0
-    assert "only the `openminds` format reads" in refused.output
+    assert "'yaml' format reads no --results; `openminds` does" in refused.output
 
 
 def test_a_study_never_run_has_no_graph(tmp_path):
@@ -546,14 +562,19 @@ def test_runs_on_different_machines_keep_their_own_environment(tmp_path):
     def record(container: str, platform: str) -> dict:
         return {
             "act": {"iri": "tvbo:exp/Demo/exp-3", "plan": "Demo.yaml", "started_at": "2026-12-11T10:00:00+00:00"},
-            "ent": {"container": container, "sidecar": sidecar_path(container).as_posix(), "digest": {}},
+            "ent": {
+                "root": str(tmp_path),
+                "container": container,
+                "sidecar": sidecar_path(container).as_posix(),
+                "digest": {},
+            },
             "env": {"name": "exp3-env", "platform": platform, "version": "3.12"},
             "soft": {"packages": [{"name": "tvbo", "version": "0.9"}]},
         }
 
     runs = [
-        _Run.of("exp3/a", record("derivatives/tvbo/a_result.h5", "node-1"), tmp_path, tmp_path),
-        _Run.of("exp3/b", record("derivatives/tvbo/b_result.h5", "node-2"), tmp_path, tmp_path),
+        _Run.of("exp3/a", record("derivatives/tvbo/a_result.h5", "node-1"), tmp_path),
+        _Run.of("exp3/b", record("derivatives/tvbo/b_result.h5", "node-2"), tmp_path),
     ]
     first, second = _computations(runs, tmp_path)
     assert (first.environment.hardware.name, second.environment.hardware.name) == ("node-1", "node-2")

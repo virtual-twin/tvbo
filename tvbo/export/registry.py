@@ -55,6 +55,8 @@ class ExportFormat:
     importer: Importer | None = None
     # Whether the renderer writes the file itself, given its path as `outputfile`, because what it writes depends on where the file goes.
     writes_file: bool = False
+    # The options of `tvbo export` its renderer reads, by name, any other being refused.
+    options: tuple[str, ...] = ()
     extensions: tuple[str, ...] = ()  # extra accepted file suffixes (incl. leading dot)
     # Output language for `tvbo.codegen.style`; empty means "return verbatim".
     language: str = ""
