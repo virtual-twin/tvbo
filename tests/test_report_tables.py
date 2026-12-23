@@ -459,6 +459,12 @@ def test_a_swept_axis_reaches_the_report():
     assert "n=50" in axes["network.conduction_speed"]
 
 
+def test_a_bar_in_a_cell_stays_in_it():
+    """A criterion on ``|rho|`` shifted its row by two cells, so the verdict column held a piece of the criterion."""
+    row = md_table(["ID", "Criterion", "Outcome"], [["T1", "|rho| > 0.5, $|x|$, `a|b`, a\\|b", "met"]]).splitlines()[2]
+    assert row == r"| T1 | \|rho\| > 0.5, $|x|$, `a|b`, a\|b | met |"
+
+
 def test_a_crowded_table_gives_each_column_the_width_of_its_longest_word():
     """Many columns beside a long text share one line: none is narrower than a word it holds, which would run into the next column, and the text takes what is left."""
     headers = ["Exp", "Figure", "Duration", "Transient", "Step", "Nodes", "Seed", "Name"]

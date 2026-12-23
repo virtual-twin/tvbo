@@ -40,6 +40,7 @@ _MATHRM_RE = re.compile(r"\\mathrm\{([^}]*)\}")
 _CMD_RE = re.compile(r"\\[a-zA-Z]+")
 _MARKUP_RE = re.compile(r"[{}\\_^$]")
 _WORD_RE = re.compile(r"\$[^$]*\$|[_-]*[^\s_-]+[_-]*|[_-]+")
+_BAR_RE = re.compile(r"(\$[^$]*\$|`[^`]*`)|(?<!\\)\|")
 _WIDE_RE = re.compile(r"[A-Zmw]")
 _LINE, _GAP = 96, 2.4
 """The digits one line of a table and the gap between two of its columns hold, at the size and margins the study templates set."""
@@ -58,10 +59,20 @@ def _visual_width(cell: Any) -> int:
     return max(len(s.strip()), 1)
 
 
-def _longest_word(cell: Any) -> int:
-    """The width, in digits, of the longest piece of a cell that a line cannot break: a formula, or a word, which ends at a space or after an underscore or hyphen. A capital or an m or w is half as wide again as a digit."""
-    words = _WORD_RE.findall(str(cell))
-    return max((_visual_width(word) + math.ceil(len(_WIDE_RE.findall(word)) / 2) for word in words), default=1)
+def _bars_kept(cell: str) -> str:
+    """*cell* with its bars escaped, so that none ends it. A formula and a code span keep theirs, since pandoc reads each as one piece."""
+    return _BAR_RE.sub(lambda found: found[1] or r"\|", cell)
+
+
+def _longest_word(cell: Any, cap: int) -> int:
+    """The width, in digits, of the longest piece of a cell that a line cannot break, at most *cap*: a formula, or a word, which ends at a space or after an underscore or hyphen. A capital or an m or w is half as wide again as a digit, and a word counts for at most half the *cap*, so that one long name does not take the line from the texts beside it."""
+    return max(
+        (
+            min(_visual_width(word) + math.ceil(len(_WIDE_RE.findall(word)) / 2), cap if word.startswith("$") else cap // 2)
+            for word in _WORD_RE.findall(str(cell))
+        ),
+        default=1,
+    )
 
 
 def _column_widths(columns: Sequence[Sequence[str]], cap: int, floor: int) -> list[int]:
@@ -70,7 +81,7 @@ def _column_widths(columns: Sequence[Sequence[str]], cap: int, floor: int) -> li
     A column asks for its widest cell, clamped to ``[floor, cap]``, and for no less than its longest word, below which its cells run into the next column. Where the columns together ask for more than the line holds, each keeps its longest word, and what is left goes to them in proportion to what they still ask for.
     """
     line = _LINE - math.ceil(_GAP * (len(columns) - 1))
-    kept = [min(max(_RULE, *map(_longest_word, column)), cap) for column in columns]
+    kept = [max(_RULE, *(_longest_word(cell, cap) for cell in column)) for column in columns]
     asked = [max(floor, keep, min(max(map(_visual_width, column)), cap)) for column, keep in zip(columns, kept, strict=True)]
     if sum(asked) <= line:
         return asked
@@ -124,7 +135,7 @@ def md_table(
         The markdown table — header, rule, and body rows — or the surviving column's values as a list when fewer than two columns carry data.
     """
     n = len(headers)
-    norm = [[("" if c is None else str(c)).strip() for c in row] for row in rows]
+    norm = [[_bars_kept("" if c is None else str(c)).strip() for c in row] for row in rows]
 
     def _blank(cell: str) -> bool:
         return cell in _EMPTY_MARKERS
