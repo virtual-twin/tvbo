@@ -362,10 +362,15 @@ def test_a_plan_refuses_a_sweep_fanned_beside_whole_run_cells():
         )
 
 
-@pytest.mark.parametrize("engine", ["slurm", "nextflow"])
-def test_an_engine_without_a_gather_for_whole_run_cells_is_refused(engine):
-    with pytest.raises(ValueError, match=rf"the {engine} kit has no gather.*tvbo workflow snakemake"):
-        plan(study_key="s", experiment=_rww(0, 1), backend="tvboptim", engine=engine)
+def test_an_engine_without_a_gather_for_whole_run_cells_is_refused():
+    with pytest.raises(ValueError, match=r"the slurm kit has no gather.*tvbo workflow snakemake.*tvbo workflow nextflow"):
+        plan(study_key="s", experiment=_rww(0, 1), backend="tvboptim", engine="slurm")
+
+
+@pytest.mark.parametrize("engine", ["snakemake", "nextflow"])
+def test_a_study_kit_fans_whole_run_cells_for_its_gather(engine):
+    planned = plan(study_key="s", experiment=_rww(0, 1), backend="tvboptim", engine=engine)
+    assert [ax.whole_run for ax in planned.workflow_axes] == [True]
 
 
 @pytest.mark.parametrize(

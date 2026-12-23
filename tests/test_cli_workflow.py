@@ -1180,33 +1180,22 @@ def test_experiment_override_does_not_clear_inherited_list():
     assert merged["slurm"]["time"] == "48:00:00"
 
 
-def test_nextflow_enables_the_container_runtime():
-    """`process.container` is inert unless a runtime is switched on, and both are configuration: Nextflow reads them from ``nextflow.config``, never from the pipeline script.
+def test_nextflow_enables_the_container_runtime(tmp_path: Path):
+    """A process's image is inert unless a runtime is switched on, and both are configuration: Nextflow reads them from ``nextflow.config``, never from the pipeline script.
 
-    Without `singularity.enabled` Nextflow runs the task on the bare host and the declared image — and every bind — is silently ignored. The kit's own directory is bound with the declared paths, because a task reads the results tree there.
+    Without `singularity.enabled` Nextflow runs the task on the bare host and the declared image — and every bind — is silently ignored. The kit's own directory is bound with the declared paths, because a task reads and writes the results tree there.
     """
-    from tvbo.cli.workflow import _render_template
-
-    plan = SimpleNamespace(
-        container="docker://ghcr.io/virtual-twin/tvbo:dev",
-        container_exec_flags="--bind /data/cephfs-1",
-        backend=SimpleNamespace(name="tvboptim"),
-        study_key="s",
-        experiment_key="30",
-        wildcards=[],
-        vectorize_axes=[],
-        workflow_axes=[],
-        out_dir="results",
-        reference_root="results",
-        n_array_tasks=1,
-        chunk=1,
-    )
-    config = _render_template("nextflow/nextflow.config.mako", plan=plan, block={})
-    assert "process.container = 'docker://ghcr.io/virtual-twin/tvbo:dev'" in config
+    out = tmp_path / "kit"
+    image = "docker://ghcr.io/virtual-twin/tvbo:dev"
+    sets = ["--set", f"container={image}", "--set", "container_binds=/data/cephfs-1"]
+    r = runner.invoke(app, ["workflow", "nextflow", EXP, "--backend", "jax", "-o", str(out), *sets])
+    assert r.exit_code == 0, r.stdout
+    config = (out / "nextflow.config").read_text()
+    assert f"        container = '{image}'\n" in config
     assert "singularity.enabled = true" in config
     assert 'singularity.runOptions = "--bind ${projectDir} --bind /data/cephfs-1"' in config
-    nf = _render_template("nextflow/main.nf.mako", plan=plan, block={}, spec_relpath="spec/30.yaml", bundled_code=False)
-    assert "singularity" not in nf and "process.container" not in nf
+    nf = (out / "main.nf").read_text()
+    assert "singularity" not in nf and "container" not in nf
 
 
 def test_profile_accepts_prebuilt_image_path(tmp_path: Path):
@@ -1348,7 +1337,7 @@ def test_workflow_nextflow_emits_kit(tmp_path: Path):
     assert r.exit_code == 0, r.stdout
     nf = (out / "main.nf").read_text()
     assert "nextflow.enable.dsl = 2" in nf
-    assert "process tvbo_run" in nf
+    assert re.search(r"^process \w*exp_\w+ \{$", nf, re.M)
 
 
 @pytest.mark.parametrize(
@@ -1356,7 +1345,7 @@ def test_workflow_nextflow_emits_kit(tmp_path: Path):
     [
         ("slurm", "run.sbatch", "#SBATCH --qos=normal", "export OMP_NUM_THREADS=2"),
         ("snakemake", "Snakefile", 'slurm_partition="gpu"', "export OMP_NUM_THREADS=2 &&"),
-        ("nextflow", "main.nf+nextflow.config", "process.clusterOptions = '--gres=gpu:1'", "export OMP_NUM_THREADS=2"),
+        ("nextflow", "main.nf+nextflow.config", "        clusterOptions = '--gres=gpu:1'\n", "export OMP_NUM_THREADS=2"),
     ],
 )
 def test_env_and_options_render_across_engines(tmp_path, engine, artefact, opt_needle, env_needle):
