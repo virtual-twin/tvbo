@@ -295,6 +295,9 @@ _EDGE_NAMES = frozenset("t x_i x_j gx v_src v_dst e_dst obsout".split())
 _EVENT_NAMES = frozenset("t tau u p".split())
 """What the code around an event defines: the time, the time since the event fired, and in Julia the states and parameters of its component, read by name as in `u[:P]`."""
 
+_BY_NAME = " An event of the experiment is written into Julia code as it stands, where it reads a state or a parameter by name, as in `u[:x]` or `p[:a]`; the networkdynamics backend applies such events on edges."
+"""What a refusal adds for the condition or the effect of an event of the experiment in a Julia format."""
+
 _GIVEN = frozenset("t dt X data fs i j k n".split())
 """What an equation a parser reads may hand to a function without its record declaring it: the time and its step, the signal an observation or a step of it reads and its sampling rate, and the indices of a sum."""
 
@@ -361,18 +364,23 @@ def refuse_code_in_record(record, key: str, functions: Iterable[str] = ()) -> No
     records, sequences = (BaseModel, dict), (str, list, tuple)
     declared, placed, equations, texts, functions = set(), [], [], set(), set(functions)
 
-    def refuse(rule, text: str, path: tuple, *known) -> None:
+    def refuse(rule, text: str, path: tuple, *known, hint: str = "") -> None:
         try:
             rule(text, *known)
         except NotMathematicsError as error:
-            raise NotMathematicsError(f"{'/'.join(map(str, path))}: {error}") from None
+            raise NotMathematicsError(f"{'/'.join(map(str, path))}: {error}{hint}") from None
 
     language = getattr(fmt, "language", None)
+
+    def reads_by_name(around: tuple, as_it_stands: bool) -> bool:
+        """Whether an equation is the condition or the effect of an event of the experiment where the code is Julia."""
+        in_event = any(isinstance(node, dm.Event) for node in around)
+        return as_it_stands and language == "julia" and in_event and not isinstance(around[0], owners)
 
     def defined(around: tuple, as_it_stands: bool) -> frozenset[str]:
         """The names the code around an equation defines, given the records `around` it from its model, coupling or integrator, or else from *record*, down."""
         first, event = around[0], any(isinstance(node, dm.Event) for node in around)
-        if as_it_stands and event and not isinstance(first, owners) and language == "julia":
+        if reads_by_name(around, as_it_stands):
             return _EVENT_NAMES
         stages = getattr(first, "intermediate_expressions", None) or () if isinstance(first, dm.Integrator) else ()
         names = {"t", *stages, *(f"d{stage}" for stage in stages), *(_STEP_NAMES if isinstance(first, dm.Integrator) else ())}
@@ -426,7 +434,8 @@ def refuse_code_in_record(record, key: str, functions: Iterable[str] = ()) -> No
     for equation, path, own, around, as_it_stands in equations:
         passed = {name for node in around if isinstance(node, dm.Function) for name in node.arguments or ()}
         known = _equation_functions() | (functions if own is None else own) | passed
-        refuse(require_inert, equation, path, defined(around, as_it_stands), known, as_it_stands)
+        hint = _BY_NAME if reads_by_name(around, as_it_stands) else ""
+        refuse(require_inert, equation, path, defined(around, as_it_stands), known, as_it_stands, hint=hint)
 
 
 def render(experiment, fmt_key: str, **kwargs) -> str:
