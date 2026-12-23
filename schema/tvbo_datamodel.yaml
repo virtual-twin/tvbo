@@ -3502,7 +3502,7 @@ classes:
                 annotations:
                     default: auto
                 description: >-
-                    How many fits are vectorised at once, the rest following in sequence; resolved as `Exploration.n_parallel` is: `auto` (the default) against the cell-count cap and the working-memory budget, an integer as given (1 = one fit at a time).
+                    How many fits are held at once over all devices, the rest following in sequence. The fits are shared among the devices, each vectorising its share: `auto` (the default) takes every usable device and what the working-memory budget holds, an integer is taken as given (1 = one fit at a time).
 
     # =============================================================================
     # Parameter Exploration

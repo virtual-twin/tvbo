@@ -2290,7 +2290,7 @@ class ExplorationResult(Bunch):
         self.axes = [ax for ax in self.axes if not self._axis_reduce(ax)]
 
     def best_cells(self, criterion: str, mode: str = "min", count: int | None = None, fraction: float | None = None) -> dict:
-        """The swept values of the best cells by *criterion*, best first, as ``{axis name: (k,) array}``.
+        """The swept values of the best cells by *criterion*, best first, as ``{axis name: (k,) array}``, an axis whose points are arrays giving its ``(k, ...)`` points and not their indices.
 
         *criterion* names the exploration's observable or one of its recorded observations, one number per cell; under *mode* ``min`` the smallest value ranks first and under ``max`` the largest, ties in cell order. *count* cells are taken, or with *fraction* the floor of that share of all cells, at least one. A cell whose value is not a number is never chosen. The values are read off the labelled grid, so each belongs to the cell it was computed in whatever the axis order.
 
@@ -2329,7 +2329,9 @@ class ExplorationResult(Bunch):
                 f"exploration {self.name!r}: {count} best cells by {criterion!r} were asked for, and only {len(order)} cells have a value."
             )
         chosen = cells.isel(_cell=order[:count])
-        return {axis: np.asarray(chosen[axis].values) for axis in axes}
+        best = {axis: np.asarray(chosen[axis].values) for axis in axes}
+        arrays = {axis: points.values for axis, points in self.axis_points.items() if points.ndim > 1}
+        return {axis: arrays[axis][value] if axis in arrays else value for axis, value in best.items()}
 
     def as_grid(self):
         """Reshape the flat results into a grid **labeled by parameter name**.

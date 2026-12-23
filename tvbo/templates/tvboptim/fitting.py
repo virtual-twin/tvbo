@@ -47,6 +47,10 @@ def lane_state(state: Any, paths: list[str], starts: dict[str, Any], repetitions
         value = jnp.asarray(parameter.value)
         if path in starts:
             start = jnp.asarray(starts[path], dtype=value.dtype)
+            if start.ndim > 1 and start.shape[1:] != value.shape:
+                raise ValueError(
+                    f"the starts of free parameter {path!r} have shape {start.shape[1:]} each and the parameter has shape {value.shape}; declare the parameter `heterogeneous` with that `shape`, or give one value per start."
+                )
             start = start.reshape(start.shape + (1,) * (value.ndim + 1 - start.ndim))
             parameter.value = jnp.repeat(jnp.broadcast_to(start, (n_starts, *value.shape)), int(repetitions), axis=0)
         else:
@@ -77,6 +81,46 @@ def _value_and_grad(fun, mode: str):
     raise ValueError(f"Unknown mode: {mode}")
 
 
+class _LaneMap:
+    """Maps functions over *n_lanes* lanes, shared among *n_pmap* devices that vectorise *n_vmap* lanes at a time each.
+
+    `spread` lays the lanes out as ``(device, lane of that device, ...)``, the layout a mapped function takes and returns, so lanes stay on their devices from one call to the next, and `gather` puts them back on one leading axis in their order. A share the lanes do not fill repeats the last one, which `gather` drops.
+    """
+
+    def __init__(self, n_lanes: int, n_pmap: int, n_vmap: int) -> None:
+        self.n_lanes = n_lanes
+        self.n_pmap = n_pmap
+        self.n_vmap = n_vmap
+
+    def spread(self, lanes):
+        """Every array of *lanes* in the devices' layout."""
+        import jax
+
+        share = -(-self.n_lanes // self.n_pmap)
+        taken = np.minimum(np.arange(self.n_pmap * share), self.n_lanes - 1).reshape(self.n_pmap, share)
+        return jax.tree.map(lambda leaf: leaf[taken], lanes)
+
+    def replicate(self, shared):
+        """A copy of *shared* on every device, for a mapped function's second argument."""
+        import jax
+        import jax.numpy as jnp
+
+        return jax.pmap(lambda _, held: held, in_axes=(0, None))(jnp.arange(self.n_pmap), shared)
+
+    def over(self, fun):
+        """``fun(lane, shared)`` mapped over spread lanes, with *shared* as `replicate` returned it."""
+        import jax
+
+        return jax.pmap(lambda lanes, shared: jax.lax.map(lambda lane: fun(lane, shared), lanes, batch_size=self.n_vmap))
+
+    def gather(self, lanes):
+        """Every array of the spread *lanes* with one leading axis over the lanes, held by the default device."""
+        import jax
+        import jax.numpy as jnp
+
+        return jax.tree.map(lambda leaf: jnp.asarray(leaf.reshape(-1, *leaf.shape[2:])[: self.n_lanes]), jax.device_get(lanes))
+
+
 def fit_lanes(
     loss_fn,
     state: Any,
@@ -91,7 +135,7 @@ def fit_lanes(
 ) -> tuple[Any, dict]:
     """Fit every lane of *state* at once, and record each lane's loss and parameters at the saved steps.
 
-    *state* is a marked state whose free parameters carry a leading lane axis (`lane_state`); lane i fits from its values at index i. *keys*, when given, holds one noise key per lane, written to the lane's ``noise.key``. Each step is the one `OptaxOptimizer.run` takes, the loss and its gradient at the lane's parameters and then *tx*'s update, so a lane walks the path a single fit from its start walks, and lanes share nothing, a gradient clip's norm included. The lanes are mapped by ``jax.lax.map``, *n_parallel* of them vectorised at a time, resolved as `Exploration.n_parallel` is (``auto`` against the memory one lane's step needs, estimated only where there is more than one lane to vectorise). The arrays of the state's static part, the graph's weights, delays and history among them, are arguments of the compiled step and loss, as `OptaxOptimizer.run` hands them to its own, and not constants compiled into each.
+    *state* is a marked state whose free parameters carry a leading lane axis (`lane_state`); lane i fits from its values at index i. *keys*, when given, holds one noise key per lane, written to the lane's ``noise.key``. Each step is the one `OptaxOptimizer.run` takes, the loss and its gradient at the lane's parameters and then *tx*'s update, so a lane walks the path a single fit from its start walks, and lanes share nothing, a gradient clip's norm included. The lanes are shared among the devices and stay on them between the steps, *n_parallel* of them held at once over all devices (`resolve_lane_split`; ``auto`` against the memory one lane's step needs, estimated only where there is more than one lane). The arrays of the state's static part, the graph's weights, delays and history among them, are arguments of the compiled step and loss, as `OptaxOptimizer.run` hands them to its own, and not constants compiled into each; an empty array stays a constant, since XLA crashes compiling one among the arguments of a mapped function.
 
     A step is saved when its index is a multiple of *save_every*, as tvboptim's saving callbacks save it: the loss before the step's update and the parameters after it, with the wall-clock seconds since the loop began. The steps are timed, and with *wall_time_budget* stopped, by `WallClock.timed_step`, the rule a single fit's `WallTimeCallback` follows. Once the loop ends, each lane's loss is evaluated once more at its fitted parameters under its own key, since the last saved loss is the one before the last saved update.
 
@@ -103,10 +147,15 @@ def fit_lanes(
     import optax
     from tvboptim.types.stateutils import combine_state, partition_state
 
-    from tvbo.templates.tvboptim.callbacks import WallClock, _is_auto, estimate_per_cell_bytes, resolve_n_vmap
+    from tvbo.templates.tvboptim.callbacks import (
+        WallClock,
+        _is_auto,
+        estimate_per_cell_bytes,
+        resolve_lane_split,
+    )
 
     diff, static = partition_state(state)
-    shared, fixed = eqx.partition(static, eqx.is_array)
+    shared, fixed = eqx.partition(static, lambda leaf: eqx.is_array(leaf) and leaf.size > 0)
 
     def lane_loss(lane_diff, key, shared):
         lane = combine_state(lane_diff, eqx.combine(shared, fixed))
@@ -130,27 +179,31 @@ def fit_lanes(
     if _is_auto(n_parallel) and n_lanes > 1:
         first = jax.tree.map(lambda leaf: leaf[0], (diff, opt_state, keys))
         per_lane = estimate_per_cell_bytes(lambda args: lane_step(*args), (first, shared))
-    n_vmap = resolve_n_vmap(n_parallel, n_lanes, per_lane, n_pmap=1)  # the lanes run on one device
-    step = jax.jit(lambda d, o, k, s: jax.lax.map(lambda lane: lane_step(lane, s), (d, o, k), batch_size=n_vmap))
-    logger.info("  %d fits, %d vectorised at a time, %d steps each", n_lanes, n_vmap, max_steps)
+    n_pmap, n_vmap = resolve_lane_split(n_parallel, n_lanes, per_lane)
+    lanes = _LaneMap(n_lanes, n_pmap, n_vmap)
+    step = lanes.over(lane_step)
+    logger.info("  %d fits on %d devices, %d vectorised at a time on each, %d steps each", n_lanes, n_pmap, n_vmap, max_steps)
 
+    diff, opt_state, keys = lanes.spread((diff, opt_state, keys))
+    shared_copies = lanes.replicate(shared)
     record = {"step": [], "loss": [], "parameters": [], "wall_time": [], "stopped_at": None}
     clock = WallClock()
     for i in range(int(max_steps)):
-        diff, opt_state, loss = step(diff, opt_state, keys, shared)
+        diff, opt_state, loss = step((diff, opt_state, keys), shared_copies)
         elapsed, saved, stop = clock.timed_step(i, save_every, wall_time_budget, diff)
         if saved or stop:
             record["step"].append(i)
+            loss, parameters = lanes.gather((loss, diff))
             record["loss"].append(loss)
-            record["parameters"].append(diff)
+            record["parameters"].append(parameters)
             record["wall_time"].append(elapsed)
             logger.info("  step %d/%d: lowest loss %.6g (%.3g s)", i, max_steps, float(np.nanmin(np.asarray(loss))), elapsed)
         if stop:
             record["stopped_at"] = i
             logger.info("  wall-time budget of %.6g s used up after step %d", wall_time_budget, i)
             break
-    final_loss = jax.jit(lambda d, k, s: jax.lax.map(lambda lane: lane_loss(*lane, s), (d, k), batch_size=n_vmap))
-    record["final_loss"] = final_loss(diff, keys, shared)
+    final_loss = lanes.over(lambda lane, shared: lane_loss(*lane, shared))((diff, keys), shared_copies)
+    record["final_loss"], diff = lanes.gather((final_loss, diff))
     return combine_state(diff, static), record
 
 
