@@ -3614,28 +3614,63 @@ def load_layer(layer: dict):
     from tvbo.data.dataref import network_trial, output_array, refuse_padding, select_labeled
 
     if layer.get("network"):
-        da, sel = network_layer(layer["network"], layer["output"], layer["network_root"]), layer.get("sel")
+        ds, sel = None, layer.get("sel")
+        da = network_layer(layer["network"], layer["output"], layer["network_root"])
     else:
+        ds = _open_ds(layer["container"])
         trial, sel = network_trial(layer["output"], layer.get("sel"))
-        da = output_array(_open_ds(layer["container"]), layer["container"], layer["output"], trial)
+        da = output_array(ds, layer["container"], layer["output"], trial)
     if fn:
         refuse_padding(da, sel)
         da = fn(da)
     da = select_labeled(da, sel)
     if ref_fn:
         da = ref_fn(da)
-    return _load_frame(to_display(da, layer.get("display")), layer)
+    return _load_frame(to_display(da, layer.get("display"), ds), layer)
 
 
-def to_display(da, display):
+def cut_to(arr, coords):
+    """*arr* at the plotted array's own place on every axis the two share, so a quantity read beside the plotted one is the one recorded with it — public API, imported by the emitted plot script.
+
+    A scalar coord (its node, its trial, the frame an animation shows) picks its entry, and a 1-D coord picks the entries it holds (the trail of an animation, the same nodes in another order) unless its values are *arr*'s own on that axis, which are already aligned. The ``time`` axis takes the nearest sample within half of *arr*'s widest sampling step, so a frame lands on the sample recorded at it; every other axis takes the exact entry, so a sibling recorded on a subset of nodes, trials or sweep values raises ``KeyError`` rather than pairing with a neighbour.
+    """
+    import numpy as np
+
+    for k, v in coords.items():
+        if k not in arr.dims or v.dims not in ((), (k,)) or (v.dims and np.array_equal(v.values, arr[k].values)):
+            continue
+        steps = np.abs(np.diff(arr[k].values)) if k == "time" else []
+        near = {"method": "nearest", "tolerance": steps.max() / 2} if len(steps) else {}
+        arr = arr.sel({k: v.values}, **near)
+    return arr
+
+
+def _with_sibling(da, ds, channel, name):
+    """*da* with the variable *name* of its container *ds* as a coordinate, at *da*'s own place on the axes they share (:func:`cut_to`) and without the length-1 axes only the variable has; a name *ds* does not settle is refused for ``display.``*channel*."""
+    from tvbo.data.dataref import declared_axes, match_output
+
+    try:
+        key = match_output(ds.data_vars, name)
+    except KeyError as unmatched:
+        raise ValueError(
+            f"`display.{channel}`: {name!r} is not a coordinate of the array this layer draws (coordinates {list(da.coords)}), and no one variable beside it: {unmatched.args[0]}"
+        ) from unmatched
+    sibling = cut_to(declared_axes(ds[key], key), da.coords)
+    sibling = sibling.squeeze([d for d in sibling.dims if d not in da.dims and sibling.sizes[d] == 1])
+    return da.assign_coords({name: (sibling.dims, sibling.values)})
+
+
+def to_display(da, display, ds=None):
     """*da* as its axes show it, from a resolved layer's ``display`` (:func:`_resolve_display`) — public API, imported by the emitted plot script.
 
-    Each channel multiplies the coordinate it names by its factor or, where the array has no such coordinate, the layer's own values if that channel draws them. A channel naming neither, or naming a coordinate of labels, is refused, since converting anything else would draw a plausible wrong axis. Callers run it after the layer's ``sel``, so the selection reads the stored values, and nothing is written back to the container.
+    Each channel multiplies the coordinate it names by its factor or, where the array has no such coordinate, the layer's own values if that channel draws them. A channel naming another variable of the array's container *ds*, such as the wall time recorded beside a loss, puts that variable on the array as a coordinate (:func:`cut_to`) and converts it there. A channel naming none of these, or naming a coordinate of labels, is refused, since converting anything else would draw a plausible wrong axis. Callers run it after the layer's ``sel``, so the selection reads the stored values, and nothing is written back to the container.
     """
     import numpy as np
 
     for channel, shown in (display or {}).items():
         name, factor = shown["name"], shown["factor"]
+        if ds is not None and name is not None and name not in da.coords and not shown["values"]:
+            da = _with_sibling(da, ds, channel, name)
         if name is not None and name in da.coords:
             if not np.issubdtype(da.coords[name].dtype, np.number):
                 raise ValueError(
