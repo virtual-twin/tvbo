@@ -314,13 +314,22 @@ def test_the_cli_reads_a_graph_back_from_wherever_it_wrote_it(demo):
     assert _same(graph, demo.parent / "graphs" / "Demo-again.jsonld")
 
 
-def test_a_kit_of_a_graph_is_planned_from_the_document_it_names(demo):
-    from tvbo.cli.workflow import _build_plans
-
+@pytest.mark.parametrize("engine", ["snakemake", "slurm", "nextflow"])
+def test_a_kit_of_a_graph_is_emitted_beside_the_document_it_names(demo, engine):
     graph = demo.parent / "graphs" / "Demo-kit.jsonld"
     _cli("export", "openminds", demo, "-o", graph)
-    _, built = _build_plans(str(graph), engine="snakemake", backend="tvboptim", experiment=None, overrides=[])
-    assert {Path(plan.source_spec) for plan, _ in built} == {demo.resolve()}
+    _cli("workflow", engine, graph)
+    assert list((demo.parent / ".tvbo" / "kits" / "Demo").rglob(engine))
+    assert not (graph.parent / ".tvbo").exists()
+
+
+def test_a_kit_of_the_graph_of_one_experiment_runs_that_experiment(demo):
+    from tvbo.cli.workflow import _build_plan
+
+    graph = demo.parent / "graphs" / "exp-3-kit.jsonld"
+    tvbo.SimulationStudy.from_file(str(demo)).get_experiment(3).to_openminds(graph)
+    plan, _ = _build_plan(str(graph), engine="slurm", backend="tvboptim", experiment=None, overrides=[])
+    assert (Path(plan.source_spec), plan.experiment_selector) == (demo.resolve(), "3")
 
 
 def test_a_run_of_a_graph_is_a_run_of_the_document_it_names(tmp_path):

@@ -76,12 +76,15 @@ def resolve_spec(spec: str) -> tuple[str, Any]:
     raise typer.BadParameter(f"Could not resolve {spec!r}: not a path, CURIE, or known DB entry.")
 
 
-def followed_document(spec: str, obj: Any) -> str:
-    """The recipe a run or a kit of *obj*, resolved from *spec*, follows: for a file that only names a TVB-O document, as an openMINDS graph does, that document, so the run's paths and record are those of the document; else *spec*."""
+def followed_document(spec: str, obj: Any = None) -> str:
+    """The recipe a run or a kit of *spec* follows: for a file that only names a TVB-O document, as an openMINDS graph does, that document, so paths and records are those of the document; else *spec*. *obj* is what *spec* resolves to, resolved here when it is not given."""
     from tvbo.run.study import spec_file
 
-    path, source = spec_file(spec), getattr(obj, "_source_file", None)
-    return str(source) if source and path is not None and path.suffix.lower() not in {".yaml", ".yml"} else spec
+    path = spec_file(spec)
+    if path is None or path.suffix.lower() in {".yaml", ".yml"}:
+        return spec
+    source = getattr(obj if obj is not None else resolve_spec(spec)[1], "_source_file", None)
+    return str(source) if source else spec
 
 
 def parse_assignment(raw: str, flag: str, form: str = "key=value") -> tuple[str, str]:

@@ -115,8 +115,11 @@ def _study_experiments(spec: str, experiment: str | None):
 
 
 def _plan_for(study, exp, parsed: dict, *, spec: str, study_key, backend: str | None, engine: str, selector: str | None):
-    """Plan *exp* under the study's workflow block, refined by the experiment's own block and then by the parsed ``--set`` overrides."""
+    """Plan *exp* under the study's workflow block, refined by the experiment's own block and then by the parsed ``--set`` overrides. An experiment an openMINDS graph names comes without its *study*, and is selected by its id from the study document the graph names."""
     from tvbo.utils import deep_merge
+
+    if study is None and getattr(exp, "_study_id", None):
+        selector = str(exp.id)
 
     return _wf.plan(
         study_key=str(study_key),
@@ -2036,7 +2039,9 @@ def _emit(
             bundle_select=bundle_select,
             code_source=code_source,
         )
-        return _finalize_kit(out_dir, pack=pack, source_dir=_study_run.spec_dir(spec)) if out_dir is not None else None
+        if out_dir is None:
+            return None
+        return _finalize_kit(out_dir, pack=pack, source_dir=_study_run.spec_dir(_common.followed_document(spec)))
     plan, exp = _build_plan(spec, engine=engine, backend=backend, experiment=experiment, overrides=override)
     if stdout:
         _read_from_the_study(plan)
@@ -2048,9 +2053,9 @@ def _emit(
     else:
         # A standalone experiment has study_key == experiment_key (same fallback), so collapse the redundant level: <kits>/<experiment>/<engine> not …/x/x/….
         parts = [plan.experiment_key] if plan.study_key == plan.experiment_key else [plan.study_key, plan.experiment_key]
-        out_dir = _kits_root(spec).joinpath(*parts, engine)
+        out_dir = _kits_root(plan.source_spec).joinpath(*parts, engine)
     _emit_kit(engine=engine, plan=plan, experiment=exp, out_dir=out_dir, bundle_select=bundle_select)
-    return _finalize_kit(out_dir, pack=pack, source_dir=_study_run.spec_dir(spec))
+    return _finalize_kit(out_dir, pack=pack, source_dir=_study_run.spec_dir(plan.source_spec))
 
 
 _LAUNCHER = {"slurm": "sbatch", "snakemake": "snakemake", "nextflow": "nextflow"}
@@ -2524,7 +2529,7 @@ def run_workflow(
     _exp_ids = [e.strip() for e in str(experiment).split(",") if e.strip()] if experiment else []
     if len(_exp_ids) > 1:
         for _eid in _exp_ids:
-            _out_i = (output / f"exp{_eid}") if output else _kits_root(spec) / f"exp{_eid}"
+            _out_i = (output / f"exp{_eid}") if output else _kits_root(_common.followed_document(spec)) / f"exp{_eid}"
             _common.info(f"── experiment {_eid} → {_out_i}")
             run_workflow(engine, spec, backend, _eid, _out_i, override, array, array_throttle, profile, cores, code_source)
         return
