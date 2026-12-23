@@ -481,12 +481,17 @@ def describe_selection(selection: dict) -> str:
 
 def cohort_network(ref, datasets, source_dir=None):
     """The network the first member's file of the cohort *ref* reads holds, whose nodes every member it reads is laid out on (:func:`read_cohort`)."""
-    from tvbo.classes.network import Network
-
     dataset, _ = find_cohort(datasets, _slot(ref, "cohort"))
     members, _ = members_read(ref, datasets, source_dir=source_dir)
-    root = dataset_root(dataset, source_dir)
-    return Network.load(str(subject_file(root, members[0], *query_entities(_slot(ref, "query")))))
+    return _member_network(dataset_root(dataset, source_dir), members[0], _slot(ref, "query"))[0]
+
+
+def _member_network(root: Path, subject: str, query, session=None) -> tuple:
+    """The network one subject's file of *query* holds, of *session* where the subject has several (:func:`subject_file`), and that file."""
+    from tvbo.classes.network import Network
+
+    path = subject_file(root, subject, *query_entities(query), session=session)
+    return Network.load(str(path)), path
 
 
 def read_member(root: Path, subject: str, query, output: str, session=None):
@@ -494,10 +499,8 @@ def read_member(root: Path, subject: str, query, output: str, session=None):
 
     An edge matrix comes back on ``(node_i, node_j)`` and a per-node quantity on ``node``, both carrying the file's own node labels, so whatever consumes it aligns by name.
     """
-    from tvbo.classes.network import Network
-
-    path = subject_file(root, subject, *query_entities(query), session=session)
-    return network_array(Network.load(str(path)), output, path.name)
+    net, path = _member_network(root, subject, query, session)
+    return network_array(net, output, path.name)
 
 
 def _column_labels(net, spellings: set) -> list[str] | None:

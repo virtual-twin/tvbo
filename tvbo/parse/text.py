@@ -119,6 +119,8 @@ def require_mathematics(text: str, declared: Collection[str] = ()) -> None:
                 refuse(f"it reads the attribute {name!r}")
             if name not in declared and not _is_mathematics(name):
                 refuse(f"{name!r} is not a function of mathematics")
+    if "^" not in text and "**" not in text:
+        return  # without a power, a number has no more digits than the text
     try:
         parts = ast.walk(ast.parse(text.strip().replace("^", "**"), mode="eval"))
     except (SyntaxError, ValueError):

@@ -2254,14 +2254,11 @@ def _on_one_node_order(analysis, kwargs: dict, refs: dict) -> tuple[dict, dict]:
         _refuse_unlabelled(kwargs[key], f"{where}, argument {key!r}")
     out, node_order, matched = dict(kwargs), {}, set()
     aliases = _shared_names(analysis, names, refs)
-    named = _named_nodes(
+    groups = _named_nodes(
         {key: {d: tuple(aliases.get(n, n) for n in held) for d, held in axes.items()} for key, axes in names.items()},
         insisting,
     )
-    for nodes in dict.fromkeys(named.values()):
-        axes: dict[str, list] = {}
-        for key, d in (axis for axis, held in named.items() if held == nodes):
-            axes.setdefault(key, []).append(d)
+    for nodes, axes in groups.items():
         if len(axes) == 1:
             continue
         matched |= axes.keys()
@@ -2319,14 +2316,19 @@ def _shared_names(analysis, names: dict, refs: dict) -> dict[str, str]:
     shared = {label: label for axes in names.values() for held in axes.values() for label in held}
     for aliases in sorted(maps, key=lambda aliases: sorted(aliases.items())):
         shared = {label: aliases.get(name, name) for label, name in shared.items()}
+    known_as: dict[str, list] = {}
+    for label, name in shared.items():
+        known_as.setdefault(name, []).append(label)
     for aliases in maps:
         spellings: dict[str, list] = {}
         for label in shared:
             spellings.setdefault(aliases.get(label, label), []).append(label)
         for spelled in spellings.values():
             linked = {shared[label] for label in spelled}
-            if len(linked) > 1:
-                shared = {label: min(linked) if name in linked else name for label, name in shared.items()}
+            kept = min(linked)
+            for name in linked - {kept}:
+                known_as[kept] += known_as[name]
+                shared.update(dict.fromkeys(known_as.pop(name), kept))
     for key, axes in names.items():
         for d, held in axes.items():
             if len({shared[label] for label in held}) < len(set(held)):
@@ -2336,8 +2338,8 @@ def _shared_names(analysis, names: dict, refs: dict) -> dict[str, str]:
     return shared
 
 
-def _named_nodes(names: dict, insisting: list) -> dict[tuple, frozenset]:
-    """The set of nodes each axis of an analysis's arguments (*names*, ``{argument: {axis: labels}}``) is matched within, keyed ``(argument, axis)``: its own names. The sets of *insisting* arguments, those that declare ``by_label``, that share a name are one, so an argument lacking a name of another is found out. An axis of any other argument that repeats a name holds something other than one entry per node and is left out."""
+def _named_nodes(names: dict, insisting: list) -> dict[frozenset, dict[str, list]]:
+    """The axes of an analysis's arguments (*names*, ``{argument: {axis: labels}}``) grouped by the set of nodes they are matched within, ``{nodes: {argument: [axis]}}``: an axis's own names. The sets of *insisting* arguments, those that declare ``by_label``, that share a name are one, so an argument lacking a name of another is found out. An axis of any other argument that repeats a name holds something other than one entry per node and is left out."""
     of = {
         (key, d): frozenset(labels)
         for key, axes in names.items()
@@ -2348,7 +2350,10 @@ def _named_nodes(names: dict, insisting: list) -> dict[tuple, frozenset]:
     for axis in insisted:
         sharing = [other for other in insisted if of[other] & of[axis]]
         of.update(dict.fromkeys(sharing, frozenset().union(*(of[other] for other in sharing))))
-    return of
+    groups: dict[frozenset, dict[str, list]] = {}
+    for (key, d), nodes in of.items():
+        groups.setdefault(nodes, {}).setdefault(key, []).append(d)
+    return groups
 
 
 def _refuse_unlabelled(value, where: str) -> None:

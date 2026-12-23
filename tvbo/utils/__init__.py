@@ -305,6 +305,12 @@ def network_couplings(network) -> dict:
     return {str(key): coupling for key, coupling in keyed_items(held, "coupling")}
 
 
+def connections_delayed(network) -> bool:
+    """Whether *network*'s connections carry their delays: under a delayed coupling, or where it declares no coupling."""
+    couplings = network_couplings(network).values()
+    return not couplings or any(coupling.delayed for coupling in couplings)
+
+
 def coupling_parameters_path(network, coupling) -> str:
     """Where generated code reads *coupling*'s parameters in the experiment's parameter collection: ``coupling`` when *network* declares one coupling, ``coupling.<role>`` when it declares several, as `tvbo.classes.experiment._hoist_coupling_parameters` keys them."""
     couplings = network_couplings(network)

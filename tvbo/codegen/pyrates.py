@@ -211,7 +211,6 @@ def operator_template(
     fortran: bool = False,
     seed: int | None = 0,
     instances: int = 1,
-    sent: tuple[str, ...] = (),
 ) -> dict:
     """Resolve a Dynamics model into the fields of a PyRates ``OperatorTemplate``.
 
@@ -225,7 +224,6 @@ def operator_template(
         fortran: Whether the operator is compiled by PyRates's Fortran backend, which renames the symbols that differ only in case (`pyrates_names`).
         seed: The run's seed (`run_seed`): each state variable opens at the draw tvb and jax open on (`baked_opening`), and a distribution on an operator more than one node runs is refused. None for a continuation, whose start is each variable's initial value.
         instances: How many nodes run the operator.
-        sent: The derived variables a coupling function's edges send (`coupled_model`), each written with its value at the opening, which a delayed edge sends until its delay has passed.
 
     Returns:
         dict: ``op_name``, ``description``, ``equations`` (list of strings) and ``variables`` (name → PyRates spec).
@@ -261,7 +259,7 @@ def operator_template(
         display = repl.get(key, key)
         equations.append(f"{display} = {compat(render(dv))}")
         variables[display] = "variable"
-        if key in sent:
+        if key == COUPLING_SENT:  # a delayed edge sends the value at the opening until its delay has passed
             opened = tvbo_sympify(dv.equation.rhs, locals=model.get_symbolic_elements()).subs(
                 {sympy.Symbol(state): value for state, value in opening.items()}
             )
@@ -316,7 +314,7 @@ def coupling_written_inputs(model, network) -> list[str]:
 def coupled_model(model, coupling, inputs):
     """*model* with *coupling* written into its operator, and the channel its connections join.
 
-    A PyRates edge multiplies one source variable by a weight and adds it onto one target variable, so the pre-expression becomes a variable each node sends (`COUPLING_SENT`), the edges sum it onto `COUPLING_SUM`, and each of *inputs* (`coupling_written_inputs`) is the post-expression of that sum plus its own `driven_input`. ``x_j`` is the first of the `gathered_states`, the model's first state where it marks none, as on tvb and tvboptim. The coupling's parameters are written as their values.
+    A PyRates edge multiplies one source variable by a weight and adds it onto one target variable, so the pre-expression becomes a variable each node sends (`COUPLING_SENT`), the edges sum it onto `COUPLING_SUM`, and each of *inputs* (`coupling_written_inputs`) is the post-expression of that sum plus its own `driven_input`. ``x_j`` is the first of the `transmitted_states`, as on tvb and tvboptim. The coupling's parameters are written as their values.
 
     Returns:
         tuple: the coupled copy of *model*, and its ``(source variable, target variable)``, the target None where the coupling writes no input, and both None where it has no state to send either.
@@ -326,10 +324,10 @@ def coupled_model(model, coupling, inputs):
     """
     from tvbo import datamodel as dm
     from tvbo.classes.equation import sympify
-    from tvbo.templates.base.utils import gathered_states
+    from tvbo.templates.base.utils import transmitted_states
     from tvbo.utils import is_array_valued, parameter_number
 
-    states = gathered_states(model, coupling) or list(model.state_variables or {})
+    states = transmitted_states(model, coupling)
     if not inputs and not states:
         return model, (None, None)
     parameters = {str(name): p.value for name, p in (coupling.parameters or {}).items() if p.value is not None}
@@ -511,19 +509,18 @@ def to_pyrates_yaml_string(
         YAML string (or filepath if written to file).
     """
     from tvbo import templates
-    from tvbo.adapters.base import refuse_declared_delays
+    from tvbo.adapters.base import dense_matrix, refuse_declared_delays
     from tvbo.behaviour.network import _holds_tract
-    from tvbo.utils import edge_param, network_couplings
+    from tvbo.utils import connections_delayed, edge_param
 
     refuse_shared_circuit_labels(network)
-    couplings = network_couplings(network).values()
-    delayed = not couplings or any(coupling.delayed for coupling in couplings)
+    delayed = connections_delayed(network)
     if edges:
         refuse_declared_delays(network, "pyrates-yaml", delayed=delayed)
     listed = list(getattr(network, "edges", None) or []) if edges else []
     matrices = (None, None)
     if edges and hasattr(network, "matrix") and not network._placed_edges():
-        weights = network.matrix("weight", format="dense")
+        weights = dense_matrix(network, "weight")
         tracts = delayed and weights is not None and _holds_tract(network.lengths_matrix)
         matrices = (weights, np.nan_to_num(network.calculate_delays(output_unit=time_unit)) if tracts else None)
     stated = [edge_param(edge, "delay") or 0.0 for edge in listed]
@@ -535,33 +532,19 @@ def to_pyrates_yaml_string(
         on_clock["distance_factor"] = network.length_over_speed_factor(time_unit)
     template = templates.lookup.get_template("tvbo-pyrates-experiment.yaml.mako")
 
-    if isinstance(dynamics, dict):
-        # dynamics is a library for heterogeneous networks
-        yaml_str = str(
-            template.render(
-                model=None,
-                network=network,
-                dynamics=dynamics,
-                fortran=fortran,
-                seed=seed,
-                edges=edges,
-                matrices=matrices,
-                **on_clock,
-            )
+    heterogeneous = isinstance(dynamics, dict)
+    yaml_str = str(
+        template.render(
+            model=None if heterogeneous else dynamics,
+            network=network,
+            dynamics=dynamics if heterogeneous else {},
+            fortran=fortran,
+            seed=seed,
+            edges=edges,
+            matrices=matrices,
+            **on_clock,
         )
-    else:
-        yaml_str = str(
-            template.render(
-                model=dynamics,
-                network=network,
-                dynamics={},
-                fortran=fortran,
-                seed=seed,
-                edges=edges,
-                matrices=matrices,
-                **on_clock,
-            )
-        )
+    )
 
     if filepath:
         with open(filepath, "w", encoding="utf-8") as f:

@@ -17,6 +17,7 @@ import numpy as np
 
 from tvbo.adapters.base import BaseAdapter, dense_matrix
 from tvbo.adapters.smallscale.lowering import node_dynamics_name
+from tvbo.behaviour.network import _holds_tract
 from tvbo.codegen.code import inline_functions
 
 # Single source of truth (forward map + derived reverse) lives in tvbo/codegen/pyrates.py; re-imported here and used by the model template so the rename mapping is defined exactly once. See PYRATES_REPL there.
@@ -28,7 +29,7 @@ from tvbo.codegen.pyrates import (  # noqa: F401
     network_operator,
 )
 from tvbo.parse.expression import function_bodies, parse_eq, states_an_expression
-from tvbo.utils import as_list, is_array_valued, network_couplings
+from tvbo.utils import as_list, connections_delayed, is_array_valued, network_couplings
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -392,7 +393,8 @@ class PyRatesAdapter(BaseAdapter):
         model = self.build_dynamics_dict().get(operator.removesuffix("_op"))
         if model is not None:
             written = coupling_written_inputs(model, getattr(self.experiment, "network", None))
-            name = {PYRATES_REPL.get(name, name): name for name in written}.get(PYRATES_REPL.get(variable, variable))
+            spelled = PYRATES_REPL.get(variable, variable)
+            name = next((name for name in written if PYRATES_REPL.get(name, name) == spelled), None)
             if name:
                 variable = driven_input(name)
         return f"{node}/{operator}/{variable}"
@@ -784,13 +786,10 @@ class PyRatesAdapter(BaseAdapter):
 
     def _get_delays(self, network):
         """The network's delays as this experiment integrates them (`SimulationExperiment.network_delays`), or ``None`` where no coupling it declares is delayed and for a network that states no delay and has no tract of positive length. A connection that states no delay beside others that do has none."""
-        couplings = network_couplings(network).values()
-        if couplings and not any(coupling.delayed for coupling in couplings):
+        if not connections_delayed(network):
             return None
-        if not network.states_delays():
-            lengths = getattr(network, "lengths_matrix", None)
-            if lengths is None or not np.any(lengths > 0):
-                return None
+        if not network.states_delays() and not _holds_tract(getattr(network, "lengths_matrix", None)):
+            return None
         return np.nan_to_num(self.experiment.network_delays())
 
     def _build_outputs(self) -> dict:

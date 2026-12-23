@@ -113,6 +113,7 @@ if is_network:
         elif edges and getattr(network, 'edges', None):
             placed = [edge for edge in network.edges if edge.source is not None and edge.target is not None]
             listed = {(edge.source, edge.target) for edge in placed}
+            coupled = bool(network_couplings(network))
             for edge in placed:
                 src_id = edge.source
                 tgt_id = edge.target
@@ -137,7 +138,7 @@ if is_network:
                         tgt_label = getattr(n, 'label', None) or f"node_{tgt_id}"
 
                 add_edge(circuit_label(src_label), circuit_label(tgt_label), weight, delay)
-                if network_couplings(network) and not edge.directed and (tgt_id, src_id) not in listed:
+                if coupled and not edge.directed and (tgt_id, src_id) not in listed:
                     add_edge(circuit_label(tgt_label), circuit_label(src_label), weight, delay)
 
     # Check if network has a .graph attribute (NetworkX graph-based) - DEPRECATED
@@ -163,7 +164,9 @@ if is_network:
         # Base Network/Connectome class (datamodel-based)
         # Get model from context or use a default operator name
         base_model = context.get('model')
-        weights = network.matrix("weight", format="dense") if hasattr(network, 'matrix') else None
+        weights = matrices[0]
+        if weights is None and hasattr(network, 'matrix'):
+            weights = network.matrix("weight", format="dense")
         n_nodes = getattr(network, 'number_of_nodes', None) or getattr(network, 'number_of_regions', 1)
         if weights is not None:
             n_nodes = weights.shape[0]
@@ -201,7 +204,7 @@ ${"%" + "YAML 1.2"}
 #############################################
 % for op_name, dyn_model in operators.items():
 
-${pyrates_model.render_operator(dyn_model, op_name, fortran=fortran, seed=seed, instances=list(nodes.values()).count(op_name.removesuffix("_op")), sent=("coupling_sent",))}
+${pyrates_model.render_operator(dyn_model, op_name, fortran=fortran, seed=seed, instances=list(nodes.values()).count(op_name.removesuffix("_op")))}
 % endfor
 
 #############################################

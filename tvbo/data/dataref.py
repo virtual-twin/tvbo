@@ -1327,6 +1327,8 @@ def source_aliases(ref, *, results_root=None, datasets=None, source_dir=None, **
 
     That network is a cohort's member file, the network an ``iri`` names, or the one the run of a result froze beside it. Where it declares no ``parcellation``, the atlas its ``bids:`` block states is the one its regions are named in. The arguments are what :func:`resolve_dataref` read *ref* against, the rest of them in *context*.
     """
+    from tvbo.behaviour.network import _name_atlas
+
     read_against = dict(results_root=results_root, datasets=datasets, source_dir=source_dir, **context)
     ref = with_referenced_labels(ref, lambda used: resolve_dataref(used, **read_against))
     if getattr(ref, "quantity", None) is not None:
@@ -1344,9 +1346,7 @@ def source_aliases(ref, *, results_root=None, datasets=None, source_dir=None, **
         if not network_companion_path(container).is_file():
             return {}
         network = _frozen_network(container)
-    atlas = getattr(network.bids, "atlas", None)
-    if network.parcellation is None and atlas is not None:
-        network.parcellation = {"atlas": {"name": atlas}}
+    _name_atlas(network, getattr(network.bids, "atlas", None))
     return network.region_alias_map()
 
 
