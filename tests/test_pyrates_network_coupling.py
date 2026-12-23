@@ -177,3 +177,86 @@ def test_a_graph_runner_exports_with_its_one_coupling():
     coupling = next(iter(experiment.network.coupling.values()))
     runner = type("Runner", (), {"coupling": coupling})()
     assert network_operator(experiment.dynamics, runner)[1] == network_operator(experiment.dynamics, experiment.network)[1]
+
+
+def test_a_sender_without_a_coupling_input_still_drives_its_targets():
+    pytest.importorskip("pyrates")
+
+    def driven(**sender):
+        sending = {**_leaky(rhs="-0.1*{x}" + sender.pop("read", ""), **sender), "name": "Sender"}
+        network = {
+            "nodes": [{"id": 0, "dynamics": "Sender"}, {"id": 1, "dynamics": "Leaky"}],
+            "edges": [{"source": 0, "target": 1, "directed": True, "parameters": {"weight": 1.0}}],
+            "dynamics": {"Sender": sending, "Leaky": _leaky()},
+            "coupling": {"pull": {"pre_expression": {"rhs": "x_j"}, "post_expression": {"rhs": "0.7*gx"}, "delayed": False}},
+        }
+        return _run(SimulationExperiment(network=network, integration=_experiment().integration))
+
+    np.testing.assert_allclose(driven(inputs=()), driven(read=" + 0*c"), atol=1e-12)
+
+
+def test_a_connection_that_states_no_delay_beside_delayed_ones_has_none():
+    pytest.importorskip("pyrates")
+    mixed, zero = _experiment(1.0), _experiment(1.0)
+    del mixed.network.edges[0].parameters["delay"]
+    zero.network.edges[0].parameters["delay"].value = 0.0
+    run = _run(mixed)
+    assert np.isfinite(run).all()
+    np.testing.assert_array_equal(run, _run(zero))
+
+
+@pytest.mark.parametrize(("lengths", "delays"), [(None, {"0.0"}), ([[0.0, np.nan], [6.0, 0.0]], {"0.0", "2.0"})])
+def test_an_export_of_matrices_writes_no_delay_where_no_tract_is_stated(lengths, delays):
+    from tvbo import Network
+
+    network = Network.from_matrix(np.array([[0.0, 1.0], [1.0, 0.0]]), None if lengths is None else np.array(lengths))
+    exported = SimulationExperiment(dynamics=_leaky(), network=network).to_yaml(format="pyrates")
+    assert {line.split("delay: ")[1].rstrip("}]") for line in exported.splitlines() if "delay: " in line} == delays
+
+
+def test_an_export_before_a_run_carries_the_coupling_the_run_applies():
+    experiment = _experiment()
+    experiment.network.coupling = {}
+    before = experiment.to_yaml(format="pyrates")
+    experiment.configure()
+    assert "coupling_sent" in before and before == experiment.to_yaml(format="pyrates")
+
+
+@pytest.mark.parametrize("named", ["I", "I_"])
+def test_a_signal_reaches_a_renamed_coupling_input_under_either_name(named):
+    pytest.importorskip("pyrates")
+    signal = np.full(STEPS, 0.3)
+    renamed = _experiment(model=_leaky(rhs="-{x} + I", inputs=("I",)))
+    np.testing.assert_allclose(
+        _run(renamed, inputs={f"node_0/Leaky_op/{named}": signal}),
+        _run(_experiment(), inputs={"node_0/Leaky_op/c": signal}),
+        atol=1e-12,
+    )
+
+
+@pytest.mark.parametrize("vectorize", [True, False])
+@pytest.mark.parametrize("weights", [[[0.0, 0.0], [1.0, 0.0]], [[0, 1, 1, 1], [1, 0, 1, 1], [1, 1, 0, 1], [0, 0, 0, 0]]])
+@pytest.mark.parametrize("delay", [0.0, 0.4])
+def test_a_node_without_incoming_connections_leaves_the_others_coupled_at_once(weights, delay, vectorize):
+    pytest.importorskip("pyrates")
+    weights = np.array(weights, dtype=float)
+    edges = [
+        {"source": int(j), "target": int(i), "directed": True, "parameters": {"weight": weights[i, j], "delay": delay}}
+        for i, j in np.argwhere(weights)
+    ]
+    coupled = _experiment(delay, nodes=[{"id": i} for i in range(len(weights))], edges=edges)
+    fine, lag = STEP / 10, round(10 * delay / STEP)
+    x = np.full((10 * STEPS + lag + 1, len(weights)), OPENING)
+    for n in range(lag, len(x) - 1):
+        slope = -x[n] + GAIN * weights @ np.tanh(2.0 * x[n - lag]) + OFFSET
+        x[n + 1] = x[n] + fine * slope
+    assert np.abs(_run(coupled, vectorize=vectorize) - x[lag + 10 :: 10]).max() < 2e-3
+
+
+def test_a_coupling_named_for_one_input_feeds_that_input_alone():
+    pytest.importorskip("pyrates")
+    linear = {"pre_expression": {"rhs": "x_j"}, "post_expression": {"rhs": "0.7*gx"}, "delayed": False}
+    two = _leaky(rhs="-{x} + c - 0.5*d", inputs=("c", "d"))
+    np.testing.assert_allclose(
+        _run(_experiment(model=two, coupling={"c": linear})), _run(_experiment(coupling={"c": linear})), atol=1e-12
+    )

@@ -39,7 +39,7 @@ def get_node_labels(network, n_nodes):
 operators = {}  # op_name -> Dynamics model (not dict anymore)
 nodes = {}
 edge_list = []
-channels = {}  # model name -> the (source variable, target variable) its nodes' edges join, None where it reads no coupling
+channels = {}  # model name -> the (source variable, target variable) its nodes' edges join, None for an end it does not have
 
 
 def add_operator(model_name, dyn):
@@ -52,7 +52,7 @@ def add_edge(src, tgt, weight, delay):
     """Join two nodes by the channel of their models."""
     bare = ("x", "x")
     sent, received = channels.get(nodes[src], bare), channels.get(nodes[tgt], bare)
-    if sent and received:
+    if sent[0] and received[1]:
         edge_list.append({'src': src, 'tgt': tgt, 'src_op': f"{nodes[src]}_op", 'tgt_op': f"{nodes[tgt]}_op", 'src_var': sent[0], 'tgt_var': received[1], 'weight': weight, 'delay': delay})
 
 

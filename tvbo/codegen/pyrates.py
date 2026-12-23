@@ -56,8 +56,8 @@ if TYPE_CHECKING:
     from tvbo.classes.dynamics import Dynamics
     from tvbo.classes.network import Network
 
-COUPLING_SENT, COUPLING_SUM = "coupling_sent", "coupling_sum"
-"""The variables a coupling function's edges read at the sending node and add onto at the receiving one (`coupled_model`)."""
+COUPLING_SENT, COUPLING_SUM = "coupling_sent", "gathered"
+"""The variables a coupling function's edges read at the sending node and add onto at the receiving one (`coupled_model`). The second is shorter than PyRates's own ``target_idx``: PyRates orders its vectorized equations by the shortest name in an indexed left-hand side, so a longer one is read before the edges have written it wherever a node receives no connection."""
 
 PYRATES_REPL = {
     "I": "I_",
@@ -303,32 +303,41 @@ def edge_channel(model) -> tuple[str, str]:
     return PYRATES_REPL.get(sources[0], sources[0]), PYRATES_REPL.get(targets[0], targets[0])
 
 
-def coupled_model(model, coupling):
+def coupling_written_inputs(model, network) -> list[str]:
+    """The global coupling inputs of *model* that the coupling function of *network* writes, by the wiring the reference backend runs (`resolve_coupling_input_map`): an input another input's name or ``source`` leaves without a coupling receives none."""
+    from tvbo.templates.base.utils import get_coupling_terms
+    from tvbo.templates.tvboptim.utils import resolve_coupling_input_map
+    from tvbo.utils import network_couplings
+
+    wired, _ = resolve_coupling_input_map(model, network_couplings(network))
+    return [name for name in get_coupling_terms(model)[1] if name in wired]
+
+
+def coupled_model(model, coupling, inputs):
     """*model* with *coupling* written into its operator, and the channel its connections join.
 
-    A PyRates edge multiplies one source variable by a weight and adds it onto one target variable, so the pre-expression becomes a variable each node sends (`COUPLING_SENT`), the edges sum it onto `COUPLING_SUM`, and every global coupling input of the model is the post-expression of that sum plus its own `driven_input`. ``x_j`` is the first of the `gathered_states`, the model's first state where it marks none, as on tvb and tvboptim. The coupling's parameters are written as their values.
+    A PyRates edge multiplies one source variable by a weight and adds it onto one target variable, so the pre-expression becomes a variable each node sends (`COUPLING_SENT`), the edges sum it onto `COUPLING_SUM`, and each of *inputs* (`coupling_written_inputs`) is the post-expression of that sum plus its own `driven_input`. ``x_j`` is the first of the `gathered_states`, the model's first state where it marks none, as on tvb and tvboptim. The coupling's parameters are written as their values.
 
     Returns:
-        tuple: the coupled copy of *model*, and its ``(source variable, target variable)``, None where the model declares no global coupling input.
+        tuple: the coupled copy of *model*, and its ``(source variable, target variable)``, the target None where the coupling writes no input, and both None where it has no state to send either.
 
     Raises:
         NotImplementedError: an expression reads something the edge does not carry, such as the target's own state (``x_i``), or a parameter holds one value per node.
     """
     from tvbo import datamodel as dm
     from tvbo.classes.equation import sympify
-    from tvbo.templates.base.utils import gathered_states, get_coupling_terms
+    from tvbo.templates.base.utils import gathered_states
     from tvbo.utils import is_array_valued, parameter_number
 
-    inputs = get_coupling_terms(model)[1]
-    if not inputs:
-        return model, None
+    states = gathered_states(model, coupling) or list(model.state_variables or {})
+    if not inputs and not states:
+        return model, (None, None)
     parameters = {str(name): p.value for name, p in (coupling.parameters or {}).items() if p.value is not None}
     listed = [name for name, value in parameters.items() if is_array_valued(value)]
     if listed:
         raise NotImplementedError(
             f"coupling {coupling.name} gives {', '.join(listed)} one value per node, and the pyrates backend writes a coupling's parameters as single numbers."
         )
-    states = gathered_states(model, coupling) or list(model.state_variables)
     transmitted = {
         **dict.fromkeys(("x_j", "incoming_states", "local_states"), states[0]),
         **{f"x_j[{k}]": name for k, name in enumerate(states)},
@@ -359,6 +368,7 @@ def coupled_model(model, coupling):
     sent = written(str(pre.rhs) if pre and pre.rhs else "x_j", transmitted)
     received = written(str(post.rhs), {"gx": COUPLING_SUM})
     lowered = {COUPLING_SENT: sent, **{name: f"{received} + {driven_input(name)}" for name in inputs}}
+    fed = [COUPLING_SUM, *map(driven_input, inputs)] if inputs else []
     coupled = model.model_copy(deep=True)
     coupled.derived_variables = {
         **{name: dm.DerivedVariable(name=name, equation=dm.Equation(rhs=rhs)) for name, rhs in lowered.items()},
@@ -366,12 +376,12 @@ def coupled_model(model, coupling):
     }
     coupled.coupling_inputs = {
         **{name: declared for name, declared in coupled.coupling_inputs.items() if name not in inputs},
-        **{name: dm.CouplingInput(name=name) for name in [COUPLING_SUM, *map(driven_input, inputs)]},
+        **{name: dm.CouplingInput(name=name) for name in fed},
     }
-    return coupled, (COUPLING_SENT, COUPLING_SUM)
+    return coupled, (COUPLING_SENT, COUPLING_SUM if inputs else None)
 
 
-def network_operator(model, network) -> tuple[Dynamics, tuple[str, str] | None]:
+def network_operator(model, network) -> tuple[Dynamics, tuple[str | None, str | None]]:
     """The operator a node of *network* running *model* has, and the channel its edges join: *model* with the network's coupling function written in (`coupled_model`), or as it stands with `edge_channel` where the network declares none.
 
     Raises:
@@ -386,7 +396,7 @@ def network_operator(model, network) -> tuple[Dynamics, tuple[str, str] | None]:
         raise NotImplementedError(
             f"the pyrates backend lowers one coupling function per network, and this one declares {', '.join(couplings)}."
         )
-    return coupled_model(model, next(iter(couplings.values())))
+    return coupled_model(model, next(iter(couplings.values())), coupling_written_inputs(model, network))
 
 
 def driven_input(name: str) -> str:
@@ -502,6 +512,7 @@ def to_pyrates_yaml_string(
     """
     from tvbo import templates
     from tvbo.adapters.base import refuse_declared_delays
+    from tvbo.behaviour.network import _holds_tract
     from tvbo.utils import edge_param, network_couplings
 
     refuse_shared_circuit_labels(network)
@@ -513,8 +524,8 @@ def to_pyrates_yaml_string(
     matrices = (None, None)
     if edges and hasattr(network, "matrix") and not network._placed_edges():
         weights = network.matrix("weight", format="dense")
-        tracts = delayed and weights is not None and np.any(np.nan_to_num(getattr(network, "lengths_matrix", None)) > 0)
-        matrices = (weights, network.calculate_delays(output_unit=time_unit) if tracts else None)
+        tracts = delayed and weights is not None and _holds_tract(network.lengths_matrix)
+        matrices = (weights, np.nan_to_num(network.calculate_delays(output_unit=time_unit)) if tracts else None)
     stated = [edge_param(edge, "delay") or 0.0 for edge in listed]
     distances = [edge_param(edge, "distance") or 0.0 for edge, delay in zip(listed, stated, strict=True) if not delay]
     on_clock = dict.fromkeys(("delay_factor", "distance_factor"), 1.0 if delayed else 0.0)

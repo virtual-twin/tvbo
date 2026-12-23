@@ -906,6 +906,8 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             from tvbo.classes.dynamics import Dynamics as DynamicsClass
             from tvbo.codegen.pyrates import to_pyrates_yaml_string
 
+            _resolve_coupling(self)
+
             # Get network
             network = getattr(self, "network", None)
 

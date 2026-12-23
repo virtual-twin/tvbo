@@ -20,9 +20,14 @@ from tvbo.adapters.smallscale.lowering import node_dynamics_name
 from tvbo.codegen.code import inline_functions
 
 # Single source of truth (forward map + derived reverse) lives in tvbo/codegen/pyrates.py; re-imported here and used by the model template so the rename mapping is defined exactly once. See PYRATES_REPL there.
-from tvbo.codegen.pyrates import PYRATES_REPL, circuit_label, driven_input, network_operator  # noqa: F401
+from tvbo.codegen.pyrates import (  # noqa: F401
+    PYRATES_REPL,
+    circuit_label,
+    coupling_written_inputs,
+    driven_input,
+    network_operator,
+)
 from tvbo.parse.expression import function_bodies, parse_eq, states_an_expression
-from tvbo.templates.base.utils import get_coupling_terms
 from tvbo.utils import as_list, is_array_valued, network_couplings
 
 if TYPE_CHECKING:
@@ -382,15 +387,14 @@ class PyRatesAdapter(BaseAdapter):
         )
 
     def _reached(self, path: str) -> str:
-        """The variable the input *path* (``node/operator/variable``) is fed to: `driven_input` where a coupling function writes that variable."""
+        """The variable the input *path* (``node/operator/variable``) is fed to: `driven_input` where a coupling function writes that variable, named as the model or as PyRates names it."""
         node, operator, variable = path.split("/")
         model = self.build_dynamics_dict().get(operator.removesuffix("_op"))
-        if (
-            model is not None
-            and network_couplings(getattr(self.experiment, "network", None))
-            and variable in get_coupling_terms(model)[1]
-        ):
-            variable = driven_input(variable)
+        if model is not None:
+            written = coupling_written_inputs(model, getattr(self.experiment, "network", None))
+            name = {PYRATES_REPL.get(name, name): name for name in written}.get(PYRATES_REPL.get(variable, variable))
+            if name:
+                variable = driven_input(name)
         return f"{node}/{operator}/{variable}"
 
     def _run_explorations(
@@ -765,7 +769,7 @@ class PyRatesAdapter(BaseAdapter):
         channels = {name: network_operator(dynamics[name], network)[1] for name in nmap}
         for source, sending in nmap.items():
             for target, receiving in nmap.items():
-                if channels[source] is None or channels[target] is None:
+                if channels[source][0] is None or channels[target][1] is None:
                     continue
                 block = np.ix_(receiving["rows"], sending["rows"])
                 circuit.add_edges_from_matrix(
@@ -779,7 +783,7 @@ class PyRatesAdapter(BaseAdapter):
                 )
 
     def _get_delays(self, network):
-        """The network's delays as this experiment integrates them (`SimulationExperiment.network_delays`), or ``None`` where no coupling it declares is delayed and for a network that states no delay and has no tract of positive length."""
+        """The network's delays as this experiment integrates them (`SimulationExperiment.network_delays`), or ``None`` where no coupling it declares is delayed and for a network that states no delay and has no tract of positive length. A connection that states no delay beside others that do has none."""
         couplings = network_couplings(network).values()
         if couplings and not any(coupling.delayed for coupling in couplings):
             return None
@@ -787,7 +791,7 @@ class PyRatesAdapter(BaseAdapter):
             lengths = getattr(network, "lengths_matrix", None)
             if lengths is None or not np.any(lengths > 0):
                 return None
-        return self.experiment.network_delays()
+        return np.nan_to_num(self.experiment.network_delays())
 
     def _build_outputs(self) -> dict:
         """Build PyRates outputs dict from dynamics state variables.
