@@ -24,6 +24,8 @@ format:
         \usepackage{etoolbox}
         \usepackage{ragged2e}
         \AtBeginEnvironment{longtable}{\small\RaggedRight}
+        \let\plainunderscore\_
+        \renewcommand{\_}{\plainunderscore\hspace{0pt}}
 callout-icon: false
 bibliography: references.bib
 jupyter: python3

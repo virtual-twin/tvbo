@@ -38,6 +38,7 @@ from pathlib import PurePath
 from sympy import latex, Eq, Symbol
 from tvbo.utils import as_list, noise_targets, parameters_acted_on, report, transform_target
 from tvbo.parse.expression import parse_eq
+from tvbo.run.cells import axis_labels
 
 # ── Short-hands ──
 exp = experiment
@@ -904,14 +905,10 @@ ${expl_desc.strip()}
 % for ep_name, ep in ep_items:
 <%
 domain = _p(ep, 'domain', None)
-explored = _p(ep, 'explored_values', None)
-if explored:
-    vals = [str(v) for v in explored]
-    if len(vals) <= 8:
-        range_str = '{' + ', '.join(vals) + '}'
-    else:
-        range_str = f"[{vals[0]}, ..., {vals[-1]}]"
-    n = len(vals)
+labels = axis_labels(ep)
+if labels:
+    range_str = report.range_text(ep)
+    n = len(labels)
 elif domain:
     lo = _p(domain, 'lo', '?')
     hi = _p(domain, 'hi', '?')
