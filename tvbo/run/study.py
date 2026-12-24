@@ -286,15 +286,23 @@ def has_nested(obj: Any) -> bool:
 # Provenance: every container records the run that wrote it
 
 
+def _spec_kit(spec: str) -> Path | None:
+    """The workflow kit *spec* is a document of (:func:`tvbo.data.provenance.kit_of`), or ``None`` for one in no kit or that is no file."""
+    from tvbo.data.provenance import kit_of
+
+    document = spec_file(spec)
+    return kit_of(document) if document is not None else None
+
+
 def provenance_root(spec: str, out_dir: Path | None, *, base: Path | None = None) -> Path:
     """The root a recorded ``used:`` edge names its containers relative to.
 
     The kit a spec of a workflow kit is in (:func:`tvbo.data.provenance.kit_of`), the one its files were staged from where a job runs a copy of them (:data:`tvbo.data.provenance.KIT_ROOT`), so a kit moved with its results still names its files. Else the STUDY the spec belongs to, even when ``-o`` sends the data elsewhere: both ends of an edge have to spell a container identically, and the study is the frame the reader resolves them in. A spec that is in no study — a curated experiment run straight out of the installed database — has no such root, so the results themselves are the frame: *out_dir* when the results were redirected, else *base*, the root the run writes into, which defaults to the spec's own directory. *out_dir* is ``-o`` as the caller gave it, not the directory it resolves to: the question is whether the results were redirected, and a resolved default answers that yes every time.
     """
-    from tvbo.data.provenance import KIT_ROOT, kit_of
+    from tvbo.data.provenance import KIT_ROOT
     from tvbo.utils.study_layout import study_root
 
-    if (document := spec_file(spec)) is not None and (kit := kit_of(document)) is not None:
+    if (kit := _spec_kit(spec)) is not None:
         return Path(os.environ.get(KIT_ROOT) or kit).resolve()
     own = spec_base(spec)
     try:
@@ -307,10 +315,10 @@ def provenance_root(spec: str, out_dir: Path | None, *, base: Path | None = None
 
 def study_id(owner: Any, spec: str) -> str:
     """The name *owner*, the study (or lone experiment) at *spec*, records its containers under: for an experiment taken from a study, that study's (:meth:`SimulationStudy.get_experiment`), else its ``citekey``, else its ``key``, else the name the kit it is in states (:data:`tvbo.data.provenance.STUDY_FILE`), else the spec's stem; the ``<study>`` of ``tvbo:ana/<study>/<name>``."""
-    from tvbo.data.provenance import STUDY_FILE, kit_of
+    from tvbo.data.provenance import STUDY_FILE
 
     own = getattr(owner, "_study_id", None) or getattr(owner, "citekey", None) or getattr(owner, "key", None)
-    if not own and (document := spec_file(spec)) is not None and (kit := kit_of(document)) is not None:
+    if not own and (kit := _spec_kit(spec)) is not None:
         stated = kit / STUDY_FILE
         own = stated.read_text(encoding="utf-8").strip() if stated.is_file() else None
     return str(own or Path(spec).stem)
@@ -394,7 +402,7 @@ def _plan_name(document: Path, root: Path) -> str:
     from tvbo.data.provenance import entity_name, kit_of
 
     kit = kit_of(document)
-    return entity_name(document if kit is None else root / document.relative_to(kit), root)
+    return entity_name(document, root) if kit is None else str(document.relative_to(kit))
 
 
 _REVISIONS: ContextVar[dict | None] = ContextVar("tvbo_revisions", default=None)

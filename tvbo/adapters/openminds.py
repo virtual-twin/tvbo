@@ -69,7 +69,7 @@ def to_openminds(owner, filepath: str | os.PathLike | None = None, results: str 
     spec = Path(owner._source_file).resolve()
     own = None if study else _own_run(owner, spec)
     sources = [(spec.parent, own)] if own is not None else _sources(owner, spec, results, study)
-    runs = _runs(sources, None if study else _recorded_as(owner, spec), what, spec)
+    runs = _runs(sources, None if study else _recorded_as(owner), what, spec)
     if own is not None:
         runs = [run for run in runs if run.sidecar.resolve() == spec]
     _verify(runs, spec)
@@ -137,16 +137,16 @@ def _sources(owner, spec: Path, results, study: bool) -> list[tuple[Path, Path]]
     return list(dict.fromkeys(places))
 
 
-def _recorded_as(experiment, spec: Path):
-    """Whether a run IRI names *experiment*, loaded from *spec*, as a predicate on the IRI: the experiment's own IRI (:func:`tvbo.run.study.experiment_iri`) for one taken from a study, and for one in a file of its own that IRI under any study name, since a workflow kit written anew may state another name than the runs it already holds are recorded under."""
+def _recorded_as(experiment):
+    """Whether a run IRI names *experiment*, as a predicate on the IRI: the experiment's own IRI (:func:`tvbo.run.study.experiment_iri`) for one taken from a study, and for one in a file of its own that IRI under any study name, since a workflow kit written anew may state another name than the runs it already holds are recorded under."""
     from tvbo.data.dataref import iri_scope
-    from tvbo.run.study import experiment_iri, study_id
+    from tvbo.run.study import experiment_iri
 
-    own = experiment_iri(study_id(experiment, str(spec)), experiment)
-    if getattr(experiment, "_study_id", None):
+    if study := getattr(experiment, "_study_id", None):
+        own = experiment_iri(study, experiment)
         return lambda iri: iri == own
-    kind, _, name = iri_scope(own)
-    return lambda iri: iri_scope(iri)[::2] == (kind, name)
+    own = iri_scope(experiment_iri("_", experiment))[::2]
+    return lambda iri: iri_scope(iri)[::2] == own
 
 
 def _own_run(experiment, spec: Path) -> Path | None:
@@ -214,14 +214,13 @@ def _runs(sources: list, is_own, what: str, spec: Path) -> list[_Run]:
     notes = [
         f"no recorded run of {what} under {', '.join(map(str, searched))}: an openMINDS graph describes what was run, so run it first with `tvbo run {spec}`, and name the directory a redirected run wrote into as `results=`."
     ]
-    if others:
-        absent = sorted(path for path in others if not Path(path).is_file())
-        if held := sorted(others.difference(absent)):
-            notes.append(f"Runs recorded there followed {', '.join(held)}: export that document.")
-        if absent:
-            notes.append(
-                f"Runs recorded there followed {', '.join(absent)}, which is not there, as when the results of a workflow kit were copied without the kit: export them from the kit."
-            )
+    absent = sorted(path for path in others if not Path(path).is_file())
+    if held := sorted(others.difference(absent)):
+        notes.append(f"Runs recorded there followed {', '.join(held)}: export that document.")
+    if absent:
+        notes.append(
+            f"Runs recorded there followed {', '.join(absent)}, which is not there, as when the results of a workflow kit were copied without the kit: export them from the kit."
+        )
     notes += unattributed
     if sampled:
         notes.append(

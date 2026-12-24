@@ -23,6 +23,7 @@ def _sh(text):
 
 _ep = {"axes": [{"name": ax.name, "parameter": ax.parameter} for ax in axes], "result_stem": context.get("result_stem") or "result"}
 cell_dir = os.path.dirname(cell_out_relpath(_ep, wildcard=_nf))
+cell_suffix = f"/{cell_dir}" if cell_dir else ""
 publish_root = ("" if os.path.isabs(plan.out_dir) else _nf("projectDir") + "/") + plan.out_dir + "/" + str(plan.experiment_key)
 reference_root = ("" if os.path.isabs(plan.reference_root) else '"' + _nf("projectDir") + '"/') + _sh(shlex.quote(plan.reference_root))
 # What a task reads of the kit, staged so its working directory mirrors the kit root and a container mounts it.
@@ -61,7 +62,7 @@ process tvbo_run {
     cd kit
 ## The record of a run names files from the kit and states where the kit is from the published result, neither of which the task's work directory shows.
     export ${KIT_ROOT}="${_nf('projectDir')}"
-    export ${RESULT_DIR}="${publish_root}${"/" + cell_dir if cell_dir else ""}"
+    export ${RESULT_DIR}="${publish_root}${cell_suffix}"
 ## env is exported ahead of the task command (values shell-quoted in the plan).
 % for _e in (block.get("env") or []):
     export ${_e['name']}=${_sh(_e['value'])}
@@ -83,7 +84,7 @@ process tvbo_run {
 % for ax in axes:
         ${cell_run_flag(ax.parameter, _nf(ax.name))} ${CONTINUE}
 % endfor
-        -o ../out${"/" + cell_dir if cell_dir else ""}
+        -o ../out${cell_suffix}
     """
 }
 
