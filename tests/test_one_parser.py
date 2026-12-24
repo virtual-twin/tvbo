@@ -1,6 +1,6 @@
-"""`parse_eq` is the one parser: an expression a backend reads is parsed there once, against the scope `tvbo.parse` builds, and reaches the backend through the plan (`tvbo.semantics.plan`).
+"""`parse_eq` is the one parser: an expression a backend reads is parsed there once, against the scope `tvbo.parse` builds.
 
-The calls to `sympify` and `parse_expr` that remain outside `tvbo/parse` are counted per file in `PARSED_ELSEWHERE`. A file that adds one fails, and so does one that drops one without lowering its count, so the table only shrinks as each backend moves to the plan.
+The calls to `sympify` and `parse_expr` that remain outside `tvbo/parse` are counted per file in `PARSED_ELSEWHERE`. A file that adds one fails, and so does one that drops one without lowering its count, so the table only shrinks as each reader moves to `parse_eq`.
 """
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 """A coupling input is fed by the coupling its `source` names, and tvboptim holds each coupling once, with as many channels as the rows its inputs read.
 
-The network wiring and the coupling class read one pairing of coupling functions to coupling inputs (`resolve_coupling_input_map`). A coupling that feeds one input is held under that input's name, one that feeds several under its own key, and every input reads its row of that one instance, so a parameter of the coupling that is swept or fitted reaches every input it feeds.
+The network wiring and the coupling class read one pairing of coupling functions to coupling inputs (`coupling_input_wiring`). A coupling that feeds one input is held under that input's name, one that feeds several under its own key, and every input reads its row of that one instance, so a parameter of the coupling that is swept or fitted reaches every input it feeds.
 """
 
 from __future__ import annotations
