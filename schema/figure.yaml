@@ -377,6 +377,10 @@ classes:
       reference_image:
         range: string
         description: "The published figure this one reproduces, as a path relative to the study root (e.g. original_study/img/fig_04.png). Names the A/B target for `tvbo figure compare`, which measures panel geometry against it; it is never a data source, and never rendered into a panel."
+      published_item:
+        range: PublishedItem
+        inlined: true
+        description: "The display item of a publication this figure follows. Its caption opens by naming it (`After Fig. 3a of @Paper.`), and the number in the figure's name is that item's number. Unset on a figure with no published counterpart, whose caption then has no opener."
       label:
         range: string
         description: "The heading this figure carries in a report. Unset, a report reads the paper's own number out of the name (Fig4, EDF10). A replication that answers a question the paper left open produces figures with no published counterpart, and those need a title of their own rather than a number that would read as the paper's."
@@ -489,6 +493,18 @@ classes:
         multivalued: true
         inlined: true
         description: "Panels keyed by their mosaic label."
+
+  PublishedItem:
+    description: "One display item of a publication: the publication by its citation key, the item by the label it carries there."
+    attributes:
+      reference:
+        range: string
+        required: true
+        description: "Citation key of the publication in the study's `references.bib`."
+      item:
+        range: string
+        required: true
+        description: "The item's own label in that publication, as printed there: `Fig. 3a`, `Supplementary Fig. 4`, `S1 Fig`."
 
   Panel:
     description: "One cell of the figure. kind selects grammar (cartesian/heatmap) vs escape-hatch (image/custom); every kind shares the label, placeholder, legend and annotation machinery. Reuses label (human title)."

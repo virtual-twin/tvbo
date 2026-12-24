@@ -258,6 +258,17 @@ def missing_reference_images(study, recipe: Path) -> list[str]:
     ]
 
 
+def published_item_problems(study) -> list[str]:
+    """Every figure whose ``published_item`` and name disagree on the item's kind (main, supplementary, extended data) or its number; both are read as a report reads them (:func:`tvbo.utils.report.figure_label`, :func:`tvbo.utils.report.item_label`)."""
+    from tvbo.utils.report import figure_label, figure_title, item_label
+
+    return [
+        f"figure {figure.name}: published_item names {figure.published_item.item!r}, and the figure's name reads as {figure_title(figure)}"
+        for figure in as_list(study.figures)
+        if figure.published_item is not None and figure_label(figure) != item_label(str(figure.published_item.item))
+    ]
+
+
 def reader_documents(root: Path, recipe: Path) -> list[Path]:
     """The documents a reader of the study is handed: the recipe, its fragments, the READMEs, and the report sources under ``docs/``, except the study's own notes and the generated figures and captions."""
     skipped = [study_path(role, root) for role in ("notes", "figures")]

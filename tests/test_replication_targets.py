@@ -560,7 +560,7 @@ def test_the_report_scores_the_declared_targets_from_the_containers_on_disk(toy)
 
     study, results = toy
     card = Scorecard.from_study(study, results)
-    assert [r["Status"] for r in card.rows] == ["met", "met", "met", "out", "blocked"]
+    assert [r["Status"] for r in card.rows] == ["met", "met", "met", "not attempted", "blocked"]
     assert card.count("met") == 3
     assert card.reason(card.rows[0]) == "Met: max abs difference of the weights = 2e-16 (lt 1e-09: holds)."
     assert card.reason(card.rows[4]) == "Blocked: the beta-band data are not released."
