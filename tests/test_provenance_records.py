@@ -4,6 +4,7 @@ The frozen spec beside a container is the recipe; this record is the run — the
 """
 
 import importlib.metadata
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,6 +18,7 @@ from rdflib.compare import isomorphic
 from rdflib.namespace import PROV, RDF, RDFS
 
 import tvbo
+from tvbo import datamodel
 from tvbo.data import provenance
 from tvbo.utils.study_layout import is_tracked, load_layout, relpath, study_path
 
@@ -140,6 +142,86 @@ def test_the_environment_names_the_machine(study):
     _root, document = _record(study)
     environment = document["provenance"]["environment"]
     assert environment["platform"] and environment["version"]
+
+
+def test_the_environment_names_the_processor(study):
+    """Two machines that run the same versions can still round the last digit of a result differently."""
+    from tvbo.utils.machine import cpu_model
+
+    _root, document = _record(study)
+    assert document["provenance"]["environment"]["cpu_model"] == cpu_model() != ""
+
+
+@pytest.fixture
+def versioned(tmp_path):
+    """A study committed to a repository of its own, whose recipe names a fragment, and a function that runs git in it."""
+
+    def git(*arguments):
+        identity = ("-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false")
+        done = subprocess.run(["git", "-C", tmp_path, *identity, *arguments], check=True, capture_output=True, text=True)
+        return done.stdout.strip()
+
+    (tmp_path / "Demo.yaml").write_text("dynamics: !include model.yaml\n")
+    (tmp_path / "model.yaml").write_text("name: P\n")
+    (tmp_path / "notes.md").write_text("notes\n")
+    (tmp_path / ".gitignore").write_text("work/\n")
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-q", "-m", "a study")
+    return tmp_path, git
+
+
+def test_the_revision_of_a_plan_is_the_commit_it_was_run_at(versioned):
+    root, git = versioned
+    assert provenance.plan_revision(root / "Demo.yaml", root) == git("rev-parse", "HEAD")
+
+
+@pytest.mark.parametrize("changed", ["Demo.yaml", "model.yaml", "code/helper.py"])
+def test_a_change_no_commit_has_marks_the_revision(versioned, changed):
+    """The recipe, a file it names and the study's code decide what ran, a new file of the code included."""
+    root, git = versioned
+    (root / changed).parent.mkdir(exist_ok=True)
+    with (root / changed).open("a") as document:
+        document.write("# changed\n")
+    assert provenance.plan_revision(root / "Demo.yaml", root) == f"{git('rev-parse', 'HEAD')}-dirty"
+
+
+def test_a_change_the_run_does_not_read_leaves_the_revision_clean(versioned):
+    root, git = versioned
+    (root / "notes.md").write_text("other notes\n")
+    assert provenance.plan_revision(root / "Demo.yaml", root) == git("rev-parse", "HEAD")
+
+
+def test_a_plan_git_does_not_hold_has_no_revision(versioned, tmp_path_factory):
+    """The commit of the repository around an ignored plan says nothing about that plan."""
+    root, _git = versioned
+    (root / "work").mkdir()
+    elsewhere = tmp_path_factory.mktemp("elsewhere")
+    for folder in (root / "work", elsewhere):
+        (folder / "Demo.yaml").write_text("name: P\n")
+        assert provenance.plan_revision(folder / "Demo.yaml", folder) is None
+
+
+def test_a_kit_states_the_revision_of_the_plan_it_was_written_from(versioned):
+    from tvbo.cli.workflow import _write_plan_revision
+
+    root, git = versioned
+    kit = root / "work" / "kit"
+    (kit / "spec").mkdir(parents=True)
+    _write_plan_revision(kit, root / "Demo.yaml")
+    assert provenance.plan_revision(kit / "spec" / "exp-1.yaml", kit) == git("rev-parse", "HEAD")
+
+
+def test_a_gathered_run_names_what_each_of_its_parts_ran_with(study):
+    """The process that gathers the parts may run on another machine and at another commit."""
+    root, container = study
+    parts = []
+    for part, (processor, revision) in enumerate([("one", "a1"), ("two", "a1"), ("one", None)]):
+        parts.append(container.with_name(f"part-{part}_result.h5"))
+        environment = datamodel.SoftwareEnvironment(name="e", cpu_model=processor)
+        provenance.emit(container=parts[-1], produced_by="tvbo:exp/D/exp-3", environment=environment, plan_revision=revision)
+    run = provenance.run_of_parts(parts, root)
+    assert (run["environment"].cpu_model, run["environment"].gpu_model, run["plan_revision"]) == ("one, two", None, "a1")
 
 
 def test_the_environment_travels_in_full_rather_than_by_name(study):

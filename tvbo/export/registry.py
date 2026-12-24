@@ -321,15 +321,27 @@ def _slots(kind: type) -> tuple[tuple[str, bool], ...]:
     return tuple((slot, slot in quoted) for slot in kind.model_fields)
 
 
-_VARIABLES = ("parameters", "derived_parameters", "derived_variables", "coupling_inputs", "state_variables", "arguments")
+_VARIABLES = (
+    "parameters",
+    "derived_parameters",
+    "derived_variables",
+    "coupling_inputs",
+    "state_variables",
+    "arguments",
+    "hyperparameters",
+)
 """The slots under which a record declares the variables the code of its equations defines."""
 
 
 def _variables(node) -> set[str]:
-    """The names of the variables *node* declares in its own slots (``_VARIABLES``), with those of the model an experiment runs."""
+    """The names of the variables *node* declares in its own slots (``_VARIABLES``), the outputs a parameter binds from its producer among them (:func:`tvbo.data.param_io.bundle_outputs`), with those of the model an experiment runs."""
+    from tvbo.data.param_io import bundle_outputs
+    from tvbo.utils import keyed_items
+
     slots = getattr(type(node), "model_fields", ())
-    held = [getattr(node, slot) for slot in _VARIABLES if slot in slots]
-    names = {str(name) for variables in held if isinstance(variables, dict) for name in variables}
+    held = [item for slot in _VARIABLES if slot in slots for item in keyed_items(getattr(node, slot), slot)]
+    names = {str(name) for name, _ in held}
+    names.update(output for _, variable in held if getattr(variable, "producer", None) for output in bundle_outputs(variable))
     models = getattr(node, "dynamics", None) or {} if "dynamics" in slots else {}
     for model in models.values() if isinstance(models, dict) else [models]:
         names |= _variables(model)
@@ -467,9 +479,9 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     refuse_unapplied_model_events(experiment, fmt.key)
     refuse_unhonoured_timing(experiment, fmt.key)
     refuse_undrawn_noise(experiment, fmt.key)
-    refuse_code_in_record(experiment, fmt.key)
     if fmt.parameter_starts is not None:
         refuse_unexpanded_run_cells(experiment)
+    refuse_code_in_record(experiment, fmt.key)
     network = getattr(experiment, "network", None)
     couplings = [coupling for _, coupling in keyed_items(getattr(network, "coupling", None), "coupling")]
     refuse_reserved_names([*dynamics_library(experiment).values(), *couplings, experiment], fmt.language)

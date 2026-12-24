@@ -119,21 +119,12 @@ class ProcessPeak:
 @functools.cache
 def machine() -> dict[str, str]:
     """The machine this process runs on, as every timing record names it: its ``host`` name, its ``cpu_model``, and the ``gpu_model`` of each accelerator JAX sees, where it sees one."""
-    import platform
     import socket
-    import subprocess
 
-    cpu = ""
-    if sys.platform == "darwin":
-        cpu = subprocess.run(
-            ["/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True
-        ).stdout.strip()
-    elif os.path.isfile("/proc/cpuinfo"):
-        with open("/proc/cpuinfo") as info:
-            cpu = next((line.split(":", 1)[1].strip() for line in info if line.startswith("model name")), "")
-    found = {"host": socket.gethostname(), "cpu_model": cpu or platform.processor() or platform.machine()}
-    gpus = sorted({device.device_kind for device in jax.local_devices() if device.platform != "cpu"})
-    return found | ({"gpu_model": ", ".join(gpus)} if gpus else {})
+    from tvbo.utils.machine import cpu_model, gpu_model
+
+    gpu = gpu_model()
+    return {"host": socket.gethostname(), "cpu_model": cpu_model()} | ({"gpu_model": gpu} if gpu else {})
 
 
 def device_peak_memory() -> dict[str, int]:
