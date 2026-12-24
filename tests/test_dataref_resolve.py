@@ -325,7 +325,7 @@ def test_sel_dict_and_reconcile_mode():
     ref = _ref(sel=_sel(**{"KuramotoInertia.K": 817}), reconcile="by_label")
     assert dr.sel_dict(ref) == {"KuramotoInertia.K": 817}
     assert dr.reconcile_mode(ref) == "by_label"
-    assert dr.reconcile_mode(_ref()) == "none"
+    assert dr.reconcile_mode(_ref()) is None
 
 
 def test_sel_dict_reads_the_keyed_dict_spelling():
@@ -351,7 +351,7 @@ def test_resolve_dataref_end_to_end(sweep_h5):
 def test_resolve_dataref_with_reconcile(vec_h5):
     root, _ = vec_h5
     ref = _ref(experiment="5", output="g", reconcile="by_label")
-    out = dr.resolve_dataref(ref, results_root=root, alias_map={k: k for k in "ABC"}, model_labels=["C", "A", "B"])
+    out = dr.resolve_dataref(ref, results_root=root, node_order=lambda: (["C", "A", "B"], {}))
     np.testing.assert_allclose(out.values, [30.0, 10.0, 20.0])
     assert list(out.coords["node"].values) == ["C", "A", "B"]
 

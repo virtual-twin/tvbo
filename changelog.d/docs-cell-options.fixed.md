@@ -1,0 +1,2 @@
+- Six documentation pages (Network, dynamical systems, and the RWW, Hopf-Pareto, TBPTT and delay-speed fits) wrote their cell options as `# | option:`, which Quarto reads as a comment, so their figures had no caption or label and hidden code was shown. The options are written `#| option:` and take effect.
+- The network page draws the fsaverage head surface that MNE ships in its package instead of downloading the whole fsaverage dataset, whose server timed out in the documentation build.

@@ -127,7 +127,7 @@ docs = [
     "pybtex>=0.24.0",
     "pypdf>=5.1.0",
     "nbclient>=0.10.0",
-    # Specification/Network.qmd calls mne.datasets.fetch_fsaverage with an unguarded import, so the page needs mne to execute.
+    # 2-specify/Networks/Network.qmd draws the fsaverage head surface that mne ships in its package.
     "mne>=1.6.0",
     # Networks/PDESimulation.qmd runs the FEM PDE backend end-to-end, so the doc build needs the pde extra.
     "tvbo[pde]",
@@ -136,8 +136,8 @@ docs = [
 # Bifurcation continuation: the pip-installable half only — the AUTO-07p Fortran engine is built system-side, see docs/installation.md. meson/ninja back pyrates' f2py call, since numpy>=1.26 dropped distutils.
 auto7p = ["pycobi>=0.8.0", "meson>=1.4.0", "ninja>=1.11.0"]
 
-# PyRates (continuation needs auto7p). networkx is capped because >=3.6 makes graph constructors backend-dispatchable and steals pyrates' backend='fortran' kwarg.
-pyrates = ["pyrates>=1.0.0", "networkx<=3.5", "tvbo[auto7p]"]
+# PyRates (continuation needs auto7p); before 1.1 it fails on a node without incoming edges. networkx is capped because >=3.6 makes graph constructors backend-dispatchable and steals pyrates' backend='fortran' kwarg.
+pyrates = ["pyrates>=1.1.0", "networkx<=3.5", "tvbo[auto7p]"]
 
 # Julia integration; juliapkg's record of what it resolved starts Julia from a read-only install, tree-sitter reads generated Julia back for `tvbo validate backend`.
 julia = ["juliacall>=0.9.37", "juliapkg>=0.1.27,<0.2", "tree-sitter>=0.25", "tree-sitter-julia>=0.23"]

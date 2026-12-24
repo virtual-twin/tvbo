@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import re
 import sys
 from collections.abc import Callable
 
@@ -520,8 +521,6 @@ class LossFunctionBehaviour(FunctionBehaviour):
         inner_funcs = []
         rhs = self.equation.rhs
         # Simple heuristic: look for function calls in the expression
-        import re
-
         func_calls = re.findall(r"(\w+)\s*\(", rhs)
         inner_funcs = [f for f in func_calls if f not in ["Sum", "Mean", "sqrt", "exp", "log", "abs", "mean", "std"]]
         return parse_eq(self.equation, functions=inner_funcs)
@@ -558,7 +557,10 @@ class LossFunctionBehaviour(FunctionBehaviour):
         from tvbo.codegen.functions import generate_loss_function
         from tvbo.export import refuse_code_in_record
 
-        refuse_code_in_record(self, format, user_functions or ())
+        functions = {*(user_functions or ()), *(inner_func_names or ())}
+        inferred = self.equation.rhs or "" if self.equation and not self.arguments else ""
+        read = set(re.findall(r"[^\W\d]\w*\b(?!\s*\()", inferred))
+        refuse_code_in_record(self, format, functions, read - functions)
         return generate_loss_function(
             self,
             format=format,

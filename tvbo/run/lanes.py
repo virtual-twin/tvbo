@@ -59,7 +59,7 @@ def _as_lane_parameter(event: str, name: str, values: xr.DataArray, labels: list
     if len(node_dims) != 1 or values.ndim != 2:
         raise ValueError(
             f"event parameter {event}.{name} varies per lane only as a (lane, node) array whose node axis is labelled with the network's {len(labels)} node labels in model order; "
-            f"it resolved to dims {tuple(values.dims)} with shape {tuple(values.shape)}. Declare `reconcile: by_label` on its `used:` so the node axis is aligned by label."
+            f"it resolved to dims {tuple(values.dims)} with shape {tuple(values.shape)}. A `used:` array is laid out in that order by name unless it declares `reconcile: none`; one without the network's labels has to be given them."
         )
     lane_dim = next(d for d in values.dims if d != node_dims[0])
     return LaneParameter(event, name, values.rename({node_dims[0]: "node"}).transpose(lane_dim, "node"))
@@ -68,7 +68,7 @@ def _as_lane_parameter(event: str, name: str, values: xr.DataArray, labels: list
 def lane_parameters(experiment, lanes: xr.Dataset | None = None, *, results_root=None) -> list[LaneParameter]:
     """The experiment's lane-varying event parameters, every one on the same lane axis.
 
-    Without `lanes`, each event parameter whose `used:` DataRef names a container (an `iri`, an `experiment` or an `analysis`) is resolved through `tvbo.data.dataref.resolve_dataref`, reconciled by node label when the reference asks for it; the `data` parameter of a data-driven stimulus is a recording, not a lane parameter, and is left to the stimulus. With `lanes`, its `<event>.<parameter>` variables are the values instead, which is how a caller that holds the arrays in memory runs the same sweep without writing them first. Raises when nothing varies per lane or the parameters disagree on the lane axis.
+    Without `lanes`, each event parameter whose `used:` DataRef names a container (an `iri`, an `experiment` or an `analysis`) is resolved through `tvbo.data.dataref.resolve_dataref`, laid out on the network's nodes by name (:func:`tvbo.data.dataref.on_node_order`); the `data` parameter of a data-driven stimulus is a recording, not a lane parameter, and is left to the stimulus. With `lanes`, its `<event>.<parameter>` variables are the values instead, which is how a caller that holds the arrays in memory runs the same sweep without writing them first. Raises when nothing varies per lane or the parameters disagree on the lane axis.
     """
     from tvbo.data import dataref
 
@@ -85,12 +85,11 @@ def lane_parameters(experiment, lanes: xr.Dataset | None = None, *, results_root
             event, name = str(key).split(".", 1)
             found.append(_as_lane_parameter(event, name, lanes[key], labels))
     else:
-        alias_map = experiment.network.region_alias_map()
         for event, name, param in _event_parameters(experiment):
             ref = getattr(param, "used", None)
             if ref is None or name == "data" or dataref.is_local_ref(ref):
                 continue
-            values = dataref.resolve_dataref(ref, results_root=results_root, alias_map=alias_map, model_labels=labels)
+            values = dataref.resolve_dataref(ref, results_root=results_root, node_order=experiment.network.node_order)
             found.append(_as_lane_parameter(event, name, values, labels))
     if not found:
         raise ValueError(

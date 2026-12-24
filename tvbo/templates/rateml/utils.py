@@ -12,13 +12,19 @@ import sympy.printing.c as spc
 from sympy import Derivative, Expr
 from sympy.printing.pycode import PythonCodePrinter
 
-from tvbo.codegen.code import inline_functions
+from tvbo.codegen.code import _CKeywordsMixin, inline_functions
 from tvbo.parse.expression import function_bodies
+
+KERNEL_NAMES = frozenset(
+    "i_step n_node nh n_step n_work_items dt weights lengths params_pwi state_pwi tavg_pwi id size params state tavg rec_speed_dt crndst sqrt_dt "
+    "dij_i dij wij i_node t i_n j_node global_speed global_coupling PI PI_2 INF NH WARP_SIZE".split()
+)
+"""The names the CUDA kernel defines itself (`tvbo-rateml-cuda.c.mako`), beside which a model declares no variable of its own; it also defines the slope `d<state>` of each state variable."""
 
 # CUDA Code Printer
 
 
-class CUDACodePrinter(spc.C99CodePrinter):
+class CUDACodePrinter(_CKeywordsMixin, spc.C99CodePrinter):
     """CUDA code printer extending SymPy's C99 printer.
 
     Handles:

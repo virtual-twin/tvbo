@@ -195,6 +195,7 @@ def test_a_device_that_reports_its_memory_is_recorded_under_its_own_name(monkeyp
         Device("cpu:0", None),
     ]
     monkeypatch.setattr(timing.jax, "local_devices", lambda: devices)
+    monkeypatch.setattr(timing, "machine", lambda: {"host": "gpu-node"})
     peaks = timing.RunTiming(warmup=0, repeats=1).record()["device_peak_memory"]
     assert peaks.dims == ("device",)
     assert peaks.to_series().to_dict() == {"cuda:0": 2048.0, "cuda:1": 4096.0}

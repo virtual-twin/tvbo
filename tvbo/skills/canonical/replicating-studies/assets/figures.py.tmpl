@@ -34,7 +34,7 @@ def my_transform(da):
 # A registered panel is fn(fig, ax, ctx). ``ctx["layers"]`` are the resolved layers (container
 # path + output + transform + sel already applied) — open the i-th with bsplot.load_layer;
 # ``ctx["opts"]`` are the panel's ``opts:`` from the YAML (typed). Draw on ``ax``. Set NO
-# absolute font sizes — the Figure's ``font_size`` + ``.mplstyle`` own the type scale.
+# absolute font sizes — the study's theme owns the type scale.
 
 # Rename `my_panel` to your panel's name and reference it from a panel's `render:`.
 @bsplot.register_panel("my_panel")

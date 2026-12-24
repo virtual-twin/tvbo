@@ -107,7 +107,7 @@ Set `width` and `font_size` together. Type size is in points and independent of 
 
 ## The theme
 
-A theme is one object carrying a project's whole look. Start from a curated one and state only what you change, the same `iri` + merge that an `Observation` or a `Coupling` uses. TVB-O's colours are always the base, so `iri` is only needed to bring in another curated theme, such as the house axis rule:
+A theme is one object carrying a project's whole look. Start from a curated one and state only what you change, the same `iri` + merge that an `Observation` or a `Coupling` uses. TVB-O's colours are always the base, so `iri` is only needed to bring in another curated theme, such as bsplot's house look:
 
 ```{python}
 #| echo: false
@@ -230,7 +230,7 @@ How an axis is drawn is four statements, and a theme that makes none of them lea
 
 What a panel declares always stands. Its `xticks`, `yticks`, `nbins`, limits, a logarithmic scale, the extent of an image and the ticks a custom drawer fixed are never re-placed, whatever the rule says. Panels on a shared scale (`share_x`, `share_y`) are placed from their common extent, so they stay on one scale. A boxed frame ignores `spine_offset` and `spine_trim`, since moving two sides of a closed box opens it.
 
-The rule TVB-O's own figures use is curated as `tvbo:themes/bsplot`: round ticks, `near` ends, spines stood off by 0.02 and trimmed, labels aligned, colour bars ticked at their ends. `tvbo.plot.axis_rule.place(fig, rule)` and `frame(fig, rule)` apply a rule to any matplotlib figure, for plotting code outside a spec.
+The rule TVB-O's own figures use is curated as `tvbo:themes/bsplot`: round ticks, `near` ends, spines stood off by 0.02 and trimmed, labels aligned, colour bars ticked at their ends. The same theme states the type, lines and ticks of bsplot's `tvbo` style sheet, so a study that names it needs no sheet. A theme that states `spine_offset` or `spine_trim` and no `spines` draws an open frame. `tvbo.plot.axis_rule.place(fig, rule)` and `frame(fig, rule)` apply a rule to any matplotlib figure, for plotting code outside a spec.
 
 ### The geometry a sheet used to own
 

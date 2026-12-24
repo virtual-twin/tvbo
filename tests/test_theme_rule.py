@@ -243,6 +243,43 @@ def test_auto_format_true_asks_for_the_curated_house_rule_and_false_switches_eve
     )
 
 
+def test_the_curated_house_theme_draws_what_bsplots_own_sheet_draws():
+    """A themed figure loads no style sheet, so the curated theme states the type, lines, ticks and spines of bsplot's `tvbo` sheet itself; `auto_format: true` takes its axis rule alone."""
+    import bsplot as house
+    import matplotlib as mpl
+
+    look = bsplot.theme_spec(dm.Figure(name="f", theme=dm.Theme(iri="tvbo:themes/bsplot")))
+    with mpl.rc_context():
+        mpl.rcdefaults()
+        mpl.rcParams.update(bsplot.theme_rcparams(look))
+        mpl.rcParams.update({param: scale * look["font_size"] for param, scale in bsplot.type_scales(look).items()})
+        themed = dict(mpl.rcParams)
+        house.style.use("tvbo")
+        sheet = dict(mpl.rcParams)
+    look_groups = ("axes", "xtick", "ytick", "font", "lines", "grid", "legend")
+    default_theme_states = ("axes.prop_cycle", "legend.frameon")
+    drawn = [k for k in sheet if k.split(".")[0] in look_groups and k not in default_theme_states]
+    differing = {
+        k: (themed[k], sheet[k]) for k in [*drawn, "figure.figsize"] if themed[k] != pytest.approx(sheet[k], abs=0.01)
+    }
+    assert differing == {}
+    assert "font_size" not in bsplot.theme_spec(dm.Figure(name="f", auto_format=True))
+
+
+def test_a_spine_stood_off_or_trimmed_is_an_open_frame():
+    """A closed box has no spine to stand off, so a theme stating either without `spines` opens the frame; a style sheet's own frame and a declared box stand."""
+
+    def frame(**figure):
+        code = bsplot.render_code(
+            dm.Figure(name="f", panels={"a": dm.Panel(panel_key="a", kind="legend")}, **figure), ".", "out.png"
+        )
+        return "'axes.spines.top': False" in code
+
+    assert frame(theme=dm.Theme(spine_offset=0.02)) and frame(theme=dm.Theme(spine_trim=True))
+    assert not frame(theme=dm.Theme(spine_offset=0.02), style=["paper.mplstyle"])
+    assert not frame(theme=dm.Theme(spine_offset=0.02), spines="box")
+
+
 def test_each_layer_states_only_what_it_changes_and_the_nearer_one_wins():
     study = dm.Theme(
         iri="tvbo:themes/bsplot",
@@ -270,7 +307,7 @@ def test_each_layer_states_only_what_it_changes_and_the_nearer_one_wins():
     assert look["colormaps"] == {**palette.DEFAULT["colormaps"], "diverging": "coolwarm"}, (
         "a theme adds one scale without unsetting the others"
     )
-    assert look["opts"] == {"hatch.linewidth": 0.5, "lines.dashed_pattern": [2, 2]}
+    assert look["opts"].items() >= {"hatch.linewidth": 0.5, "lines.dashed_pattern": [2, 2], "grid.alpha": 0.3}.items()
     assert _rule(bsplot.adopt_theme(dm.Figure(name="f", auto_format=True), dm.Theme(ticks="native")))["ticks"] == "native", (
         "a declared rule is never overruled by the house one"
     )

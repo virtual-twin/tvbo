@@ -8,6 +8,7 @@ from __future__ import annotations
 import ast
 import builtins
 import io
+import math
 import re
 import tokenize
 import unicodedata
@@ -31,6 +32,10 @@ _LAYOUT = frozenset({tokenize.NL, tokenize.NEWLINE, tokenize.INDENT, tokenize.DE
 """The tokens Python skips between two parts of an expression, as in `x.` and `name` on two lines."""
 
 _WORD = re.compile(r"""(['"])([A-Za-z_]\w*)\1""")
+
+
+MOST_DIGITS = 10_000
+"""The most digits a whole number an expression states may have. SymPy computes `9**9**9` exactly, however long that takes."""
 
 
 class NotMathematicsError(ValueError):
@@ -71,8 +76,22 @@ def _is_text_argument(tokens: list[tokenize.TokenInfo], at: int, callees: list[s
     return bool(word and callee and alone) and (callee == "Symbol" or _is_mathematics(word[2]))
 
 
+def _digits(part: ast.AST) -> float:
+    """An upper estimate of the decimal digits of the whole number `part` states, 0 where it holds a name, a call or a decimal number, whose arithmetic is cheap."""
+    if isinstance(part, ast.Constant) and type(part.value) is int:
+        return math.log10(max(abs(part.value), 1))
+    if isinstance(part, ast.UnaryOp):
+        return _digits(part.operand)
+    if not isinstance(part, ast.BinOp):
+        return 0.0
+    left, right = _digits(part.left), _digits(part.right)
+    if isinstance(part.op, ast.Pow):
+        return left * 10**right if right < 8 else math.inf if left else 0.0
+    return left + right if isinstance(part.op, ast.Mult) else max(left, right) + 1
+
+
 def require_mathematics(text: str, declared: Collection[str] = ()) -> None:
-    """Raises [`NotMathematicsError`](#NotMathematicsError) when `text` holds more than mathematics: quoted text that is not a word given to a function (`welch(x, 'density')` is allowed), an attribute (`x.name`), a construct that binds a name (`BINDING`), or a name such as `open` that is a function of Python or SymPy and not of mathematics. A name in `declared` means what the caller says it means. Text SymPy cannot split into tokens passes, since SymPy refuses it before running anything."""
+    """Raises [`NotMathematicsError`](#NotMathematicsError) when `text` holds more than mathematics: quoted text that is not a word given to a function (`welch(x, 'density')` is allowed), an attribute (`x.name`), a construct that binds a name (`BINDING`), or a name such as `open` that is a function of Python or SymPy and not of mathematics. A name in `declared` means what the caller says it means. A whole number of more than `MOST_DIGITS` digits, as `9**9**9` states one, is refused as well, since SymPy would compute it exactly. Text SymPy cannot split into tokens passes, since SymPy refuses it before running anything."""
 
     def refuse(reason: str):
         raise _refusal(text, reason)
@@ -100,6 +119,14 @@ def require_mathematics(text: str, declared: Collection[str] = ()) -> None:
                 refuse(f"it reads the attribute {name!r}")
             if name not in declared and not _is_mathematics(name):
                 refuse(f"{name!r} is not a function of mathematics")
+    if "^" not in text and "**" not in text:
+        return  # without a power, a number has no more digits than the text
+    try:
+        parts = ast.walk(ast.parse(text.strip().replace("^", "**"), mode="eval"))
+    except (SyntaxError, ValueError):
+        return
+    if any(isinstance(part, ast.BinOp) and _digits(part) > MOST_DIGITS for part in parts):
+        refuse(f"it states a whole number of more than {MOST_DIGITS} digits, which would be computed exactly")
 
 
 _ACTS = re.compile(r"""[^\S ]|[(){}<>'"`;=|$@#\\]""")
@@ -133,6 +160,9 @@ _COMMANDS = frozenset(
     "run Cmd String string Symbol pipeline read write open include eval ccall system popen fopen exit".split()
 )
 """The functions of Julia and C that act or make text, which a record's own function may not be mistaken for where a backend does not define it."""
+
+RESERVED_NAMES = _COMMANDS | vars(builtins).keys()
+"""The names Python or Julia defines, which stand for a record's own variable only where the code around an equation binds it."""
 
 
 def _calls_mathematics(name: str) -> bool:
@@ -168,23 +198,23 @@ def require_inert(
 ) -> None:
     """Raises [`NotMathematicsError`](#NotMathematicsError) when `equation` could act in generated code. It may hold what a backend's own equations hold and SymPy cannot read, such as the assignments of an event (`v = reset; w = w + b`), several lines or an index by name (`u[:P]`).
 
-    A function stands directly before its arguments and nowhere else, and is one of mathematics or of `functions`; a name the equation assigns is never called. A statement assigns one name or one entry of it. `names` are the names the code around the equation defines; any other would be whatever the language defines under it, such as a function. An equation written into the code as it stands (`as_written`) holds no other word but a name an earlier statement assigned, a constant or the name of an index (`:P`); it assigns nothing inside brackets, and a name Python or Julia defines (`_COMMANDS`, Python's builtins) stands only where it is computed with, never as a whole argument. One a parser reads first may compute with any name that is none of those and may give a quoted word as a whole argument, as in `get_window('hann', 16)`; where a function could apply an argument, as the first of several (`mean(f, x)` in Julia) or the value of a keyword (`key=f`), it is given only one of `names`. Without `names` no name is asked for.
+    A function stands directly before its arguments and nowhere else, and is one of mathematics or of `functions`; a name the equation assigns is never called. The keyword of an argument may be named like a function (`clip(x, max=1)`), since it gives the name no other meaning. A statement assigns one name or one entry of it. `names` are the names the code around the equation defines; any other would be whatever the language defines under it, such as a function. An equation written into the code as it stands (`as_written`) holds no other word but a name an earlier statement assigned, a constant or the name of an index (`:P`); it assigns nothing inside brackets, and one of `RESERVED_NAMES` stands only where it is computed with, never as a whole argument. One a parser reads first may also compute with an undeclared name that is none of those and may give a quoted word as a whole argument, as in `get_window('hann', 16)`; where a function could apply an argument, as the first of several (`mean(f, x)` in Julia) or the value of a keyword (`key=f`), it is given only one of `names`. Without `names` no name is asked for.
     """
 
     def refuse(reason: str):
         raise _refusal(equation, reason)
 
     def is_function(name: str) -> bool:
-        return _calls_mathematics(name) or (name in functions and name not in reserved)
+        return _calls_mathematics(name) or (name in functions and name not in RESERVED_NAMES)
 
     def is_defined(name: str) -> bool:
-        return name in _CONSTANTS or name in names or name in assigned
+        return name in _CONSTANTS or name in (names or ()) or name in assigned
 
     def assignments(texts: list[str]) -> list[int]:
         return [at for at, text in enumerate(texts) if text == "=" and not {texts[at - 1], texts[at + 1]} & set("=<>!")]
 
     written = as_written and names is not None
-    reserved, assigned = {*_COMMANDS, *vars(builtins)}, set()
+    assigned = set()
     statements = [
         (statement, ["", "", *(text for _, text, _ in statement), "", ""])
         for statement in _statements(unicodedata.normalize("NFKC", equation))
@@ -207,19 +237,22 @@ def require_inert(
                 if not is_function(text) or text in bound:
                     refuse(f"it calls {text!r}, which is no known function")
             elif kind == "name" and at + 1 in assigns:
-                if is_function(text) and text not in (names or ()):
+                if not depth and is_function(text) and text not in (names or ()):
                     refuse(f"it gives the function {text!r} another meaning")
             elif kind == "name" and kinds[at + 1] == "name" and not {text, after} & _CONSTANTS:
                 refuse(f"it puts the words {text!r} and {after!r} in a row")
             elif kind == "name" and before == ":" and texts[at - 2] in ("[", ","):
                 continue
-            elif kind == "name" and (
-                before == "." or not (is_defined(text) if written else text in _CONSTANTS or text not in reserved)
-            ):
+            elif kind == "name" and (before == "." or not (is_defined(text) or not written and text not in RESERVED_NAMES)):
                 refuse(f"it names {text!r}, which nothing declares")
             elif kind == "name" and names is not None and handed and not is_defined(text):
                 refuse(f"it hands {text!r} to a function that could apply it, and nothing declares it")
-            elif kind == "name" and written and whole and text not in _CONSTANTS and (text in reserved or text[:2] == "__"):
+            elif (
+                kind == "name"
+                and (whole or handed)
+                and text not in _CONSTANTS
+                and (text in RESERVED_NAMES or written and text[:2] == "__")
+            ):
                 refuse(f"it hands on {text!r}, which Python or Julia defines")
             elif kind == "word" and not (not written and before in ("(", ",", "=") and after in (")", ",")):
                 refuse(f"it holds {text}")
