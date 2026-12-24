@@ -12,8 +12,8 @@ def dfun(current_state, t, cX, _p):
     tau = _p.tau
 
     # Coupling
-    c_r = cX[0]
-    c_V = cX[1]
+    c_r = cX[1]
+    c_V = cX[0]
 
     # State variables
     V = current_state[0]
