@@ -18,7 +18,8 @@ from typer.testing import CliRunner
 from tvbo.cli import app
 from tvbo.data import analysis_io
 from tvbo.data.dataref import AmbiguousContainerError, locate_exp_container, resolve_dataref
-from tvbo.data.types import reassemble_experiment_results
+from tvbo.data.provenance import _shared_command
+from tvbo.data.types import _recorded_pins, reassemble_experiment_results
 from tvbo.datamodel import Analysis, DataRef
 
 xr = pytest.importorskip("xarray")
@@ -158,6 +159,8 @@ def test_the_gather_records_the_run_its_parts_recorded(sweep, tmp_path, split):
         for shard in range(2):
             _tvbo("run", recipe, f"--shard={shard:04d}/2", "-o", cells)
     parts = sorted(cells.rglob("*_result.h5"))
+    for i, part in enumerate(parts):
+        _record_command(part, f"tvbo run spec.yaml --shard={i}/{len(parts)}")
     away = parts[0].with_suffix(".yaml")
     document = yaml.safe_load(away.read_text())
     record = document["provenance"]
@@ -173,6 +176,7 @@ def test_the_gather_records_the_run_its_parts_recorded(sweep, tmp_path, split):
     assert versions == {**installed, "tvbo": f"0.0.1, {installed['tvbo']}"}
     assert gathered["activities"][0]["started_at"] == "2001-01-01T00:00:00+00:00"
     assert gathered["activities"][0]["iri"] == direct["activities"][0]["iri"]
+    assert gathered["activities"][0]["command"].startswith("tvbo run spec.yaml --shard=… && ")
     for field in ("experiment_yaml_hash", "outputs"):
         assert gathered[field] == direct[field], field
 
@@ -348,6 +352,14 @@ def _record_command(h5: Path, command: str | None) -> None:
     record = yaml.safe_load(sidecar.read_text())
     record["provenance"]["activities"] = [{"name": "run", "command": command}] if command else []
     sidecar.write_text(yaml.safe_dump(record))
+
+
+def test_an_axis_a_gathered_run_holds_is_no_pin_of_it(tmp_path):
+    """Its command states the values its parts do not share as one sign, and a result gathered from it is not placed by them."""
+    h5 = tmp_path / "part_result.h5"
+    h5.with_suffix(".yaml").write_text("provenance: {}\n")
+    _record_command(h5, _shared_command([f"tvbo run a.yaml --pin=M.g={g} --pin=M.a=2.0 -o g{g}" for g in (0.5, 1.0)]))
+    assert _recorded_pins(str(h5)) == {"M.a": 2.0}
 
 
 def _without_pinned_axis(cells: Path, command: str | None) -> None:

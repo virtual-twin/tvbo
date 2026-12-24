@@ -1,0 +1,1 @@
+- The record of a gathered run names the command that simulated its parts, followed by the one that gathered them; a value that differs between the parts reads `…` (#254).
