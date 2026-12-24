@@ -59,8 +59,8 @@ def _chain(scope):
     return scope if isinstance(scope, tuple) else (scope,)
 
 
-def time_unit_of(*scopes):
-    """The time unit governing *scopes*, resolved outwards, `ms` if nobody declares one.
+def time_unit_of(*scopes, default=DEFAULT_TIME_UNIT):
+    """The time unit governing *scopes*, resolved outwards, *default* (`ms`) if nobody declares one.
 
     Every time-valued number in a scope — `step_size`, `period`, `downsample_period`, `simulation_period`, `sampling_period` — is in the unit this returns. Pass the scopes innermost first (`time_unit_of(node.subnetwork, network, integrator, experiment)`); the first that declares a unit wins, and `None` entries are skipped so callers need not pre-filter. A scope's own `integration` is consulted before moving outwards, so passing a Network is enough to reach the clock it declares.
 
@@ -77,7 +77,22 @@ def time_unit_of(*scopes):
                 text = str(getattr(declared, "text", declared)).strip()
                 if text and text.lower() not in ("none", "null"):
                     return text
-    return DEFAULT_TIME_UNIT
+    return default
+
+
+DECLARING_SLOTS = ("coupling_inputs", "derived_parameters", "derived_variables", "state_variables", "parameters")
+"""Where a model, a coupling, a network or an event declares the quantities that carry a unit."""
+
+
+def unit_factor(source, target):
+    """The exact factor converting a number in the unit *source* to the unit *target*.
+
+    Raises:
+        ValueError: If *source* has no known dimensions, or other ones than *target*.
+    """
+    if unit_dimensions(source) is None or unit_dimensions(source) != unit_dimensions(target):
+        raise ValueError(f"{source!r} does not convert to {target!r}")
+    return unit_multiplier(source) / unit_multiplier(target)
 
 
 def time_unit_factor(from_scope, to_scope):
@@ -91,13 +106,10 @@ def time_unit_factor(from_scope, to_scope):
         ValueError: If either unit is not time-valued, or they are dimensionally incompatible — a silent conversion between them would be worse than none.
     """
     source, target = (time_unit_of(*_chain(scope)) for scope in (from_scope, to_scope))
-    ratios = []
     for unit in (source, target):
-        dimensions = unit_dimensions(unit)
-        if dimensions != {"second": Fraction(1)}:
+        if unit_dimensions(unit) != {"second": Fraction(1)}:
             raise ValueError(f"{unit!r} is not a time unit, so it cannot scale a duration")
-        ratios.append(unit_multiplier(unit))
-    return ratios[0] / ratios[1]
+    return unit_factor(source, target)
 
 
 def unit_dimensions(unit):

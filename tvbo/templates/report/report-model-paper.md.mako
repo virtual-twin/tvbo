@@ -3,16 +3,17 @@ from sympy import latex, Symbol
 from tvbo.utils import report
 
 derivative_notation = context.get('derivative_notation', 'd')
+reorder = context.get('reorder', False)
 
 def latex_equation(eq):
-    return report.equation_latex(eq, derivative_notation, None, 'dot')
+    return report.equation_latex(eq, derivative_notation, None, 'dot', reorder)
 
 def format_aligned_equations(equations):
     lines = [latex_equation(eq).replace('=', '&=') for eq in equations]
     joined = ' \\\\\n'.join(lines)
     return f"$$\n\\begin{{aligned}}\n{joined}\n\\end{{aligned}}\n$$"
 
-_equations = report.model_equation_groups(model)
+_equations = report.model_equation_groups(model, reorder=reorder)
 state_equations = _equations['state']
 derived_variables = _equations['derived']
 derived_parameters = _equations['derived_parameters']

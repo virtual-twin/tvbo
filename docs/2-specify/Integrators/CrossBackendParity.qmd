@@ -49,8 +49,6 @@ def pyramidal_potential(backend):
     strip_stochastics(exp)
     dt = float(exp.integration.step_size)
     d = exp.run(backend).integration.data
-    if "mode" in d.dims:
-        d = d.isel(mode=0)
     v = (d.sel(variable="y1") - d.sel(variable="y2")).transpose("time", ...)
     return dict(zip(np.rint(v["time"].values / dt).astype(int).tolist(), v.values))
 

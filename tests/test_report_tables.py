@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from tvbo.datamodel import Figure
 from tvbo.utils import study_layout as layout_rules
 from tvbo.utils.report import (
     Scorecard,
@@ -123,6 +124,10 @@ def _fig(name, description="", label=""):
     return SimpleNamespace(name=name, description=description, label=label)
 
 
+def _figure(name, description=None):
+    return Figure(name=name, description=description, layout="a", panels={"a": {"kind": "custom"}})
+
+
 def _png(path, size=(40, 60)):
     import matplotlib
 
@@ -161,12 +166,12 @@ def test_an_unnumbered_unlabelled_figure_falls_back_to_its_name_not_a_number():
     assert figure_title(_fig("Pang2023_fit_landscape")) == "Fit landscape"
 
 
-def test_a_caption_is_the_recipe_description_with_its_line_breaks_flattened():
-    assert figure_caption(_fig("F_Fig1_a", "Two\n  lines   of prose.")) == "Two lines of prose."
+def test_a_caption_flattens_the_line_breaks_of_its_description():
+    assert figure_caption(_figure("F_Fig1_a", "Two\n  lines   of prose.")) == "Two lines of prose."
 
 
 def test_a_figure_without_a_description_captions_as_empty():
-    assert figure_caption(_fig("F_Fig1_a")) == ""
+    assert figure_caption(_figure("F_Fig1_a")) == ""
 
 
 TARGET_ROWS = [
@@ -262,6 +267,18 @@ def test_a_greyscale_scan_is_not_false_coloured(tmp_path):
     mpimg.imsave(str(grey), np.linspace(0, 1, 400).reshape(20, 20), cmap="gray")
     out = _pane_image(grey)
     assert out.shape[-1] == 3 and np.allclose(out[..., 0], out[..., 2])
+
+
+def test_a_transparent_original_is_laid_on_white(tmp_path):
+    """A transparent pixel stores black, so dropping the alpha channel would hide black axes and labels on a black ground."""
+    import matplotlib.image as mpimg
+    import numpy as np
+
+    from tvbo.utils.figure_compare import _pane_image
+
+    clear = tmp_path / "clear.png"
+    mpimg.imsave(str(clear), np.zeros((4, 4, 4)))
+    assert np.allclose(_pane_image(clear), 1.0)
 
 
 @pytest.mark.parametrize(
@@ -457,6 +474,53 @@ def test_a_swept_axis_reaches_the_report():
     axes = report.sweep_axes(exp)
     assert "network.conduction_speed" in axes, axes
     assert "n=50" in axes["network.conduction_speed"]
+
+
+def test_a_bar_in_a_cell_stays_in_it():
+    """A criterion on ``|rho|`` shifted its row by two cells, so the verdict column held a piece of the criterion."""
+    row = md_table(["ID", "Criterion", "Outcome"], [["T1", "|rho| > 0.5, $|x|$, `a|b`, a\\|b", "met"]]).splitlines()[2]
+    assert row == r"| T1 | \|rho\| > 0.5, $|x|$, `a|b`, a\|b | met |"
+
+
+def test_a_crowded_table_gives_each_column_the_width_of_its_longest_word():
+    """Many columns beside a long text share one line: none is narrower than a word it holds, which would run into the next column, and the text takes what is left."""
+    headers = ["Exp", "Figure", "Duration", "Transient", "Step", "Nodes", "Seed", "Name"]
+    row = [
+        "63130",
+        "Fig. 6d, Methods: Performance benchmark design",
+        "600000 ms",
+        "90000 ms",
+        "4 ms",
+        "84",
+        "0",
+        "rww_random_final_loss",
+    ]
+    rule = md_table(headers, [row] * 3).splitlines()[1].strip("|").split("|")
+    widths = dict(zip(headers, map(len, rule), strict=True))
+    assert widths["Duration"] > len("Duration") and widths["Name"] > len("random_"), widths
+    assert widths["Figure"] == max(widths.values())
+    assert 75 <= sum(widths.values()) <= 83, "the rules add up to one line less the seven gaps"
+    narrow = md_table([*headers, "a"], [[*(name.replace(" ", "") * 3 for name in headers), "2"]], aligns=["c"] * 9)
+    assert narrow.splitlines()[1].endswith("|:-:|"), "a column of single characters keeps a rule pandoc reads"
+
+
+def test_a_sweep_over_whole_records_reports_their_labels():
+    """An axis whose values are records prints the label of each, in the settings sentence and in the experiment's own report, and never the records."""
+    from tvbo import SimulationExperiment
+    from tvbo.utils import report
+
+    methods = [{"method": "Heun", "step_size": step, "duration": 5.0} for step in (0.5, 0.1)]
+    axis = {"parameter": "integration", "explored_values": methods, "explored_labels": ["coarse", "fine"]}
+    exp = SimulationExperiment(
+        id=9,
+        label="any",
+        dynamics={"iri": "tvbo:dynamics/Generic2dOscillator"},
+        integration=methods[0],
+        explorations={"steps": {"name": "steps", "each_cell": "run", "space": {"integration": axis}}},
+    )
+    assert report.sweep_axes(exp) == {"integration": "{coarse, fine}"}
+    rendered = exp.render("markdown")
+    assert "{coarse, fine} | 2 |" in rendered and "explored_values" not in rendered and "'step_size'" not in rendered
 
 
 @pytest.mark.parametrize(

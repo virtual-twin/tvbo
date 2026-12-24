@@ -6,6 +6,7 @@ Self-contained: opens the result containers, draws each panel, saves the figure.
 from __future__ import annotations
 
 import functools
+from decimal import Decimal
 
 import numpy as np
 import matplotlib
@@ -20,8 +21,11 @@ from tvbo.adapters.bsplot import (TRANSFORMS as _TF, CUSTOM_PANELS as _CP,
                                   load_scalar as _load_scalar, format_fields as _format_fields, registered as _registered,
                                   significance_marks as _significance_marks,
                                   scale_colormap as _scale_cmap, heatmap_orientation as _orient,
-                                  to_display as _display, label_colorbar as _label_colorbar,
-                                  atlas_strip as _atlas_strip)
+                                  to_display as _display, cut_to as _cut_to, label_colorbar as _label_colorbar,
+                                  atlas_strip as _atlas_strip, triangle as _triangle, spanned_values as _spanned_values,
+                                  refuse_colliding_blocks as _refuse_colliding_blocks, saved_kwargs as _saved_kwargs,
+                                  spanned_limits as _spanned_limits, averaged_image as _averaged_image,
+                                  placed_by_index as _placed_by_index, draw_key as _draw_key)
 from tvbo.data.dataref import HOLDS as _HOLDS, match_output as _match_output, output_array as _output_array, refuse_padding as _refuse_padding, resolve_dim as _resolve_dim, select_labeled as _select
 from tvbo.plot import axis_rule as _axis_rule, field as _field, palette as _palette
 from tvbo.plot.capture import capture as _capture
@@ -44,6 +48,20 @@ _open = functools.lru_cache(maxsize=None)(_open_container)   # a run's result co
 % if 'network_layer' in helpers:
 _network_layer = functools.lru_cache(maxsize=None)(_network_layer)   # a network's layer, read once per distinct layer in this script, every animation frame included
 % endif
+% if colour_groups:
+_COLOUR_GROUPS = ${repr(colour_groups)}   # each `share_color` group: the scale its members declare, and copies of the layers drawn below that its values are pooled from: edit a layer in both places
+
+
+@functools.cache
+def _colour_scale(g):
+    """The scale every member of ``share_color`` group *g* is drawn at, read once from the group's pooled values, so every frame of a movie draws it alike."""
+    return _shared_colour_limits(**_COLOUR_GROUPS[g])
+
+
+def _on_scale(ctx, g):
+    """*ctx* with its colour bar's ``opts`` on the scale of ``share_color`` group *g*."""
+    return {**ctx, "opts": {**ctx["opts"], **_colour_scale(g)}}
+% endif
 
 
 def _var(ds, output):
@@ -54,26 +72,22 @@ def _var(ds, output):
     return ds[_match_output(ds.data_vars, output)]
 
 
-def _mesh_style(style, values, whole=None):
+def _mesh_style(style, values, spanned=None):
     """Mesh kwargs from a declared style, with the colormap resolved and any ``center`` folded in.
 
-    Both go through :func:`tvbo.adapters.bsplot.scale_colormap`, the same call the standalone ``kind: colorbar`` panel makes, so a bar cannot key a mesh that was built from a different map. An undeclared colormap stays undeclared: the mesh then takes the stylesheet's own. Given the *whole* matrix a triangle was cut from, an end of the scale the style does not declare spans that matrix rather than the painted half.
+    Both go through :func:`tvbo.adapters.bsplot.scale_colormap`, the same call the standalone ``kind: colorbar`` panel makes, so a bar cannot key a mesh that was built from a different map. An undeclared colormap stays undeclared: the mesh then takes the stylesheet's own. Given the values a layer's ``color_range`` names (*spanned*: the whole matrix a triangle was cut from, the values off a matrix's diagonal, or those that are not zero), an end of the scale the style does not declare spans those rather than the painted values. A ``percentile`` or ``symmetric`` the style declares clips or centres the scale over the same values, by the rule a colour bar follows (:func:`tvbo.adapters.bsplot.spanned_limits`).
     """
     kw = dict(style)
-    if whole is not None:
-        _finite = np.asarray(whole)[np.isfinite(whole)]
-        kw["vmin"] = float(_finite.min()) if kw.get("vmin") is None else kw["vmin"]
-        kw["vmax"] = float(_finite.max()) if kw.get("vmax") is None else kw["vmax"]
+    rule = {a: kw.pop(a) for a in ("percentile", "symmetric") if a in kw}
     c = kw.pop("center", None)
-    if c is None:
+    if spanned is not None or rule or c is not None:
+        kw["vmin"], kw["vmax"] = _spanned_limits(np.asarray(values if spanned is None else spanned, dtype=float), {"vmin": kw.get("vmin"), "vmax": kw.get("vmax"), **rule})
+    if c is None or kw["vmin"] is None:   # no value to span leaves no scale to centre
         if kw.get("cmap") is not None:
             kw["cmap"] = _scale_cmap(kw["cmap"])
         return kw
-    finite = np.asarray(values)[np.isfinite(values)]
-    lo = float(kw["vmin"]) if kw.get("vmin") is not None else float(finite.min())
-    hi = float(kw["vmax"]) if kw.get("vmax") is not None else float(finite.max())
-    kw["cmap"] = _scale_cmap(kw.get("cmap"), lo, hi, float(c))
-    kw["vmin"], kw["vmax"] = lo, hi
+    lo, hi = float(kw["vmin"]), float(kw["vmax"])
+    kw.update(cmap=_scale_cmap(kw.get("cmap"), lo, hi, float(c)), vmin=lo, vmax=hi)
     return kw
 
 
@@ -82,7 +96,7 @@ def _true_ticks(fig):
 
     A label misstates its tick in two ways. Two neighbouring ticks can print the same number ("0.00113, 0.00113"): two marks, one number, no scale. Or a label can round its tick by a visible share of the spacing: a format pass that picks its decimals from evenly spaced values and then places ticks rounded to a step labels a tick at 2.2 as "2", so every value read off the axis is wrong. The axis then carries the fewest decimals that keep its labels distinct and place each tick within 2 % of the tick spacing.
 
-    It judges the DRAWN labels, which is why it is a pass over the finished figure rather than one more directive in ``_apply_axopts``: a tick formatter carries state a draw establishes, so asking one for a string before then answers for every axis alike and would re-round the axes that were already fine. It runs whatever the theme's rule says, because a custom drawer or a style sheet can install a formatter no rule placed. A colourbar is left alone, since its own pass has already written the precision the spec asked for, and so is an axis whose labels are not numbers, or whose distinct labels sit half a spacing or more from their ticks: those are on another scale (an offset or a mantissa beside an exponent), which is not a rounding error.
+    It judges the DRAWN labels, which is why it is a pass over the finished figure rather than one more directive in ``_apply_axopts``: a tick formatter carries state a draw establishes, so asking one for a string before then answers for every axis alike and would re-round the axes that were already fine. It runs whatever the theme's rule says, because a custom drawer or a style sheet can install a formatter no rule placed. A colourbar is left alone, since its own pass has already written the precision the spec asked for, and so is an axis whose labels are not numbers or are on another scale, which is not a rounding error: distinct labels half a spacing or more from their ticks (an offset, a mantissa beside an exponent, a number naming a bin), or repeated labels a whole unit or more of their last printed place away (two blocks that each count from 0).
     """
     from matplotlib.ticker import FormatStrFormatter
 
@@ -104,8 +118,11 @@ def _true_ticks(fig):
             vals = [v for v, _ in shown]
             spacing = min(b - a for a, b in zip(vals, vals[1:]))
             errors = [abs(_number(s) - v) for v, s in shown]
-            distinct = len({s for _, s in shown}) == len(shown)
-            if spacing <= 0 or (distinct and not 0.02 * spacing < max(errors) < 0.5 * spacing):
+            if len({s for _, s in shown}) == len(shown):
+                misstated = 0.02 * spacing < max(errors) < 0.5 * spacing
+            else:
+                misstated = all(error < _last_place(s) for error, (_, s) in zip(errors, shown))
+            if spacing <= 0 or not misstated:
                 continue
             for d in range(0, 12):
                 labels = [f"%.{d}f" % v for v in vals]
@@ -119,13 +136,17 @@ def _number(text):
     return float(text.replace("\N{MINUS SIGN}", "-"))
 
 
+def _last_place(text):
+    """One unit of the last place a drawn tick label prints: 0.1 for "0.5", 1 for "2", 10 for "1.23e+03"."""
+    return 10.0 ** Decimal(text.replace("\N{MINUS SIGN}", "-")).as_tuple().exponent
+
+
 def _numeric_text(text):
     """True when a drawn tick label is a number, minus signs and all."""
     try:
-        _number(text)
+        return bool(np.isfinite(_number(text)))
     except ValueError:
         return False
-    return True
 
 
 def _ticks_in_scale(cb, ticks):
@@ -140,7 +161,7 @@ def _format_colorbar(cb, decimals, declared=None):
 
     Without ``colorbar_ends`` the backend's round ticks inside the bar stand, and only what the panel declared is applied: its ``colorbar_ticks`` were set when the bar was made, and its ``colorbar_decimals`` become the precision every number is written to.
 
-    Under ``colorbar_ends`` the bar is ticked at each end of its range and at its centre, each number written in full, to *decimals* where the spec declares them and with ``%g`` otherwise. A slim bar has nowhere to put a shared exponent: factored out, a field spanning 3e4 reads "3, 1, 0" and one spanning 1e-4 reads "3, 0, -1". When the data barely crosses the centre value two ticks land on the same pixel and print over each other, so the middle one goes. A panel that declared its own ``colorbar_ticks`` gets them back after the ends are placed and keeps every one of them, since dropping one because it crowds a neighbour would be the renderer overruling the spec; a declared tick outside the bar's colour range is dropped rather than set, because ``set_ticks`` would stretch the bar's axis to reach it and print a number beside empty paper.
+    Under ``colorbar_ends`` the bar is ticked at each end of its range and at its centre, each number written in full, to *decimals* where the panel declares them, to at most the theme's ``colorbar_decimals`` where only that is stated (:func:`_at_most`), and with ``%g`` otherwise. A slim bar has nowhere to put a shared exponent: factored out, a field spanning 3e4 reads "3, 1, 0" and one spanning 1e-4 reads "3, 0, -1". When the data barely crosses the centre value two ticks land on the same pixel and print over each other, so the middle one goes. A panel that declared its own ``colorbar_ticks`` gets them back after the ends are placed and keeps every one of them, since dropping one because it crowds a neighbour would be the renderer overruling the spec; a declared tick outside the bar's colour range is dropped rather than set, because ``set_ticks`` would stretch the bar's axis to reach it and print a number beside empty paper.
     """
     ax = cb.ax
     vertical = str(getattr(cb, "orientation", "vertical")) != "horizontal"   # the bar's declared orientation, not its slot's shape
@@ -160,7 +181,13 @@ def _format_colorbar(cb, decimals, declared=None):
                 or min(abs(t - ticks[0]), abs(t - ticks[-1])) / span > 0.12]
         if len(keep) != len(ticks):
             axis.set_ticks(keep)
-        _fmt = axis.get_major_formatter() if decimals is not None else (lambda v, pos: _tick_text(v))
+        _most = _RULE.get("colorbar_decimals") if declared is None else None
+        if decimals is not None:
+            _fmt = axis.get_major_formatter()
+        elif _most is not None:
+            _fmt = _axis_rule.at_most(_most, keep)
+        else:
+            _fmt = lambda v, pos: _tick_text(v)
         axis.set_major_formatter(lambda v, pos: _zeroless(_fmt(v, pos)))
     elif decimals is not None:
         from matplotlib.ticker import FormatStrFormatter
@@ -177,6 +204,10 @@ def _format_stray_colorbars(fig, known):
     for ax in fig.axes:
         if ax.get_label() == "<colorbar>" and id(ax) not in known:
             bsplot.style.format_colorbar(ax)
+            if _RULE.get("colorbar_decimals") is not None:
+                _box = ax.get_position()
+                axis = ax.yaxis if _box.width < _box.height else ax.xaxis
+                axis.set_major_formatter(_axis_rule.at_most(_RULE["colorbar_decimals"], axis.get_ticklocs()))
 
 
 def _tick_text(v):
@@ -203,6 +234,7 @@ _PLACEHOLDER_MIN_PT = 4.0       # type size below which a label loses words inst
 _INSET_POST = []                # (inset axes, declared frame) — re-applied once the axis rule has run
 _COLORBAR_POST = []             # (colourbar, decimals) — same rule, for a bar whose scale is declared
 _SCALE_AXES = {}                # panel key -> the bar inside a `kind: colorbar` slot, which is what a declared frame is about
+_ANCHORS = {}                   # grid cell key -> its axes, for each cell a connector stands on
 
 
 def _movie_writer(fmt, fps):
@@ -219,7 +251,7 @@ def _movie_writer(fmt, fps):
 
 def _reset_render_state():
     """Empty the per-composition registers, which an animation refills once per frame."""
-    _PLACEHOLDER_AXES.clear(); _INSET_POST.clear(); _COLORBAR_POST.clear(); _SCALE_AXES.clear()
+    _PLACEHOLDER_AXES.clear(); _INSET_POST.clear(); _COLORBAR_POST.clear(); _SCALE_AXES.clear(); _ANCHORS.clear()
 
 
 def _frame_coord(ds, da, dim, pos):
@@ -324,25 +356,6 @@ def _fit_placeholders(fig):
         print("placeholder cut to fit its slot:", label)
 
 
-def _triangle(C, which, gap=0):
-    """One triangle of a square matrix, the other half NaN, so two layers compose one image.
-
-    The halves are named as drawn: with the matrix convention (row 0 at top, ``invert_y``) ``upper`` is the top-right triangle. ``gap`` widens the matrix by that many cells and slides the two halves apart along the diagonal, leaving a blank band between them — without it the two quantities touch and read as one field.
-    """
-    if C.ndim != 2 or C.shape[0] != C.shape[1]:
-        raise ValueError(f"triangle needs a square matrix, got shape {C.shape}")
-    n, g = C.shape[0], int(gap)
-    out = np.full((n + g, n + g), np.nan)
-    ones = np.ones(C.shape, dtype=bool)
-    if which == "upper":
-        keep = np.triu(ones, 1)
-        out[:n, g:] = np.where(keep, C, np.nan)      # slid right, above the band
-    else:
-        keep = np.tril(ones, -1)
-        out[g:, :n] = np.where(keep, C, np.nan)      # slid down, below the band
-    return out
-
-
 def _fans(da, name):
     """Whether a colour encoding names an axis of the array (a dimension, or a coordinate along one) rather than a quantity measured per point."""
     return name in da.dims or (name in da.coords and da.coords[name].ndim == 1 and da.coords[name].dims[0] in da.dims)
@@ -363,12 +376,9 @@ def _coord(da, name, axis):
 
 
 def _by_position(ax, axis, values):
-    """A heatmap axis's coordinate as ``pcolormesh`` can place it: numbers that are not in ascending or descending order, such as units in the order of a clustering, are identities and not positions, so the cells are placed by index and ticked with those numbers; any other coordinate is returned as it is."""
+    """A heatmap axis's coordinate as ``pcolormesh`` can place it: one whose numbers are identities (:func:`tvbo.adapters.bsplot.placed_by_index`) is placed by index and ticked with those numbers; any other coordinate is returned as it is."""
     values = np.asarray(values)
-    if values.dtype.kind not in "iuf" or len(values) < 2:
-        return values
-    step = np.diff(values.astype(float))
-    if np.all(step > 0) or np.all(step < 0):
+    if not _placed_by_index(values):
         return values
     index = np.arange(len(values))
     getattr(ax, f"set_{axis}ticks")(index, [f"{v:g}" for v in values])
@@ -622,17 +632,19 @@ def _apply_axopts(ax, o):
 
 
 def _key_entries(handles, labels, o):
-    """A key's handles and labels as the panel declares them, each entry named by its label as written.
+    """A key's handles and labels as the panel declares them, each entry named by the label it prints.
 
-    The labels `legend_order` names come first, in its order, and the rest follow as drawn; a label it names that the key does not hold is refused. A label in `key_markers` is keyed by its marker alone, and one in `key_texts` is printed with the numbers its result holds (:func:`tvbo.adapters.bsplot.format_fields`).
+    The labels `legend_order` names come first, in its order, and the rest follow as drawn; a label it names that the key does not hold is refused. A label in `key_markers` is keyed by its marker alone.
     """
     _order = list(o.get("legend_order") or [])
     _stray = [_l for _l in _order if _l not in labels]
     if _stray:
         raise ValueError(f"legend `order` names {_stray}, which the key does not hold; it holds {labels}.")
-    _first = [labels.index(_l) for _l in _order]
+    _first = []
+    for _l in _order:   # two marks may print one label, so each mention takes the next of them
+        _first += [_i for _i, _held in enumerate(labels) if _held == _l and _i not in _first][:1]
     _picked = _first + [_i for _i in range(len(labels)) if _i not in _first]
-    _markers, _texts = o.get("key_markers") or [], o.get("key_texts") or {}
+    _markers = o.get("key_markers") or []
     _handles = []
     for _i in _picked:
         _h = handles[_i]
@@ -641,7 +653,7 @@ def _key_entries(handles, labels, o):
             _h.update_from(handles[_i])
             _h.set_linestyle("None")
         _handles.append(_h)
-    return _handles, [_format_fields(labels[_i], _texts[labels[_i]]) if labels[_i] in _texts else labels[_i] for _i in _picked]
+    return _handles, [labels[_i] for _i in _picked]
 
 
 def _scatter_points(ds, da, x, y):
@@ -684,6 +696,11 @@ def _channel(ds, da, name, axis=0):
     return _coord(da, name, axis)
 
 
+def _without_single(da, keep):
+    """*da* without its length-1 axes, those in *keep* excepted."""
+    return da.squeeze([d for d in da.dims if da.sizes[d] == 1 and d not in keep])
+
+
 def _along(da, dim):
     """*da*'s values with the axis *dim* first, other length-1 axes dropped by name and *dim* kept whatever its length, so a one-sample trail still plots against its one abscissa; *dim* may be the declared or the stored spelling of the axis, as in :func:`_coord`.
 
@@ -694,7 +711,13 @@ def _along(da, dim):
     if dim not in getattr(da, "dims", ()) and coord is not None and sum(da.sizes[d] > 1 for d in coord.dims) > 1:
         raise ValueError(f"line abscissa {dim!r} varies along {tuple(coord.dims)}; select or colour the line by all but one of them, so each line takes its own abscissa.")
     keep = (dim,) if dim in getattr(da, "dims", ()) else ()
-    return np.asarray(da.squeeze([d for d in da.dims if da.sizes[d] == 1 and d not in keep]).transpose(*keep, ...).values)
+    return np.asarray(_without_single(da, keep).transpose(*keep, ...).values)
+
+
+def _plane(da, *named):
+    """*da* as the matrix a heatmap paints: an array of more than two axes without its length-1 axes no channel in *named* names, dropped as :func:`_along` drops them for a line, so a map swept on a single node needs no selection of that node."""
+    keep = {_resolve_dim(da, str(dim)) for dim in named if dim}
+    return da if da.ndim <= 2 else _without_single(da, keep)
 
 
 def _parts(da, detail, output):
@@ -703,19 +726,6 @@ def _parts(da, detail, output):
     if dim not in da.dims:
         raise ValueError(f"line layer {output!r}: `detail` {detail!r} names no dimension of its array (dims {list(da.dims)}).")
     return [da.isel({dim: i}) for i in range(da.sizes[dim])]
-
-
-def _cut_to(arr, coords):
-    """*arr* at the plotted array's own place on every axis the two share, so a quantity read beside the plotted one is the one recorded with it.
-
-    A scalar coord (its node, its trial, the frame an animation shows) picks its entry, and a 1-D coord picks the entries it holds (the trail of an animation, the same nodes in another order) unless its values are *arr*'s own on that axis, which are already aligned. The ``time`` axis takes the nearest sample within half of *arr*'s widest sampling step, so a frame lands on the sample recorded at it; every other axis takes the exact entry, so a sibling recorded on a subset of nodes, trials or sweep values raises ``KeyError`` rather than pairing with a neighbour."""
-    for k, v in coords.items():
-        if k not in arr.dims or v.dims not in ((), (k,)) or (v.dims and np.array_equal(v.values, arr[k].values)):
-            continue
-        steps = np.abs(np.diff(arr[k].values)) if k == "time" else []
-        near = {"method": "nearest", "tolerance": steps.max() / 2} if len(steps) else {}
-        arr = arr.sel({k: v.values}, **near)
-    return arr
 
 
 def _component_dim(arr, name):
@@ -751,9 +761,16 @@ def _panel_number(ax, label, kwargs):
 
     ``Axes3D.text`` takes (x, y, z, s), so the shared 2-D placement call raises there and a line3d panel would silently lose its letter — or, as it did, take the whole figure down. ``text2D`` is the 3-D axes' own flat-overlay call, which is what a panel letter is.
 
-    bsplot's standard letter sits centred on the top of the left spine, the corner where matplotlib also prints a y axis's shared exponent (``×10⁻³``), so a letter there moves the exponent to its right rather than printing over it."""
+    bsplot's standard letter sits centred on the top of the left spine, the corner where matplotlib also prints a y axis's shared exponent (``×10⁻³``), so a letter there moves the exponent to its right rather than printing over it.
+
+    A letter placed ``outside`` is the axes' left title instead: the layout keeps room for it, it stands on the panel's title line, and `_align_outside_letters` moves it onto the y axis's label once the axes are laid out."""
     # A letter whose size the spec does not fix takes the style sheet's figure title size, resolved here rather than at generation time so the declared sheet is already in force. Without it the letter falls through to bsplot's own 16 pt default, which no style sheet can reach.
     kwargs = {"fontsize": plt.rcParams["figure.titlesize"], **kwargs}
+    if kwargs.get("outside"):
+        if ax.get_title(loc="left"):
+            raise ValueError(f"the outside letter {label!r} is its panel's left title, where the theme's `title_loc: left` already put {ax.get_title(loc='left')!r}; centre the titles or place the letters inside")
+        ax.set_title(str(label), loc="left", fontsize=kwargs["fontsize"], fontweight=kwargs.get("fontweight", "bold"), gid=_OUTSIDE_LETTER)
+        return
     if hasattr(ax, "get_zlim"):   # defaults mirror add_panel_number, so 3-D letters match their 2-D siblings
         ax.text2D(kwargs.get("x_shift", 0.0), 1.0 + kwargs.get("y_shift", 0.0), str(label),
                   transform=ax.transAxes, ha=kwargs.get("ha", "center"), va=kwargs.get("va", "bottom"),
@@ -761,6 +778,54 @@ def _panel_number(ax, label, kwargs):
         return
     _bpanels.add_panel_number(ax, label, **kwargs)
     _clear_offset_text(ax, ax.texts[-1])
+
+
+_OUTSIDE_LETTER = "tvbo-outside-letter"   # marks the letters `_align_outside_letters` moves
+
+
+def _outside_letters(fig):
+    """The panel letters of *fig* placed ``outside``, in the order its panels are drawn, which every frame of a movie repeats."""
+    return fig.findobj(lambda artist: artist.get_gid() == _OUTSIDE_LETTER)
+
+
+def _align_outside_letters(fig):
+    """Pin every outside letter's left edge to its panel's y label, and set the letters of one mosaic row on one baseline, clear of the y labels that run above their title line.
+
+    Both are measured on the settled layout as physical distances from each axes' left edge and centre, the points its y label is placed from, so the room the final layout makes for a lifted row moves letters and labels together. A lifted row shrinks its axes over the next layout passes, and a shorter axis can tick at other values whose labels move the y label, so the letters are pinned again until a pass leaves them in place. Returns each letter's offsets (:func:`_place_letters`), which the later frames of a movie, sharing their limits and ticks (:func:`_pin_extents`), set without measuring again."""
+    letters, offsets = _outside_letters(fig), []
+    if not letters:
+        return offsets
+    fig.draw_without_rendering()   # the next layout pass sees the titles where this one put them
+    for _ in range(8):
+        fig.draw_without_rendering()
+        moved, offsets = _pin_outside_letters(fig, letters)
+        if moved < 0.5:
+            break
+    return offsets
+
+
+def _place_letters(fig, letters, offsets):
+    """Stand each of *letters* at its ``(left, above_centre)`` of *offsets*, inches from its axes' left edge and above its centre."""
+    for letter, (left, above_centre) in zip(letters, offsets):
+        letter.set_transform(matplotlib.transforms.Affine2D().scale(0.0, 0.0).translate(0.0, 0.5) + letter.axes.transAxes + matplotlib.transforms.ScaledTranslation(left, above_centre, fig.dpi_scale_trans))
+
+
+def _pin_outside_letters(fig, letters):
+    """Pin *letters* to their y labels and row baselines as the last layout placed them (:func:`_align_outside_letters`), returning how far in pixels the farthest moved and each letter's offsets."""
+    renderer = fig.canvas.get_renderer()
+    baselines: dict = {}
+    pins = []
+    extents = [letter.get_window_extent(renderer) for letter in letters]
+    for letter, extent in zip(letters, extents):
+        ax = letter.axes
+        box = (ax.yaxis.get_tightbbox(renderer) if ax.axison else None) or ax.bbox   # an axis turned off draws no tick labels to measure
+        row = (id(ax.get_gridspec()), ax.get_subplotspec().rowspan.start) if ax.get_subplotspec() else id(ax)
+        baseline = letter.get_transform().transform(letter.get_position())[1] + max(box.y1 - extent.y0, 0.0)
+        baselines[row] = max(baselines.get(row, baseline), baseline)
+        pins.append((letter, row, (min(box.x0, ax.bbox.x0) - ax.bbox.x0) / fig.dpi))
+    offsets = [(left, (baselines[row] - (letter.axes.bbox.y0 + letter.axes.bbox.y1) / 2) / fig.dpi) for letter, row, left in pins]
+    _place_letters(fig, letters, offsets)
+    return max(abs(before.p0 - letter.get_window_extent(renderer).p0).max() for letter, before in zip(letters, extents)), offsets
 
 
 def _clear_offset_text(ax, letter):
@@ -778,16 +843,17 @@ def _clear_offset_text(ax, letter):
         ax.transAxes + _mt.ScaledTranslation(shift, 0.0, fig.dpi_scale_trans), _mt.IdentityTransform()))
 
 
+def _with_twins(ax):
+    """A panel's axes and any twin sharing its subplot cell."""
+    sp = ax.get_subplotspec()
+    return [ax] + ([] if sp is None else [a for a in ax.figure.axes if a is not ax and a.get_subplotspec() is sp])
+
+
 def _cell_axes(ax):
     """A panel's own axes: the primary, any twin sharing its subplot cell, and every INSET a composite drawer opened inside it (recursively, twins of those included).
 
     A composite panel draws its cells as inset axes, which carry no subplotspec, so they are reached through `child_axes` rather than through the figure."""
-    axes = [ax]
-    sp = ax.get_subplotspec()
-    if sp is not None:
-        for a in ax.figure.axes:
-            if a is not ax and a.get_subplotspec() is sp:
-                axes.append(a)
+    axes = _with_twins(ax)
     for a in list(axes):
         for child in getattr(a, "child_axes", ()) or ():
             if child not in axes:
@@ -885,7 +951,7 @@ ${ind}    fig.set_layout_engine("tight")
     _da = _output_array(_ds, ${repr(L['container'])}, ${repr(L['output'])}${', %r' % _trial if _trial is not None else ''})
 % endif
 % if L['transform']:
-    _refuse_padding(_da, ${repr(_sel)})   # the transform reads the array whole, so a selection reaching a gather's padding is refused before it
+    _refuse_padding(_da, ${repr(_sel)})   # the transform reads the array whole, before `sel`, so padding or mixed machine classes anywhere in it are refused
     _da = _registered(_TF, ${repr(L['transform'])}, "transform")(_da)
 % endif
     _da = _select(_da, ${repr(_sel)})
@@ -893,18 +959,23 @@ ${ind}    fig.set_layout_engine("tight")
     _da = _registered(_TF, ${repr(L['ref_transform'])}, "transform")(_da)
 % endif
 % if L['display']:
-    _da = _display(_da, ${repr(L['display'])})   # the values the axes show; `sel` above read the stored ones
+    _da = _display(_da, ${repr(L['display'])}, _ds)   # the values the axes show; `sel` above read the stored ones
 % endif
 % if animation and L['frame'] not in ('static', 'cursor'):
     _da = _at(_da, ${repr(animation['over'])}, _pos, ${repr(L['frame'] == 'trail')})
 % endif
 </%def>\
 <%def name="ctx_expr(p)">\
+<% _ctx = repr(p['ctx']) if p.get('colour_group') is None else "_on_scale(%r, %d)" % (p['ctx'], p['colour_group']) %>\
 % if animation:
-_frame_ctx(${repr(p['ctx'])}, ${repr(animation['over'])}, _pos)\
+_frame_ctx(${_ctx}, ${repr(animation['over'])}, _pos)\
 % else:
-${repr(p['ctx'])}\
+${_ctx}\
 % endif
+</%def>\
+<%def name="drawn_rows(p)">\
+<% _which = p['layers'][-1]['triangle'] %>\
+${'_rows' if not _which else '_rows[:len(_labels)]' if _which == 'upper' else '_rows[-len(_labels):]'}\
 </%def>\
 <%def name="draw(p)">\
 % if p['placeholder_only']:
@@ -920,11 +991,14 @@ ${repr(p['ctx'])}\
     ax.axis("off")
 % elif p['kind'] == 'grid':
     ax.axis("off")          # the cells below carry the drawing; this axes is only their frame
+% for b in p['bands']:
+    ax.add_patch(matplotlib.patches.Rectangle(${repr(tuple(b['bounds'][:2]))}, ${b['bounds'][2]}, ${b['bounds'][3]}, facecolor=${repr(b['color'])}, alpha=${b['opacity']}, edgecolor="none", transform=ax.transAxes, zorder=0, clip_on=False))
+% endfor
 % elif p['kind'] in ('colorbar', 'legend'):
     _drawn = _registered(_CP, ${repr(p['render'])}, "custom panel")(fig, ax, ${ctx_expr(p)})
     if hasattr(_drawn, "xaxis"):
         _SCALE_AXES[${repr(p['key'])}] = _drawn   # the bar, not the slot: a declared frame belongs on it, the panel letter on the slot behind it
-% elif p['kind'] in ('custom', 'surface', 'volume', 'network', 'spring', 'table'):
+% elif p['kind'] in ('custom', 'surface', 'volume', 'network', 'spring', 'table', 'equation'):
     _drawn = _registered(_CP, ${repr(p['render'])}, "custom panel")(fig, ax, ${ctx_expr(p)})
     if hasattr(_drawn, "get_subplotspec"):
         ax = _drawn        # the drawer replaced its axes (e.g. swapped the 2-D cell for a 3-D projection); everything downstream styles the replacement
@@ -938,7 +1012,7 @@ ${load_layer(L)}\
     _z = _channel(_ds, _da, ${repr(L['z'])}, 2)
 % if L['mark'] == 'scatter' and L['color']:
     _im = ax.scatter(_x, _y, _z, c=_channel(_ds, _da, ${repr(L['color'])}),
-                     cmap=${repr(L['cmap'])}, **${repr(L['style'])})
+                     cmap=_scale_cmap(${repr(L['cmap'])}), **${repr(L['style'])})
 % elif L['mark'] == 'scatter':
     ax.scatter(_x, _y, _z, **${repr(L['style'])})
 % else:
@@ -957,7 +1031,7 @@ ${colorbar(p)}\
     ax = ${'_twin' if L.get('twin') else '_host'}
 % endif
 % if L['mark'] == 'stream':
-    _field.stream(ax, ${repr(L['container'])}, ${repr(L['output'])}, ${repr(L['x'])}, ${repr(L['y'])}, xlim=${repr(p['axopts'].get('xlim'))}, ylim=${repr(p['axopts'].get('ylim'))}, cell=${repr(L['sel'])}, cmap=${repr(L['cmap'])}, **${repr(L['style'])})   # the model's own field, from the run's sidecar
+    _field.stream(ax, ${repr(L['container'])}, ${repr(L['output'])}, ${repr(L['x'])}, ${repr(L['y'])}, xlim=${repr(p['axopts'].get('xlim'))}, ylim=${repr(p['axopts'].get('ylim'))}, cell=${repr(L['sel'])}, cmap=_scale_cmap(${repr(L['cmap'])}), **${repr(L['style'])})   # the model's own field, from the run's sidecar
 % else:
 ${load_layer(L)}\
 % if animation and L['frame'] == 'cursor':
@@ -965,19 +1039,28 @@ ${load_layer(L)}\
     (ax.axvline if ${repr(bool(L['x']))} else ax.axhline)(
         _frame_coord(_ds, _da, ${repr(animation['over'])}, 0 if _pos is None else _pos), **${repr(L['style'])})
 % elif L['mark'] == 'heatmap':
+    _da = _plane(_da, ${repr(L['x'])}, ${repr(L['y'])})
     _C = np.asarray(_da.values)
     _x = _channel(_ds, _da, ${repr(L['x'])}, 0)
     _y = _channel(_ds, _da, ${repr(L['y'])}, 1)
     _C = _orient(_da, _C, ${repr(L['x'])}, ${repr(L['y'])}, len(_x), len(_y))
-% if L['triangle']:
 % if L.get('color_range'):
-    _whole = _C   # the matrix the triangle is cut from, which its colour scale spans
+    _spanned = _spanned_values(_C, ${repr(L['color_range'])})   # the values its colour scale spans
 % endif
+    _labels = _y   # each row's label, also where a triangle is drawn at positions
+% if L['triangle']:
     _C = _triangle(_C, ${repr(L['triangle'])}, ${p['triangle_gap']})
     _x = _y = np.arange(_C.shape[0])                # the gap widens the frame
 % endif
     _square = len(_x) == len(_y) and np.array_equal(np.asarray(_x), np.asarray(_y))
-    _im = ax.pcolormesh(_by_position(ax, "x", _x), _by_position(ax, "y", _y), _C, shading="${L.get('shading') or 'auto'}", **_mesh_style(${repr(L['style'])}, _C${', _whole' if L.get('color_range') else ''}))
+<% _style = repr(L['style']) if L.get('colour_group') is None else "{**%r, **_colour_scale(%d)}" % (L['style'], L['colour_group']) %>\
+    _rows = _by_position(ax, "y", _y)
+    _mesh = _mesh_style(${_style}, _C${', _spanned' if L.get('color_range') else ''})
+% if L.get('shading') == 'averaged':
+    _im = _averaged_image(ax, _by_position(ax, "x", _x), _rows, _C, **_mesh)
+% else:
+    _im = ax.pcolormesh(_by_position(ax, "x", _x), _rows, _C, shading="${L.get('shading') or 'auto'}", **_mesh)
+% endif
 % if L.get('outline'):
     _outline_cells(ax, _im, ${repr(L['outline']['color'])}, ${repr(L['outline']['width'])}${', straight=True' if L['outline']['straight'] else ''})
 % endif
@@ -994,7 +1077,7 @@ ${load_layer(L)}\
     else:   # a THIRD QUANTITY per point, not a fan of artists: one cloud shaded by the variable it is not plotted against
         _im = ax.scatter(_x, _y,
                          c=_channel(_ds, _da, ${repr(L['color'])}),
-                         cmap=${repr(L['cmap'])}, **${repr(L['style'])})
+                         cmap=_scale_cmap(${repr(L['cmap'])}), **${repr(L['style'])})
 % else:
     ax.scatter(_x, _y, **${repr(L['style'])})
 % endif
@@ -1054,6 +1137,12 @@ ${twin_axis(p['twin'])}\
 % endif
 % if p['atlas_strip']:
     _atlas_strip(ax, _da, ${p['atlas_strip']['positions']}, ${repr(p['atlas_strip'])})
+% endif
+% if p['row_tree']:
+    _row_tree(ax, _labels, ${drawn_rows(p)}, ${repr(p['row_tree'])})
+% endif
+% if p['row_groups']:
+    _row_groups(ax, _labels, ${drawn_rows(p)}, ${repr(p['row_groups'])})
 % endif
 % endif
 % if p['title']:
@@ -1145,6 +1234,9 @@ ${draw(d)}\
 % for ins in d['insets']:
     _iax = ax.inset_axes(${repr(ins['bounds'])})   # drawn after the body, over it
 ${guarded(ins, '_iax', '_' + str(ins['key']))}\
+% if ins.get('anchor'):
+    _ANCHORS[${repr(ins['key'])}] = _iax   # a connector stands on this cell
+% endif
 % if ins['post_axopts']:
     _INSET_POST.append((_SCALE_AXES.get(${repr(ins['key'])}, _iax), ${repr(ins['post_axopts'])}))   # re-applied after the axis rule
 % endif
@@ -1161,6 +1253,31 @@ def _draw_panels(fig, axd, _pos=None):
 % for p in panels:
 ${guarded(p, 'axd[' + repr(p['key']) + ']', '_panel_' + str(p['key']))}\
 % endfor
+% for k in keys:
+<% _call = f"_shared_key(axd[{k['key']!r}], [{', '.join(f'(axd[{s!r}], {m!r})' for s, m in k['sources'])}], {k['opts']!r})" %>\
+% if k['partial']:
+    try:                                            # a keyed panel may stand as its placeholder, with no marks to key
+        ${_call}
+    except Exception as _e:
+        print("panel ${k['key']}: no key ({}: {})".format(type(_e).__name__, _e))
+% else:
+    ${_call}
+% endif
+% endfor
+
+
+def _shared_key(ax, sources, opts):
+    """Key the marks other panels draw in the slot *ax*, each label once, from *sources*: every keyed axes, its twin's marks included, beside the labels its layers key by their marker alone."""
+    entries = {}
+    for _source, _markers in sources:
+        _held = [_a.get_legend_handles_labels() for _a in _with_twins(_source)]
+        _handles, _labels = (sum(_part, []) for _part in zip(*_held, strict=True))
+        for _h, _l in zip(*_key_entries(_handles, _labels, {"key_markers": _markers}), strict=True):
+            entries.setdefault(_l, _h)
+    if not entries:
+        raise ValueError("a `kind: legend` panel keys panels that label no mark.")
+    _handles, _labels = _key_entries(list(entries.values()), list(entries), {"legend_order": opts.get("order")})
+    _draw_key(ax, _handles, _labels, opts)
 
 
 def _extents(axd):
@@ -1203,11 +1320,14 @@ def _pin_extents(axd, pinned):
             _ax.autoscale_view()
 
 
-def _compose(fig, axd, _pos=None, _pinned=None):
+def _compose(fig, axd, _pos=None, _pinned=None, _settled=None):
     """Draw every panel into *axd* and run the figure-wide passes over them.
 
-    One composition of the whole mosaic, so a still and one frame of a movie are the same drawing at different positions along the animated dimension rather than two plotting paths that can disagree. ``_pos`` is that position, and ``None`` is the still. ``_pinned`` holds the extents every frame of a movie shares (:func:`_pin_extents`), so no axis moves while the data does.
+    One composition of the whole mosaic, so a still and one frame of a movie are the same drawing at different positions along the animated dimension rather than two plotting paths that can disagree. ``_pos`` is that position, and ``None`` is the still. ``_pinned`` holds the extents every frame of a movie shares (:func:`_pin_extents`), so no axis moves while the data does, and ``_settled`` what its first frame measured for the passes that only place what the layout already fixed: the outside letters and the check that no block runs into another panel.
     """
+% for _shade in backdrops:
+    _backdrop(fig, ${repr(_shade)})                     # a tint on the page behind the panels
+% endfor
     _draw_panels(fig, axd, _pos)
     if _pinned:
         _pin_extents(axd, _pinned)
@@ -1215,6 +1335,7 @@ def _compose(fig, axd, _pos=None, _pinned=None):
     _bars = {id(_cb.ax) for _cb, _, _ in _COLORBAR_POST} | {id(_a) for _a in _SCALE_AXES.values()}
     _exempt = _bars | {id(_a) for _a in _PLACEHOLDER_AXES}    # a bar has its own rule and a placeholder slot has no scale
     _axis_rule.mend_gridspecs(fig)
+    _axis_rule.powers_in_math_font(fig)
     _axis_rule.place(fig, _RULE, skip=_exempt, names={id(_a): _k for _k, _a in axd.items()},
                      shared={_n: [[axd[_k] for _k in _g if _k in axd] for _g in _gs] for _n, _gs in ${repr(shared_scales)}.items()})
     for _iax, _iopts in _INSET_POST:                        # an inset's declared frame, same rule as a panel's
@@ -1260,10 +1381,26 @@ def _compose(fig, axd, _pos=None, _pinned=None):
     _axis_rule.frame(fig, _RULE, skip=_exempt)              # spines stand off and end on the ticks that are final now
     _true_ticks(fig)                                        # an axis whose labels misstate its ticks reads every value wrong
     _fit_placeholders(fig)                                  # a label stays inside the slot it stands in for
+    _settled = {} if _settled is None else _settled
+    if "letters" in _settled:                               # a later frame of a movie, on the first frame's limits and ticks
+        _place_letters(fig, _outside_letters(fig), _settled["letters"])
+    else:
+        _settled["letters"] = _align_outside_letters(fig)   # measured last, on the ticks and labels the figure prints
+        _refuse_colliding_blocks(fig)                       # a key or an equation out of the layout stays clear of every other panel
+% if connectors:
+    _anchors = {**axd, **_ANCHORS}                          # the mosaic panels and the grid cells a connector stands on
+    for _line in ${repr(connectors)}:
+        _a, _b = _anchors[_line["start"]["key"]], _anchors[_line["end"]["key"]]
+        if _a not in _PLACEHOLDER_AXES and _b not in _PLACEHOLDER_AXES:   # an arrow from or to a placeholder points at nothing drawn
+            _connector(fig, _a, _b, _line)
+% endif
     return axd
 
 
 def main():
+% if not style:
+    plt.rcdefaults()   # the theme alone decides the look: nothing an import or an earlier figure set stays in force
+% endif
 % for s in style:
 % if s['kind'] == 'named':
     bsplot.style.use(${repr(s['value'])})
@@ -1310,14 +1447,16 @@ ${guarded(p, '_m[' + repr(p['key']) + ']', '_panel_' + str(p['key']), '        '
     _PINNED = {}   # no panel's extent moves between frames
 % endif
 
+    _SETTLED = {}   # what the first frame measures and every later one reuses
+
     def _frame(_i):
         """Rebuild the whole mosaic at frame *_i*, which is what lets every panel kind animate — including the ones that swap their own axes."""
-        _compose(fig, _mosaic(), _POS[_i], _PINNED)
+        _compose(fig, _mosaic(), _POS[_i], _PINNED, _SETTLED)
         return []
 
 % if still_outfile:
     _frame(min(${animation['still']}, len(_POS) - 1))       # saved before the movie: a finished FuncAnimation redraws frame 0 on the next draw
-    fig.savefig(${repr(still_outfile)}, **${repr(savefig_kwargs)})
+    fig.savefig(${repr(still_outfile)}, **_saved_kwargs(fig, ${repr(savefig_kwargs)}))
 % if not transparent:
     _flatten_alpha(${repr(still_outfile)})
 % endif
@@ -1329,7 +1468,7 @@ ${guarded(p, '_m[' + repr(p['key']) + ']', '_panel_' + str(p['key']), '        '
     print("wrote", ${repr(outfile)}, "({} frames)".format(len(_POS)))
 % else:
     _compose(fig, axd)
-    fig.savefig(${repr(outfile)}, **${repr(savefig_kwargs)})
+    fig.savefig(${repr(outfile)}, **_saved_kwargs(fig, ${repr(savefig_kwargs)}))
 % if not transparent:
     _flatten_alpha(${repr(outfile)})
 % endif

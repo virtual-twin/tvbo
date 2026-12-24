@@ -1,6 +1,6 @@
 """A run times itself where its experiment declares `execution.timing`, and stores the record in its result.
 
-A pass is one evaluation of a part of the run, the forward run or an exploration, by the program the backend built for it. Each part is evaluated `warmup` times off the clock and `repeats` times on it, from the same state, so the result of a timed run is the result of an untimed one. The record reaches the container as `timing__*` variables a `used:` reference reads. A backend that does not time a run refuses the declaration by name, and an experiment that declares none renders the script it always did.
+An evaluation is one execution of a part of the run, the forward run or an exploration, by the program the backend built for it. Each part is evaluated `warmup` times off the clock and `repeats` times on it, the timed evaluations along the record's `evaluation` dimension, from the same state, so the result of a timed run is the result of an untimed one. The record reaches the container as `timing__*` variables a `used:` reference reads. A backend that does not time a run refuses the declaration by name, and an experiment that declares none renders the script it always did.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from tvbo.data import dataref
 MACHINE = {"peak_memory", "load_average", "n_cpus"}
 """The record's variables that describe the process and the machine, present whether or not a part was timed."""
 
-PASSES = {"wall_time", "part_wall_time", "first_call", "finite", "baseline_memory"}
+PARTS = {"wall_time", "part_wall_time", "first_call", "finite", "baseline_memory"}
 """The record's variables that describe the timed parts, the process's peak before the first of them included."""
 
 
@@ -96,38 +96,38 @@ def _timing():
     return timing
 
 
-def test_a_part_is_evaluated_warmup_plus_repeats_times_and_the_timed_passes_are_kept():
+def test_a_part_is_evaluated_warmup_plus_repeats_times_and_the_timed_ones_are_kept():
     timing = _timing().RunTiming(warmup=2, repeats=3)
     calls = []
     assert timing.run("integration", lambda: calls.append(len(calls)) or len(calls)) == 5
     record = timing.record()
-    assert record["wall_time"].dims == ("pass",) and record["wall_time"].sizes["pass"] == 3
-    assert list(record["wall_time"]["pass"].values) == [0, 1, 2]
+    assert record["wall_time"].dims == ("evaluation",) and record["wall_time"].sizes["evaluation"] == 3
+    assert list(record["wall_time"]["evaluation"].values) == [0, 1, 2]
     assert record["first_call"].ndim == 0 and float(record["first_call"]) == timing.parts["integration"][0][0]
     np.testing.assert_array_equal(record["wall_time"].values, timing.parts["integration"][0][2:])
-    assert set(record) == PASSES | MACHINE
+    assert set(record) == PARTS | MACHINE
 
 
-def test_the_pass_time_is_the_sum_over_the_parts_and_each_part_is_kept_by_name():
+def test_the_wall_time_is_the_sum_over_the_parts_and_each_part_is_kept_by_name():
     timing = _timing().RunTiming(warmup=1, repeats=2)
     timing.run("integration", lambda: 1.0)
     timing.run("sweep", lambda: 2.0)
     record = timing.record()
-    assert record["part_wall_time"].dims == ("part", "pass")
+    assert record["part_wall_time"].dims == ("part", "evaluation")
     assert list(record["part_wall_time"]["part"].values) == ["integration", "sweep"]
     np.testing.assert_allclose(record["wall_time"].values, record["part_wall_time"].sum("part").values)
     np.testing.assert_allclose(float(record["first_call"]), sum(seconds[0] for seconds, _ in timing.parts.values()))
     np.testing.assert_array_equal(record["part_wall_time"].sel(part="sweep").values, timing.parts["sweep"][0][1:])
 
 
-def test_without_a_warmup_the_first_call_is_the_first_timed_pass():
+def test_without_a_warmup_the_first_call_is_the_first_timed_evaluation():
     timing = _timing().RunTiming(warmup=0, repeats=2)
     timing.run("integration", lambda: 1.0)
     record = timing.record()
     assert float(record["first_call"]) == float(record["wall_time"][0])
 
 
-def test_setup_runs_before_each_pass_and_off_the_clock():
+def test_setup_runs_before_each_evaluation_and_off_the_clock():
     timing = _timing().RunTiming(warmup=1, repeats=2)
     built = []
 
@@ -143,7 +143,7 @@ def test_setup_runs_before_each_pass_and_off_the_clock():
     assert timing.parts["integration"][0].max() < 0.05
 
 
-def test_a_pass_releases_its_result_before_the_next_is_computed():
+def test_an_evaluation_releases_its_result_before_the_next_is_computed():
     """Two results alive at once would double a timed run's peak memory."""
     timing = _timing().RunTiming(warmup=1, repeats=2)
     alive_at_call = []
@@ -162,7 +162,7 @@ def test_a_pass_releases_its_result_before_the_next_is_computed():
     assert alive_at_call == [[], [False], [False, False]]
 
 
-def test_finite_states_whether_the_last_pass_returned_finite_values():
+def test_finite_states_whether_the_last_evaluation_returned_finite_values():
     timing = _timing().RunTiming(warmup=0, repeats=1)
     timing.run("integration", lambda: {"x": np.ones(3), "labels": np.array(["a"]), "n": 3})
     assert float(timing.record()["finite"]) == 1.0
@@ -195,6 +195,7 @@ def test_a_device_that_reports_its_memory_is_recorded_under_its_own_name(monkeyp
         Device("cpu:0", None),
     ]
     monkeypatch.setattr(timing.jax, "local_devices", lambda: devices)
+    monkeypatch.setattr(timing, "machine", lambda: {"host": "gpu-node"})
     peaks = timing.RunTiming(warmup=0, repeats=1).record()["device_peak_memory"]
     assert peaks.dims == ("device",)
     assert peaks.to_series().to_dict() == {"cuda:0": 2048.0, "cuda:1": 4096.0}
@@ -204,17 +205,44 @@ def test_a_host_whose_devices_report_no_memory_records_no_device_peak():
     assert "device_peak_memory" not in _timing().RunTiming(warmup=0, repeats=1).record()
 
 
+def _wall_time(*seconds):
+    """The `wall_time` of a record whose timed evaluations took *seconds*."""
+    timing = _timing().RunTiming(warmup=0, repeats=len(seconds))
+    timing.add("integration", list(seconds), finite=True)
+    return timing.record()["wall_time"]
+
+
+def test_an_analysis_reduces_timing_records_over_their_evaluations():
+    """The ratio of Fig. 6a-c of Pille2026 as its analysis declares it: per model, the mean wall time of one backend over another's."""
+    from tvbo.data import analysis_io
+    from tvbo.datamodel import Analysis
+
+    def per_model(*records):
+        return xr.concat(records, dim="model").assign_coords(model=["m0", "m1"])
+
+    tvb = per_model(_wall_time(4.0, 6.0, 5.0), _wall_time(9.0, 9.0, 12.0))
+    jax = per_model(_wall_time(1.0, 2.0, 3.0), _wall_time(3.0, 4.0, 2.0))
+    analysis = Analysis(
+        name="ratio",
+        execution={"backend": "tvboptim", "precision": "float64"},
+        equation={"rhs": "nanmean(tvb, evaluation) / nanmean(jax, evaluation)"},
+    )
+    out = analysis_io._render(analysis, {"tvb": tvb, "jax": jax})
+    assert out.dims == ("model",) and out["model"].values.tolist() == ["m0", "m1"]
+    np.testing.assert_allclose(out.values, [2.5, 10.0 / 3.0])
+
+
 # --------------------------------------------------------------------------- the declaration
 
 
-def test_the_declaration_loads_with_one_warmup_pass_unless_declared():
+def test_the_declaration_loads_with_one_warmup_evaluation_unless_declared():
     timing = _probe(timing={"repeats": 5}).execution.timing
     assert (timing.warmup, timing.repeats) == (1, 5)
     assert _probe().execution.timing is None
 
 
 @pytest.mark.parametrize("timing", [{}, {"warmup": 1}, {"repeats": 0}, {"repeats": 2, "warmup": -1}])
-def test_a_declaration_without_a_positive_number_of_timed_passes_is_refused_at_load(timing):
+def test_a_declaration_without_a_positive_number_of_repeats_is_refused_at_load(timing):
     with pytest.raises(ValueError, match="repeats|warmup"):
         _probe(timing=timing)
 
@@ -236,11 +264,11 @@ def test_a_timed_tvboptim_run_returns_the_untimed_result_and_its_record():
     timed = _probe(timing={"warmup": 1, "repeats": 3}).run("tvboptim")
     np.testing.assert_array_equal(np.asarray(timed.integration.data), np.asarray(plain.integration.data))
     record = timed.timing
-    assert set(record) == PASSES | MACHINE
-    assert record["wall_time"].sizes == {"pass": 3} and bool((record["wall_time"] > 0).all())
+    assert set(record) == PARTS | MACHINE
+    assert record["wall_time"].sizes == {"evaluation": 3} and bool((record["wall_time"] > 0).all())
     assert list(record["part_wall_time"]["part"].values) == ["integration"]
     assert float(record["finite"]) == 1.0
-    assert float(record["first_call"]) > float(record["wall_time"].max()), "the first pass pays tracing and compilation"
+    assert float(record["first_call"]) > float(record["wall_time"].max()), "the first evaluation pays tracing and compilation"
     assert "timing" not in plain
 
 
@@ -253,7 +281,7 @@ def test_each_exploration_is_a_timed_part_beside_the_forward_run():
     record = timed.timing
     assert list(record["part_wall_time"]["part"].values) == ["integration", "sweep"]
     np.testing.assert_allclose(record["wall_time"].values, record["part_wall_time"].sum("part").values)
-    assert record["wall_time"].sizes == {"pass": 2}
+    assert record["wall_time"].sizes == {"evaluation": 2}
 
 
 @pytest.mark.backend_tvboptim
@@ -263,10 +291,10 @@ def test_the_record_reaches_the_container_and_a_used_reference_reads_it(tmp_path
     container = next(path for path in result.save(str(tmp_path), compress=False) if path.endswith(".h5"))
     with xr.open_dataset(container, engine="h5netcdf") as ds:
         assert {name for name in ds.data_vars if name.startswith("timing__")} == {
-            f"timing__{name}" for name in PASSES | MACHINE
+            f"timing__{name}" for name in PARTS | MACHINE
         }
-        assert ds["timing__wall_time"].dims == ("pass",) and ds["timing__part_wall_time"].dims == ("part", "pass")
-        assert "integration" in ds.data_vars, "a timed forward run still stores its trajectory"
+        assert ds["timing__wall_time"].dims == ("evaluation",) and ds["timing__part_wall_time"].dims == ("part", "evaluation")
+        assert "integration__trajectory" in ds.data_vars, "a timed forward run still stores its trajectory"
 
     def read(output, **sel):
         ref = SimpleNamespace(
@@ -281,6 +309,21 @@ def test_the_record_reaches_the_container_and_a_used_reference_reads_it(tmp_path
     np.testing.assert_array_equal(read("timing__wall_time").values, result.timing["wall_time"].values)
     np.testing.assert_array_equal(read("timing__part_wall_time", part="integration").values, result.timing["wall_time"].values)
     assert float(read("timing__peak_memory")) == float(result.timing["peak_memory"])
+
+
+@pytest.mark.backend_tvboptim
+def test_an_analysis_reduces_a_timed_run_s_wall_time_over_its_evaluations():
+    pytest.importorskip("tvboptim")
+    from tvbo.data import analysis_io
+    from tvbo.datamodel import Analysis
+
+    time = _probe(timing={"repeats": 3}).run("tvboptim").timing["wall_time"]
+    analysis = Analysis(
+        name="mean_time",
+        execution={"backend": "tvboptim", "precision": "float64"},
+        equation={"rhs": "nanmean(time, evaluation)"},
+    )
+    np.testing.assert_allclose(float(analysis_io._render(analysis, {"time": time})), float(time.mean()))
 
 
 @pytest.mark.backend_tvboptim
@@ -324,13 +367,9 @@ def test_a_run_whose_algorithms_replace_the_forward_run_and_that_explores_nothin
         refuse_untimed_parts([], forward_run=False)
 
 
-@pytest.mark.backend_tvboptim
-def test_an_exploration_named_as_the_forward_run_part_is_refused():
-    pytest.importorskip("tvboptim")
-    with pytest.raises(NotImplementedError, match=r"execution\.timing.*`integration`"):
-        _probe(timing={"repeats": 2}, explorations={"integration": SWEEP["sweep"] | {"name": "integration"}}).render(
-            "tvboptim"
-        )
+def test_an_exploration_named_as_the_forward_run_part_is_refused_at_load():
+    with pytest.raises(ValueError, match=r"explorations 'integration' .* take a name the result already uses"):
+        _probe(timing={"repeats": 2}, explorations={"integration": SWEEP["sweep"] | {"name": "integration"}})
 
 
 @pytest.mark.backend_tvboptim
@@ -347,7 +386,7 @@ def test_the_in_process_engine_for_mixed_dynamics_refuses_the_declaration(monkey
 
 
 @pytest.mark.backend_tvb
-def test_a_timed_tvb_run_integrates_a_fresh_simulator_per_pass_and_returns_the_untimed_result(tmp_path, monkeypatch):
+def test_a_timed_tvb_run_integrates_a_fresh_simulator_per_evaluation_and_returns_the_untimed_result(tmp_path, monkeypatch):
     pytest.importorskip("tvb")
     plain = _probe().run("tvb")
     experiment = _probe(timing={"warmup": 1, "repeats": 2})
@@ -362,12 +401,12 @@ def test_a_timed_tvb_run_integrates_a_fresh_simulator_per_pass_and_returns_the_u
     assert len(built) == 3 and len({id(simulator) for simulator in built}) == 3
     np.testing.assert_array_equal(np.asarray(timed.integration.data), np.asarray(plain.integration.data))
     record = timed.timing
-    assert set(record) == PASSES | MACHINE
-    assert record["wall_time"].sizes == {"pass": 2} and list(record["part_wall_time"]["part"].values) == ["integration"]
+    assert set(record) == PARTS | MACHINE
+    assert record["wall_time"].sizes == {"evaluation": 2} and list(record["part_wall_time"]["part"].values) == ["integration"]
     assert float(record["finite"]) == 1.0
     container = next(path for path in timed.save(str(tmp_path), compress=False) if path.endswith(".h5"))
     with xr.open_dataset(container, engine="h5netcdf") as ds:
-        assert ds["timing__wall_time"].dims == ("pass",)
+        assert ds["timing__wall_time"].dims == ("evaluation",)
 
 
 @pytest.mark.backend_tvb

@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import ClassVar
 
 from tvbo.behaviour._runtime import _dm
-from tvbo.utils.pytree import Pytree, static_spec
+from tvbo.utils.pytree import Pytree, static_record, static_spec
 
 
 class NoiseBehaviour(Pytree):
@@ -49,9 +49,7 @@ class NoiseBehaviour(Pytree):
 
         Reattached through the `sigma_vec` property, which holds it as runtime state rather than a slot: the Pydantic form declares no such field and would refuse it, leaving that form flattenable and never unflattenable.
         """
-        import json
-
-        obj = cls(**json.loads(static))
+        obj = static_record(cls, static)
         obj.sigma_vec = leaves.get("sigma_vec")
         return obj
 
@@ -134,7 +132,9 @@ class NoiseBehaviour(Pytree):
             The rendered source code as a string.
         """
         from tvbo import templates
+        from tvbo.export import refuse_code_in_record
 
+        refuse_code_in_record(self, format)
         name = "tvbo-tvb-noise.py.mako" if format == "tvb" else "jax-noise.py.mako"
         return templates.lookup.get_template(name).render(noise=self)
 

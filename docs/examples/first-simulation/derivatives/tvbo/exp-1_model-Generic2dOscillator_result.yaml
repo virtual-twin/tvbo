@@ -315,23 +315,18 @@ provenance:
     requirements:
     - name: tvbo
       role: runtime
-      optional: false
       version: 0.5.3
     - name: tvboptim
       role: runtime
-      optional: false
       version: 0.4.0
     - name: jax
       role: runtime
-      optional: false
       version: 0.11.2
     - name: numpy
       role: runtime
-      optional: false
       version: 2.5.3
     - name: xarray
       role: runtime
-      optional: false
       version: 2026.4.0
   date_created: '2026-11-18T18:22:30+00:00'
   outputs:

@@ -8,109 +8,109 @@ from tvb.simulator.models.base import Model
 class ZetterbergJansen(Model):
 
     He = NArray(
-        label=r":math:`He`",
+        label=":math:`He`",
         default=np.array([3.25]),
         domain=Range(lo=2.6, hi=9.75, step=0.05),
         doc="""Maximum amplitude of EPSP [mV]""",
     )
     Hi = NArray(
-        label=r":math:`Hi`",
+        label=":math:`Hi`",
         default=np.array([22.0]),
         domain=Range(lo=17.6, hi=110.0, step=0.2),
         doc="""Maximum amplitude of IPSP [mV]""",
     )
     P = NArray(
-        label=r":math:`P`",
+        label=":math:`P`",
         default=np.array([0.12]),
         domain=Range(lo=0.0, hi=0.35, step=0.01),
         doc="""Maximum firing rate to the pyramidal population [ms^-1]""",
     )
     Q = NArray(
-        label=r":math:`Q`",
+        label=":math:`Q`",
         default=np.array([0.12]),
         domain=Range(lo=0.0, hi=0.35, step=0.01),
         doc="""Maximum firing rate to the interneurons population [ms^-1]""",
     )
     U = NArray(
-        label=r":math:`U`",
+        label=":math:`U`",
         default=np.array([0.12]),
         domain=Range(lo=0.0, hi=0.35, step=0.01),
         doc="""Maximum firing rate to the stellate population [ms^-1]""",
     )
     e0 = NArray(
-        label=r":math:`e0`",
+        label=":math:`e0`",
         default=np.array([0.0025]),
         domain=Range(lo=0.00125, hi=0.00375, step=1e-05),
         doc="""Half of the maximum population mean firing rate [ms^-1]""",
     )
     gamma_1T = NArray(
-        label=r":math:`gamma_1T`",
+        label=":math:`gamma_1T`",
         default=np.array([1.0]),
         domain=Range(lo=0.0, hi=1000.0, step=5.0),
         doc="""Coupling factor from the extrinisic input to the spiny stellate population""",
     )
     gamma_1 = NArray(
-        label=r":math:`gamma_1`",
+        label=":math:`gamma_1`",
         default=np.array([135.0]),
         domain=Range(lo=65.0, hi=1350.0, step=5.0),
         doc="""Average number of synapses between populations (pyramidal to stellate)""",
     )
     gamma_2T = NArray(
-        label=r":math:`gamma_2T`",
+        label=":math:`gamma_2T`",
         default=np.array([1.0]),
         domain=Range(lo=0.0, hi=1000.0, step=5.0),
         doc="""Coupling factor from the extrinisic input to the pyramidal population""",
     )
     gamma_2 = NArray(
-        label=r":math:`gamma_2`",
+        label=":math:`gamma_2`",
         default=np.array([108.0]),
         domain=Range(lo=0.0, hi=200.0, step=10.0),
         doc="""Average number of synapses between populations (stellate to pyramidal)""",
     )
     gamma_3T = NArray(
-        label=r":math:`gamma_3T`",
+        label=":math:`gamma_3T`",
         default=np.array([1.0]),
         domain=Range(lo=0.0, hi=1000.0, step=5.0),
         doc="""Coupling factor from the extrinisic input to the inhibitory population""",
     )
     gamma_3 = NArray(
-        label=r":math:`gamma_3`",
+        label=":math:`gamma_3`",
         default=np.array([33.75]),
         domain=Range(lo=0.0, hi=200.0, step=10.0),
         doc="""Connectivity constant (pyramidal to interneurons)""",
     )
     gamma_4 = NArray(
-        label=r":math:`gamma_4`",
+        label=":math:`gamma_4`",
         default=np.array([33.75]),
         domain=Range(lo=0.0, hi=200.0, step=10.0),
         doc="""Connectivity constant (interneurons to pyramidal)""",
     )
     gamma_5 = NArray(
-        label=r":math:`gamma_5`",
+        label=":math:`gamma_5`",
         default=np.array([15.0]),
         domain=Range(lo=0.0, hi=100.0, step=10.0),
         doc="""Connectivity constant (interneurons to interneurons)""",
     )
     ke = NArray(
-        label=r":math:`ke`",
+        label=":math:`ke`",
         default=np.array([0.1]),
         domain=Range(lo=0.05, hi=0.15, step=0.01),
         doc="""Reciprocal of the time constant of passive membrane and all         other spatially distributed delays in the dendritic network [ms^-1]""",
     )
     ki = NArray(
-        label=r":math:`ki`",
+        label=":math:`ki`",
         default=np.array([0.05]),
         domain=Range(lo=0.025, hi=0.075, step=0.005),
         doc="""Reciprocal of the time constant of passive membrane and all         other spatially distributed delays in the dendritic network [ms^-1]""",
     )
     rho_1 = NArray(
-        label=r":math:`rho_1`",
+        label=":math:`rho_1`",
         default=np.array([0.56]),
         domain=Range(lo=0.28, hi=0.84, step=0.01),
         doc="""Steepness of the sigmoidal transformation [mV^-1]""",
     )
     rho_2 = NArray(
-        label=r":math:`rho_2`",
+        label=":math:`rho_2`",
         default=np.array([6.0]),
         domain=Range(lo=3.12, hi=10.0, step=0.02),
         doc="""Firing threshold (PSP) for which a 50% firing rate is achieved""",

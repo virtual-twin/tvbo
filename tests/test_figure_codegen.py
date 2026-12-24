@@ -490,6 +490,14 @@ def test_render_code_font_size_emitted():
     assert "_body =" not in _emit()
 
 
+def test_a_theme_needs_no_style_sheet():
+    """A figure with a theme, its own or its study's, starts from the backend's defaults and loads no style sheet; one without a theme keeps bsplot's."""
+    themed = _emit(theme={"font_size": 7.0})
+    assert "style.use(" not in themed and "plt.rcdefaults()" in themed
+    for unthemed in (_emit(), _emit(style=["tvbo-palette"])):
+        assert "bsplot.style.use('tvbo')" in unthemed and "plt.rcdefaults()" not in unthemed
+
+
 def test_render_code_font_size_wins_over_mplstyle():
     """A declared ``font_size`` must be applied AFTER the study .mplstyle, not before.
 
@@ -605,7 +613,7 @@ def test_a_band_whose_output_is_not_a_pair_of_edges_is_rejected():
 
     code = bsplot.render_code(_cartesian_figure(), TAHER_BASE, "out.png")
     scope: dict = {"np": np, "_resolve_dim": resolve_dim}
-    for name in ("_coord", "_channel", "_along", "_edges"):
+    for name in ("_coord", "_channel", "_without_single", "_along", "_edges"):
         exec(re.search(rf"^def {name}\(.*?(?=^def |\Z)", code, re.S | re.M).group(0), scope)
     x = np.arange(5.0)
     pair = xr.DataArray(np.stack([x - 1, x + 1], axis=1), dims=("time", "bound"), coords={"time": x})
@@ -1088,7 +1096,7 @@ def test_a_drawn_tick_label_states_its_tick():
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from matplotlib.ticker import FixedLocator, FormatStrFormatter, FuncFormatter
+    from matplotlib.ticker import FixedFormatter, FixedLocator, FormatStrFormatter, FuncFormatter
 
     ns: dict = {}
     exec(compile(bsplot.render_code(_cartesian_figure(), TAHER_BASE, "out.png"), "<figure>", "exec"), ns)
@@ -1097,6 +1105,10 @@ def test_a_drawn_tick_label_states_its_tick():
         ([0.001131, 0.001134], FormatStrFormatter("%.5f")),
         ([0.0, 0.5, 1.0], FormatStrFormatter("%.1f")),
         ([1e4, 2e4, 3e4], FuncFormatter(lambda v, _pos: f"{v / 1e4:.0f}")),
+        ([0.0, 0.5, 1.0, 1.5, 2.0], FixedFormatter(["0", "0.5", "1", "0.5", "1"])),
+        ([0.0, 0.001], FixedFormatter(["0", "1"])),
+        ([0.5, 1.5, 2.5], FixedFormatter(["1", "2", "3"])),
+        ([123400.0, 123450.0], FormatStrFormatter("%.2e")),
     ]
     fig, axes = plt.subplots(1, len(cases))
     for ax, (ticks, formatter) in zip(axes, cases, strict=True):
@@ -1111,6 +1123,10 @@ def test_a_drawn_tick_label_states_its_tick():
     assert labels[1] == ["0.001131", "0.001134"]
     assert labels[2] == ["0.0", "0.5", "1.0"]
     assert labels[3] == ["1", "2", "3"]
+    assert labels[4] == ["0", "0.5", "1", "0.5", "1"], "two blocks that each count from 0 were rewritten as one scale"
+    assert labels[5] == ["0", "1"], "mantissas beside an exponent were rewritten as the values themselves"
+    assert labels[6] == ["1", "2", "3"], "the numbers naming three bins were rewritten as the bins' centres"
+    assert labels[7] == ["123400", "123450"], "two ticks printing one number in exponent notation kept it"
 
 
 def test_a_spine_ends_on_the_ticks_a_panel_declares():
@@ -1134,6 +1150,44 @@ def test_a_spine_ends_on_the_ticks_a_panel_declares():
     plt.close(fig)
     assert untrimmed is None
     assert bounds == (0.2, 0.75), "the data starts at 0.2, below the first tick, so the spine starts there"
+
+
+def test_powers_of_ten_keep_their_minus_under_computer_modern():
+    r"""Under the `cm` math font matplotlib's `\mathdefault` has no minus sign, so a log axis would print a dummy symbol in `10^{-1}`."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from tvbo.plot import axis_rule
+
+    with plt.rc_context({"mathtext.fontset": "cm"}):
+        fig, ax = plt.subplots()
+        ax.semilogy([1, 2], [1e-3, 1e1])
+        axis_rule.powers_in_math_font(fig)
+        fig.canvas.draw()
+        labels = [tick.get_text() for tick in ax.get_yticklabels()]
+        plt.close(fig)
+    assert "${10^{-1}}$" in labels and not any("mathdefault" in label for label in labels)
+
+
+def test_a_log_axis_keeps_its_own_base_under_computer_modern():
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from tvbo.plot import axis_rule
+
+    with plt.rc_context({"mathtext.fontset": "cm"}):
+        fig, ax = plt.subplots()
+        ax.set_xscale("log", base=2)
+        ax.plot([1, 2, 4, 64], [1, 2, 3, 4])
+        axis_rule.powers_in_math_font(fig)
+        fig.canvas.draw()
+        labels = [tick.get_text() for tick in ax.get_xticklabels()]
+        plt.close(fig)
+    assert {"${2^{0}}$", "${2^{6}}$"} <= set(labels)
 
 
 def test_custom_panel_legend_is_applied_after_its_drawer():
@@ -1238,6 +1292,29 @@ def test_custom_panel_caption_names_no_mark_its_drawer_did_not_declare():
         layers=[P.Layer(used=P.DataRef(analysis="fig1c_g", output="r"), encoding=P.Encoding(x="question", y="r"))],
     )
     assert bsplot._panel_descriptor(grammar) == "line of r vs question from analysis fig1c_g"
+
+
+def test_custom_panel_caption_leaves_out_the_data_it_only_hands_its_drawer():
+    """A custom panel's layer with neither mark nor encoding binds data for the registered code to draw as it sees fit, so it adds no "custom (X_S1)" to the caption; a layer that declares an encoding still does."""
+    data = [P.Layer(used=P.DataRef(analysis="trajectories", output=name)) for name in ("X_S1", "Z_S1")]
+    custom = P.Panel(panel_key="b", kind="custom", render="study_overview", layers=data, description="Study structure.")
+    assert bsplot._panel_descriptor(custom) == ""
+
+    custom.layers.append(P.Layer(used=P.DataRef(analysis="fig1c_g", output="r"), encoding=P.Encoding(x="question", y="r")))
+    assert bsplot._panel_descriptor(custom) == "r vs question from analysis fig1c_g"
+
+
+def test_a_panel_that_says_nothing_leaves_no_letter_in_the_caption():
+    """Where the figure's description explains the panels itself, a lettered panel with no label, descriptor or description of its own adds no bare "**(a)**" after it."""
+    silent = P.Panel(
+        panel_key="a",
+        kind="custom",
+        render="connectome",
+        layers=[P.Layer(used=P.DataRef(analysis="connectome", output="weights"))],
+    )
+    spoken = P.Panel(panel_key="b", kind="custom", render="study_overview", description="Study structure.")
+    figure = P.Figure(name="f", layout="ab", description="(a) Connectome.", panels={"a": silent, "b": spoken})
+    assert bsplot.compose_caption(figure) == "(a) Connectome. **(b)** Study structure."
 
 
 def test_shared_scale_unifies_a_panel_group():
@@ -1408,7 +1485,7 @@ def test_emit_figure_rules_resources():
     assert "cpus_per_task=4" in text
     assert "mem_mb=8192" in text
     assert "runtime=120" in text
-    assert "slurm_partition='gpu'" in text
+    assert 'slurm_partition="gpu"' in text
     assert "output:" in text
     assert "figures/taher_fig1.png" in text
 
@@ -1836,7 +1913,7 @@ def test_render_code_emits_one_composition_shared_by_the_still_and_every_frame()
     """A frame is a full re-composition of the same mosaic, which is what keeps a still and a movie from disagreeing."""
     code = bsplot.render_code(_animated_figure(), TAHER_BASE, "out.gif")
     ast.parse(code)
-    assert "def _compose(fig, axd, _pos=None, _pinned=None):" in code
+    assert "def _compose(fig, axd, _pos=None, _pinned=None, _settled=None):" in code
     assert "fig.subplot_mosaic(**{'mosaic': 'a\\nb'})" in code
     assert "_movie_writer('gif', 10)" in code
 
@@ -2042,6 +2119,7 @@ def test_each_kinds_vocabulary_is_the_schemas():
         ("colorbar", "Colorbar"),
         ("legend", "Legend"),
         ("table", "Table"),
+        ("equation", "Equations"),
     ):
         assert set(bsplot._KIND_ATTRS[kind]) == declared(cls), (
             f"{cls} and the adapter's vocabulary for `{kind}:` have drifted apart"
@@ -2475,7 +2553,9 @@ def test_every_frame_of_a_movie_shares_one_set_of_axes():
 
     code = bsplot.render_code(_animated_figure(), TAHER_BASE, "out.gif")
     ast.parse(code)
-    assert "_compose(fig, _mosaic(), _POS[_i], _PINNED)" in code, "every frame is composed on the pinned extents"
+    assert "_compose(fig, _mosaic(), _POS[_i], _PINNED, _SETTLED)" in code, (
+        "every frame is composed on the pinned extents and the first frame's settled letters"
+    )
     extents, union, pin = _pinning_fns(code)
 
     def frame(n):
@@ -2552,3 +2632,13 @@ def test_render_code_bar_mark_with_categories_on_y_is_horizontal():
     code = bsplot.render_code(fig, TAHER_BASE, "out.png")
     assert "ax.barh(" in code
     assert "ax.bar(_x," not in code
+
+
+@pytest.mark.parametrize("corner", ["upper left", "upper right", "lower left", "lower right"])
+def test_an_inside_corner_places_the_letter_inside_the_axes_at_that_corner(corner):
+    """A letter is drawn by bsplot at (x_shift, 1 + y_shift) in axes fractions, so a lower corner's shift is counted down from the top of the axes."""
+    place = bsplot._PANEL_NUM_LOC[corner]
+    x, y = place["x_shift"], 1.0 + place["y_shift"]
+    vertical, horizontal = corner.split()
+    assert 0.0 <= x <= 1.0 and 0.0 <= y <= 1.0
+    assert (y < 0.5) == (vertical == "lower") and (x < 0.5) == (horizontal == "left")

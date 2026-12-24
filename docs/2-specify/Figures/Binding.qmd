@@ -10,7 +10,7 @@ A layer has two halves. `used:` says which array to read: the container, the out
 #| code-fold: true
 #| code-summary: "Run the gallery study in a scratch directory"
 #| output: false
-from _gallery import run, show
+from _gallery import example, run, show
 
 root = run()
 ```
@@ -93,28 +93,53 @@ Each drive's spectrum peaks at the column's rhythm, which rises with the drive a
 | `x`, `y`, `z` | The positions. A line or a bar names `x` and draws the layer's values on `y`; a scatter names both where neither is the layer's values; `z` is for `line3d` panels |
 | `color` | A dimension to fan over (one artist per entry), or a quantity to shade by (a scatter's third variable) |
 | `detail` | A dimension a line layer draws one line per entry of, each in the layer's style and keyed once; not beside `color` |
-| `display` | A factor each channel is printed at, such as a time stored in ms and read in s |
+| `display` | The unit or the factor each channel is printed in, and the value printed as zero, such as a time stored in ms and read in s from the onset of a pulse |
 
-`display` converts what the axis prints and nothing else. `sel` still selects in the stored values, and every number the panel declares about that axis (`xlim`, `xticks`, `rules`, an annotation in data coordinates) is in the printed ones:
+`display` converts what the axis prints and nothing else. `sel` still selects in the stored values, and every number the panel declares about that axis (`xlim`, `xticks`, `rules`, an annotation in data coordinates) is in the printed ones. The activity trace, stored in ms and printed in s:
 
-```yaml
-encoding: {x: time, display: {x: {factor: 0.001}}}   # stored in ms, printed in s; declare xlabel: "Time (s)"
+```{python}
+#| echo: false
+#| output: asis
+example("activity", root, """
+panels:
+  a:
+    xlabel: "Time"
+    xlim: [0, 2]
+    layers:
+      - used: {experiment: 1, output: observation__eeg}
+        mark: line
+        encoding: {x: time, display: {x: {unit: s}}}
+theme: {unit_format: " [{}]"}
+""")
 ```
 
-A factor states no unit. A panel that declares no label prints the factor before the quantity's name, `0.001 × time`; the unit belongs in the label the panel declares.
+`unit` takes the factor from the unit the study declares for the quantity, so neither is typed. A quantity declared in no unit is dimensionless and converts to `percent` only, and a unit of another dimension is refused. `origin` is the stored value printed as zero, a number or a parameter of the run: `{x: {unit: s, origin: stim.onset}}` counts seconds from the onset of the event `stim`. `factor` multiplies by a number that is no change of unit, such as a coupling a paper prints at 1000 times its value; a panel that declares no label prints it before the quantity's name, `1000 × K`.
+
+A label names the quantity and the specification its unit. With `unit_format: " [{}]"` in the theme, `xlabel: Time` prints `Time [s]`. The unit is the one a channel is converted to, else the one declared for what it draws: the `unit` of a parameter, a state or an observation, of the clock on `integration`, or an analysis's `units: {peak: Hz}`. A run writes these units on the arrays of its result, as their `units` attribute. A quantity nobody gave a unit is printed without one. A [custom panel](custom-panels.qmd) labels the axes it makes itself with `ctx["layers"][0]["unit_text"]["x"]`, the same text for a channel that layer encodes.
 
 ## A number on the panel
 
-An annotation with `used:` reads one value from a result. With `significance:` it also reads a p-value and appends one asterisk per threshold it falls below, 0.05, 0.01 and 0.001 unless `levels` names others:
+An annotation with `used:` reads one value from a result. With `significance:` it also reads a p-value and appends one asterisk per threshold it falls below, 0.05, 0.01 and 0.001 unless `levels` names others. The strength figure's correlation, its asterisks counted against 0.1, 0.05 and 0.01, and the p-value they were counted from printed beneath it:
 
-```yaml
-annotations:
-  - text: "r = {:.2f}"
-    used: {analysis: strength_vs_sd, output: r}
-    significance: {used: {analysis: strength_vs_sd, output: p}}
-    x: 0.6
-    y: 0.9
-    coordinate_system: axes
+```{python}
+#| echo: false
+#| output: asis
+example("strength", root, """
+panels:
+  a:
+    annotations:
+      - text: "r = {:.2f}"
+        used: {analysis: strength_vs_sd, output: r}
+        significance: {used: {analysis: strength_vs_sd, output: p}, levels: [0.1, 0.05, 0.01]}
+        x: 0.6
+        y: 0.9
+        coordinate_system: axes
+      - text: "p = {:.3f}"
+        used: {analysis: strength_vs_sd, output: p}
+        x: 0.6
+        y: 0.8
+        coordinate_system: axes
+""")
 ```
 
 ## Keeping computation out of the figure

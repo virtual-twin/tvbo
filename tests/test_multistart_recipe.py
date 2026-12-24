@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from tvbo.classes.experiment import SimulationExperiment
-from tvbo.datamodel import OptimizationStarts, Range
+from tvbo.datamodel import DataRef, OptimizationStarts, Range
 
 _EXP = "tvbo/database/experiments/RWW_BOLD_FC_Optimization.yaml"
 
@@ -83,7 +83,7 @@ def test_a_draw_needs_the_domain_of_every_free_parameter():
 def test_an_exploration_axis_that_is_no_free_parameter_is_refused():
     exp = _rww({"n": 2, "criterion": "rmse"}, "parameter_landscape")
     exp.optimizations["fc_fitting"].stages[0].free_parameters = exp.optimizations["fc_fitting"].stages[0].free_parameters[:1]
-    with pytest.raises(ValueError, match=r"axis 'FastLinearCoupling.G'.*not a free parameter"):
+    with pytest.raises(ValueError, match=r"axis 'FastLinearCoupling.G'.*does not sweep a whole free parameter"):
         exp.render_code("tvboptim")
 
 
@@ -140,6 +140,41 @@ def test_the_best_cells_of_the_grid_start_repeated_fits_and_every_fit_is_kept(tm
     with xr.open_dataset([p for p in written if p.endswith(".h5")][0], engine="h5netcdf") as ds:
         assert ds["optimization__fc_fitting__final_loss"].dims == ("start", "repetition")
         assert ds["optimization__fc_fitting__wall_time"].dims == ("step",)
+
+
+@pytest.mark.backend_tvboptim
+def test_cells_read_from_another_run_start_the_fits(tmp_path):
+    """Axes whose values are another run's array give their cells as starts, as axes with a domain do."""
+    xr = pytest.importorskip("xarray")
+    drawn = {"w": [0.31, 0.12, 0.47], "G": [0.21, 0.42, 0.33]}
+    xr.Dataset({f"observation__{name}": ("start", values) for name, values in drawn.items()}).to_netcdf(
+        tmp_path / "exp-7_model-Source_result.h5", engine="h5netcdf"
+    )
+    exp = _tiny(_rww({"n": 3, "criterion": "rmse"}, "parameter_landscape"))
+    grid = exp.explorations["parameter_landscape"]
+    grid.mode = "zip"
+    for axis in grid.space.values():
+        axis.domain = None
+        axis.values = DataRef(experiment="7", output=f"observation__{str(axis.parameter).rsplit('.', 1)[-1]}")
+    fit = exp.run("tvboptim", mode="all", quiet=True, results_root=str(tmp_path)).optimizations["fc_fitting"]
+    w = np.asarray(fit.starts.start["dynamics.w"])
+    G = np.asarray(next(values for path, values in fit.starts.start.items() if path.endswith(".G")))
+    pairs = sorted(zip(w.tolist(), G.tolist(), strict=True))
+    np.testing.assert_allclose(pairs, sorted(zip(drawn["w"], drawn["G"], strict=True)), rtol=1e-6)
+
+
+@pytest.mark.backend_tvboptim
+def test_a_timed_multi_start_fit_keeps_its_fits_and_its_timed_evaluations_on_dimensions_of_their_own(tmp_path):
+    """The fits lie on (start, repetition) and the timed evaluations on `evaluation`, each under its own name in the container."""
+    xr = pytest.importorskip("xarray")
+    exp = _tiny(_with_domains(_rww({"repetitions": 1})))
+    exp.explorations = None
+    exp.execution.timing = {"warmup": 1, "repeats": 5}
+    written = exp.run("tvboptim", mode="all", quiet=True).save(str(tmp_path), compress=False)
+    with xr.open_dataset([p for p in written if p.endswith(".h5")][0], engine="h5netcdf") as ds:
+        assert ds["optimization__fc_fitting__final_loss"].dims == ("start", "repetition")
+        assert ds["timing__wall_time"].dims == ("evaluation",) and ds.sizes["evaluation"] == 5
+        assert not any("__repetition" in dim or "__evaluation" in dim for dim in ds.dims)
 
 
 @pytest.mark.backend_tvboptim

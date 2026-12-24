@@ -8,19 +8,19 @@ from tvb.simulator.models.base import Model
 class FitzHughNagumo1969(Model):
 
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([0.7]),
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([0.08]),
     )
     I = NArray(
-        label=r":math:`I`",
+        label=":math:`I`",
         default=np.array([1.0]),
     )
     phi = NArray(
-        label=r":math:`phi`",
+        label=":math:`phi`",
         default=np.array([0.08]),
     )
 

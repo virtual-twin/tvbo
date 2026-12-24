@@ -44,7 +44,7 @@ ad = exp.run("tvboptim", mode="optimization")
 ```
 
 ```{python}
-# | echo: false
+#| echo: false
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
@@ -109,10 +109,10 @@ tb_G_final, ad_G_final = float(tb_G[-1]), float(ad_G_traj[-1])
 The loss is the RMSE between the simulated FC and the empirical target. Swept over $G$, the network runs from a quiescent fixed point, through synchronized oscillation, into **chaos**, where the exact reverse-mode gradient of a long-rollout FC loss amplifies without bound and flips sign. The adiabatic scan reads that transition straight off the dynamics; the Lyapunov exponent flags the same onset.
 
 ```{python}
-# | label: fig-tbptt-gradient-breaks
-# | fig-cap: "**The exact FC-loss gradient breaks at the chaos onset.** All three panels share the global-coupling axis $G$, with the chaotic band ($\\lambda_{max}>0$) shaded red. Top: the adiabatic bifurcation envelope of the pyramidal PSP $y_1 - y_2$ (per-node temporal min/max averaged across the network; dotted = mean), swept up ($G\\!\\uparrow$, solid) and back down ($G\\!\\downarrow$, dashed) — flat at the fixed point, opening at the limit cycle, broad in chaos, with the branches revealing any hysteresis. Middle: the FC-RMSE loss $L(G)$ (blue, left) and the top Lyapunov exponent $\\lambda_{max}$ (red, right), which crosses zero at the bifurcation; the loss optimum (blue dot) sits just below it. Bottom: the gradient $dL/dG$ — the seed-averaged finite-difference gradient (line + $\\pm$SEM band) is the ground truth; the autodiff gradient (markers) is coloured by how it compares (accurate within 1%, correct direction, wrong sign, unstable). AD tracks FD until $G$ crosses $\\lambda_{max}=0$, then flips sign and blows up."
-# | code-fold: true
-# | code-summary: "Show plotting code"
+#| label: fig-tbptt-gradient-breaks
+#| fig-cap: "**The exact FC-loss gradient breaks at the chaos onset.** All three panels share the global-coupling axis $G$, with the chaotic band ($\\lambda_{max}>0$) shaded red. Top: the adiabatic bifurcation envelope of the pyramidal PSP $y_1 - y_2$ (per-node temporal min/max averaged across the network; dotted = mean), swept up ($G\\!\\uparrow$, solid) and back down ($G\\!\\downarrow$, dashed) — flat at the fixed point, opening at the limit cycle, broad in chaos, with the branches revealing any hysteresis. Middle: the FC-RMSE loss $L(G)$ (blue, left) and the top Lyapunov exponent $\\lambda_{max}$ (red, right), which crosses zero at the bifurcation; the loss optimum (blue dot) sits just below it. Bottom: the gradient $dL/dG$ — the seed-averaged finite-difference gradient (line + $\\pm$SEM band) is the ground truth; the autodiff gradient (markers) is coloured by how it compares (accurate within 1%, correct direction, wrong sign, unstable). AD tracks FD until $G$ crosses $\\lambda_{max}=0$, then flips sign and blows up."
+#| code-fold: true
+#| code-summary: "Show plotting code"
 
 
 def categorize(ad, fd, eps=0.01):
@@ -206,10 +206,10 @@ plt.show()
 Truncated backprop-through-time keeps the long forward rollout but pulls the gradient back only through a fixed window of $W =$ `grad_horizon` steps (`integration.differentiation.truncation_window`). Every window is differentiated and contributes its local $\partial L_k/\partial G$; the carried *state* gradient is severed at each window boundary with `stop_gradient`, so the $\exp(T\,\lambda_{max})$ blow-up is cut off at $W$, while the shared parameter gradient survives as the sum over windows.
 
 ```{python}
-# | label: fig-tbptt-schematic
-# | fig-cap: "**How `grad_horizon` tiles the rollout.** One continuous forward pass (top strip, colour = time) is split into windows of $W$ steps. Every window is differentiated and contributes its local $\\partial L_k/\\partial G$, but the carried-state gradient is cut at every boundary (red dashed). The shared $G$ is closed over by all windows, so its gradient is the sum of the per-window contributions; the window is kept below the chaotic memory horizon, $W < \\tau_\\lambda$."
-# | code-fold: true
-# | code-summary: "Show diagram code"
+#| label: fig-tbptt-schematic
+#| fig-cap: "**How `grad_horizon` tiles the rollout.** One continuous forward pass (top strip, colour = time) is split into windows of $W$ steps. Every window is differentiated and contributes its local $\\partial L_k/\\partial G$, but the carried-state gradient is cut at every boundary (red dashed). The shared $G$ is closed over by all windows, so its gradient is the sum of the per-window contributions; the window is kept below the chaotic memory horizon, $W < \\tau_\\lambda$."
+#| code-fold: true
+#| code-summary: "Show diagram code"
 N_WIN, W = 5, 1.0
 BOX_Y0, BOX_H = 0.0, 0.95
 TOP_Y0, TOP_H = 1.55, 0.30
@@ -258,10 +258,10 @@ plt.show()
 Both legs fit $G$ to the empirical FC from the same sub-critical start with the same optimizer, differing only in how the gradient is obtained: full AD (the exact, untruncated gradient) versus TBPTT (`grad_horizon` window). The full-AD run is driven by the unstable gradient into the chaotic band; the TBPTT run descends on a stable, short-horizon gradient and settles near the RMSE optimum on the stable side.
 
 ```{python}
-# | label: fig-tbptt-trajectories
-# | fig-cap: "**Optimizing $G$ to fit FC, with and without truncation.** Top: each trajectory is one run; the y-axis is $G$ at each optimization step, points coloured by the FC-RMSE they reached. The dashed line is the $\\lambda_{max}=0$ boundary, the red band the chaotic regime, and the grey curve the $RMSE(G)$ profile from the sweep (bulging right at the optimum). Full AD is driven into the chaotic band; TBPTT settles near the optimum on the stable side. Bottom: the simulated FC at each run's optimized $G$ beside the empirical target — the TBPTT fit reproduces the target structure, the full-AD run does not."
-# | code-fold: true
-# | code-summary: "Show plotting code"
+#| label: fig-tbptt-trajectories
+#| fig-cap: "**Optimizing $G$ to fit FC, with and without truncation.** Top: each trajectory is one run; the y-axis is $G$ at each optimization step, points coloured by the FC-RMSE they reached. The dashed line is the $\\lambda_{max}=0$ boundary, the red band the chaotic regime, and the grey curve the $RMSE(G)$ profile from the sweep (bulging right at the optimum). Full AD is driven into the chaotic band; TBPTT settles near the optimum on the stable side. Bottom: the simulated FC at each run's optimized $G$ beside the empirical target — the TBPTT fit reproduces the target structure, the full-AD run does not."
+#| code-fold: true
+#| code-summary: "Show plotting code"
 fig = plt.figure(figsize=(9.0, 8.0), layout="constrained")
 gs = fig.add_gridspec(2, 1, height_ratios=[1.5, 1.0])
 ax = fig.add_subplot(gs[0])

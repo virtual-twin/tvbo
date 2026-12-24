@@ -9,14 +9,18 @@ description: How well a grid of values over two or more axes, such as the loss o
   it lists no cell, is a reference. The values are interpolated linearly along every
   axis to the reference's coordinates, as xarray's interp does, and a cell outside
   their grid drops out and is counted. argmin_steps is the larger over the axes of
-  the distance between the cell where the interpolated values are smallest and the
-  cell where the reference is, in the axis's mean spacing over the cells that enter,
-  0 along an axis where both cells share the coordinate; of tied minima the one with
-  the smallest coordinates counts, compared as `tvbo:functions/AtOptimum` compares
-  them, so neither the order of the axes nor that of the coordinates along them changes
-  it. A reference without a finite cell, and one none of whose cells the values reach,
-  is refused. It returns spearman, pearson, rms and argmin_steps over the cells that
-  enter, n, their number, and n_outside, the reference's cells the values do not reach.
+  how many steps apart the cell where the interpolated values are smallest and the
+  cell where the reference is lie. Along an axis whose coordinates over the cells
+  that enter are evenly spaced, to floating-point tolerance, it is the integer difference
+  of the two cells' positions among them, so two cells two apart on a linspace grid
+  are 2 steps apart exactly; along any other it is the distance between the two in
+  the axis's mean spacing, and it is 0 along an axis where both cells share the coordinate;
+  of tied minima the one with the smallest coordinates counts, compared as `tvbo:functions/AtOptimum`
+  compares them, so neither the order of the axes nor that of the coordinates along
+  them changes it. A reference without a finite cell, and one none of whose cells
+  the values reach, is refused. It returns spearman, pearson, rms and argmin_steps
+  over the cells that enter, n, their number, and n_outside, the reference's cells
+  the values do not reach.
 outputs:
 - spearman
 - pearson

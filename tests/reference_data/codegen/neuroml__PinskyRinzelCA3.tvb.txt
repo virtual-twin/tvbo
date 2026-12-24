@@ -8,67 +8,67 @@ from tvb.simulator.models.base import Model
 class PinskyRinzelCA3(Model):
 
     iSoma = NArray(
-        label=r":math:`iSoma`",
+        label=":math:`iSoma`",
         default=np.array([0.75]),
     )
     iDend = NArray(
-        label=r":math:`iDend`",
+        label=":math:`iDend`",
         default=np.array([0.0]),
     )
     gLs = NArray(
-        label=r":math:`gLs`",
+        label=":math:`gLs`",
         default=np.array([0.1]),
     )
     gLd = NArray(
-        label=r":math:`gLd`",
+        label=":math:`gLd`",
         default=np.array([0.1]),
     )
     gNa = NArray(
-        label=r":math:`gNa`",
+        label=":math:`gNa`",
         default=np.array([30.0]),
     )
     gKdr = NArray(
-        label=r":math:`gKdr`",
+        label=":math:`gKdr`",
         default=np.array([15.0]),
     )
     gCa = NArray(
-        label=r":math:`gCa`",
+        label=":math:`gCa`",
         default=np.array([10.0]),
     )
     gKahp = NArray(
-        label=r":math:`gKahp`",
+        label=":math:`gKahp`",
         default=np.array([0.8]),
     )
     gKC = NArray(
-        label=r":math:`gKC`",
+        label=":math:`gKC`",
         default=np.array([15.0]),
     )
     gc = NArray(
-        label=r":math:`gc`",
+        label=":math:`gc`",
         default=np.array([2.1]),
     )
     eNa = NArray(
-        label=r":math:`eNa`",
+        label=":math:`eNa`",
         default=np.array([60.0]),
     )
     eCa = NArray(
-        label=r":math:`eCa`",
+        label=":math:`eCa`",
         default=np.array([80.0]),
     )
     eK = NArray(
-        label=r":math:`eK`",
+        label=":math:`eK`",
         default=np.array([-75.0]),
     )
     eL = NArray(
-        label=r":math:`eL`",
+        label=":math:`eL`",
         default=np.array([-60.0]),
     )
     pp = NArray(
-        label=r":math:`pp`",
+        label=":math:`pp`",
         default=np.array([0.5]),
     )
     cm = NArray(
-        label=r":math:`cm`",
+        label=":math:`cm`",
         default=np.array([3.0]),
     )
 

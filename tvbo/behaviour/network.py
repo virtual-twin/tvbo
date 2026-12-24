@@ -41,8 +41,9 @@ from tvbo.data.registry import (
     stem_entities,
     told_apart,
 )
-from tvbo.utils import edge_param, keyed_items, normalize_params, to_dict, transform_target
-from tvbo.utils.pytree import Pytree, static_spec
+from tvbo.parse.text import mathematical_values
+from tvbo.utils import edge_param, is_unset, keyed_items, normalize_params, to_dict, transform_target
+from tvbo.utils.pytree import Pytree, static_record, static_spec
 from tvbo.utils.source import constructing_as_written, current_source_dir
 from tvbo.utils.yaml_loader import resolve_edge_var_aliases
 
@@ -310,11 +311,6 @@ def _default_conduction_speed():
     return _dm().Parameter(name="conduction_speed", label="v", value=3.0, unit="mm_per_ms")
 
 
-def _is_unset(value) -> bool:
-    """True for None or an empty container, the only values a node holds when nothing set the field; checked by type, since an array field cannot be compared with ``[]``."""
-    return value is None or (isinstance(value, (list, tuple, dict)) and len(value) == 0)
-
-
 def _merge_partial_node(node, spec: dict, *, override: bool) -> None:
     """Merge the partial node *spec* into the materialised *node*.
 
@@ -329,7 +325,7 @@ def _merge_partial_node(node, spec: dict, *, override: bool) -> None:
         value = spec[field] if field == "subnetwork" else getattr(partial, field)
         if field != "subnetwork" and isinstance(value, dict) and isinstance(current, dict):
             current.update(value if override else {k: v for k, v in value.items() if k not in current})
-        elif override or _is_unset(current):
+        elif override or is_unset(current):
             setattr(node, field, copy.deepcopy(value) if field == "subnetwork" else value)
 
 
@@ -1210,10 +1206,8 @@ class NetworkBehaviour(YamlDocument, Pytree):
         object.__setattr__(self, "_count_set", self.number_of_nodes)
 
     def _take_written_count(self) -> None:
-        """Take a ``number_of_nodes`` written on this network since its resolution or its invalidation last set it, such as a ``--set`` of it, as the count it states beside its source (:meth:`_keep_stated_count`). A network that lists its nodes counts them, so a count written on it states nothing."""
-        if not getattr(self, "_declares_its_nodes", False) and self.number_of_nodes != getattr(
-            self, "_count_set", self.number_of_nodes
-        ):
+        """Take a ``number_of_nodes`` written on this network since its resolution or its invalidation last set it, such as a ``--set`` of it, as the count it states beside its source (:meth:`_keep_stated_count`); a network neither has set yet, such as one a study constructs as written, states the count it holds, whatever is written there before its first resolution. A network that lists its nodes counts them, so a count written on it states nothing."""
+        if not getattr(self, "_declares_its_nodes", False) and self.number_of_nodes != getattr(self, "_count_set", None):
             object.__setattr__(self, "_stated_count", self.number_of_nodes or None)
 
     def _draws_a_subset(self) -> bool:
@@ -1649,14 +1643,14 @@ class NetworkBehaviour(YamlDocument, Pytree):
         defaults = {"conduction_speed": _default_conduction_speed()}
         for name, field in _dm().Network.model_fields.items():
             theirs = getattr(source, name, None)
-            if name == "data_file" or _is_unset(theirs):
+            if name == "data_file" or is_unset(theirs):
                 continue
             mine = getattr(self, name, None)
             if isinstance(mine, dict):
                 for key, value in theirs.items():
                     if mine.get(key) in (None, defaults.get(key)):
                         mine[key] = copy.deepcopy(value)
-            elif _is_unset(mine) or mine == field.get_default(call_default_factory=True):
+            elif is_unset(mine) or mine == field.get_default(call_default_factory=True):
                 setattr(self, name, copy.deepcopy(theirs))
 
     def _stored_square_layers(self) -> list[tuple[str, int]]:
@@ -3196,7 +3190,9 @@ class NetworkBehaviour(YamlDocument, Pytree):
         """
         if format.lower() == "pyrates":
             from tvbo.codegen.pyrates import to_pyrates_yaml_string
+            from tvbo.export import refuse_code_in_record
 
+            refuse_code_in_record(self, "pyrates-yaml")
             return to_pyrates_yaml_string(network=self, filepath=filepath)
         else:
             from tvbo.utils import to_yaml as _to_yaml
@@ -3240,9 +3236,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
 
         The arrays are installed as they arrive — tracers under a transformation — and `matrix` keeps a JAX array a JAX array, its declared transforms applied in ``jnp``, so what a traced computation reads is the leaf JAX gave it and never a pre-trace attribute.
         """
-        import json as _json
-
-        obj = cls(**_json.loads(static))
+        obj = static_record(cls, static)
         object.__setattr__(obj, "_arrays", dict(leaves))
         return obj
 
@@ -3395,6 +3389,10 @@ class NetworkBehaviour(YamlDocument, Pytree):
         if not self.nodes:
             return []
         return [_label_or_id(n.label, n.id) for n in self.nodes]  # type: ignore[union-attr]
+
+    def node_order(self) -> tuple[list[str], dict[str, str]]:
+        """This network's node labels in its own order with every alias that names one of them (:meth:`region_alias_map`): what a sourced array is laid out on by name (:func:`tvbo.data.dataref.on_node_order`)."""
+        return self.node_labels, self.region_alias_map()
 
     def _atlas_terminology_entities(self) -> dict:
         """Parcellation-terminology entities for this network's atlas, or ``{}``.
@@ -4462,13 +4460,11 @@ class NetworkBehaviour(YamlDocument, Pytree):
         """
         G = nx.MultiDiGraph()
 
-        # Priority 1: explicit nodes, unless the edges are only matrix descriptors (no source/target).
+        # Priority 1: explicit nodes, unless the connections are in a matrix and no edge names two nodes, as a generated or stored connectome has them.
         nodes = getattr(self, "nodes", None)
-        edges = getattr(self, "edges", None) or []
-        pair_edges = [e for e in edges if getattr(e, "source", None) is not None and getattr(e, "target", None) is not None]
-        matrix_only_edges = bool(edges) and not pair_edges
+        pair_edges = self._placed_edges()
 
-        if nodes and len(nodes) > 0 and not matrix_only_edges:
+        if nodes and (pair_edges or all(part is None for part in self._stored("weight"))):
             # Build graph from explicit node/edge representation
             for node in nodes:
                 node_id = getattr(node, "id", None)
@@ -4529,7 +4525,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
 
         for i in range(N_regions):
             lab = label_list[i] if i < len(label_list) else f"node_{i}"
-            G.add_node(i, label=lab)
+            G.add_node(i, label=lab, **({"dynamics": getattr(nodes[i], "dynamics", None)} if nodes else {}))
 
         # Receiver-row W: emit j -> i so edges point in signal direction (see docstring).
         for i in range(N_regions):
@@ -5270,7 +5266,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
         )
 
     def _sourced(self, ref, what: str):
-        """The array a ``used:`` reference names, on this network's own node order when it asks for ``reconcile: by_label``.
+        """The array a ``used:`` reference names, on this network's own nodes by name unless it asks for its stored order (:func:`tvbo.data.dataref.on_node_order`).
 
         *what* names the declaring layer or argument in an error. A cohort reference with no bound subject is the whole cohort, which is not a network layer, so it raises rather than handing a stack of connectomes to something expecting one.
         """
@@ -5295,7 +5291,6 @@ class NetworkBehaviour(YamlDocument, Pytree):
             find_cohort(binding.get("datasets"), ref.cohort)  # an undeclared cohort is the error to report first
             raise ValueError(whole_cohort)  # before the read, which would open every member's file
         source_dir = binding.get("source_dir") or getattr(self, "_source_dir", None)
-        by_label = dataref.reconcile_mode(ref) == "by_label"
         da = dataref.resolve_dataref(
             ref,
             results_root=self.reference_results_root(),
@@ -5303,8 +5298,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
             session=binding.get("session"),
             datasets=binding.get("datasets"),
             source_dir=source_dir,
-            alias_map=self.region_alias_map() if by_label else None,
-            model_labels=self.node_labels if by_label else None,
+            node_order=self.node_order,
         )
         if "subject" in getattr(da, "dims", ()):
             raise ValueError(whole_cohort)
@@ -5315,7 +5309,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
             kept = f" (the {n} its `node_selection` keeps of {selected[1]})" if selected is not None else ""
             raise ValueError(
                 f"network {what}: the referenced array has shape {shape} for a network of {n} nodes{kept}. "
-                "Declare `reconcile: by_label` on the reference to align it to this network's nodes by name."
+                "An array whose axes carry the names of this network's nodes is laid out on them by name, unless its reference declares `reconcile: none`."
             )
         cache[id(ref)] = (ref, np.asarray(da.values))
         return cache[id(ref)][1]
@@ -5349,14 +5343,20 @@ class NetworkBehaviour(YamlDocument, Pytree):
         """Whether the tract lengths or the delays of this network read a ``used:`` reference that no run has bound (`bind_references`), so they have no values yet."""
         return self.delays_read_references() and not self._binding()
 
-    def declared_references(self) -> list:
-        """Every ``used:`` reference of this network: its layers' in edge order, then its transform arguments'."""
+    def _own_references(self) -> list:
+        """The ``used:`` references this network declares: its layers' in edge order, then its transform arguments'."""
         refs = [edge.used for edge in self.edges or [] if getattr(edge, "used", None) is not None]
         return refs + [arg.used for t in self.transforms or [] for arg in self._sourced_arguments(t).values()]
 
+    def declared_references(self) -> list:
+        """Every ``used:`` reference of this network: its own (:meth:`_own_references`), each followed by those a ``sel`` of it reads its labels from (:func:`tvbo.data.dataref.with_label_references`)."""
+        from tvbo.data.dataref import with_label_references
+
+        return with_label_references(self._own_references())
+
     def declares_references(self) -> bool:
         """Whether a layer or a transform argument of this network is declared with ``used:``, so reading it needs :meth:`bind_references` first."""
-        return bool(self.declared_references())
+        return bool(self._own_references())
 
     def unread_sourced_layers(self) -> list[str]:
         """The layers declared with ``used:`` that the current binding has not read: a companion saved now holds no values for them, so a copy of this network that points at it must keep their references."""
@@ -5990,7 +5990,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
         if exp is None:
             return None, {}
         subs_map = {s: arg_values[str(s)] for s in exp.free_symbols if arg_values.get(str(s)) is not None}
-        exp = exp.subs(subs_map) if subs_map else exp
+        exp = exp.subs(mathematical_values(subs_map)) if subs_map else exp
 
         return prepare(exp, what=f"transform {transform_target(func) or '?'!r}")
 

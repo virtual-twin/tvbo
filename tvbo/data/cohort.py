@@ -12,7 +12,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from tvbo.data.analysis_io import _slot
-from tvbo.data.dataref import SUBJECT_DIM, of_session, sel_dict, session_label
+from tvbo.data.dataref import SUBJECT_DIM, of_session, plain_label, reference_text, sel_entry, session_label
 from tvbo.data.participants_table import TABLE_SUFFIXES, read_table, table_column
 from tvbo.data.registry import stem_entities
 from tvbo.utils import as_list, keyed_items, normalize_params
@@ -420,9 +420,12 @@ def cohort_members(dataset, cohort, source_dir=None) -> list[str]:
     return _members(dataset, cohort, source_dir, ())
 
 
-def pinned_members(ref) -> tuple[list[str], bool] | None:
-    """The members a cohort reference's ``sel`` on ``subject`` pins it to, as ``(members, several)``, or ``None`` for a reference that follows the run. *several* tells a list, read stacked in the order it gives, from one named member, read as that member's own array."""
-    pinned = sel_dict(ref).get(SUBJECT_DIM)
+def pinned_members(ref) -> tuple[list[str] | None, bool] | None:
+    """The members a cohort reference's ``sel`` on ``subject`` pins it to, as ``(members, several)``, or ``None`` for a reference that follows the run. *several* tells a list, read stacked in the order it gives, from one named member, read as that member's own array. A member read from another result (``subject: {used: ...}``) is the one or several members only that result names: ``(None, False)`` until the reference is resolved (:func:`tvbo.data.dataref.with_referenced_labels`), so planning reads the pin without reading the result."""
+    entry = sel_entry(ref, SUBJECT_DIM)
+    if getattr(entry, "used", None) is not None:
+        return None, False
+    pinned = plain_label(getattr(entry, "value", entry))
     if pinned is None:
         return None
     several = isinstance(pinned, (list, tuple))
@@ -437,10 +440,15 @@ def follows_run(ref) -> bool:
 def members_read(ref, datasets, subject=None, source_dir=None) -> tuple[list[str], bool]:
     """The members of its cohort *ref* reads in a run of *subject*, and whether they come back stacked along ``subject``; *source_dir* is where a member list kept in a file is found (:func:`cohort_members`).
 
-    The one rule the reader, the per-subject fan-out, a kit's bundle and the on-device refusal share. A ``sel`` on ``subject`` pins the reference to the member or members it names, whichever subject runs (:func:`pinned_members`). A reference that pins none follows the run: the run's own member, and in a run with no subject the whole cohort, stacked in declared order. A member the cohort does not declare raises rather than being read anyway.
+    The one rule the reader, the per-subject fan-out, a kit's bundle and the on-device refusal share. A ``sel`` on ``subject`` pins the reference to the member or members it names, whichever subject runs (:func:`pinned_members`); a member read from another result is read only once the reference is resolved, so before that it is refused, naming the way out. A reference that pins none follows the run: the run's own member, and in a run with no subject the whole cohort, stacked in declared order. A member the cohort does not declare raises rather than being read anyway.
     """
     cohort_id = _slot(ref, "cohort")
     declared = cohort_members(*find_cohort(datasets, cohort_id), source_dir)
+    used = getattr(sel_entry(ref, SUBJECT_DIM), "used", None)
+    if used is not None:
+        raise ValueError(
+            f"a reference to cohort {cohort_id!r} takes its `{SUBJECT_DIM}` from {reference_text(used)}, which names the member only once a run reads it, and planning, such as choosing the files a kit bundles, reads no result; give the member as written, `sel: {{{SUBJECT_DIM}: <member>}}`."
+        )
     pinned = pinned_members(ref)
     if pinned is not None:
         members, stacked = pinned
@@ -471,15 +479,28 @@ def describe_selection(selection: dict) -> str:
     )
 
 
+def cohort_network(ref, datasets, source_dir=None):
+    """The network the first member's file of the cohort *ref* reads holds, whose nodes every member it reads is laid out on (:func:`read_cohort`)."""
+    dataset, _ = find_cohort(datasets, _slot(ref, "cohort"))
+    members, _ = members_read(ref, datasets, source_dir=source_dir)
+    return _member_network(dataset_root(dataset, source_dir), members[0], _slot(ref, "query"))[0]
+
+
+def _member_network(root: Path, subject: str, query, session=None) -> tuple:
+    """The network one subject's file of *query* holds, of *session* where the subject has several (:func:`subject_file`), and that file."""
+    from tvbo.classes.network import Network
+
+    path = subject_file(root, subject, *query_entities(query), session=session)
+    return Network.load(str(path)), path
+
+
 def read_member(root: Path, subject: str, query, output: str, session=None):
     """One subject's array *output* from the file *query* selects, of the running *session* where the subject has several (:func:`subject_file`), as a labelled ``DataArray``.
 
     An edge matrix comes back on ``(node_i, node_j)`` and a per-node quantity on ``node``, both carrying the file's own node labels, so whatever consumes it aligns by name.
     """
-    from tvbo.classes.network import Network
-
-    path = subject_file(root, subject, *query_entities(query), session=session)
-    return network_array(Network.load(str(path)), output, path.name)
+    net, path = _member_network(root, subject, query, session)
+    return network_array(net, output, path.name)
 
 
 def _column_labels(net, spellings: set) -> list[str] | None:
@@ -493,13 +514,14 @@ def _column_labels(net, spellings: set) -> list[str] | None:
 def network_array(net, output: str, name: str):
     """*output* of the network *net* as a labelled ``DataArray``, as the network delivers it; *name* is how an error names the network.
 
-    An edge layer comes back on ``(node_i, node_j)`` with the transforms the network declares on it applied, a per-node quantity on ``node``, and ``positions`` on ``node`` and ``coordinate`` (``x``, ``y``, ``z``). ``nodes.<name>`` names a per-node quantity, never an edge layer of that name. Each carries the network's own node labels, so whatever consumes the array aligns by name; a layer that routes to another network carries that network's labels on ``node_j``, as the layer's ``dimension_labels`` state them. A network array, the array a network parameter of that name declares by its ``measure`` (:func:`~tvbo.data.matrix_io.declared_arrays`), runs over no nodes and comes back as stored, on xarray's unnamed dimensions, and one the companion does not hold is refused, naming where the parameter declares it.
+    An edge layer comes back on ``(node_i, node_j)`` with the transforms the network declares on it applied, a per-node quantity on ``node``, and ``positions`` on ``node`` and ``coordinate`` (``x``, ``y``, ``z``). ``nodes.<name>`` names a per-node quantity, never an edge layer of that name. Each carries the network's own node labels, so whatever consumes the array aligns by name; a layer that routes to another network carries that network's labels on ``node_j``, as the layer's ``dimension_labels`` state them. A network array, the array a network parameter of that name declares by its ``measure`` (:func:`~tvbo.data.matrix_io.declared_arrays`), runs over no nodes and comes back as stored, on the axes the parameter's ``dims`` name, or on placeholder axes (:func:`~tvbo.data.types.placeholder_dims`) where it names none; one the companion does not hold, and one held on another number of axes than ``dims`` names, are refused, naming where the parameter declares it.
     """
     import numpy as np
     import xarray as xr
 
     from tvbo.data.matrix_io import declared_arrays
     from tvbo.data.param_io import _NODE_MEASURES, resolve_network_node
+    from tvbo.data.types import placeholder_dims
 
     labels = [str(lbl) for lbl in net.node_labels]
     repeated = sorted(lbl for lbl, n in Counter(labels).items() if n > 1)
@@ -521,14 +543,21 @@ def network_array(net, output: str, name: str):
             dims=("node_i", "node_j"),
             coords={"node_i": labels, "node_j": _column_labels(net, spellings) or labels},
         )
-    network_arrays = {param.name: path for path, (scope, param) in declared_arrays(net).items() if scope == "network"}
+    network_arrays = {param.name: (path, param) for path, (scope, param) in declared_arrays(net).items() if scope == "network"}
     if output in network_arrays:
-        held_array = net.array(network_arrays[output])
+        path, param = network_arrays[output]
+        held_array = net.array(path)
         if held_array is None:
             raise KeyError(
-                f"{name}: its network parameter `{output}` declares its array at {network_arrays[output]}, and the companion holds nothing there."
+                f"{name}: its network parameter `{output}` declares its array at {path}, and the companion holds nothing there."
             )
-        return xr.DataArray(np.asarray(held_array))
+        held_array = np.asarray(held_array)
+        dims = [str(d) for d in param.dims or ()] or placeholder_dims(output, held_array.ndim)
+        if len(dims) != held_array.ndim:
+            raise ValueError(
+                f"{name}: its network parameter `{output}` declares its array at {path} on {len(dims)} axes {dims}, and the companion holds it on {held_array.ndim}, shape {held_array.shape}."
+            )
+        return xr.DataArray(held_array, dims=dims)
     attribute = output.removeprefix("nodes.")
     vector = resolve_network_node(net, attribute)
     if vector is None:

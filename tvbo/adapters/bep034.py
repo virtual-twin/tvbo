@@ -17,7 +17,7 @@ from typing import NamedTuple
 import xarray as xr
 import yaml
 
-from tvbo.adapters.bids import level_path, map_scalars
+from tvbo.adapters.bids import bids_uri, level_path, map_scalars
 from tvbo.data.dataref import experiment_id, sidecar_path
 from tvbo.data.matrix_io import file_slots
 from tvbo.data.network_io import CONNECTIVITY_SLOTS, load_network
@@ -29,16 +29,13 @@ from tvbo.utils.units import time_unit_of, unit_to_symbol
 MODEL_FORMAT = "TVBO"
 """The value of `ModelFormat` for descriptions that are TVB-O records serialized as JSON."""
 
-OWN_DATASET = "bids::"
-"""The prefix of a BIDS URI that addresses a file of the same dataset by its path from the dataset root."""
-
 MAPPED_ENTITIES = frozenset({"sub", "ses", "exp", "model"})
 """The entities of a native result name the layout has a place for: `exp-` becomes `sim-`, and `model-` is dropped because the description states the model."""
 
 DIMENSIONS = {
     "time": "Sample time on the clock of the experiment.",
     "node": "Node of the network, by its label.",
-    "node_i": "Target node of an edge, by its label.",
+    "node_i": "Target node of an edge, or the first node of a node-by-node matrix, by its label.",
     "node_j": "Source node of an edge, or the second node of a node-by-node matrix, by its label.",
     "iteration": "Iteration of the algorithm, counted from 0.",
     "step": "Step of the optimization, counted from 0.",
@@ -349,7 +346,7 @@ def _write_network(source: Path, companion: str, out: Path, described: Path, con
     named = file_slots(sidecar)
     files = dict.fromkeys(folder / record[slot] for record, slot in named)
     for record, slot in named:
-        record[slot] = OWN_DATASET + (NETWORK_DATA / record[slot]).as_posix()
+        record[slot] = bids_uri(NETWORK_DATA / record[slot])
     return [_write_json(described, sidecar), *files]
 
 
@@ -457,7 +454,7 @@ def _pointing(component: dict, stated: dict, uri: str) -> dict:
 
 
 def _uri(out: Path, path: Path) -> str:
-    return OWN_DATASET + path.relative_to(out).as_posix()
+    return bids_uri(path.relative_to(out))
 
 
 def _write_dynamics(out: Path, natives: dict[str, dict]) -> list[Path]:

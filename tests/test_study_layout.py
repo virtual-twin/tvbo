@@ -40,6 +40,11 @@ def test_every_directory_role_is_unique(record):
     assert len(roles) == len(set(roles)), "duplicate directory role in the layout record"
 
 
+def test_the_root_of_a_role_directory_is_read_back_from_it(tmp_path):
+    assert layout_rules.role_root("results", layout_rules.study_path("results", root=tmp_path)) == tmp_path.resolve()
+    assert layout_rules.role_root("results", tmp_path) is None
+
+
 def test_sanctioned_directories_are_actually_sanctioned_by_bids(record):
     """``bids: sanctioned`` is a claim about the standard, checked against the standard."""
     for rel, directory in layout_rules.walk(record, REPLICATION):
@@ -372,6 +377,49 @@ def test_a_target_fragment_declaring_another_class_is_reported(scaffold):
     assert "named `_target` (which means ReplicationTarget) but its envelope declares Analysis" in " ".join(
         result.output.split()
     )
+
+
+FRAGMENT_CLASSES = [
+    ("algorithm", "Algorithm"),
+    ("parameter", "Parameter"),
+    ("stateVariable", "StateVariable"),
+    ("noise", "Noise"),
+    ("coupling", "Coupling"),
+    ("integrator", "Integrator"),
+    ("observation", "Observation"),
+]
+"""The pieces of an experiment a study shares between experiments as fragments, each with the suffix that names it."""
+
+
+@pytest.mark.parametrize(("suffix", "cls"), FRAGMENT_CLASSES)
+def test_a_fragment_named_for_the_class_its_envelope_declares_passes(tmp_path, suffix, cls):
+    from tvbo.cli.validate import _suffix_problems
+
+    fragment = tmp_path / f"desc-shared_{suffix}.yaml"
+    fragment.write_text(f"tvbo_class: tvbo:{cls}\n")
+    assert _suffix_problems(fragment) == []
+
+
+def _add_parameter(scaffold, envelope):
+    """*scaffold* with its experiment's parameter `a` in `spec/desc-a_parameter.yaml`, its envelope declaring *envelope*."""
+    (scaffold / "spec" / "desc-a_parameter.yaml").write_text(f"tvbo_class: {envelope}\nvalue: 2.0\n")
+    recipe = scaffold / "Demo1999.yaml"
+    recipe.write_text(
+        recipe.read_text().replace("parameters: {a: 2.0}", "parameters: {a: !include spec/desc-a_parameter.yaml}")
+    )
+
+
+def test_a_parameter_fragment_validates(scaffold):
+    _add_parameter(scaffold, "tvbo:Parameter")
+    result = CliRunner().invoke(app, ["validate", "study", str(scaffold)])
+    assert result.exit_code == 0, result.output
+
+
+def test_a_parameter_fragment_declaring_a_noise_is_reported(scaffold):
+    _add_parameter(scaffold, "tvbo:Noise")
+    result = CliRunner().invoke(app, ["validate", "study", str(scaffold)])
+    assert result.exit_code != 0
+    assert "named `_parameter` (which means Parameter) but its envelope declares Noise" in " ".join(result.output.split())
 
 
 def test_a_fresh_scaffold_validates(scaffold):

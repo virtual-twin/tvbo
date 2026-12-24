@@ -8,40 +8,40 @@ from tvb.simulator.models.base import Model
 class HodgkinHuxley(Model):
 
     Cm = NArray(
-        label=r":math:`Cm`",
+        label=":math:`Cm`",
         default=np.array([1.0]),
         doc="""Membrane capacitance (uF/cm^2).""",
     )
     gNa = NArray(
-        label=r":math:`gNa`",
+        label=":math:`gNa`",
         default=np.array([120.0]),
         doc="""Maximum sodium conductance.""",
     )
     gK = NArray(
-        label=r":math:`gK`",
+        label=":math:`gK`",
         default=np.array([36.0]),
         doc="""Maximum potassium conductance.""",
     )
     gL = NArray(
-        label=r":math:`gL`", default=np.array([0.3]), doc="""Leak conductance."""
+        label=":math:`gL`", default=np.array([0.3]), doc="""Leak conductance."""
     )
     ENa = NArray(
-        label=r":math:`ENa`",
+        label=":math:`ENa`",
         default=np.array([50.0]),
         doc="""Sodium reversal potential (mV).""",
     )
     EK = NArray(
-        label=r":math:`EK`",
+        label=":math:`EK`",
         default=np.array([-77.0]),
         doc="""Potassium reversal potential (mV).""",
     )
     EL = NArray(
-        label=r":math:`EL`",
+        label=":math:`EL`",
         default=np.array([-54.387]),
         doc="""Leak reversal potential (mV).""",
     )
     Iext = NArray(
-        label=r":math:`Iext`",
+        label=":math:`Iext`",
         default=np.array([10.0]),
         doc="""External applied current (uA/cm^2).""",
     )

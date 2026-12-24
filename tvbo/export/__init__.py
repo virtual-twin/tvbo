@@ -10,10 +10,12 @@ from .registry import (  # noqa: F401
     ExportFormat,
     StartKind,
     has,
+    is_foreign,
     list_format_dicts,
     list_formats,
     load,
     noise_backends,
+    refuse_code_in_record,
     refuse_unapplied_model_events,
     refuse_undeclared_events,
     refuse_undrawn_noise,
@@ -23,4 +25,5 @@ from .registry import (  # noqa: F401
     render,
     resolve,
     resolve_by_extension,
+    write,
 )

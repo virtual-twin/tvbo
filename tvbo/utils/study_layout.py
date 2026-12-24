@@ -152,6 +152,12 @@ def study_path(role: str, root: Path | str | None = None, layout: StudyLayout | 
     return Path(root) / rel if root is not None else rel
 
 
+def role_root(role: str, path: Path | str, layout: StudyLayout | None = None) -> Path | None:
+    """The root whose directory carrying ``role`` is *path*, the inverse of :func:`study_path`, or ``None`` when *path* is no such directory."""
+    path = Path(path).resolve()
+    return next((above for above in path.parents if study_path(role, above, layout) == path), None)
+
+
 def _study_roots(inside: Path | str, layout: StudyLayout | None = None) -> Iterator[Path]:
     """Every study dataset ``inside`` belongs to, nearest first: each ancestor, ``inside`` included, that declares itself one.
 

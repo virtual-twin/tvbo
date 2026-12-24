@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 import textwrap
 from pathlib import Path
@@ -39,22 +40,22 @@ experiments:
 analyses:
   - name: source
     callable: {module: tvbo.analysis.statistics, name: at_optimum}
-    arguments: {x: {value: 1}}
+    arguments: {score: {value: 1}, value: {value: 1}, direction: {value: max}}
   - name: reads_present
     callable: {module: numpy, name: mean}
     arguments: {x: {used: {analysis: source, output: present}}}
   - name: reads_absent
     callable: {module: tvboptim.observations.observation, name: compute_fc}
-    arguments: {x: {used: {analysis: source, output: absent}}}
+    arguments: {timeseries: {used: {analysis: source, output: absent}}}
   - name: reads_undeclared
     callable: {module: toy_module, name: reduce}
     arguments: {x: {used: {experiment: 99, output: V}}}
   - name: reads_unrun
     callable: {module: tvbo.analysis.statistics, name: at_optimum}
-    arguments: {x: {used: {experiment: 1, output: V}}}
+    arguments: {score: {used: {experiment: 1, output: V}}, value: {value: 1}, direction: {value: max}}
   - name: replication_pairs
     callable: {module: tvbo.analysis.statistics, name: at_optimum}
-    arguments: {x: {value: 1}}
+    arguments: {score: {value: 1}, value: {value: 1}, direction: {value: max}}
 figures:
   - name: fig-1_desc-toy
     reference_image: sourcedata/original_study/img/fig_01.png
@@ -231,14 +232,419 @@ def test_native_is_a_gate_only_when_asked(scaffold):
     assert "not native: code/helpers.py: a file in the study's code directory" in result.output
 
 
-def test_a_binding_inside_a_stacked_argument_is_checked(toy, monkeypatch):
-    """Every DataRef an argument reads is checked, the entries of a ``stack`` with its ``used``, through :func:`tvbo.data.analysis_io.argument_refs`."""
-    from tvbo.datamodel.pydantic import DataRef
+def _with_analyses(root: Path, analyses: str):
+    """The study at *root* with the *analyses*, YAML list entries, declared after its own."""
+    recipe = root / f"{root.name}.yaml"
+    recipe.write_text(recipe.read_text().replace("figures:", f"{textwrap.indent(textwrap.dedent(analyses), '  ')}figures:"))
+    return _load(root)
 
-    extra = DataRef(analysis="source", output="stacked_absent")
-    monkeypatch.setattr(analysis_io, "argument_refs", lambda arg: [getattr(arg, "used", None), extra], raising=False)
-    problems, read, waiting = checks.binding_problems(_load(toy), toy / "derivatives" / "tvbo")
-    assert sum("'stacked_absent'" in p for p in problems) == 6
+
+def test_a_binding_inside_a_stacked_argument_is_checked(toy):
+    """Every DataRef an argument reads is checked, the entries of a ``stack`` with its ``used`` (:func:`tvbo.data.analysis_io.argument_refs`), and the stack is read as the run reads it, its error naming the output its entry lacks."""
+    study = _with_analyses(
+        toy,
+        """\
+          - name: reads_stacked
+            callable: {module: numpy, name: mean}
+            arguments:
+              a:
+                stack:
+                  dims: [k]
+                  entries:
+                    - {labels: {k: {value: a}}, used: {analysis: source, output: present}}
+                    - {labels: {k: {value: b}}, used: {analysis: source, output: stacked_absent}}
+        """,
+    )
+    problems, read, waiting = checks.binding_problems(study, toy / "derivatives" / "tvbo")
+    assert (len(problems), read, waiting) == (3, 4, 1)
+    assert problems[2].startswith("analysis reads_stacked, argument a: cannot be read as its run reads it (KeyError: ")
+    assert "'stacked_absent'" in problems[2]
+
+
+def test_a_label_reference_is_checked_as_the_reference_it_labels(toy):
+    """A `sel` label read from a reference must name what the study declares, and waits for a container not on disk, as the reference it labels does; a label that cannot be read is one listed problem, not a crash."""
+    results = toy / "derivatives" / "tvbo"
+    container_path("replication_pairs", results).write_bytes(b"no container")
+    labelled = "".join(
+        f"- name: labelled_by_{source}\n"
+        "  callable: {module: numpy, name: mean}\n"
+        f"  arguments: {{a: {{used: {{analysis: source, output: present, sel: {{x: {{used: {{analysis: {source}, output: pick}}}}}}}}}}}}\n"
+        for source in ("nowhere", "reads_unrun", "replication_pairs")
+    )
+    problems, read, waiting = checks.binding_problems(_with_analyses(toy, labelled), results)
+    assert (len(problems), read, waiting) == (4, 3, 2)
+    assert (
+        "analysis labelled_by_nowhere, argument a: reads analysis 'nowhere', which the study does not declare" in problems[2]
+    )
+    assert problems[3].startswith(
+        "analysis labelled_by_replication_pairs, argument a: cannot be read as its run reads it (OSError: "
+    )
+
+
+RAGGED = """\
+tvbo_class: tvbo:SimulationStudy
+citekey: Rag2000
+title: A sweep whose cells hold its output at different lengths
+analyses:
+  - name: ramps
+    callable: {module: tests.test_study_checks, name: ramp}
+    explorations: {grid: {space: {arguments.n: {parameter: arguments.n, explored_values: [2, 4]}}}}
+    arguments: {n: {value: 2}}
+  - name: per_ramp
+    callable: {module: tests.test_study_checks, name: total}
+    apply_on_dimension: [n]
+    arguments: {a: {used: {analysis: ramps, output: ramp}}}
+  - name: skipping
+    callable: {module: tests.test_study_checks, name: total}
+    skips_padding_along: [n]
+    arguments: {a: {used: {analysis: ramps, output: ramp}}}
+  - name: across
+    callable: {module: tests.test_study_checks, name: total}
+    arguments: {a: {used: {analysis: ramps, output: ramp}}}
+"""
+
+
+def ramp(n):
+    """The values 0 to *n* - 1 along `k`, an output whose length follows the swept *n*."""
+    return {"ramp": xr.DataArray(np.arange(float(n)), dims=["k"])}
+
+
+def total(a):
+    """The sum of the values *a* holds."""
+    return {"total": xr.DataArray(float(np.nansum(a)))}
+
+
+def test_an_argument_is_read_over_the_cells_and_padding_its_run_reads_it_over(tmp_path):
+    """`ramps` holds `k` at 2 values in one cell and 4 in the other. An analysis mapped over the cells, and one whose function skips their padding, pass as their runs do; one that reads across the cells is listed, as its run is refused."""
+    root = tmp_path / "Rag2000"
+    root.mkdir()
+    (root / "Rag2000.yaml").write_text(RAGGED)
+    results = root / "derivatives" / "tvbo"
+    study = _load(root)
+    analyses = {analysis.name: analysis for analysis in study.analyses}
+    analysis_io.run_analysis(analyses["ramps"], results)
+    problems, read, waiting = checks.binding_problems(study, results)
+    assert (read, waiting) == (3, 0)
+    (problem,) = problems
+    assert problem.startswith("analysis across, argument a: cannot be read as its run reads it (ValueError: ")
+    assert "different extents" in problem
+    for name in ("per_ramp", "skipping"):
+        analysis_io.run_analysis(analyses[name], results)
+    with pytest.raises(ValueError, match="hold 'k' at different extents"):
+        analysis_io.run_analysis(analyses["across"], results)
+
+
+MACHINES = """\
+tvbo_class: tvbo:SimulationStudy
+citekey: Mac2000
+title: A sweep whose cells along one axis were timed on two machine classes
+analyses:
+  - name: timed
+    callable: {module: tests.test_study_checks, name: timed}
+    explorations: {grid: {space: {arguments.x: {parameter: arguments.x, explored_values: [1.0, 2.0]}, arguments.trial: {parameter: arguments.trial, explored_values: [1, 2]}}}}
+    arguments: {x: {value: 1.0}, trial: {value: 1}}
+  - name: per_cell
+    callable: {module: tests.test_study_checks, name: total}
+    apply_on_dimension: [x, trial]
+    arguments: {a: {used: {analysis: timed, output: wall_time}}}
+  - name: per_x
+    callable: {module: tests.test_study_checks, name: total}
+    apply_on_dimension: [x]
+    arguments: {a: {used: {analysis: timed, output: wall_time}}}
+  - name: per_x_skipping
+    callable: {module: tests.test_study_checks, name: total}
+    apply_on_dimension: [x]
+    skips_padding_along: [trial]
+    arguments: {a: {used: {analysis: timed, output: wall_time}}}
+  - name: per_x_equation
+    equation: {rhs: 2 * a}
+    execution: {backend: tvboptim}
+    apply_on_dimension: [x]
+    arguments: {a: {used: {analysis: timed, output: wall_time}}}
+  - name: mean_over_trials
+    equation: {rhs: 2 * a}
+    execution: {backend: tvboptim}
+    apply_on_dimension: [trial]
+    aggregate: {over: trial}
+    arguments: {a: {used: {analysis: timed, output: wall_time}}}
+"""
+
+
+def timed(x, trial):
+    """A timing record of two evaluations of *x* seconds each, timed on a Xeon in the first *trial* and on an EPYC in any other."""
+    return {
+        "wall_time": xr.DataArray(np.full(2, x), dims=["evaluation"], attrs={"cpu_model": "Xeon" if trial == 1 else "EPYC"})
+    }
+
+
+def test_each_cell_an_analysis_maps_over_is_cut_as_its_run_cuts_it(tmp_path):
+    """`timed` holds its cells along `trial` timed on two machine classes. An analysis mapped over every cell passes, as its run does; one mapped over `x` alone, whose cells each hold both classes along `trial`, is listed whether its function skips the padding along `trial` or not, in process and as an equation, and so is an equation mapped over `trial` that aggregates over it, as each of their runs is refused."""
+    root = tmp_path / "Mac2000"
+    root.mkdir()
+    (root / "Mac2000.yaml").write_text(MACHINES)
+    results = root / "derivatives" / "tvbo"
+    study = _load(root)
+    analyses = {analysis.name: analysis for analysis in study.analyses}
+    analysis_io.run_analysis(analyses["timed"], results)
+    problems, read, waiting = checks.binding_problems(study, results)
+    refused = ["per_x", "per_x_skipping", "per_x_equation", "mean_over_trials"]
+    assert (read, waiting) == (5, 0)
+    assert [problem.split(" (")[0] for problem in problems] == [
+        f"analysis {name}: cannot be prepared as its run prepares it" for name in refused
+    ]
+    assert all("sets side by side timing records of different machines" in problem for problem in problems)
+    analysis_io.run_analysis(analyses["per_cell"], results)
+    for name in refused:
+        with pytest.raises(ValueError, match="sets side by side timing records of different machines"):
+            analysis_io.run_analysis(analyses[name], results)
+
+
+def _toy_with(toy: Path, analyses: str, datasets: str = ""):
+    """``(problems, checked, waiting, study)``: the study of *toy* with the *analyses*, YAML list entries, declared after its own and the *datasets*, YAML list entries, as its ``datasets:``, and what :func:`tvbo.utils.study_checks.binding_problems` finds for it."""
+    if datasets:
+        (toy / "Toy2000.yaml").write_text(RECIPE + f"datasets:\n{textwrap.indent(textwrap.dedent(datasets), '  ')}")
+    study = _with_analyses(toy, analyses)
+    return *checks.binding_problems(study, toy / "derivatives" / "tvbo"), study
+
+
+@pytest.mark.parametrize(
+    "declared, refusal",
+    [
+        (
+            "skips_padding_along: [nowhere]\narguments: {a: {used: {analysis: source, output: present}}}",
+            "analysis 'refused': `skips_padding_along` names 'nowhere', neither an axis or coordinate an argument carries",
+        ),
+        (
+            "arguments: {a: {used: {analysis: source, output: present}, join: {dim: x, to: b}}}",
+            "analysis 'refused', argument 'a': `join.to: b` names no other argument of this analysis",
+        ),
+        (
+            "arguments: {a: {used: {analysis: source, output: present, reconcile: by_label}}}",
+            "analysis 'refused', argument 'a': `reconcile: by_label` matches nodes by label, and it carries no axis labelled with names",
+        ),
+    ],
+    ids=["skipped-axis-no-argument-carries", "join-to-no-argument", "by-label-without-names"],
+)
+def test_what_the_run_refuses_once_every_argument_is_read_is_listed_for_the_analysis(toy, declared, refusal):
+    """`skips_padding_along` naming an axis no argument carries, a `join` to no other argument and a `reconcile: by_label` on an argument without names are refused by the run once every argument is read, each argument readable alone: the analysis is listed, with the run's error."""
+    problems, read, waiting, study = _toy_with(
+        toy, "- name: refused\n  callable: {module: numpy, name: mean}\n" + textwrap.indent(declared, "  ") + "\n"
+    )
+    assert (len(problems), read, waiting) == (3, 3, 1)
+    assert problems[2].startswith(f"analysis refused: cannot be prepared as its run prepares it (ValueError: {refusal}")
+    with pytest.raises(ValueError, match=re.escape(refusal)):
+        analysis_io.run_analysis(study.analyses[-1], toy / "derivatives" / "tvbo")
+
+
+@pytest.mark.parametrize(
+    "declared, error, refusal",
+    [
+        (
+            "callable: {module: tvbo.analysis.statistics, name: at_optimum}\narguments: {scores: {used: {analysis: source, output: present}}, value: {value: 1}, direction: {value: max}}",
+            ValueError,
+            "analysis 'refused': reads no argument named `scores`",
+        ),
+        (
+            "callable: {module: numpy, name: mean}\nequation: {rhs: 2 * a}\narguments: {a: {used: {analysis: source, output: present}}}",
+            ValueError,
+            "analysis 'refused': declares `equation:` beside `callable`",
+        ),
+        (
+            "callable: {module: numpy, name: mean}\nexecution: {timing: {repeats: 1}}\narguments: {a: {used: {analysis: source, output: present}}}",
+            NotImplementedError,
+            "analysis 'refused' declares `execution.timing`, and only an analysis that runs a command",
+        ),
+        (
+            "callable: {module: numpy, name: mean}\nexecution: {backend: julia}\narguments: {a: {used: {analysis: source, output: present}}}",
+            NotImplementedError,
+            "analysis 'refused' declares `execution.backend: julia`, which has no analysis renderer",
+        ),
+    ],
+    ids=["argument-nothing-reads", "two-forms", "timing-on-a-backend-that-does-not-time", "backend-without-a-renderer"],
+)
+def test_what_the_run_refuses_before_it_dispatches_a_call_is_listed_for_the_analysis(toy, declared, error, refusal):
+    """An argument `at_optimum` does not take, `scores` misspelt for `score`, an equation beside the callable, `execution.timing` on the in-process backend, which times nothing, and a backend that renders no analysis are refused by the run before it dispatches a call, its callable imported to read which arguments it takes: the analysis is listed, with the run's error."""
+    problems, read, waiting, study = _toy_with(toy, "- name: refused\n" + textwrap.indent(declared, "  ") + "\n")
+    assert (len(problems), read, waiting) == (3, 3, 1)
+    assert problems[2].startswith(f"analysis refused: cannot be prepared as its run prepares it ({error.__name__}: {refusal}")
+    with pytest.raises(error, match=re.escape(refusal)):
+        analysis_io.run_analysis(study.analyses[-1], toy / "derivatives" / "tvbo")
+
+
+def test_timing_records_of_two_machine_classes_are_refused_across_the_arguments(toy):
+    """Two arguments read the timing records of a Xeon and of an EPYC, each readable alone: the analysis that sets them side by side is listed, as its run is refused."""
+    results = toy / "derivatives" / "tvbo"
+    for name, cpu in (("on_xeon", "Xeon"), ("on_epyc", "EPYC")):
+        wall_time = xr.DataArray(np.ones(2), dims=["evaluation"], attrs={"cpu_model": cpu})
+        xr.Dataset({"observation__wall_time": wall_time}).to_netcdf(container_path(name, results), engine="h5netcdf")
+    problems, read, waiting, study = _toy_with(
+        toy,
+        """\
+          - name: on_xeon
+            callable: {module: tvbo.analysis.statistics, name: at_optimum}
+            arguments: {score: {value: 1}, value: {value: 1}, direction: {value: max}}
+          - name: on_epyc
+            callable: {module: tvbo.analysis.statistics, name: at_optimum}
+            arguments: {score: {value: 1}, value: {value: 1}, direction: {value: max}}
+          - name: compare
+            callable: {module: numpy, name: allclose}
+            arguments:
+              a: {used: {analysis: on_xeon, output: wall_time}}
+              b: {used: {analysis: on_epyc, output: wall_time}}
+        """,
+    )
+    assert (len(problems), read, waiting) == (3, 4, 1)
+    assert problems[2].startswith(
+        "analysis compare: cannot be prepared as its run prepares it (ValueError: analysis 'compare': sets side by side timing records of different machines, argument 'a' from Xeon and argument 'b' from EPYC"
+    )
+    with pytest.raises(ValueError, match="argument 'a' from Xeon and argument 'b' from EPYC"):
+        analysis_io.run_analysis(study.analyses[-1], results)
+
+
+def test_a_cohort_not_on_this_machine_waits_beside_a_run_entry_that_is_there(toy):
+    """A stack reads the container of `source`, which is there, and a cohort whose files are not on this machine: the analysis waits for the cohort and blames no file."""
+    problems, read, waiting, _ = _toy_with(
+        toy,
+        """\
+          - name: reads_a_cohort_too
+            callable: {module: numpy, name: mean}
+            arguments:
+              a:
+                stack:
+                  dims: [k]
+                  entries:
+                    - {labels: {k: {value: run}}, used: {analysis: source, output: present}}
+                    - {labels: {k: {value: cohort}}, used: {cohort: four, query: {atlas: Toy, desc: SC, suffix: relmat}, output: weight}}
+        """,
+        datasets="""\
+          - dataset_id: elsewhere
+            bids_root: not_on_this_machine
+            cohorts: [{cohort_id: four, members: ["01"]}]
+        """,
+    )
+    assert (len(problems), read, waiting) == (2, 3, 2)
+    assert not any("reads_a_cohort_too" in problem for problem in problems)
+
+
+def test_a_declaration_error_is_worded_as_the_argument_s(toy):
+    """An argument that declares both `value` and `used` is listed for that argument, worded as the run refuses it, and blames no file."""
+    problems, read, waiting, _ = _toy_with(
+        toy,
+        """\
+          - name: value_and_used
+            callable: {module: numpy, name: mean}
+            arguments: {a: {value: 1, used: {analysis: source, output: present}}}
+        """,
+    )
+    assert (len(problems), read, waiting) == (3, 3, 1)
+    assert problems[2] == (
+        "analysis value_and_used, argument a: cannot be read as its run reads it (ValueError: analysis 'value_and_used', argument 'a': `value` and `used` are mutually exclusive — an argument is either a literal or a sourced array.)"
+    )
+
+
+def test_an_argument_whose_container_is_there_is_read_beside_one_that_waits(toy):
+    """`a` reads `reads_present`, an analysis not run yet, and `b` an output the container of `source` does not hold: `b` is listed with the run's error, and the analysis waits for `a`."""
+    problems, read, waiting, _ = _toy_with(
+        toy,
+        """\
+          - name: one_waits
+            callable: {module: numpy, name: allclose}
+            arguments:
+              a: {used: {analysis: reads_present, output: mean}}
+              b: {used: {analysis: source, output: absent}}
+        """,
+    )
+    assert (len(problems), read, waiting) == (3, 3, 2)
+    assert problems[2].startswith("analysis one_waits, argument b: cannot be read as its run reads it (KeyError: ")
+
+
+def test_every_argument_whose_read_fails_is_listed(toy):
+    """`a` and `b` read outputs the container of `source` does not hold: each is listed with the run's error, though the run is refused at `a` alone."""
+    problems, read, waiting, _ = _toy_with(
+        toy,
+        """\
+          - name: both_fail
+            callable: {module: numpy, name: allclose}
+            arguments:
+              a: {used: {analysis: source, output: absent}}
+              b: {used: {analysis: source, output: gone}}
+        """,
+    )
+    assert (len(problems), read, waiting) == (4, 4, 1)
+    assert [problem.partition(" (")[0] for problem in problems[2:]] == [
+        f"analysis both_fail, argument {argument}: cannot be read as its run reads it" for argument in ("a", "b")
+    ]
+    assert all("(KeyError: " in problem for problem in problems[2:])
+
+
+@pytest.mark.parametrize(
+    "declared, listed",
+    [
+        (
+            "callable: {module: reads_a_missing_table, name: reduce}\narguments: {x: {value: 1}}",
+            "analysis refused: cannot be prepared as its run prepares it (FileNotFoundError: ",
+        ),
+        (
+            "callable: {module: numpy, name: mean}\narguments: {a: {used: {iri: tvbo:networks/NoSuchNet, output: weight}}}",
+            "analysis refused, argument a: cannot be read as its run reads it (FileNotFoundError: ",
+        ),
+    ],
+    ids=["module-that-cannot-be-imported", "misspelt-network"],
+)
+def test_a_missing_file_that_no_reference_locates_is_listed_and_not_waited_for(toy, declared, listed):
+    """A study module that opens a file it does not find as it is imported, and an `iri` naming `NoSuchNet`, which is no network, raise `FileNotFoundError` in the run; neither is a container, cohort or network file located and not on disk, so the analysis is listed with the run's error and does not wait."""
+    code = toy / "code"
+    code.mkdir()
+    (code / "reads_a_missing_table.py").write_text(
+        "TABLE = open(__file__ + '.csv').read()\n\n\ndef reduce(x):\n    return x\n"
+    )
+    problems, _, waiting, study = _toy_with(toy, "- name: refused\n" + textwrap.indent(declared, "  ") + "\n")
+    assert (len(problems), waiting) == (3, 1)
+    assert problems[2].startswith(listed)
+    with pytest.raises(FileNotFoundError) as refused:
+        analysis_io.run_analysis(study.analyses[-1], toy / "derivatives" / "tvbo")
+    assert f"(FileNotFoundError: {refused.value})" in problems[2]
+
+
+def test_a_study_module_that_exits_as_it_is_imported_is_listed_and_the_report_finishes(scaffold):
+    """A module in `code/` that calls `sys.exit(0)` as it is imported, the callable of an analysis, is listed for that analysis, and `tvbo validate study` finishes its report and exits non-zero rather than with the module's status."""
+    (scaffold / "code" / "exits_at_import.py").write_text("import sys\n\nsys.exit(0)\n")
+    recipe = scaffold / "Demo1999.yaml"
+    recipe.write_text(
+        recipe.read_text()
+        + "analyses:\n  - {name: exits, callable: {module: exits_at_import, name: reduce}, arguments: {x: {value: 1}}}\n"
+    )
+    result = CliRunner().invoke(app, ["validate", "study", str(scaffold)])
+    assert result.exit_code != 0
+    assert "  analysis exits: cannot be prepared as its run prepares it (SystemExit: 0)\n" in result.output
+    assert "1 problem(s) in" in result.output
+
+
+def test_each_path_a_command_takes_is_listed_for_its_own_argument(toy):
+    """A command takes `program`, a file not on disk, and `log`, a file reference that declares a `sel`, as paths, and reads `w` from an output the container of `source` does not hold: each is listed for its argument with the run's error, though the run is refused at `program` alone."""
+    problems, read, waiting, study = _toy_with(
+        toy,
+        """\
+          - name: paths
+            execution: {backend: command}
+            callable: {name: toy, command: {argv: ["{program}", "{log}", "{w}"], outputs: {total: {file: total.txt}}}}
+            arguments:
+              program: {used: {iri: sourcedata/missing.py}}
+              log: {used: {iri: log.txt, sel: {x: 1}}}
+              w: {used: {analysis: source, output: absent}}
+        """,
+    )
+    assert (len(problems), read, waiting) == (5, 3, 1)
+    assert [problem.partition(" (")[0] for problem in problems[2:]] == [
+        f"analysis paths, argument {argument}: cannot be read as its run reads it" for argument in ("program", "log", "w")
+    ]
+    assert [problem.partition(" (")[2].partition(":")[0] for problem in problems[2:]] == [
+        "FileNotFoundError",
+        "ValueError",
+        "KeyError",
+    ]
+    with pytest.raises(FileNotFoundError, match="argument 'program'"):
+        analysis_io.run_analysis(study.analyses[-1], toy / "derivatives" / "tvbo", source_dir=toy)
 
 
 IRI_STUDY = """\

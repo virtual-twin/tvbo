@@ -73,6 +73,20 @@ def declared_class(source) -> str | None:
     return str(declared).split(":")[-1] if declared else None
 
 
+def read_recorded(path: str | Path) -> Any:
+    """The document tvbo wrote to *path*, such as a container's sidecar, as plain data, by libyaml where it is installed: a study holds one full recipe per run, and the reader written in Python takes several times as long."""
+    return yaml.load(Path(path).read_text(encoding="utf-8"), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+
+
+def declares_study(text: str) -> bool:
+    """Whether the YAML *text* is a ``SimulationStudy``: its ``tvbo_class`` envelope says so, or, without one, its shape does (``experiments`` with a ``title``, ``simulation_experiments``, or ``studies``), the reading ``tvbo run`` gives a recipe."""
+    declared = declared_class(text)
+    return declared == "SimulationStudy" or (
+        declared is None
+        and ("simulation_experiments" in text or ("experiments:" in text and "title:" in text) or "studies:" in text)
+    )
+
+
 def _flatten_map_constructor(loader: yaml.Loader, node: yaml.MappingNode, deep: bool = False) -> dict:
     """The mapping constructor: a duplicate key is refused, and a ``<<:`` merge key is honoured.
 

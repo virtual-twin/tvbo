@@ -167,12 +167,12 @@ def _accumulate(component_types, name):
     }
 
 
-# Annotation properties recording each type's locally-declared LEMS slots.
+# Annotation properties recording each type's locally-declared LEMS slots, labelled as NeuroML's beside the TVB-O properties of the same words.
 _ANNOT = {
-    "exposes": (NML.exposes, "exposes", "A quantity this NeuroML ComponentType exposes."),
-    "requires": (NML.requires, "requires", "A quantity this NeuroML ComponentType requires from its context."),
-    "eventPort": (NML.eventPort, "event port", "An event port declared by this NeuroML ComponentType."),
-    "hasParameter": (NML.hasParameter, "has parameter", "A parameter declared by this NeuroML ComponentType."),
+    "exposes": (NML.exposes, "exposes (NeuroML)", "A quantity this NeuroML ComponentType exposes."),
+    "requires": (NML.requires, "requires (NeuroML)", "A quantity this NeuroML ComponentType requires from its context."),
+    "eventPort": (NML.eventPort, "event port (NeuroML)", "An event port declared by this NeuroML ComponentType."),
+    "hasParameter": (NML.hasParameter, "has parameter (NeuroML)", "A parameter declared by this NeuroML ComponentType."),
 }
 
 

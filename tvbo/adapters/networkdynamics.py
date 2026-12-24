@@ -20,6 +20,7 @@ from tvbo.adapters.base import (
 from tvbo.adapters.julia_model import initial_state_draws
 from tvbo.data.array_formats import sender_row
 from tvbo.export.registry import StartKind
+from tvbo.templates.base.utils import transmitted_states
 
 if TYPE_CHECKING:
     from tvbo.data.types import ExperimentResult, SimulationResult
@@ -161,20 +162,10 @@ def _is_julia_body(text: str) -> bool:
     return "\n" in text.strip() or "e_dst[" in text or "obsout[" in text
 
 
-def vertex_outputs(model, coupling) -> list[str]:
-    """The states a vertex of *model* outputs, in the order every edge reads them.
-
-    They are the states the coupling transmits, `gathered_states`: its ``incoming_states``, else the model's coupling variables, so ``x_j[k]`` is the ``k``-th of them here as on every other backend. A model marking none outputs all its states.
-    """
-    from tvbo.templates.base.utils import gathered_states
-
-    return gathered_states(model, coupling) or list(model.state_variables)
-
-
 def edge_expression(text: str, coupling, model, parameters: list[str]) -> tuple[str, bool]:
     """*text*, one of *coupling*'s expressions, as Julia over an edge's arguments, and whether it holds one value per vertex output.
 
-    An edge reads the vertex outputs (`vertex_outputs`): ``v_src`` of the source, ``v_dst`` of the target. The names resolve as `coupling_bindings` resolves them for the other backends: ``x_j[k]`` and ``x_i[k]`` are the ``k``-th output (0-based) of the source and target; for a state the coupling declares in ``incoming_states`` or ``local_states``, ``<state>_j`` and ``<state>_i`` are its value at the source and target and its bare name its value at the source; the whole expression ``incoming_states`` or ``local_states`` is the one state the coupling declares, read at the source as tvboptim's identity pre-expression is. Unindexed ``x_j`` and ``x_i`` are the whole output vectors, so the expression is evaluated elementwise (``@.``) where a vertex outputs several states and on the first output otherwise; they keep that meaning where a state is named ``x``.
+    An edge reads the vertex outputs (`transmitted_states`): ``v_src`` of the source, ``v_dst`` of the target. The names resolve as `coupling_bindings` resolves them for the other backends: ``x_j[k]`` and ``x_i[k]`` are the ``k``-th output (0-based) of the source and target; for a state the coupling declares in ``incoming_states`` or ``local_states``, ``<state>_j`` and ``<state>_i`` are its value at the source and target and its bare name its value at the source; the whole expression ``incoming_states`` or ``local_states`` is the one state the coupling declares, read at the source as tvboptim's identity pre-expression is. Unindexed ``x_j`` and ``x_i`` are the whole output vectors, so the expression is evaluated elementwise (``@.``) where a vertex outputs several states and on the first output otherwise; they keep that meaning where a state is named ``x``.
 
     Raises:
         NotImplementedError: A name that is neither one of *parameters* nor resolves as above, a state no vertex output carries, a bare local state that other backends read at the target, an index past the outputs, a list-valued expression, or an identity expression over several states. Each would emit Julia that fails or reads another state.
@@ -188,7 +179,7 @@ def edge_expression(text: str, coupling, model, parameters: list[str]) -> tuple[
 
     name = coupling.name
     states = [s for s in model.state_variables if s not in parameters]
-    outputs = vertex_outputs(model, coupling)
+    outputs = transmitted_states(model, coupling)
     row = {s: k for k, s in enumerate(outputs, start=1)}
     incoming = [str(s) for s in as_list(getattr(coupling, "incoming_states", None))]
     local = [str(s) for s in as_list(getattr(coupling, "local_states", None))]
@@ -304,12 +295,12 @@ def coupling_split(coupling, model) -> dict:
     else:
         julia, elementwise = edge_expression(pre, coupling, model, carried)
         body = [f"e_dst .= {weight} .* ({julia})" if elementwise else f"e_dst[1] = {weight} * ({julia})"]
-        outdim = len(vertex_outputs(model, coupling)) if elementwise else 1
+        outdim = len(transmitted_states(model, coupling)) if elementwise else 1
     if declared_outsym and len(declared_outsym) != outdim:
         raise NotImplementedError(
             f"coupling {coupling.name} names {len(declared_outsym)} outputs, {declared_outsym}, and its pre_expression sends {outdim} value(s) along each edge."
         )
-    outsym = declared_outsym or (["coupling"] if outdim == 1 else [f"flow_{s}" for s in vertex_outputs(model, coupling)])
+    outsym = declared_outsym or (["coupling"] if outdim == 1 else [f"flow_{s}" for s in transmitted_states(model, coupling)])
     observed_bodies = []
     for k, (obs, text) in enumerate(zip(observables, observed, strict=True), start=1):
         if _is_julia_body(text):
@@ -608,11 +599,11 @@ class NetworkDynamicsAdapter(BaseAdapter):
 
     @staticmethod
     def vertex_layout(model, coupling, outsym: list[str], hold: bool) -> dict:
-        """How a vertex of *model* meets the edges of *coupling*, which send it the inputs *outsym*: the ``outputs`` it sends (`vertex_outputs`) as the ``mask`` its `StateMask` selects, the ``insym`` naming its inputs, and the ``held`` parameters it reads them from where it holds its input (`holds_coupling`).
+        """How a vertex of *model* meets the edges of *coupling*, which send it the inputs *outsym*: the ``outputs`` it sends (`transmitted_states`) as the ``mask`` its `StateMask` selects, the ``insym`` naming its inputs, and the ``held`` parameters it reads them from where it holds its input (`holds_coupling`).
 
         The inputs are named wherever a vertex holds them, since the callback finds each vertex's input by name, and wherever the model has more than one coupling input and the coupling names its outputs.
         """
-        outputs = vertex_outputs(model, coupling)
+        outputs = transmitted_states(model, coupling)
         order = list(model.state_variables)
         rows = [order.index(s) + 1 for s in outputs]
         mask = (

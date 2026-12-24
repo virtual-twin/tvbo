@@ -5095,6 +5095,18 @@ wheels = [
 ]
 
 [[package]]
+name = "openminds"
+version = "0.6.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "rfc3987" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e0/23/ff6a7f3e5803dc831c494cfe4d38cb7f62c2982cdbc9a28e1f08b6c8e257/openminds-0.6.1.tar.gz", hash = "sha256:60388817d066568a4500ed503eb12efcecf1cb0e1a8d7e6de7579d3a09326a06", size = 4935302, upload-time = "2026-09-11T09:11:36.199Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c4/d4/1c5cd10f4c6510806d0c2a415f93ecb404695b7518d51810b2d2cbfa95d2/openminds-0.6.1-py3-none-any.whl", hash = "sha256:41cfb6ee610b9cf109767ec9acba653fdc5549249c287d1002f7813fc91d85b3", size = 6825389, upload-time = "2026-09-11T09:11:32.989Z" },
+]
+
+[[package]]
 name = "openpyxl"
 version = "3.1.5"
 source = { registry = "https://pypi.org/simple" }
@@ -6308,7 +6320,7 @@ wheels = [
 
 [[package]]
 name = "pyrates"
-version = "1.0.9"
+version = "1.2.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "networkx" },
@@ -6318,9 +6330,9 @@ dependencies = [
     { name = "scipy" },
     { name = "sympy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2e/a0/ed6a73fe77ef1c644964e22e327f4c923f3e508bf3bada1fa6c164785610/pyrates-1.0.9.tar.gz", hash = "sha256:fae5bfb85173e7b6b699a96bbe96931e595cd6e1a447605c8aa5b180f66b81d8", size = 122590, upload-time = "2025-08-14T00:09:53.935Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d6/98/b1910212bd6e27100c7a1f97978f147ddae121761b0105e7509f27d45e10/pyrates-1.2.3.tar.gz", hash = "sha256:eb02c8d68efb5be54d455d136bd8078b1ba73c2ed62e1eea1effda28cde81452", size = 181443, upload-time = "2026-06-12T19:14:37.23Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d2/92/5cb32e18da8a803b4a99ad7b9522481336ccfe5ebee514fa7cdd52afa479/pyrates-1.0.9-py3-none-any.whl", hash = "sha256:baa1c667c8258d33991ffd4dc589e80b5daa428822c4d3f1b69edfcbbc0894f5", size = 170470, upload-time = "2025-08-14T00:09:52.622Z" },
+    { url = "https://files.pythonhosted.org/packages/1c/46/93887aee0094334a9eb07611c9d63ed655e4f85090ef5289e14ab1bf395d/pyrates-1.2.3-py3-none-any.whl", hash = "sha256:723fe41a07bad3be49fa4e77c70dd28db569fce44113b634561019a173f56eee", size = 230415, upload-time = "2026-06-12T19:14:36.059Z" },
 ]
 
 [[package]]
@@ -8635,6 +8647,7 @@ all = [
     { name = "graphviz" },
     { name = "ipython" },
     { name = "juliacall" },
+    { name = "juliapkg" },
     { name = "jupyter" },
     { name = "libigl" },
     { name = "librosa" },
@@ -8656,6 +8669,7 @@ all = [
     { name = "numba", version = "0.64.0", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
     { name = "numpyro", version = "0.19.0", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'" },
     { name = "numpyro", version = "0.20.0", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
+    { name = "openminds" },
     { name = "optax", version = "0.2.5", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'" },
     { name = "optax", version = "0.2.7", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
     { name = "potpourri3d" },
@@ -8738,6 +8752,7 @@ docs = [
 ]
 julia = [
     { name = "juliacall" },
+    { name = "juliapkg" },
     { name = "tree-sitter" },
     { name = "tree-sitter-julia" },
 ]
@@ -8771,6 +8786,9 @@ neuron = [
 ontology = [
     { name = "linkml" },
     { name = "pybtex" },
+]
+openminds = [
+    { name = "openminds" },
 ]
 pde = [
     { name = "meshio" },
@@ -8847,6 +8865,8 @@ requires-dist = [
     { name = "jsonschema", specifier = ">=4.0.0" },
     { name = "juliacall", marker = "extra == 'all'", specifier = ">=0.9.37" },
     { name = "juliacall", marker = "extra == 'julia'", specifier = ">=0.9.37" },
+    { name = "juliapkg", marker = "extra == 'all'", specifier = ">=0.1.27,<0.2" },
+    { name = "juliapkg", marker = "extra == 'julia'", specifier = ">=0.1.27,<0.2" },
     { name = "jupyter", marker = "extra == 'all'" },
     { name = "jupyter", marker = "extra == 'docs'" },
     { name = "libigl", marker = "extra == 'all'", specifier = ">=2.6.2" },
@@ -8900,6 +8920,8 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.0.0" },
     { name = "numpyro", marker = "extra == 'all'" },
     { name = "numpyro", marker = "extra == 'tvboptim'" },
+    { name = "openminds", marker = "extra == 'all'", specifier = ">=0.6.1" },
+    { name = "openminds", marker = "extra == 'openminds'", specifier = ">=0.6.1" },
     { name = "openpyxl", specifier = ">=3.1.0" },
     { name = "optax", marker = "extra == 'all'" },
     { name = "optax", marker = "extra == 'tvboptim'" },
@@ -8932,8 +8954,8 @@ requires-dist = [
     { name = "pypandoc", marker = "extra == 'docs'", specifier = ">=1.15" },
     { name = "pypdf", marker = "extra == 'all'", specifier = ">=5.1.0" },
     { name = "pypdf", marker = "extra == 'docs'", specifier = ">=5.1.0" },
-    { name = "pyrates", marker = "extra == 'all'", specifier = ">=1.0.0" },
-    { name = "pyrates", marker = "extra == 'pyrates'", specifier = ">=1.0.0" },
+    { name = "pyrates", marker = "extra == 'all'", specifier = ">=1.1.0" },
+    { name = "pyrates", marker = "extra == 'pyrates'", specifier = ">=1.1.0" },
     { name = "python-levenshtein", marker = "extra == 'all'", specifier = ">=0.26.1" },
     { name = "python-levenshtein", marker = "extra == 'knowledge'", specifier = ">=0.26.1" },
     { name = "pyyaml", specifier = ">=6.0,!=6.0.4" },
@@ -8982,7 +9004,7 @@ requires-dist = [
     { name = "zarr", marker = "extra == 'all'", specifier = ">=3" },
     { name = "zarr", marker = "extra == 'zarr'", specifier = ">=3" },
 ]
-provides-extras = ["all", "api", "audio", "auto7p", "brian2", "capture", "cuda", "data", "docs", "julia", "knowledge", "lint", "mcp", "mesh", "neuroml", "neuron", "ontology", "pde", "pycuda", "pyrates", "tvb", "tvboptim", "workflow", "zarr"]
+provides-extras = ["all", "api", "audio", "auto7p", "brian2", "capture", "cuda", "data", "docs", "julia", "knowledge", "lint", "mcp", "mesh", "neuroml", "neuron", "ontology", "openminds", "pde", "pycuda", "pyrates", "tvb", "tvboptim", "workflow", "zarr"]
 
 [[package]]
 name = "tvboptim"

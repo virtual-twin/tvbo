@@ -106,7 +106,7 @@ def test_every_kind_of_sheet_equals_what_pandas_reads(workbook):
 def test_a_dim_is_indexed_by_a_column_under_another_header_with_the_unit_of_its_labels(workbook):
     trace = _convert(workbook, TRACE)["trace"]
     assert trace.dims == ("time", "node")
-    assert list(trace.time.values) == [0.0, 4.0] and trace.time.attrs == {"unit": "ms"}
+    assert list(trace.time.values) == [0.0, 4.0] and trace.time.attrs == {"units": "ms"}
     assert list(trace.node.values) == [0, 1] and trace.node.dtype.kind == "i"
 
 
@@ -122,7 +122,11 @@ def test_a_matrix_is_labelled_by_position_on_both_dims(workbook):
     [
         ({"t": {"column": "0"}}, ValueError, "indexes 't', which is not among its dims"),
         ({"time": {"column": "absent"}}, KeyError, "no column 'absent'"),
-        ({"time": {"column": "0", "positional": True}}, ValueError, "either a column or its position"),
+        (
+            {"time": {"column": "0", "positional": True}},
+            ValueError,
+            "labelled by one of a column, a column of another table, its position",
+        ),
         ({"time": {"column": "0"}, "node": {"column": "1"}}, ValueError, "labelled by its headers or by position"),
     ],
     ids=["undeclared dim", "absent column", "column and position", "a column on the header axis"],
@@ -295,8 +299,8 @@ def test_an_analysis_converts_once_and_a_downstream_reference_reads_the_containe
 
     with xr.open_dataset(path, engine="h5netcdf") as ds:
         assert sorted(ds.data_vars) == sorted(f"observation__{v['name']}" for v in VARIABLES)
-        assert ds["observation__weight"].attrs == {"unit": "dimensionless", "locus": "Fig. 8a"}
-        assert ds["time"].attrs == {"unit": "ms"}
+        assert ds["observation__weight"].attrs == {"units": "dimensionless", "locus": "Fig. 8a"}
+        assert ds["time"].attrs == {"units": "ms"}
     ref = SimpleNamespace(
         analysis="source_data", experiment=None, cohort=None, iri=None, output="loss", sel=None, transform=None, reconcile=None
     )

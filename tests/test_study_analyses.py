@@ -93,11 +93,11 @@ def test_a_bare_array_return_is_keyed_by_the_analysis_name(tmp_path, calls):
 
 def test_a_bare_array_takes_the_dims_its_analysis_declares(tmp_path, calls):
     """The in-process renderer binds a declared ``dims:`` as the tvboptim one does, rather than naming the axes ``<key>_d<i>``."""
-    analysis_io.run_analysis(_analysis("eye", "square", {"n": {"value": 2}}, dims=["node", "node_j"]), tmp_path)
+    analysis_io.run_analysis(_analysis("eye", "square", {"n": {"value": 2}}, dims=["node_i", "node_j"]), tmp_path)
 
     ds = xr.open_dataset(tmp_path / "ana-eye_result.h5", engine="h5netcdf")
     try:
-        assert ds["observation__eye"].dims == ("node", "node_j")
+        assert ds["observation__eye"].dims == ("node_i", "node_j")
     finally:
         ds.close()
 
@@ -246,8 +246,9 @@ def test_a_sourced_argument_arrives_labelled_not_bare(tmp_path, calls):
     seen = {}
     analysis_io.run_analysis(_analysis("spec", "spectrum", {"n": {"value": 4}}), tmp_path)
     calls.total = lambda power=None: seen.setdefault("power", power) and {"sum": 0.0}
-    kwargs = analysis_io._kwargs_of(
-        _analysis("agg", "total", {"power": {"used": {"analysis": "spec", "output": "power"}}}), tmp_path
+    kwargs, _ = analysis_io._kwargs_of(
+        _analysis("agg", "total", {"power": {"used": {"analysis": "spec", "output": "power"}}}),
+        analysis_io.reference_context(tmp_path),
     )
 
     assert isinstance(kwargs["power"], xr.DataArray)
@@ -325,15 +326,19 @@ def _stored(tmp_path, calls, **arrays):
         analysis_io.run_analysis(_analysis(name, name), tmp_path)
 
 
+def _used(name, **stated):
+    return {"used": {"analysis": name, "output": "v", **stated}}
+
+
 def _by_label(name):
-    return {"used": {"analysis": name, "output": "v", "reconcile": "by_label"}}
+    return _used(name, reconcile="by_label")
 
 
 def _both_by_label():
     return {"sim": _by_label("sim"), "emp": _by_label("emp")}
 
 
-def _pair(tmp_path, calls, arguments, returns=None, **kw):
+def _pair(tmp_path, calls, arguments, returns=None, datasets=None, **kw):
     """Run analysis ``pair`` on *arguments* and return what its callable was handed; the callable returns ``returns(**arguments)``, else a scalar, into ``ana-pair_result.h5``."""
     seen = {}
 
@@ -342,7 +347,7 @@ def _pair(tmp_path, calls, arguments, returns=None, **kw):
         return returns(**given) if returns else {"r": 0.0}
 
     calls.pair = pair
-    analysis_io.run_analysis(_analysis("pair", "pair", arguments, **kw), tmp_path)
+    analysis_io.run_analysis(_analysis("pair", "pair", arguments, **kw), tmp_path, datasets=datasets)
     return seen
 
 
@@ -378,8 +383,8 @@ def test_by_label_arguments_that_share_a_node_order_keep_it(tmp_path, calls):
         (
             _per_node(["n2", "n0", "n1"]),
             _per_node(["n1", "n2", "n0"]),
-            {"sim": {"used": {"analysis": "sim", "output": "v"}}, "emp": _by_label("emp")},
-            "no other argument of it declares it",
+            {"sim": _used("sim", reconcile="none"), "emp": _by_label("emp")},
+            "no other argument of it names the same nodes",
         ),
         (
             _per_node(["n2", "n0", "n1"]),
@@ -402,7 +407,7 @@ def test_by_label_arguments_that_share_a_node_order_keep_it(tmp_path, calls):
     ],
     ids=[
         "a-label-the-other-lacks",
-        "the-only-by-label-argument",
+        "beside-an-argument-in-its-stored-order",
         "no-labelled-axis",
         "an-unlabelled-node-axis-beside-a-labelled-band",
         "a-half-labelled-matrix",
@@ -416,17 +421,306 @@ def test_a_by_label_argument_it_cannot_match_is_refused_by_name(tmp_path, calls,
         _pair(tmp_path, calls, arguments)
 
 
+@pytest.mark.parametrize("stated", [{}, {"reconcile": "by_label"}], ids=["unset", "by_label"])
 @pytest.mark.parametrize(
-    "mask",
-    [{"used": {"analysis": "mask", "output": "v"}}, {"value": [1.0, 0.0, 1.0]}],
-    ids=["a-mask-from-the-same-source", "a-per-node-literal"],
+    ("mask", "argument"),
+    [
+        (_per_node(None), _used("mask")),
+        (_per_node(None).rename(node="band"), _used("mask")),
+        (_per_node(["n2", "n0", "n7"]), _used("mask")),
+        (_per_node(["n0", "n1", "n2"]), {"value": [1.0, 0.0, 1.0]}),
+        (_fc(["n2", "n0", "n1"], both_axes=False), _used("mask")),
+    ],
+    ids=[
+        "an-unlabelled-mask",
+        "under-another-name",
+        "naming-some-of-the-nodes",
+        "a-per-node-literal",
+        "a-half-labelled-matrix",
+    ],
 )
-def test_an_argument_beside_by_label_arguments_that_move_is_refused_unless_it_declares_by_label(tmp_path, calls, mask):
-    """A mask stored on `sim`'s node order stayed in it while the two `by_label` FCs moved to their sorted labels, and the callable paired it with them by position (G207)."""
+def test_an_argument_that_cannot_follow_those_that_move_is_refused(tmp_path, calls, stated, mask, argument):
+    """An axis of the node count that does not name the nodes would stay in its order while the two FCs move to their sorted names, and be paired with them by position."""
+    _stored(tmp_path, calls, sim=_fc(["n2", "n0", "n1"]), emp=_fc(["n1", "n2", "n0"]), mask=mask)
+    both = {"sim": _used("sim", **stated), "emp": _used("emp", **stated)}
+
+    with pytest.raises(ValueError, match=r"analysis 'pair', argument 'mask': .*by position.*`reconcile: none`"):
+        _pair(tmp_path, calls, {**both, "mask": argument})
+
+
+def test_an_argument_naming_the_same_nodes_follows_by_label_arguments(tmp_path, calls):
     _stored(tmp_path, calls, sim=_fc(["n2", "n0", "n1"]), emp=_fc(["n1", "n2", "n0"]), mask=_per_node(["n2", "n0", "n1"]))
 
-    with pytest.raises(ValueError, match=r"analysis 'pair', argument 'mask': .*without declaring `reconcile: by_label`"):
-        _pair(tmp_path, calls, {**_both_by_label(), "mask": mask})
+    seen = _pair(tmp_path, calls, {**_both_by_label(), "mask": _used("mask")})
+
+    assert list(seen["mask"]["node"].values) == list(seen["sim"]["node_i"].values) == ["n0", "n1", "n2"]
+    np.testing.assert_array_equal(seen["mask"].values, [0.0, 1.0, 2.0])
+
+
+@pytest.mark.parametrize("declared", [("sim", "emp"), ("emp", "sim")], ids=["sim-first", "emp-first"])
+def test_arguments_that_name_the_same_nodes_in_different_orders_are_matched_by_name(tmp_path, calls, declared):
+    """Undeclared, every axis of every argument lands on one order, whichever argument is declared first; an axis of other names, a repeated one, or numbers keeps its own."""
+    emp = _fc(["n1", "n2", "n0"]).expand_dims(band=_BANDS[::-1]).copy()
+    trials = xr.DataArray(np.arange(6.0), dims=["trial"], coords={"trial": ["n0", "n0", "n1", "n1", "n2", "n2"]})
+    _stored(tmp_path, calls, sim=_per_node(["n2", "n0", "n1"]), emp=emp, trials=trials)
+
+    seen = _pair(tmp_path, calls, {key: _used(key) for key in (*declared, "trials")})
+
+    for axis in (seen["sim"]["node"], seen["emp"]["node_i"], seen["emp"]["node_j"]):
+        assert list(axis.values) == ["n0", "n1", "n2"]
+    np.testing.assert_array_equal(seen["sim"].values, [0.0, 1.0, 2.0])
+    np.testing.assert_array_equal(seen["emp"].isel(band=0).values, _fc(["n0", "n1", "n2"]).values)
+    assert list(seen["emp"]["band"].values) == _BANDS[::-1]
+    np.testing.assert_array_equal(seen["trials"].values, np.arange(6.0))
+
+
+@pytest.mark.parametrize("node_sets", [("n2", "n0", "n1"), ("n1", "n0"), ("m1", "m0", "m2"), None], ids=str)
+def test_arguments_that_do_not_name_the_same_nodes_are_read_as_stored(tmp_path, calls, node_sets):
+    """The same order, fewer nodes, other names and no names leave nothing to match, so nothing moves and nothing is refused; the callable selects by name what it shares."""
+    _stored(tmp_path, calls, sim=_per_node(["n2", "n0", "n1"]), emp=_per_node(node_sets and list(node_sets)))
+
+    seen = _pair(tmp_path, calls, {"sim": _used("sim"), "emp": _used("emp")})
+
+    assert list(seen["sim"]["node"].values) == ["n2", "n0", "n1"]
+    np.testing.assert_array_equal(seen["emp"].values, _per_node(node_sets and list(node_sets)).values)
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [{"sim": _used("sim")}, {"sim": _used("sim"), "emp": _used("emp", reconcile="none")}],
+    ids=["a-lone-argument", "beside-an-argument-in-its-stored-order"],
+)
+def test_an_argument_with_nothing_to_match_is_read_as_stored(tmp_path, calls, arguments):
+    _stored(tmp_path, calls, sim=_per_node(["n2", "n0", "n1"]), emp=_per_node(["n1", "n2", "n0"]))
+
+    seen = _pair(tmp_path, calls, arguments)
+
+    assert list(seen["sim"]["node"].values) == ["n2", "n0", "n1"]
+    if "emp" in seen:
+        assert list(seen["emp"]["node"].values) == ["n1", "n2", "n0"]
+
+
+REGION = {
+    "Left-Thalamus-Proper": 1.0,
+    "Right-Thalamus-Proper": 2.0,
+    "R_V1_ROI": 3.0,
+    "L_Thal": 1.0,
+    "R_Thal": 2.0,
+    "THALAMUS_LEFT": 1.0,
+    "THALAMUS_RIGHT": 2.0,
+}
+"""The value every array below carries for a region, under every spelling of it."""
+
+OURS = ["Left-Thalamus-Proper", "R_V1_ROI", "Right-Thalamus-Proper"]
+THEIRS = ["THALAMUS_RIGHT", "THALAMUS_LEFT", "R_V1_ROI"]
+SPELLED_BY = {
+    "alternate-names": {"aliases": {"Left-Thalamus-Proper": "THALAMUS_LEFT", "Right-Thalamus-Proper": "THALAMUS_RIGHT"}},
+    "parcellation": {"parcellation": {"atlas": {"name": "HCPMMP1"}}},
+    "bids-atlas": {"bids": {"atlas": "HCPMMP1"}},
+}
+"""What a network states that makes two spellings one region: its nodes' other names, its atlas, or the atlas its ``bids:`` block names."""
+
+
+def _from_network(tmp_path, source, name, labels, aliases=None, **declared):
+    """A ``used:`` of the matrix ``(i, j) -> 10 i + j`` of :data:`REGION` on *labels*, read from a network: a cohort's member file, a network an ``iri`` names, or beside the run of an experiment that froze it."""
+    from tvbo import Network
+
+    values = np.array([REGION[label] for label in labels])
+    net = Network.from_matrix(weights=10 * values[:, None] + values[None, :], labels=labels)
+    for slot, value in declared.items():
+        setattr(net, slot, value)
+    for node in net.nodes:
+        node.alternateName = [aliases[node.label]] if aliases and node.label in aliases else []
+    if source == "cohort":
+        path = tmp_path / name / "sub-01" / f"sub-01_desc-{name}_relmat.yaml"
+        used = {"cohort": name, "query": {"desc": name, "suffix": "relmat"}, "output": "weight"}
+    elif source == "iri":
+        path = tmp_path / f"{name}_network.yaml"
+        used = {"iri": str(path), "output": "weight"}
+    else:
+        number = len(list(tmp_path.glob("exp-*_result.h5"))) + 1
+        path = tmp_path / f"exp-{number}_model-M_network.yaml"
+        fc = xr.DataArray(
+            net.matrix("weight", format="dense"), dims=["node_i", "node_j"], coords={"node_i": labels, "node_j": labels}
+        )
+        fc.to_dataset(name="observation__fc").to_netcdf(tmp_path / f"exp-{number}_model-M_result.h5", engine="h5netcdf")
+        used = {"experiment": str(number), "output": "fc"}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    net.save(path)
+    return {"used": used}
+
+
+def _cohorts(tmp_path):
+    from tvbo.datamodel import Dataset
+
+    return [
+        Dataset(dataset_id=name, bids_root=str(tmp_path / name), cohorts=[{"cohort_id": name, "members": ["01"]}])
+        for name in ("ours", "theirs")
+    ]
+
+
+def _on_regions(seen):
+    """Each argument's axis labels and its matrix, a cohort's one member taken."""
+    for key, da in seen.items():
+        da = da.squeeze("subject") if "subject" in da.dims else da
+        yield key, list(map(str, da["node_i"].values)), list(map(str, da["node_j"].values)), da.values
+
+
+@pytest.mark.parametrize("stated", [{}, {"reconcile": "by_label"}], ids=["unset", "by_label"])
+@pytest.mark.parametrize("declares", SPELLED_BY)
+@pytest.mark.parametrize("source", ["cohort", "iri", "run"])
+@pytest.mark.parametrize("declared", [("ours", "theirs"), ("theirs", "ours")], ids=["ours-first", "theirs-first"])
+def test_arguments_that_spell_the_same_regions_differently_are_matched_through_the_aliases(
+    tmp_path, calls, source, declares, stated, declared
+):
+    """One region goes by two names in two sources that also order it differently: both come out on one set of names in one order, whichever is declared first, with each value at its region."""
+    arguments = {
+        "ours": _from_network(tmp_path, source, "ours", OURS, **SPELLED_BY[declares]),
+        "theirs": _from_network(tmp_path, source, "theirs", THEIRS),
+    }
+    for argument in arguments.values():
+        argument["used"].update(stated)
+
+    seen = _pair(tmp_path, calls, {key: arguments[key] for key in declared}, datasets=_cohorts(tmp_path))
+
+    values = np.array([REGION[label] for label in sorted(OURS)])
+    for _, rows, columns, matrix in _on_regions(seen):
+        assert rows == columns == sorted(OURS)
+        np.testing.assert_array_equal(matrix, 10 * values[:, None] + values[None, :])
+
+
+def test_an_argument_of_no_network_is_matched_through_the_aliases_of_another(tmp_path, calls):
+    """An analysis result names its regions as the source it was computed from did; an argument that only spells them otherwise is renamed where it stands."""
+    _stored(
+        tmp_path,
+        calls,
+        mask=xr.DataArray([1.0, 3.0, 2.0], dims=["node"], coords={"node": ["THALAMUS_LEFT", "R_V1_ROI", "THALAMUS_RIGHT"]}),
+    )
+
+    seen = _pair(
+        tmp_path,
+        calls,
+        {"ours": _from_network(tmp_path, "iri", "ours", OURS, **SPELLED_BY["parcellation"]), "mask": _used("mask")},
+    )
+
+    assert list(seen["mask"]["node"].values) == list(seen["ours"]["node_i"].values) == OURS
+    np.testing.assert_array_equal(seen["mask"].values, [1.0, 3.0, 2.0])
+
+
+@pytest.mark.parametrize(
+    ("theirs", "declares", "stated"),
+    [
+        (THEIRS, {}, {}),
+        (THEIRS, SPELLED_BY["parcellation"], {"reconcile": "none"}),
+        (THEIRS[1:], SPELLED_BY["parcellation"], {}),
+    ],
+    ids=["no-aliases", "stored-order-asked-for", "a-partial-overlap"],
+)
+def test_arguments_the_aliases_do_not_make_one_set_keep_their_names_and_order(tmp_path, calls, theirs, declares, stated):
+    arguments = {
+        "ours": _from_network(tmp_path, "iri", "ours", OURS, **declares),
+        "theirs": _from_network(tmp_path, "iri", "theirs", theirs, **declares),
+    }
+    arguments["theirs"]["used"].update(stated)
+
+    seen = _pair(tmp_path, calls, arguments)
+
+    assert {key: rows for key, rows, *_ in _on_regions(seen)} == {"ours": OURS, "theirs": theirs}
+
+
+@pytest.mark.parametrize(
+    "declared", [("ours", "bridge", "theirs"), ("theirs", "bridge", "ours")], ids=["ours-first", "theirs-first"]
+)
+def test_spellings_two_networks_each_link_to_a_third_are_one_region(tmp_path, calls, declared):
+    """No one network gives `Left-Thalamus-Proper` and `L_Thal` as aliases; each gives its own beside the `THALAMUS_LEFT` a third argument carries."""
+    short = {"L_Thal": "THALAMUS_LEFT", "R_Thal": "THALAMUS_RIGHT"}
+    arguments = {
+        "ours": _from_network(tmp_path, "iri", "ours", OURS, **SPELLED_BY["alternate-names"]),
+        "bridge": _from_network(tmp_path, "iri", "bridge", THEIRS),
+        "theirs": _from_network(tmp_path, "iri", "theirs", ["R_V1_ROI", *short], aliases=short),
+    }
+
+    seen = _pair(tmp_path, calls, {key: arguments[key] for key in declared})
+
+    (names,) = {tuple(rows) for _, rows, *_ in _on_regions(seen)}
+    values = np.array([REGION[name] for name in names])
+    for *_, matrix in _on_regions(seen):
+        np.testing.assert_array_equal(matrix, 10 * values[:, None] + values[None, :])
+
+
+def test_a_network_whose_atlas_is_ambiguous_is_refused_naming_the_reference(tmp_path, calls):
+    """The atlas is looked up only to match the names, so the refusal says which reference asks for it and how to do without."""
+    band = xr.DataArray(np.arange(3.0), dims=["band"], coords={"band": _BANDS[:3]})
+    _stored(tmp_path, calls, band=band)
+    ours = _from_network(tmp_path, "iri", "ours", OURS, bids={"atlas": "Schaefer2018"})
+
+    with pytest.raises(ValueError, match=r"analysis 'pair': .*ours_network.yaml.*Schaefer2018.*`reconcile: none`"):
+        _pair(tmp_path, calls, {"ours": ours, "band": _used("band")})
+
+    ours["used"]["reconcile"] = "none"
+    assert list(_pair(tmp_path, calls, {"ours": ours, "band": _used("band")})["band"]["band"].values) == _BANDS[:3]
+
+
+def test_an_argument_with_two_entries_for_one_region_is_refused(tmp_path, calls):
+    doubled = ["THALAMUS_LEFT", "Left-Thalamus-Proper", "R_V1_ROI"]
+    arguments = {
+        "ours": _from_network(tmp_path, "iri", "ours", OURS, **SPELLED_BY["parcellation"]),
+        "theirs": _from_network(tmp_path, "iri", "theirs", doubled),
+    }
+
+    with pytest.raises(
+        ValueError, match=r"analysis 'pair', argument 'theirs': two of its entries along 'node_i' name one region"
+    ):
+        _pair(tmp_path, calls, arguments)
+
+
+def test_the_networks_are_read_only_where_a_name_could_need_an_alias(tmp_path, calls, monkeypatch):
+    """Arguments whose names already agree, or that name another number of nodes, ask no network for its aliases."""
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a network was read for its aliases")
+
+    monkeypatch.setattr(dataref, "source_aliases", refuse)
+    arguments = {
+        "ours": _from_network(tmp_path, "iri", "ours", OURS),
+        "reordered": _from_network(tmp_path, "iri", "reordered", OURS[::-1]),
+        "part": _from_network(tmp_path, "iri", "part", THEIRS[1:]),
+    }
+
+    seen = _pair(tmp_path, calls, arguments)
+
+    assert list(seen["ours"]["node_i"].values) == list(seen["reordered"]["node_i"].values) == sorted(OURS)
+
+
+def test_a_stacked_argument_is_matched_with_the_others_unless_an_entry_asks_for_its_stored_order(tmp_path, calls):
+    _stored(tmp_path, calls, sim=_per_node(["n2", "n0", "n1"]), emp=_per_node(["n1", "n2", "n0"]))
+
+    def stack(**stated):
+        return {"stack": {"dims": ["run"], "entries": [{"labels": {"run": {"value": "a"}}, **_used("sim", **stated)}]}}
+
+    seen = _pair(tmp_path, calls, {"runs": stack(), "emp": _used("emp")})
+    np.testing.assert_array_equal(seen["runs"].sel(run="a").values, [0.0, 1.0, 2.0])
+    np.testing.assert_array_equal(seen["emp"].values, [0.0, 1.0, 2.0])
+
+    seen = _pair(tmp_path, calls, {"runs": stack(reconcile="none"), "emp": _used("emp")})
+    np.testing.assert_array_equal(seen["runs"].sel(run="a").values, [2.0, 0.0, 1.0])
+    np.testing.assert_array_equal(seen["emp"].values, [1.0, 2.0, 0.0])
+
+
+def test_two_sets_of_nodes_under_one_axis_name_are_refused_only_where_both_move(tmp_path, calls):
+    """Each set is laid out on its own names; an axis name that would stand for both orders is refused, since a bare return axis of that name could not be labelled."""
+    n, m = (["n2", "n0"], ["n0", "n2"]), (["m1", "m0", "m2"], ["m0", "m1", "m2"])
+    _stored(tmp_path, calls, a=_per_node(n[0]), b=_per_node(n[1]), c=_per_node(m[0]), d=_per_node(m[1]))
+    used = {key: _used(key) for key in "abcd"}
+
+    with pytest.raises(ValueError, match=r"two sets of nodes along 'node', each in several orders"):
+        _pair(tmp_path, calls, used)
+
+    _stored(tmp_path, calls, c=_per_node(m[0]).rename(node="unit"), d=_per_node(m[1]).rename(node="unit"))
+    seen = _pair(tmp_path, calls, used, returns=lambda **given: xr.DataArray(np.ones((2, 3)), dims=["node", "unit"]))
+    assert [list(seen[key][axis].values) for key, axis in (("a", "node"), ("c", "unit"))] == [["n0", "n2"], ["m0", "m1", "m2"]]
+    with xr.open_dataset(tmp_path / "ana-pair_result.h5", engine="h5netcdf") as ds:
+        assert list(ds["node"].values) == ["n0", "n2"] and list(ds["unit"].values) == ["m0", "m1", "m2"]
 
 
 def test_a_bare_return_axis_named_like_the_node_axis_takes_the_node_order(tmp_path, calls):
@@ -452,7 +746,9 @@ def test_a_bare_return_axis_of_the_node_count_under_another_name_is_refused_by_n
     """Keyed by name, never by length, so an axis that only shares the node count is never labelled with nodes (G207)."""
     _stored(tmp_path, calls, sim=_per_node(["n2", "n0", "n1"]), emp=_per_node(["n1", "n2", "n0"]))
 
-    with pytest.raises(ValueError, match=f"analysis 'pair': its `reconcile: by_label` .* axis '{axis}' of that length"):
+    with pytest.raises(
+        ValueError, match=f"analysis 'pair': its arguments name the same 3 nodes .* axis '{axis}' of that length"
+    ):
         _pair(tmp_path, calls, _both_by_label(), returns=returns, dims=dims)
 
 

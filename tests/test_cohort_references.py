@@ -99,7 +99,7 @@ def test_reconciling_a_cohort_read_leaves_members_named_like_nodes_in_declared_o
     for subject in MEMBERS:
         _write_subject(data, subject, labels=MEMBERS)
     ref = DataRef(**_member("weight", reconcile="by_label"))
-    da = dataref.resolve_dataref(ref, datasets=[_dataset(data)], alias_map={}, model_labels=MEMBERS[::-1])
+    da = dataref.resolve_dataref(ref, datasets=[_dataset(data)], node_order=lambda: (MEMBERS[::-1], {}))
     assert list(da["subject"].values) == MEMBERS and list(da["node_i"].values) == MEMBERS[::-1]
     np.testing.assert_array_equal(da.values, _stack(0)[:, ::-1, ::-1])
 
@@ -192,6 +192,36 @@ def test_a_pinned_member_is_read_the_same_whichever_session_runs(two_sessions):
     pinned = DataRef(**_member("weight", sel={"subject": "01"}))
     with pytest.raises(ValueError, match="ambiguous for sub-01"):
         dataref.resolve_dataref(pinned, datasets=[_both(two_sessions)], subject="02", session="post")
+
+
+def test_a_member_named_by_another_result_is_read_as_a_written_one(root, tmp_path):
+    """`sel: {subject: {used: ...}}` reads the one member that result names, whichever subject runs."""
+    xr.Dataset({"observation__member": ((), "02")}).to_netcdf(analysis_io.container_path("drawn", tmp_path), engine="h5netcdf")
+    referenced = DataRef(**_member("length", sel={"subject": {"used": {"analysis": "drawn", "output": "member"}}}))
+    read = dataref.resolve_dataref(referenced, datasets=[_dataset(root)], results_root=tmp_path, subject="sub-03")
+    np.testing.assert_array_equal(read.values, _raw("02")[1])
+
+
+@pytest.mark.parametrize("drawn", [True, False], ids=["result-there", "result-not-run-yet"])
+def test_validate_reads_a_member_named_by_another_result_as_its_run_does(root, tmp_path, drawn):
+    """`tvbo validate study` reads the member `sel: {subject: {used: ...}}` takes from `drawn` as the run does, before the member's files are looked for: the analysis passes where `drawn` was run, as its run does, and waits for `drawn` where it was not."""
+    from types import SimpleNamespace
+
+    from tvbo.utils import study_checks
+
+    if drawn:
+        xr.Dataset({"observation__member": ((), "02")}).to_netcdf(
+            analysis_io.container_path("drawn", tmp_path), engine="h5netcdf"
+        )
+    picked = _member("length", sel={"subject": {"used": {"analysis": "drawn", "output": "member"}}})
+    analyses = [
+        Analysis(name="drawn", callable={"module": "numpy", "name": "mean"}, arguments={"a": {"value": 1}}),
+        Analysis(name="picked", callable={"module": "numpy", "name": "mean"}, arguments={"a": {"used": picked}}),
+    ]
+    study = SimpleNamespace(experiments=[], analyses=analyses, datasets=[_dataset(root)])
+    assert study_checks.binding_problems(study, tmp_path) == ([], 0, 0 if drawn else 1)
+    if drawn:
+        analysis_io.run_analysis(analyses[1], tmp_path, datasets=[_dataset(root)])
 
 
 def _analyses():
@@ -546,7 +576,7 @@ def test_a_run_with_no_subject_refuses_a_connectome_that_is_one_subjects(root, r
 
 THREE_NODES = {
     "nodes": [{"id": i, "label": lbl} for i, lbl in enumerate(LABELS[:3])],
-    "edges": [{"label": "length", "used": _member("length")}],
+    "edges": [{"label": "length", "used": _member("length", reconcile="none")}],
     "transforms": [],
 }
 
@@ -671,9 +701,8 @@ def _write_fc(fc_root, subject: str):
     net.save(folder / f"sub-{subject}_atlas-Toy_desc-FC_relmat.yaml")
 
 
-def test_a_bundled_kit_carries_the_cohort_each_members_connectome_and_the_aggregates(root, tmp_path):
-    from tvbo import SimulationExperiment
-    from tvbo.cli import workflow as kit
+def _kit_study_experiment(root, tmp_path):
+    """The fan-out experiment of a study under *tmp_path* that holds the cohort aggregates in its results and each listed subject's FC target."""
     from tvbo.utils.study_layout import study_path
 
     (tmp_path / "dataset_description.json").write_text('{"Name": "ToyCohort", "BIDSVersion": "1.9.0"}')
@@ -681,7 +710,14 @@ def test_a_bundled_kit_carries_the_cohort_each_members_connectome_and_the_aggreg
     fc_root = tmp_path / "functional_connectomes"
     for subject in LISTED:
         _write_fc(fc_root, subject)
-    experiment = _fan_out_experiment(root, tmp_path, fc_root=fc_root)
+    return _fan_out_experiment(root, tmp_path, fc_root=fc_root)
+
+
+def test_a_bundled_kit_carries_the_cohort_each_members_connectome_and_the_aggregates(root, tmp_path):
+    from tvbo import SimulationExperiment
+    from tvbo.cli import workflow as kit
+
+    experiment = _kit_study_experiment(root, tmp_path)
 
     out = tmp_path / "kit"
     spec_dir = out / "spec"
@@ -714,6 +750,23 @@ def test_a_bundled_kit_carries_the_cohort_each_members_connectome_and_the_aggreg
             np.testing.assert_array_equal(
                 np.asarray(stored.todense() if hasattr(stored, "todense") else stored), rerun.network.array(layer)
             )
+
+
+def test_a_kit_freezes_the_script_of_a_network_read_per_subject_with_no_subject_bound(root, tmp_path, monkeypatch):
+    """The script is frozen before any subject runs and a subject's run binds its own member, so the freeze binds nothing and reads no member's tract lengths: the script is frozen, with no warning."""
+    pytest.importorskip("tvboptim")
+    from tvbo.cli import workflow as kit
+
+    warned = []
+    monkeypatch.setattr("tvbo.cli._common.warn", warned.append)
+    experiment = _kit_study_experiment(root, tmp_path)
+    out = tmp_path / "kit"
+    spec = out / "spec" / "1.yaml"
+    spec.parent.mkdir(parents=True)
+    bundle = kit._bundle_dataset(experiment, out, spec.parent, {})
+    kit._freeze_experiment_spec(experiment, spec, out, workflow_spec={}, bundle_root=bundle, written=set())
+    assert kit._freeze_backend_script(spec, kit._authoring_results(experiment), out, "tvboptim", "1") == "scripts/1.py"
+    assert warned == []
 
 
 def test_a_bundle_carries_a_network_read_per_subject_without_a_dataset_target(root, tmp_path):
@@ -827,13 +880,16 @@ def test_a_kit_carries_the_cohort_and_each_members_file_a_reference_reads(root, 
     assert bundle == "../data/toy_fc"
     (spec_dir / "experiment.yaml").write_text(kit._freeze_spec_yaml(experiment, spec_dir, dataset_bids_root=bundle))
     assert sorted(p.name for p in (out / "data/toy_fc").iterdir()) == ["sub-01", "sub-04"]
-    frozen = yaml.safe_load((spec_dir / "experiment.yaml").read_text())
+    text = (spec_dir / "experiment.yaml").read_text()
+    assert "reconcile" not in text  # an unset mode is not written out as a stated one
+    frozen = yaml.safe_load(text)
     assert [(c["cohort_id"], c["members"]) for c in frozen["dataset"]["cohorts"].values()] == [("four", ["04", "01"])]
 
     rerun = SimulationExperiment.from_file(str(spec_dir / "experiment.yaml"))
     rerun._active_subject = "01"
     (ref,) = rerun.declared_references()
-    np.testing.assert_array_equal(dataref.resolve_dataref(ref, **rerun._reference_context()).values, _raw("01")[0])
+    read = dataref.resolve_dataref(ref, **rerun._reference_context())
+    np.testing.assert_array_equal(read.values, _raw("01")[0][::-1, ::-1])  # on the model's nodes, which come reversed
 
 
 def test_a_dataset_whose_subjects_are_all_outside_a_cohort_read_per_subject_is_refused(root, tmp_path):
@@ -966,7 +1022,8 @@ def test_a_kit_carries_a_pinned_members_file_once_and_every_subject_reads_it(roo
     (ref,) = rerun.declared_references()
     for subject in LISTED:
         rerun._active_subject = subject
-        np.testing.assert_array_equal(dataref.resolve_dataref(ref, **rerun._reference_context()).values, _raw("01")[0])
+        read = dataref.resolve_dataref(ref, **rerun._reference_context())
+        np.testing.assert_array_equal(read.values, _raw("01")[0][::-1, ::-1])  # on the model's nodes, which come reversed
 
 
 def test_a_kit_refuses_a_pinned_member_its_experiment_does_not_fan_over(root, tmp_path):

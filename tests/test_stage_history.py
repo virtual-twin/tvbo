@@ -10,7 +10,7 @@ import pytest
 
 from tvbo import SimulationExperiment, database_path
 from tvbo.data.types import AlgorithmResult, ExperimentResult
-from tvbo.datamodel import AlgorithmStage, Exploration, Parameter, StateSelection
+from tvbo.datamodel import AlgorithmStage, Exploration, FunctionCall, Parameter, StateSelection
 from tvbo.utils import Bunch
 
 _EI = database_path / "experiments" / "EI_Tuning_FIC_EIB_Optimization.yaml"
@@ -95,11 +95,12 @@ def test_join_stages_leaves_records_without_iteration_numbers_numbered_by_positi
     np.testing.assert_array_equal(result.history.stage, [0, 1])
 
 
-def test_a_tracked_quantity_named_stage_is_refused():
-    record = Bunch(history=Bunch(stage=np.zeros(2)), iterations=None, n_iterations=2)
-    result = AlgorithmResult(name="fic", history=record.history, n_iterations=2)
-    with pytest.raises(ValueError, match=r"algorithm 'fic' tracks a quantity named 'stage'"):
-        result.join_stages([record, record])
+@pytest.mark.parametrize("track", ["stage", "wall_time"])
+def test_a_tracked_quantity_named_as_a_track_of_the_history_is_refused_at_load(track):
+    exp = _fic()
+    exp.algorithms["fic"].functions = [FunctionCall(function=track)]
+    with pytest.raises(ValueError, match=rf"algorithm 'fic' tracks a quantity named '{track}'"):
+        exp.configure()
 
 
 def test_the_joined_history_is_stored_beside_a_per_stage_selection(tmp_path):

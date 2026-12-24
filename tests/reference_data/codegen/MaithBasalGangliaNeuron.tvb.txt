@@ -8,93 +8,93 @@ from tvb.simulator.models.base import Model
 class MaithBasalGangliaNeuron(Model):
 
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([0.005]),
         domain=Range(lo=0.005, hi=0.05, step=1.0),
         doc="""Rate of recovery of u. Per population: dSN/iSN 0.05, GPi 0.005, GPe 0.005, STN 0.005, thalamus 0.02, cortex E 0.02, cortex I 0.02.""",
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([0.265]),
         domain=Range(lo=-20.0, hi=0.585, step=1.0),
         doc="""Sensitivity of u to subthreshold membrane potential. Per population: dSN/iSN -20, GPi 0.585, GPe 0.585, STN 0.265, thalamus 0.25, cortex E 0.2, cortex I 0.2.""",
     )
     c = NArray(
-        label=r":math:`c`",
+        label=":math:`c`",
         default=np.array([-65.0]),
         domain=Range(lo=-72.0, hi=-55.0, step=1.0),
         doc="""After-spike reset value of v. Per population: dSN/iSN -55, GPi -65, GPe -65, STN -65, thalamus -65, cortex E -72, cortex I -72 mV.""",
     )
     d = NArray(
-        label=r":math:`d`",
+        label=":math:`d`",
         default=np.array([2.0]),
         domain=Range(lo=0.05, hi=377.0, step=1.0),
         doc="""After-spike increment of u. Per population: dSN/iSN 377, GPi 4, GPe 4, STN 2, thalamus 0.05, cortex E 6, cortex I 6.""",
     )
     C = NArray(
-        label=r":math:`C`",
+        label=":math:`C`",
         default=np.array([1.0]),
         domain=Range(lo=1.0, hi=50.0, step=1.0),
         doc="""Membrane capacity scaling of u. Per population: dSN/iSN 50, all others 1.""",
     )
     I_e = NArray(
-        label=r":math:`I_e`",
+        label=":math:`I_e`",
         default=np.array([3.0]),
         domain=Range(lo=0.0, hi=50.0, step=1.0),
         doc="""Constant baseline current. Per population: dSN/iSN 0, GPi 30, GPe 12, STN 3, thalamus 3.5, cortex E 50, cortex I 0.""",
     )
     n0 = NArray(
-        label=r":math:`n0`",
+        label=":math:`n0`",
         default=np.array([140.0]),
         domain=Range(lo=61.65119, hi=140.0, step=1.0),
         doc="""Constant coefficient of the quadratic membrane. Per population: dSN/iSN 61.65119, all others 140.""",
     )
     n1 = NArray(
-        label=r":math:`n1`",
+        label=":math:`n1`",
         default=np.array([5.0]),
         domain=Range(lo=2.594639, hi=5.0, step=1.0),
         doc="""Linear coefficient of the quadratic membrane. Per population: dSN/iSN 2.594639, all others 5.""",
     )
     n2 = NArray(
-        label=r":math:`n2`",
+        label=":math:`n2`",
         default=np.array([0.04]),
         domain=Range(lo=0.022799, hi=0.04, step=1.0),
         doc="""Quadratic coefficient of the quadratic membrane. Per population: dSN/iSN 0.022799, all others 0.04.""",
     )
     V_r = NArray(
-        label=r":math:`V_r`",
+        label=":math:`V_r`",
         default=np.array([0.0]),
         domain=Range(lo=-80.0, hi=0.0, step=1.0),
         doc="""Reference potential of the recovery term. Per population: dSN/iSN -80 mV (the resting potential of the Humphries et al. 2009 spiny projection neuron, a root of n2*v^2 + n1*v + n0), all others 0 mV.""",
     )
     V_th = NArray(
-        label=r":math:`V_th`",
+        label=":math:`V_th`",
         default=np.array([30.0]),
         domain=Range(lo=30.0, hi=40.0, step=1.0),
         doc="""Spike threshold. Per population: dSN/iSN 40 mV, all others 30 mV.""",
     )
     E_ampa = NArray(
-        label=r":math:`E_ampa`",
+        label=":math:`E_ampa`",
         default=np.array([0.0]),
         doc="""AMPA reversal potential, the same for every population.""",
     )
     E_gaba = NArray(
-        label=r":math:`E_gaba`",
+        label=":math:`E_gaba`",
         default=np.array([-90.0]),
         doc="""GABA reversal potential, the same for every population.""",
     )
     tau_ampa = NArray(
-        label=r":math:`tau_ampa`",
+        label=":math:`tau_ampa`",
         default=np.array([10.0]),
         doc="""AMPA conductance decay time constant, the same for every population.""",
     )
     tau_gaba = NArray(
-        label=r":math:`tau_gaba`",
+        label=":math:`tau_gaba`",
         default=np.array([10.0]),
         doc="""GABA conductance decay time constant, the same for every population.""",
     )
     tau_refrac = NArray(
-        label=r":math:`tau_refrac`",
+        label=":math:`tau_refrac`",
         default=np.array([10.0]),
         doc="""Refractory period after a spike, the same for every population; v and u are frozen, the conductances keep decaying.""",
     )

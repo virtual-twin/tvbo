@@ -3,7 +3,7 @@
 
 """The Simulation Study Lifecycle wheel: the six stages a study passes through, drawn as one self-contained SVG.
 
-The stages (Explore, Specify, Generate, Run, Report, Share), their names, summaries, palette hues and icons are declared once in ``lifecycle.yaml`` beside this module, and the documentation sidebar, the README and the lecture read them from there. The wheel is a ring of cells grouped by stage, a chevron at every stage boundary, an arrow across the opening that closes the cycle from Share back to Explore, and a dotted *revise* loop inside the ring from Report back to Specify; the title runs on an arc above the opening, and the TVB-O logo lies on a brain in the middle.
+The stages (Explore, Specify, Generate, Run, Report, Share), their names, summaries, palette hues and icons are declared once in ``lifecycle.yaml`` beside this module, and the documentation sidebar, the README and the lecture read them from there. The wheel is a ring of cells grouped by stage, a chevron at every stage boundary, an arrow across the opening that closes the cycle from Share back to Explore, and a dotted *revise* loop inside the ring from Report back to Specify; the title runs on an arc above the opening and the stage names stand level beside the ring, or the names run on a circle just outside the ring and the title on a wider circle over the opening, and the TVB-O logo lies on a brain in the middle.
 
 Every element is a vector drawn in the theme's colours, with no raster, font file or external reference, so the file renders wherever SVG does, including inside an ``<img>`` on GitHub and PyPI, whose content security policy refuses anything the file would fetch.
 
@@ -13,6 +13,7 @@ Example:
 
     svg = lifecycle.wheel()  # light, one cell per stage, icons in the bands
     dark = lifecycle.wheel("tvbo:themes/dark", band="numbers")
+    arced = lifecycle.wheel(names="arc")  # names and title bent along circles around the ring
     ```
 """
 
@@ -34,6 +35,9 @@ R_OUT, R_IN = 318.0, 268.0
 R_MID = (R_OUT + R_IN) / 2
 R_LABEL = 362.0
 R_TITLE = 338.0
+R_NAME = R_OUT + 12.0
+CAP = 0.72
+R_HEAD = R_MID + 16.0
 R_REVISE = R_IN - 30
 OPEN_DEG, STAGE_GAP_DEG, CELL_GAP_DEG = 50.0, 11.0, 1.4
 HEAD = 15.0
@@ -46,6 +50,7 @@ LOGO_W = 250.0
 GRAPH_OPACITY = 0.55
 FONT = "'Space Grotesk', 'Source Sans Pro', system-ui, sans-serif"
 NAME_PX, NUMBER_PX, TITLE_PX, REVISE_PX = 30, 24, 26, 19
+R_RIM = R_NAME + 1.5 * NAME_PX
 BAND_OUT, BAND_DEPTH, BAND_GAP, SUB_GAP_DEG = 296.0, 130.0, 4.0, 1.2
 BAND_BRAIN_H, BAND_LOGO_W, LEVEL_PX = 280.0, 170.0, 17
 PASSED, DIMMED = 0.45, 0.78
@@ -265,6 +270,16 @@ def _labels(
     return out, xs
 
 
+def _arc_names(mids: dict[str, float]) -> list[str]:
+    """Each stage's number and name bent along the ring just outside it, upright on whichever half it sits: on the upper half the glyphs stand on ``R_NAME``, on the lower half their capitals reach in to it, so both halves keep one gap to the ring."""
+    out = []
+    for number, (stage, entry) in enumerate(stages().items(), start=1):
+        mid = mids[stage]
+        r = R_NAME if not 90 < mid % 360 < 270 else R_NAME + CAP * NAME_PX
+        out.append(_arc_text(f"name-{stage}", f"{number} {entry['name']}", mid, r, 45.0, f"name lbl-{stage}"))
+    return out
+
+
 def band_radii(bands: list[str]) -> dict[str, tuple[float, float]]:
     """The inner and outer radius of each band, the first innermost and the last ending at ``BAND_OUT``; the bands share ``BAND_DEPTH``, so fewer bands are wider."""
     width = (BAND_DEPTH - (len(bands) - 1) * BAND_GAP) / len(bands)
@@ -422,6 +437,7 @@ def wheel(
     lit: Iterable[str] | None = None,
     ground: bool = True,
     briefs: bool = False,
+    names: str = "horizontal",
 ) -> str:
     """The lifecycle wheel as one standalone SVG document.
 
@@ -436,12 +452,19 @@ def wheel(
         lit: With *current*, the lifecycle stages of that band to keep in full tone, its other stages taking the dimmed tone, so a page can say which stages a level acts in. Without it the whole band is in full tone.
         ground: Paint the page in the theme's background; ``False`` leaves it transparent for a slide or page that paints its own, where an image's colour management would otherwise show the ground as a square.
         briefs: Set each stage's brief from ``lifecycle.yaml`` in a quieter line under its name, so the wheel says what each stage is for.
+        names: ``horizontal`` sets each stage's name level beside the ring and widens the canvas to fit it; ``arc`` bends each numbered name along the ring just outside it and the title, at the names' size, along a circle one and a half lines wider over the opening, so the canvas fits those circles and the ring fills more of it. ``arc`` draws the single ring with icons in the band and takes no briefs.
 
     Returns:
         The SVG markup, with a ``role="img"`` and an ``aria-label`` naming the stages in order.
     """
     if band not in ("icons", "numbers"):
         raise ValueError(f"band must be 'icons' or 'numbers', not {band!r}")
+    if names not in ("horizontal", "arc"):
+        raise ValueError(f"names must be 'horizontal' or 'arc', not {names!r}")
+    if names == "arc" and (band != "icons" or briefs or bands is not None):
+        raise ValueError(
+            "names='arc' bends the numbered names of the single ring with icons in the band; it takes no bands, briefs or band='numbers'"
+        )
     order = list(stages())
     if bands is not None:
         return _banded(theme, list(bands), current, cells, icons, title, ground, briefs, lit)
@@ -455,8 +478,11 @@ def wheel(
     colours, page, ink, quiet, hue = _palette(theme)
     placed, gaps, mids = _layout(cells)
 
-    own = f".num{{fill:{page};font-size:{NUMBER_PX}px;font-weight:700}}.title{{fill:{ink};font-size:{TITLE_PX}px;font-weight:600;letter-spacing:.03em}}"
-    parts = _frame(f".cell{{stroke:{page};stroke-width:2}}", own, colours, quiet, briefs, title, BRAIN_H, LOGO_W)
+    arc = names == "arc"
+    own = f".num{{fill:{page};font-size:{NUMBER_PX}px;font-weight:700}}.title{{fill:{ink};font-size:{NAME_PX if arc else TITLE_PX}px;font-weight:600;letter-spacing:.03em}}"
+    parts = _frame(
+        f".cell{{stroke:{page};stroke-width:2}}", own, colours, quiet, briefs, "" if arc else title, BRAIN_H, LOGO_W
+    )
     for number, c in enumerate(placed, start=1):
         s = c["stage"]
         parts.append(
@@ -472,13 +498,20 @@ def wheel(
     parts += [_head(_pt(g + math.degrees(0.4 * HEAD / R_MID), R_MID), _tangent(g)) for g in gaps]
     parts.append(_cycle(OPEN_DEG / 2 - 5, R_MID))
     parts.append(_revise(placed))
-    labels, xs = _labels(placed, mids, band, icons, hue, briefs)
-    parts += labels
-
-    left, right = _bounds(xs)
-    names = ", ".join(f"{i} {stages()[s]['name']}" for i, s in enumerate(order, start=1))
-    aria = f"{title}: {names}; Report loops back to Specify, Share leads to the next Explore" if title else names
-    return _document(parts, (left, 0.0, right - left, SIZE), aria, page if ground else None)
+    if arc:
+        parts += _arc_names(mids)
+        if title:
+            parts.append(_arc_text("title-track", title, 0.0, R_RIM, 45.0, "title"))
+        r, top = R_NAME + NAME_PX, (R_RIM if title else R_HEAD) + NAME_PX
+        view = (C - r, C - top, 2 * r, top + r)
+    else:
+        labels, xs = _labels(placed, mids, band, icons, hue, briefs)
+        parts += labels
+        left, right = _bounds(xs)
+        view = (left, 0.0, right - left, SIZE)
+    listed = ", ".join(f"{i} {stages()[s]['name']}" for i, s in enumerate(order, start=1))
+    aria = f"{title}: {listed}; Report loops back to Specify, Share leads to the next Explore" if title else listed
+    return _document(parts, view, aria, page if ground else None)
 
 
 def _table_cells(cells: Iterable[Mapping] | None, bands: list[str]) -> list[dict]:

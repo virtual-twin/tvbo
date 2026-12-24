@@ -16,13 +16,14 @@ Every other database folder is emitted by `emit_generic_record` from the folder-
 from __future__ import annotations
 
 import argparse
-import functools
 import pathlib
+import re
 import sys
+from collections import Counter, defaultdict
 
 import yaml
 from _bib import load_bib_records, sanitize_citekey
-from linkml.generators.owlgen import OwlSchemaGenerator
+from _schema import enum_member, owl_generator, phrase, schema_labels
 from rdflib import Graph, Literal, Namespace, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SKOS
 
@@ -38,20 +39,12 @@ TVBO, TVBO_SW, DCTERMS, OBOINOWL, SCHEMA, ATOM = (
 """`ATOM` is the InterLex namespace under which the struct OWL exposes the SANDS classes and slots imported from openMINDS via `schema/SANDS.yaml` (its `default_prefix`). Atlas and coordinate-space individuals are typed against those T-box classes and described by those slots; no `tvbo:*` term is minted for them."""
 
 
-@functools.cache
-def _owl_generator() -> OwlSchemaGenerator:
-    """LinkML's OWL generator on the schema: the one authority on the IRIs `gen-owl` gives an enum and its values."""
-    return OwlSchemaGenerator(str(ROOT / "schema" / "tvbo_datamodel.yaml"))
-
-
 def enum_value(cls: str, slot: str, value) -> URIRef:
     """The IRI the schema ontology declares for *value* of the enum that *slot* of *cls* ranges over: the value's `meaning` where the schema gives one, the enum's IRI with the value as fragment otherwise.
 
     An enum-ranged slot is an object property, so its value is this IRI and never the value's text. The IRI comes from the generator `gen-owl` runs, so the A-box names the individual the T-box declares.
     """
-    generator = _owl_generator()
-    enum = generator.schemaview.induced_slot(slot, cls).range
-    return generator._permissible_value_uri(str(value), generator._enum_uri(enum), generator.schemaview.get_enum(enum))
+    return enum_member(owl_generator().schemaview.induced_slot(slot, cls).range, value)
 
 
 def safe_local(name: str) -> str:
@@ -176,12 +169,13 @@ def emit_derived_variable(g: Graph, parent_iri: URIRef, key: str, dv: dict) -> N
 def emit_interface(g: Graph, tool_iri: URIRef, name: str, interface: dict) -> None:
     """A tool's public name as an individual of `tvbo_sw:SoftwareInterface`, linked from the tool by `tvbo_sw:interfaces`.
 
-    The IRI is the tool's with the name as its fragment (`tvbo.data.registry.interface_iri`), so it keeps resolving once codegen stops using the name; the label is the name as the package spells it, unique because it is qualified. `realises` links the name to the TVBO class it implements by `tvbo_sw:realises`, the schema's own predicate.
+    The IRI is the tool's with the name as its fragment (`tvbo.data.registry.interface_iri`), so it keeps resolving once codegen stops using the name; the label is the name as the package spells it, qualified by the tool as a parameter's is by its model, and the name its `skos:notation`. `realises` links the name to the TVBO class it implements by `tvbo_sw:realises`, the schema's own predicate.
     """
     iri = URIRef(registry.interface_iri(str(tool_iri), name))
     g.add((iri, RDF.type, OWL.NamedIndividual))
     g.add((iri, RDF.type, TVBO_SW.SoftwareInterface))
-    g.add((iri, RDFS.label, Literal(name)))
+    g.add((iri, SKOS.notation, Literal(name)))
+    g.add((iri, RDFS.label, Literal(_scoped_label(tool_iri, name, "interface"))))
     for kind in interface.get("kind") or []:
         g.add((iri, TVBO_SW.kind, enum_value("SoftwareInterface", "kind", kind)))
     if interface.get("checked_version"):
@@ -204,6 +198,7 @@ def emit_model(g: Graph, path: pathlib.Path) -> None:
     g.add((iri, RDF.type, OWL.NamedIndividual))
     g.add((iri, RDF.type, TVBO.Dynamics))
     g.add((iri, RDFS.label, Literal(name)))
+    _add_display_name(g, iri, data, name)
     if data.get("description"):
         g.add((iri, DCTERMS.description, Literal(data["description"])))
     if data.get("model_type"):
@@ -259,8 +254,44 @@ STUDY_TYPE_MAP: dict[str, URIRef] = {
 }
 
 
-def _record_label(data: dict, fallback: str) -> str:
-    return str(data.get("name") or data.get("label") or fallback)
+def _add_display_name(g: Graph, iri: URIRef, data: dict, label: str) -> None:
+    """State a record's YAML `label:`, the name a reader is shown, as its `skos:prefLabel` where it differs from its `rdfs:label`, the record's name."""
+    if data.get("label") and str(data["label"]) != label:
+        g.add((iri, SKOS.prefLabel, Literal(str(data["label"]))))
+
+
+def _distinguish_shared_labels(g: Graph) -> None:
+    """Add its class to the label of every individual that shares its label with another or with a term of the schema: `Linear (coupling)` beside `Linear (dynamical system)`, as two records of one name in different collections are, and `default (theme)` beside the slot `default`. The class is worded as the schema ontology labels it, by its title where it has one.
+
+    Raises:
+        SystemExit: A subject of a shared label without exactly one class, or two subjects that still share a label once their classes are added, such as two parameters of one name under records of one name in different collections.
+    """
+    holders = defaultdict(list)
+    for subject, label in g.subject_objects(RDFS.label):
+        holders[label].append(subject)
+    taken = schema_labels()
+    view = owl_generator().schemaview
+    qualified = set()
+    for label, subjects in holders.items():
+        if len(subjects) == 1 and str(label) not in taken:
+            continue
+        for subject in subjects:
+            classes = set(g.objects(subject, RDF.type)) - {OWL.NamedIndividual}
+            if len(classes) != 1:
+                raise SystemExit(
+                    f"{subject} shares the label {str(label)!r} and has {len(classes)} classes, not one to tell it apart by."
+                )
+            cls = classes.pop()
+            local = re.split("[/#]", cls)[-1]
+            schema_class = view.get_class(local) if cls.startswith(TVBO) else None
+            renamed = Literal(f"{label} ({phrase(schema_class and schema_class.title or local)})")
+            g.remove((subject, RDFS.label, label))
+            g.add((subject, RDFS.label, renamed))
+            qualified.add(renamed)
+    counts = Counter(g.objects(None, RDFS.label))
+    clashes = sorted(str(label) for label in qualified if counts[label] > 1)
+    if clashes:
+        raise SystemExit(f"Individuals of the A-box share the labels {clashes}, which their classes do not tell apart.")
 
 
 _FILENAME_LABEL_FOLDERS = {"atlases", "networks", "coordinate_spaces"}
@@ -276,19 +307,18 @@ def emit_generic_record(g: Graph, folder: str, cls_iri: URIRef, path: pathlib.Pa
         bib = _STUDY_BIB.get(path.stem)
         if bib:
             data = {**bib, **data}
-    label = _record_label(data, path.stem)
+    name = str(data.get("name") or path.stem)
+    label = path.stem if folder in _FILENAME_LABEL_FOLDERS else name
     iri = record_iri(folder, path)
     g.add((iri, RDF.type, OWL.NamedIndividual))
     # Studies refine their schema.org subtype based on the bibtex entry type.
     if folder == "studies":
         cls_iri = STUDY_TYPE_MAP.get(str(data.get("type") or ""), cls_iri)
     g.add((iri, RDF.type, cls_iri))
-    if folder in _FILENAME_LABEL_FOLDERS:
-        g.add((iri, RDFS.label, Literal(path.stem)))
-        if label and label != path.stem:
-            g.add((iri, SKOS.altLabel, Literal(label)))
-    else:
-        g.add((iri, RDFS.label, Literal(label)))
+    g.add((iri, RDFS.label, Literal(label)))
+    if name != label:
+        g.add((iri, SKOS.altLabel, Literal(name)))
+    _add_display_name(g, iri, data, label)
     if data.get("description"):
         g.add((iri, DCTERMS.description, Literal(str(data["description"]))))
     # Common scalar metadata on software / experiments / coord-spaces / studies.
@@ -369,10 +399,6 @@ def build_graph() -> Graph:
     g.add((onto, DCTERMS.license, URIRef("https://creativecommons.org/licenses/by/4.0/")))
     g.add((onto, RDFS.seeAlso, URIRef("https://w3id.org/tvbo/struct")))
     g.add((onto, RDFS.seeAlso, URIRef("https://w3id.org/tvbo/axioms")))
-    # The links from a model to its parameters and variables, which the schema does not declare.
-    for prop in (TVBO.hasParameter, TVBO.hasStateVariable, TVBO.hasDerivedVariable):
-        g.add((prop, RDFS.label, Literal(prop[len(TVBO) :])))
-
     # Pre-scan studies/ so emitters can resolve `references:` strings to study individual IRIs before emission. Order-independent.
     _STUDY_CITEKEYS.clear()
     _STUDY_CITEKEYS_CI.clear()
@@ -387,6 +413,7 @@ def build_graph() -> Graph:
     for folder, cls_iri in GENERIC_FOLDER_TYPES.items():
         for path in sorted((DB / folder).rglob("*.yaml")):
             emit_generic_record(g, folder, cls_iri, path)
+    _distinguish_shared_labels(g)
     return g
 
 

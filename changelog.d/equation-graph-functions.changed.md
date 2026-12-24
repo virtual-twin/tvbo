@@ -1,0 +1,1 @@
+- The equation graph and the dependency tree of a model draw each of its functions once, between what its calls are given and the variables whose equations call it: `dependency_tree(..., through_functions=True)`. A function stood apart with its formal argument, and a call counted as the symbols of its arguments.

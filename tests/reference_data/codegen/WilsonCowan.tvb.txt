@@ -8,138 +8,138 @@ from tvb.simulator.models.base import Model
 class WilsonCowan(Model):
 
     P = NArray(
-        label=r":math:`P`",
+        label=":math:`P`",
         default=np.array([0.0]),
         domain=Range(lo=0.0, hi=20.0, step=0.01),
         doc="""External stimulus to the excitatory population (Wilson and Cowan, 1972)""",
     )
     Q = NArray(
-        label=r":math:`Q`",
+        label=":math:`Q`",
         default=np.array([0.0]),
         domain=Range(lo=0.0, hi=20.0, step=0.01),
         doc="""External stimulus to the inhibitory population (Wilson and Cowan, 1972)""",
     )
     a_e = NArray(
-        label=r":math:`a_e`",
+        label=":math:`a_e`",
         default=np.array([1.2]),
         domain=Range(lo=0.0, hi=1.4, step=0.01),
         doc="""Steepness of the excitatory response function S_e_WC (Wilson and Cowan, 1972)""",
     )
     a_i = NArray(
-        label=r":math:`a_i`",
+        label=":math:`a_i`",
         default=np.array([1.0]),
         domain=Range(lo=0.0, hi=2.0, step=0.01),
         doc="""Steepness of the excitatory response function S_i_WC (Wilson and Cowan, 1972)""",
     )
     alpha_e = NArray(
-        label=r":math:`alpha_e`",
+        label=":math:`alpha_e`",
         default=np.array([1.0]),
         domain=Range(lo=0.0, hi=20.0, step=0.01),
         doc="""Balance parameter between excitatory and inhibitory masses (Sanz-Leon et al""",
     )
     alpha_i = NArray(
-        label=r":math:`alpha_i`",
+        label=":math:`alpha_i`",
         default=np.array([1.0]),
         domain=Range(lo=0.0, hi=20.0, step=0.01),
         doc="""Balance parameter between excitatory and inhibitory masses (Sanz-Leon et al""",
     )
     b_e = NArray(
-        label=r":math:`b_e`",
+        label=":math:`b_e`",
         default=np.array([2.8]),
         domain=Range(lo=1.4, hi=6.0, step=0.01),
         doc="""Position of the maximum slope of the excitatory response function S_e_WC (Sanz-Leon et al""",
     )
     b_i = NArray(
-        label=r":math:`b_i`",
+        label=":math:`b_i`",
         default=np.array([4.0]),
         domain=Range(lo=2.0, hi=6.0, step=0.01),
         doc="""Position of the maximum slope of a sigmoid function [in         threshold units]""",
     )
     c_e = NArray(
-        label=r":math:`c_e`",
+        label=":math:`c_e`",
         default=np.array([1.0]),
         domain=Range(lo=1.0, hi=20.0, step=1.0),
         doc="""The amplitude parameter for the excitatory response function""",
     )
     c_ee = NArray(
-        label=r":math:`c_ee`",
+        label=":math:`c_ee`",
         default=np.array([12.0]),
         domain=Range(lo=11.0, hi=16.0, step=0.01),
         doc="""Excitatory to excitatory  coupling coefficient""",
     )
     c_ei = NArray(
-        label=r":math:`c_ei`",
+        label=":math:`c_ei`",
         default=np.array([4.0]),
         domain=Range(lo=2.0, hi=15.0, step=0.01),
         doc="""Inhibitory to excitatory coupling coefficient""",
     )
     c_i = NArray(
-        label=r":math:`c_i`",
+        label=":math:`c_i`",
         default=np.array([1.0]),
         domain=Range(lo=1.0, hi=20.0, step=1.0),
         doc="""The amplitude parameter for the excitatory response function S_i_WC (Sanz-Leon et al""",
     )
     c_ie = NArray(
-        label=r":math:`c_ie`",
+        label=":math:`c_ie`",
         default=np.array([13.0]),
         domain=Range(lo=2.0, hi=22.0, step=0.01),
         doc="""Excitatory to inhibitory coupling coefficient (Sanz-Leon et al""",
     )
     c_ii = NArray(
-        label=r":math:`c_ii`",
+        label=":math:`c_ii`",
         default=np.array([11.0]),
         domain=Range(lo=2.0, hi=15.0, step=0.01),
         doc="""Inhibitory to inhibitory coupling coefficient (Sanz-Leon et al""",
     )
     k_e = NArray(
-        label=r":math:`k_e`",
+        label=":math:`k_e`",
         default=np.array([1.0]),
         domain=Range(lo=0.5, hi=2.0, step=0.01),
         doc="""Maximum value of the excitatory response function""",
     )
     k_i = NArray(
-        label=r":math:`k_i`",
+        label=":math:`k_i`",
         default=np.array([1.0]),
         domain=Range(lo=0.0, hi=2.0, step=0.01),
         doc="""Maximum value of the inhibitory response function""",
     )
     r_e = NArray(
-        label=r":math:`r_e`",
+        label=":math:`r_e`",
         default=np.array([1.0]),
         domain=Range(lo=0.5, hi=2.0, step=0.01),
         doc="""Excitatory refractory period""",
     )
     r_i = NArray(
-        label=r":math:`r_i`",
+        label=":math:`r_i`",
         default=np.array([1.0]),
         domain=Range(lo=0.5, hi=2.0, step=0.01),
         doc="""Inhibitory refractory period""",
     )
     shift_sigmoid = NArray(
-        label=r":math:`shift_sigmoid`",
+        label=":math:`shift_sigmoid`",
         default=np.array([1.0]),
         doc="""In order to have resting state (E=0 and I=0) in absence of external input,         the logistic curve are translated downward S(0)=0""",
     )
     tau_e = NArray(
-        label=r":math:`tau_e`",
+        label=":math:`tau_e`",
         default=np.array([10.0]),
         domain=Range(lo=0.0, hi=150.0, step=0.01),
         doc="""Excitatory population, membrane time-constant (Wilson and Cowan, 1972)""",
     )
     tau_i = NArray(
-        label=r":math:`tau_i`",
+        label=":math:`tau_i`",
         default=np.array([10.0]),
         domain=Range(lo=0.0, hi=150.0, step=0.01),
         doc="""Inhibitory population, membrane time-constant (Wilson and Cowan, 1972)""",
     )
     theta_e = NArray(
-        label=r":math:`theta_e`",
+        label=":math:`theta_e`",
         default=np.array([0.0]),
         domain=Range(lo=0.0, hi=60.0, step=0.01),
         doc="""Excitation threshold of excitatory population (Sanz-Leon et al""",
     )
     theta_i = NArray(
-        label=r":math:`theta_i`",
+        label=":math:`theta_i`",
         default=np.array([0.0]),
         domain=Range(lo=0.0, hi=60.0, step=0.01),
         doc="""Excitation threshold of inhibitory population (Sanz-Leon et al""",

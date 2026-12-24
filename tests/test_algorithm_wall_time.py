@@ -1,8 +1,9 @@
-"""An online tuning algorithm that declares a wall-time budget records the wall-clock time of its recorded iterations, and stops once the budget is used up.
+"""An online tuning algorithm records the wall-clock time of its recorded iterations in its history, and one that declares a wall-time budget stops once the budget is used up.
 
-The time is the seconds since the algorithm's first stage began, read inside the tuning loop at every recorded iteration once its update has been computed. A budget stops the loop after the first recorded iteration that ends past it: no later iteration updates the parameters, no later stage runs, the stopping iteration is recorded as `stopped_at`, the history ends with it, and the tuned model is evaluated as after the last stage. Absent a budget the rendered loop carries neither a clock nor stopping machinery and the result holds no wall time. A budget on an algorithm its caller traces, a nested include, an exploration's cells or a cohort on device, is refused when the experiment is loaded or configured.
+The time is the seconds since the algorithm's first stage began, less the compilation and run of the diagnostic simulation each stage runs of its starting point, read inside the tuning loop at every recorded iteration once the iteration's simulation, every update target and every recorded value have been computed, and kept as the history track `wall_time`; a loop its caller batches (`raw`) keeps no such track, and the track is left out of the convergence summary. A budget stops the loop after the first recorded iteration that ends past it: no later iteration updates the parameters, no later stage runs, the stopping iteration is recorded as `stopped_at`, the history ends with it, and the tuned model is evaluated as after the last stage. Absent a budget the rendered loop carries no stopping machinery. A budget on an algorithm its caller traces, a nested include, an exploration's cells or a cohort on device, is refused when the experiment is loaded or configured.
 """
 
+import re
 from types import SimpleNamespace
 
 import numpy as np
@@ -11,15 +12,18 @@ import pytest
 pytest.importorskip("tvboptim")
 
 from tvbo import SimulationExperiment, database_path
-from tvbo.datamodel import AlgorithmStage, Exploration, Parameter, StateSelection
+from tvbo.data.types import AlgorithmResult
+from tvbo.datamodel import AlgorithmStage, Argument, Equation, Exploration, Function, FunctionCall, Parameter, StateSelection
+from tvbo.templates.tvboptim.callbacks import WallClock
+from tvbo.utils import Bunch
 
 _EXP = database_path / "experiments" / "EI_Tuning_FIC_EIB_Optimization.yaml"
-_CLOCK_TOKENS = ("_halted", "stopped_at", "WallClock", "io_callback", "wall_clock", "wall_time", "_wall_dtype")
+_STOP_TOKENS = ("_halted", "stopped_at", "evaluate_on_stop", "_budgeted_step")
 _USED_UP = 1e-9  # seconds: used up by the first recorded iteration
 
 
-def _fic(n_iter=6, budget=None):
-    """FIC alone, on a short trajectory without a settle and without its post-tuning evaluation."""
+def _fic(n_iter=6, budget=None, save_every=None):
+    """FIC alone, on a short trajectory without a settle and without its post-tuning evaluation, recording at *save_every*."""
     exp = SimulationExperiment.from_file(str(_EXP))
     exp.integration.duration = 1440.0
     exp.integration.transient_time = 0.0
@@ -27,15 +31,16 @@ def _fic(n_iter=6, budget=None):
     fic.n_iterations = n_iter
     fic.evaluate = False
     fic.wall_time_budget = budget
+    fic.save_every = save_every
     exp.algorithms = {"fic": fic}
     exp.optimizations = None
     exp.explorations = None
     return exp
 
 
-def test_absent_a_budget_the_loop_renders_neither_a_clock_nor_stopping_machinery():
+def test_absent_a_budget_the_loop_renders_no_stopping_machinery():
     code = _fic().render_code("tvboptim")
-    for token in _CLOCK_TOKENS:
+    for token in _STOP_TOKENS:
         assert token not in code, token
 
 
@@ -54,6 +59,56 @@ def test_the_stopping_iteration_is_read_off_the_loop_carry():
     after_scan = code[code.index("_fic_tuning_core(") : code.index("def _fic_tuning_core_impl(")]
     assert '_ls_final["_halted_at"]' in after_scan
     assert ">= 900.0" not in after_scan
+
+
+def _run_function(code, algorithm):
+    """The generated `run_<algorithm>` of *code*, up to the next top-level definition."""
+    start = code.index(f"def run_{algorithm}(")
+    return code[start : code.index("\ndef ", start + 1)]
+
+
+def test_the_clock_reads_after_the_simulation_and_every_update_target_and_recorded_value():
+    """FIC-EIB updates `wLRE` and `wFFI` and, through its included FIC, `J_i`: the read of the clock takes the sum of the iteration's simulation output, of each of them and of every recorded value, so it follows all of them."""
+    code = SimulationExperiment.from_file(str(_EXP)).render_code("tvboptim")
+    core = code[code.index("def _fic_eib_tuning_core_impl(") :]
+    listed = core[core.index("_computed = [") + len("_computed = [") : core.index("]", core.index("_computed = ["))]
+    assert [x.strip() for x in listed.split(",") if x.strip()] == [
+        "result.data",
+        "state.dynamics.J_i",
+        "state.coupling.EIBLinearCoupling.wLRE",
+        "state.coupling.EIBLinearCoupling.wFFI",
+        "*_recorded",
+    ]
+    read = core[core.index("io_callback(") : core.index("ordered=True", core.index("io_callback("))]
+    assert "sum(jnp.sum(_x) for _x in jax.tree_util.tree_leaves(_computed))" in read
+
+
+def test_a_paused_clock_leaves_the_paused_seconds_out(monkeypatch):
+    readings = iter([10.0, 12.0, 15.0, 16.5])
+    monkeypatch.setattr("tvbo.templates.tvboptim.callbacks.time", SimpleNamespace(perf_counter=lambda: next(readings)))
+    clock = WallClock()
+    with clock.paused():
+        pass
+    assert clock.elapsed() == 3.5
+
+
+def test_the_clock_is_paused_around_the_diagnostic_simulation_of_each_stage_once_it_is_traced():
+    """The paused call compiles and runs the simulation the line before it traced, the tracing counted as the algorithm's work."""
+    lines = [line.strip() for line in _run_function(_fic().render_code("tvboptim"), "fic").splitlines()]
+    paused = next(i for i, line in enumerate(lines) if line.startswith("with _fic_clock.paused():"))
+    assert lines[paused - 1] == "model_fn.trace(state)"
+    assert lines[paused + 1] == "pre_tuning = jax.block_until_ready(model_fn(state))"
+
+
+def test_a_loop_its_caller_batches_keeps_no_wall_time_track():
+    run = _run_function(_fic().render_code("tvboptim"), "fic")
+    assert run.count('result_history["wall_time"]') == 1
+    assert re.search(r"if not raw:\n\s+result_history\[\"wall_time\"\] = ", run)
+
+
+def test_the_convergence_summary_leaves_out_the_tracks_the_history_keeps_for_itself():
+    history = Bunch(J_i=np.array([1.0, 2.0, 4.0]), wall_time=np.array([0.5, 1.0, 1.5]), stage=np.array([0, 0, 1]))
+    assert set(AlgorithmResult(name="fic", history=history, n_iterations=3).convergence) == {"J_i_final", "J_i_delta"}
 
 
 @pytest.mark.parametrize("budget", [0.0, -5.0])
@@ -89,10 +144,39 @@ def test_the_recorded_iterations_of_a_budgeted_algorithm_carry_their_wall_time()
 
 
 @pytest.mark.backend_tvboptim
+def test_an_algorithm_without_a_budget_stores_the_wall_time_of_each_record(tmp_path):
+    xr = pytest.importorskip("xarray")
+    result = _fic(save_every=2).run("tvboptim", mode="algorithms", quiet=True)
+    algo = result.algorithms["fic"]
+    wall = np.asarray(algo.history["wall_time"])
+    assert list(algo.iterations) == [0, 1, 3, 5] and wall.shape == (4,)
+    assert np.all(wall > 0) and np.all(np.diff(wall) > 0)
+    written = result.save(str(tmp_path), compress=False, record_only=False)
+    with xr.open_dataset(next(p for p in written if p.endswith(".h5")), engine="h5netcdf") as ds:
+        track = ds["algorithm__fic__history__wall_time"]
+        assert list(track["iteration"].values) == [0, 1, 3, 5]
+        np.testing.assert_array_equal(track.values, wall)
+
+
+@pytest.mark.backend_tvboptim
+def test_a_recorded_value_without_elements_is_recorded_beside_the_wall_time():
+    """The progress log prints function values as numbers, so the run logs no iteration."""
+    exp = _fic()
+    exp.functions["nothing"] = Function(name="nothing", equation=Equation(rhs="x[:0]"), arguments={"x": Argument(name="x")})
+    exp.algorithms["fic"].functions = [
+        FunctionCall(function="nothing", arguments={"x": Argument(name="x", value="state.dynamics.J_i")})
+    ]
+    algo = exp.run("tvboptim", mode="algorithms", quiet=True, print_every=100).algorithms["fic"]
+    assert np.asarray(algo.history["nothing"]).shape == (6, 0)
+    wall = np.asarray(algo.history["wall_time"])
+    assert wall.shape == (6,) and np.all(np.diff(wall) > 0)
+
+
+@pytest.mark.backend_tvboptim
 def test_a_used_up_budget_stops_the_loop_after_its_first_iteration():
     unlimited = _fic().run("tvboptim", mode="algorithms", quiet=True).algorithms["fic"]
     stopped = _fic(budget=_USED_UP).run("tvboptim", mode="algorithms", quiet=True).algorithms["fic"]
-    assert "wall_time" not in unlimited.history and unlimited.get("stopped_at") is None
+    assert unlimited.get("stopped_at") is None
     assert stopped.stopped_at == 0
     assert np.asarray(stopped.history["wall_time"]).shape == (1,)
     assert np.asarray(stopped.history["J_i"]).shape[0] == 1
@@ -105,6 +189,14 @@ def _staged(exp, n_iter=3):
         AlgorithmStage(n_iterations=n_iter, arguments=[Parameter(name="eta", value=eta)]) for eta in (0.10, 0.05)
     ]
     return exp
+
+
+@pytest.mark.backend_tvboptim
+def test_no_stage_reports_the_convergence_of_its_wall_time():
+    algo = _staged(_fic()).run("tvboptim", mode="algorithms", quiet=True).algorithms["fic"]
+    assert len(algo.stage_conv) == 2
+    for summary in (algo.convergence, *algo.stage_conv):
+        assert "J_i_final" in summary and not any(key.startswith("wall_time") for key in summary)
 
 
 @pytest.mark.backend_tvboptim

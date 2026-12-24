@@ -8,73 +8,73 @@ from tvb.simulator.models.base import Model
 class Generic2dOscillator(Model):
 
     I = NArray(
-        label=r":math:`I`",
+        label=":math:`I`",
         default=np.array([0.0]),
         domain=Range(lo=-5.0, hi=5.0, step=0.01),
         doc="""Baseline shift of the cubic nullcline""",
     )
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([-2.0]),
         domain=Range(lo=-5.0, hi=5.0, step=0.01),
         doc="""Vertical shift of the configurable nullcline""",
     )
     alpha = NArray(
-        label=r":math:`alpha`",
+        label=":math:`alpha`",
         default=np.array([1.0]),
         domain=Range(lo=-5.0, hi=5.0, step=0.0001),
         doc="""Constant parameter to scale the rate of feedback from the slow variable to the fast variable.""",
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([-10.0]),
         domain=Range(lo=-20.0, hi=15.0, step=0.01),
         doc="""Linear slope of the configurable nullcline""",
     )
     beta = NArray(
-        label=r":math:`beta`",
+        label=":math:`beta`",
         default=np.array([1.0]),
         domain=Range(lo=-5.0, hi=5.0, step=0.0001),
         doc="""Constant parameter to scale the rate of feedback from the             slow variable to itself""",
     )
     c = NArray(
-        label=r":math:`c`",
+        label=":math:`c`",
         default=np.array([0.0]),
         domain=Range(lo=-10.0, hi=10.0, step=0.01),
         doc="""Parabolic term of the configurable nullcline""",
     )
     d = NArray(
-        label=r":math:`d`",
+        label=":math:`d`",
         default=np.array([0.02]),
         domain=Range(lo=0.0001, hi=1.0, step=0.0001),
         doc="""Temporal scale factor""",
     )
     e = NArray(
-        label=r":math:`e`",
+        label=":math:`e`",
         default=np.array([3.0]),
         domain=Range(lo=-5.0, hi=5.0, step=0.0001),
         doc="""Coefficient of the quadratic term of the cubic nullcline""",
     )
     f = NArray(
-        label=r":math:`f`",
+        label=":math:`f`",
         default=np.array([1.0]),
         domain=Range(lo=-5.0, hi=5.0, step=0.0001),
         doc="""Coefficient of the cubic term of the cubic nullcline""",
     )
     g = NArray(
-        label=r":math:`g`",
+        label=":math:`g`",
         default=np.array([0.0]),
         domain=Range(lo=-5.0, hi=5.0, step=0.5),
         doc="""Coefficient of the linear term of the cubic nullcline""",
     )
     gamma = NArray(
-        label=r":math:`gamma`",
+        label=":math:`gamma`",
         default=np.array([1.0]),
         domain=Range(lo=-1.0, hi=1.0, step=0.1),
         doc="""Constant parameter to reproduce FHN dynamics where                excitatory input currents are negative""",
     )
     tau = NArray(
-        label=r":math:`tau`",
+        label=":math:`tau`",
         default=np.array([1.0]),
         domain=Range(lo=1.0, hi=5.0, step=0.01),
         doc="""A time-scale hierarchy can be introduced for the state         variables :math:`V` and :math:`W`""",

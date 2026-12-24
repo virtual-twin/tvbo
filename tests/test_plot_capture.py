@@ -143,12 +143,16 @@ def test_svg_is_refused_rather_than_silently_rasterised(tmp_path):
 
 def test_an_authored_description_replaces_the_image_panels_filename():
     """A caption says what the panel shows; the file it was rendered from is provenance and only stands in when nothing was written."""
-    from tvbo.adapters.bsplot import _panel_descriptor
+    from tvbo.adapters.bsplot import compose_caption
+    from tvbo.datamodel import Figure
 
-    assert (
-        _panel_descriptor(_Spec(kind="image", source="full-graph.html", description=None)) == "rendered from full-graph.html"
-    )
-    assert _panel_descriptor(_Spec(kind="image", source="full-graph.html", description="Both resources at full size.")) == ""
+    def caption(**said):
+        return compose_caption(
+            Figure(name="f", layout="a", panels={"a": {"kind": "image", "source": "full-graph.html", **said}})
+        )
+
+    assert caption() == "**(a)** rendered from full-graph.html."
+    assert caption(description="Both resources at full size.") == "**(a)** Both resources at full size."
 
 
 def test_changing_the_recipe_restales_an_untouched_page(tmp_path):

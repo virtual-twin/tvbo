@@ -14,7 +14,7 @@ import json
 import math
 import re
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import quote, unquote, urlparse
 from urllib.request import url2pathname
 
 from bids.layout.writing import build_path
@@ -57,8 +57,16 @@ def entity_label(key: str, value) -> str:
     return entity_value(str(value).removeprefix(f"{key}-"))
 
 
+OWN_DATASET = "bids::"
+"""The prefix of a BIDS URI that addresses a file of the same dataset by its path from the dataset root."""
+
 BIDS_URI = re.compile(r"bids:(?P<dataset>[0-9A-Za-z]*):(?P<path>\S+)")
 """A whole string that is a BIDS URI: `bids::<path>` for a file of the dataset that states it, `bids:<dataset>:<path>` for one of a linked dataset."""
+
+
+def bids_uri(path: str | Path) -> str:
+    """The BIDS URI of the file at `path` from the root of the dataset that states it, a character no URI may hold percent-encoded; `bids_uri_path` reads it back."""
+    return OWN_DATASET + quote(Path(path).as_posix())
 
 
 def bids_uri_path(uri: str, start: str | Path) -> Path:
@@ -72,7 +80,7 @@ def bids_uri_path(uri: str, start: str | Path) -> Path:
     parsed = BIDS_URI.fullmatch(uri)
     if parsed is None:
         raise ValueError(f"{uri!r} is no BIDS URI (`bids:[<dataset>]:<path>`).")
-    name, path = parsed["dataset"], parsed["path"]
+    name, path = parsed["dataset"], unquote(parsed["path"])
     try:
         root = study_root(start)
     except FileNotFoundError:
@@ -168,6 +176,17 @@ def read_description(dataset: str | Path, simulation: str, subject: str | None =
     return read(description)
 
 
+def declared_model(experiment) -> str | None:
+    """The name of the model *experiment*'s dynamics declares, its name or label."""
+    dyn = getattr(experiment, "dynamics", None)
+    return (getattr(dyn, "name", None) or getattr(dyn, "label", None)) if dyn else None
+
+
+def stem_model(experiment) -> str | None:
+    """The model *experiment*'s result's ``model-`` entity names: the one it declared before a pin set another, none where it declared none, which :func:`tvbo.run.study.apply_axis_pins` keeps as ``_declared_model`` so every cell of a whole-run exploration writes under the experiment's one stem, else the one its dynamics declares (:func:`declared_model`)."""
+    return getattr(experiment, "_declared_model", declared_model(experiment))
+
+
 def result_entities(experiment, extension: str = ".h5") -> dict:
     """BIDS entities for an experiment's result, with alphanumeric values.
 
@@ -188,8 +207,7 @@ def result_entities(experiment, extension: str = ".h5") -> dict:
     eid = getattr(experiment, "id", None)
     if eid is not None:
         entities["experiment"] = _alnum(eid)
-    dyn = getattr(experiment, "dynamics", None)
-    model = (getattr(dyn, "name", None) or getattr(dyn, "label", None)) if dyn else None
+    model = stem_model(experiment)
     if model and _alnum(model):
         entities["model"] = _alnum(model)[:24]  # keep the entity compact
     return entities
@@ -207,8 +225,17 @@ SPEC_SUFFIXES = {
     "theme": "Theme",
     "function": "Function",
     "target": "ReplicationTarget",
+    "algorithm": "Algorithm",
+    "parameter": "Parameter",
+    "stateVariable": "StateVariable",
+    "noise": "Noise",
+    "coupling": "Coupling",
+    "integrator": "Integrator",
+    "observation": "Observation",
 }
 """BIDS suffix to the tvbo class a spec fragment of that suffix declares.
+
+Every fragment is named for the class its envelope declares, whether the recipe lists it (an experiment, an analysis, a figure) or several records share it through ``!include``, as a slot's value or merged with ``<<:`` (a dynamics, a network, a parameter, a noise). The loader drops the envelope where the fragment is spliced in, and a fragment included under a key of a keyed collection, such as a parameter under ``parameters:``, leaves out the ``name`` that key gives.
 
 A BIDS suffix is precisely the field that names what kind of thing a file is, and a tvbo file already declares that in its ``tvbo_class`` envelope. Making the two the same turns the filename into a checkable restatement of the envelope, which is what ``tvbo validate study`` checks, and gives BEP034+ a suffix vocabulary to propose in place of ``eq``/``param``.
 

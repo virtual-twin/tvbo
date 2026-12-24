@@ -149,3 +149,23 @@ def test_a_layers_own_outline_weight_wins_over_the_themes(study):
     opts = {"linewidths": P.Argument(name="linewidths", value=0.2)}
     fig = _render(study, _markers_figure(P.Theme(marker_edge_width=0.9), opts))
     assert fig.axes[0].collections[0].get_linewidths()[0] == pytest.approx(0.2)
+
+
+def test_a_figures_theme_does_not_reach_the_next_figure_rendered(tmp_path):
+    """A study's figures render one after another in one process, so the settings one figure's script makes are undone before the next one starts."""
+    import matplotlib
+
+    def settings():
+        return {k: v for k, v in matplotlib.rcParams.items() if k != "backend"}
+
+    before = settings()
+    figure = P.Figure(
+        name="edge",
+        layout="a",
+        panel_numbers=False,
+        theme={"opts": {"figure.subplot.left": 0.0, "figure.subplot.right": 1.0}},
+        panels={"a": P.Panel(panel_key="a", kind="colorbar", colorbar={"colormap": "viridis", "vmin": 0.0, "vmax": 1.0})},
+    )
+    drawn = bsplot.render(figure, str(tmp_path), str(tmp_path / "edge.png"))
+    assert (drawn.subplotpars.left, drawn.subplotpars.right) == (0.0, 1.0), "the figure itself is drawn under its theme"
+    assert settings() == before

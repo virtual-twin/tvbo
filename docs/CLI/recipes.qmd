@@ -11,11 +11,12 @@ tvbo info ./study.yaml
 tvbo info ./study.yaml --json | jq .explorations
 ```
 
-## Convert YAML ↔ openMINDS JSON-LD
+## Describe a study's runs in openMINDS
 
 ```bash
-tvbo export openminds ./study.yaml -o ./bundle.jsonld
-tvbo import ./bundle.jsonld --format openminds -o ./roundtrip.yaml
+tvbo run ./study.yaml
+tvbo export openminds ./study.yaml -o ./study.jsonld
+tvbo import ./study.jsonld
 ```
 
 ## Generate runnable scripts for the tvb, tvboptim and jax backends

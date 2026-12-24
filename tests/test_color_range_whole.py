@@ -1,4 +1,4 @@
-"""A triangle layer drawn on the colour scale of the whole matrix it is half of, as a paper scales one triangle of an asymmetric matrix.
+"""A heatmap's colour scale spans the values its ``color_range`` names: for a triangle layer the whole matrix it is half of, as a paper scales one triangle of an asymmetric matrix; for a connectivity matrix the values off its diagonal, as Koller2024 Fig. 8 scales its FC matrices.
 
 Self-contained: a synthetic container in ``tmp_path``, rendered under Agg.
 """
@@ -15,7 +15,7 @@ from tvbo.adapters import bsplot
 
 N = 4
 MATRIX = np.arange(float(N * N)).reshape(N, N)
-"""Rows increase downward, so the strict lower triangle spans 4 to 14 and the whole matrix 0 to 15."""
+"""Rows increase downward, so the strict lower triangle spans 4 to 14, the values off the diagonal 1 to 14 and the whole matrix 0 to 15."""
 
 
 @pytest.fixture
@@ -58,3 +58,37 @@ def test_whole_on_a_layer_that_masks_nothing_is_refused(study):
     """A layer drawn whole is already on the scale of its whole array."""
     with pytest.raises(ValueError, match="`color_range: whole`"):
         _limits(study, color_range="whole")
+
+
+def test_off_diagonal_spans_the_values_off_the_diagonal(study):
+    """The diagonal holds 0 and 15, the values off it 1 to 14."""
+    assert _limits(study, color_range="off_diagonal") == pytest.approx((1.0, 14.0))
+
+
+def test_off_diagonal_scales_a_shared_colour_bar(study):
+    """A colour bar sharing the map's scale keys the values off its diagonal too."""
+    layer = P.Layer(used=P.DataRef(analysis="weights", output="w"), encoding={"x": "j", "y": "i"}, color_range="off_diagonal")
+    panels = {
+        "a": P.Panel(panel_key="a", kind="heatmap", colorbar={"show": False}, layers=[layer]),
+        "b": P.Panel(panel_key="b", kind="colorbar", colorbar={"colormap": "viridis"}),
+    }
+    fig = bsplot.render(
+        P.Figure(name="c", layout="ab", panels=panels, share_color=["a,b"]), str(study), str(study / "out.png")
+    )
+    (mesh,) = [c for c in fig.axes[0].collections if isinstance(c, QuadMesh)]
+    bar = sorted(float(v) for v in fig.axes[1].child_axes[-1].yaxis.get_view_interval())
+    assert mesh.get_clim() == pytest.approx((1.0, 14.0))
+    assert bar == pytest.approx([1.0, 14.0])
+
+
+def test_off_diagonal_on_an_array_that_is_not_square_is_refused(study):
+    """A matrix of three rows and four columns has no diagonal for the scale to leave out."""
+    from tvbo.data.dataref import analysis_container_path
+    from tvbo.utils.study_layout import study_path
+
+    rect = xr.Dataset({"w": (("i", "j"), MATRIX[:3])}, coords={"i": np.arange(3), "j": np.arange(N)})
+    rect.to_netcdf(analysis_container_path(study_path("results", root=study), "rect"), engine="h5netcdf")
+    layer = P.Layer(used=P.DataRef(analysis="rect", output="w"), encoding={"x": "j", "y": "i"}, color_range="off_diagonal")
+    panel = P.Panel(panel_key="a", kind="heatmap", layers=[layer])
+    with pytest.raises(ValueError, match="`color_range: off_diagonal`.*shape \\(3, 4\\)"):
+        bsplot.render(P.Figure(name="c", layout="a", panels={"a": panel}), str(study), str(study / "out.png"))

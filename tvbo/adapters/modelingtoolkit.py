@@ -316,7 +316,9 @@ def _parse_mtk_equation(lhs_str, rhs_str, unknown_strs, param_names):
     tuple[str, sympy.Eq]
         ``(python_var_name, Eq(Derivative(var, t), rhs_expr))``.
     """
-    from sympy import Derivative, Eq, Symbol, parse_expr
+    from sympy import Derivative, Eq, Symbol
+
+    from tvbo.parse.text import parse_expr
 
     # Extract variable name from LHS: "Differential(t, 1)(x(t))" -> "x"
     m = re.search(r"\)\((\w+)\(t\)\)", lhs_str)

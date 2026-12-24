@@ -15,7 +15,7 @@ import scipy.signal
 import xarray as xr
 
 from tests.test_equation_step_dims import _bins
-from tvbo.data.analysis_io import RENDERERS, _padded, render_tvboptim, run_analysis
+from tvbo.data.analysis_io import RENDERERS, _as_dataset, _padded_cells, render_tvboptim, run_analysis
 from tvbo.data.dataref import select_labeled
 from tvbo.datamodel import Analysis
 
@@ -227,7 +227,7 @@ def test_every_cell_of_a_sweep_runs_the_one_compiled_kernel():
         np.testing.assert_allclose(out.values, [scale, 2 * scale, 3 * scale])
     dims = (("a", ("node",)), ("scale_swept_once", ()))
     fn = analysis_io._lowered("a * scale_swept_once", ("a", "scale_swept_once"), "jax", (), dims)[0]
-    assert analysis_io._jitted(fn, None)._cache_size() == 1
+    assert analysis_io._jitted(fn, ())._cache_size() == 1
 
 
 # ------------------------------------------- an integer literal is a constant of the program
@@ -359,18 +359,21 @@ def test_a_sweep_over_the_sampling_rate_holds_its_cells_bins_not_their_union(tmp
 )
 def test_cells_whose_labels_are_one_set_or_not_floats_are_joined_by_label(labels):
     """Only a floating-point grid whose values differ as a set between cells is laid out by position; cells holding the same labels in another order, integer labels such as node ids, and labels alike up to NaN keep their coordinate and are joined by label."""
-    cells = [xr.DataArray(np.arange(len(v), dtype=float), dims="k", coords={"k": v}) for v in labels]
-    out = _padded(cells, ["s"], [(0,), (1,)], "test", cells=True)
+    cells = [xr.Dataset({"v": xr.DataArray(np.arange(len(v), dtype=float), dims="k", coords={"k": v})}) for v in labels]
+    out, _, _ = _padded_cells(cells, ["s"], [(0,), (1,)], "test")
     assert all("k" in o.indexes and "k_index" not in o.dims for o in out)
 
 
 def test_a_cell_already_holding_the_index_axis_name_is_refused():
     """The position axis `<axis>_index` must not overwrite an axis or coordinate a cell already holds."""
     cells = [
-        xr.DataArray(np.zeros(n), dims="k", coords={"k": np.linspace(0, 1, n), "k_index": ("k", np.arange(n))}) for n in (3, 4)
+        xr.Dataset(
+            {"v": xr.DataArray(np.zeros(n), dims="k", coords={"k": np.linspace(0, 1, n), "k_index": ("k", np.arange(n))})}
+        )
+        for n in (3, 4)
     ]
     with pytest.raises(ValueError, match="'k_index', a name a cell already holds"):
-        _padded(cells, ["s"], [(0,), (1,)], "test", cells=True)
+        _padded_cells(cells, ["s"], [(0,), (1,)], "test")
 
 
 def test_a_sweep_whose_cells_label_an_axis_only_in_part_is_refused(tmp_path):
@@ -378,6 +381,27 @@ def test_a_sweep_whose_cells_label_an_axis_only_in_part_is_refused(tmp_path):
     lengths = {"nperseg": 128, "noverlap": 64, "nfft": 256}
     with pytest.raises(ValueError, match=r"'frequency' carries a coordinate on some entries and not on those at fs=0\.0,"):
         _computed(_spectrum(_swept("fs", [0.0, 100.0]), fs=100.0, **lengths), tmp_path)
+
+
+PADDED = xr.DataArray(
+    [[1.0, 2.0, 3.0, 4.0], [5.0, 6.0, np.nan, np.nan]],
+    dims=["cell", "lag"],
+    coords={"cell": [10, 20], "cell_holds__lag": (("cell", "lag"), [[True] * 4, [True, True, False, False]])},
+)
+"""Two cells holding four and two lags padded onto one array, as an argument reads them from their container."""
+
+
+@pytest.mark.parametrize(
+    "slots",
+    [{"dims": ["cell"]}, {"aggregate": _Agg("cell", "sum")}, {"aggregate": _Agg("cell", "none")}],
+    ids=["dims", "aggregate", "aggregate-none"],
+)
+def test_an_equation_over_padded_cells_gives_what_the_vectorised_evaluation_gives(slots):
+    """An equation mapped over cells padded onto one array is evaluated one cell at a time, and its declared `dims` and an `aggregate` over the mapped axis shape the result as the vectorised evaluation shapes it where the cells need no padding, here by zeros in place of the padding, which a sum does not see."""
+    out = render_tvboptim(_Analysis(rhs="sum(n)", apply_on_dimension="cell", **slots), {"n": PADDED})
+    unpadded = PADDED.drop_vars("cell_holds__lag").fillna(0.0)
+    want = render_tvboptim(_Analysis(rhs="sum(n)", apply_on_dimension="cell", **slots), {"n": unpadded})
+    xr.testing.assert_allclose(_as_dataset("a", out), _as_dataset("a", want))
 
 
 @pytest.mark.parametrize("nperseg", [np.asarray(256), xr.DataArray(256)], ids=["array", "labelled"])
@@ -729,9 +753,9 @@ def test_a_missing_device_list_still_resolves(monkeypatch):
     [
         ("auto", None),
         ("cpu", "cpu"),
-        ("gpu", "cuda"),
-        ("tpu", "tpu"),
-        ("GPU", "cuda"),
+        ("gpu", "cuda,cpu"),
+        ("tpu", "tpu,cpu"),
+        ("GPU", "cuda,cpu"),
         (None, None),
         ("", None),
     ],
@@ -748,7 +772,7 @@ def test_accelerator_that_cannot_be_applied_is_reported(caplog):
 
     with caplog.at_level("WARNING", logger="tvbo.run"):
         render_tvboptim(_Analysis(rhs="a * 2", execution=_Execution(accelerator="tpu")), {"a": _da([1.0], ["mode"])})
-    assert "cannot be applied" in caplog.text and "JAX_PLATFORMS=tpu" in caplog.text
+    assert "cannot be applied" in caplog.text and "JAX_PLATFORMS=tpu,cpu " in caplog.text
 
 
 # -------------------------- what an observer's chain prints, the host analysis prints too

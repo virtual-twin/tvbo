@@ -364,6 +364,17 @@ def test_a_kit_freezes_a_bound_array_with_the_file_it_reads_and_reruns_when_a_st
     assert '"derivatives/tvbo/ana-search_result.h5"' in inputs
 
 
+def test_a_kit_freezes_the_script_of_an_experiment_whose_producer_reads_an_analysis(tmp_path):
+    """The frozen spec's producer reads its argument from the authoring study's results, as a run on the node reads it from the kit's, so the script that spec renders is frozen and the kit carries the array the producer makes."""
+    producer = "{producer: {callable: {module: numpy, name: mean}, arguments: {a: {used: {analysis: search, output: selected_target}}}}}"
+    spec = _study(tmp_path / "study", _EXPERIMENT.format(id=1, **_LITERAL).replace("{value: 0.0628}", producer))
+    kit = tmp_path / "kit"
+    result = _kit(spec, kit)
+    assert result.exit_code == 0, result.stdout
+    (produced,) = re.findall(r'_load_param\(\s*"([^"]+)"', (kit / "scripts" / "1.py").read_text())
+    assert (kit / "constants" / Path(produced).name).is_file()
+
+
 def test_a_source_that_is_not_finite_is_refused_naming_the_argument(tmp_path):
     spec = _study(tmp_path, _EXPERIMENT.format(id=1, **_BOUND))
     xr.Dataset({"observation__l_s": ((), np.nan)}).to_netcdf(
@@ -400,21 +411,25 @@ def test_a_kit_renders_on_the_node_an_experiment_whose_bound_source_is_per_subje
 
 
 def test_a_partial_run_names_the_experiments_that_read_what_it_recomputed(tmp_path, caplog):
-    """Exp 1 is re-run alone: Exp 2, whose saved result took its start from Exp 1's, is named, and Exp 3, which reads nothing, is not."""
+    """Exp 1 is re-run alone: Exp 2, whose saved result took a value from Exp 1's, and Exp 4, which starts from Exp 1's end, are named, and Exp 3, which reads nothing, is not."""
     reads_one = {**_LITERAL, "s_start": "{used: {experiment: 1, output: observation__x_scaled}}"}
     experiments = (
-        _EXPERIMENT.format(id=1, **_LITERAL) + _EXPERIMENT.format(id=2, **reads_one) + _EXPERIMENT.format(id=3, **_LITERAL)
+        _EXPERIMENT.format(id=1, **_LITERAL)
+        + _EXPERIMENT.format(id=2, **reads_one)
+        + _EXPERIMENT.format(id=3, **_LITERAL)
+        + _EXPERIMENT.format(id=4, **_LITERAL)
+        + "    initial_state: {method: from_experiment, source_experiment: 1}\n"
     )
     spec = _study(tmp_path, experiments)
     results = study_path("results", root=tmp_path)
-    for saved in (2, 3):
+    for saved in (2, 3, 4):
         xr.Dataset({"observation__x_scaled": ((), 0.0)}).to_netcdf(
             results / f"exp-{saved}_model-Rotor_result.h5", engine="h5netcdf"
         )
     study = SimulationStudy.from_file(str(spec))
     with caplog.at_level("WARNING", logger="tvbo.run.study"):
         study_run.warn_stale_analyses([], str(spec), None, experiments={"1"}, records=study.experiments)
-    assert "1 experiment(s) read a result this run re-computed and were NOT re-run: 2." in caplog.text
+    assert "2 experiment(s) read a result this run re-computed and were NOT re-run: 2, 4." in caplog.text
 
 
 def test_a_value_produced_from_the_experiments_own_result_is_refused_at_load(tmp_path):

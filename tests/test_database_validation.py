@@ -109,3 +109,47 @@ def test_a_model_binds_each_name_once():
                     clashes.append(f"{path.relative_to(REPO)}: {name} in {seen[name]} and {group}")
                 seen.setdefault(name, group)
     assert not clashes, "one name, two declarations:\n  " + "\n  ".join(clashes)
+
+
+def test_a_model_starts_inside_its_own_range():
+    """Every state variable of a curated model starts inside its declared ``domain``.
+
+    A model that starts outside it need not reach the regime it is curated for: with its permittivity ``z`` at 0.1 against a domain of 2 to 5, `Epileptor5D` diverged at every step size instead of producing seizures.
+    """
+    outside = []
+    for path, target in CASES:
+        data = yaml.safe_load(path.read_text())
+        if target != "Dynamics" or not isinstance(data, dict):
+            continue
+        for name, state in (data.get("state_variables") or {}).items():
+            start, domain = state.get("initial_value"), state.get("domain") or {}
+            low, high = float(domain.get("lo", "-inf")), float(domain.get("hi", "inf"))
+            if start is not None and not low <= float(start) <= high:
+                outside.append(f"{path.relative_to(REPO)}: {name} starts at {start}, outside {low} to {high}")
+    assert not outside, "states that start outside their domain:\n  " + "\n  ".join(outside)
+
+
+def _descriptions(node, path=""):
+    """``(path, text)`` for every ``description`` under *node*, a loaded record, at any depth."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            where = f"{path}.{key}" if path else str(key)
+            if key == "description" and isinstance(value, str):
+                yield where, value
+            else:
+                yield from _descriptions(value, where)
+    elif isinstance(node, list):
+        for i, item in enumerate(node):
+            yield from _descriptions(item, f"{path}[{i}]")
+
+
+def test_no_description_carries_a_source_comment():
+    """No curated ``description`` holds a line that starts with ``#``: such a line indented into a block scalar is text, not a comment, so YAML keeps it in the ``description``, every report prints it, and Quarto reads it as a heading in the middle of the Methods."""
+    found = [
+        f"{path.relative_to(REPO)}: {where}: {line.strip()!r}"
+        for path, _ in CASES
+        for where, text in _descriptions(yaml.safe_load(path.read_text()))
+        for line in text.splitlines()
+        if line.lstrip().startswith("#")
+    ]
+    assert not found, "descriptions holding a line that starts with `#`:\n  " + "\n  ".join(found)

@@ -12,6 +12,7 @@ import sympy as sp
 
 from tvbo.adapters.base import BaseAdapter, run_seed
 from tvbo.parse.expression import parse_eq
+from tvbo.parse.text import sympify
 
 
 class GillespieAdapter(BaseAdapter):
@@ -32,14 +33,14 @@ class GillespieAdapter(BaseAdapter):
         allsyms = {n: sp.Symbol(n) for n in (*sv_names, *params, *derived_names)}
 
         # Inline derived variables into pure (state-variable, parameter) expressions.
-        derived = {d: sp.sympify(parse_eq(model.derived_variables[d].equation, symbols=allsyms)) for d in derived_names}
+        derived = {d: sympify(parse_eq(model.derived_variables[d].equation, symbols=allsyms)) for d in derived_names}
         for _ in range(len(derived) + 1):  # resolve nested derived refs to a fixed point
             derived = {d: e.xreplace({sp.Symbol(k): v for k, v in derived.items() if k != d}) for d, e in derived.items()}
         derived_subs = {sp.Symbol(k): v for k, v in derived.items()}
         param_subs = {sp.Symbol(k): v for k, v in params.items()}
 
         def rhs(name):
-            e = sp.sympify(parse_eq(model.state_variables[name].equation, symbols=allsyms))
+            e = sympify(parse_eq(model.state_variables[name].equation, symbols=allsyms))
             return e.xreplace(derived_subs).xreplace(param_subs)
 
         activity = list(model.output or sv_names)[0]

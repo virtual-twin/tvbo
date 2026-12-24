@@ -1,8 +1,9 @@
 """The analysis grammar a study needs to drop its own code: stacked references (``Argument.stack``), label joins (``Argument.join``), multi-output procedures (``Analysis.procedure``), per-entry calls of a callable (``apply_on_dimension`` on ``inprocess``) and sweeps over arguments and over curated functions (``Analysis.explorations``).
 
-The fixtures take the shapes of the Pille2026 replication: repeated fits of one reading stacked beside another, benchmark cells keyed by model and backend with unequal pass counts, published values beside a run, the panels of a multimodal fit, a density on bin midpoints joined to a published one, and the searches over a resolution, a window and the definition of an FCD loss.
+The fixtures take the shapes of the Pille2026 replication: repeated fits of one reading stacked beside another, benchmark cells keyed by model and backend with unequal evaluation counts, published values beside a run, the panels of a multimodal fit, a density on bin midpoints joined to a published one, and the searches over a resolution, a window and the definition of an FCD loss.
 """
 
+import functools
 import sys
 import types
 
@@ -56,6 +57,42 @@ def calls(monkeypatch):
         def __call__(self, x=None):
             return x * 2
 
+    class Spread:
+        def __call__(self, values, dim, statistic, ddof=None):
+            from tvbo.analysis.statistics import spread_band
+
+            return spread_band(values, dim, statistic, ddof)
+
+    class StaticSpread:
+        @staticmethod
+        def __call__(values, dim, statistic, ddof=None):
+            from tvbo.analysis.statistics import spread_band
+
+            return spread_band(values, dim, statistic, ddof)
+
+    class ClassSpread:
+        @classmethod
+        def __call__(cls, values, dim, statistic, ddof=None):
+            from tvbo.analysis.statistics import spread_band
+
+            return spread_band(values, dim, statistic, ddof)
+
+    def total(values):
+        return float(np.sum(values))
+
+    @functools.wraps(total)
+    def scaled_total(*args, scale=1.0, **kwargs):
+        return scale * total(*args, **kwargs)
+
+    def by_position(values, /, dim):
+        return float(np.sum(values))
+
+    def starred(*values):
+        return float(np.sum(values))
+
+    def summed(values, *extra, dim, ddof=None):
+        return float(np.sum(values))
+
     mod.ks, mod.square, mod.off_grid, mod.scaled, mod.ones, mod.Running, mod.Doubler = (
         ks,
         square,
@@ -65,6 +102,8 @@ def calls(monkeypatch):
         Running,
         Doubler,
     )
+    mod.Spread, mod.StaticSpread, mod.ClassSpread = Spread, StaticSpread, ClassSpread
+    mod.scaled_total, mod.by_position, mod.starred, mod.summed = scaled_total, by_position, starred, summed
     monkeypatch.setitem(sys.modules, "_test_grammar_calls", mod)
     return mod
 
@@ -82,12 +121,12 @@ def _explored(**axes):
     return {"sweep": {"space": space}}
 
 
-def _evaluated(analysis, kwargs):
-    """*analysis* evaluated on *kwargs* as a run evaluates it, every cell of its sweep where it declares one."""
+def _evaluated(analysis, kwargs, labelled=False):
+    """*analysis* evaluated on *kwargs* as a run evaluates it, every cell of its sweep where it declares one; *labelled*, as its container holds it, with the coordinates it declares."""
     axes = analysis_io.swept_axes(analysis)
     if axes:
-        return analysis_io._sweep(analysis, axes, kwargs, {})
-    return analysis_io._render(analysis, kwargs)
+        return analysis_io._sweep(analysis, axes, lambda _: (kwargs, {}))
+    return analysis_io._evaluate(analysis, kwargs, {}) if labelled else analysis_io._render(analysis, kwargs)
 
 
 def _seed_analysis(root, name, array):
@@ -107,7 +146,7 @@ def _stored(name, root):
 
 
 def _matrix(rng):
-    return xr.DataArray(rng.standard_normal((4, 4)), dims=["node", "node_j"], coords={"node": NODES, "node_j": NODES})
+    return xr.DataArray(rng.standard_normal((4, 4)), dims=["node_i", "node_j"], coords={"node_i": NODES, "node_j": NODES})
 
 
 def _stack(dims, items):
@@ -147,9 +186,9 @@ def test_a_stack_reads_every_item_onto_its_labels_whatever_order_they_are_listed
     stacked = _read(_stack(["reading", "repetition"], FIT_ITEMS), tmp_path)
     reversed_ = _read(_stack(["reading", "repetition"], FIT_ITEMS[::-1]), tmp_path)
 
-    assert stacked.dims == ("reading", "repetition", "node", "node_j")
+    assert stacked.dims == ("reading", "repetition", "node_i", "node_j")
     assert stacked["reading"].values.tolist() == ["manuscript", "notebook"]
-    assert stacked["node"].values.tolist() == NODES
+    assert stacked["node_i"].values.tolist() == NODES
     xr.testing.assert_identical(stacked, reversed_)
     np.testing.assert_array_equal(stacked.sel(reading="manuscript", repetition=1).values, fits[4011].values)
 
@@ -166,11 +205,11 @@ def test_every_stacked_item_is_a_dependency_of_the_analysis(calls):
     assert [r.experiment for r in analysis_io.analysis_refs(analysis)][:4] == [40, 41, 4010, 4011]
 
 
-def test_benchmark_cells_with_unequal_passes_and_a_missing_cell_are_padded_with_nan(tmp_path):
-    """Cells keyed by model and backend: a backend timed fewer passes is padded along the unlabelled `pass` axis, and a model run on one backend only is NaN on the other."""
-    _seed_run(tmp_path, 60100, timing__wall_time=xr.DataArray([1.0, 1.1], dims=["pass"]))
-    _seed_run(tmp_path, 60101, timing__wall_time=xr.DataArray([4.0, 4.2, 4.4], dims=["pass"]))
-    _seed_run(tmp_path, 60200, timing__wall_time=xr.DataArray([2.0, 2.2, 2.4], dims=["pass"]))
+def test_benchmark_cells_with_unequal_evaluations_and_a_missing_cell_are_padded_with_nan(tmp_path):
+    """Cells keyed by model and backend: a backend timed fewer evaluations is padded along the unlabelled `evaluation` axis, and a model run on one backend only is NaN on the other."""
+    _seed_run(tmp_path, 60100, timing__wall_time=xr.DataArray([1.0, 1.1], dims=["evaluation"]))
+    _seed_run(tmp_path, 60101, timing__wall_time=xr.DataArray([4.0, 4.2, 4.4], dims=["evaluation"]))
+    _seed_run(tmp_path, 60200, timing__wall_time=xr.DataArray([2.0, 2.2, 2.4], dims=["evaluation"]))
     cells = _stack(
         ["model", "backend"],
         [
@@ -181,7 +220,7 @@ def test_benchmark_cells_with_unequal_passes_and_a_missing_cell_are_padded_with_
     )
     stacked = _read(cells, tmp_path)
 
-    assert stacked.dims == ("model", "backend", "pass") and stacked.shape == (2, 2, 3) and stacked.dtype == float
+    assert stacked.dims == ("model", "backend", "evaluation") and stacked.shape == (2, 2, 3) and stacked.dtype == float
     np.testing.assert_array_equal(stacked.sel(model="Kuramoto", backend="tvboptim").values, [1.0, 1.1, np.nan])
     assert np.isnan(stacked.sel(model="GenericLinear", backend="tvb").values).all()
 
@@ -221,10 +260,10 @@ def test_a_stack_whose_entries_label_an_axis_in_part_is_refused(tmp_path):
         _read(sides, tmp_path)
 
 
-def test_finite_flags_with_a_missing_pass_are_stacked_as_floats(tmp_path):
+def test_finite_flags_with_a_missing_evaluation_are_stacked_as_floats(tmp_path):
     """A boolean record with a gap becomes 1.0, 0.0 and NaN rather than an object array no container can hold."""
-    _seed_run(tmp_path, 1, timing__finite=xr.DataArray([True, False], dims=["pass"]))
-    _seed_run(tmp_path, 2, timing__finite=xr.DataArray([True, True, True], dims=["pass"]))
+    _seed_run(tmp_path, 1, timing__finite=xr.DataArray([True, False], dims=["evaluation"]))
+    _seed_run(tmp_path, 2, timing__finite=xr.DataArray([True, True, True], dims=["evaluation"]))
     flags = _read(
         _stack(
             ["backend"],
@@ -274,7 +313,7 @@ def test_a_stack_that_is_not_keyed_one_to_one_is_refused(tmp_path, fits, items, 
 
 def test_an_item_carrying_a_stacked_dimension_is_refused(tmp_path, fits):
     with pytest.raises(ValueError, match="carries the stacked dimension"):
-        _read(_stack(["node"], [({"node": "x"}, {"experiment": 40, "output": "wLRE"})]), tmp_path)
+        _read(_stack(["node_i"], [({"node_i": "x"}, {"experiment": 40, "output": "wLRE"})]), tmp_path)
 
 
 def test_a_stack_beside_a_value_is_refused(tmp_path):
@@ -452,6 +491,47 @@ def test_a_procedure_that_is_not_a_plain_sequence_of_equations_is_refused(extra,
     analysis = Analysis(name="p", execution={"backend": "tvboptim"}, procedure=procedure, **extra)
     with pytest.raises(ValueError, match=message):
         analysis_io._render(analysis, {"x": xr.DataArray([1.0, 2.0], dims=["node"])})
+
+
+@pytest.mark.parametrize(
+    "operands, procedure, message",
+    [
+        (
+            ("each", "seed", "centre"),
+            {
+                "output": {
+                    "max": {"equation": {"rhs": "max(each, seed)"}},
+                    "all_negative": {"equation": {"rhs": "max(centre) < 0"}},
+                }
+            },
+            "procedure output 'max': is named like the function `max`",
+        ),
+        (
+            ("x",),
+            {"steps": {"mean": {"equation": {"rhs": "2*x"}}}, "output": {"y": {"equation": {"rhs": "mean(mean)"}}}},
+            "procedure steps 'mean': is named like the function `mean`",
+        ),
+        (
+            ("x", "mean"),
+            {"output": {"y": {"equation": {"rhs": "mean(x)"}}, "z": {"equation": {"rhs": "2 * mean"}}}},
+            "argument 'mean': is named like the function `mean`",
+        ),
+    ],
+    ids=["output", "step", "argument"],
+)
+def test_a_name_a_procedure_expression_calls_as_a_function_is_refused_as_an_argument_step_or_output(
+    operands, procedure, message
+):
+    """`max(each, seed)` calls the function `max`, so an output, a step or an argument named `max` would be read where the call is meant; each is refused by name, as one named like an argument or an earlier step is."""
+    analysis = Analysis(name="p", execution={"backend": "tvboptim"}, procedure=procedure)
+    with pytest.raises(ValueError, match=message):
+        analysis_io._render(analysis, {n: xr.DataArray([1.0, -2.0], dims=["node"]) for n in operands})
+
+
+def test_an_argument_named_like_a_method_an_expression_calls_is_no_clash():
+    """`x.mean(axis=0)` calls a method of `x`, not a function `mean`, so an argument `mean` beside it names nothing the procedure calls."""
+    analysis = Analysis(name="p", procedure={"output": {"y": {"equation": {"rhs": "x.mean(axis=0) * mean"}}}})
+    assert analysis_io._named_like_a_call(analysis, ["x", "mean"]) == []
 
 
 def test_a_procedure_is_refused_by_the_inprocess_renderer():
@@ -646,9 +726,171 @@ def test_an_argument_one_cell_of_an_iri_sweep_reads_is_accepted_and_handed_only_
 
 def test_an_argument_no_cell_of_an_iri_sweep_reads_is_refused():
     iris = ["tvbo:functions/CDFDistance", "tvbo:functions/KolmogorovSmirnovDistance"]
-    search = Analysis(name="loss", explorations=_explored(iri=iris), execution={"backend": "tvboptim"})
+    search = Analysis(
+        name="loss", arguments={"dx": {"value": 0.04}}, explorations=_explored(iri=iris), execution={"backend": "tvboptim"}
+    )
     with pytest.raises(ValueError, match="reads no argument named `dx`"):
         _evaluated(search, {**DENSITIES, "dx": 0.04})
+
+
+BAND = {
+    "values": xr.DataArray(np.arange(15.0).reshape(3, 5), dims=["node", "trial"], coords={"node": NODES[:3]}),
+    "dim": "trial",
+    "statistic": "mean_sd",
+    "ddof": 1,
+    "fitted_a": xr.DataArray(np.arange(12.0).reshape(3, 4), dims=["node", "repetition"], coords={"node": NODES[:3]}),
+}
+BAND["fitted_b"] = 2 * BAND["fitted_a"]
+
+
+SPREAD_BAND = {"module": "tvbo.analysis.statistics", "name": "spread_band"}
+IRI_OR_OWN = pytest.mark.parametrize(
+    "form", [{"iri": "tvbo:functions/SpreadBand"}, {"callable": SPREAD_BAND}], ids=["iri", "own"]
+)
+
+
+def _band(**kw):
+    """`spread_band`, named by *kw* through `SpreadBand` or as a callable of the analysis's own, beside two fitted arrays it does not take, each read only by a coordinate on `node`."""
+    return Analysis(
+        name="band",
+        arguments={key: {"value": 0} for key in BAND},
+        coords={key[-1]: {"dim": "node", "equation": {"rhs": f"mean({key}, repetition)"}} for key in ("fitted_a", "fitted_b")},
+        **kw,
+    )
+
+
+@pytest.mark.parametrize(
+    "analysis",
+    [
+        _band(iri="tvbo:functions/SpreadBand"),
+        _band(iri="tvbo:functions/SpreadBand", apply_on_dimension="node"),
+        _band(iri="tvbo:functions/SpreadBand", explorations=_explored(ddof=[0, 1])),
+        _band(explorations=_explored(iri=["tvbo:functions/SpreadBand"])),
+        _band(callable=SPREAD_BAND),
+        _band(callable=SPREAD_BAND, apply_on_dimension="node"),
+        _band(callable=SPREAD_BAND, explorations=_explored(ddof=[0, 1])),
+        _band(callable=SPREAD_BAND, environment={"name": "deps", "requirements": [{"name": "numpy"}]}),
+        _band(class_call={"module": "_test_grammar_calls", "name": "Spread"}),
+        _band(class_call={"module": "_test_grammar_calls", "name": "StaticSpread"}),
+        _band(class_call={"module": "_test_grammar_calls", "name": "ClassSpread"}),
+    ],
+    ids=[
+        "plain",
+        "apply_on_dimension",
+        "sweep",
+        "iri-sweep",
+        "own",
+        "own-apply_on_dimension",
+        "own-sweep",
+        "own-requirements",
+        "class_call",
+        "class_call-staticmethod",
+        "class_call-classmethod",
+    ],
+)
+def test_a_function_is_called_with_the_arguments_it_takes_and_one_only_a_coordinate_reads_labels_it(analysis, calls):
+    """`spread_band` takes the arguments `SpreadBand` declares, or those its signature takes where the analysis states it as its own callable, one whose environment only lists the packages it needs included, or as the `__call__` of its own `class_call`, a plain method, a `staticmethod` or a `classmethod`; `fitted_a` and `fitted_b`, read only by the coordinates `a` and `b`, label the result along `node` and never reach the call."""
+    out = _evaluated(analysis, dict(BAND), labelled=True)
+    np.testing.assert_allclose(out["observation__center"].transpose(..., "node").values[..., 0], 2.0)
+    np.testing.assert_allclose(out["a"].values, BAND["fitted_a"].mean("repetition").values)
+    np.testing.assert_allclose(out["b"].values, BAND["fitted_b"].mean("repetition").values)
+    assert out["a"].dims == ("node",)
+
+
+@IRI_OR_OWN
+def test_an_argument_the_function_does_not_take_and_no_coordinate_reads_is_refused(form):
+    with pytest.raises(ValueError, match="reads no argument named `fitted_c`"):
+        _evaluated(_band(**form), {**BAND, "fitted_c": BAND["fitted_a"]}, labelled=True)
+
+
+def test_a_wrapper_is_handed_the_keywords_its_own_signature_takes_not_those_of_the_function_it_wraps(calls):
+    """`scaled_total` wraps `total` with `functools.wraps` and takes `scale` beside what `total` takes, which reaches it although `total` has no such parameter."""
+    analysis = _call("scaled", "scaled_total", {"values": {"value": 0}, "scale": {"value": 0}})
+    assert _evaluated(analysis, {"values": np.ones(2), "scale": 2.0}) == 4.0
+
+
+@pytest.mark.parametrize(
+    ("name", "said"),
+    [
+        ("by_position", r"takes `values` by position only \(`/`\)"),
+        ("starred", r"If `dim`, `values` are meant for its positional arguments \(`\*values`\)"),
+    ],
+    ids=["by_position", "starred"],
+)
+def test_an_argument_a_callable_takes_only_by_position_is_refused_naming_why(calls, name, said):
+    """An analysis hands its arguments by keyword, so a parameter written before `/`, or gathered by `*values`, cannot receive one, and the refusal says so."""
+    analysis = _call("positional", name, {"values": {"value": 0}, "dim": {"value": 0}})
+    with pytest.raises(ValueError, match=rf"reads no argument named [^;]*`values`.*{said}"):
+        _evaluated(analysis, {"values": np.ones(2), "dim": "x"})
+
+
+def test_a_misspelt_argument_beside_positional_arguments_is_refused_saying_only_that_it_may_be_meant_for_them(calls):
+    """`ddoff` is a misspelling of `ddof`, not an argument meant for `*extra`, so the refusal names `*extra` as a possibility and not as the cause."""
+    analysis = _call("summed", "summed", {"values": {"value": 0}, "dim": {"value": 0}, "ddoff": {"value": 0}})
+    with pytest.raises(
+        ValueError, match=r"reads no argument named `ddoff`;.* If `ddoff` is meant for its positional arguments \(`\*extra`\)"
+    ):
+        _evaluated(analysis, {"values": np.ones(2), "dim": "x", "ddoff": 1})
+
+
+@IRI_OR_OWN
+def test_an_argument_the_function_and_a_coordinate_both_read_reaches_the_function(form):
+    """`values` is read by `spread_band` and by the coordinate `mean` on `node`, its mean over the trials, so it is handed to the call as well as labelling the result."""
+    analysis = Analysis(
+        name="band",
+        arguments={key: {"value": 0} for key in ("values", "dim", "statistic", "ddof")},
+        coords={"mean": {"dim": "node", "equation": {"rhs": "mean(values, trial)"}}},
+        **form,
+    )
+    out = _evaluated(analysis, {key: BAND[key] for key in ("values", "dim", "statistic", "ddof")}, labelled=True)
+    np.testing.assert_allclose(out["observation__center"].values, BAND["values"].mean("trial").values)
+    np.testing.assert_allclose(out["mean"].values, BAND["values"].mean("trial").values)
+
+
+@IRI_OR_OWN
+def test_a_spread_over_stacked_fits_mapped_per_parameter_is_labelled_by_the_means_only_its_coordinates_read(tmp_path, form):
+    """As Pille2026's `spread_fig3cd` declares it: the fitted `a` and `b` of the first start, stacked along `parameter` and mapped over it, give a centre and band per parameter, and the same fits read only by the coordinates `a` and `b` label them along `node` with their means over the repetitions."""
+    rng = np.random.default_rng(3)
+    fitted = {
+        p: xr.DataArray(rng.random((2, 5, 4)), dims=["start", "repetition", "node"], coords={"start": [0, 1], "node": NODES})
+        for p in "ab"
+    }
+    _seed_run(tmp_path, 2, **{f"fitted__{p}": da for p, da in fitted.items()})
+    used = {p: {"experiment": 2, "output": f"fitted__{p}", "sel": {"start": 0}} for p in "ab"}
+    analysis = Analysis(
+        name="spread",
+        apply_on_dimension="parameter",
+        arguments={
+            "values": {
+                "stack": {"dims": ["parameter"], "entries": [{"labels": {"parameter": p}, "used": used[p]} for p in "ab"]}
+            },
+            "dim": {"value": "repetition"},
+            "statistic": {"value": "mean_sd"},
+            "ddof": {"value": 0},
+            "fitted_a": {"used": used["a"]},
+            "fitted_b": {"used": used["b"]},
+        },
+        coords={p: {"dim": "node", "equation": {"rhs": f"mean(fitted_{p}, repetition)"}} for p in "ab"},
+        **form,
+    )
+    analysis_io.run_analysis(analysis, tmp_path)
+    out = _stored("spread", tmp_path)
+    for p in "ab":
+        mean = fitted[p].sel(start=0).mean("repetition")
+        np.testing.assert_allclose(out["observation__center"].sel(parameter=p).values, mean.values)
+        np.testing.assert_allclose(out[p].values, mean.values)
+
+
+def test_a_callable_of_the_analysiss_own_beside_a_curated_iri_takes_its_own_arguments():
+    """`numpy.average` stated beside `iri: tvbo:functions/SpreadBand` is the call, so its `a` and `weights` are not held to what `SpreadBand` declares."""
+    analysis = Analysis(
+        name="weighted",
+        iri="tvbo:functions/SpreadBand",
+        callable={"module": "numpy", "name": "average"},
+        arguments={"a": {"value": 0}, "weights": {"value": 0}},
+    )
+    out = _evaluated(analysis, {"a": xr.DataArray([1.0, 2.0, 3.0]), "weights": xr.DataArray([3.0, 1.0, 0.0])}, labelled=True)
+    np.testing.assert_allclose(out["observation__weighted"].values, 1.25)
 
 
 @pytest.mark.parametrize(

@@ -5,6 +5,7 @@ Extracts Python logic from Mako templates for cleaner, testable code.
 
 import keyword
 import math
+import re
 from typing import Any
 
 from tvbo.utils import as_list, keyed_items
@@ -100,6 +101,11 @@ def gathered_states(model, coupling=None):
     if declared:
         return declared
     return [n for n, sv in model.state_variables.items() if sv.coupling_variable]
+
+
+def transmitted_states(model, coupling) -> list[str]:
+    """The states a node of *model* sends over a connection of *coupling*, in the order ``x_j[k]`` counts them: its `gathered_states`, and all its states where it marks none."""
+    return gathered_states(model, coupling) or list(model.state_variables or {})
 
 
 def gathered_state_indices(model, coupling=None):
@@ -409,10 +415,20 @@ def resolve_distribution(
     }
 
 
+_NUMBER = re.compile(r"[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?")
+
+
+def argument_literal(value: Any) -> Any:
+    """The declared *value* of a function's argument as it is written into Python: text that states a number as it stands, any other text quoted, and what is no text unchanged."""
+    if not isinstance(value, str) or _NUMBER.fullmatch(value):
+        return value
+    return repr(value)
+
+
 def initial_state_distribution(sv: Any, random_seed: int) -> dict[str, Any]:
     """How a state variable's declared `distribution` draws its initial state, the one definition read by every backend that draws an initial state.
 
-    The bounds are the distribution's own `domain`, else the state variable's, else (-1, 1) (`resolve_distribution`). A normal (`distribution_family`) is centred between them with a spread of a quarter of their width, ``{"family": "normal", "loc", "scale"}``; a uniform draws between them, ``{"family": "uniform", "lo", "hi"}``. ``seed`` is the seed `resolve_distribution` keys the draw with, the distribution's own or *random_seed*, the run's.
+    The bounds are the distribution's own `domain`, else the state variable's, else (-1, 1) (`resolve_distribution`). A normal (`distribution_family`) is centred between them with a spread of a quarter of their width, ``{"family": "normal", "loc", "scale"}``; a uniform draws between them, ``{"family": "uniform", "lo", "hi"}``. ``seed`` is the seed `resolve_distribution` keys the draw with, the distribution's own or *random_seed*, the run's, and ``own_seed`` says which of the two it is.
 
     Raises:
         ValueError: Naming the variable, where the declaration says something this draw would not do: a family other than uniform or normal, a `mean` or `std` the bounds stand in for, or bounds that are not finite or not in order, from which a draw would be infinite or empty.
@@ -434,9 +450,10 @@ def initial_state_distribution(sv: Any, random_seed: int) -> dict[str, Any]:
             f"{'its own domain' if getattr(sv.distribution, 'domain', None) else 'the state variable domain'}, which is not a finite interval in order. "
             "Declare `distribution.domain` with finite bounds, lo not above hi."
         )
+    seeds = {"seed": spec["seed"], "own_seed": spec["own_seed"]}
     if family == "normal":
-        return {"family": "normal", "loc": (lo + hi) / 2, "scale": (hi - lo) / 4.0, "seed": spec["seed"]}
-    return {"family": "uniform", "lo": lo, "hi": hi, "seed": spec["seed"]}
+        return {"family": "normal", "loc": (lo + hi) / 2, "scale": (hi - lo) / 4.0, **seeds}
+    return {"family": "uniform", "lo": lo, "hi": hi, **seeds}
 
 
 def collect_sv_distributions(model):

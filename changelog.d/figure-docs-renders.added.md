@@ -1,0 +1,1 @@
+- The Figures pages draw what each example states: every spec excerpt on Styling, Binding and Marks is rendered from the gallery run beneath its YAML and Python tabs, and the Visualization page's network, dependency-tree, ontology and coupling plots are executed rather than shown as code.

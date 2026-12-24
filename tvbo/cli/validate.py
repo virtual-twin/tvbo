@@ -24,6 +24,8 @@ def schema(
     """Validate *path* against the shipped JSON Schema; auto-detects the target class.
 
     Uses the lightweight ``jsonschema`` library against the pre-generated ``tvbo/datamodel/tvbo_datamodel.schema.json`` (produced from the LinkML schema at build time), so validation needs no runtime ``linkml``. The file is parsed with TVBO's loader so ``!include``/merge-key extensions and slot aliases resolve exactly as they do when the model is loaded.
+
+    A class that is a member of a keyed collection is validated in the form LinkML generates for such members (``<Class>__identifier_optional``), so a fragment included under a key, such as a shared ``desc-<name>_parameter.yaml``, may leave out the ``name`` that key gives.
     """
     import json
 
@@ -48,8 +50,12 @@ def schema(
     if target_class not in defs:
         _common.die(f"Unknown target class '{target_class}' (not in the schema's $defs).")
 
-    # Validate the document as an instance of `target_class` via a $ref into $defs.
-    class_schema = {"$schema": full.get("$schema"), "$defs": defs, "$ref": f"#/$defs/{target_class}"}
+    keyed = f"{target_class}__identifier_optional"
+    class_schema = {
+        "$schema": full.get("$schema"),
+        "$defs": defs,
+        "$ref": f"#/$defs/{keyed if keyed in defs else target_class}",
+    }
     validator_cls = jsonschema.validators.validator_for(class_schema)
     errors = sorted(
         validator_cls(class_schema).iter_errors(data),
@@ -284,7 +290,7 @@ def study(
 
     The layout: the entry recipe loads, the tree matches the record (:mod:`tvbo.utils.study_layout`), each spec fragment's BIDS suffix agrees with the class its envelope declares, and its entity values are legal BIDS. Every rule the record generates must still be present in the ignore files; a study may add its own rules and order them as git requires, but silently dropping one of the record's is reported. A DataLad dataset (a ``.datalad/`` directory at the root) is held to the ignore rules of an annexed study.
 
-    The content (:mod:`tvbo.utils.study_checks`), once the recipe loads: every spec fragment is referenced, every container an analysis binds is declared and, where it has run, gives the output it names, no analysis container was written from an older declaration, every declared reference image exists, no report source types a display equation or narrates its own history, and a replication-pairs container keeps the contract. A container that has not been produced yet is waited for, not failed. ``--native`` adds :func:`tvbo.utils.study_checks.non_native`.
+    The content (:mod:`tvbo.utils.study_checks`), once the recipe loads: every spec fragment is referenced, every container an analysis binds is declared and, where it has run, gives the output it names, no analysis container was written from an older declaration, every whole-run cell an experiment declares can be built as `tvbo run` and a kit's plan build it, every declared reference image exists, no report source types a display equation or narrates its own history, and a replication-pairs container keeps the contract. A container that has not been produced yet is waited for, not failed. ``--native`` adds :func:`tvbo.utils.study_checks.non_native`.
     """
     import json
 
@@ -370,6 +376,7 @@ def study(
             *checks.unreferenced_fragments(recipe, root),
             *bindings,
             *checks.stale_analyses(loaded, results_dir),
+            *checks.cell_problems(loaded),
             *checks.missing_reference_images(loaded, recipe),
             *checks.typed_equations(documents, root),
             *checks.self_history(documents, root),
@@ -384,7 +391,7 @@ def study(
         _common.die(f"{len(problems)} problem(s) in {root}.")
     typer.echo(
         f"OK — {recipe.name} loads and {root} conforms to the layout ({n_spec} spec fragment(s), {n_results} result file(s))"
-        + (f"; {read} binding(s) read, {waiting} waiting for a container not produced yet" if read or waiting else "")
+        + (f"; {read} binding(s) read, {waiting} waiting for a container or file not on disk yet" if read or waiting else "")
         + ("; it is tvbo-native" if native else "")
         + "."
     )

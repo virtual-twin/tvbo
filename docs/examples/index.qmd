@@ -1,17 +1,50 @@
 ---
 title: "Examples"
-description: "A gallery of copy-paste runnable examples — models, dynamics, and networks loaded from the database."
-listing:
-  id: examples-listing
-  contents: "*.qmd"
-  type: grid
-  image-height: "200"
-  grid-columns: 3
-  sort: "title"
-  fields: [image, title, description]
+description: "Pages you can run from top to bottom, grouped by what you want to do."
 ---
 
-Browse runnable examples demonstrating TVBO capabilities.
+Jump to [Quick examples](#quick-examples), [Worked experiments](#worked-experiments) or the [Bifurcation track](#bifurcation-track). Published studies that TVB-O reproduces are under [Replication studies](../Replication/index.qmd).
 
-::: {#examples-listing}
+## Quick examples
+
+Short pages that build or load one part of an experiment.
+
+::: {.cards}
+| Page | What it does | Cover |
+|---|---|---|
+| [Create a network](create_network.qmd) | Build a network from your own structural and functional matrices, and plot both. | ![](../_static/thumbs/examples-create_network.png) |
+| [Network from the database](network_from_db.qmd) | Load a normative connectome by atlas, and plot it on the brain. | ![](../_static/thumbs/examples-network_from_db.png) |
+| [Dynamics from the database](dynamics_from_db.qmd) | Run the database's models for 100 ms each, plotted by category. | ![](../_static/thumbs/examples-dynamics_from_db.png) |
+:::
+
+## Worked experiments
+
+Whole experiments loaded from the database and run end to end: fitted to data, tuned, swept or solved on a surface.
+
+::: {.cards}
+| Page | What it does | Cover |
+|---|---|---|
+| [Fit functional connectivity (RWW)](fitting/RWW_tvboptim.qmd) | Simulate BOLD with a Reduced Wong-Wang network, then fit global and regional parameters to an empirical connectome. | ![](../_static/thumbs/examples-fitting-RWW_tvboptim.png) |
+| [Fit a MEG frequency gradient (Jansen-Rit)](fitting/JR_tvboptim.qmd) | Fit regional time constants so the peak frequency falls from visual to association cortex. | ![](../_static/thumbs/examples-fitting-JR_tvboptim.png) |
+| [Tune E/I balance](fitting/EI_Tuning_tvboptim.qmd) | Tune one network three ways, with feedback inhibition, a combined loop and a gradient fit, and compare the results. | ![](../_static/thumbs/examples-fitting-EI_Tuning_tvboptim.png) |
+| [Bayesian inference](fitting/Bayesian_tvboptim.qmd) | Recover a pulse's strength and a node's excitability from one noisy recording. | ![](../_static/thumbs/examples-fitting-Bayesian_tvboptim.png) |
+| [Multi-objective (Hopf-Pareto)](fitting/Hopf_Pareto_tvboptim.qmd) | Fit functional connectivity and a frequency gradient at once, where the two targets pull apart. | ![](../_static/thumbs/examples-fitting-Hopf_Pareto_tvboptim.png) |
+| [Delay & speed synchronization](fitting/Delay_Speed_Synchronization_tvboptim.qmd) | Sweep the conduction speed and see how transmission delays change synchronization. | ![](../_static/thumbs/examples-fitting-Delay_Speed_Synchronization_tvboptim.png) |
+| [Gradient stability & TBPTT](fitting/TBPTT_tvboptim.qmd) | Why the exact gradient breaks down past the onset of chaos, and how a truncated window fixes it. | ![](../_static/thumbs/examples-fitting-TBPTT_tvboptim.png) |
+| [Surface & PDE simulation](PDESimulation.qmd) | Solve partial differential equations on a mesh, the cortical surface included. | ![](../_static/thumbs/examples-PDESimulation.png) |
+:::
+
+## Bifurcation track
+
+Six short lessons, best read in order, from one linear equation to the Hopf normal form.
+
+::: {.cards}
+| Page | What it does | Cover |
+|---|---|---|
+| [1. Linear stability](bifurcation/01-LinearStability.qmd) | The sign of one number decides whether a linear system grows or decays. | ![](../_static/thumbs/examples-bifurcation-01-LinearStability.png) |
+| [2. 2D phase portraits](bifurcation/02-PhasePortrait2D.qmd) | The eigenvalues of a two-dimensional system sort its equilibrium into four kinds. | ![](../_static/thumbs/examples-bifurcation-02-PhasePortrait2D.png) |
+| [3. Saddle-node](bifurcation/03-SaddleNode.qmd) | Two equilibria meet and vanish as a parameter crosses zero. | ![](../_static/thumbs/examples-bifurcation-03-SaddleNode.png) |
+| [4. Pitchfork](bifurcation/04-Pitchfork.qmd) | One stable state splits into two as a parameter crosses zero. | ![](../_static/thumbs/examples-bifurcation-04-Pitchfork.png) |
+| [5. Hysteresis](bifurcation/05-Hysteresis.qmd) | Two folds frame a range where two stable states exist side by side. | ![](../_static/thumbs/examples-bifurcation-05-Hysteresis.png) |
+| [6. Hopf](bifurcation/06-Hopf.qmd) | A stable focus gives way to a limit cycle, traced by continuation. | ![](../_static/thumbs/examples-bifurcation-06-Hopf.png) |
 :::

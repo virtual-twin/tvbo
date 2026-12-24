@@ -7,11 +7,11 @@ from tvb.simulator.models.base import Model
 
 class IkedaMap(Model):
 
-    a = NArray(label=r":math:`a`", default=np.array([1.0]), doc="""Constant bias a.""")
-    b = NArray(label=r":math:`b`", default=np.array([1.0]), doc="""Linear scaling b.""")
-    c = NArray(label=r":math:`c`", default=np.array([0.4]), doc="""Phase offset c.""")
+    a = NArray(label=":math:`a`", default=np.array([1.0]), doc="""Constant bias a.""")
+    b = NArray(label=":math:`b`", default=np.array([1.0]), doc="""Linear scaling b.""")
+    c = NArray(label=":math:`c`", default=np.array([0.4]), doc="""Phase offset c.""")
     d = NArray(
-        label=r":math:`d`",
+        label=":math:`d`",
         default=np.array([6.0]),
         doc="""Phase nonlinearity scale d.""",
     )
