@@ -160,6 +160,25 @@ A model declares which coupling inputs it accepts, as printed above. Keying the 
 :::
 
 ::: {.callout-warning}
+## A model can require its coupling
+
+Some models are published together with the function that couples them. Jansen and Rit (1995) send the firing rate of the source column, a sigmoid of its `y1 - y2`, so the curated `JansenRit`, `Jansen1995` and `JansenRit1995` state it:
+
+```yaml
+requires_coupling:
+  name: SigmoidalJansenRit
+  iri: tvbo:coupling_functions/SigmoidalJansenRit
+```
+
+A network of such a model that declares no coupling gets the required one; for every other model the default is `Linear`. Any other coupling can still be declared. The run then uses it and warns with a `DeviatingCouplingWarning` that names the required coupling and the model's references. Two couplings count as the same when they apply the same function to the source states, whatever the values of their parameters. Where another coupling is the point of the experiment, filter the warning:
+
+```python
+import warnings
+from tvbo.semantics import DeviatingCouplingWarning
+
+warnings.simplefilter("ignore", DeviatingCouplingWarning)
+```
+
 ## Normalize the connectome, and mind the step size
 
 Structural connectomes are stored in their native units — the dTOR Desikan-Killiany matrix holds **streamline counts** with a maximum near $4.6\times10^{5}$. Feeding those raw into any coupling makes the drive astronomically large and the simulation returns `NaN` immediately. The `transforms` block above rescales so the mean non-zero weight is $1$, which keeps coupling strengths $\mathcal{O}(1)$.

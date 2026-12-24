@@ -161,6 +161,22 @@ def bind(model, coupling) -> CouplingBinding:
     )
 
 
+def source_function(model, coupling):
+    """The function *coupling* applies to the states of a source node of *model*, its pre-expression as a SymPy expression over the ``<state>_j`` and its own parameters as symbols, so two couplings that differ in the values of their parameters, in how they scale the sum or in the spelling of a source state have the same one; ``None`` for a coupling without a pre-expression."""
+    from sympy import Symbol
+
+    from tvbo.parse.expression import parse_eq
+
+    if not coupling.pre_expression:
+        return None
+    parsed = parse_eq(
+        coupling.pre_expression, parameters=list(coupling.parameters), symbols=[*model.state_variables, *PLACEHOLDERS]
+    )
+    at_source = {Symbol(s): Symbol(f"{s}_j") for s in model.state_variables if s not in coupling.parameters}
+    parts = parsed if isinstance(parsed, (list, tuple)) else [parsed]
+    return tuple(part.xreplace(at_source) for part in parts)
+
+
 def _names(states) -> list[str]:
     """Declared coupling states as names, each once, in order."""
     return list(dict.fromkeys(s if isinstance(s, str) else getattr(s, "name", str(s)) for s in as_list(states)))

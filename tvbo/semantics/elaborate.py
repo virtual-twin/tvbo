@@ -11,10 +11,14 @@ import warnings
 import numpy as np
 
 
+class DeviatingCouplingWarning(UserWarning):
+    """A network couples a model through another function than the one the model's equations are defined against (`Dynamics.requires_coupling`). A study of other couplings filters this category."""
+
+
 def elaborate(experiment):
     """A new experiment with *experiment*'s observations, couplings, integrator, events and delay flags resolved, as every render and run reads them; *experiment* is left as it was.
 
-    An observation naming a curated model by ``iri`` takes that model's pipeline, parameters and class reference where it states none of its own, and the helper functions the model ships join the experiment's. A model whose coupling inputs need a coupling gets the default one, each coupling is filled from the function it names, and each takes the default post-expression and reads the states the model flags where it declares none (`_resolve_coupling`). The integrator is populated from the ontology. Declarative stimulus events are lowered, turning `target_variable` into a name and `target_regions` into node indices, the fields code generation reads. A network observation an observation reads, an optimization's ``trajectory_observations``, its loss and its fit controls are checked, so one the record gets wrong is refused before any backend renders it. The delay flags are switched off where the network has no delays (`_resolve_delay_flags`). Elaborating an elaborated experiment changes nothing.
+    An observation naming a curated model by ``iri`` takes that model's pipeline, parameters and class reference where it states none of its own, and the helper functions the model ships join the experiment's. A model whose coupling inputs need a coupling gets the one it requires, else `Linear`, and one coupled through another function than it requires is reported (`DeviatingCouplingWarning`), each coupling is filled from the function it names, and each takes the default post-expression and reads the states the model flags where it declares none (`_resolve_coupling`). The integrator is populated from the ontology. Declarative stimulus events are lowered, turning `target_variable` into a name and `target_regions` into node indices, the fields code generation reads. A network observation an observation reads, an optimization's ``trajectory_observations``, its loss and its fit controls are checked, so one the record gets wrong is refused before any backend renders it. The delay flags are switched off where the network has no delays (`_resolve_delay_flags`). Elaborating an elaborated experiment changes nothing.
 
     Raises:
         ValueError: A transform is aimed at a layer the network does not have, a declared stimulus, network observation or optimization does not resolve, an observation declares a coordinate that cannot be evaluated, or the delays of a network that declares them cannot be read.
@@ -38,7 +42,7 @@ def elaborate(experiment):
 def _resolve_coupling(experiment) -> None:
     """Give a network that needs a coupling one, fill each coupling from the function it names, and tell each what it reads.
 
-    A coupling acts over a connectivity, so ``network.coupling`` is the only place one is declared: a model whose ``coupling_inputs`` declare coupling targets needs a coupling to compute them, and a network that names none gets ``Linear``. Each is filled from the function it names (`Coupling.fill_function`), and a curated function's own post-expression is the one its coupling takes. A parameter nothing reads is refused where a backend reads the couplings (`BaseAdapter.resolve_couplings`), so an experiment or result saved with one still loads. Each coupling that declares no post-expression takes the default (`Coupling.fill_post_expression`). Each coupling that declares neither incoming nor local states transmits the states `transmitted_states` names: those the model flags ``coupling_variable``, else the one state of a one-state model. On a single node, which has no connection to transmit through, and over a model without a network coupling input, which reads no coupling, a coupling of a model that names none is left without states.
+    A coupling acts over a connectivity, so ``network.coupling`` is the only place one is declared: a model whose ``coupling_inputs`` declare coupling targets needs a coupling to compute them, and a network that names none gets the one the model requires (``requires_coupling``), else ``Linear``. Each is filled from the function it names (`Coupling.fill_function`), and a curated function's own post-expression is the one its coupling takes. A parameter nothing reads is refused where a backend reads the couplings (`BaseAdapter.resolve_couplings`), so an experiment or result saved with one still loads. Each coupling that declares no post-expression takes the default (`Coupling.fill_post_expression`). Each coupling that declares neither incoming nor local states transmits the states `transmitted_states` names: those the model flags ``coupling_variable``, else the one state of a one-state model. On a single node, which has no connection to transmit through, and over a model without a network coupling input, which reads no coupling, a coupling of a model that names none is left without states.
 
     Raises:
         ValueError: A coupling of a network of several nodes declares no states over a model of several states that flags none and has a network coupling input, so which of them it transmits is not stated.
@@ -54,11 +58,13 @@ def _resolve_coupling(experiment) -> None:
     for coupling in network_couplings(network).values():
         coupling.fill_function()
     if getattr(dynamics, "coupling_inputs", None) and not getattr(network, "coupling", None):
-        network.coupling["Linear"] = Coupling(iri="tvbo:Linear").enrich()
+        default = copy.deepcopy(dynamics.requires_coupling) or Coupling(iri="tvbo:Linear")
+        network.coupling[default.name] = default.enrich()
     for coupling in network_couplings(network).values():
         coupling.post_expression = coupling.fill_post_expression().post_expression
     if not dynamics:
         return
+    _report_deviating_coupling(dynamics, network)
     for key, coupling in network_couplings(network).items():
         if getattr(coupling, "incoming_states", None) or getattr(coupling, "local_states", None):
             continue
@@ -70,6 +76,27 @@ def _resolve_coupling(experiment) -> None:
                 f"the coupling {key!r} declares no `incoming_states`, and {dynamics.name!r} flags none of its states {', '.join(dynamics.state_variables)} `coupling_variable`, so which of them the coupling transmits is not stated. Declare `incoming_states` on the coupling or flag the transmitted states `coupling_variable: true`."
             )
         coupling.incoming_states = states
+
+
+def _report_deviating_coupling(dynamics, network) -> None:
+    """Warn where a network of several nodes couples *dynamics* only through other functions than the one it requires."""
+    from tvbo.adapters.base import declared_node_count
+    from tvbo.semantics.coupling import source_function
+    from tvbo.utils import network_couplings
+
+    required = dynamics.requires_coupling
+    if required is None or declared_node_count(network) < 2:
+        return
+    declared = network_couplings(network)
+    function = source_function(dynamics, required)
+    if not declared or any(source_function(dynamics, coupling) == function for coupling in declared.values()):
+        return
+    warnings.warn(
+        f"{dynamics.name!r} is coupled through {', '.join(repr(str(coupling.iri or key)) for key, coupling in declared.items())}, and its equations are defined against {required.name!r} ({', '.join(dynamics.references)}). "
+        "The run uses the declared coupling; filter `tvbo.semantics.DeviatingCouplingWarning` where that is the point of the experiment.",
+        DeviatingCouplingWarning,
+        stacklevel=2,
+    )
 
 
 def _resolve_delay_flags(experiment) -> None:

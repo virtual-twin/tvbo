@@ -93,6 +93,7 @@ Always include the `iri` — a bare name string is **not** a semantic pointer. S
 
 - **`lhs` is LaTeX**, not Python. `\dot{X}` for a time-derivative. Omit `lhs` to default to `\dot{<state>}`.
 - **`rhs` is a SymPy-parseable expression**. Names must match parameters and state variables. Greek letters as full words: `sigma`, not `σ`.
+- **State the coupling the equations are defined against** in `requires_coupling` when the publication couples through a specific function. A network that declares no coupling gets it instead of `Linear`, and one that declares another function warns.
 - **`label`** on a parameter is human-readable metadata (renders in the platform browser). Keep `name` machine-friendly.
 - Parameters carry **values**; state variables carry **equations**. Don't put a `value` on a state variable.
 - **Define models through the `Dynamics` class or YAML** — never by editing the generated datamodel under `tvbo/datamodel/`.

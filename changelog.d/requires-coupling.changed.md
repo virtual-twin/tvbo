@@ -1,0 +1,1 @@
+- `JansenRit`, `Jansen1995` and `JansenRit1995` require `SigmoidalJansenRit`, the sigmoid of the source column's `y1 - y2` that Jansen and Rit (1995) couple columns through, so a Jansen-Rit network that declares no coupling is coupled by it where it was coupled by `Linear`: over `y1` alone, or over `y4` for `JansenRit1995`. Declare `Linear` to keep the earlier result.

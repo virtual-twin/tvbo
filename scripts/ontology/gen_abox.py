@@ -212,6 +212,8 @@ def emit_model(g: Graph, path: pathlib.Path) -> None:
     for key, dv in (data.get("derived_variables") or {}).items():
         if isinstance(dv, dict):
             emit_derived_variable(g, iri, key, dv)
+    if required := data.get("requires_coupling"):
+        g.add((iri, TVBO.requiresCoupling, URIRef(expand_curie(required["iri"]))))
     # Cross-link references to study individuals when citekeys match.
     for ref in data.get("references") or []:
         if isinstance(ref, str):

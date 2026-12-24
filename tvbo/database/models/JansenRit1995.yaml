@@ -5,7 +5,8 @@
 name: JansenRit1995
 iri: tvbo:models/JansenRit1995
 model_type: neural_mass
-has_reference: "Jansen1995"
+references:
+- Jansen1995
 label: "Jansen-Rit Neural Mass Model (1995)"
 description: >-
   Lumped-parameter cortical column model with three neural populations: pyramidal cells, excitatory interneurons, and inhibitory interneurons. Each population is modeled by a PSP block (2nd-order linear filter) and a sigmoidal potential-to-firing-rate transformation. The model produces EEG-like output as the pyramidal PSP difference v_pyr = y1 - y2. Based on Lopes da Silva et al. (1974, 1976) and Jansen et al. (1993).
@@ -104,6 +105,13 @@ functions:
       v: {}
     equation:
       rhs: 2*e0 / (1 + exp(r*(v0 - v)))
+
+requires_coupling:
+  name: SigmoidalJansenRit
+  iri: tvbo:coupling_functions/SigmoidalJansenRit
+  description: "The firing rate the source column sends, Sigm[y1 - y2] of Eq. 3 with 2*e0 = 5 per second (Sect. 2.2). The paper passes it through a further filter h_d with a_d = 30 per second (Eq. 7), which this coupling leaves out."
+  parameters:
+    cmax: 5.0
 
 # ---------------------------------------------------------------------------
 # Coupling input port — unified for all experiments

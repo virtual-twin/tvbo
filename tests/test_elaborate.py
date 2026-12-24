@@ -5,12 +5,14 @@ Construction keeps the record as written: a coupling takes its default post-expr
 
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.semantics import elaborate
+from tvbo.semantics import DeviatingCouplingWarning, elaborate
+from tvbo.utils import network_couplings
 
 DELAYED = Path(__file__).resolve().parents[1] / "tvbo/database/experiments/Delay_Speed_Synchronization.yaml"
 FLAGGED = """
@@ -110,3 +112,51 @@ def test_the_registry_renders_the_elaborated_record_of_an_experiment_it_is_hande
     experiment = _flagged()
     assert export.render(experiment, "jax") == experiment.render("jax")
     assert experiment.integration.update_expression is None
+
+
+def _jansen_rit(model: str, **network) -> SimulationExperiment:
+    return SimulationExperiment(dynamics={"iri": f"tvbo:models/{model}"}, network=network)
+
+
+@pytest.mark.parametrize(("model", "maximum"), [("JansenRit", 0.005), ("Jansen1995", 0.005), ("JansenRit1995", 5.0)])
+def test_a_model_that_requires_a_coupling_gets_it_in_its_own_units(model, maximum):
+    coupling = _jansen_rit(model, number_of_nodes=2).elaborate().network.coupling["SigmoidalJansenRit"]
+    assert list(coupling.incoming_states) == ["y1", "y2"]
+    assert coupling.parameters["cmax"].value == maximum
+
+
+def test_another_coupling_than_the_required_one_runs_and_is_reported_with_its_study():
+    experiment = _jansen_rit("JansenRit", number_of_nodes=2, coupling={"c_glob": {"iri": "tvbo:Linear"}})
+    with pytest.warns(DeviatingCouplingWarning, match=r"'tvbo:Linear'.*'SigmoidalJansenRit' \(Jansen1995"):
+        elaborated = experiment.elaborate()
+    assert list(elaborated.network.coupling) == ["c_glob"]
+
+
+@pytest.mark.parametrize(
+    "network",
+    [
+        {"number_of_nodes": 1, "coupling": {"c_glob": {"iri": "tvbo:Linear"}}},
+        {"number_of_nodes": 2, "coupling": {"c_glob": {"iri": "tvbo:SigmoidalJansenRit"}}},
+        {"number_of_nodes": 2},
+    ],
+    ids=["one node", "required one declared", "none declared"],
+)
+def test_a_coupling_that_does_not_deviate_is_not_reported(network):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeviatingCouplingWarning)
+        _jansen_rit("JansenRit", **network).elaborate()
+
+
+@pytest.mark.parametrize("recipe", ["JR_MEG_FrequencyGradient_Optimization", "TBPTT_JansenRit_FC_Optimization"])
+def test_the_required_function_written_out_does_not_deviate_and_a_changed_one_does(recipe):
+    network = SimulationExperiment.from_file(DELAYED.with_name(f"{recipe}.yaml")).network
+    [(key, written)] = network_couplings(network).items()
+    experiment = _jansen_rit("JansenRit", number_of_nodes=2, coupling={key: written})
+    assert experiment.dynamics.requires_coupling.iri != written.iri
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeviatingCouplingWarning)
+        experiment.elaborate()
+    changed = experiment.network.coupling[key].pre_expression
+    changed.rhs = changed.rhs.replace("exp(", "2 * exp(")
+    with pytest.warns(DeviatingCouplingWarning):
+        experiment.elaborate()
