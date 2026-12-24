@@ -170,3 +170,35 @@ def test_a_formula_in_latex_is_elaborated_to_the_expression_it_states():
     assert elaborated.render("jax") == plain.render("jax")
     assert "\\" not in elaborated.network.coupling["c"].pre_expression.rhs
     assert experiment.network.coupling["c"].pre_expression.rhs == r"\frac{x_j}{2}"
+
+
+def _required(pre: str, post: str = "gx", **states) -> dict:
+    return {"name": "c", "pre_expression": {"rhs": pre}, "post_expression": {"rhs": post}, **states}
+
+
+@pytest.mark.parametrize(
+    ("required", "declared", "same"),
+    [
+        (_required("tanh(u_j)", incoming_states=["u"]), _required("tanh(x_j)", incoming_states=["u"]), True),
+        (_required("u - v", incoming_states=["u", "v"]), _required("x_j[0] - x_j[1]", incoming_states=["u", "v"]), True),
+        (_required("x_j", incoming_states=["u"]), _required("x_j", "3 * gx + 1", incoming_states=["u"]), True),
+        (_required("x_j", incoming_states=["u"]), _required("x_j", incoming_states=["v"]), False),
+        (_required("x_j", incoming_states=["u"]), _required("x_j", "tanh(gx)", incoming_states=["u"]), False),
+        (_required("x_j", incoming_states=["u"]), _required("x_j", "gx - x_i", incoming_states=["u"]), False),
+        ({"name": "SigmoidalJansenRit"}, {"name": "SigmoidalJansenRit"}, True),
+    ],
+    ids=["placeholder", "indexed placeholder", "scaled sum", "other state", "other post", "target state", "by name alone"],
+)
+@pytest.mark.parametrize("place", ["experiment", "node"])
+def test_two_couplings_are_the_same_where_they_compute_the_same_function(required, declared, same, place):
+    states = {s: {"equation": {"rhs": f"-{s}"}} for s in ("u", "v", "y1", "y2")}
+    model = {"name": "m", "state_variables": states, "coupling_inputs": {"c": {}}, "requires_coupling": required}
+    network = {"number_of_nodes": 2, "coupling": {"c": declared}}
+    if place == "node":
+        plain = {key: value for key, value in model.items() if key != "requires_coupling"} | {"name": "plain"}
+        model, network = plain, network | {"dynamics": {"m": model}}
+    experiment = SimulationExperiment(dynamics=model, network=network)
+    with warnings.catch_warnings(record=True) as raised:
+        warnings.simplefilter("always")
+        experiment.elaborate()
+    assert any(issubclass(w.category, DeviatingCouplingWarning) for w in raised) is not same

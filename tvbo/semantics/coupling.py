@@ -161,20 +161,39 @@ def bind(model, coupling) -> CouplingBinding:
     )
 
 
-def source_function(model, coupling):
-    """The function *coupling* applies to the states of a source node of *model*, its pre-expression as a SymPy expression over the ``<state>_j`` and its own parameters as symbols, so two couplings that differ in the values of their parameters, in how they scale the sum or in the spelling of a source state have the same one; ``None`` for a coupling without a pre-expression."""
-    from sympy import Symbol
+def coupling_function(model, coupling) -> tuple:
+    """The function by which *coupling* connects two nodes of *model*, as SymPy expressions that compare equal for the same function: its pre-expression over the states the source node transmits, each as ``<state>_j`` however the record writes it, and its post-expression, or ``None`` where that only scales or shifts the sum. Parameters stand as symbols, so two couplings that differ only in the values of their parameters have the same function."""
+    from sympy import Indexed, Symbol
 
     from tvbo.parse.expression import parse_eq
 
-    if not coupling.pre_expression:
-        return None
-    parsed = parse_eq(
-        coupling.pre_expression, parameters=list(coupling.parameters), symbols=[*model.state_variables, *PLACEHOLDERS]
-    )
-    at_source = {Symbol(s): Symbol(f"{s}_j") for s in model.state_variables if s not in coupling.parameters}
-    parts = parsed if isinstance(parsed, (list, tuple)) else [parsed]
-    return tuple(part.xreplace(at_source) for part in parts)
+    gx = Symbol("gx")
+    symbols = [*model.state_variables, *PLACEHOLDERS, "gx"]
+
+    def parsed(equation) -> tuple:
+        if not equation:
+            return ()
+        value = parse_eq(equation, symbols=symbols, parameters=list(coupling.parameters))
+        return tuple(value) if isinstance(value, (list, tuple)) else (value,)
+
+    gathered = [Symbol(f"{state}_j") for state in transmitted_states(model, coupling)]
+    by_name = {Symbol(s): Symbol(f"{s}_j") for s in model.state_variables if s not in coupling.parameters}
+
+    def at_source(part) -> list:
+        """*part* over the gathered states: one expression per state where it reads ``x_j`` unindexed, one otherwise."""
+        rows = {
+            row: gathered[int(row.indices[0])]
+            for row in part.atoms(Indexed)
+            if str(row.base) == "x_j" and row.indices[0].is_Integer and row.indices[0] < len(gathered)
+        }
+        part = part.xreplace(by_name | rows)
+        x_j = Symbol("x_j")
+        return [part.xreplace({x_j: state}) for state in gathered] if x_j in part.free_symbols and gathered else [part]
+
+    post = parsed(coupling.post_expression)
+    own = {gx, *map(Symbol, coupling.parameters)}
+    scales = all(part.free_symbols <= own and part.diff(gx, 2) == 0 for part in post)
+    return tuple(row for part in parsed(coupling.pre_expression) for row in at_source(part)), None if scales else post
 
 
 def _names(states) -> list[str]:
