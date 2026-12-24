@@ -1,1 +1,0 @@
-- **A `sel` by number reads an axis whose values stand in no order.** A reference such as `sel: {sigma: 0.01}` on an analysis swept over `[0.01, 0.0, 0.00283]` failed with "index must be monotonic increasing or decreasing", though the axis holds the value. It now takes the entry nearest the number, as it does on an ordered axis and on a coordinate along another axis.

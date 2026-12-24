@@ -360,31 +360,35 @@ def provenance_ctx(
 ) -> dict:
     """What a run needs in hand to record itself beside each container it writes; *owner* is the study (or lone experiment) the records name, and *experiment* the experiment the run is about to run whole, if it runs one: a run of part of one (:attr:`RunOptions.as_declared`) records no digest.
 
-    Always built. The record goes into the container's own sidecar, which is a product of the run and never tracked, so remembering what happened costs one key in a file the run was writing anyway — there is nothing for a study to switch off. ``plan`` is the recipe *spec* named as the records name every file (:func:`tvbo.data.provenance.entity_name`), the document each run followed; a spec that is not a file, such as a curated experiment run by name, has none. ``experiment_yaml_hash`` is *experiment* with its overrides applied, digested before pinning or running can touch it, a pin its own axis reads from a reference included (:func:`_ran_digest`).
+    Always built. The record goes into the container's own sidecar, which is a product of the run and never tracked, so remembering what happened costs one key in a file the run was writing anyway — there is nothing for a study to switch off. ``plan`` is the recipe *spec* named as the records name every file (:func:`tvbo.data.provenance.entity_name`), the document each run followed; a spec that is not a file, such as a curated experiment run by name, has none. ``plan_revision`` is its version when the run starts (:func:`tvbo.data.provenance.plan_revision`). ``experiment_yaml_hash`` is *experiment* with its overrides applied, digested before pinning or running can touch it, a pin its own axis reads from a reference included. A field that cannot be read is left out with a warning (:func:`_for_the_record`).
     """
     from tvbo.data import provenance
 
     root = provenance_root(spec, out_dir, base=base)
+    document = spec_file(spec)
     return {
         "study_root": root,
-        "plan": provenance.entity_name(document, root) if (document := spec_file(spec)) is not None else None,
-        "experiment_yaml_hash": _ran_digest(experiment) if experiment is not None else None,
+        "plan": provenance.entity_name(document, root) if document is not None else None,
+        "plan_revision": _for_the_record(f"revision of {document.name}", provenance.plan_revision, document, root)
+        if document is not None
+        else None,
+        "experiment_yaml_hash": _for_the_record(
+            f"digest of experiment {getattr(experiment, 'id', '?')}", provenance.experiment_digest, experiment
+        )
+        if experiment is not None
+        else None,
         "study": study_id(owner, spec),
         "started_at": provenance.now(),
         "declared": tuple(r["package"] for r in declared_requirements(owner) if r["package"]),
     }
 
 
-def _ran_digest(experiment: Any) -> str | None:
-    """The digest a run records of the experiment it runs (:func:`tvbo.data.provenance.experiment_digest`), or ``None`` with a warning when its dump cannot be digested, since bookkeeping never stops a run."""
-    from tvbo.data.provenance import experiment_digest
-
+def _for_the_record(missing: str, read, *arguments):
+    """What *read* gives for the record of a run, or ``None`` with a warning that the record will hold no *missing* when it cannot be read, since bookkeeping never stops a run."""
     try:
-        return experiment_digest(experiment)
-    except Exception as e:  # noqa: BLE001 — the run goes ahead; only its record lacks the digest
-        logger.warning(
-            f"the record of experiment {getattr(experiment, 'id', '?')} will hold no digest of it ({type(e).__name__}: {e})"
-        )
+        return read(*arguments)
+    except Exception as e:  # noqa: BLE001 — the run goes ahead; only its record is less complete
+        logger.warning(f"the record of this run will hold no {missing} ({type(e).__name__}: {e})")
         return None
 
 
@@ -405,6 +409,7 @@ def _emit_provenance(ctx: dict | None, container: Path, produced_by: str, output
             used=used,
             root=ctx.get("study_root"),
             plan=ctx.get("plan"),
+            plan_revision=ctx.get("plan_revision"),
             experiment_yaml_hash=ctx.get("experiment_yaml_hash"),
             started_at=ctx.get("started_at"),
             declared=ctx.get("declared", ()),

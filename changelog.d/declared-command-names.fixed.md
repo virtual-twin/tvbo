@@ -1,4 +1,0 @@
-- **A model may name a variable like a command.** An equation read `fopen`, NeuroML's name for the open fraction of a channel, and was refused as naming what nothing declares, although the model declared it. A variable a model declares may now be computed with whatever its name; handing one named like a command or a Python builtin to a function stays refused.
-- **The left side of an equation is notation again.** `lhs: \dot{V}` and `lhs: d(x)/dt` were refused as no mathematical expression, although no backend writes a left side into its code.
-- **A loss calls the functions named in `inner_func_names`.** `LossFunction.render_code` and `to_callable` refused them as unknown.
-- **The CUDA kernel refuses a name it cannot declare.** A model naming a parameter like a keyword of C (`double`) or like a variable of the kernel (`size`, `dt`, `id`) rendered to a kernel that did not compile. It is now refused by name, as a keyword of Python or Julia is in their code.

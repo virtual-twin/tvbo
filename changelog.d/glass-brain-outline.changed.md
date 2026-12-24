@@ -1,1 +1,0 @@
-- **`Volume.outline_width` is the weight of the glass brain's rim, and every finer stroke keeps its proportion to it.** It drew every stroke at the one declared weight, so a declared weight lost the difference between the rim, the sulci and the minor gyri.
