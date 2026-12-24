@@ -1250,7 +1250,7 @@ def volume_panel(fig, ax, ctx):
 
     Values are placed BY LABEL through the atlas crosswalk, never by array position — a per-region array ordered differently from the atlas would otherwise paint every region with its neighbour's number and still look like a brain.
 
-    A spec declares all of this as ``volume:`` — the `Volume` class names and documents every attribute. What is only true here: ``symmetric`` defaults to FALSE, because unlike a surface map of signed deviations a volume panel is as often a positive quantity such as a frequency; ``percentile`` defaults to 100 and ``intensity_projection`` to ``absmax``. ``outline_color`` and ``outline_width`` draw every stroke of the brain outline and ``under_color`` paints the regions below ``vmin``; unset, each keeps bsplot's own.
+    A spec declares all of this as ``volume:`` — the `Volume` class names and documents every attribute. What is only true here: ``symmetric`` defaults to FALSE, because unlike a surface map of signed deviations a volume panel is as often a positive quantity such as a frequency; ``percentile`` defaults to 100 and ``intensity_projection`` to ``absmax``. ``outline_color`` draws every stroke of the brain outline in one colour, ``outline_width`` sets the weight of its rim with the finer strokes in proportion, and ``under_color`` paints the regions below ``vmin``; unset, each keeps bsplot's own. The outline is not clipped to the axes, whose limits run through the middle of the rim.
     """
     import bsplot
     import matplotlib
@@ -1301,7 +1301,6 @@ def volume_panel(fig, ax, ctx):
     cmap = _resolve_cmap(resolve_colormap(opts.get("cmap")))
     if opts.get("under_color") is not None:
         cmap = (matplotlib.colormaps[cmap] if isinstance(cmap, str) else cmap).with_extremes(under=opts["under_color"])
-    outline = {"edgecolor": opts.get("outline_color"), "abs_linewidth": opts.get("outline_width")}
     bsplot.glass_brain(
         nib.Nifti1Image(painted, img.affine),
         ax=ax,
@@ -1310,8 +1309,13 @@ def volume_panel(fig, ax, ctx):
         intensity_projection=str(opts.get("intensity_projection", "absmax")),
         vmin=vmin,
         vmax=vmax,
-        **{k: v for k, v in outline.items() if v is not None},
+        edgecolor=opts.get("outline_color"),
+        clip_on=False,
     )
+    if opts.get("outline_width") is not None:
+        rim = max(stroke.get_linewidth() for stroke in ax.patches)
+        for stroke in ax.patches:
+            stroke.set_linewidth(stroke.get_linewidth() * opts["outline_width"] / rim)
     ax.set_aspect("equal")  # a projection's frame is anatomy, not a coordinate system
     ax.axis("off")
     if opts.get("title"):

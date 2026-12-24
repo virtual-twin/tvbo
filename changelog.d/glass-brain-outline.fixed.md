@@ -1,0 +1,1 @@
+- A glass brain's rim is drawn at its full weight where it meets the edge of the panel, which cut away its outer half.
