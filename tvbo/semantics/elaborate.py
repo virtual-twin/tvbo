@@ -194,27 +194,27 @@ def _reached(record):
 
 
 def _spell_out_latex(experiment) -> None:
-    """Write every equation of *experiment* that is stated in LaTeX as the expression it states (`from_latex`), read against every name the experiment declares, so what reads an equation's text after this reads one language."""
-    from tvbo.datamodel import Equation, Function, StateVariable
-    from tvbo.parse.latex import from_latex
+    """Write every equation of *experiment* that is stated in LaTeX as the expression it states (`from_latex`), so what reads an equation's text after this reads one language. A model's equations are read against the names that model declares, every other equation against all the names of the experiment."""
+    from tvbo.datamodel import Dynamics, Equation, Function, StateVariable
+    from tvbo.parse.latex import from_latex, states_latex
     from tvbo.semantics.coupling import PLACEHOLDERS
 
-    reached = list(_reached(experiment))
-    formulas = [
-        value
-        for value in reached
-        if isinstance(value, Equation) and (value.latex or any("\\" in text for *_, text in _texts(value)))
-    ]
-    if not formulas:
+    def stated_in_latex(value) -> bool:
+        return isinstance(value, Equation) and bool(value.latex or any(states_latex(text) for *_, text in _texts(value)))
+
+    everything = list(_reached(experiment))
+    if not any(stated_in_latex(value) for value in everything):
         return
-    functions = {str(value.name) for value in reached if isinstance(value, Function)}
-    states = {str(value.name) for value in reached if isinstance(value, StateVariable)}
-    names = {key for value in reached if isinstance(value, dict) for key in value if isinstance(key, str)} - functions
-    names |= {f"{state}{end}" for state in states for end in ("_i", "_j")} | {*PLACEHOLDERS, "gx", "t"}
-    for equation in formulas:
-        for part, slot, text in _texts(equation):
-            setattr(part, slot, from_latex(text, names, functions))
-        equation.latex = False
+    for scope in (*(value for value in everything if isinstance(value, Dynamics)), experiment):
+        reached = list(_reached(scope))
+        functions = {str(value.name) for value in reached if isinstance(value, Function)}
+        states = {str(value.name) for value in reached if isinstance(value, StateVariable)}
+        names = {key for value in reached if isinstance(value, dict) for key in value if isinstance(key, str)} - functions
+        names |= {f"{state}{end}" for state in states for end in ("_i", "_j")} | {*PLACEHOLDERS, "gx", "t"}
+        for equation in filter(stated_in_latex, reached):
+            for part, slot, text in _texts(equation):
+                setattr(part, slot, from_latex(text, names, functions))
+            equation.latex = False
 
 
 def _texts(equation) -> list[tuple]:

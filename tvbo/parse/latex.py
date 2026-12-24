@@ -25,6 +25,8 @@ _FUNCTIONS = {
     "max": "Max",
     "min": "Min",
 }
+_INVERSES = {name: f"a{name}" for name in ("sin", "cos", "tan", "cot", "sec", "csc", "sinh", "cosh", "tanh", "coth")}
+"""The functions whose power of -1 is their inverse, as in ``sin^{-1} x``."""
 _OPERATORS = {**dict.fromkeys(("*", "\\cdot", "\\times", "\\ast"), "*"), "/": "/", "\\div": "/"}
 _RELATIONS = {
     "<": "<",
@@ -45,6 +47,14 @@ _BRACKETS = {"(": ")", "[": "]", "{": "}", "\\{": "\\}", "|": "|", "\\lvert": "\
 _FRACTIONS = {"\\frac", "\\dfrac", "\\tfrac"}
 _FACTORS = (_BRACKETS.keys() - {"|"}) | _FRACTIONS | {"\\sqrt", "\\sum", "\\begin", "\\infty"}
 """The tokens other than names, numbers and functions that open a factor, so that one may follow another without an operator; a ``|`` there closes the bars around it."""
+
+
+_COMMAND = re.compile(r"\\[A-Za-z{|,;:!\\]")
+
+
+def states_latex(text: str) -> bool:
+    """Whether *text* holds a LaTeX command."""
+    return bool(_COMMAND.search(text))
 
 
 def from_latex(formula: str, names: Collection[str] = (), functions: Collection[str] = ()) -> str:
@@ -71,7 +81,7 @@ class _Reader:
     """A recursive descent over the tokens of one formula, each method returning the text of what it read."""
 
     def __init__(self, formula: str, names: set[str], functions: set[str]):
-        self.formula, self.functions, self.declared = formula, functions, names | functions
+        self.formula, self.names, self.functions, self.declared = formula, names, functions, names | functions
         self.tokens = [t for t in _TOKEN.findall(formula) if t not in _SPACING]
         self.at = 0
         self.indices: set[str] = set()
@@ -114,11 +124,11 @@ class _Reader:
 
     def label(self) -> str:
         """The text of a subscript or an upright name, spaces, commas and braces dropped."""
+        self.takes(*_UPRIGHT)
         if not self.takes("{"):
             return self.take().lstrip("\\")
         parts = []
         while not self.takes("}"):
-            self.takes(*_UPRIGHT)
             parts.append(self.label())
         return "".join(parts).replace(",", "")
 
@@ -206,19 +216,37 @@ class _Reader:
         if token == "\\infty":
             return "oo"
         if token in _UPRIGHT:
-            name = self.subscripted(self.label())
+            label = self.label()
+            if label in _FUNCTIONS and label not in self.names:
+                return self.applied(label)
+            name = self.subscripted(label)
             applies = self.peek() == "(" and (name in self.functions or name not in self.declared)
-            return f"{name}({self.arguments()})" if applies else name
+            return f"{name}({self.arguments()})" if applies else self.named(name)
         if token[1:] in _FUNCTIONS:
-            power = self.power()
-            argument = self.arguments() if self.peek() == "(" else self.factor()
-            return f"{_FUNCTIONS[token[1:]]}({argument}){power}"
+            return self.applied(token[1:])
         if token[1:] in _GREEK:
             return self.named(self.subscripted(token[1:]))
         self.at -= 1
         if not token.isalnum():
             self.refuse()
         return self.letters()
+
+    def applied(self, command: str) -> str:
+        r"""The function *command* names, applied to the parenthesis that follows or, without one, to the numbers and names that follow without an operator, as ``\sin 2\pi f t`` is the sine of the whole product. ``\max`` and ``\min`` of one argument reduce it, of several compare them."""
+        function, power = _FUNCTIONS[command], self.power()
+        if power == "**((-1))":
+            if command not in _INVERSES:
+                self.refuse()
+            function, power = _INVERSES[command], ""
+        if self.peek() == "(":
+            argument = self.arguments()
+        else:
+            argument = self.factor()
+            while self.peek()[:1].isalnum() or self.peek()[1:] in _GREEK:
+                argument += f"*{self.factor()}"
+        if command in ("max", "min") and "," not in argument:
+            function = command
+        return f"{function}({argument}){power}"
 
     def letters(self) -> str:
         """The name that stands next, or the first letter of it where the letters are declared one by one and the name is not."""
@@ -231,12 +259,19 @@ class _Reader:
         return self.named(name)
 
     def subscripted(self, name: str) -> str:
-        """*name* with the subscript that follows it, which indexes it where it holds the index of a sum around it and is part of the name otherwise."""
+        """*name* with the subscript that follows it. It is part of the name, unless the name is not declared with it and it holds the index of a sum around it: alone or beside other single letters after a declared name (``w_{ij}``), or in arithmetic (``x_{i+1}``); then it indexes the name."""
         if not self.takes("_"):
             return name
+        start = self.at
         subscript = self.label()
         full = f"{name}_{subscript}"
-        if full not in self.declared and self.indices & set(subscript):
+        letters = set(subscript)
+        if full in self.declared or not self.indices & letters:
+            return full
+        if not subscript.isalnum():
+            self.at = start
+            return f"{name}[{self.braced()}]"
+        if letters <= self.indices or (name in self.declared and len(subscript) == 2):
             return f"{name}[{', '.join(subscript)}]"
         return full
 

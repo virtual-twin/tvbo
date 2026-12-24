@@ -24,8 +24,7 @@ import tokenize
 import types
 from collections.abc import Collection
 
-import sympy
-from sympy import Function, IndexedBase, Piecewise, Product, Sum, Symbol, sqrt, true
+from sympy import Function, IndexedBase, Ne, Piecewise, Product, Sum, Symbol, SympifyError, sqrt, true
 from sympy.core.basic import Basic
 from sympy.core.function import FunctionClass
 from sympy.logic.boolalg import Boolean
@@ -47,11 +46,8 @@ _implicit_mul_app_no_split = (
     function_exponentiation,
 )
 from tvbo.datamodel import Equation
-from tvbo.parse.latex import from_latex
-from tvbo.parse.text import parse_expr
-
-_DEFINED_BY_SYMPY = frozenset(sympy.__all__) | frozenset(dir(builtins))
-"""The names the SymPy parser binds itself."""
+from tvbo.parse.latex import from_latex, states_latex
+from tvbo.parse.text import _namespace, parse_expr
 
 _MATHEMATICAL_CONSTANTS = frozenset({"pi", "E", "I", "oo", "zoo", "nan", "true", "false"})
 """The bare names that mean a number rather than a model quantity."""
@@ -274,8 +270,8 @@ def states_an_expression(equation) -> bool:
     return bool(equation.rhs or equation.conditionals)
 
 
-_STATES_A_CHOICE = re.compile(r"\bPiecewise\b|\b(?:where|ifelse)\s*\(|\bif\b|\\begin\b")
-"""Text that states a choice itself, in any spelling :func:`parse_eq` reads one in."""
+_STATES_ITS_BRANCHES = re.compile(r"\bPiecewise\b|\\begin\b")
+"""A right-hand side that restates the equation's conditionals as a whole, ``Piecewise`` or a LaTeX ``cases``; any other choice, ``where`` among them, is a default like every other text."""
 
 
 def _has_unfolded_conditionals(equation: Equation) -> bool:
@@ -288,7 +284,7 @@ def _has_unfolded_conditionals(equation: Equation) -> bool:
     conditionals = getattr(equation, "conditionals", None)
     if not conditionals:
         return False
-    return not _STATES_A_CHOICE.search(str(equation.rhs or ""))
+    return not _STATES_ITS_BRANCHES.search(str(equation.rhs or ""))
 
 
 def _piecewise_from_conditionals(equation: Equation, local_dict):
@@ -368,11 +364,9 @@ _TRUTHS = frozenset({"And", "Or", "Not", "Xor", "Eq", "Ne", "Lt", "Le", "Gt", "G
 
 
 def _is_truth(node) -> bool:
-    """Whether *node* states a truth value: a comparison, a boolean combination of truth values, or a call of :data:`_TRUTHS`."""
-    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.BitAnd, ast.BitOr)):
-        return _is_truth(node.left) or _is_truth(node.right)
-    if isinstance(node, ast.UnaryOp):
-        return isinstance(node.op, ast.Not) or (isinstance(node.op, ast.Invert) and _is_truth(node.operand))
+    """Whether *node* states a truth value: a comparison, a combination by ``and``, ``or``, ``not``, ``&``, ``|`` or ``~``, which SymPy reads as one of truth values whatever it combines, or a call of :data:`_TRUTHS`."""
+    if isinstance(node, (ast.BinOp, ast.UnaryOp)):
+        return isinstance(node.op, (ast.BitAnd, ast.BitOr, ast.Not, ast.Invert))
     if isinstance(node, ast.Call):
         return getattr(node.func, "id", None) in _TRUTHS
     return isinstance(node, (ast.Compare, ast.BoolOp)) or (isinstance(node, ast.Constant) and isinstance(node.value, bool))
@@ -388,6 +382,13 @@ def _choice(condition, value, otherwise) -> ast.Call:
         condition = ast.Compare(condition, [ast.NotEq()], [ast.Constant(0)])
     branches = ((value, condition), (otherwise, ast.Constant(True)))
     return _call("Piecewise", *(ast.Tuple(list(branch), ast.Load()) for branch in branches))
+
+
+def _piecewise(condition, value, otherwise):
+    """The choice :func:`_choice` writes, for a call of :data:`_CHOICES` in text that is not Python syntax (implicit multiplication, ``where(x > 0, 2x, 0)``), which only SymPy's parser reads."""
+    if not isinstance(condition, (Boolean, Symbol)):
+        condition = Ne(condition, 0)
+    return Piecewise((value, condition), (otherwise, true))
 
 
 class _ArraySyntax(ast.NodeTransformer):
@@ -427,7 +428,7 @@ class _ArraySyntax(ast.NodeTransformer):
         at = AXIS_ARGUMENTS.get(name, NAME_ARGUMENTS.get(name))
         if at is not None and len(node.args) > at and getattr(node.args[at], "id", None) in _BUILTIN_FUNCTIONS:
             self.changed = True
-            node.args[at] = ast.Call(func=ast.Name("Symbol", ast.Load()), args=[ast.Constant(node.args[at].id)], keywords=[])
+            node.args[at] = _call("Symbol", ast.Constant(node.args[at].id))
         self.generic_visit(node)
         return node
 
@@ -437,7 +438,7 @@ class _ArraySyntax(ast.NodeTransformer):
         self.generic_visit(node)
         if isinstance(node.op, ast.MatMult):
             self.changed = True
-            return ast.Call(func=ast.Name("matmul", ast.Load()), args=[node.left, node.right], keywords=[])
+            return _call("matmul", node.left, node.right)
         return node
 
     def visit_UnaryOp(self, node):
@@ -537,6 +538,11 @@ def parse_eq(
     -------
     sympy.Expr
         Parsed SymPy expression.
+
+    Raises:
+    ------
+    ValueError
+        The text is no expression (`SympifyError`), or holds more than mathematics.
     """
     # Start with user-provided locals (sympy's parse_expr handles pi, E, etc. by default)
     local_dict = dict(kwargs.pop("local_dict", {}))
@@ -546,6 +552,8 @@ def parse_eq(
     local_dict.setdefault("IndexedBase", IndexedBase)
     local_dict.setdefault("Mean", Mean)  # Custom Mean function for indexed averaging
     local_dict.setdefault("sqrt", sqrt)
+    for name in _CHOICES:
+        local_dict.setdefault(name, _piecewise)
 
     # Merge array functions (user-provided local_dict takes precedence)
     for name, fn in ARRAY_FUNCTIONS.items():
@@ -615,10 +623,14 @@ def parse_eq(
     # If it's already an Expr, return it directly
     if not isinstance(expression, str):
         return expression
+    stated = expression
 
     applied = {n for n, v in local_dict.items() if isinstance(v, FunctionClass)}
-    if kwargs.pop("latex", False) or getattr(equation, "latex", False) or "\\" in expression:
+    if kwargs.pop("latex", False) or getattr(equation, "latex", False) or states_latex(expression):
         expression = from_latex(expression, local_dict.keys() - applied, applied)
+
+    if "\n" in expression.strip():
+        expression = f"({expression})"  # a line goes on in the next inside a bracket
 
     expression = array_syntax(expression, defined=applied)
     if displaced:
@@ -627,7 +639,7 @@ def parse_eq(
 
     for name in _quantity_names(expression):
         local_dict.setdefault(name, Symbol(name))
-    for name in called_names(expression) - local_dict.keys() - _DEFINED_BY_SYMPY:
+    for name in called_names(expression) - local_dict.keys() - _namespace().keys():
         local_dict[name] = Function(name)
 
     indexed_pattern = re.compile(r"\b([a-zA-Z_][a-zA-Z0-9_]*)\s*\[")
@@ -651,9 +663,7 @@ def parse_eq(
     )
 
     # Remaining kwargs forwarded to parse_expr (e.g., evaluate=False, global_dict=...)
-    return parse_expr(
-        expression,
-        local_dict=local_dict,
-        transformations=transformations,
-        **kwargs,
-    )
+    try:
+        return parse_expr(expression, local_dict=local_dict, transformations=transformations, **kwargs)
+    except (tokenize.TokenError, SyntaxError, IndexError) as error:
+        raise SympifyError(stated, error) from error
