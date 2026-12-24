@@ -3596,6 +3596,7 @@ class NeuroMLAdapter(BaseAdapter):
 
         Raises:
             ValueError: If *backend* is not a supported name.
+            NotImplementedError: If the experiment integrates by another method than Euler, the schema's default Heun included: a LEMS file states a step and no method, so the simulator it is handed to steps by its own, jNeuroML by Euler.
             RuntimeError: If the downstream simulator fails.
         """
         import tempfile
@@ -3609,6 +3610,12 @@ class NeuroMLAdapter(BaseAdapter):
         backend = backend.lower()
         if backend not in self._BACKENDS:
             raise ValueError(f"Unknown NeuroML backend {backend!r}. Supported: {', '.join(sorted(self._BACKENDS))}")
+        method = self.get_integration_info()["method"]
+        if method != "Euler":
+            raise NotImplementedError(
+                f"a LEMS file names no integration method and jNeuroML, the reference simulator of the format, steps by Euler, so the {method} this experiment integrates by would be ignored. "
+                "Declare `method: euler` under `integration`, or run it on a backend that integrates by the method declared (tvboptim, jax, python, pyrates)."
+            )
 
         uses_std = self.experiment and self.experiment.dynamics and _uses_neuroml_types(self.experiment.dynamics)
 

@@ -10,6 +10,7 @@ import inspect
 import logging
 import os
 import re
+import warnings
 from collections import Counter
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
@@ -24,7 +25,7 @@ from pydantic import model_validator
 
 from tvbo import _configure_jax_backend as _cfg_jax
 from tvbo import templates
-from tvbo.behaviour._runtime import Copyable, YamlDocument, _dm
+from tvbo.behaviour._runtime import Copyable, YamlDocument, _dm, fill_unstated
 from tvbo.behaviour.network import NoDelays, drawing_from, realised_per_trial
 from tvbo.data import cohort as _cohort
 from tvbo.data.matrix_io import _slot
@@ -91,6 +92,17 @@ def _fill_network_couplings(network):
         coup.filled()
 
 
+def default_coupling():
+    """The coupling a network gets that needs one and names none, filled in, because backends need its expressions and parameters at codegen time and not just its name."""
+    return _dm().Coupling(iri="tvbo:Linear").enrich()
+
+
+def is_default_coupling(coupling) -> bool:
+    """Whether *coupling* computes what `default_coupling` does, beside the slots `configure` resolves from the model and the network."""
+    resolved = {"incoming_states", "local_states", "delayed"}
+    return coupling.model_dump(exclude=resolved) == default_coupling().model_dump(exclude=resolved)
+
+
 def _resolve_coupling(experiment):
     """Give a network that needs a coupling one, and tell each coupling what it reads.
 
@@ -106,8 +118,7 @@ def _resolve_coupling(experiment):
         return
 
     if getattr(dyn, "coupling_inputs", None) and not getattr(network, "coupling", None):
-        # Backends need the expressions and parameters at codegen time, not just the name.
-        network.coupling["Linear"] = _dm().Coupling(iri="tvbo:Linear").enrich()
+        network.coupling["Linear"] = default_coupling()
 
     if dyn:
         cvars = [str(sv.name) for sv in dyn.state_variables.values() if getattr(sv, "coupling_variable", False)]
@@ -116,6 +127,20 @@ def _resolve_coupling(experiment):
                 if not getattr(coup, "incoming_states", None) and not getattr(coup, "local_states", None):
                     coup.incoming_states = list(cvars)
 
+
+RUN_ONLY_SLOTS = ("step_size", "time_unit", "transient_time", "noise", "noise_draw", "state_wise_sigma", "block_size")
+"""The slots of an integration a fit takes from the experiment, whose step its observations, its settling window and its delay history are counted in, and so refuses to state otherwise."""
+
+FIT_INTEGRATION_SLOTS = (
+    "method",
+    "abs_tol",
+    "rel_tol",
+    "duration",
+    "differentiation",
+    "coupling_evaluation",
+    *RUN_ONLY_SLOTS,
+)
+"""The slots a fit's own integration takes from the experiment's where it does not state them."""
 
 NAMED_COLLECTIONS = {"events": "event", "observations": "observation", "functions": "function"}
 """Keyed slots whose key is a name — one the rest of the spec addresses and codegen emits.
@@ -411,6 +436,33 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         self._validate_trajectory_observations()
         self._validate_optimization_losses()
         self._validate_fit_controls()
+
+    def fit_integration(self, fit):
+        """The integration of *fit*'s own solves: the slots its ``integration`` states, and this experiment's for the others. None where it states no integration, so it runs the experiment's.
+
+        A slot of `RUN_ONLY_SLOTS` at the schema's default is taken from the experiment with a warning, since a record saved with every slot spelled out does not tell a default from a statement.
+
+        Raises:
+            NotImplementedError: it states a slot of `RUN_ONLY_SLOTS` at a value of its own, which a fit does not read.
+        """
+        if not fit.integration:
+            return None
+        integration = fit.integration.model_copy()
+        fill_unstated(integration, self.integration, FIT_INTEGRATION_SLOTS)
+        slots = {"include": set(RUN_ONLY_SLOTS)}
+        stated, run, default = (record.model_dump(**slots) for record in (integration, self.integration, _dm().Integrator()))
+        differing = [slot for slot in RUN_ONLY_SLOTS if stated[slot] != run[slot]]
+        unread = [slot for slot in differing if stated[slot] != default[slot]]
+        if unread:
+            raise NotImplementedError(
+                f"optimization {fit.name!r} states its own {', '.join(unread)}, which a fit takes from the experiment's integration. State it there, or leave it out of the fit."
+            )
+        if differing:
+            warnings.warn(
+                f"optimization {fit.name!r} takes {', '.join(differing)} from the experiment's integration, and not the schema's default its record holds.",
+                stacklevel=2,
+            )
+        return integration.model_copy(update={slot: getattr(self.integration, slot) for slot in differing})
 
     @classmethod
     def from_datamodel(cls, dm: _dm().SimulationExperiment) -> SimulationExperiment:
