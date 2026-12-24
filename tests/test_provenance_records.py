@@ -5,6 +5,7 @@ The frozen spec beside a container is the recipe; this record is the run — the
 
 import importlib.metadata
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -66,13 +67,13 @@ def test_the_frozen_spec_beside_the_container_survives_the_record(study):
 
 
 def test_an_assertion_this_run_does_not_make_is_left_alone(study):
-    """``experiment_yaml_hash`` and the input fingerprints are read by the cross-experiment cache; a re-run must not drop them."""
+    """The input fingerprints the cross-experiment cache reads are not the run's to make, so a re-run keeps them; the digest of the experiment that ran is, so a re-run that took none leaves none rather than a digest of another run."""
     _root, container = study
     sidecar = container.with_suffix(".yaml")
     sidecar.write_text(yaml.safe_dump({"id": 3, "provenance": {"experiment_yaml_hash": "abc123", "inputs": [{"iri": "x"}]}}))
     provenance.emit(container=container, produced_by="tvbo:exp/Demo/exp-3")
     record = yaml.safe_load(sidecar.read_text())["provenance"]
-    assert record["experiment_yaml_hash"] == "abc123"
+    assert "experiment_yaml_hash" not in record
     assert record["inputs"] == [{"iri": "x"}]
     assert record["activities"], "and the run's own account is there too"
 
@@ -294,6 +295,16 @@ def test_two_containers_from_one_producer_are_both_read(study):
     assert {r["ent"]["container"].rsplit("/", 1)[1] for r in sets.values()} == {container.name, other.name}
 
 
+def test_a_record_states_the_root_its_files_are_named_from(study):
+    """The root is a path from the sidecar's folder, and a reader names the container from it whatever directory it is given."""
+    root, container = study
+    _root, document = _record(study, root=root)
+    assert not Path(document["provenance"]["root"]).is_absolute()
+    entity = provenance.read_records(container.parent, container.parent)["exp3"]["ent"]
+    assert entity["root"] == str(root.resolve())
+    assert entity["container"] == provenance.entity_name(container, root)
+
+
 def test_an_absent_results_directory_reads_as_no_records(tmp_path):
     assert provenance.read_records(tmp_path / "nowhere") == {}
 
@@ -393,6 +404,28 @@ def test_both_ends_of_a_used_edge_spell_the_container_the_same_way(study):
     _record(study)
     entity = provenance.read_records(root)["exp3"]["ent"]["container"]
     assert produced == [entity]
+
+
+def test_a_graph_names_files_from_the_study_it_is_read_from(study, tmp_path):
+    """A run redirected out of the study its recipe is in (``SimulationStudy.run(root=...)``) names its files from that study, and the graph of the folder it wrote into names them from that folder."""
+    root, container = study
+    used = container.parent / "exp-1_model-X_result.h5"
+    _record(study, root=tmp_path / "elsewhere", used=[str(used)])
+    graph = provenance.provenance_graph(root)
+    files = {node["label"] for node in graph["nodes"] if node["type"] == provenance.PROV_ENTITY}
+    assert files == {path.relative_to(root).as_posix() for path in (container, used)}
+
+
+def test_a_run_of_one_session_names_the_shard_of_that_session(tmp_path):
+    """A subject run by session has one shard per session, and the record names the one the run read."""
+    from tvbo.run.study import RunOptions, _experiment_inputs
+
+    for session in ("pre", "post"):
+        (tmp_path / f"sub-01_ses-{session}_exp-7_model-X_result.h5").touch()
+    reader = SimpleNamespace(id=8, declared_references=lambda: [SimpleNamespace(experiment="7", analysis=None, iri=None)])
+    options = RunOptions(subject="01", session="ses-post")
+    used = _experiment_inputs(reader, str(tmp_path / "study.yaml"), tmp_path, {"study_root": tmp_path}, options)
+    assert used == ["sub-01_ses-post_exp-7_model-X_result.h5"]
 
 
 def test_an_input_this_study_never_produced_is_still_a_node(study):

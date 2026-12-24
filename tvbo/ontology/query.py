@@ -11,6 +11,7 @@ from typing import Any
 import owlready2
 
 from tvbo.data.registry import NAMESPACE as TVBO_NAMESPACE
+from tvbo.data.registry import full_iri
 from tvbo.ontology import owl as ontology
 
 prefixes = {
@@ -39,12 +40,8 @@ def iri2prefix(iri: str) -> str:
 
 def tvbo_iri(reference) -> str | None:
     """The full IRI of *reference* when it names a term of the TVB-O namespace, written ``tvbo:X`` or in full, scoped (``tvbo:coupling_functions/Linear``) or not, else ``None``."""
-    reference = str(reference)
-    for written in ("tvbo:", TVBO_NAMESPACE):
-        local = reference[len(written) :] if reference.startswith(written) else None
-        if local:
-            return TVBO_NAMESPACE + local
-    return None
+    iri = full_iri(reference)
+    return iri if iri.startswith(TVBO_NAMESPACE) and iri != TVBO_NAMESPACE else None
 
 
 def class_at_iri(iri: str) -> Any:

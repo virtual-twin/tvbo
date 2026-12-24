@@ -55,6 +55,10 @@ class ExportFormat:
     supports_with_data: bool = False
     description: str = ""
     importer: Importer | None = None
+    # Whether the renderer writes the file itself, given its path as `outputfile`, because what it writes depends on where the file goes.
+    writes_file: bool = False
+    # The options of `tvbo export` its renderer reads, by name, any other being refused.
+    options: tuple[str, ...] = ()
     extensions: tuple[str, ...] = ()  # extra accepted file suffixes (incl. leading dot)
     # Output language for `tvbo.codegen.style`; empty means "return verbatim".
     language: str = ""
@@ -442,7 +446,7 @@ def refuse_code_in_record(record, key: str, functions: Iterable[str] = (), names
 
 
 def render(experiment, fmt_key: str, **kwargs) -> str:
-    """Resolve *fmt_key*, lower *experiment* (:func:`tvbo.multiscale.lower`) for a format that integrates and refuse a transform aimed at a layer its network lacks (`Network.refuse_transforms_without_a_layer`) and a model, a coupling or the experiment's own functions declaring a name the format's language reserves (:func:`tvbo.codegen.code.refuse_reserved_names`), invoke its renderer with every bound argument holding its value (`SimulationExperiment.arguments_bound`), refuse a render that does not read a bound array into its module constant, prune its dead imports, and format it.
+    """Resolve *fmt_key*, lower *experiment* (:func:`tvbo.multiscale.lower`) for a format that integrates and refuse a transform aimed at a layer its network lacks (`Network.refuse_transforms_without_a_layer`), a run exploration it would have to evaluate in one program (:func:`tvbo.run.cells.refuse_unexpanded_run_cells`) and a model, a coupling or the experiment's own functions declaring a name the format's language reserves (:func:`tvbo.codegen.code.refuse_reserved_names`), invoke its renderer with every bound argument holding its value (`SimulationExperiment.arguments_bound`), refuse a render that does not read a bound array into its module constant, prune its dead imports, and format it.
 
     All three happen here rather than in each renderer so that every backend — including the ones that render through an adapter and never touch the template helpers — is held to the same house style. Pruning precedes formatting because it edits statements and black only edits layout. See :mod:`tvbo.codegen.prune` and :mod:`tvbo.codegen.style`.
     """
@@ -488,6 +492,14 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     from tvbo.codegen.style import format_source
 
     return format_source(rendered, fmt.language)
+
+
+def write(experiment, fmt_key: str, path: str | Path, **kwargs) -> None:
+    """Render *experiment* in the format *fmt_key* (:func:`render`) into the file *path*: through the renderer itself for a format that writes its own file (`ExportFormat.writes_file`), else as the text it returns."""
+    if resolve(fmt_key).writes_file:
+        render(experiment, fmt_key, outputfile=str(path), **kwargs)
+    else:
+        Path(path).write_text(render(experiment, fmt_key, **kwargs), encoding="utf-8")
 
 
 def _all_extensions(fmt: ExportFormat) -> tuple[str, ...]:

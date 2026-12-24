@@ -319,15 +319,14 @@ def result_record(container) -> dict | None:
 
     It is the YAML beside the container (:func:`sidecar_path`), an empty one being a recipe that states nothing. A container named by ``sim-<id>`` in a dataset in the BEP034 layout has none beside it: its recipe is the description of that experiment in the dataset, with the values of its subject and of its session laid over it (:func:`tvbo.adapters.bids.read_description`), and it has none when the nearest dataset above it describes no such experiment.
     """
-    import yaml
-
     from tvbo.data.registry import stem_entities
     from tvbo.utils.study_layout import study_root
+    from tvbo.utils.yaml_loader import read_recorded
 
     container = Path(container)
     beside = sidecar_path(container)
     if beside.is_file():
-        return yaml.safe_load(beside.read_text(encoding="utf-8")) or {}
+        return read_recorded(beside) or {}
     entities = stem_entities(container.stem)
     if "sim" not in entities:
         return None
@@ -621,12 +620,12 @@ def network_reference_array(ref, network, where: str, **context):
     return _finish(select_labeled(da, sel), ref)
 
 
-def locate_container(ref, *, results_root=None, fallback_experiment=None, subject=None) -> Path:
+def locate_container(ref, *, results_root=None, fallback_experiment=None, subject=None, session=None) -> Path:
     """Resolve a ``DataRef``'s WHERE (:func:`_where`) to a result-container path.
 
-    ``subject`` is the reading run's own subject: against a per-subject cohort it selects that subject's shard (:func:`locate_exp_container`), and it is inert for every other kind of container. A transient analysis keeps no container, so a reference to one is refused here (:func:`locate_analysis_container`): a provenance record names only what is left on disk.
+    ``subject`` is the reading run's own subject and ``session`` the session of that subject it runs: against a per-subject cohort they select that subject's shard (:func:`locate_exp_container`), and they are inert for every other kind of container. A transient analysis keeps no container, so a reference to one is refused here (:func:`locate_analysis_container`): a provenance record names only what is left on disk.
     """
-    return _container_at(_where(ref, results_root, fallback_experiment), subject)
+    return _container_at(_where(ref, results_root, fallback_experiment), subject, session=session)
 
 
 def _container_at(where, subject=None, candidates=None, *, session=None, transient: bool = False) -> Path:

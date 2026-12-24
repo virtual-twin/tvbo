@@ -1,0 +1,1 @@
+- **The generated openMINDS-style schemas in `schema/openMINDS_tvbo/` and `make gen-openminds`.** The LinkML schema now names openMINDS types directly through its mappings, and the openMINDS graph is built with openMINDS' own library.
