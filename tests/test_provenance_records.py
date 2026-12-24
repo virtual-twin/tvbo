@@ -16,6 +16,7 @@ from rdflib import Graph, URIRef
 from rdflib.compare import isomorphic
 from rdflib.namespace import PROV, RDF, RDFS
 
+import tvbo
 from tvbo.data import provenance
 from tvbo.utils.study_layout import is_tracked, load_layout, relpath, study_path
 
@@ -121,12 +122,10 @@ def test_the_activity_records_the_clock_and_what_produced_the_container(study):
 
 
 def test_the_environment_reports_versions_that_actually_ran(study):
-    """A pinned requirement is what was asked for; what ran is what the interpreter reports."""
-    from importlib.metadata import version
-
+    """A pinned requirement is what was asked for; what ran is what the loaded code states, which the metadata of an editable install does not follow."""
     _root, document = _record(study)
     found = {r["name"]: r["version"] for r in document["provenance"]["environment"]["requirements"]}
-    assert found["tvbo"] == version("tvbo")
+    assert found["tvbo"] == tvbo.__version__
     assert "numpy" in found
 
 
@@ -335,28 +334,14 @@ def test_the_activity_is_attributed_to_the_packages_that_carried_it_out(study):
     assert "tvbo" in agents and agents["tvbo"]
 
 
-def _with_tvbo_version(monkeypatch, release: str | None) -> None:
-    """Make the installed tvbo report *release*, or, for ``None``, make it a source tree that is not installed."""
-    installed = importlib.metadata.version
-
-    def version(name):
-        if name != "tvbo":
-            return installed(name)
-        if release is None:
-            raise importlib.metadata.PackageNotFoundError(name)
-        return release
-
-    monkeypatch.setattr(importlib.metadata, "version", version)
-
-
 def test_runs_on_different_releases_are_different_agents(study, monkeypatch):
     """One agent per package at the version that ran, so a run is never credited to a release it did not use."""
     root, container = study
     other = container.parent / "exp-4_model-Kuramoto_result.h5"
     other.write_bytes(container.read_bytes())
     _record(study)
-    here = importlib.metadata.version("tvbo")
-    _with_tvbo_version(monkeypatch, "0.0.1")
+    here = tvbo.__version__
+    monkeypatch.setattr(tvbo, "__version__", "0.0.1")
     provenance.emit(container=other, produced_by="tvbo:exp/Demo/exp-4")
     graph = provenance.provenance_graph(root)
     versions = {n["id"]: n["version"] for n in graph["nodes"] if n["label"] == "tvbo"}
@@ -366,11 +351,15 @@ def test_runs_on_different_releases_are_different_agents(study, monkeypatch):
 
 
 def test_a_run_of_an_uninstalled_tvbo_still_names_its_plan(study, monkeypatch):
-    """A source tree on the path has no installed version to record, and the run it made followed a recipe all the same."""
-    _with_tvbo_version(monkeypatch, None)
+    """A source tree on the path is not installed, and the run it made is credited to the version it states and followed a recipe all the same."""
+
+    def not_installed(name):
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(importlib.metadata, "version", not_installed)
     root, _ = _record(study)
     plans = {e["target"]: e["plan"] for e in provenance.provenance_graph(root)["edges"] if "plan" in e}
-    assert plans == {"agent:tvbo": "tvbo:exp/Demo/exp-3"}
+    assert plans == {f"agent:tvbo@{tvbo.__version__}": "tvbo:exp/Demo/exp-3"}
 
 
 def test_a_container_that_is_a_link_keeps_its_name_in_the_study(study):
