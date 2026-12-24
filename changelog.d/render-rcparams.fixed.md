@@ -1,1 +1,0 @@
-- A study's figures rendered in one process each start from matplotlib's settings as a lone render finds them: a figure's theme no longer leaks into the next, which had changed the size and fonts of figures rendered after it.

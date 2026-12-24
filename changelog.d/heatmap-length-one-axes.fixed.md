@@ -1,1 +1,0 @@
-- **A heatmap of a sweep on one node draws without selecting the node.** Axes of length 1 that no channel names are dropped, as they are for a line; the map was refused for its shape.

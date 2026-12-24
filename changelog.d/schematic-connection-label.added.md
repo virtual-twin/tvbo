@@ -1,2 +1,0 @@
-- A population schematic sets the `label` of a connection between populations on the middle of its arrow, as it already set an input's or output's at its outer end; such a label was accepted and not drawn.
-- `Population.color` fills a population's node in a schematic; unset, the sign decides the fill as before.

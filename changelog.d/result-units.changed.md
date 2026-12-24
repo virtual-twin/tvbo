@@ -1,2 +1,0 @@
-- **The reduced Wong-Wang record declares its currents in nA.** `I_ext`, `J_N` and `J_i` of `tvbo:models/ReducedWongWangExcInh` carried no unit beside `I_o`, which did.
-- **A converted table states its units under the attribute every other result uses.** `Analysis.table` wrote a variable's unit as `unit`; it is `units` now.

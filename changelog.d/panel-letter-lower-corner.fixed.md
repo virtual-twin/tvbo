@@ -1,1 +1,0 @@
-- A panel letter placed `lower left` or `lower right` sits inside its axes at that corner; it was drawn above the top spine.

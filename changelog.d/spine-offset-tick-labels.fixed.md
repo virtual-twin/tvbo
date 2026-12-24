@@ -1,1 +1,0 @@
-- **A slanted tick label keeps its anchor under an axis rule that stands the spines off the plot.** Moving a spine makes matplotlib rebuild the axis's tick labels, so with `spine_offset` a declared `xtick_rotation` came out centred under its tick and long names ran into each other, and a custom drawer's label size and rotation were lost.
