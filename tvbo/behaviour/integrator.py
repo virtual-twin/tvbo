@@ -110,7 +110,10 @@ class IntegratorBehaviour(Catalogued):
 
         at = {Symbol("X"): 0, Symbol("noise"): 0, Symbol("stimulus"): 0, Symbol("dt"): 1, Symbol("dX0"): 1}
         at.update({Symbol(f"d{name}"): 1 for name in self.intermediate_expressions})
-        return {str(name): float(parse_eq(e.equation).subs(at)) for name, e in self.intermediate_expressions.items()}
+        times = {}
+        for name, stage in self.intermediate_expressions.items():
+            times[name] = at[Symbol(name)] = float(parse_eq(stage.equation).subs(at))
+        return times
 
     def render_code(self, format="tvb", **kwargs):
         """Render the integrator as source code for the requested backend.

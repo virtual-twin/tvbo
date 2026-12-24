@@ -49,7 +49,7 @@ def run_tvb(experiment, initial_conditions, results_root, rendered_code, **kwarg
     simulator_, start_step, simres = (
         integrate(build()) if timing is None else timing.run("integration", integrate, setup=build, read=lambda run: run[2])
     )
-    settle = float(BaseAdapter.declared_integration(experiment.integration, "transient_time"))
+    settle = BaseAdapter(experiment).get_integration_info()["transient_time"]
     monitors = tvb_monitor_results(simulator_, simres, settle, start_step)
 
     observations = {}
@@ -251,7 +251,7 @@ def run_python(experiment, initial_conditions, results_root, rendered_code, **kw
     )
 
     dt = experiment.integration.step_size
-    settle = float(BaseAdapter.declared_integration(experiment.integration, "transient_time") or 0.0)
+    settle = BaseAdapter(experiment).get_integration_info()["transient_time"]
     duration = kwargs.get("duration", experiment.integration.duration)
     net = experiment.network
     # A single explicit node still declares a network, so the graph runner takes it; the count alone decides for every other form.
@@ -384,7 +384,7 @@ def run_pyrates(
     solver : str, optional
         ODE solver: "euler", "heun", "scipy". Defaults to mapped integration.method.
     inputs : dict, optional
-        External inputs as {node/op/var: array} or will be auto-generated.
+        External inputs as {node/op/var: array} or will be auto-generated. An array holds one row per integration step of the whole run, the settle first.
     outputs : list[str], optional
         Variables to monitor. If None, monitors all state variables.
     matrix_edge_threshold : int, optional
@@ -494,7 +494,7 @@ def python_explorations(experiment, **kwargs):
 
     duration = kwargs.get("duration", getattr(experiment.integration, "duration", 1200))
     dt = kwargs.get("dt", getattr(experiment.integration, "step_size", 0.1))
-    settle = float(BaseAdapter.declared_integration(experiment.integration, "transient_time") or 0.0)
+    settle = BaseAdapter(experiment).get_integration_info()["transient_time"]
 
     for name, exploration in explorations.items():
         axes = as_list(getattr(exploration, "space", None))
@@ -565,7 +565,9 @@ def _wrap_bifurcation_result(experiment, bif_result):
 
 def _step_grid(settle: float, duration: float, dt: float) -> np.ndarray:
     """The times a Python run records, *dt* apart from ``-settle`` to *duration*, both ends included, so the settle ends at 0 and the window after it holds the ``duration / dt`` samples every other backend records."""
-    return dt * np.arange(-int(round(settle / dt)), int(round(duration / dt)) + 1)
+    from tvbo.adapters.observation_sampling import tvb_iround
+
+    return dt * np.arange(-tvb_iround(settle / dt), tvb_iround(duration / dt) + 1)
 
 
 RUNNERS = {

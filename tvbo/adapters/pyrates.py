@@ -273,7 +273,7 @@ class PyRatesAdapter(BaseAdapter):
         solver : str, optional
             ODE solver: "euler", "heun", "scipy". Defaults to mapped integration.method.
         inputs : dict, optional
-            External inputs as {node/op/var: array} or will be auto-generated.
+            External inputs as {node/op/var: array} or will be auto-generated. An array holds one row per integration step of the whole run, the settle (``transient_time``) first and the measured ``duration`` after it.
         outputs : list[str], optional
             Variables to monitor. If None, monitors all state variables.
         matrix_edge_threshold : int, optional

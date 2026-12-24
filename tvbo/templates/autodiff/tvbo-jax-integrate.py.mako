@@ -187,7 +187,8 @@ def integrate(state, weights, dt, params_integrate, delay_indices, external_inpu
     % if read_parameters:
     ${', '.join(read_parameters)} = ${', '.join('_p.' + name for name in read_parameters)}
     % endif
-    ## First unpack state variables from next_state for derived var computation
+    ## First unpack state variables from next_state, which stands at the end of the step, for derived var computation
+    t = t + dt
     % for i, svar in enumerate(model.state_variables.keys()):
     ${svar} = next_state[${i}]
     % endfor

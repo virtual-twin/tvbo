@@ -767,21 +767,22 @@ class BaseAdapter:
         A slot the recipe leaves out or writes ``None``, and every slot of an experiment without an integration, is the schema's default (`declared_integration`).
 
         Returns:
-            ``dt``, ``duration`` (measured), ``method`` (canonicalised), ``transient_time``, ``total_duration`` (``transient_time + duration``, the window to integrate), and the same split in integration steps as ``n_transient`` and ``n_measured`` -- the first of which is the cut index between the two.
+            ``dt``, ``duration`` (measured), ``method`` (canonicalised), ``transient_time`` in whole steps, so that the settle ends and the window opens on a step whatever was declared, ``total_duration`` (``transient_time + duration``, the window to integrate), and the same split in integration steps as ``n_transient`` and ``n_measured`` -- the first of which is the cut index between the two.
         """
         from tvbo.adapters.observation_sampling import tvb_iround
 
         integration = getattr(self.experiment, "integration", None)
         dt = float(self.declared_integration(integration, "step_size"))
         duration = float(self.declared_integration(integration, "duration"))
-        transient = float(self.declared_integration(integration, "transient_time"))
+        n_transient = tvb_iround(float(self.declared_integration(integration, "transient_time")) / dt) if dt else 0
+        transient = round(n_transient * dt, 12)  # the decimal a settle of whole steps is declared as, without the product's last bits
         return {
             "dt": dt,
             "duration": duration,
             "method": self.canonical_integration_method(self.declared_integration(integration, "method")),
             "transient_time": transient,
             "total_duration": transient + duration,
-            "n_transient": tvb_iround(transient / dt) if dt else 0,
+            "n_transient": n_transient,
             "n_measured": tvb_iround(duration / dt) if dt else 0,
         }
 
