@@ -217,5 +217,5 @@ def test_an_integration_noise_drives_the_targeted_state_variables_of_every_group
 
 def test_a_group_driven_at_different_amplitudes_is_refused():
     """The `AdditiveNoise` of a tvboptim group takes one sigma, so a group whose state variables declare different amplitudes is refused, as the codegen templates refuse it, rather than drive both at one of them."""
-    with pytest.raises(ValueError, match=r"different amplitudes"):
+    with pytest.raises(NotImplementedError, match="NoisePerState, needed by the noise 0.01 on x, 0.02 on y"):
         _two_groups(sigmas={"x": 0.01, "y": 0.02}).run("tvboptim")

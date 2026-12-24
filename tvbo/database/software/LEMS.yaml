@@ -126,6 +126,8 @@ backends:
     - CodeGeneration
     - ExperimentEvents
     - ModelEvents
+    - NetworkSimulation
+    - DelayedCoupling
   lems:
     label: LEMS
     performs:
@@ -135,3 +137,5 @@ backends:
     - CodeGeneration
     - ExperimentEvents
     - ModelEvents
+    - NetworkSimulation
+    - DelayedCoupling

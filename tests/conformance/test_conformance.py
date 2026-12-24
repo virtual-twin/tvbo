@@ -45,6 +45,8 @@ REFUSES = {
     ("delay", "networkdynamics"),
     *(("two_inputs", backend) for backend in ("jax", "tvb", "networkdynamics")),
     ("coupling_local_state", "tvb"),
+    ("noise_per_variable", "python"),
+    ("noise_integration", "python"),
     *(
         (fixture, "pyrates")
         for fixture in (
@@ -59,8 +61,6 @@ REFUSES = {
 
 DEFECTS = {
     ("stimulus", "python"): "integrates without the stimulus and returns the undriven trajectory",
-    ("noise_per_variable", "python"): "integrates without the noise and returns the deterministic trajectory",
-    ("noise_integration", "python"): "integrates without the noise and returns the deterministic trajectory",
     ("window", "jax"): "ignores transient_time and returns the first duration of the run",
     ("observations", "jax"): "ignores transient_time and returns the first duration of the run",
     ("delay", "jax"): "integrates a delayed coupling to other values than tvboptim and tvb",
@@ -95,13 +95,26 @@ DEFECTS = {
     ("coupling_nothing_gathered", "modelingtoolkit"): "returns the initial state as a first sample",
 }
 
+RAISES = {
+    ("stimulus", "jax"): NameError,
+    ("stimulus", "tvb"): NameError,
+    ("stimulus", "pyrates"): KeyError,
+    ("solver_rk4", "pyrates"): ValueError,
+    **{case: Exception for case, reason in DEFECTS.items() if "JuliaError" in reason},
+}
+"""The exception a listed defect raises, where it returns no numbers to compare: any other one, a refusal included, fails the test, so an entry cannot outlive what it describes."""
+
 
 def _cases():
     for fixture in sorted(reference.EXPECTED):
         for backend, (mark, module) in BACKENDS.items():
             marks = [mark, pytest.mark.julia] if module == "juliacall" else [mark]
             if (fixture, backend) in DEFECTS:
-                marks.append(pytest.mark.xfail(strict=True, reason=DEFECTS[fixture, backend]))
+                marks.append(
+                    pytest.mark.xfail(
+                        strict=True, raises=RAISES.get((fixture, backend), AssertionError), reason=DEFECTS[fixture, backend]
+                    )
+                )
             yield pytest.param(fixture, backend, marks=marks, id=f"{fixture}-{backend}")
 
 

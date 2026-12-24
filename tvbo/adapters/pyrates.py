@@ -245,9 +245,6 @@ class PyRatesAdapter(BaseAdapter):
     DELAY_CARRIERS = ("delay", "length")
     """Explicit per-edge delays are used as they are; tract lengths are converted through `Network.calculate_delays`."""
 
-    READS_DECLARED_DELAYS = True
-    """`_get_delays` asks `SimulationExperiment.network_delays`, so a stored ``delay`` layer and the transforms on ``delay`` are what the edges added from the matrices carry."""
-
     def __init__(self, experiment: SimulationExperiment):
         """Initialize adapter with experiment reference.
 

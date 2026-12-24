@@ -69,5 +69,8 @@ backends:
     - StiffSolver
     - ExperimentEvents
     - ParameterStartNode
+    - Noise
+    - NoisePerState
+    - NetworkSimulation
     vectorizes:
     - parameters

@@ -16,7 +16,6 @@ pytest.importorskip("tvboptim")
 pytestmark = pytest.mark.backend_tvboptim
 
 from tvbo import SimulationExperiment
-from tvbo.adapters.base import BaseAdapter
 
 N, DT, SPEED, N_STEPS = 5, 1.0, 2.0, 40
 TAU, DRIVE, GAIN, START = 8.0, 0.3, 1.5, 0.1
@@ -241,22 +240,25 @@ def test_a_frozen_copy_integrates_the_delays_of_its_source(form, tmp_path):
     np.testing.assert_allclose(_run(frozen), _by_length(weights, declared_steps), rtol=0, atol=1e-12)
 
 
+REFUSED = "DeclaredDelays, needed by the delays the network declares|declares its delays itself"
+"""What a reader of its own delays says: the capability check on an experiment, or the reader of a network alone."""
+
+
 def _refusals(exp):
     """The calls by which a backend that derives its delays from tract lengths meets a declaration, by name."""
     return {
-        "the default adapter": lambda: BaseAdapter(exp).refuse_unrenderable(),
         "the jax render": lambda: exp.render("jax"),
         "the tvb render": lambda: exp.render("tvb"),
     }
 
 
-@pytest.mark.parametrize("backend", ["the default adapter", "the jax render", "the tvb render"])
+@pytest.mark.parametrize("backend", ["the jax render", "the tvb render"])
 @pytest.mark.parametrize("form", FORMS[:2])
 def test_a_backend_that_reads_tract_lengths_refuses_a_declared_delay(form, backend):
     weights, steps = _connectome()
     _refusals(_experiment(weights, steps * SPEED * DT))[backend]()
     declaration, _ = _declared(form, steps)
-    with pytest.raises(NotImplementedError, match="declares its delays itself"):
+    with pytest.raises(NotImplementedError, match=REFUSED):
         _refusals(_experiment(weights, steps * SPEED * DT, **declaration))[backend]()
 
 
@@ -314,12 +316,6 @@ def _declaring(form, listed_edges=False):
     return exp
 
 
-def _brian2(exp):
-    from tvbo.adapters.brian2 import Brian2Adapter
-
-    return Brian2Adapter(exp)
-
-
 READERS = {
     "the tvb run": (False, "tvb", lambda exp: exp.run(format="tvb")),
     "the jax run": (False, None, lambda exp: exp.run(format="jax")),
@@ -327,7 +323,7 @@ READERS = {
     "the rateml-driver render": (False, None, lambda exp: exp.render("rateml-driver")),
     "the ModelingToolkit render": (False, None, lambda exp: exp.render("modelingtoolkit")),
     "the Brian2 render": (False, None, lambda exp: exp.render("brian2")),
-    "the Brian2 run": (False, "brian2", lambda exp: _brian2(exp).run()),
+    "the Brian2 run": (False, "brian2", lambda exp: exp.run(format="brian2")),
     "the NeuroML render": (True, None, lambda exp: exp.render("neuroml")),
     "the LEMS render": (True, None, lambda exp: exp.render("lems")),
     "the PyRates YAML": (False, None, lambda exp: exp.render("pyrates-yaml")),
@@ -342,13 +338,12 @@ def test_a_reader_of_its_own_delays_names_the_declaration_it_would_drop(form, re
     listed_edges, package, read = READERS[reader]
     if package:
         pytest.importorskip(package)
-    with pytest.raises(NotImplementedError, match="declares its delays itself") as refusal:
+    with pytest.raises(NotImplementedError, match=REFUSED) as refusal:
         read(_declaring(form, listed_edges))
-    assert "Run it on tvboptim, pyrates or the python backend" in str(refusal.value)
+    assert "tvboptim" in str(refusal.value) and "pyrates" in str(refusal.value)
 
 
 WITHOUT_LENGTHS = {
-    "the default adapter": (None, lambda exp: BaseAdapter(exp).refuse_unrenderable()),
     "the jax render": (None, lambda exp: exp.render("jax")),
     "the tvb render": (None, lambda exp: exp.render("tvb")),
     **{name: (package, read) for name, (listed_edges, package, read) in READERS.items() if not listed_edges},
@@ -362,7 +357,7 @@ def test_a_reader_names_the_declaration_before_the_tract_lengths_it_would_ask_fo
     if package:
         pytest.importorskip(package)
     weights, steps = _connectome()
-    with pytest.raises(NotImplementedError, match="declares its delays itself"):
+    with pytest.raises(NotImplementedError, match=REFUSED):
         read(_experiment(weights, delay=steps * DT))
 
 

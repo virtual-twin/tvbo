@@ -272,6 +272,11 @@ backends:
     - StochasticSolver
     - ExperimentEvents
     - RunTiming
+    - Noise
+    - NoisePerState
+    - Observations
+    - NetworkSimulation
+    - DelayedCoupling
   rateml:
     label: RateML (Python)
     aliases:
@@ -280,6 +285,11 @@ backends:
     - ODEIntegration
     supports:
     - CodeGeneration
+    - Noise
+    - NoisePerState
+    - Observations
+    - NetworkSimulation
+    - DelayedCoupling
   rateml-cuda:
     label: RateML (CUDA)
     aliases:
@@ -290,6 +300,10 @@ backends:
     supports:
     - CodeGeneration
     - GPUSupport
+    - Noise
+    - NoisePerState
+    - NetworkSimulation
+    - DelayedCoupling
   rateml-driver:
     label: RateML (CUDA driver)
     performs:
@@ -298,3 +312,7 @@ backends:
     supports:
     - CodeGeneration
     - GPUSupport
+    - Noise
+    - NoisePerState
+    - NetworkSimulation
+    - DelayedCoupling

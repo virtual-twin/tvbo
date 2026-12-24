@@ -750,11 +750,9 @@ def one_noise_sigma(driven: dict) -> float:
         ValueError: *driven* holds different amplitudes, which one sigma cannot carry without losing the declared ratio between them.
     """
     if len(set(driven.values())) > 1:
-        from tvbo.export import noise_backends
-
         raise ValueError(
             f"The noise drives {driven} at different amplitudes, and tvboptim's AdditiveNoise takes one sigma for every state it drives. "
-            f"Declare one sigma shared by the driven state variables, or run the experiment on a backend that takes a per-state amplitude ({noise_backends('per_state')})."
+            "Declare one sigma shared by the driven state variables."
         )
     return next(iter(driven.values()), 0.0)
 

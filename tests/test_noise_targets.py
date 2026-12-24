@@ -124,9 +124,7 @@ def test_a_state_variable_s_own_amplitude_wins_and_tvboptim_refuses_two():
     experiment = _column(["y4"])
     experiment.dynamics.state_variables["y0"].noise = Noise(parameters={"sigma": {"value": 0.01}})
     assert list(experiment.noise_sigma_array) == pytest.approx([0.01, 0.0, 0.0, 0.0, SIGMA, 0.0])
-    with pytest.raises(
-        ValueError, match=r"different amplitudes.*per-state amplitude \(jax, julia, networkdynamics, rateml-cuda, tvb\)"
-    ):
+    with pytest.raises(NotImplementedError, match=r"NoisePerState, needed by the noise 0.01 on y0, .* on y4 \(.*jax.*tvb"):
         experiment.render_code("tvboptim")
 
 
@@ -139,9 +137,11 @@ def test_a_noise_rendered_without_its_model_refuses_a_target():
 @pytest.mark.parametrize("backend", ["modelingtoolkit", "neuroml", "lems", "pyrates", "python"])
 @TARGETS
 def test_a_backend_that_draws_no_noise_refuses_it_by_name(backend, targets):
-    """ModelingToolkit.jl, NeuroML, PyRates and the plain Python runner draw no noise, so each refuses one, naming the state variables it drives and the backends that draw it (`ExportFormat.noise`), rather than integrate the model without it; a run-only backend refuses on the run path."""
+    """ModelingToolkit.jl, NeuroML, PyRates and the plain Python runner draw no noise, so each refuses one, naming the state variables it drives and the backends that draw it by their records, rather than integrate the model without it; a run-only backend refuses on the run path."""
     driven = ", ".join(name for name in STATES if targets is None or name in targets)
-    message = rf"the {backend} backend draws no noise, so the noise this experiment declares on {driven} would be dropped\. Run it on a backend that draws noise \(jax, julia, networkdynamics, rateml-cuda, tvb, tvboptim\)"
+    message = (
+        rf"the {backend} backend does not support Noise, needed by the noise on {driven} \(backends that support it: .*tvb.*\)"
+    )
     experiment = _column(targets)
     with pytest.raises(NotImplementedError, match=message):
         experiment.run(backend) if backend in ("pyrates", "python") else experiment.render_code(backend)
