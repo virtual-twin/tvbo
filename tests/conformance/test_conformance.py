@@ -45,6 +45,7 @@ REFUSES = {
     ("delay", "networkdynamics"),
     *(("two_inputs", backend) for backend in ("jax", "tvb", "networkdynamics")),
     ("coupling_local_state", "tvb"),
+    ("time_dependent", "tvb"),
     ("noise_per_variable", "python"),
     ("noise_integration", "python"),
     *(
@@ -61,13 +62,10 @@ REFUSES = {
 
 DEFECTS = {
     ("stimulus", "python"): "integrates without the stimulus and returns the undriven trajectory",
-    ("window", "jax"): "ignores transient_time and returns the first duration of the run",
-    ("observations", "jax"): "ignores transient_time and returns the first duration of the run",
     ("delay", "jax"): "integrates a delayed coupling to other values than tvboptim and tvb",
     ("stimulus", "jax"): "fails with a NameError on a stimulus event",
     ("stimulus", "tvb"): "fails with a NameError on a stimulus event",
-    ("window", "pyrates"): "ignores transient_time",
-    ("solver_rk4", "pyrates"): "refuses the spelling rk4, which the schema admits",
+    ("solver_rk4", "pyrates"): "integrates rk4 by its adaptive solver",
     ("coupling_linear", "pyrates"): "ignores per-node initial states",
     ("coupling_undeclared_states", "pyrates"): "ignores per-node initial states",
     (
@@ -77,29 +75,18 @@ DEFECTS = {
     ("per_node", "pyrates"): "ignores per-node parameters and initial states",
     ("delay", "pyrates"): "ignores per-node initial states",
     ("stimulus", "pyrates"): "fails with a KeyError on a stimulus event",
-    ("window", "networkdynamics"): "ignores transient_time and returns the initial state as a first sample",
-    ("solver_heun", "networkdynamics"): "returns the initial state as a first sample",
-    ("solver_rk4", "networkdynamics"): "returns the initial state as a first sample",
-    ("coupling_linear", "networkdynamics"): "returns the initial state as a first sample",
-    ("coupling_undeclared_states", "networkdynamics"): "returns the initial state as a first sample",
+    ("time_dependent", "pyrates"): "fails with a KeyError on an equation that reads the time",
     ("coupling_local_state", "networkdynamics"): "fails with a JuliaError on a post-expression that reads the target state",
-    ("coupling_named_rows", "networkdynamics"): "returns the initial state as a first sample",
-    ("coupling_named_states", "networkdynamics"): "returns the initial state as a first sample",
-    ("coupling_nothing_gathered", "networkdynamics"): "returns the initial state as a first sample",
     ("per_node", "networkdynamics"): "fails with a JuliaError on a network that declares no coupling",
     ("noise_per_variable", "networkdynamics"): "fails with a JuliaError on a network that declares no coupling",
     ("noise_integration", "networkdynamics"): "fails with a JuliaError on a network that declares no coupling",
-    ("window", "modelingtoolkit"): "ignores transient_time and returns the initial state as a first sample",
-    ("solver_heun", "modelingtoolkit"): "returns the initial state as a first sample",
-    ("solver_rk4", "modelingtoolkit"): "returns the initial state as a first sample",
-    ("coupling_nothing_gathered", "modelingtoolkit"): "returns the initial state as a first sample",
 }
 
 RAISES = {
     ("stimulus", "jax"): NameError,
     ("stimulus", "tvb"): NameError,
     ("stimulus", "pyrates"): KeyError,
-    ("solver_rk4", "pyrates"): ValueError,
+    ("time_dependent", "pyrates"): KeyError,
     **{case: Exception for case, reason in DEFECTS.items() if "JuliaError" in reason},
 }
 """The exception a listed defect raises, where it returns no numbers to compare: any other one, a refusal included, fails the test, so an entry cannot outlive what it describes."""

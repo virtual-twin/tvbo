@@ -160,7 +160,7 @@ def compute_delayed_input_signal(node, G, dt):
 
 
 def integration_step(integration):
-    """One step of *integration*'s declared method, ``step(f, x, dt) -> x_next`` under the vector field ``f(x)``, evaluated from the method's intermediate and update expressions (`Integrator.enrich`), the scheme the code-generating backends render.
+    """One step of *integration*'s declared method, ``step(f, x, t, dt) -> x_next`` under the vector field ``f(x, t)``, each stage at its own time (`Integrator.stage_times`), evaluated from the method's intermediate and update expressions (`Integrator.enrich`), the scheme the code-generating backends render.
 
     An undeclared method is the schema's default (`BaseAdapter.declared_integration`). The noise and stimulus terms of a scheme are zero here: the Python backend integrates no noise, and a stimulus reaches a model through its derivative function. Both the graph runner and a single node's `Dynamics.run` step by it.
 
@@ -192,13 +192,15 @@ def integration_step(integration):
     ]
     update_fn = lambdify(head + derivatives, parse_eq(update).subs(zero), "numpy")
 
-    def field(f, x):
-        return np.asarray(f(x), dtype=float)
+    stage_times = list(scheme.stage_times().values())
 
-    def step(f, x, dt):
-        d = [field(f, x)]
-        for stage_fn in stage_fns:
-            d.append(field(f, stage_fn(x, dt, *d)))
+    def field(f, x, t):
+        return np.asarray(f(x, t), dtype=float)
+
+    def step(f, x, t, dt):
+        d = [field(f, x, t)]
+        for stage_fn, after in zip(stage_fns, stage_times, strict=True):
+            d.append(field(f, stage_fn(x, dt, *d), t + after * dt))
         return np.asarray(x + update_fn(x, dt, *d), dtype=float)
 
     return step
@@ -209,13 +211,14 @@ def update_node_state_with_delay(G, node, t, dt, input_signal, step):
     run_kwargs = {"coupling": input_signal, **G.nodes[node].get("parameters", {})}
     if G.nodes[node].get("stimfun", None) is not None:
         run_kwargs["stimulus"] = G.nodes[node]["stimfun"]
-    new_state = np.asarray(step(lambda u: G.nodes[node]["dfun"](u, t, **run_kwargs), G.nodes[node]["state"], dt), dtype=float)
+    dfun = G.nodes[node]["dfun"]
+    new_state = np.asarray(step(lambda u, s: dfun(u, s, **run_kwargs), G.nodes[node]["state"], t, dt), dtype=float)
     G.nodes[node]["state"] = new_state
     G.nodes[node]["trace"].append(new_state)
 
 
-def simulate_graph_dynamics_with_delay(G, T, dt, integration=None):
-    """Integrate the graph for ``round(T / dt)`` steps of *integration*'s declared method (`integration_step`), and return the time of each recorded state, ``dt`` to ``T``: the clock tvboptim and TVB record on.
+def simulate_graph_dynamics_with_delay(G, T, dt, integration=None, start=0.0):
+    """Integrate the graph for ``round(T / dt)`` steps of *integration*'s declared method (`integration_step`), from the time *start*, and return the time of each recorded state, ``dt`` to ``T`` after it: the clock tvboptim and TVB record on.
 
     The update is synchronous: every node's afferent input is computed from the states at the start of the step before any node advances, so no node reads a neighbour's state from within the step. The input is read by every stage of the step, which is ``coupling_evaluation: per_step``; ``per_stage`` is refused wherever it would integrate another system (`coupling_evaluation_in_effect`).
     """
@@ -233,8 +236,8 @@ def simulate_graph_dynamics_with_delay(G, T, dt, integration=None):
     for k in tqdm(range(n_steps)):
         inputs = {node: compute_delayed_input_signal(node, G, dt) for node in G.nodes}
         for node in G.nodes:
-            update_node_state_with_delay(G, node, k * dt, dt, inputs[node], step)
-    return dt * np.arange(1, n_steps + 1)
+            update_node_state_with_delay(G, node, start + k * dt, dt, inputs[node], step)
+    return start + dt * np.arange(1, n_steps + 1)
 
 
 def collect_time_series(G, time_points, labels=None):

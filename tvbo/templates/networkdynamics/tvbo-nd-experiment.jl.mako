@@ -382,7 +382,7 @@ hold_cb = DiscreteCallback((u, t, integrator) -> true, hold_coupling!; initializ
 % endif
 
 ## ── Problem + solve ─────────────────────────────────────────────────────────
-tspan = (0.0, ${duration})
+tspan = (${-transient_time or 0.0}, ${duration})
 % if is_stochastic:
 function nw_noise!(du, u, p, t)
     sigma = [${", ".join(str(s) for s in noise_sigmas)}]

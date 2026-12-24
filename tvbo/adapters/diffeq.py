@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from tvbo.adapters.base import BaseAdapter, on_the_measurement_clock
+
 if TYPE_CHECKING:
     from tvbo.classes.experiment import SimulationExperiment
     from tvbo.data.types import ExperimentResult
@@ -40,27 +42,23 @@ class DiffEqAdapter:
     def __init__(self, experiment: SimulationExperiment):
         self.experiment = experiment
 
-    def settle(self) -> float:
-        """The declared ``transient_time``, integrated as the head of the run: the script solves over the settle and the measured window together."""
-        from tvbo.adapters.base import BaseAdapter
-
-        return float(BaseAdapter.declared_integration(self.experiment.integration, "transient_time") or 0.0)
-
     def render_code(self, **kwargs) -> str:
         """Render Julia code for this experiment.
 
-        Reads the experiment and does not modify it, like every other renderer: a model is normalised when it is built, and re-normalising here made the emitted source depend on how many times it had already been rendered. The time span is the settle (`settle`) and the measured ``duration`` together.
+        Reads the experiment and does not modify it, like every other renderer: a model is normalised when it is built, and re-normalising here made the emitted source depend on how many times it had already been rendered. The time span opens at ``-transient_time``, so the settle ends and the measured window opens at ``t = 0`` as on every backend.
         """
         from tvbo import templates
 
         exp = self.experiment
         model = exp.dynamics
+        window = BaseAdapter(exp).get_integration_info()
 
         ctx = {
             "experiment": exp,
             "model": model,
-            "duration": self.settle() + exp.integration.duration,
-            "dt": exp.integration.step_size,
+            "duration": window["duration"],
+            "transient_time": window["transient_time"],
+            "dt": window["dt"],
             "plot": False,
             "fout": False,
         }
@@ -110,9 +108,7 @@ class DiffEqAdapter:
         n_modes = getattr(model, "number_of_modes", 1) or 1
         da = solution_to_dataarray(t, u, sv_names, 1, n_modes)
 
-        from tvbo.adapters.base import on_the_measurement_clock
-
-        da, n_settle = on_the_measurement_clock(da, self.settle(), exp.integration.step_size)
+        da, n_settle = on_the_measurement_clock(da, 0.0, exp.integration.step_size)
         sim = SimulationResult(data=da, n_transient=n_settle)
         return ExperimentResult(
             integration=sim,

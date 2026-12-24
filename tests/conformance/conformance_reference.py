@@ -86,6 +86,14 @@ def solver_rk4() -> Expected:
     return Expected({"x": x}, t)
 
 
+def time_dependent() -> Expected:
+    """``x' = t - x`` from ``x(-0.5) = 1``: the scheme is exact on the particular solution ``t - 1``, and the rest decays by its factor."""
+    t = DT * np.arange(-4, 9)
+    decay = _decay(1 - DT + DT**2 / 2 - DT**3 / 6 + DT**4 / 24, 12)
+    x, measured = _measured(t - 1 + 2.5 * decay, transient_steps=4)
+    return Expected({"x": x}, measured)
+
+
 def coupling_linear() -> Expected:
     w = _weights()
     x, t = _measured(_euler(lambda x, n: -x + 0.5 * (w @ x), X0, 8))
@@ -185,6 +193,7 @@ EXPECTED = {
     "window": window,
     "solver_heun": solver_heun,
     "solver_rk4": solver_rk4,
+    "time_dependent": time_dependent,
     "coupling_linear": coupling_linear,
     "coupling_undeclared_states": coupling_linear,
     "coupling_local_state": coupling_local_state,

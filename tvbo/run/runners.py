@@ -252,21 +252,25 @@ def run_python(experiment, initial_conditions, results_root, rendered_code, **kw
 
     dt = experiment.integration.step_size
     settle = float(BaseAdapter.declared_integration(experiment.integration, "transient_time") or 0.0)
-    total = settle + kwargs.get("duration", experiment.integration.duration)
+    duration = kwargs.get("duration", experiment.integration.duration)
     net = experiment.network
     # A single explicit node still declares a network, so the graph runner takes it; the count alone decides for every other form.
     declared = net is not None and (declared_node_count(net) > 1 or bool(getattr(net, "nodes", None)))
     if not declared:
         opening = experiment.dynamics.get_initial_values(seed=run_seed(experiment))
-        ts = experiment.dynamics.run(format="python", t=_step_grid(total, dt), integration=experiment.integration, u_0=opening)
+        ts = experiment.dynamics.run(
+            format="python", t=_step_grid(settle, duration, dt), integration=experiment.integration, u_0=opening
+        )
     else:
         # normalize_weights=False: weight transforms are declared in the spec; the runner must not mutate the experiment's network in place.
         bnm = GraphRunner(net, normalize_weights=False, dt=dt, time_unit=experiment._clock())
         bnm.add_local_model(experiment.dynamics)
         bnm.add_couplings(BaseAdapter(experiment).resolve_couplings())
-        ts = bnm.run(duration=total, dt=dt, integration=experiment.integration, seed=run_seed(experiment))
+        ts = bnm.run(
+            duration=settle + duration, dt=dt, integration=experiment.integration, seed=run_seed(experiment), start=-settle
+        )
     recorded = ExperimentResult.from_timeseries(ts, source=experiment, name=experiment.label).integration
-    data, n_settle = on_the_measurement_clock(recorded.data, settle, dt)
+    data, n_settle = on_the_measurement_clock(recorded.data, 0.0, dt)
     measured = SimulationResult(data=data, n_transient=n_settle, observations=dict(recorded.observations or {}))
     return ExperimentResult(integration=measured, source=experiment, name=experiment.label)
 
@@ -534,8 +538,8 @@ def python_explorations(experiment, **kwargs):
                 parameter = str(axis.parameter)
                 parameter_name = parameter.split(".")[-1]
                 dyn.parameters[parameter_name].value = float(value)
-            ts = dyn.run(format="python", t=_step_grid(settle + duration, dt), integration=experiment.integration)
-            measured = np.asarray(ts.time) > settle + dt / 2  # the measured window, as every backend records it
+            ts = dyn.run(format="python", t=_step_grid(settle, duration, dt), integration=experiment.integration)
+            measured = np.asarray(ts.time) > dt / 2  # the measured window, as every backend records it
             data.append(ts.data[measured][:, output_indices, 0, 0])
 
         results[str(name)] = ExplorationResult(
@@ -559,9 +563,9 @@ def _wrap_bifurcation_result(experiment, bif_result):
     return {name: bif_result}
 
 
-def _step_grid(total: float, dt: float) -> np.ndarray:
-    """The times ``0, dt, …, total`` a Python run of *total* time units records, both ends included, so the window after the settle holds the ``duration / dt`` samples every other backend records."""
-    return dt * np.arange(int(round(total / dt)) + 1)
+def _step_grid(settle: float, duration: float, dt: float) -> np.ndarray:
+    """The times a Python run records, *dt* apart from ``-settle`` to *duration*, both ends included, so the settle ends at 0 and the window after it holds the ``duration / dt`` samples every other backend records."""
+    return dt * np.arange(-int(round(settle / dt)), int(round(duration / dt)) + 1)
 
 
 RUNNERS = {

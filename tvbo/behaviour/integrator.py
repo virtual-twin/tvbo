@@ -102,6 +102,16 @@ class IntegratorBehaviour(Catalogued):
             self.update_expression = DerivedVariable(name="dX", equation=Equation(lhs="X_{t+1}", rhs=info["dX_expr"]))
         return self
 
+    def stage_times(self) -> dict[str, float]:
+        """When each intermediate state of the scheme stands, in steps after the start of the step: ``X + dt/2 * dX1`` half a step in. It is the state a field of one everywhere would reach from zero, which is how a scheme's weights place its stages."""
+        from sympy import Symbol
+
+        from tvbo.parse.expression import parse_eq
+
+        at = {Symbol("X"): 0, Symbol("noise"): 0, Symbol("stimulus"): 0, Symbol("dt"): 1, Symbol("dX0"): 1}
+        at.update({Symbol(f"d{name}"): 1 for name in self.intermediate_expressions})
+        return {str(name): float(parse_eq(e.equation).subs(at)) for name, e in self.intermediate_expressions.items()}
+
     def render_code(self, format="tvb", **kwargs):
         """Render the integrator as source code for the requested backend.
 
