@@ -629,7 +629,7 @@ def _pivot_points(combined, point_dim, axes=()):
 
 
 def _recorded_pins(container: str) -> dict[str, float]:
-    """Every ``--pin`` assignment in the command the sidecar of *container* records for its run; empty when it records none.
+    """Every ``--pin`` assignment in the command the sidecar of *container* records for its run, but those whose value its own parts do not share (:data:`tvbo.data.provenance.VARIED`), which are axes it holds; empty when it records none.
 
     Raises:
         ValueError: The sidecar cannot be read, does not parse or is not the mapping a run writes, the command it records does not parse, or it pins a parameter at a value that is not a number; it names the container.
@@ -638,6 +638,7 @@ def _recorded_pins(container: str) -> dict[str, float]:
 
     import yaml
 
+    from tvbo.data.provenance import VARIED
     from tvbo.utils.yaml_loader import read_recorded
 
     sidecar = Path(container).with_suffix(".yaml")
@@ -649,7 +650,7 @@ def _recorded_pins(container: str) -> dict[str, float]:
         words = [w for activity in activities for w in shlex.split(str(activity.get("command") or ""))]
         assignments = [w.removeprefix("--pin=") for w in words if w.startswith("--pin=")]
         assignments += [nxt for word, nxt in zip(words, words[1:], strict=False) if word == "--pin"]
-        return {p: float(v) for p, _, v in (a.rpartition("=") for a in assignments)}
+        return {p: float(v) for p, _, v in (a.rpartition("=") for a in assignments) if v != VARIED}
     except (AttributeError, OSError, TypeError, ValueError, yaml.YAMLError) as exc:
         raise ValueError(f"the command {sidecar} records for {container!r} gives no readable --pin: {exc}") from exc
 

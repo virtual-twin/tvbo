@@ -283,6 +283,23 @@ def test_a_gathered_run_names_what_each_of_its_parts_ran_with(study):
     assert (run["environment"].cpu_model, run["environment"].gpu_model, run["plan_revision"]) == ("one, two", None, "a1")
 
 
+@pytest.mark.parametrize(
+    ("commands", "stated"),
+    [
+        (["run a.yaml --shard=0/2 -o out", "run a.yaml --shard=1/2 -o out"], "run a.yaml --shard=… -o out"),
+        (["run a.yaml --pin=M.g=0.5 -o g1", "run a.yaml --pin=M.g=1.0 -o g2"], "run a.yaml --pin=M.g=… -o …"),
+        (
+            ["run a.yaml --pin=a=1 --pin=b=1 -o r/a=1/b=1", "run a.yaml --pin=a=2 --pin=b=1 -o r/a=2/b=1"],
+            "run a.yaml --pin=a=… --pin=b=1 -o …",
+        ),
+        (["run a.yaml --shard=0/2", "run a.yaml --smoke"], "run a.yaml --shard=0/2 && run a.yaml --smoke"),
+        ([], ""),
+    ],
+)
+def test_the_commands_of_the_parts_are_stated_once(commands, stated):
+    assert provenance._shared_command(commands) == stated
+
+
 def test_the_environment_travels_in_full_rather_than_by_name(study):
     """This record is one container's sidecar, so a reference to an environment defined elsewhere would point outside the only file a reader has."""
     _root, document = _record(study)

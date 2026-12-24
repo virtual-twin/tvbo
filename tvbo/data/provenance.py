@@ -324,10 +324,30 @@ def _whole_as_declared(commands: list[str]) -> bool:
     )
 
 
+VARIED = "…"
+"""What stands in the command of a gathered run for a value its parts do not share."""
+
+
+def _shared_command(commands: list[str]) -> str:
+    """The *commands* that ran the parts of one run as a single line: those that take the same options are stated once, a value they do not share as :data:`VARIED`, and the rest follow one another."""
+
+    def option(word: str) -> str:
+        """The name an option gives its value (``--pin=M.g=``), empty for a word that is a value itself, such as a path."""
+        return (word[: word.rfind("=") + 1] or word) if word.startswith("-") else ""
+
+    forms: dict[tuple, list] = {}
+    for words in map(str.split, commands):
+        forms.setdefault(tuple(map(option, words)), []).append(words)
+    return " && ".join(
+        " ".join(w[0] if len(set(w)) == 1 else f"{option(w[0])}{VARIED}" for w in zip(*form, strict=True))
+        for form in forms.values()
+    )
+
+
 def run_of_parts(containers: list, root: Path) -> dict:
     """What the records in the sidecars of *containers*, the parts a sweep ran in, say of the run they are together, as arguments of :func:`emit`; empty when none holds a record.
 
-    The run started when its first part did and used every container a part read, named relative to *root*. Its ``environment`` and ``plan_revision`` are those the parts ran with, never those of the process that gathers them; where parts ran on different machines or versions, a field lists each distinct value once. ``experiment_yaml_hash`` is ``None`` when the parts are not together the experiment as declared (:func:`_whole_as_declared`) or one holds no record to tell, and absent otherwise.
+    The run started when its first part did and used every container a part read, named relative to *root*. Its ``environment`` and ``plan_revision`` are those the parts ran with, never those of the process that gathers them; where parts ran on different machines or versions, a field lists each distinct value once. Its ``command`` is theirs (:func:`_shared_command`), then the one that gathers them. ``experiment_yaml_hash`` is ``None`` when the parts are not together the experiment as declared (:func:`_whole_as_declared`) or one holds no record to tell, and absent otherwise.
     """
     import yaml
 
@@ -359,7 +379,9 @@ def run_of_parts(containers: list, root: Path) -> dict:
     for environment in environments:
         for requirement in environment.get("requirements") or ():
             versions.setdefault(requirement["name"], []).append(requirement.get("version"))
+    commands = [str(a["command"]) for a in activities if a.get("command")]
     run = {
+        "command": " && ".join(filter(None, [_shared_command(commands), _invocation()])),
         "environment": datamodel.SoftwareEnvironment(
             **{
                 **environments[0],
@@ -376,7 +398,7 @@ def run_of_parts(containers: list, root: Path) -> dict:
         "started_at": min((str(a["started_at"]) for a in activities if a.get("started_at")), default=None),
         "used": list(dict.fromkeys(entity_name(path, root) for path in used)),
     }
-    if len(activities) < len(containers) or not _whole_as_declared([str(a.get("command") or "") for a in activities]):
+    if len(activities) < len(containers) or not _whole_as_declared(commands):
         run["experiment_yaml_hash"] = None
     return run
 

@@ -456,6 +456,7 @@ def _emit_provenance(ctx: dict | None, container: Path, produced_by: str, output
             plan_revision=ctx.get("plan_revision"),
             experiment_yaml_hash=ctx.get("experiment_yaml_hash"),
             started_at=ctx.get("started_at"),
+            command=ctx.get("command"),
             declared=ctx.get("declared", ()),
             environment=ctx.get("environment"),
         )
