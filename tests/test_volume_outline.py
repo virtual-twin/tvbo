@@ -137,7 +137,7 @@ def test_a_region_below_the_scale_is_drawn_in_front(covered, projection):
 
 
 def test_the_layer_on_top_lies_on_the_same_voxels(study):
-    """bsplot fits an image to the voxels it holds, so a layer of the low region alone would be shifted against the map."""
+    """Bsplot fits an image to the voxels it holds, so a layer of the low region alone would be shifted against the map."""
     below, above = _axes(study, under_color="#c02020").images
     assert above.get_extent() == below.get_extent()
     assert above.get_array().shape == below.get_array().shape
