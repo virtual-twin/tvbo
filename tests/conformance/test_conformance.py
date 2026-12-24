@@ -43,6 +43,7 @@ REFUSES = {
     ("delay", "networkdynamics"),
     ("two_inputs", "networkdynamics"),
     ("coupling_local_state", "tvb"),
+    *((fixture, "pyrates") for fixture in ("coupling_local_state", "two_inputs", "noise_per_variable", "noise_integration")),
 }
 
 DEFECTS = {
@@ -61,19 +62,12 @@ DEFECTS = {
     ("coupling_linear", "pyrates"): "ignores per-node initial states",
     ("coupling_undeclared_states", "pyrates"): "ignores per-node initial states",
     (
-        "coupling_local_state",
-        "pyrates",
-    ): "refuses a pre-expression that reads the target state, which its record does not state",
-    (
         "coupling_nothing_gathered",
         "pyrates",
     ): "returns a node per state for a model of two states on one node",
     ("per_node", "pyrates"): "ignores per-node parameters and initial states",
     ("delay", "pyrates"): "ignores per-node initial states",
     ("stimulus", "pyrates"): "fails with a KeyError on a stimulus event",
-    ("two_inputs", "pyrates"): "refuses a network of several couplings, which its record does not state",
-    ("noise_per_variable", "pyrates"): "refuses noise, which its record does not state",
-    ("noise_integration", "pyrates"): "refuses noise, which its record does not state",
     ("window", "networkdynamics"): "ignores transient_time and returns the initial state as a first sample",
     ("solver_heun", "networkdynamics"): "returns the initial state as a first sample",
     ("solver_rk4", "networkdynamics"): "returns the initial state as a first sample",
