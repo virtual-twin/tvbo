@@ -55,6 +55,10 @@ class ExportFormat:
     supports_with_data: bool = False
     description: str = ""
     importer: Importer | None = None
+    # Whether the renderer writes the file itself, given its path as `outputfile`, because what it writes depends on where the file goes.
+    writes_file: bool = False
+    # The options of `tvbo export` its renderer reads, by name, any other being refused.
+    options: tuple[str, ...] = ()
     extensions: tuple[str, ...] = ()  # extra accepted file suffixes (incl. leading dot)
     # Output language for `tvbo.codegen.style`; empty means "return verbatim".
     language: str = ""
@@ -156,13 +160,13 @@ def refuse_undrawn_noise(experiment, key: str) -> None:
 
 _QUOTED = frozenset(
     "label description definition comment acronym alternateName author reference references how_to_acknowledge symbol unit units output_variable_name region color diagnosis "
-    "source_code pycode "
+    "source_code pycode lhs "
     "path bids_dir bids_root data_file dataLocation data_source mesh_file members_file subjects_file phenotype_file iri grounding url source_url doi dtype".split()
 )
-"""The slots whose text may hold any character: prose, source code, paths and addresses, and the type an array is stored as (`|S15`). A template that writes one quotes it."""
+"""The slots whose text may hold any character: prose, source code, paths and addresses, the type an array is stored as (`|S15`), and the left side of an equation, which is notation (`\\dot{V}`, `d(x)/dt`) and stands in no code. A template that writes one quotes it."""
 
-_EQUATIONS = frozenset({"lhs", "rhs", "condition", "expression"})
-"""The slots that state an equation, or a condition or a case of one."""
+_EQUATIONS = frozenset({"rhs", "condition", "expression"})
+"""The slots that state what an equation computes, or a condition or a case of one."""
 
 
 @cache
@@ -187,6 +191,9 @@ _EDGE_NAMES = frozenset("t x_i x_j gx v_src v_dst e_dst obsout".split())
 
 _EVENT_NAMES = frozenset("t tau u p".split())
 """What the code around an event defines: the time, the time since the event fired, and in Julia the states and parameters of its component, read by name as in `u[:P]`."""
+
+_BY_NAME = " An event of the experiment is written into Julia code as it stands, where it reads a state or a parameter by name, as in `u[:x]` or `p[:a]`; the networkdynamics backend applies such events on edges."
+"""What a refusal adds for the condition or the effect of an event of the experiment in a Julia format."""
 
 _GIVEN = frozenset("t dt X data fs i j k n".split())
 """What an equation a parser reads may hand to a function without its record declaring it: the time and its step, the signal an observation or a step of it reads and its sampling rate, and the indices of a sum."""
@@ -235,44 +242,52 @@ def _mentions(node) -> set[str]:
     return names
 
 
-def refuse_code_in_record(record, key: str, functions: Iterable[str] = ()) -> None:
+def refuse_code_in_record(record, key: str, functions: Iterable[str] = (), names: Iterable[str] = ()) -> None:
     """Raise where text of *record*, an experiment or a part of one that writes code of its own, could act in the code the backend *key* generates (:func:`tvbo.parse.text.require_writable`): a name, a value or a reference that holds a quote, a call or a line break. Every slot is checked but those a template quotes (``_QUOTED``). An equation (``_EQUATIONS``) may hold more, since a backend writes some as they stand, and call the functions the record declares, the *functions* its caller defines beside it, the arguments of the function it is the body of and the array vocabulary (:func:`tvbo.parse.text.require_inert`). An equation a parser would read is not checked where Python code is written and the record gives its own `pycode` in its place.
 
-    A name the code around an equation does not define would be whatever the language defines under it, such as a function. So an equation written as it stands names, and any other equation hands to a function that could apply it, only what the records around it declare and what their code gives, the time `t` everywhere. In a model, a coupling or an integrator, whose equations become functions of their own, that is the variables (``_VARIABLES``) of the records from there down, beside ``_EDGE_NAMES`` in a coupling and ``_STEP_NAMES`` and the stages in an integration step. Elsewhere it is also what those records mention (:func:`_mentions`). An event adds ``_EVENT_NAMES``, and an equation a parser reads ``_GIVEN`` and the variables of the experiment's model, which a coupling may read by name. The condition and the effect of an event of the experiment are Julia's own where the code is Julia: they read every value by name from `u` and `p`, and name nothing of the record.
+    A name the code around an equation does not define would be whatever the language defines under it, such as a function. So an equation written as it stands names, and any other equation hands to a function that could apply it, only what the records around it declare and what their code gives, the time `t` everywhere. In a model, a coupling or an integrator, whose equations become functions of their own, that is the variables (``_VARIABLES``) of the records from there down, beside ``_EDGE_NAMES`` in a coupling and ``_STEP_NAMES`` and the stages in an integration step. Elsewhere it is also what those records mention (:func:`_mentions`) and the *names* its caller binds beside it. An event adds ``_EVENT_NAMES``, and an equation a parser reads ``_GIVEN`` and the variables of the experiment's model, which a coupling may read by name. The condition and the effect of an event of the experiment are Julia's own where the code is Julia: they read every value by name from `u` and `p`, and name nothing of the record.
 
     The one check `render`, the run path and the code a part writes on its own share. A parameter of a node or an edge may be a mere property of the region, such as its colour, so it is checked where a model or a coupling declares one of its name, whose value it then replaces. A format that does not integrate (`ExportFormat.integrates`) writes a declaration, not code, and is not checked.
     """
     from pydantic import BaseModel
 
     from tvbo import datamodel as dm
-    from tvbo.parse.text import NotMathematicsError, require_inert, require_writable
+    from tvbo.parse.text import RESERVED_NAMES, NotMathematicsError, require_inert, require_writable
 
     fmt = _REGISTRY.get(key.lower())
     if fmt is not None and not fmt.integrates:
         return
     calls, owners, places = (dm.Function, dm.FunctionCall), (dm.Dynamics, dm.Coupling, dm.Integrator), (dm.Node, dm.Edge)
     records, sequences = (BaseModel, dict), (str, list, tuple)
-    declared, placed, equations, texts, functions = set(), [], [], set(), set(functions)
+    declared, placed, equations, texts, functions, bound_by_caller = set(), [], [], set(), set(functions), set(names)
 
-    def refuse(rule, text: str, path: tuple, *known) -> None:
+    def refuse(rule, text: str, path: tuple, *known, hint: str = "") -> None:
         try:
             rule(text, *known)
         except NotMathematicsError as error:
-            raise NotMathematicsError(f"{'/'.join(map(str, path))}: {error}") from None
+            raise NotMathematicsError(f"{'/'.join(map(str, path))}: {error}{hint}") from None
 
     language = getattr(fmt, "language", None)
 
+    def reads_by_name(around: tuple, as_it_stands: bool) -> bool:
+        """Whether an equation is the condition or the effect of an event of the experiment where the code is Julia."""
+        in_event = any(isinstance(node, dm.Event) for node in around)
+        return as_it_stands and language == "julia" and in_event and not isinstance(around[0], owners)
+
     def defined(around: tuple, as_it_stands: bool) -> frozenset[str]:
-        """The names the code around an equation defines, given the records `around` it from its model, coupling or integrator, or else from *record*, down."""
+        """The names the code around an equation defines, given the records `around` it from its model, coupling or integrator, or else from *record*, down. An equation a parser reads may name a variable like a command or a builtin only in one of those three, whose own code binds it."""
         first, event = around[0], any(isinstance(node, dm.Event) for node in around)
-        if as_it_stands and event and not isinstance(first, owners) and language == "julia":
+        if reads_by_name(around, as_it_stands):
             return _EVENT_NAMES
         stages = getattr(first, "intermediate_expressions", None) or () if isinstance(first, dm.Integrator) else ()
         names = {"t", *stages, *(f"d{stage}" for stage in stages), *(_STEP_NAMES if isinstance(first, dm.Integrator) else ())}
         names |= (_EDGE_NAMES if isinstance(first, dm.Coupling) else set()) | (_EVENT_NAMES if event else set())
         for node in around:
             names |= _variables(node) if isinstance(first, owners) else _variables(node) | _mentions(node)
-        return frozenset(names if as_it_stands else names | _GIVEN | _variables(record))
+        if as_it_stands:
+            return frozenset(names)
+        bound = names if isinstance(first, owners) else set()
+        return frozenset(bound | (names | bound_by_caller | _GIVEN | _variables(record)) - RESERVED_NAMES)
 
     def check(node, path: tuple, own: frozenset | None = None, around: tuple = (), as_written: bool = False) -> None:
         if isinstance(node, str):
@@ -319,11 +334,12 @@ def refuse_code_in_record(record, key: str, functions: Iterable[str] = ()) -> No
     for equation, path, own, around, as_it_stands in equations:
         passed = {name for node in around if isinstance(node, dm.Function) for name in node.arguments or ()}
         known = _equation_functions() | (functions if own is None else own) | passed
-        refuse(require_inert, equation, path, defined(around, as_it_stands), known, as_it_stands)
+        hint = _BY_NAME if reads_by_name(around, as_it_stands) else ""
+        refuse(require_inert, equation, path, defined(around, as_it_stands), known, as_it_stands, hint=hint)
 
 
 def render(experiment, fmt_key: str, **kwargs) -> str:
-    """Resolve *fmt_key*, read *experiment* elaborated (`SimulationExperiment.elaborate`, which leaves the record it is given as it was), lower it (:func:`tvbo.multiscale.lower`) for a format that integrates, refuse what it needs and the backend does not support (`tvbo.semantics.refuse_unsupported`), a noise the backend would not draw (`refuse_undrawn_noise`), text that could act in the code (`refuse_code_in_record`), a transform aimed at a layer its network lacks (`Network.refuse_transforms_without_a_layer`) and a model, a coupling or the experiment's own functions declaring a name the format's language reserves (:func:`tvbo.codegen.code.refuse_reserved_names`), invoke its renderer with every bound argument holding its value (`SimulationExperiment.arguments_bound`), refuse a render that does not read a bound array into its module constant, prune its dead imports, and format it.
+    """Resolve *fmt_key*, read *experiment* elaborated (`SimulationExperiment.elaborate`, which leaves the record it is given as it was), lower it (:func:`tvbo.multiscale.lower`) for a format that integrates, refuse what it needs and the backend does not support (`tvbo.semantics.refuse_unsupported`), a noise the backend would not draw (`refuse_undrawn_noise`), text that could act in the code (`refuse_code_in_record`), a transform aimed at a layer its network lacks (`Network.refuse_transforms_without_a_layer`), a run exploration it would have to evaluate in one program (:func:`tvbo.run.cells.refuse_unexpanded_run_cells`) and a model, a coupling or the experiment's own functions declaring a name the format's language reserves (:func:`tvbo.codegen.code.refuse_reserved_names`), invoke its renderer with every bound argument holding its value (`SimulationExperiment.arguments_bound`), refuse a render that does not read a bound array into its module constant, prune its dead imports, and format it.
 
     All three happen here rather than in each renderer so that every backend — including the ones that render through an adapter and never touch the template helpers — is held to the same house style. Pruning precedes formatting because it edits statements and black only edits layout. See :mod:`tvbo.codegen.prune` and :mod:`tvbo.codegen.style`.
     """
@@ -368,6 +384,14 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     from tvbo.codegen.style import format_source
 
     return format_source(rendered, fmt.language)
+
+
+def write(experiment, fmt_key: str, path: str | Path, **kwargs) -> None:
+    """Render *experiment* in the format *fmt_key* (:func:`render`) into the file *path*: through the renderer itself for a format that writes its own file (`ExportFormat.writes_file`), else as the text it returns."""
+    if resolve(fmt_key).writes_file:
+        render(experiment, fmt_key, outputfile=str(path), **kwargs)
+    else:
+        Path(path).write_text(render(experiment, fmt_key, **kwargs), encoding="utf-8")
 
 
 def _all_extensions(fmt: ExportFormat) -> tuple[str, ...]:

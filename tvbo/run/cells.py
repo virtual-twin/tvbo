@@ -135,7 +135,7 @@ def referenced_pins(experiment, results_root, pinned=()) -> list[tuple[str, Any]
         for parameter, ref in _axis_references([expl])[0]:
             if parameter in pinned:
                 continue
-            points = _axis_points(parameter, experiment._resolve_ref(ref, results_root))
+            points = _axis_points(parameter, experiment._resolve_axis_values(ref, results_root))
             if points.shape != (1,):
                 raise ValueError(
                     f"exploration axis {parameter!r}: its `values` reference holds {points.shape[0]} point(s) of shape {points.shape[1:]}, and an axis of an exploration whose every cell is a whole run reads one value from a reference, since its cells are counted before the reference is read. Select one value in the reference's `sel`, or list the points under `explored_values`."

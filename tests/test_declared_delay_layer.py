@@ -332,9 +332,8 @@ READERS = {
     "the LEMS render": (True, None, lambda exp: exp.render("lems")),
     "the PyRates YAML": (False, None, lambda exp: exp.render("pyrates-yaml")),
     "the PyRates network YAML": (False, None, lambda exp: exp.network.to_yaml(format="pyrates")),
-    "the PyRates run of listed edges": (True, "pyrates", lambda exp: exp.run(format="pyrates")),
 }
-"""Every further reader that takes a delay from tract lengths or per-edge values in its own code: whether it is asked over listed edges, the only delays NeuroML and a small PyRates circuit read, the package its call imports before it reads the network, and the call."""
+"""Every further reader that takes a delay from tract lengths or per-edge values in its own code: whether it is asked over listed edges, the only delays NeuroML reads, the package its call imports before it reads the network, and the call."""
 
 
 @pytest.mark.parametrize("reader", READERS)
@@ -345,7 +344,7 @@ def test_a_reader_of_its_own_delays_names_the_declaration_it_would_drop(form, re
         pytest.importorskip(package)
     with pytest.raises(NotImplementedError, match="declares its delays itself") as refusal:
         read(_declaring(form, listed_edges))
-    assert "or on pyrates where the network lists no edge between two nodes" in str(refusal.value)
+    assert "Run it on tvboptim, pyrates or the python backend" in str(refusal.value)
 
 
 WITHOUT_LENGTHS = {

@@ -23,7 +23,7 @@ PARSED_ELSEWHERE = {
     "tvbo/classes/dynamics.py": 2,
     "tvbo/classes/equation.py": 1,
     "tvbo/codegen/dims.py": 3,
-    "tvbo/codegen/pyrates.py": 1,
+    "tvbo/codegen/pyrates.py": 2,
     "tvbo/codegen/reducers.py": 1,
     "tvbo/data/analysis_io.py": 1,
     "tvbo/data/types.py": 1,

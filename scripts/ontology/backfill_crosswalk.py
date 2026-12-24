@@ -5,8 +5,7 @@ Both tables must list one row per LinkML class so contributors can trace a conce
 
 Inputs
 ------
-- LinkML schemas in `schema/*.yaml` and `schema/openMINDS_tvbo/*.yaml` give the authoritative class list (the same files `gen-linkml`, `gen-owl`, `gen-shacl` and
-  `tests/test_database_validation.py` consume).
+- LinkML schemas in `schema/*.yaml` give the authoritative class list (the same files `gen-linkml`, `gen-owl`, `gen-shacl` and `tests/test_database_validation.py` consume).
 - FastAPI routers under `tvbo/api/` are scanned for `@router`/`@app` decorators to discover which classes are exposed over HTTP. The script captures the router prefix from the
   `APIRouter(prefix=...)` constructor or the installed `app.include_router(..., prefix=...)` call so the resulting paths match the running service.
 - The Odoo model registry lives in `tvbo-platform/odoo-addons/tvbo/models/schema_models.py`, generated upstream by `tvbo-platform/scripts/generate_odoo_models.py`. We read its
@@ -171,10 +170,7 @@ def load_classes() -> dict[str, dict]:
     The merge follows LinkML import order: later definitions override earlier ones, matching what `gen-linkml` produces.
     """
     classes: dict[str, dict] = {}
-    paths: list[pathlib.Path] = []
-    paths.extend(sorted(SCHEMA_DIR.glob("*.yaml")))
-    paths.extend(sorted((SCHEMA_DIR / "openMINDS_tvbo").glob("*.yaml")))
-    for p in paths:
+    for p in sorted(SCHEMA_DIR.glob("*.yaml")):
         doc = yaml.safe_load(p.read_text())
         if not doc:
             continue

@@ -162,9 +162,9 @@ def test_an_algorithm_without_a_budget_stores_the_wall_time_of_each_record(tmp_p
 def test_a_recorded_value_without_elements_is_recorded_beside_the_wall_time():
     """The progress log prints function values as numbers, so the run logs no iteration."""
     exp = _fic()
-    exp.functions["nothing"] = Function(name="nothing", equation=Equation(rhs="x"), arguments={"x": Argument(name="x")})
+    exp.functions["nothing"] = Function(name="nothing", equation=Equation(rhs="x[:0]"), arguments={"x": Argument(name="x")})
     exp.algorithms["fic"].functions = [
-        FunctionCall(function="nothing", arguments={"x": Argument(name="x", value="jnp.zeros((0,))")})
+        FunctionCall(function="nothing", arguments={"x": Argument(name="x", value="state.dynamics.J_i")})
     ]
     algo = exp.run("tvboptim", mode="algorithms", quiet=True, print_every=100).algorithms["fic"]
     assert np.asarray(algo.history["nothing"]).shape == (6, 0)

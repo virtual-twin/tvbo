@@ -10,6 +10,7 @@ Render a SPEC into any registered target format. **No execution happens** — `e
 tvbo export FORMAT SPEC
     [--output, -o PATH]
     [--metadata-only / --with-data]
+    [--results DIR]
 ```
 
 ## Flags
@@ -19,6 +20,7 @@ tvbo export FORMAT SPEC
 | `FORMAT` | _(required)_ | Format key or alias (see [`tvbo formats`](formats.qmd)). |
 | `--output, -o` | stdout | Output file or directory. When omitted, prints to stdout (text formats only). |
 | `--metadata-only / --with-data` | `--metadata-only` | Whether to bundle binary network data alongside the metadata. Only formats whose registry row says `with_data: yes` honour this flag. |
+| `--results` | the spec's `derivatives/tvbo/` | `openminds` only: the directory the runs wrote into when `tvbo run -o` redirected them. |
 
 ## Behaviour
 
@@ -26,7 +28,7 @@ tvbo export FORMAT SPEC
 2. Looks up the format in the registry (resolves aliases).
 3. If `--output` is omitted, calls `obj.render(format=…)` and echoes the text.
 4. If `--output` is given and the object has a `.save()` method, calls `obj.save(output, format=…, metadata_only=…)`.
-5. Otherwise renders text and writes it to `output` (auto-naming the file if a directory is passed).
+5. Otherwise renders text and writes it to `output` (auto-naming the file if a directory is passed), or hands the path to a format that writes its own file, such as `pdf` and `openminds`.
 
 ## Examples
 
@@ -43,8 +45,11 @@ tvbo export tvb experiment:ThreeNode_JansenRit1995_Parity -o ./scripts/three_nod
 # Generate a Markdown report
 tvbo export markdown experiment:ThreeNode_JansenRit1995_Parity -o ./reports/
 
-# JSON-LD via openMINDS
-tvbo export openminds experiment:ThreeNode_JansenRit1995_Parity -o ./jsonld/
+# The openMINDS graph of a study's recorded runs (run it first with `tvbo run`)
+tvbo export openminds ./study.yaml -o ./study.jsonld
+
+# The same for runs that `tvbo run ./study.yaml -o ./runs/` wrote elsewhere
+tvbo export openminds ./study.yaml -o ./runs/study.jsonld --results ./runs/
 ```
 
 ## Format aliases

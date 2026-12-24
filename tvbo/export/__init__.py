@@ -21,4 +21,5 @@ from .registry import (  # noqa: F401
     render,
     resolve,
     resolve_by_extension,
+    write,
 )

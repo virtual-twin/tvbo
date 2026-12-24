@@ -101,6 +101,20 @@ def test_mathematics_is_read_as_sympy_reads_it(text):
     assert sympify(text, locals=dict(declared)) == sympy.sympify(text, locals=dict(declared))
 
 
+@pytest.mark.parametrize("text", ["9**9**9**9", "9^9^9", "x**(9**9**9)", "2**(10*1000*1000)", "10**-(10**9)"])
+def test_a_whole_number_too_large_to_compute_is_refused(text):
+    """SymPy computes a power of whole numbers exactly before it returns, however long that takes."""
+    with pytest.raises(NotMathematicsError, match="digits"):
+        sympify(text)
+
+
+@pytest.mark.parametrize(
+    "text", ["2**64 + x", "10**6 * x", "x**(3/2)", "2.0**(10**9)", "602214076000000000000000*x", "10**(2*n)"]
+)
+def test_the_large_numbers_an_equation_states_are_read(text):
+    assert sympify(text) == sympy.sympify(text)
+
+
 def test_a_function_that_takes_a_word_reads_it():
     assert sympify("Symbol('bin') + 1") == sympy.Symbol("bin") + 1
     assert str(parse_eq("get_window('hann', 16)")) == "get_window(hann, 16)"
@@ -180,7 +194,7 @@ EXPERIMENT = {
 
 @pytest.mark.parametrize(
     "format",
-    [f.key for f in registry.list_formats() if f.renderer and f.media_type.startswith(("text/", "application/x-yaml"))],
+    [f.key for f in registry.list_formats() if f.renderer and f.media_type.startswith(("text/", "application/yaml"))],
 )
 def test_no_format_runs_what_is_planted_in_a_record(format, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)

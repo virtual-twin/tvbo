@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 from tvbo.adapters.smallscale.lowering import node_dynamics_name
 from tvbo.export.registry import StartKind
 from tvbo.parse.text import sympify
-from tvbo.semantics.coupling import transmitted_states
+from tvbo.semantics.coupling import sent_states, transmitted_states
 from tvbo.templates.base.utils import (
     collect_param_distributions,
     collect_sv_distributions,
@@ -488,7 +488,7 @@ def refuse_declared_delays(network, backend: str, delayed=None) -> None:
         return
     raise NotImplementedError(
         f"the {backend} backend takes the delay of a delayed coupling from tract lengths or per-edge values in its own code, and {network} declares its delays itself, by {declared}, which that code would not read. "
-        "Run it on tvboptim or the python backend, which integrate the declared delays, or on pyrates where the network lists no edge between two nodes; or drop the declaration."
+        "Run it on tvboptim, pyrates or the python backend, which integrate the declared delays, or drop the declaration."
     )
 
 
@@ -619,10 +619,10 @@ class BaseAdapter:
 
     @staticmethod
     def get_outdim(dynamics, coupling=None) -> int:
-        """Coupling output dimension: the number of states *coupling* transmits (`transmitted_states`), else of all states."""
+        """Coupling output dimension: the number of states *coupling* transmits (`sent_states`)."""
         if not dynamics or not dynamics.state_variables:
             return 1
-        return len(transmitted_states(dynamics, coupling)) or len(dynamics.state_variables)
+        return len(sent_states(dynamics, coupling))
 
     @staticmethod
     def get_outsym_names(dynamics, outdim: int, coupling=None) -> list[str]:

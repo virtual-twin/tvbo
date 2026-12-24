@@ -166,6 +166,32 @@ def test_an_experiment_s_code_generation_refuses_its_model_declaring_a_reserved_
         experiment.render_code(fmt)
 
 
+@pytest.mark.backend_core
+@pytest.mark.parametrize(
+    ("word", "meaning"),
+    [
+        ("float", "a reserved word of C"),
+        *((name, "a name the CUDA kernel defines itself") for name in ("id", "global_coupling", "dv")),
+    ],
+)
+def test_the_cuda_kernel_refuses_a_model_declaring_a_name_it_cannot_declare_too(word, meaning):
+    experiment = _experiment()
+    experiment.dynamics.parameters[word] = {"value": 3.0}
+    with pytest.raises(ValueError, match=f"'Decay' declares '{word}', {meaning}"):
+        experiment.render_code("rateml-cuda")
+
+
+@pytest.mark.backend_core
+@pytest.mark.parametrize("argument", ["size", "short"])
+def test_the_cuda_kernel_takes_any_argument_name_of_a_function_it_writes_in_place(argument):
+    model = Dynamics.from_string(
+        "{name: Decay, coupling_inputs: {c: {}}, functions: {square: {arguments: {ARG: {}}, equation: {rhs: ARG**2}}}, state_variables: {v: {initial_value: 1.0, coupling_variable: true, equation: {rhs: -square(v)}}}}".replace(
+            "ARG", argument
+        )
+    )
+    assert "dv = dt * (-(v * v))" in SimulationExperiment(dynamics=model).render_code("rateml-cuda")
+
+
 def _experiment(**sections):
     """A two-node experiment of a decaying model coupled linearly, with *sections* added."""
     return SimulationExperiment(

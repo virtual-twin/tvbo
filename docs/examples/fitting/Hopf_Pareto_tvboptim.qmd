@@ -18,7 +18,7 @@ A delay-coupled `SupHopf` network is fit to **two targets at once**: an empirica
 This replicates tvboptim's `Hopf_Pareto_ParallelOpt` workflow byte-identically (the generated NSGA-II GA front and the per-seed refined parameters match the reference to machine precision).
 
 ```{python}
-# | code-summary: "Setup + run (Stage 0 GA → Stage 1 refine)"
+#| code-summary: "Setup + run (Stage 0 GA → Stage 1 refine)"
 import os
 
 device_count = os.environ.get("TVBO_XLA_DEVICE_COUNT", "8")
@@ -49,8 +49,8 @@ refine = results.optimizations.refine
 ## Stage 0 — the Pareto front
 
 ```{python}
-# | label: fig-hopf-pareto
-# | fig-cap: "**NSGA-II output (Stage 0).** (L) Objective space: grey = all GA evaluations, coloured = the non-dominated Pareto front (colour = combined 0.5/0.5 score). (R) Hypervolume convergence per generation."
+#| label: fig-hopf-pareto
+#| fig-cap: "**NSGA-II output (Stage 0).** (L) Objective space: grey = all GA evaluations, coloured = the non-dominated Pareto front (colour = combined 0.5/0.5 score). (R) Hypervolume convergence per generation."
 import matplotlib.pyplot as plt
 
 M1_SCALE = 9.0
@@ -84,9 +84,9 @@ plt.tight_layout()
 ## Stages 0 → 1 — where each seed landed, and the best-seed diagnostics
 
 ```{python}
-# | label: fig-hopf-summary
-# | warning: false
-# | fig-cap: "**Parallel refinement (Stage 1).** (a) Trade-off space: circles = GA Pareto starts, stars = post-refinement, arrows connect each seed; colour = coupling $G$. (b) Fitted vs. target peak frequency for the best seed ($\\rho_P$ Pearson). (c) Target FC (lower triangle) vs. estimated FC (upper). (d) Per-region $\\omega$ drift for the best seed (open = target, filled = fitted)."
+#| label: fig-hopf-summary
+#| warning: false
+#| fig-cap: "**Parallel refinement (Stage 1).** (a) Trade-off space: circles = GA Pareto starts, stars = post-refinement, arrows connect each seed; colour = coupling $G$. (b) Fitted vs. target peak frequency for the best seed ($\\rho_P$ Pearson). (c) Target FC (lower triangle) vs. estimated FC (upper). (d) Per-region $\\omega$ drift for the best seed (open = target, filled = fitted)."
 import scipy.stats
 from tvboptim.observations.observation import fc_corr
 

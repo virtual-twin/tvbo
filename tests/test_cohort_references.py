@@ -99,7 +99,7 @@ def test_reconciling_a_cohort_read_leaves_members_named_like_nodes_in_declared_o
     for subject in MEMBERS:
         _write_subject(data, subject, labels=MEMBERS)
     ref = DataRef(**_member("weight", reconcile="by_label"))
-    da = dataref.resolve_dataref(ref, datasets=[_dataset(data)], alias_map={}, model_labels=MEMBERS[::-1])
+    da = dataref.resolve_dataref(ref, datasets=[_dataset(data)], node_order=lambda: (MEMBERS[::-1], {}))
     assert list(da["subject"].values) == MEMBERS and list(da["node_i"].values) == MEMBERS[::-1]
     np.testing.assert_array_equal(da.values, _stack(0)[:, ::-1, ::-1])
 
@@ -576,7 +576,7 @@ def test_a_run_with_no_subject_refuses_a_connectome_that_is_one_subjects(root, r
 
 THREE_NODES = {
     "nodes": [{"id": i, "label": lbl} for i, lbl in enumerate(LABELS[:3])],
-    "edges": [{"label": "length", "used": _member("length")}],
+    "edges": [{"label": "length", "used": _member("length", reconcile="none")}],
     "transforms": [],
 }
 
@@ -880,13 +880,16 @@ def test_a_kit_carries_the_cohort_and_each_members_file_a_reference_reads(root, 
     assert bundle == "../data/toy_fc"
     (spec_dir / "experiment.yaml").write_text(kit._freeze_spec_yaml(experiment, spec_dir, dataset_bids_root=bundle))
     assert sorted(p.name for p in (out / "data/toy_fc").iterdir()) == ["sub-01", "sub-04"]
-    frozen = yaml.safe_load((spec_dir / "experiment.yaml").read_text())
+    text = (spec_dir / "experiment.yaml").read_text()
+    assert "reconcile" not in text  # an unset mode is not written out as a stated one
+    frozen = yaml.safe_load(text)
     assert [(c["cohort_id"], c["members"]) for c in frozen["dataset"]["cohorts"].values()] == [("four", ["04", "01"])]
 
     rerun = SimulationExperiment.from_file(str(spec_dir / "experiment.yaml"))
     rerun._active_subject = "01"
     (ref,) = rerun.declared_references()
-    np.testing.assert_array_equal(dataref.resolve_dataref(ref, **rerun._reference_context()).values, _raw("01")[0])
+    read = dataref.resolve_dataref(ref, **rerun._reference_context())
+    np.testing.assert_array_equal(read.values, _raw("01")[0][::-1, ::-1])  # on the model's nodes, which come reversed
 
 
 def test_a_dataset_whose_subjects_are_all_outside_a_cohort_read_per_subject_is_refused(root, tmp_path):
@@ -1019,7 +1022,8 @@ def test_a_kit_carries_a_pinned_members_file_once_and_every_subject_reads_it(roo
     (ref,) = rerun.declared_references()
     for subject in LISTED:
         rerun._active_subject = subject
-        np.testing.assert_array_equal(dataref.resolve_dataref(ref, **rerun._reference_context()).values, _raw("01")[0])
+        read = dataref.resolve_dataref(ref, **rerun._reference_context())
+        np.testing.assert_array_equal(read.values, _raw("01")[0][::-1, ::-1])  # on the model's nodes, which come reversed
 
 
 def test_a_kit_refuses_a_pinned_member_its_experiment_does_not_fan_over(root, tmp_path):

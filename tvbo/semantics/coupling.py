@@ -35,6 +35,11 @@ def transmitted_states(model, coupling=None) -> list[str]:
     return names if len(names) == 1 else []
 
 
+def sent_states(model, coupling=None) -> list[str]:
+    """The states a node of *model* sends over a connection of *coupling* on a backend whose connections always carry one: its `transmitted_states`, and all its states where none is stated."""
+    return transmitted_states(model, coupling) or list(model.state_variables or {})
+
+
 @dataclass(frozen=True)
 class CouplingBinding:
     """One coupling bound to the model it couples, by the contract every backend translates (CS1).

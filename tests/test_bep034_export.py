@@ -633,7 +633,7 @@ def test_a_text_that_only_begins_like_a_bids_uri_is_read_as_written(tmp_path):
 
 
 def test_a_bids_uri_names_a_file_of_its_dataset_or_of_a_linked_one(tmp_path):
-    from tvbo.adapters.bids import bids_uri_path
+    from tvbo.adapters.bids import bids_uri, bids_uri_path
 
     here, there = tmp_path / "simulations", tmp_path / "connectomes"
     (here / "spec").mkdir(parents=True)
@@ -641,6 +641,8 @@ def test_a_bids_uri_names_a_file_of_its_dataset_or_of_a_linked_one(tmp_path):
     (here / "dataset_description.json").write_text(json.dumps({"DatasetLinks": links}))
 
     assert bids_uri_path("bids::sourcedata/a.h5", here / "spec" / "sim-1_network.json") == here / "sourcedata" / "a.h5"
+    assert bids_uri("sourcedata/fc 1.h5") == "bids::sourcedata/fc%201.h5"
+    assert bids_uri_path(bids_uri("sourcedata/fc 1.h5"), here) == here / "sourcedata" / "fc 1.h5"
     assert bids_uri_path("bids:dwi:sub-01/dwi/a.pconn.nii", here) == there / "sub-01" / "dwi" / "a.pconn.nii"
     with pytest.raises(ValueError, match="names the dataset 'fmri'"):
         bids_uri_path("bids:fmri:a.tsv", here)

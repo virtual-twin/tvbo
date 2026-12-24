@@ -18,7 +18,16 @@ from pathlib import Path
 
 from tvbo import datamodel as datamodel
 
-RUN_AUTHORED = ("date_created", "generated_by", "outputs", "digest", "activities", "environment")
+RUN_AUTHORED = (
+    "date_created",
+    "generated_by",
+    "outputs",
+    "digest",
+    "root",
+    "experiment_yaml_hash",
+    "activities",
+    "environment",
+)
 """The slots a run speaks for, cleared before its record is merged into whatever the sidecar already said. A digest is a claim about bytes: a re-run that wrote no container must leave none rather than inherit the one that last matched."""
 
 _DIGEST = "sha256"
@@ -53,6 +62,13 @@ def digest_of(path: Path) -> datamodel.Digest | None:
         for block in iter(lambda: fh.read(1 << 20), b""):
             h.update(block)
     return datamodel.Digest(algorithm=_DIGEST, value=h.hexdigest())
+
+
+def experiment_digest(experiment) -> str:
+    """The digest of *experiment* as it stands, over its normalised dump (``hash_yaml``): what ``experiment_yaml_hash`` records for a run, and what the experiment a document declares is compared against to tell whether that document still declares what ran."""
+    from tvbo.data.experiment_result_io import hash_yaml
+
+    return hash_yaml(experiment.model_dump(mode="json", exclude_none=True))
 
 
 def _requirements(declared=()) -> list[datamodel.SoftwareRequirement]:
@@ -90,6 +106,9 @@ def build_provenance(
     produced_by: str,
     outputs=(),
     used=(),
+    root: Path | None = None,
+    plan: str | None = None,
+    experiment_yaml_hash: str | None = None,
     started_at: str | None = None,
     ended_at: str | None = None,
     command: str | None = None,
@@ -97,7 +116,7 @@ def build_provenance(
 ) -> datamodel.Provenance:
     """One container's run, as the ``Provenance`` its sidecar carries.
 
-    Every field is a pointer or read off the artifact: the digest and the output names come from the container itself, the versions from the interpreter, the command from the invocation. Nothing restates a value the frozen spec around it already carries — which is why the container path is not here either, the sidecar being the container's own.
+    Every field is a pointer or read off the artifact: the digest and the output names come from the container itself, the versions from the interpreter, the command from the invocation; *root* is the directory *used* and *plan* are named relative to (:func:`entity_name`), *plan* names the document the run followed and *experiment_yaml_hash* digests the experiment as it ran (:func:`experiment_digest`), so whether that document still declares it can be told later. Nothing restates a value the frozen spec around it already carries — which is why the container path is not here either, the sidecar being the container's own.
 
     BEP028's four records collapse into this one object: its ``activities`` entry is the ``act`` record, ``environment`` carries ``env`` and ``soft`` together as the machine plus one requirement per package, and ``digest`` with ``outputs`` is what ``ent`` said that the spec does not.
     """
@@ -108,8 +127,9 @@ def build_provenance(
         name=label,
         iri=produced_by,
         command=command if command is not None else _invocation(),
-        associated_with=[r.name for r in (environment.requirements or [])],
+        associated_with=list(dict.fromkeys(["tvbo", *(r.name for r in environment.requirements or [])])),
         used=[str(u) for u in used],
+        plan=plan,
         started_at=started_at,
         ended_at=ended,
     )
@@ -118,6 +138,10 @@ def build_provenance(
         generated_by="tvbo",
         outputs=[str(o) for o in outputs],
         digest=[d for d in (digest_of(container),) if d is not None],
+        root=Path(os.path.relpath(Path(root).resolve(), Path(container).parent.resolve())).as_posix()
+        if root is not None
+        else None,
+        experiment_yaml_hash=experiment_yaml_hash,
         activities=[activity],
         environment=environment,
     )
@@ -131,16 +155,24 @@ def _invocation() -> str:
     return " ".join([Path(sys.argv[0]).name, *sys.argv[1:]])
 
 
-def _study_name(path, root) -> str:
-    """*path* named relative to the study *root* when it lies inside it, else absolutely — both resolved first.
+def placed(path) -> Path:
+    """The file *path* as an absolute path, its directory resolved and its own name kept, so a container git-annex replaced by a link into its store is still the file of that name in the dataset."""
+    path = Path(path)
+    return path.parent.resolve() / path.name
 
-    The one spelling both ends of a ``prov:used`` edge name a container by, so the graph cannot read one artifact as two.
+
+def entity_name(path, root) -> str:
+    """*path* (:func:`placed`) named relative to the resolved study *root* when it lies inside it, else absolutely.
+
+    The one spelling a record names every file by, both ends of a ``prov:used`` edge included, so the graph cannot read one artifact as two.
     """
-    path, root = Path(path).resolve(), Path(root).resolve()
-    try:
-        return str(path.relative_to(root))
-    except ValueError:
-        return str(path)
+    path, root = placed(path), Path(root).resolve()
+    return str(path.relative_to(root) if path.is_relative_to(root) else path)
+
+
+def recorded_root(sidecar: Path, root: str) -> Path:
+    """The directory the record in *sidecar* names its files relative to, from the ``root`` it states."""
+    return (Path(sidecar).parent.resolve() / root).resolve()
 
 
 def _as_mapping(prov: datamodel.Provenance) -> dict:
@@ -156,6 +188,9 @@ def emit(
     produced_by: str,
     outputs=(),
     used=(),
+    root: Path | None = None,
+    plan: str | None = None,
+    experiment_yaml_hash: str | None = None,
     started_at: str | None = None,
     ended_at: str | None = None,
     command: str | None = None,
@@ -163,7 +198,7 @@ def emit(
 ) -> Path:
     """Record this run under ``provenance:`` in the container's own sidecar, returning the file written.
 
-    The sidecar already holds the recipe and its ``used:`` edges, so writing here puts what happened beside what was asked for in the one file a reader opens. It is merged rather than replaced, at both levels: the frozen spec is the rest of the document, and the ``provenance`` block itself may already carry assertions this run does not make — ``experiment_yaml_hash`` and the input fingerprints the cross-experiment cache reads — which a wholesale overwrite would silently drop. The slots the run does speak for (:data:`RUN_AUTHORED`) are replaced and not merged, so a claim the previous run made about bytes this one did not write cannot survive. A container written without a sidecar still gets one, because a run that recorded nothing about itself is the case these records exist for.
+    The sidecar already holds the recipe and its ``used:`` edges, so writing here puts what happened beside what was asked for in the one file a reader opens. It is merged rather than replaced, at both levels: the frozen spec is the rest of the document, and the ``provenance`` block itself may already carry assertions this run does not make — the input fingerprints the cross-experiment cache reads — which a wholesale overwrite would silently drop. The slots the run does speak for (:data:`RUN_AUTHORED`) are replaced and not merged, so a claim the previous run made about bytes this one did not write cannot survive. A container written without a sidecar still gets one, because a run that recorded nothing about itself is the case these records exist for.
     """
     import yaml
 
@@ -174,6 +209,9 @@ def emit(
         produced_by=produced_by,
         outputs=outputs,
         used=used,
+        root=root,
+        plan=plan,
+        experiment_yaml_hash=experiment_yaml_hash,
         started_at=started_at,
         ended_at=ended_at,
         command=command,
@@ -192,10 +230,10 @@ def emit(
     return path
 
 
-def input_containers(refs, *, results_root, study_root) -> list[str]:
+def input_containers(refs, *, results_root, study_root, subject=None, session=None) -> list[str]:
     """The containers a set of ``used:`` DataRefs point at, named the way an entity record names its own.
 
-    Both ends of a ``prov:used`` edge have to spell a container identically or the graph reads one artifact as two, so this relativises against the study root exactly as :func:`read_records` names the entity it produced. A reference that cannot be resolved is dropped rather than raising: provenance describes a run that already succeeded, and a binding this run never had to read is not a reason to fail it.
+    Both ends of a ``prov:used`` edge have to spell a container identically or the graph reads one artifact as two, so this relativises against the study root exactly as :func:`read_records` names the entity it produced. A reference that cannot be resolved is dropped rather than raising: provenance describes a run that already succeeded, and a binding this run never had to read is not a reason to fail it. *subject* and *session* are the reading run's own, whose shard a reference to a per-subject cohort reads.
     """
     from tvbo.data import dataref
     from tvbo.utils import as_list
@@ -205,10 +243,10 @@ def input_containers(refs, *, results_root, study_root) -> list[str]:
         if ref is None:
             continue
         try:
-            path = dataref.locate_container(ref, results_root=results_root)
+            path = dataref.locate_container(ref, results_root=results_root, subject=subject, session=session)
         except Exception:  # noqa: BLE001 — an unresolvable binding is a missing edge, never a failed run
             continue
-        name = _study_name(path, study_root)
+        name = entity_name(path, study_root)
         if name not in out:
             out.append(name)
     return out
@@ -220,12 +258,17 @@ PROV_AGENT = "prov:SoftwareAgent"
 """The three PROV-O node types these records describe: what ran, what came out, and what it ran with."""
 
 
-def read_records(study_root: Path | str) -> dict[str, dict]:
+def package_versions(software: dict | None) -> dict[str, str | None]:
+    """``{package: version}`` of the ``soft`` record :func:`read_records` gives a run."""
+    return {p.get("name"): p.get("version") for p in (software or {}).get("packages") or () if isinstance(p, dict)}
+
+
+def read_records(study_root: Path | str, results: Path | str | None = None) -> dict[str, dict]:
     """Every run *study_root* has recorded, keyed by its label, in BEP028's four-kind shape.
 
-    The records live one per container, in that container's sidecar; this reads the study's results directory back as the set they collectively form. The four kinds are reconstructed rather than stored: ``act`` is the activity, ``ent`` is what the sidecar's own location and ``outputs`` say about the container, and ``env``/``soft`` are the environment and the requirements it aggregates. A consumer written against BEP028 therefore reads a tvbo study without knowing where the four went.
+    The records live one per container, in that container's sidecar; this reads the study's results directory back as the set they collectively form. The four kinds are reconstructed rather than stored: ``act`` is the activity, ``ent`` is what the sidecar's own location, ``root``, ``outputs``, ``digest`` and ``experiment_yaml_hash`` say about the container, the root absolute, the sidecar named too and each checksum as ``{function: hex digest}``, and ``env``/``soft`` are the environment and the requirements it aggregates. A consumer written against BEP028 therefore reads a tvbo study without knowing where the four went.
 
-    The study root is the argument rather than the results directory because an entity has to be named here exactly as :func:`input_containers` names it at the other end of a ``prov:used`` edge — relative to the study — or the graph reads one artifact as two.
+    An entity is named here exactly as :func:`input_containers` names it at the other end of a ``prov:used`` edge, or the graph reads one artifact as two: relative to the root its record states (:func:`recorded_root`), and to *study_root* where the record states none. *results* is the directory the sidecars are in, the study's results directory unless a run was redirected with ``-o`` (:func:`tvbo.run.study.results_root`).
 
     A sidecar with no ``provenance:`` is skipped rather than faulted: it describes a container written before the run recorded itself, and refusing to read the directory would lose every record that is there.
 
@@ -234,15 +277,16 @@ def read_records(study_root: Path | str) -> dict[str, dict]:
     import yaml
 
     from tvbo.utils.study_layout import study_path
+    from tvbo.utils.yaml_loader import read_recorded
 
     study_root = Path(study_root)
-    results_root = study_path("results", root=study_root)
+    results_root = Path(results) if results is not None else study_path("results", root=study_root)
     by_label: dict[str, list[tuple[Path, dict]]] = {}
     if not results_root.is_dir():
         return {}
     for path in sorted(results_root.glob("*.yaml")):
         try:
-            document = yaml.safe_load(path.read_text(encoding="utf-8"))
+            document = read_recorded(path)
         except yaml.YAMLError:
             continue
         record = (document or {}).get("provenance") if isinstance(document, dict) else None
@@ -252,15 +296,24 @@ def read_records(study_root: Path | str) -> dict[str, dict]:
         environment = dict(record.get("environment") or {})
         requirements = environment.pop("requirements", []) or []
         container = path.with_suffix(".h5")
+        root = recorded_root(path, record["root"]) if record.get("root") else study_root.resolve()
         by_label.setdefault(prov_label(activity.get("iri") or ""), []).append(
             (
                 path,
                 {
                     "act": activity,
                     "ent": {
-                        "container": _study_name(container, study_root),
+                        "root": str(root),
+                        "container": entity_name(container, root),
+                        "sidecar": entity_name(path, root),
                         "produced_by": activity.get("iri"),
                         "outputs": record.get("outputs"),
+                        "experiment_yaml_hash": record.get("experiment_yaml_hash"),
+                        "digest": {
+                            name: entry.get("value") if isinstance(entry, dict) else entry
+                            for name, entry in (record.get("digest") or {}).items()
+                        },
+                        "generated_by": record.get("generated_by"),
                     },
                     "env": environment,
                     "soft": {"packages": requirements},
@@ -277,9 +330,9 @@ def read_records(study_root: Path | str) -> dict[str, dict]:
 def provenance_graph(study_root: Path | str) -> dict:
     """The runs *study_root* has recorded, as one PROV-O typed graph of nodes and edges.
 
-    The inverse of :func:`emit`: the records say what happened one container at a time, and this reads the set back as the derivation it collectively describes. Every node carries its PROV-O type so a consumer draws or queries the graph by what a node IS — an activity, the entity it generated, the software agent it ran with — rather than by where the filename put it.
+    The inverse of :func:`emit`: the records say what happened one container at a time, and this reads the set back as the derivation it collectively describes. A file is named relative to *study_root* when it lies inside it, else absolutely (:func:`entity_name`), whichever root its record names it from. Every node carries its PROV-O type so a consumer draws or queries the graph by what a node IS — an activity, the entity it generated, the software agent it ran with — rather than by where the filename put it.
 
-    Three relations come out of the four record kinds. An entity ``prov:wasGeneratedBy`` the activity of its own label; that activity ``prov:wasAssociatedWith`` each package named in ``associated_with``, versioned from the requirement list under the software record's ``packages``; and it ``prov:used`` each entity its ``used`` list points at, which is what makes a chain of runs one graph rather than a pile of independent ones. An entity that is only ever used and never generated here still becomes a node, because a reference to something this study did not produce is exactly what an external input looks like.
+    Three relations come out of the four record kinds. An entity ``prov:wasGeneratedBy`` the activity of its own label; that activity ``prov:wasAssociatedWith`` each package named in ``associated_with``, one agent per package at the version the software record's ``packages`` say ran, so runs made months apart never share one version; and it ``prov:used`` each entity its ``used`` list points at, which is what makes a chain of runs one graph rather than a pile of independent ones. An entity that is only ever used and never generated here still becomes a node, because a reference to something this study did not produce is exactly what an external input looks like. The association with the agent the record credits, its ``generated_by``, carries the ``plan`` that agent followed: the IRI of the experiment or analysis that ran.
     """
     sets = read_records(study_root)
     nodes: dict[str, dict] = {}
@@ -290,8 +343,11 @@ def provenance_graph(study_root: Path | str) -> dict:
         existing.update({k: v for k, v in attrs.items() if v is not None})
         return node_id
 
+    def file(name: str, root: str) -> str:
+        return entity_name(Path(root) / name, study_root)
+
     for label, record in sorted(sets.items()):
-        activity, entity, software = record.get("act"), record.get("ent"), record.get("soft")
+        activity, entity, software = record["act"], record["ent"], record["soft"]
         act_id = None
         if activity:
             act_id = node(
@@ -303,22 +359,99 @@ def provenance_graph(study_root: Path | str) -> dict:
                 ended_at=activity.get("ended_at"),
             )
         if entity:
+            container = file(entity["container"], entity["root"])
             ent_id = node(
-                f"entity:{entity.get('container', label)}",
+                f"entity:{container}",
                 PROV_ENTITY,
-                str(entity.get("container", label)),
+                container,
                 outputs=entity.get("outputs"),
                 produced_by=entity.get("produced_by"),
             )
             if act_id:
                 edges.append({"source": ent_id, "target": act_id, "relation": "prov:wasGeneratedBy"})
         if act_id:
-            versions = {p.get("name"): p.get("version") for p in (software or {}).get("packages") or () if isinstance(p, dict)}
+            versions = package_versions(software)
+            credited = (entity or {}).get("generated_by")
             for package in activity.get("associated_with", []) or []:
-                agent = node(f"agent:{package}", PROV_AGENT, str(package), version=versions.get(package))
-                edges.append({"source": act_id, "target": agent, "relation": "prov:wasAssociatedWith"})
-            for used in activity.get("used", []) or []:
-                edges.append(
-                    {"source": act_id, "target": node(f"entity:{used}", PROV_ENTITY, str(used)), "relation": "prov:used"}
+                version = versions.get(package)
+                agent = node(
+                    f"agent:{package}" + (f"@{version}" if version else ""), PROV_AGENT, str(package), version=version
                 )
+                edge = {"source": act_id, "target": agent, "relation": "prov:wasAssociatedWith"}
+                if package == credited and activity.get("iri"):
+                    edge["plan"] = activity["iri"]
+                edges.append(edge)
+            for name in activity.get("used", []) or []:
+                used = file(name, entity["root"])
+                edges.append({"source": act_id, "target": node(f"entity:{used}", PROV_ENTITY, used), "relation": "prov:used"})
     return {"nodes": list(nodes.values()), "edges": edges}
+
+
+def provenance_rdf(study_root: Path | str):
+    """The runs *study_root* has recorded, as W3C PROV-O RDF: the model NIDM and BIDS-Prov both build on.
+
+    :func:`provenance_graph` written out as triples, its CURIEs expanded by the prefixes the schema declares. A file is named by its BIDS URI, ``bids::<path in the study>``, as BEP028 names it, so the graph holds wherever the dataset is moved; a file outside the study keeps the absolute ``file:`` IRI it was recorded under. Activities and agents have no file of their own and are named inside the dataset, ``bids::prov#activity-<label>`` and ``bids::prov#agent-<package>@<version>``, and so is a plan recorded without a scheme, ``bids::prov#plan-<name>``, which a relative IRI would let each reader resolve against its own base.
+
+    An association that carries a plan is also written qualified: a ``prov:qualifiedAssociation`` whose ``prov:agent`` is the agent the record credits and whose ``prov:hadPlan`` is the IRI of the experiment or analysis that ran. A software agent is typed ``prov:Agent`` as well, and a plan ``prov:Entity``, the classes PROV-O derives them from, so a reader that does not reason over RDFS still finds every agent and entity.
+
+    Returns:
+        An ``rdflib.Graph``; its ``serialize(format="turtle")`` or ``serialize(format="json-ld")`` writes it.
+    """
+    from urllib.parse import quote
+
+    from rdflib import BNode, Graph, Literal, URIRef
+    from rdflib.namespace import PROV, RDF, RDFS, XSD
+
+    from tvbo.adapters.bids import OWN_DATASET, bids_uri
+    from tvbo.data.registry import encoded_iri
+    from tvbo.datamodel.dialect import expand_curie, schema_namespaces
+    from tvbo.utils import as_list
+
+    graph = Graph(bind_namespaces="core")
+    namespaces = schema_namespaces()
+    for prefix in ("prov", "tvbo", "schema"):
+        graph.bind(prefix, namespaces[prefix])
+    attributes = {
+        "label": (RDFS.label, None),
+        "command": (URIRef(namespaces["tvbo"] + "command"), None),
+        "started_at": (PROV.startedAtTime, XSD.dateTime),
+        "ended_at": (PROV.endedAtTime, XSD.dateTime),
+        "outputs": (URIRef(namespaces["tvbo"] + "outputs"), None),
+        "version": (URIRef(namespaces["schema"] + "softwareVersion"), None),
+    }
+
+    def plan_iri(plan: str) -> URIRef:
+        """The IRI of a recorded plan (:func:`tvbo.data.registry.encoded_iri`)."""
+        return URIRef(encoded_iri(expand_curie(plan))) if ":" in plan else iri(f"plan:{plan}")
+
+    def iri(node_id: str) -> URIRef:
+        """The IRI of a :func:`provenance_graph` node: its BIDS URI for a file, a ``bids::prov#`` name for the rest."""
+        kind, _, name = node_id.partition(":")
+        if kind != "entity":
+            return URIRef(f"{OWN_DATASET}prov#{kind}-{quote(name, safe='/@')}")
+        return URIRef(Path(name).as_uri() if Path(name).is_absolute() else bids_uri(name))
+
+    described = provenance_graph(study_root)
+    named = {node["id"]: iri(node["id"]) for node in described["nodes"]}
+    for node in described["nodes"]:
+        subject = named[node["id"]]
+        graph.add((subject, RDF.type, URIRef(expand_curie(node["type"]))))
+        if node["type"] == PROV_AGENT:
+            graph.add((subject, RDF.type, PROV.Agent))
+        for key, (predicate, datatype) in attributes.items():
+            graph += [(subject, predicate, Literal(value, datatype=datatype)) for value in as_list(node.get(key))]
+    for edge in described["edges"]:
+        source, target = named[edge["source"]], named[edge["target"]]
+        graph.add((source, URIRef(expand_curie(edge["relation"])), target))
+        if edge.get("plan"):
+            plan = plan_iri(edge["plan"])
+            association = BNode()
+            graph += [
+                (source, PROV.qualifiedAssociation, association),
+                (association, RDF.type, PROV.Association),
+                (association, PROV.agent, target),
+                (association, PROV.hadPlan, plan),
+                (plan, RDF.type, PROV.Plan),
+                (plan, RDF.type, PROV.Entity),
+            ]
+    return graph

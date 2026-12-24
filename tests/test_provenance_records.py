@@ -3,13 +3,18 @@
 The frozen spec beside a container is the recipe; this record is the run — the command, the clock, the machine, the package versions and the checksum of what came out. None of that is derivable from a recipe, which is why it is kept. It lives under ``provenance:`` in the container's own sidecar rather than in a parallel ``prov/`` tree, so the two halves of the story sit in one file and cannot fall out of step. These pin that the record is written without being asked for, that every field in it is a pointer or read off the artifact, and that it never overwrites what the sidecar already said.
 """
 
+import importlib.metadata
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 import xarray as xr
 import yaml
+from rdflib import Graph, URIRef
+from rdflib.compare import isomorphic
+from rdflib.namespace import PROV, RDF, RDFS
 
 from tvbo.data import provenance
 from tvbo.utils.study_layout import is_tracked, load_layout, relpath, study_path
@@ -62,13 +67,13 @@ def test_the_frozen_spec_beside_the_container_survives_the_record(study):
 
 
 def test_an_assertion_this_run_does_not_make_is_left_alone(study):
-    """``experiment_yaml_hash`` and the input fingerprints are read by the cross-experiment cache; a re-run must not drop them."""
+    """The input fingerprints the cross-experiment cache reads are not the run's to make, so a re-run keeps them; the digest of the experiment that ran is, so a re-run that took none leaves none rather than a digest of another run."""
     _root, container = study
     sidecar = container.with_suffix(".yaml")
     sidecar.write_text(yaml.safe_dump({"id": 3, "provenance": {"experiment_yaml_hash": "abc123", "inputs": [{"iri": "x"}]}}))
     provenance.emit(container=container, produced_by="tvbo:exp/Demo/exp-3")
     record = yaml.safe_load(sidecar.read_text())["provenance"]
-    assert record["experiment_yaml_hash"] == "abc123"
+    assert "experiment_yaml_hash" not in record
     assert record["inputs"] == [{"iri": "x"}]
     assert record["activities"], "and the run's own account is there too"
 
@@ -290,6 +295,16 @@ def test_two_containers_from_one_producer_are_both_read(study):
     assert {r["ent"]["container"].rsplit("/", 1)[1] for r in sets.values()} == {container.name, other.name}
 
 
+def test_a_record_states_the_root_its_files_are_named_from(study):
+    """The root is a path from the sidecar's folder, and a reader names the container from it whatever directory it is given."""
+    root, container = study
+    _root, document = _record(study, root=root)
+    assert not Path(document["provenance"]["root"]).is_absolute()
+    entity = provenance.read_records(container.parent, container.parent)["exp3"]["ent"]
+    assert entity["root"] == str(root.resolve())
+    assert entity["container"] == provenance.entity_name(container, root)
+
+
 def test_an_absent_results_directory_reads_as_no_records(tmp_path):
     assert provenance.read_records(tmp_path / "nowhere") == {}
 
@@ -320,6 +335,56 @@ def test_the_activity_is_attributed_to_the_packages_that_carried_it_out(study):
     assert "tvbo" in agents and agents["tvbo"]
 
 
+def _with_tvbo_version(monkeypatch, release: str | None) -> None:
+    """Make the installed tvbo report *release*, or, for ``None``, make it a source tree that is not installed."""
+    installed = importlib.metadata.version
+
+    def version(name):
+        if name != "tvbo":
+            return installed(name)
+        if release is None:
+            raise importlib.metadata.PackageNotFoundError(name)
+        return release
+
+    monkeypatch.setattr(importlib.metadata, "version", version)
+
+
+def test_runs_on_different_releases_are_different_agents(study, monkeypatch):
+    """One agent per package at the version that ran, so a run is never credited to a release it did not use."""
+    root, container = study
+    other = container.parent / "exp-4_model-Kuramoto_result.h5"
+    other.write_bytes(container.read_bytes())
+    _record(study)
+    here = importlib.metadata.version("tvbo")
+    _with_tvbo_version(monkeypatch, "0.0.1")
+    provenance.emit(container=other, produced_by="tvbo:exp/Demo/exp-4")
+    graph = provenance.provenance_graph(root)
+    versions = {n["id"]: n["version"] for n in graph["nodes"] if n["label"] == "tvbo"}
+    assert versions == {"agent:tvbo@0.0.1": "0.0.1", f"agent:tvbo@{here}": here}
+    plans = {e["target"]: e["plan"] for e in graph["edges"] if "plan" in e}
+    assert plans["agent:tvbo@0.0.1"] == "tvbo:exp/Demo/exp-4"
+
+
+def test_a_run_of_an_uninstalled_tvbo_still_names_its_plan(study, monkeypatch):
+    """A source tree on the path has no installed version to record, and the run it made followed a recipe all the same."""
+    _with_tvbo_version(monkeypatch, None)
+    root, _ = _record(study)
+    plans = {e["target"]: e["plan"] for e in provenance.provenance_graph(root)["edges"] if "plan" in e}
+    assert plans == {"agent:tvbo": "tvbo:exp/Demo/exp-3"}
+
+
+def test_a_container_that_is_a_link_keeps_its_name_in_the_study(study):
+    """DataLad moves a file's bytes into ``.git/annex`` and leaves a link, and the file is still the one the dataset names."""
+    root, container = study
+    _record(study)
+    annexed = root / ".git" / "annex" / "SHA256E.h5"
+    annexed.parent.mkdir(parents=True)
+    container.rename(annexed)
+    container.symlink_to(annexed)
+    entity = provenance.read_records(root)["exp3"]["ent"]["container"]
+    assert entity == container.relative_to(root).as_posix()
+
+
 def test_a_used_reference_becomes_a_derivation_edge(study):
     """What makes a set of runs one derivation rather than a pile of independent ones."""
     root, _ = _record(study, used=["derivatives/tvbo/exp-1_model-X_result.h5"])
@@ -341,6 +406,28 @@ def test_both_ends_of_a_used_edge_spell_the_container_the_same_way(study):
     assert produced == [entity]
 
 
+def test_a_graph_names_files_from_the_study_it_is_read_from(study, tmp_path):
+    """A run redirected out of the study its recipe is in (``SimulationStudy.run(root=...)``) names its files from that study, and the graph of the folder it wrote into names them from that folder."""
+    root, container = study
+    used = container.parent / "exp-1_model-X_result.h5"
+    _record(study, root=tmp_path / "elsewhere", used=[str(used)])
+    graph = provenance.provenance_graph(root)
+    files = {node["label"] for node in graph["nodes"] if node["type"] == provenance.PROV_ENTITY}
+    assert files == {path.relative_to(root).as_posix() for path in (container, used)}
+
+
+def test_a_run_of_one_session_names_the_shard_of_that_session(tmp_path):
+    """A subject run by session has one shard per session, and the record names the one the run read."""
+    from tvbo.run.study import RunOptions, _experiment_inputs
+
+    for session in ("pre", "post"):
+        (tmp_path / f"sub-01_ses-{session}_exp-7_model-X_result.h5").touch()
+    reader = SimpleNamespace(id=8, declared_references=lambda: [SimpleNamespace(experiment="7", analysis=None, iri=None)])
+    options = RunOptions(subject="01", session="ses-post")
+    used = _experiment_inputs(reader, str(tmp_path / "study.yaml"), tmp_path, {"study_root": tmp_path}, options)
+    assert used == ["sub-01_ses-post_exp-7_model-X_result.h5"]
+
+
 def test_an_input_this_study_never_produced_is_still_a_node(study):
     """A reference to something this study did not compute is exactly what an external input looks like."""
     root, _ = _record(study, used=["sourcedata/empirical_fc.h5"])
@@ -353,3 +440,75 @@ def test_an_unresolvable_used_binding_is_a_missing_edge_not_a_failed_run(tmp_pat
     """Provenance describes a run that already succeeded; a binding it never had to read is not a reason to fail it."""
     refs = [SimpleNamespace(experiment="404", analysis=None, iri=None)]
     assert provenance.input_containers(refs, results_root=tmp_path, study_root=tmp_path) == []
+
+
+# -------------------------------------------------------------------------- rdf
+
+
+def test_the_graph_exports_as_prov_o_rdf(study):
+    """The same graph as W3C PROV-O triples, so a NIDM or BIDS-Prov consumer reads it without a tvbo reader."""
+    root, _ = _record(study)
+    rdf = provenance.provenance_rdf(root)
+    assert {PROV.Activity, PROV.Entity, PROV.Agent, PROV.SoftwareAgent, PROV.Plan} <= set(rdf.objects(None, RDF.type))
+    ((entity, activity),) = rdf.subject_objects(PROV.wasGeneratedBy)
+    assert (activity, RDF.type, PROV.Activity) in rdf
+
+
+def test_each_activity_names_the_plan_it_carried_out(study):
+    """The one edge that says which recipe a result followed: tvbo ran the experiment's own IRI as its plan."""
+    root, _ = _record(study)
+    rdf = provenance.provenance_rdf(root)
+    (association,) = rdf.objects(None, PROV.qualifiedAssociation)
+    assert rdf.value(association, PROV.hadPlan) == URIRef("https://w3id.org/tvbo/exp/Demo/exp-3")
+    assert str(rdf.value(rdf.value(association, PROV.agent), RDFS.label)) == "tvbo"
+
+
+def test_a_plan_recorded_without_a_scheme_is_named_inside_the_dataset(study):
+    """A relative IRI would resolve against each reader's own base, so the plan read back would not be the plan written."""
+    root, container = study
+    provenance.emit(container=container, produced_by="exp-3")
+    assert set(provenance.provenance_rdf(root).objects(None, PROV.hadPlan)) == {URIRef("bids::prov#plan-exp-3")}
+
+
+def test_files_are_named_by_their_bids_uri(study):
+    """``bids::<path>`` as BEP028 names a file, so the graph still holds once the dataset has moved."""
+    root, _ = _record(study, used=["sourcedata/empirical fc.h5"])
+    rdf = provenance.provenance_rdf(root)
+    files = set(rdf.subjects(RDF.type, PROV.Entity)) - set(rdf.subjects(RDF.type, PROV.Plan))
+    assert {str(e) for e in files} == {
+        "bids::derivatives/tvbo/exp-3_model-Kuramoto_result.h5",
+        "bids::sourcedata/empirical%20fc.h5",
+    }
+
+
+@pytest.mark.parametrize("produced_by", ["tvbo:exp/Demo/exp-3", "tvbo:exp/My Study/exp-3", "exp-3"])
+@pytest.mark.parametrize("fmt", ["turtle", "json-ld"])
+def test_the_graph_read_back_is_the_graph_written(study, produced_by, fmt):
+    root, container = study
+    provenance.emit(container=container, produced_by=produced_by)
+    rdf = provenance.provenance_rdf(root)
+    assert isomorphic(Graph().parse(data=rdf.serialize(format=fmt), format=fmt), rdf)
+
+
+def test_the_cli_prints_the_graph_and_refuses_an_unknown_format(study):
+    from typer.testing import CliRunner
+
+    from tvbo.cli import app
+
+    root, _ = _record(study)
+    printed = CliRunner().invoke(app, ["study", "prov", str(root)])
+    assert printed.exit_code == 0, printed.output
+    assert isomorphic(Graph().parse(data=printed.output, format="turtle"), provenance.provenance_rdf(root))
+    for unwritable in ("nope", "nquads", "patch"):
+        assert CliRunner().invoke(app, ["study", "prov", str(root), "--format", unwritable]).exit_code == 2
+
+
+def test_the_cli_says_so_when_a_directory_holds_no_recorded_run(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from tvbo.cli import app
+
+    warned = []
+    monkeypatch.setattr("tvbo.cli._common.warn", warned.append)
+    assert CliRunner().invoke(app, ["study", "prov", str(tmp_path)]).exit_code == 0
+    assert "no recorded run" in "".join(warned)

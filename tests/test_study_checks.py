@@ -420,13 +420,13 @@ def _toy_with(toy: Path, analyses: str, datasets: str = ""):
         ),
         (
             "arguments: {a: {used: {analysis: source, output: present, reconcile: by_label}}}",
-            "analysis 'refused', argument 'a': `reconcile: by_label` lays an analysis's arguments out on one node order",
+            "analysis 'refused', argument 'a': `reconcile: by_label` matches nodes by label, and it carries no axis labelled with names",
         ),
     ],
-    ids=["skipped-axis-no-argument-carries", "join-to-no-argument", "by-label-alone"],
+    ids=["skipped-axis-no-argument-carries", "join-to-no-argument", "by-label-without-names"],
 )
 def test_what_the_run_refuses_once_every_argument_is_read_is_listed_for_the_analysis(toy, declared, refusal):
-    """`skips_padding_along` naming an axis no argument carries, a `join` to no other argument and a `reconcile: by_label` on one argument alone are refused by the run once every argument is read, each argument readable alone: the analysis is listed, with the run's error."""
+    """`skips_padding_along` naming an axis no argument carries, a `join` to no other argument and a `reconcile: by_label` on an argument without names are refused by the run once every argument is read, each argument readable alone: the analysis is listed, with the run's error."""
     problems, read, waiting, study = _toy_with(
         toy, "- name: refused\n  callable: {module: numpy, name: mean}\n" + textwrap.indent(declared, "  ") + "\n"
     )

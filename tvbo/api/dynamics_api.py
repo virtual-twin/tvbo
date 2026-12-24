@@ -89,4 +89,4 @@ def get_sidecar(model_id: str, format: str = Query("yaml")):
         return Response(content, media_type="application/json")
     else:
         content = to_yaml(d)
-        return Response(content, media_type="application/x-yaml")
+        return Response(content, media_type="application/yaml")

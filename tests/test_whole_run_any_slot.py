@@ -189,6 +189,15 @@ def test_a_network_size_axis_runs_each_cell_on_a_network_of_its_size(tmp_path):
 
 
 @pytest.mark.backend_tvboptim
+@pytest.mark.parametrize("pins", [(), (("integration", "fine"),)])
+def test_a_duration_an_axis_over_the_integration_would_replace_is_refused(tmp_path, pins):
+    axis = _axis("integration", {**_HEUN, "step_size": 1.0}, {**_HEUN, "step_size": 0.5}, explored_labels=["coarse", "fine"])
+    options = study_run.RunOptions(duration=3.0, pins=pins)
+    with pytest.raises(study_run.StudyRunError, match="--duration does not apply .* pin or whole-run axis 'integration'"):
+        study_run.run_experiment(_experiment(axis), "x.yaml", tmp_path, options=options)
+    assert not list(tmp_path.rglob("*_result.h5"))
+
+
 def test_an_axis_over_whole_integration_records_runs_each_cell_at_its_own_step(tmp_path):
     pytest.importorskip("tvboptim")
     coarse, fine = ({"method": "Heun", "step_size": step, "duration": 5.0} for step in (0.5, 0.25))

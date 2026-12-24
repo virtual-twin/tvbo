@@ -358,7 +358,7 @@ def read_artifact(path: Any, key: str | None = None) -> Any:
 def _reference_context(context: Any, ref: Any, where: str) -> dict:
     """What the producer argument reference *ref* resolves against, as keyword arguments of :func:`tvbo.data.dataref.resolve_dataref`.
 
-    An experiment states its run's subject, datasets and directory (:meth:`SimulationExperiment._reference_context`), and a network what it was bound to (:meth:`Network.bind_references`). Containers are read from the results directory the network was bound to, else from the one the study layout gives that directory, where a kit's staging reads them too. ``reconcile: by_label`` lays the array out on the network's own node order. Two references are refused, *where* naming the argument: one with no WHERE, which names an output of a run a producer is computed before, and ``by_label`` without a network.
+    An experiment states its run's subject, datasets and directory (:meth:`SimulationExperiment._reference_context`), and a network what it was bound to (:meth:`Network.bind_references`). Containers are read from the results directory the network was bound to, else from the one the study layout gives that directory, where a kit's staging reads them too. The array is laid out on the network's own nodes by name (:func:`tvbo.data.dataref.on_node_order`). Two references are refused, *where* naming the argument: one with no WHERE, which names an output of a run a producer is computed before, and ``by_label`` without a network.
     """
     from tvbo.data import dataref
 
@@ -376,14 +376,13 @@ def _reference_context(context: Any, ref: Any, where: str) -> dict:
         refs["source_dir"] = binding.get("source_dir") or getattr(net, "_source_dir", None)
     if is_network:
         refs["results_root"] = net.reference_results_root(source_dir=refs["source_dir"])
+        refs.setdefault("node_order", net.node_order)
     else:
         refs["results_root"] = dataref.reference_results_root(source_dir=refs["source_dir"])
-    if dataref.reconcile_mode(ref) == "by_label":
-        if not is_network:
+        if dataref.reconcile_mode(ref) == "by_label":
             raise ValueError(
                 f"{where}: `reconcile: by_label` lays the array out on a network's node order, and the producer was given no network."
             )
-        refs.update(alias_map=net.region_alias_map(), model_labels=net.node_labels)
     return refs
 
 

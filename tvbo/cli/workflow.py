@@ -73,7 +73,7 @@ def _load_spec(spec: str):
     kind, obj = _common.resolve_spec(spec)
     if kind not in ("study", "experiment"):
         _common.die(f"`tvbo workflow` requires a Study or Experiment SPEC; got kind={kind!r}.")
-    named = Path(str(spec))
+    named = Path(_common.followed_document(spec, obj))
     return (obj if kind == "study" else None), obj, getattr(obj, "key", None) or (named.stem if named.is_file() else kind)
 
 
@@ -115,8 +115,11 @@ def _study_experiments(spec: str, experiment: str | None):
 
 
 def _plan_for(study, exp, parsed: dict, *, spec: str, study_key, backend: str | None, engine: str, selector: str | None):
-    """Plan *exp* under the study's workflow block, refined by the experiment's own block and then by the parsed ``--set`` overrides."""
+    """Plan *exp* under the study's workflow block, refined by the experiment's own block and then by the parsed ``--set`` overrides. An experiment an openMINDS graph names comes without its *study*, and is selected by its id from the study document the graph names."""
     from tvbo.utils import deep_merge
+
+    if study is None and getattr(exp, "_study_id", None):
+        selector = str(exp.id)
 
     return _wf.plan(
         study_key=str(study_key),
@@ -134,6 +137,7 @@ def _plan_for(study, exp, parsed: dict, *, spec: str, study_key, backend: str | 
 def _build_plan(spec: str, *, engine: str, backend: str, experiment: str | None, overrides: list[str]):
     """Return ``(plan, experiment_obj)`` for the one experiment a single-kit engine emits."""
     study, exp, study_key = _resolve_study_and_experiment(spec, experiment)
+    spec = _common.followed_document(spec, study or exp)
     parsed = _parse_overrides(overrides)
     return _plan_for(
         study, exp, parsed, spec=spec, study_key=study_key, backend=backend, engine=engine, selector=experiment
@@ -146,6 +150,7 @@ def _build_plans(spec: str, *, engine: str, backend: str, experiment: str | None
     A study SPEC with no ``--experiment`` plans EVERY experiment (the whole study) — mirroring how the snakemake kit emits one rule per experiment, never silently collapsing to the first. An explicit ``--experiment`` (comma list) subsets; a bare experiment SPEC yields a single plan.
     """
     study, experiments, study_key = _study_experiments(spec, experiment)
+    spec = _common.followed_document(spec, study or experiments[0])
     parsed = _parse_overrides(overrides)
     return study, [
         (
@@ -1005,9 +1010,9 @@ def _stage_reference_containers(
     return staged
 
 
-def _read_from_the_study(plan, spec: str) -> None:
+def _read_from_the_study(plan) -> None:
     """Point *plan*'s launched runs at the authoring study's results directory for what they read and do not write: an artefact printed to stdout has no kit whose results tree could hold it."""
-    plan.reference_root = str(_study_run.results_root(spec, None))
+    plan.reference_root = str(_study_run.results_root(plan.source_spec, None))
 
 
 def _emit_kit(*, engine: str, plan, experiment, out_dir: Path, bundle_select: dict | None = None) -> Path:
@@ -1539,6 +1544,7 @@ def _emit_snakemake_study(
     Fan-out note: an experiment that fans a ``parameters`` axis over the workflow (one ``--pin`` per cell, e.g. a per-cell host observation) is emitted spec-mode ONLY, with NO frozen script. A frozen script bakes the model/coupling/network parameters at a single point and hardcodes the whole grid, so the per-cell ``--pin`` can never reach them — pins collapse the exploration on the experiment OBJECT, which only a spec-mode re-render reads. Skipping the (invalid) frozen script also means a run forcing ``--code-source frozen`` still falls back to spec for these rules. Subject / seed / IC fans keep their frozen script: their per-cell value reaches the frozen run at call time (``--subject``, seed / initial-condition kwargs).
     """
     study, experiments, study_key = _study_experiments(spec, experiment)
+    spec = _common.followed_document(spec, study or experiments[0])
     out_dir = output or _kits_root(spec) / str(study_key) / "snakemake"
     if not stdout:
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -1566,7 +1572,7 @@ def _emit_snakemake_study(
         block = block or (plan.engine_block or {})
         plans.append(plan)
         if stdout:
-            _read_from_the_study(plan, spec)
+            _read_from_the_study(plan)
         # A fanned `parameters` sweep can't be frozen (see the docstring's fan-out note), nor whole-run cells, each of which renders its own run, nor an argument bound to the result of a rule of this kit or to a value per subject.
         _whole_run = any(ax.whole_run for ax in plan.workflow_axes)
         _fanned_parameter = _whole_run or any(ax.kind == "parameters" for ax in plan.workflow_axes)
@@ -2033,10 +2039,12 @@ def _emit(
             bundle_select=bundle_select,
             code_source=code_source,
         )
-        return _finalize_kit(out_dir, pack=pack, source_dir=_study_run.spec_dir(spec)) if out_dir is not None else None
+        if out_dir is None:
+            return None
+        return _finalize_kit(out_dir, pack=pack, source_dir=_study_run.spec_dir(_common.followed_document(spec)))
     plan, exp = _build_plan(spec, engine=engine, backend=backend, experiment=experiment, overrides=override)
     if stdout:
-        _read_from_the_study(plan, spec)
+        _read_from_the_study(plan)
         text = _render_template(_TEMPLATE_PATH[engine], plan=plan, block=plan.engine_block, script_relpath=None)
         typer.echo(text)
         return None
@@ -2045,9 +2053,9 @@ def _emit(
     else:
         # A standalone experiment has study_key == experiment_key (same fallback), so collapse the redundant level: <kits>/<experiment>/<engine> not …/x/x/….
         parts = [plan.experiment_key] if plan.study_key == plan.experiment_key else [plan.study_key, plan.experiment_key]
-        out_dir = _kits_root(spec).joinpath(*parts, engine)
+        out_dir = _kits_root(plan.source_spec).joinpath(*parts, engine)
     _emit_kit(engine=engine, plan=plan, experiment=exp, out_dir=out_dir, bundle_select=bundle_select)
-    return _finalize_kit(out_dir, pack=pack, source_dir=_study_run.spec_dir(spec))
+    return _finalize_kit(out_dir, pack=pack, source_dir=_study_run.spec_dir(plan.source_spec))
 
 
 _LAUNCHER = {"slurm": "sbatch", "snakemake": "snakemake", "nextflow": "nextflow"}
@@ -2520,7 +2528,7 @@ def run_workflow(
     _exp_ids = [e.strip() for e in str(experiment).split(",") if e.strip()] if experiment else []
     if len(_exp_ids) > 1:
         for _eid in _exp_ids:
-            _out_i = (output / f"exp{_eid}") if output else _kits_root(spec) / f"exp{_eid}"
+            _out_i = (output / f"exp{_eid}") if output else _kits_root(_common.followed_document(spec)) / f"exp{_eid}"
             _common.info(f"── experiment {_eid} → {_out_i}")
             run_workflow(engine, spec, backend, _eid, _out_i, override, array, array_throttle, profile, cores, code_source)
         return
