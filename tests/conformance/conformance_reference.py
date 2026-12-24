@@ -103,6 +103,25 @@ def coupling_local_state() -> Expected:
     return Expected({"x": x}, t)
 
 
+def coupling_named_rows() -> Expected:
+    w = _weights()
+
+    def rhs(state, n):
+        x, y = state
+        return np.stack([-x + 0.5 * (w @ x), -y + 2.0 * 0.5 * (w @ y)])
+
+    trajectory = _euler(rhs, np.stack([np.ones(3), np.full(3, 0.5)]), 8)
+    x, t = _measured(trajectory[:, 0])
+    y, _ = _measured(trajectory[:, 1])
+    return Expected({"x": x, "y": y}, t)
+
+
+def coupling_named_states() -> Expected:
+    w = _weights()
+    u, t = _measured(_euler(lambda u, n: -u + 0.5 * (w * (u[None, :] - 0.5 * u[:, None])).sum(axis=1), np.ones(3), 8))
+    return Expected({"u": u}, t)
+
+
 def coupling_nothing_gathered() -> Expected:
     """A model of two states flags no coupling variable, so on one node its default coupling gathers nothing and the input ``c`` reads zero."""
     states, t = _measured(_euler(lambda s, n: np.array([-s[0] + s[1], -s[1]]), [1.0, 0.5], 8))
@@ -169,6 +188,8 @@ EXPECTED = {
     "coupling_linear": coupling_linear,
     "coupling_undeclared_states": coupling_linear,
     "coupling_local_state": coupling_local_state,
+    "coupling_named_rows": coupling_named_rows,
+    "coupling_named_states": coupling_named_states,
     "coupling_nothing_gathered": coupling_nothing_gathered,
     "per_node": per_node,
     "delay": delay,

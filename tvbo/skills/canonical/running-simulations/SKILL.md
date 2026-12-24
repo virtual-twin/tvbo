@@ -76,10 +76,10 @@ from tvbo import SimulationExperiment
 
 exp = SimulationExperiment(
     dynamics={"name": "ReducedWongWangExcInh", "iri": "tvbo:models/ReducedWongWangExcInh"},
-    # Coupling is declared on the network, keyed by name — it acts over a connectivity.
+    # Coupling is declared on the network, which acts over a connectivity. This network declares couplings of its own, so the key names the coupling input of the model it feeds.
     network={
         "iri": "network:example_3node_network",  # or any list_entries("Network") name
-        "coupling": {"Linear": {"name": "Linear", "iri": "tvbo:coupling_functions/Linear"}},
+        "coupling": {"c_glob": {"iri": "tvbo:coupling_functions/Linear"}},
     },
     integration={"method": "Heun", "duration": 500, "noise": None},
 )

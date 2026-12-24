@@ -7,7 +7,7 @@ Signatures:
 </%doc>
 <%!
 import textwrap
-from tvbo.templates.base.utils import get_coupling_terms, get_func_name, get_func_args, np_module, needs_scipy_special, referenced_parameters
+from tvbo.templates.base.utils import coupling_array_rows, get_coupling_terms, get_func_name, get_func_args, np_module, needs_scipy_special, referenced_parameters
 %>
 
 ## The special-function import is gated on the equations actually using it, since emitting it unconditionally is what left `jsp` unused in every JAX module; `model=None` cannot be checked, so it keeps the unconditional form.
@@ -44,15 +44,12 @@ ${dp.name} = ${render(dp)}
 
 <%def name="coupling(model, var='cX')">
 <%
-_, global_terms, local_terms = get_coupling_terms(model)
+rows = coupling_array_rows(model, context.get('coupling'))
 %>\
-% if global_terms or local_terms:
+% if model.coupling_inputs:
 # Coupling
-% for i, ct in enumerate(global_terms):
-${ct} = ${var}[${i}]
-% endfor
-% for ct in local_terms:
-${ct} = 0
+% for ct in model.coupling_inputs:
+${ct} = ${f'{var}[{rows[ct]}]' if ct in rows else 0}
 % endfor
 % endif
 </%def>

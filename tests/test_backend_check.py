@@ -147,7 +147,7 @@ def test_an_input_the_code_fixes_is_fixed_in_the_specification_too():
 @pytest.mark.backend_core
 def test_a_coupling_input_the_code_drops_is_named_in_the_verdict():
     """An emitter that writes `c_glob = 0.0` instead of reading the coupling array says so in `dV/dt`'s verdict."""
-    (v_verdict, _) = check_backend(_model(CONTROL), "jax", code=_altered("jax", "c_glob = cX[0]", "c_glob = 0.0"))
+    (v_verdict, _) = check_backend(_model(CONTROL), "jax", code=_altered("jax", "c_glob = cX[1]", "c_glob = 0.0"))
 
     assert "the code fixes c_glob = 0" in v_verdict.detail
 

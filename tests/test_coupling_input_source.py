@@ -134,3 +134,57 @@ def test_a_swept_parameter_of_a_coupling_reaches_every_input_it_feeds():
     assert _wired(code) == {"Linear": "Linear"}
     assert "grid_state.coupling.Linear.a = " in code
     assert [row for row in re.findall(r"c_x[12] = \(?\s*jnp\.atleast_1d\(coupling\.Linear\)\[(\d)\]", code)] == ["0", "1"]
+
+
+def test_dynamics_passed_in_take_the_one_coupling_of_the_network_at_their_one_input():
+    pytest.importorskip("tvboptim")
+    pull = {"pre_expression": {"rhs": "x_j"}, "post_expression": {"rhs": "gx"}, "incoming_states": ["x"], "delayed": False}
+    experiment = SimulationExperiment(
+        dynamics={
+            "name": "Leaky",
+            "state_variables": {"x": {"equation": {"rhs": "-x + c"}, "coupling_variable": True}},
+            "coupling_inputs": {"c": {}},
+        },
+        network={
+            "nodes": [{"id": 0}, {"id": 1}],
+            "edges": [{"source": 0, "target": 1, "directed": True, "parameters": {"weight": 1.0}}],
+            "coupling": {"pull": pull},
+        },
+    )
+    network = experiment.network.execute("tvboptim", dynamics=experiment.dynamics.execute("tvboptim"))
+    assert list(network.dynamics.COUPLING_INPUTS) == ["c"]
+
+
+@pytest.mark.parametrize(
+    ("inputs", "coupling"),
+    [
+        ({"c_y": {}, "c_x": {}}, {"post_expression": {"rhs": "gx_0 + 2*gx_1"}}),
+        ({"c_y": {"state": "b"}, "c_x": {"state": "a"}}, {"outsym": ["a", "b"], "post_expression": {"rhs": "[gx_0, 2*gx_1]"}}),
+    ],
+    ids=["combined into one row", "one named row each"],
+)
+@pytest.mark.parametrize("backend", ["jax", "tvboptim"])
+def test_a_list_coupling_feeds_each_input_as_the_python_backend_does(backend, inputs, coupling):
+    pytest.importorskip(backend)
+    listed = {"pre_expression": {"rhs": "[x_j[0], x_j[1]]"}, "incoming_states": ["x", "y"], "delayed": False, **coupling}
+
+    def final(on):
+        experiment = SimulationExperiment(
+            dynamics={
+                "name": "Two",
+                "state_variables": {
+                    "x": {"equation": {"rhs": "-x + c_x"}, "initial_value": 1.0},
+                    "y": {"equation": {"rhs": "-y + c_y"}, "initial_value": 2.0},
+                },
+                "coupling_inputs": inputs,
+            },
+            network={
+                "number_of_nodes": 3,
+                "edges": [{"source": s, "target": t, "parameters": {"weight": w}} for s, t, w in ((0, 1, 1.0), (1, 2, 2.0))],
+                "coupling": {"both": listed},
+            },
+            integration={"method": "Euler", "step_size": 0.1, "duration": 0.4},
+        )
+        return np.asarray(experiment.run(on).integration.data)[-1].squeeze()
+
+    np.testing.assert_allclose(final(backend), final("python"), rtol=1e-5)

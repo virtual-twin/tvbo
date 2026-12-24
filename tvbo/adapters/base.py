@@ -615,6 +615,24 @@ class BaseAdapter:
             all_couplings = self.resolve_couplings()
         return next(iter(all_couplings.values()), None)
 
+    def get_single_coupling(self, backend: str):
+        """The one coupling the model's coupling inputs read (`tvbo.semantics.coupling.wiring`), the default one where none reads any, for *backend*, which computes a single coupling.
+
+        Raises:
+            NotImplementedError: The inputs read more than one coupling of the network.
+        """
+        from tvbo.semantics.coupling import wiring
+
+        couplings = self.resolve_couplings()
+        feeds = wiring(getattr(self.experiment, "dynamics", None), couplings)
+        read = {feed.coupling: couplings[feed.coupling] for feed in feeds.values()}
+        if len(read) > 1:
+            fed = ", ".join(f"{name} reads {feed.coupling!r}" for name, feed in feeds.items())
+            raise NotImplementedError(
+                f"the {backend} backend computes one coupling per network, and the model's inputs read several: {fed}. Run the network on tvboptim or the python backend."
+            )
+        return self.get_default_coupling(read or couplings)
+
     # ── Coupling dimension ───────────────────────────────────────────────
 
     @staticmethod

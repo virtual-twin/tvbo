@@ -213,12 +213,10 @@ class ${class_name}(${base_class}):
         % if referenced(['gx'], _post_ref):
         gx = summed_inputs
         % endif
-## n_pre reductions recombined into one coupling output are exposed as gx_0, gx_1, …; with n_output > 1 each reduction is its own output and gx stays the [n_output, n_nodes] stack.
-        % if n_pre > 1 and n_output == 1:
-        % for k in range(n_pre):
-        gx_${k} = summed_inputs[${k}]
+## The n_pre reductions the post-expression names are exposed as gx_0, gx_1, …; gx stays the stack of them.
+        % for name in referenced(spec['gx_symbols'], _post_ref):
+        ${name} = summed_inputs[${name.removeprefix('gx_')}]
         % endfor
-        % endif
 ## Target-state aliases (`{state}_i`) and the placeholder `x_i` the post-expression reads, bound in every case.
         % for alias_name, idx in _post_aliases_i:
         ${alias_name} = local_states[${idx}]

@@ -1183,13 +1183,12 @@ def resolve_coupling_spec(coupling, coupling_key, model, n_modes=1, rows_read=1)
     if reads_target and not local_states:
         local_states = list(binding.x_i_states)
 
-    # Mode fold (number_of_modes>1): a coupling reading a multi-mode cvar emits one coupled output per mode; resolve the source cvar to its n_modes per-node slots.
+    # Mode fold (number_of_modes>1): a coupling reading multi-mode states emits one coupled output per mode of each state the inputs read; resolve each to its n_modes per-node slots.
     mode_coupling = bool(n_modes > 1 and incoming_states and not local_states)
     per_row = bool(rows_read > 1 and n_output == 1 and not mode_coupling)
     if mode_coupling:
-        src_cvar = incoming_states[0]
-        incoming_states = [f"{src_cvar}__mode{m}" for m in range(n_modes)]
-        n_output = n_modes
+        incoming_states = [f"{state}__mode{m}" for state in incoming_states[:rows_read] for m in range(n_modes)]
+        n_output = len(incoming_states)
 
     _pre_rhs0 = str(pre_expr.rhs).strip() if pre_expr else ""
     pre_is_list = binding.is_list

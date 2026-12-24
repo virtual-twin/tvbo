@@ -337,9 +337,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def settle(self) -> None:
         """Give this experiment what it runs with, from what it declares; idempotent.
 
-        Every addressed name is held to being a name, no observation or exploration takes a name the result already uses (`_refuse_written_names`), each value an exploration axis lists as text that spells a number is read as one where the axis's slot is numeric (`tvbo.run.cells.numbers_from_text`), and an exploration the backend evaluates in one program lists numbers only (`tvbo.run.cells.refuse_whole_run_values`). ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. The network, which the schema gives an experiment that declares none, as it does the integrator, is settled against the recipe's directory.
+        Every addressed name is held to being a name, no observation or exploration takes a name the result already uses (`_refuse_written_names`), each value an exploration axis lists as text that spells a number is read as one where the axis's slot is numeric (`tvbo.run.cells.numbers_from_text`), and an exploration the backend evaluates in one program lists numbers only (`tvbo.run.cells.refuse_whole_run_values`). ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. The network, which the schema gives an experiment that declares none, as it does the integrator, is settled against the recipe's directory, and each of its couplings is filled from the function it names (`Coupling.fill_function`), whether by ``iri`` or by its key.
 
-        What the record leaves implicit is left to `elaborate`, which states it in a new record that every render and run reads: the helper functions a curated observation model ships, the expressions the ontology gives the coupling function a coupling names, its incoming states and default post-expression, the default network coupling, the integrator's update step from the ontology, and the checks of an optimization's observations, loss and fit controls.
+        What the record leaves implicit is left to `elaborate`, which states it in a new record that every render and run reads: the helper functions a curated observation model ships, a coupling's incoming states and default post-expression, the default network coupling, the integrator's update step from the ontology, and the checks of an optimization's observations, loss and fit controls.
         """
         from tvbo.run.cells import numbers_from_text, refuse_whole_run_values
 
@@ -359,6 +359,8 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         self._source_file = current_source_file()
         with drawing_from(_stated_seed(self)):
             self.network.settle(source_dir=Path(self._source_file).parent if self._source_file else None)
+        for coupling in network_couplings(self.network).values():
+            coupling.fill_function()
 
     @classmethod
     def from_pyrates(cls, filepath: str) -> SimulationExperiment:

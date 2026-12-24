@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 
+import numpy as np
 import pytest
 
 from tvbo import Dynamics, SimulationExperiment
@@ -35,3 +36,28 @@ def test_each_wired_input_declares_its_coupling_channels(name):
     assert wired, f"{name}: the render wires no coupling"
     produced = {ci: _n_output_states(code, cls) for ci, cls in wired.items()}
     assert {ci: declared[ci] for ci in wired} == produced
+
+
+def test_each_input_of_a_multi_mode_model_reads_the_state_it_names():
+    pytest.importorskip("tvboptim")
+    states = {
+        name: {"equation": {"rhs": f"-{name} + mode_sum(c_{name})"}, "initial_value": start, "coupling_variable": True}
+        for name, start in (("x", 1.0), ("y", 2.0))
+    }
+
+    def final(backend):
+        experiment = SimulationExperiment(
+            dynamics={
+                "name": "TwoModes",
+                "number_of_modes": 2,
+                "state_variables": states,
+                "coupling_inputs": {"c_y": {"state": "y"}, "c_x": {"state": "x"}},
+            },
+            network={"number_of_nodes": 2, "edges": [{"source": 0, "target": 1, "parameters": {"weight": 1.0}}]},
+            integration={"method": "Euler", "step_size": 0.1, "duration": 0.3},
+        )
+        return np.asarray(experiment.run(backend).integration.data)[-1].squeeze()
+
+    on_jax = final("jax")
+    assert on_jax.shape == (2, 2, 2) and not np.allclose(on_jax[0], on_jax[1])
+    np.testing.assert_allclose(final("tvboptim").reshape(on_jax.shape), on_jax, rtol=1e-5)

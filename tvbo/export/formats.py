@@ -49,7 +49,7 @@ def _render_pdf(exp, **kw) -> str:
 # Code generation (delegates to existing render_code branches via templates)
 
 
-def _codegen_context(exp, **kw) -> dict:
+def _codegen_context(exp, backend: str, **kw) -> dict:
     """The model and coupling every code template renders, resolved once by the adapter.
 
     ``BaseAdapter`` reads ``network.coupling`` — where a coupling is declared — and names the default. A template deriving its own is a second answer to a question the adapter already answers, and the two drift.
@@ -71,7 +71,7 @@ def _codegen_context(exp, **kw) -> dict:
 
     adapter = BaseAdapter(exp)
     kw.setdefault("model", exp.dynamics)
-    kw.setdefault("coupling", adapter.get_default_coupling())
+    kw.setdefault("coupling", adapter.get_single_coupling(backend))
     # The settle plan, resolved once: which window to integrate and which leading part of it is not measurement. A template computing `transient_time + duration` for itself is a second answer to a question the adapter already answers, and that is how TVB and tvboptim came to disagree about what `duration` means.
     kw.setdefault("settle", adapter.get_integration_info())
     return kw
@@ -103,7 +103,7 @@ def _render_tvb(exp, **kw):
             "per_stage, or declare per_step."
         )
     template = templates.lookup.get_template("tvbo-tvb-SimulationExperiment.py.mako")
-    return template.render(experiment=exp, **_codegen_context(exp, **kw))
+    return template.render(experiment=exp, **_codegen_context(exp, "tvb", **kw))
 
 
 def _render_jax(exp, **kw):
@@ -123,7 +123,7 @@ def _render_jax(exp, **kw):
             for name, obs in keyed_items(getattr(exp, "observations", None), "observations")
         },
     )
-    context = _codegen_context(exp, **kw)
+    context = _codegen_context(exp, "jax", **kw)
     per_stage = _coupling_evaluation(exp) == "per_stage"
     coupling = context["coupling"]
     if per_stage and coupling is not None and coupling.delayed and exp.horizon > 1:
@@ -227,9 +227,11 @@ def _render_brian2(exp, **kw):
 
 
 def _render_rateml_python(exp, **kw):
+    from tvbo.adapters.base import BaseAdapter
     from tvbo.classes.experiment import templates
 
     template = templates.lookup.get_template("rateml/tvbo-rateml-python.py.mako")
+    kw.setdefault("coupling", BaseAdapter(exp).get_single_coupling("rateml"))
     return template.render(model=exp.dynamics, experiment=exp, **kw)
 
 

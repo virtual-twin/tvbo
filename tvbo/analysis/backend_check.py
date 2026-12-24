@@ -174,13 +174,11 @@ class _Scope:
     """The model's declared names, as the symbols its own equations were parsed against."""
 
     def __init__(self, model, modes_flattened: bool = False):
-        from tvbo.templates.base.utils import get_coupling_terms
-
         self.model = model
         self.stride = int(model.number_of_modes or 1) if modes_flattened else 1
         self.symbols = model.symbolic_system.scope()
         self.states = [str(name) for name in model.state_variables]
-        self.inputs, self.coupling, _ = get_coupling_terms(model)
+        self.inputs = list(model.coupling_inputs or {})
 
     def symbol(self, name: str):
         resolved = self.symbols.get(name)
@@ -188,12 +186,12 @@ class _Scope:
             raise Unreadable(f"reads `{name}`, which the model does not declare")
         return resolved
 
-    def positional(self, role: str, index: int):
-        names = self.states if role == "state" else self.coupling
-        index = index // self.stride if role == "state" else index
-        if not 0 <= index < len(names):
-            raise Unreadable(f"reads {role} entry {index}, and the model declares {len(names)}")
-        return self.symbol(names[index])
+    def state(self, index: int):
+        """The state that entry *index* of the state vector holds."""
+        index = index // self.stride
+        if not 0 <= index < len(self.states):
+            raise Unreadable(f"reads state entry {index}, and the model declares {len(self.states)}")
+        return self.symbol(self.states[index])
 
     def row(self, index: int, bound: str | None = None):
         """The coupling input that row *index* of the coupling array stands for (`coupling_array_rows`): *bound*, the input the code binds the row to, where that input reads this row, else the first input that does, so a row bound to another input reads as the input it belongs to."""
@@ -210,14 +208,14 @@ class _Scope:
             pinned[self.symbol(name)] = value
 
 
-_DFUN = ("dfun", {"current_state": "state", "cX": "coupling", "_p": "named"})
+_DFUN = ("dfun", {"current_state": "state", "cX": "rows", "_p": "named"})
 PYTHON_ENTRY = {
     "jax": _DFUN,
     "numpy": _DFUN,
     "tvb": ("dfun", {"self": "named", "state_variables": "state", "coupling": "rows"}),
     "tvboptim": ("dynamics", {"self": "named", "state": "state", "params": "named", "coupling": "named", "external": "named"}),
 }
-"""The function each Python format puts its derivatives in, and how each of its arguments is read: by position (``state``, and ``coupling`` where the array holds one entry per coupling input), by the row of the coupling's output each input reads (``rows``), or by attribute name."""
+"""The function each Python format puts its derivatives in, and how each of its arguments is read: by position (``state``), by the row of the coupling's output each input reads (``rows``), or by attribute name."""
 
 MODES_FLATTENED = {"tvboptim", "julia"}
 """Formats whose state vector holds one entry per mode of each state variable, variable by variable."""
@@ -353,8 +351,8 @@ class _PythonReader:
         index = node.slice.elts[0] if isinstance(node.slice, ast.Tuple) else node.slice
         if not (isinstance(index, ast.Constant) and isinstance(index.value, int)):
             raise Unreadable(f"line {node.lineno}: the index in {ast.unparse(node)}")
-        if isinstance(base, _Input) and base.role in ("state", "coupling"):
-            return self.scope.positional(base.role, index.value)
+        if isinstance(base, _Input) and base.role == "state":
+            return self.scope.state(index.value)
         if isinstance(base, _Input) and base.role == "rows":
             return self.scope.row(index.value, bound)
         if isinstance(node.value, ast.Call) and dotted(node.value.func).endswith("atleast_1d") and index.value == 0:
@@ -553,7 +551,7 @@ class _JuliaReader:
                 self.environment[name] = self.scope.symbol(name)
         elif target.type in ("open_tuple", "tuple_expression") and text == self.state_array:
             for index, name in enumerate(self.names(target)):
-                self.environment[name] = self.scope.positional("state", index)
+                self.environment[name] = self.scope.state(index)
         elif target.type == "index_expression" and target.children[0].text.decode() == self.derivative_array:
             self.derivatives[str(self.entry(target, self.derivative_array))] = self.value(value)
         elif target.type == "identifier":
@@ -574,12 +572,12 @@ class _JuliaReader:
         if len(subscripts) != 1 or node.children[0].text.decode() != array:
             raise Unreadable(f"{where} is not an entry of `{array}`")
         if subscripts[0].type == "integer_literal":
-            return self.scope.positional("state", int(subscripts[0].text) - 1)
+            return self.scope.state(int(subscripts[0].text) - 1)
         bounds = subscripts[0].named_children if subscripts[0].type == "range_expression" else []
         if len(bounds) == 2 and all(bound.type == "integer_literal" for bound in bounds):
             first, last = (int(bound.text) for bound in bounds)
             if last - first + 1 == self.scope.stride:
-                return self.scope.positional("state", first - 1)
+                return self.scope.state(first - 1)
         raise Unreadable(f"{where} is not one state variable")
 
     def columns_of(self, node):

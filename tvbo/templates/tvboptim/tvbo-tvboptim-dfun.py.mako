@@ -222,10 +222,10 @@ class ${class_name}(AbstractDynamics):
         % for ci_name in input_names:
 <%      held, row = coupling_input_reads_dict.get(ci_name, (ci_name, 0)) %>\
         % if n_modes > 1:
-        ## Mode fold: the coupling emits per-mode output (n_modes, n_nodes); present
+        ## Mode fold: the coupling emits per-mode output (n_modes, n_nodes) for each state read; present
         ## it as (n_nodes, n_modes) so the mode-aware equations (mode_sum over the
         ## trailing axis) reduce it exactly as TVB's coupling[cvar].sum(over modes).
-        ${ci_name} = jnp.moveaxis(coupling.${held}, 0, -1) if hasattr(coupling, '${held}') else 0.0
+        ${ci_name} = jnp.moveaxis(coupling.${held}${f'[{row * n_modes}:{(row + 1) * n_modes}]' if coupling_input_channels_dict.get(held, 1) > n_modes else ''}, 0, -1) if hasattr(coupling, '${held}') else 0.0
         % else:
         ## An unsatisfied coupling input arrives as a scalar, so atleast_1d makes it indexable and is a no-op for a real array.
         ${ci_name} = jnp.atleast_1d(coupling.${held})[${row}] if hasattr(coupling, '${held}') else 0.0

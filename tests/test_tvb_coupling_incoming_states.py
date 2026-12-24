@@ -181,3 +181,16 @@ def test_a_class_rendered_alone_reads_the_row_of_the_state_each_input_names_and_
     named_by_a_coupling = Dynamics(name="Vertex", state_variables=states, coupling_inputs={"c_a": {"state": "F"}, "c_b": {}})
     with pytest.raises(ValueError, match="coupling input 'c_a' of Vertex reads the row 'F'"):
         coupling_array_rows(named_by_a_coupling)
+
+
+def test_the_rateml_class_gathers_the_transmitted_states_whose_rows_its_inputs_read():
+    states = {
+        "a": {"equation": {"rhs": "-a + c"}},
+        "b": {"equation": {"rhs": "-b"}, "coupling_variable": True},
+    }
+    experiment = SimulationExperiment(
+        dynamics={"name": "Second", "state_variables": states, "coupling_inputs": {"c": {}}}, network={"number_of_nodes": 2}
+    )
+    code = experiment.render_code("rateml")
+    assert "cvar = numpy.array([1], dtype=numpy.int32)" in code
+    assert "c = coupling[0]" in code

@@ -278,3 +278,9 @@ def test_a_coupling_named_for_one_input_feeds_that_input_alone():
     np.testing.assert_allclose(
         _run(_experiment(model=two, coupling={"c": linear})), _run(_experiment(coupling={"c": linear})), atol=1e-12
     )
+
+
+@pytest.mark.parametrize("name", ["summed", "coupling_sent", "c_driven"])
+def test_a_model_that_declares_a_name_the_coupling_takes_is_refused(name):
+    with pytest.raises(NotImplementedError, match=f"Leaky declares {name}"):
+        _experiment(model=_leaky(rhs="-{x} + c + " + name, parameters={name: {"value": 5.0}})).render_code("pyrates-yaml")

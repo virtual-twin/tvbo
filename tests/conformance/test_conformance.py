@@ -29,6 +29,8 @@ NETWORK_FIXTURES = (
     "coupling_linear",
     "coupling_undeclared_states",
     "coupling_local_state",
+    "coupling_named_rows",
+    "coupling_named_states",
     "delay",
     "per_node",
     "two_inputs",
@@ -41,9 +43,18 @@ REFUSES = {
     *(("stimulus", backend) for backend in ("networkdynamics", "modelingtoolkit", "julia")),
     *((fixture, backend) for fixture in NETWORK_FIXTURES for backend in ("modelingtoolkit", "julia")),
     ("delay", "networkdynamics"),
-    ("two_inputs", "networkdynamics"),
+    *(("two_inputs", backend) for backend in ("jax", "tvb", "networkdynamics")),
     ("coupling_local_state", "tvb"),
-    *((fixture, "pyrates") for fixture in ("coupling_local_state", "two_inputs", "noise_per_variable", "noise_integration")),
+    *(
+        (fixture, "pyrates")
+        for fixture in (
+            "coupling_local_state",
+            "coupling_named_states",
+            "two_inputs",
+            "noise_per_variable",
+            "noise_integration",
+        )
+    ),
 }
 
 DEFECTS = {
@@ -54,9 +65,7 @@ DEFECTS = {
     ("observations", "jax"): "ignores transient_time and returns the first duration of the run",
     ("delay", "jax"): "integrates a delayed coupling to other values than tvboptim and tvb",
     ("stimulus", "jax"): "fails with a NameError on a stimulus event",
-    ("two_inputs", "jax"): "fails with an AttributeError on a second coupling input",
     ("stimulus", "tvb"): "fails with a NameError on a stimulus event",
-    ("two_inputs", "tvb"): "fails with an IndexError on a second coupling input",
     ("window", "pyrates"): "ignores transient_time",
     ("solver_rk4", "pyrates"): "refuses the spelling rk4, which the schema admits",
     ("coupling_linear", "pyrates"): "ignores per-node initial states",
@@ -74,6 +83,8 @@ DEFECTS = {
     ("coupling_linear", "networkdynamics"): "returns the initial state as a first sample",
     ("coupling_undeclared_states", "networkdynamics"): "returns the initial state as a first sample",
     ("coupling_local_state", "networkdynamics"): "fails with a JuliaError on a post-expression that reads the target state",
+    ("coupling_named_rows", "networkdynamics"): "returns the initial state as a first sample",
+    ("coupling_named_states", "networkdynamics"): "returns the initial state as a first sample",
     ("coupling_nothing_gathered", "networkdynamics"): "returns the initial state as a first sample",
     ("per_node", "networkdynamics"): "fails with a JuliaError on a network that declares no coupling",
     ("noise_per_variable", "networkdynamics"): "fails with a JuliaError on a network that declares no coupling",

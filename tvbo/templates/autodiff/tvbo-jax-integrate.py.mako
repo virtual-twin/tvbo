@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 <%namespace name="events" file="/base/model-events.mako"/>\
+<%namespace name="dfun" file="/base/dfun.mako"/>\
 <%
+import textwrap
+
 import numpy as np
 import networkx as nx
 from sympy import Symbol
@@ -19,8 +22,7 @@ stochastic = (experiment.run_noise if 'experiment' in context.keys() else integr
 is_delayed = experiment.horizon > 1 if 'experiment' in context.keys() else integration.delayed
 jaxcode_obj = lambda obj: model.render_equation(obj, format='jax')
 
-from tvbo.templates.base.utils import get_coupling_terms, referenced_parameters
-_, global_coupling_terms, local_coupling_terms = get_coupling_terms(model)
+from tvbo.templates.base.utils import referenced_parameters
 read_parameters = [str(name) for name in referenced_parameters(model)]
 
 # Identify output derived vars that depend on dfun arguments (must compute in integrate)
@@ -184,13 +186,7 @@ def integrate(state, weights, dt, params_integrate, delay_indices, external_inpu
     % for i, svar in enumerate(model.state_variables.keys()):
     ${svar} = next_state[${i}]
     % endfor
-    ## Unpack coupling terms: cX carries the global rows only, as in base/dfun.mako.
-    % for i, cterm in enumerate(global_coupling_terms):
-    ${cterm} = cX[${i}]
-    % endfor
-    % for cterm in local_coupling_terms:
-    ${cterm} = 0
-    % endfor
+${textwrap.indent(capture(dfun.coupling, model).strip(), '    ')}
     ## Emit model function definitions needed by derived variables
     % for f in (model.functions or {}).values():
     <%

@@ -300,12 +300,17 @@ def to_tvboptim(
     else:
         dyn_obj = None
 
-    # Each coupling input takes the coupling `tvbo.semantics.coupling.wiring` feeds it; a model that declares none takes the couplings as keyed.
+    # Each coupling input takes the coupling `tvbo.semantics.coupling.wiring` feeds it; dynamics passed in ready-made take the couplings as keyed, or the one coupling at their one input.
     if coupling is None and network_couplings(network):
         couplings = network_couplings(network)
         coup_dict = {key: coup_obj.execute("tvboptim") for key, coup_obj in couplings.items()}
-        fed = wiring(dyn_obj, couplings) if dyn_obj is not None else {}
-        coupling = {name: coup_dict[feed.coupling] for name, feed in fed.items()} or coup_dict
+        inputs = getattr(dynamics, "COUPLING_INPUTS", None) or {}
+        if dyn_obj is not None:
+            coupling = {name: coup_dict[feed.coupling] for name, feed in wiring(dyn_obj, couplings).items()} or coup_dict
+        elif len(inputs) == len(coup_dict) == 1:
+            coupling = dict(zip(inputs, coup_dict.values(), strict=True))
+        else:
+            coupling = coup_dict
 
     if dynamics is None or coupling is None:
         raise ValueError(

@@ -36,13 +36,14 @@ def _coupling_split(model):
 
 
 def _coupling_source(model) -> str:
-    """The state every network coupling input reads at the source, ``c_i = Σ_j W_ij s_j``: the one the model transmits (`transmitted_states`); a model without network inputs reads none, and its first state stands in.
+    """The state every network coupling input reads at the source, ``c_i = Σ_j W_ij s_j``: the one the input names, else the one the model transmits (`transmitted_states`); a model without network inputs reads none, and its first state stands in.
 
     Raises:
         ValueError: The model has network inputs and transmits no state: it flags none of several states ``coupling_variable``.
         NotImplementedError: The model transmits several states into several network inputs, which its default coupling feeds one row each (`tvbo.semantics.coupling.wiring`), and the linear response reads one source state for every input.
     """
     from tvbo.semantics.coupling import transmitted_states
+    from tvbo.templates.base.utils import coupling_array_rows
 
     transmitted = transmitted_states(model)
     network = _coupling_split(model)[0]
@@ -56,7 +57,7 @@ def _coupling_source(model) -> str:
         raise NotImplementedError(
             f"{model.name} transmits {transmitted} into its network coupling inputs {network}, one state each, and the linear response reads one source state for every input."
         )
-    return transmitted[0]
+    return transmitted[coupling_array_rows(model)[network[0]]]
 
 
 def _parsed(model, group):
