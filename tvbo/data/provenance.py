@@ -120,10 +120,20 @@ def _git(folder: Path, *arguments: str) -> str | None:
         return None
 
 
-def plan_revision(plan: Path, root: Path) -> str | None:
-    """The version of the document *plan* a run of the study at *root* follows, as ``Activity.plan_revision`` states it: what the kit it is in says (:data:`REVISION_FILE`), else the commit its repository is at, with ``-dirty`` where git reports a change in the plan, in a file it names (:func:`tvbo.utils.study_checks.referenced_files`) or in the study's code. ``None`` for a plan git does not hold, one it ignores included."""
-    from tvbo.utils.study_checks import referenced_files
+def _code_directories(plan: Path, root: Path) -> set[Path]:
+    """The directories the code of the study at *root* that *plan* declares is in: the study's own, the one beside *plan*, and the local one a ``code_source`` names. A ``code_source`` in git states its own version."""
+    from tvbo.utils import _resolve_code_source
     from tvbo.utils.study_layout import study_path
+    from tvbo.utils.yaml_loader import load_as_dict
+
+    directories = {study_path("code_source", base).resolve() for base in (root, plan.parent)}
+    declared = load_as_dict(plan).get("code_source") or {}
+    return directories | ({_resolve_code_source(declared, plan)} if declared.get("path") else set())
+
+
+def plan_revision(plan: Path, root: Path) -> str | None:
+    """The version of the document *plan* a run of the study at *root* follows, as ``Activity.plan_revision`` states it: what the kit it is in says (:data:`REVISION_FILE`), else the commit its repository is at, with ``-dirty`` where git reports a change in the plan, in a file it names (:func:`tvbo.utils.study_checks.referenced_files`) or in the study's code (:func:`_code_directories`), caches and hidden files aside. ``None`` for a plan git does not hold, one it ignores included."""
+    from tvbo.utils.study_checks import is_authored, referenced_files
 
     plan, root = Path(plan).resolve(), Path(root).resolve()
     stated = next((folder / REVISION_FILE for folder in plan.parents if (folder / REVISION_FILE).is_file()), None)
@@ -139,9 +149,15 @@ def plan_revision(plan: Path, root: Path) -> str | None:
     changed = {Path(top, entry[3:]) for entry in status.split("\0") if entry}
     if plan not in changed and not _git(top, "ls-files", "--", str(plan)):
         return None
-    code = study_path("code_source", root).resolve()
-    dirty = any(path.is_relative_to(code) for path in changed) or bool(changed and changed & referenced_files(plan, root))
-    return f"{commit}-dirty" if dirty else commit
+    if not changed:
+        return commit
+    changed |= {path.resolve() for path in changed}
+    in_code = any(
+        path.is_relative_to(directory) and is_authored(path, directory)
+        for directory in _code_directories(plan, root)
+        for path in changed
+    )
+    return f"{commit}-dirty" if in_code or changed & referenced_files(plan, root) else commit
 
 
 def build_provenance(

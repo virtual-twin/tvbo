@@ -341,7 +341,7 @@ def _variables(node) -> set[str]:
     slots = getattr(type(node), "model_fields", ())
     held = [item for slot in _VARIABLES if slot in slots for item in keyed_items(getattr(node, slot), slot)]
     names = {str(name) for name, _ in held}
-    names.update(output for _, variable in held if getattr(variable, "producer", None) for output in bundle_outputs(variable))
+    names.update(output for _, variable in held for output in bundle_outputs(variable))
     models = getattr(node, "dynamics", None) or {} if "dynamics" in slots else {}
     for model in models.values() if isinstance(models, dict) else [models]:
         names |= _variables(model)
