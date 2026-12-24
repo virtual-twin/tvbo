@@ -6,10 +6,8 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="author" content="TVBO Team">
-<meta name="dcterms.date" content="2026-12-11">
 
-<title>OpenMINDS Interoperability – TVB-O Documentation</title>
+<title>openMINDS – TVB-O Documentation</title>
 <style>
 /* Default styles provided by pandoc.
 ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -85,7 +83,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-1cdd96727b61e0050038d279587a02c2.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script src="../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
+<link href="../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
+<link href="../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -117,35 +118,6 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="//unpkg.com/3d-force-graph"></script>
 <script src="../_static/tvbo-icons.js"></script>
 
-  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
-  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
-
-<script type="text/javascript">
-const typesetMath = (el) => {
-  if (window.MathJax) {
-    // MathJax Typeset
-    window.MathJax.typeset([el]);
-  } else if (window.katex) {
-    // KaTeX Render
-    var mathElements = el.getElementsByClassName("math");
-    var macros = [];
-    for (var i = 0; i < mathElements.length; i++) {
-      var texText = mathElements[i].firstChild;
-      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
-        window.katex.render(texText.data, mathElements[i], {
-          displayMode: mathElements[i].classList.contains('display'),
-          throwOnError: false,
-          macros: macros,
-          fleqn: false
-        });
-      }
-    }
-  }
-}
-window.Quarto = {
-  typesetMath
-};
-</script>
 
 <link rel="stylesheet" href="../_static/palette.css">
 <link rel="stylesheet" href="../_static/phases.css">
@@ -745,9 +717,15 @@ window.Quarto = {
         <li class="sidebar-item">
  <span class="menu-text">EXAMPLES &amp; USE-CASES</span>
   </li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">All examples</span></a>
+  </div>
+</li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a href="../examples/index.html" class="sidebar-item-text sidebar-link">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" role="navigation" aria-expanded="false">
  <span class="menu-text">Quick examples</span></a>
           <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
@@ -1433,8 +1411,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/AxisCoordinate.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Axis Coordinate</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/classes/AxisReduction.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Axis Reduction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/Backdrop.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Backdrop</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1493,6 +1483,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/CellGroups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Cell Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/classes/ClassReference.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Class Reference</span></a>
   </div>
@@ -1541,8 +1537,8 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../datamodel/classes/Colormaps.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Colormaps</span></a>
+  <a href="../datamodel/classes/Colormap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Colormap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1573,6 +1569,18 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/classes/ConditionalBlock.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Conditional Block</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/Connector.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Connector</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/ConnectorEnd.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Connector End</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1757,6 +1765,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/Equations.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Equations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/classes/Event.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Event</span></a>
   </div>
@@ -1841,6 +1855,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/Groups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/classes/HeldParameter.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Held Parameter</span></a>
   </div>
@@ -1897,6 +1917,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/classes/LossFunction.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Loss Function</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/Margins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Margins</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1997,6 +2023,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/OutputDims.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Output Dims</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/classes/Palette.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Palette</span></a>
   </div>
@@ -2087,6 +2119,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/PublishedItem.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Published Item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/classes/PublishedValue.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Published Value</span></a>
   </div>
@@ -2149,6 +2187,24 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/classes/ResultEntity.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Result Entity</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/ResultUnit.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Result Unit</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/RowGroups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Row Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/RowTree.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Row Tree</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2473,6 +2529,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/classes/Volume.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Volume</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/Waypoint.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Waypoint</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2884,6 +2946,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/backdrops.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">backdrops</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/backend.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">backend</span></a>
   </div>
@@ -3256,6 +3324,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/colorbar_decimals.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">colorbar_decimals</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/colorbar_ends.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">colorbar_ends</span></a>
   </div>
@@ -3376,6 +3450,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/connectors.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">connectors</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/constructor_args.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">constructor_args</span></a>
   </div>
@@ -3456,6 +3536,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/coordinateSpace.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">coordinate Space</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/coords.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">coords</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3570,6 +3656,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/dash.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">dash</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/dash_cap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">dash_cap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3904,12 +3996,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../datamodel/slots/diverging.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">diverging</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/document.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">document</span></a>
   </div>
@@ -3924,6 +4010,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/domain.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">domain</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/dot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">dot</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4126,6 +4218,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/end.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">end</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/end_tick_reach.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">end_tick_reach</span></a>
   </div>
@@ -4282,6 +4380,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/explored_labels.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">explored_labels</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/explored_values.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">explored_values</span></a>
   </div>
@@ -4312,8 +4416,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/facet.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">facet</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/factor.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">factor</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/fade.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fade</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4482,6 +4598,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/funder.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">funder</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/gap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">gap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4966,6 +5088,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/item.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/jobs.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">jobs</span></a>
   </div>
@@ -5340,6 +5468,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/manufacturer.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">manufacturer</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/margins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">margins</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -5992,12 +6126,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../datamodel/slots/optional.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">optional</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/options.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">options</span></a>
   </div>
@@ -6018,6 +6146,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/orientation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">orientation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/origin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">origin</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6054,6 +6188,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/output.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">output</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/output_dims.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">output_dims</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6100,8 +6240,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/pairwise.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pairwise</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/palette.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">palette</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/panel.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">panel</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6156,6 +6308,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/panel_numbers.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">panel_numbers</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/panel_pad.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">panel_pad</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6304,6 +6462,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/plan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">plan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/platform.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">platform</span></a>
   </div>
@@ -6430,6 +6594,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/published_item.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">published_item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/pulse_width.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">pulse_width</span></a>
   </div>
@@ -6444,6 +6614,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/quantities.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">quantities</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/quantity.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">quantity</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6610,6 +6786,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/reorder.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">reorder</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/repeats.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">repeats</span></a>
   </div>
@@ -6724,8 +6906,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/root.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">root</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/rotation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">rotation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/row_groups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">row_groups</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6744,6 +6938,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/row_labels.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">row_labels</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/row_tree.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">row_tree</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6892,12 +7092,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../datamodel/slots/sequential.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sequential</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/session.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">session</span></a>
   </div>
@@ -6952,6 +7146,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/share_color.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">share_color</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/share_x.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">share_x</span></a>
   </div>
@@ -6982,6 +7182,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/side.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">side</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/sigma.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">sigma</span></a>
   </div>
@@ -7008,6 +7214,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/size.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">size</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/skips_padding_along.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">skips_padding_along</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7144,6 +7356,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/start.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">start</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/started_at.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">started_at</span></a>
   </div>
@@ -7182,6 +7400,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/status.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">status</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/stdout.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">stdout</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7540,6 +7764,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/text_hinting.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">text_hinting</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/text_scale.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">text_scale</span></a>
   </div>
@@ -7710,6 +7940,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/title_scale.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">title_scale</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/title_used.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">title_used</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7888,6 +8124,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/unit_format.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">unit_format</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/units.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">units</span></a>
   </div>
@@ -8004,6 +8246,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/vertices_field.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">vertices_field</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/via.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">via</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -9435,6 +9683,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../api/behaviour/exploration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exploration</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../api/behaviour/figure.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Figure</span></a>
   </div>
@@ -9965,6 +10219,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../api/data/result_units.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Result Units</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../api/data/study_manifest.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study Manifest</span></a>
   </div>
@@ -10195,6 +10455,12 @@ window.Quarto = {
  <span class="menu-text">System</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../api/parse/text.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Text</span></a>
+  </div>
+</li>
       </ul>
   </li>
           <li class="sidebar-item sidebar-item-section">
@@ -10246,6 +10512,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../api/plot/dynamics_layout.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Dynamics Layout</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../api/plot/equation_graph.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Equation Graph</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -10595,11 +10867,13 @@ window.Quarto = {
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#overview" id="toc-overview" class="nav-link active" data-scroll-target="#overview">Overview</a></li>
-  <li><a href="#define-a-simulation-experiment" id="toc-define-a-simulation-experiment" class="nav-link" data-scroll-target="#define-a-simulation-experiment">Define a Simulation Experiment</a></li>
-  <li><a href="#export-to-openminds-json-ld" id="toc-export-to-openminds-json-ld" class="nav-link" data-scroll-target="#export-to-openminds-json-ld">Export to OpenMINDS JSON-LD</a></li>
-  <li><a href="#import-from-openminds-json-ld" id="toc-import-from-openminds-json-ld" class="nav-link" data-scroll-target="#import-from-openminds-json-ld">Import from OpenMINDS JSON-LD</a></li>
-  <li><a href="#convert-back-to-yaml" id="toc-convert-back-to-yaml" class="nav-link" data-scroll-target="#convert-back-to-yaml">Convert Back to YAML</a></li>
+  <li><a href="#run-a-study" id="toc-run-a-study" class="nav-link active" data-scroll-target="#run-a-study">Run a study</a></li>
+  <li><a href="#export" id="toc-export" class="nav-link" data-scroll-target="#export">Export</a></li>
+  <li><a href="#import" id="toc-import" class="nav-link" data-scroll-target="#import">Import</a></li>
+  <li><a href="#round-trips" id="toc-round-trips" class="nav-link" data-scroll-target="#round-trips">Round trips</a></li>
+  <li><a href="#from-the-command-line" id="toc-from-the-command-line" class="nav-link" data-scroll-target="#from-the-command-line">From the command line</a></li>
+  <li><a href="#how-tvb-o-corresponds-to-openminds" id="toc-how-tvb-o-corresponds-to-openminds" class="nav-link" data-scroll-target="#how-tvb-o-corresponds-to-openminds">How TVB-O corresponds to openMINDS</a></li>
+  <li><a href="#describe-a-tvb-o-dataset-in-openminds" id="toc-describe-a-tvb-o-dataset-in-openminds" class="nav-link" data-scroll-target="#describe-a-tvb-o-dataset-in-openminds">Describe a TVB-O dataset in openMINDS</a></li>
   </ul>
 <div class="toc-actions"><ul><li><a href="https://github.com/virtual-twin/tvbo/edit/main/Interoperability/OpenMINDS.qmd" class="toc-action"><i class="bi bi-github"></i>Edit this page</a></li><li><a href="https://github.com/virtual-twin/tvbo/issues/new/choose" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
     </div>
@@ -10608,27 +10882,15 @@ window.Quarto = {
 
 <header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../6-share/index.html">SHARE</a></li><li class="breadcrumb-item"><a href="../Interoperability/OpenMINDS.html">openMINDS</a></li></ol></nav>
 <div class="quarto-title">
-<div class="quarto-title-block"><div><h1 class="title">OpenMINDS Interoperability</h1><button type="button" class="btn code-tools-button dropdown-toggle" id="quarto-code-tools-menu" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi"></i> Code</button><ul class="dropdown-menu dropdown-menu-end" aria-labelelledby="quarto-code-tools-menu"><li><a id="quarto-show-all-code" class="dropdown-item" href="javascript:void(0)" role="button">Show All Code</a></li><li><a id="quarto-hide-all-code" class="dropdown-item" href="javascript:void(0)" role="button">Hide All Code</a></li><li><hr class="dropdown-divider"></li><li><a id="quarto-view-source" class="dropdown-item" href="javascript:void(0)" role="button">View Source</a></li></ul></div></div>
-<p class="subtitle lead">Exporting TVBO simulations to OpenMINDS JSON-LD</p>
+<div class="quarto-title-block"><div><h1 class="title">openMINDS</h1><button type="button" class="btn code-tools-button dropdown-toggle" id="quarto-code-tools-menu" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi"></i> Code</button><ul class="dropdown-menu dropdown-menu-end" aria-labelelledby="quarto-code-tools-menu"><li><a id="quarto-show-all-code" class="dropdown-item" href="javascript:void(0)" role="button">Show All Code</a></li><li><a id="quarto-hide-all-code" class="dropdown-item" href="javascript:void(0)" role="button">Hide All Code</a></li><li><hr class="dropdown-divider"></li><li><a id="quarto-view-source" class="dropdown-item" href="javascript:void(0)" role="button">View Source</a></li></ul></div></div>
+<p class="subtitle lead">The runs of a study as an openMINDS v5.0 graph</p>
 </div>
 
 
 
 <div class="quarto-title-meta">
 
-    <div>
-    <div class="quarto-title-meta-heading">Author</div>
-    <div class="quarto-title-meta-contents">
-             <p>TVBO Team </p>
-          </div>
-  </div>
     
-    <div>
-    <div class="quarto-title-meta-heading">Published</div>
-    <div class="quarto-title-meta-contents">
-      <p class="date">December 11, 2026</p>
-    </div>
-  </div>
   
     
   </div>
@@ -10639,584 +10901,350 @@ window.Quarto = {
 
 
 <nav class="tvbo-phase tvbo-phase--share" style="--phase-color:#bf869c" aria-label="Documentation phase"><span class="tvbo-phase__n">6</span><i class="fa-solid fa-share-nodes" aria-hidden="true"></i><span class="tvbo-phase__name">Share</span></nav>
-<section id="overview" class="level2">
-<h2 class="anchored" data-anchor-id="overview">Overview</h2>
-<p>TVBO provides bidirectional interoperability with <a href="https://openminds.ebrains.eu/">OpenMINDS</a>, enabling:</p>
-<ul>
-<li><strong>Export</strong> simulation experiments to OpenMINDS-compatible JSON-LD</li>
-<li><strong>Import</strong> OpenMINDS JSON-LD back into TVBO objects</li>
-<li><strong>Integration</strong> with EBRAINS Knowledge Graph</li>
-</ul>
-</section>
-<section id="define-a-simulation-experiment" class="level2">
-<h2 class="anchored" data-anchor-id="define-a-simulation-experiment">Define a Simulation Experiment</h2>
-<p>The most readable way to define an experiment is using <strong>pure YAML</strong> with <code>SimulationExperiment.from_string()</code>:</p>
+<p><a href="https://openminds.docs.om-i.org/">openMINDS</a> is the metadata framework of the EBRAINS research infrastructure: schemas for datasets, models, software and computations, and libraries of controlled terms such as techniques and content types. <code>tvbo.adapters.openminds</code> describes the runs a study recorded as an openMINDS v5.0 graph in JSON-LD, and reads such a graph back into the TVB-O study or experiment it describes.</p>
+<p>openMINDS records what was done: which computation ran, in which environment, what it read and what it wrote. Everything a run needs to be repeated, the model, the network, the integrator and the rest, stays in the TVB-O documents the graph names. So the graph is read off what a run recorded, and importing it loads those documents, which loses nothing.</p>
+<p>The graph is built and validated with openMINDS’ own Python library, which the <code>openminds</code> extra installs:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">"tvbo[openminds]"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="run-a-study" class="level2">
+<h2 class="anchored" data-anchor-id="run-a-study">Run a study</h2>
+<p>A study with one experiment, a three-node network of damped oscillators, written to a new dataset folder:</p>
 <div id="setup" class="cell" data-execution_count="1">
 <details class="code-fold">
 <summary>Code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> json</span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo.classes.experiment <span class="im">import</span> SimulationExperiment</span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> json</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> tempfile</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pathlib <span class="im">import</span> Path</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> SimulationExperiment, SimulationStudy</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
-<div id="75aa5058" class="cell" data-execution_count="2">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>yaml_definition <span class="op">=</span> <span class="st">"""</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="st">id: 1</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="st">label: Three-Node Oscillator Network</span></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="st">description: &gt;</span></span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="st">  A simple 3-node network simulation using a damped harmonic oscillator model.</span></span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="st">  Demonstrates round-trip conversion to/from OpenMINDS JSON-LD.</span></span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="st"># Custom oscillator model (avoids ontology lookup)</span></span>
-<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="st">dynamics:</span></span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="st">  name: TEST_Oscillator</span></span>
-<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="st">  label: Damped Harmonic Oscillator</span></span>
-<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="st">  description: Simple 2D oscillator for testing</span></span>
-<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="st">  system_type: continuous</span></span>
-<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="st">  state_variables:</span></span>
-<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a><span class="st">    x:</span></span>
-<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="st">      name: x</span></span>
-<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="st">      label: Position</span></span>
-<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="st">      equation:</span></span>
-<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="st">        lhs: d(x)/dt</span></span>
-<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="st">        rhs: y</span></span>
-<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a><span class="st">      domain: {lo: -10.0, hi: 10.0}</span></span>
-<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a><span class="st">      variable_of_interest: true</span></span>
-<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a><span class="st">      initial_value: 1.0</span></span>
-<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a><span class="st">    y:</span></span>
-<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a><span class="st">      name: y</span></span>
-<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a><span class="st">      label: Velocity</span></span>
-<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a><span class="st">      equation:</span></span>
-<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a><span class="st">        lhs: d(y)/dt</span></span>
-<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a><span class="st">        rhs: -omega**2 * x - gamma * y + k * c_in</span></span>
-<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a><span class="st">      coupling_variable: true</span></span>
-<span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a><span class="st">      initial_value: 0.0</span></span>
-<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a><span class="st">  parameters:</span></span>
-<span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a><span class="st">    omega:</span></span>
-<span id="cb2-37"><a href="#cb2-37" aria-hidden="true" tabindex="-1"></a><span class="st">      name: omega</span></span>
-<span id="cb2-38"><a href="#cb2-38" aria-hidden="true" tabindex="-1"></a><span class="st">      label: Angular frequency</span></span>
-<span id="cb2-39"><a href="#cb2-39" aria-hidden="true" tabindex="-1"></a><span class="st">      value: 1.0</span></span>
-<span id="cb2-40"><a href="#cb2-40" aria-hidden="true" tabindex="-1"></a><span class="st">      unit: rad/s</span></span>
-<span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a><span class="st">    gamma:</span></span>
-<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a><span class="st">      name: gamma</span></span>
-<span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a><span class="st">      label: Damping coefficient</span></span>
-<span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a><span class="st">      value: 0.1</span></span>
-<span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a><span class="st">    k:</span></span>
-<span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a><span class="st">      name: k</span></span>
-<span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a><span class="st">      label: Coupling strength</span></span>
-<span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a><span class="st">      value: 0.05</span></span>
-<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a><span class="st">  coupling_inputs:</span></span>
-<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a><span class="st">    c_in:</span></span>
-<span id="cb2-52"><a href="#cb2-52" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-53"><a href="#cb2-53" aria-hidden="true" tabindex="-1"></a><span class="st"># 3-node network with connectivity</span></span>
-<span id="cb2-54"><a href="#cb2-54" aria-hidden="true" tabindex="-1"></a><span class="st">network:</span></span>
-<span id="cb2-55"><a href="#cb2-55" aria-hidden="true" tabindex="-1"></a><span class="st">  number_of_nodes: 3</span></span>
-<span id="cb2-56"><a href="#cb2-56" aria-hidden="true" tabindex="-1"></a><span class="st">  nodes:</span></span>
-<span id="cb2-57"><a href="#cb2-57" aria-hidden="true" tabindex="-1"></a><span class="st">    - id: 0</span></span>
-<span id="cb2-58"><a href="#cb2-58" aria-hidden="true" tabindex="-1"></a><span class="st">      label: Region_A</span></span>
-<span id="cb2-59"><a href="#cb2-59" aria-hidden="true" tabindex="-1"></a><span class="st">    - id: 1</span></span>
-<span id="cb2-60"><a href="#cb2-60" aria-hidden="true" tabindex="-1"></a><span class="st">      label: Region_B</span></span>
-<span id="cb2-61"><a href="#cb2-61" aria-hidden="true" tabindex="-1"></a><span class="st">    - id: 2</span></span>
-<span id="cb2-62"><a href="#cb2-62" aria-hidden="true" tabindex="-1"></a><span class="st">      label: Region_C</span></span>
-<span id="cb2-63"><a href="#cb2-63" aria-hidden="true" tabindex="-1"></a><span class="st">  edges:</span></span>
-<span id="cb2-64"><a href="#cb2-64" aria-hidden="true" tabindex="-1"></a><span class="st">    - source: 0</span></span>
-<span id="cb2-65"><a href="#cb2-65" aria-hidden="true" tabindex="-1"></a><span class="st">      target: 1</span></span>
-<span id="cb2-66"><a href="#cb2-66" aria-hidden="true" tabindex="-1"></a><span class="st">      parameters:</span></span>
-<span id="cb2-67"><a href="#cb2-67" aria-hidden="true" tabindex="-1"></a><span class="st">        weight: </span><span class="sc">{value: 0.5}</span></span>
-<span id="cb2-68"><a href="#cb2-68" aria-hidden="true" tabindex="-1"></a><span class="st">    - source: 1</span></span>
-<span id="cb2-69"><a href="#cb2-69" aria-hidden="true" tabindex="-1"></a><span class="st">      target: 0</span></span>
-<span id="cb2-70"><a href="#cb2-70" aria-hidden="true" tabindex="-1"></a><span class="st">      parameters:</span></span>
-<span id="cb2-71"><a href="#cb2-71" aria-hidden="true" tabindex="-1"></a><span class="st">        weight: </span><span class="sc">{value: 0.5}</span></span>
-<span id="cb2-72"><a href="#cb2-72" aria-hidden="true" tabindex="-1"></a><span class="st">    - source: 1</span></span>
-<span id="cb2-73"><a href="#cb2-73" aria-hidden="true" tabindex="-1"></a><span class="st">      target: 2</span></span>
-<span id="cb2-74"><a href="#cb2-74" aria-hidden="true" tabindex="-1"></a><span class="st">      parameters:</span></span>
-<span id="cb2-75"><a href="#cb2-75" aria-hidden="true" tabindex="-1"></a><span class="st">        weight: </span><span class="sc">{value: 0.3}</span></span>
-<span id="cb2-76"><a href="#cb2-76" aria-hidden="true" tabindex="-1"></a><span class="st">    - source: 2</span></span>
-<span id="cb2-77"><a href="#cb2-77" aria-hidden="true" tabindex="-1"></a><span class="st">      target: 1</span></span>
-<span id="cb2-78"><a href="#cb2-78" aria-hidden="true" tabindex="-1"></a><span class="st">      parameters:</span></span>
-<span id="cb2-79"><a href="#cb2-79" aria-hidden="true" tabindex="-1"></a><span class="st">        weight: </span><span class="sc">{value: 0.3}</span></span>
-<span id="cb2-80"><a href="#cb2-80" aria-hidden="true" tabindex="-1"></a><span class="st">    - source: 0</span></span>
-<span id="cb2-81"><a href="#cb2-81" aria-hidden="true" tabindex="-1"></a><span class="st">      target: 2</span></span>
-<span id="cb2-82"><a href="#cb2-82" aria-hidden="true" tabindex="-1"></a><span class="st">      parameters:</span></span>
-<span id="cb2-83"><a href="#cb2-83" aria-hidden="true" tabindex="-1"></a><span class="st">        weight: </span><span class="sc">{value: 0.2}</span></span>
-<span id="cb2-84"><a href="#cb2-84" aria-hidden="true" tabindex="-1"></a><span class="st">    - source: 2</span></span>
-<span id="cb2-85"><a href="#cb2-85" aria-hidden="true" tabindex="-1"></a><span class="st">      target: 0</span></span>
-<span id="cb2-86"><a href="#cb2-86" aria-hidden="true" tabindex="-1"></a><span class="st">      parameters:</span></span>
-<span id="cb2-87"><a href="#cb2-87" aria-hidden="true" tabindex="-1"></a><span class="st">        weight: </span><span class="sc">{value: 0.2}</span></span>
-<span id="cb2-88"><a href="#cb2-88" aria-hidden="true" tabindex="-1"></a><span class="st">  coupling:</span></span>
-<span id="cb2-89"><a href="#cb2-89" aria-hidden="true" tabindex="-1"></a><span class="st">    Linear:</span></span>
-<span id="cb2-90"><a href="#cb2-90" aria-hidden="true" tabindex="-1"></a><span class="st">      label: Linear Diffusive Coupling</span></span>
-<span id="cb2-91"><a href="#cb2-91" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-92"><a href="#cb2-92" aria-hidden="true" tabindex="-1"></a><span class="st"># Integration settings</span></span>
-<span id="cb2-93"><a href="#cb2-93" aria-hidden="true" tabindex="-1"></a><span class="st">integration:</span></span>
-<span id="cb2-94"><a href="#cb2-94" aria-hidden="true" tabindex="-1"></a><span class="st">  method: heun</span></span>
-<span id="cb2-95"><a href="#cb2-95" aria-hidden="true" tabindex="-1"></a><span class="st">  step_size: 0.1</span></span>
-<span id="cb2-96"><a href="#cb2-96" aria-hidden="true" tabindex="-1"></a><span class="st">  duration: 100.0</span></span>
-<span id="cb2-97"><a href="#cb2-97" aria-hidden="true" tabindex="-1"></a><span class="st">  time_scale: s</span></span>
-<span id="cb2-98"><a href="#cb2-98" aria-hidden="true" tabindex="-1"></a><span class="st">"""</span></span>
-<span id="cb2-99"><a href="#cb2-99" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-100"><a href="#cb2-100" aria-hidden="true" tabindex="-1"></a><span class="co"># Step 1: Create experiment from YAML string</span></span>
-<span id="cb2-101"><a href="#cb2-101" aria-hidden="true" tabindex="-1"></a>experiment <span class="op">=</span> SimulationExperiment.from_string(yaml_definition)</span>
-<span id="cb2-102"><a href="#cb2-102" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-103"><a href="#cb2-103" aria-hidden="true" tabindex="-1"></a>Markdown(experiment.generate_report())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div id="9f775da9" class="cell" data-execution_count="2">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>study_yaml <span class="op">=</span> <span class="st">"""</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="st">tvbo_class: tvbo:SimulationStudy</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="st">citekey: Oscillators</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="st">title: Three coupled damped oscillators</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="st">experiments:</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="st">  - id: 1</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="st">    label: Three-Node Oscillator Network</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="st">    dynamics:</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="st">      name: DampedOscillator</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="st">      label: Damped Harmonic Oscillator</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="st">      system_type: continuous</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="st">      state_variables:</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a><span class="st">        x:</span></span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a><span class="st">          equation: {lhs: d(x)/dt, rhs: y}</span></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a><span class="st">          variable_of_interest: true</span></span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a><span class="st">          initial_value: 1.0</span></span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a><span class="st">        y:</span></span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a><span class="st">          equation: {lhs: d(y)/dt, rhs: -omega**2 * x - gamma * y + k * c_in}</span></span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a><span class="st">          coupling_variable: true</span></span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a><span class="st">          initial_value: 0.0</span></span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a><span class="st">      parameters:</span></span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a><span class="st">        omega: </span><span class="sc">{value: 1.0}</span></span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a><span class="st">        gamma: </span><span class="sc">{value: 0.1}</span></span>
+<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a><span class="st">        k: </span><span class="sc">{value: 0.05}</span></span>
+<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a><span class="st">      coupling_inputs:</span></span>
+<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a><span class="st">        c_in:</span></span>
+<span id="cb3-27"><a href="#cb3-27" aria-hidden="true" tabindex="-1"></a><span class="st">    network:</span></span>
+<span id="cb3-28"><a href="#cb3-28" aria-hidden="true" tabindex="-1"></a><span class="st">      number_of_nodes: 3</span></span>
+<span id="cb3-29"><a href="#cb3-29" aria-hidden="true" tabindex="-1"></a><span class="st">      edges:</span></span>
+<span id="cb3-30"><a href="#cb3-30" aria-hidden="true" tabindex="-1"></a><span class="st">        - {source: 0, target: 1, parameters: {weight: </span><span class="sc">{value: 0.5}}}</span></span>
+<span id="cb3-31"><a href="#cb3-31" aria-hidden="true" tabindex="-1"></a><span class="st">        - {source: 1, target: 0, parameters: {weight: </span><span class="sc">{value: 0.5}}}</span></span>
+<span id="cb3-32"><a href="#cb3-32" aria-hidden="true" tabindex="-1"></a><span class="st">        - {source: 1, target: 2, parameters: {weight: </span><span class="sc">{value: 0.3}}}</span></span>
+<span id="cb3-33"><a href="#cb3-33" aria-hidden="true" tabindex="-1"></a><span class="st">        - {source: 2, target: 1, parameters: {weight: </span><span class="sc">{value: 0.3}}}</span></span>
+<span id="cb3-34"><a href="#cb3-34" aria-hidden="true" tabindex="-1"></a><span class="st">      coupling:</span></span>
+<span id="cb3-35"><a href="#cb3-35" aria-hidden="true" tabindex="-1"></a><span class="st">        Linear: </span><span class="sc">{}</span></span>
+<span id="cb3-36"><a href="#cb3-36" aria-hidden="true" tabindex="-1"></a><span class="st">    integration:</span></span>
+<span id="cb3-37"><a href="#cb3-37" aria-hidden="true" tabindex="-1"></a><span class="st">      method: heun</span></span>
+<span id="cb3-38"><a href="#cb3-38" aria-hidden="true" tabindex="-1"></a><span class="st">      step_size: 0.1</span></span>
+<span id="cb3-39"><a href="#cb3-39" aria-hidden="true" tabindex="-1"></a><span class="st">      duration: 100.0</span></span>
+<span id="cb3-40"><a href="#cb3-40" aria-hidden="true" tabindex="-1"></a><span class="st">"""</span></span>
+<span id="cb3-41"><a href="#cb3-41" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-42"><a href="#cb3-42" aria-hidden="true" tabindex="-1"></a>root <span class="op">=</span> Path(tempfile.mkdtemp())</span>
+<span id="cb3-43"><a href="#cb3-43" aria-hidden="true" tabindex="-1"></a>spec <span class="op">=</span> root <span class="op">/</span> <span class="st">"Oscillators.yaml"</span></span>
+<span id="cb3-44"><a href="#cb3-44" aria-hidden="true" tabindex="-1"></a>spec.write_text(study_yaml)</span>
+<span id="cb3-45"><a href="#cb3-45" aria-hidden="true" tabindex="-1"></a>SimulationStudy.from_file(<span class="bu">str</span>(spec)).run()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stderr">
 <pre><code>* Owlready2 * Warning: ignoring cyclic subclass of/subproperty of, involving:
   http://uri.interlex.org/tgbugs/uris/readable/atlas/Space
-</code></pre>
-</div>
-<div class="cell-output cell-output-display cell-output-markdown" data-execution_count="2">
-<p><strong>Three-Node Oscillator Network</strong></p>
-<p>A simple 3-node network simulation using a damped harmonic oscillator model. Demonstrates round-trip conversion to/from OpenMINDS JSON-LD.</p>
-<p><strong>Local Dynamics: Damped Harmonic Oscillator</strong></p>
-<p>Simple 2D oscillator for testing</p>
-<p>system: continuous; autonomous: True; modes: 1; state variables: 2; parameters: 3.</p>
-<p><strong>State Equations</strong></p>
-<p><span class="math display">\[\dot{x} = y\]</span> <span class="math display">\[\dot{y} = c_{in} k - \gamma y - x \omega^{2}\]</span></p>
-<p><strong>State Variables</strong></p>
-<table class="caption-top table table-sm table-striped small">
-<colgroup>
-<col style="width: 11%">
-<col style="width: 16%">
-<col style="width: 27%">
-<col style="width: 21%">
-<col style="width: 22%">
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Variable</th>
-<th style="text-align: left;">Initial Value</th>
-<th style="text-align: left;">Equation</th>
-<th style="text-align: left;">Domain / Sampling</th>
-<th style="text-align: left;">Flags</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><span class="math inline">\(x\)</span></td>
-<td style="text-align: left;">1</td>
-<td style="text-align: left;">differential (order 1)</td>
-<td style="text-align: left;">[-10, 10]</td>
-<td style="text-align: left;">recorded</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><span class="math inline">\(y\)</span></td>
-<td style="text-align: left;">0</td>
-<td style="text-align: left;">differential (order 1)</td>
-<td style="text-align: left;"></td>
-<td style="text-align: left;">coupling, recorded</td>
-</tr>
-</tbody>
-</table>
-<p><strong>Parameters</strong></p>
-<table class="caption-top table table-sm table-striped small">
-<thead>
-<tr class="header">
-<th style="text-align: left;">Parameter</th>
-<th style="text-align: right;">Value</th>
-<th style="text-align: left;">Unit</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><span class="math inline">\(\omega\)</span></td>
-<td style="text-align: right;">1</td>
-<td style="text-align: left;"><span class="math inline">\(\frac{\mathrm{rad}}{\mathrm{s}}\)</span></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><span class="math inline">\(\gamma\)</span></td>
-<td style="text-align: right;">0.1</td>
-<td style="text-align: left;"></td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;"><span class="math inline">\(k\)</span></td>
-<td style="text-align: right;">0.05</td>
-<td style="text-align: left;"></td>
-</tr>
-</tbody>
-</table>
-<p><strong>Dimensional Check</strong></p>
-<table class="caption-top table table-sm table-striped small">
-<thead>
-<tr class="header">
-<th style="text-align: left;">Equation</th>
-<th style="text-align: left;">Dimensional check</th>
-<th style="text-align: left;">Detail</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><span class="math inline">\(\dot{x}\)</span></td>
-<td style="text-align: left;">underdetermined</td>
-<td style="text-align: left;">x has no declared unit</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><span class="math inline">\(\dot{y}\)</span></td>
-<td style="text-align: left;">underdetermined</td>
-<td style="text-align: left;">y has no declared unit</td>
-</tr>
-</tbody>
-</table>
-<p><strong>Coupling Inputs</strong></p>
-<table class="caption-top table table-sm table-striped small">
-<thead>
-<tr class="header">
-<th style="text-align: left;">Input</th>
-<th style="text-align: left;">Source</th>
-<th style="text-align: right;">Dimension</th>
-<th style="text-align: left;">Keys</th>
-<th style="text-align: left;">Description</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">c_in</td>
-<td style="text-align: left;">—</td>
-<td style="text-align: right;">1</td>
-<td style="text-align: left;">—</td>
-<td style="text-align: left;"></td>
-</tr>
-</tbody>
-</table>
-<p><strong>Brain Network</strong></p>
-<table class="caption-top table table-sm table-striped small">
-<thead>
-<tr class="header">
-<th style="text-align: left;">Setting</th>
-<th style="text-align: left;">Value</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Regions</td>
-<td style="text-align: left;">3</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Conduction velocity</td>
-<td style="text-align: left;">3.0 mm_per_ms</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Distance unit</td>
-<td style="text-align: left;">mm</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Nodes</td>
-<td style="text-align: left;">3 explicit nodes</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Edges</td>
-<td style="text-align: left;">6 explicit edges</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Weights</td>
-<td style="text-align: left;">shape=3x3, dtype=float64</td>
-</tr>
-</tbody>
-</table>
-<p><strong>Coupling: Linear Diffusive Coupling</strong></p>
-<p><span class="math display">\[c = b + a \cdot \sum_{j=0}^{-1 + N} x_{j} \cdot {w}_{i,j}\]</span></p>
-<table class="caption-top table table-sm table-striped small">
-<thead>
-<tr class="header">
-<th style="text-align: left;">Property</th>
-<th style="text-align: left;">Value</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Delays</td>
-<td style="text-align: left;">enabled</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Symmetry</td>
-<td style="text-align: left;">directed</td>
-</tr>
-</tbody>
-</table>
-<p><strong>Pre-synaptic:</strong> <span class="math inline">\(c_{\text{pre}} = x_{j}\)</span></p>
-<p><strong>Post-synaptic:</strong> <span class="math inline">\(c_{\text{post}} = b + a \cdot gx\)</span></p>
-<table class="caption-top table table-sm table-striped small">
-<colgroup>
-<col style="width: 14%">
-<col style="width: 14%">
-<col style="width: 70%">
-</colgroup>
-<thead>
-<tr class="header">
-<th style="text-align: left;">Parameter</th>
-<th style="text-align: right;">Value</th>
-<th style="text-align: left;">Description</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;"><span class="math inline">\(b\)</span></td>
-<td style="text-align: right;">0</td>
-<td style="text-align: left;">Shifts the base of the connection strength while maintaining the absolute difference between different values.</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;"><span class="math inline">\(a\)</span></td>
-<td style="text-align: right;">0.0039</td>
-<td style="text-align: left;">Linear scaling factor of the coupled (delayed) input.</td>
-</tr>
-</tbody>
-</table>
-<p><strong>Numerical Integration</strong></p>
-<table class="caption-top table table-sm table-striped small">
-<thead>
-<tr class="header">
-<th style="text-align: left;">Setting</th>
-<th style="text-align: left;">Value</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">Method</td>
-<td style="text-align: left;">heun</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Time step</td>
-<td style="text-align: left;"><span class="math inline">\(\Delta t = 0.1\)</span> ms</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Duration</td>
-<td style="text-align: left;">100.0 ms</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Absolute tolerance</td>
-<td style="text-align: left;">1e-10</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Relative tolerance</td>
-<td style="text-align: left;">1e-10</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">Stages</td>
-<td style="text-align: left;">2</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Delayed state history</td>
-<td style="text-align: left;">True</td>
-</tr>
-</tbody>
-</table>
-<p><strong>Integration Update Expressions</strong></p>
-<p><span class="math display">\[X_{1} = X + noise + dX_{0} \cdot dt + dt \cdot stimulus\]</span> <span class="math display">\[dX = \frac{dt \cdot \left(dX_{0} + dX_{1}\right)}{2}\]</span></p>
-</div>
-</div>
-<div id="fe256d9c" class="cell" data-execution_count="3">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>experiment.run().integration.plot()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<div class="cell-output cell-output-stderr">
-<pre><code>INFO [tvbo.run] [+0s] STEP 1: Running simulation...
-INFO [tvbo.run] [+0s]   Simulation period: 100.0 s, dt: 0.1 s
+
+INFO [tvbo.run] [+0s] STEP 1: Running simulation...
+INFO [tvbo.run] [+0s]   Simulation period: 100.0 ms, dt: 0.1 ms
 INFO [tvbo.run] [+0s]   Simulation complete.
-INFO [tvbo.run] [+0s] Experiment complete.</code></pre>
+INFO [tvbo.run] [+0s] Experiment complete.
+INFO [tvbo.run.study] done: ExperimentResult
+INFO [tvbo.run.study] wrote ['/tmp/tmp1q5pi4p0/derivatives/tvbo/exp-1_model-DampedOscillator_result.h5', '/tmp/tmp1q5pi4p0/derivatives/tvbo/exp-1_model-DampedOscillator_result.yaml', '/tmp/tmp1q5pi4p0/derivatives/tvbo/dataset_description.json']</code></pre>
 </div>
-<div class="cell-output cell-output-display" data-execution_count="3">
-<div>
-<figure class="figure">
-<p><img src="OpenMINDS_files/figure-html/cell-4-output-2.png" width="1900" height="1312" class="figure-img"></p>
-</figure>
-</div>
+<div class="cell-output cell-output-display" data-execution_count="2">
+<pre><code>StudyResult(experiments=['exp-1'], figures=[], results_root='/tmp/tmp1q5pi4p0/derivatives/tvbo')</code></pre>
 </div>
 </div>
+<p>The run wrote its result container to <code>derivatives/tvbo/</code> and, in the container’s YAML sidecar, the frozen experiment and a record of the run: the command, the clock, the environment, the files it read and the checksum of what it wrote.</p>
 </section>
-<section id="export-to-openminds-json-ld" class="level2">
-<h2 class="anchored" data-anchor-id="export-to-openminds-json-ld">Export to OpenMINDS JSON-LD</h2>
-<div id="f7655984" class="cell" data-execution_count="4">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Step 2: Convert to OpenMINDS JSON-LD</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>jsonld <span class="op">=</span> experiment.to_openminds(base_id<span class="op">=</span><span class="st">"https://example.org/simulations"</span>)</span>
+<section id="export" class="level2">
+<h2 class="anchored" data-anchor-id="export">Export</h2>
+<p><code>to_openminds</code> builds the graph of the recorded runs, validates it against openMINDS v5.0, and returns it as JSON-LD; given a path, it also writes it there. A graph that does not validate is never written. Each run becomes a <code>Simulation</code>, and the study a <code>WorkflowExecution</code> with its runs as stages, configured by the study document:</p>
+<div id="8ee46ab4" class="cell" data-execution_count="3">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>study <span class="op">=</span> SimulationStudy.from_file(<span class="bu">str</span>(spec))</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>graph <span class="op">=</span> study.to_openminds(root <span class="op">/</span> <span class="st">"Oscillators.jsonld"</span>)</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"JSON-LD preview:"</span>)</span>
-<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(json.dumps(jsonld, indent<span class="op">=</span><span class="dv">2</span>, default<span class="op">=</span><span class="bu">str</span>)[:<span class="dv">1500</span>])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>simulation <span class="op">=</span> <span class="bu">next</span>(node <span class="cf">for</span> node <span class="kw">in</span> graph[<span class="st">"@graph"</span>] <span class="cf">if</span> node[<span class="st">"@type"</span>].endswith(<span class="st">"/Simulation"</span>))</span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(json.dumps(simulation, indent<span class="op">=</span><span class="dv">2</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
-<pre><code>JSON-LD preview:
-{
-  "@context": {
-    "@vocab": "https://openminds.ebrains.eu/vocab/",
-    "tvbo": "https://w3id.org/tvbo/",
-    "sands": "https://openminds.ebrains.eu/sands/",
-    "core": "https://openminds.ebrains.eu/core/",
-    "computation": "https://openminds.ebrains.eu/computation/"
+<pre><code>{
+  "@id": "https://w3id.org/tvbo/exp/Oscillators/exp-1",
+  "@type": "https://openminds.om-i.org/types/Simulation",
+  "description": "Run as `ipykernel_launcher.py -f /tmp/tmp42wa23vg.json --HistoryManager.hist_file=:memory:`.",
+  "endTime": "2026-12-24T19:40:05+00:00",
+  "environment": {
+    "@id": "_:000004"
   },
-  "@type": "tvbo:SimulationExperiment",
-  "id": 1,
-  "model": "TEST_Oscillator",
-  "part": "main",
-  "description": "A simple 3-node network simulation using a damped harmonic oscillator model. Demonstrates round-trip conversion to/from OpenMINDS JSON-LD.\n",
-  "label": "Three-Node Oscillator Network",
-  "dynamics": {
-    "name": "TEST_Oscillator",
-    "label": "Damped Harmonic Oscillator",
-    "parameters": {
-      "omega": {
-        "name": "omega",
-        "label": "Angular frequency",
-        "value": 1.0,
-        "unit": "rad_per_s"
-      },
-      "gamma": {
-        "name": "gamma",
-        "label": "Damping coefficient",
-        "value": 0.1
-      },
-      "k": {
-        "name": "k",
-        "label": "Coupling strength",
-        "value": 0.05
-      }
+  "input": [
+    {
+      "@id": "_:000008"
+    }
+  ],
+  "lookupLabel": "exp1",
+  "output": [
+    {
+      "@id": "_:000009"
     },
-    "description": "Simple 2D oscillator for testing",
-    "coupling_inputs": {
-      "c_in": {
-        "name": "c_in",
-        "dimension": 1,
-        "local": false
-      }
-    },
-    "state_variables": {
-      "x": {
-        "name": "x",
-        "label": "Position",
-        "domain": {
-          "enforce": "none",
-          "lo": -10.0,
-          "hi": 10.0,
-          "log_scale": false
-        },
-        "equation": {
-          "lhs": "d(x</code></pre>
+    {
+      "@id": "_:000011"
+    }
+  ],
+  "startTime": "2026-12-24T19:40:04+00:00"
+}</code></pre>
 </div>
 </div>
+<p>Each run is identified by its TVB-O IRI, here <code>https://w3id.org/tvbo/exp/Oscillators/exp-1</code>. The files are <code>LocalFile</code> nodes with paths relative to the folder the graph is written to: the study document the run followed, and the container and the frozen spec it wrote. The container carries the checksum the run recorded, and the study document the checksum it has as the graph is written:</p>
+<div id="c5b6b9c9" class="cell" data-execution_count="4">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>files <span class="op">=</span> [node <span class="cf">for</span> node <span class="kw">in</span> graph[<span class="st">"@graph"</span>] <span class="cf">if</span> node[<span class="st">"@type"</span>].endswith(<span class="st">"/LocalFile"</span>)]</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> node <span class="kw">in</span> files:</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(node[<span class="st">"path"</span>], node.get(<span class="st">"hash"</span>, {}).get(<span class="st">"digest"</span>, <span class="st">""</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>Oscillators.yaml 4da28b1e075fa9070a8d9d8be0c0ef8a9e4a7282d71678b121d2d956b4a7c238
+derivatives/tvbo/exp-1_model-DampedOscillator_result.h5 041ba17d90d410603347864fd970cba31403a26c083b5b528271b00733d0257a
+derivatives/tvbo/exp-1_model-DampedOscillator_result.yaml </code></pre>
+</div>
+</div>
+<p>A <code>SimulationExperiment</code> of the study exports the graph of its own runs:</p>
+<div id="4597ccae" class="cell" data-execution_count="5">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>experiment_graph <span class="op">=</span> study.get_experiment(<span class="dv">1</span>).to_openminds()</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="bu">sorted</span>({node[<span class="st">"@type"</span>].rsplit(<span class="st">"/"</span>, <span class="dv">1</span>)[<span class="op">-</span><span class="dv">1</span>] <span class="cf">for</span> node <span class="kw">in</span> experiment_graph[<span class="st">"@graph"</span>]})</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-display" data-execution_count="5">
+<pre><code>['Configuration',
+ 'ContentType',
+ 'Environment',
+ 'HardwareSystem',
+ 'LocalFile',
+ 'Simulation']</code></pre>
+</div>
+</div>
+<p>A study or experiment that was never run has no graph, and <code>to_openminds</code> says so. Each run records the document it followed and a digest of the experiment as it ran, so a graph is written only while the document still declares what its runs ran: an experiment edited since its run, in the document or in a file the document includes, is refused until it is run again. An edit that changes no experiment, a comment or a caption, leaves the runs as they are.</p>
 </section>
-<section id="import-from-openminds-json-ld" class="level2">
-<h2 class="anchored" data-anchor-id="import-from-openminds-json-ld">Import from OpenMINDS JSON-LD</h2>
-<div id="eef7f8ce" class="cell" data-execution_count="5">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>reconstructed <span class="op">=</span> SimulationExperiment.from_openminds(jsonld)</span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>reconstructed.run().integration.plot()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="import" class="level2">
+<h2 class="anchored" data-anchor-id="import">Import</h2>
+<p><code>from_openminds</code> takes the path of a graph, or the JSON-LD itself together with the folder its paths are relative to as <code>root=</code>. <code>SimulationStudy.from_openminds</code> loads the study document the <code>WorkflowExecution</code> was configured by. <code>SimulationExperiment.from_openminds</code> loads the experiment the graph’s simulations ran, as the document they followed declares it, and checks it against the digest each run recorded; <code>run=</code> names one simulation by its lookup label when the graph holds runs of several experiments. A document that has changed since the graph was written is refused, because the graph no longer describes it, and so is an experiment that is no longer the one its runs ran.</p>
+<div id="1da487d1" class="cell" data-execution_count="6">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>same_study <span class="op">=</span> SimulationStudy.from_openminds(root <span class="op">/</span> <span class="st">"Oscillators.jsonld"</span>)</span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> same_study.model_dump() <span class="op">==</span> study.model_dump()</span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>experiment <span class="op">=</span> SimulationExperiment.from_openminds(root <span class="op">/</span> <span class="st">"Oscillators.jsonld"</span>)</span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> experiment.model_dump() <span class="op">==</span> study.get_experiment(<span class="dv">1</span>).model_dump()</span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a>experiment.run().integration.plot()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stderr">
 <pre><code>INFO [tvbo.run] [+0s] STEP 1: Running simulation...
-INFO [tvbo.run] [+0s]   Simulation period: 100.0 s, dt: 0.1 s
+INFO [tvbo.run] [+0s]   Simulation period: 100.0 ms, dt: 0.1 ms
 INFO [tvbo.run] [+0s]   Simulation complete.
 INFO [tvbo.run] [+0s] Experiment complete.</code></pre>
 </div>
-<div class="cell-output cell-output-display" data-execution_count="5">
+<div class="cell-output cell-output-display" data-execution_count="6">
 <div>
 <figure class="figure">
-<p><img src="OpenMINDS_files/figure-html/cell-6-output-2.png" width="1900" height="1312" class="figure-img"></p>
+<p><a href="OpenMINDS_files/figure-html/cell-7-output-2.png" class="lightbox" data-gallery="quarto-lightbox-gallery-1"><img src="OpenMINDS_files/figure-html/cell-7-output-2.png" width="1900" height="1312" class="figure-img"></a></p>
 </figure>
 </div>
 </div>
 </div>
 </section>
-<section id="convert-back-to-yaml" class="level2">
-<h2 class="anchored" data-anchor-id="convert-back-to-yaml">Convert Back to YAML</h2>
-<div id="9905908c" class="cell" data-execution_count="6">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>yaml_output <span class="op">=</span> reconstructed.to_yaml()</span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(yaml_output[:<span class="dv">2000</span>])</span>
-<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"</span><span class="ch">\n</span><span class="st">... [truncated]"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>id: 1
-model: TEST_Oscillator
-part: main
-description: 'A simple 3-node network simulation using a damped harmonic oscillator
-  model. Demonstrates round-trip conversion to/from OpenMINDS JSON-LD.
-
-  '
-label: Three-Node Oscillator Network
-dynamics:
-  name: TEST_Oscillator
-  label: Damped Harmonic Oscillator
-  parameters:
-    omega:
-      name: omega
-      label: Angular frequency
-      value: 1.0
-      unit: rad_per_s
-    gamma:
-      name: gamma
-      label: Damping coefficient
-      value: 0.1
-    k:
-      name: k
-      label: Coupling strength
-      value: 0.05
-  description: Simple 2D oscillator for testing
-  coupling_inputs:
-    c_in:
-      name: c_in
-      dimension: 1
-      local: false
-  state_variables:
-    x:
-      name: x
-      label: Position
-      domain:
-        enforce: none
-        lo: -10.0
-        hi: 10.0
-        log_scale: false
-      equation:
-        lhs: d(x)/dt
-        rhs: y
-        latex: false
-      record: true
-      variable_of_interest: true
-      coupling_variable: false
-      equation_type: differential
-      equation_order: 1
-      initial_value: 1.0
-    y:
-      name: y
-      label: Velocity
-      equation:
-        lhs: d(y)/dt
-        rhs: -omega**2 * x - gamma * y + k * c_in
-        latex: false
-      record: true
-      variable_of_interest: true
-      coupling_variable: true
-      equation_type: differential
-      equation_order: 1
-      initial_value: 0.0
-  number_of_modes: 1
-  system_type: continuous
-  autonomous: true
-  cse: false
-  compile: false
-integration:
-  method: heun
-  abs_tol: 1.0e-10
-  rel_tol: 1.0e-10
-  step_size: 0.1
-  time_unit: s
-  duration: 100.0
-  transient_time: 0.0
-  block_size: 1000
-  noise_draw: fused
-  scipy_ode_base: false
-  number_of_stages: 2
-  intermediate_expressions:
-    X1:
-      name: X1
-      equation:
-        lhs: X1
-        rhs: X + dX0 * dt + noise + stimulus * dt
-        latex: false
-      record: false
-  update_expression:
-    name: dX
-    equation:
-      lhs: X_{t+1}
-      rhs: (dX0 + dX1) * (
-
-... [truncated]</code></pre>
+<section id="round-trips" class="level2">
+<h2 class="anchored" data-anchor-id="round-trips">Round trips</h2>
+<p>What comes back from a graph is what was exported, and exporting it again gives the same graph:</p>
+<div id="b06c52db" class="cell" data-execution_count="7">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>same_study.to_openminds(root <span class="op">/</span> <span class="st">"Oscillators-again.jsonld"</span>)</span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>first <span class="op">=</span> json.loads((root <span class="op">/</span> <span class="st">"Oscillators.jsonld"</span>).read_text())</span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>again <span class="op">=</span> json.loads((root <span class="op">/</span> <span class="st">"Oscillators-again.jsonld"</span>).read_text())</span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> first <span class="op">==</span> again</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
-</div>
+<p>A graph names, for each run, the document the run followed. A study’s graph holds the runs of every study of its tree, each read from where <code>tvbo run</code> put it: a sub-study written inline shares the study’s document, and one held by <code>!include</code> from a file of its own ran in that file’s folder and is named by that file. It leaves out runs of other documents, such as a separate experiment run in the same dataset. An experiment of a study comes back as that experiment of the study, a lone experiment as its own document, an experiment of a sub-study as that experiment of the sub-study, and a cohort experiment run once per subject as the one experiment, with one <code>Simulation</code> per subject. An experiment loaded from the frozen spec beside a container exports the run that wrote it.</p>
+<p>A run redirected with <code>tvbo run -o &lt;folder&gt;</code> wrote its containers into that folder, so the export is told where: <code>to_openminds(path, results=&lt;folder&gt;)</code>, or <code>--results &lt;folder&gt;</code> on the command line. A study run with <code>run(root=&lt;folder&gt;)</code> wrote into <code>&lt;folder&gt;/derivatives/tvbo</code> and each held study into a folder of its own below <code>&lt;folder&gt;</code>; naming the first as <code>results=</code> finds them all. Each record states the folder its files are named relative to, as a path from its own folder, so a dataset can be moved as a whole after its runs and still be exported.</p>
+</section>
+<section id="from-the-command-line" class="level2">
+<h2 class="anchored" data-anchor-id="from-the-command-line">From the command line</h2>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Run the study, then write the graph of its runs</span></span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a><span class="ex">tvbo</span> run Oscillators.yaml</span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="ex">tvbo</span> export openminds Oscillators.yaml <span class="at">-o</span> Oscillators.jsonld</span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb15-5"><a href="#cb15-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Load the study or experiment a graph describes</span></span>
+<span id="cb15-6"><a href="#cb15-6" aria-hidden="true" tabindex="-1"></a><span class="ex">tvbo</span> import Oscillators.jsonld</span>
+<span id="cb15-7"><a href="#cb15-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb15-8"><a href="#cb15-8" aria-hidden="true" tabindex="-1"></a><span class="co"># A run redirected with -o: name the folder it wrote into</span></span>
+<span id="cb15-9"><a href="#cb15-9" aria-hidden="true" tabindex="-1"></a><span class="ex">tvbo</span> run Oscillators.yaml <span class="at">-o</span> runs/</span>
+<span id="cb15-10"><a href="#cb15-10" aria-hidden="true" tabindex="-1"></a><span class="ex">tvbo</span> export openminds Oscillators.yaml <span class="at">-o</span> runs/Oscillators.jsonld <span class="at">--results</span> runs/</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>A file ending in <code>.jsonld</code> is read as openMINDS, and its paths are read relative to its own folder, wherever it was written. <code>SimulationExperiment.save(path)</code> writes the graph when <code>path</code> ends in <code>.jsonld</code>. See <a href="../CLI/export.html">export</a> and <a href="../CLI/import.html">import</a> for the other formats.</p>
+</section>
+<section id="how-tvb-o-corresponds-to-openminds" class="level2">
+<h2 class="anchored" data-anchor-id="how-tvb-o-corresponds-to-openminds">How TVB-O corresponds to openMINDS</h2>
+<p>The LinkML schema states these correspondences as mappings (<code>exact_mappings</code>, <code>close_mappings</code> and <code>related_mappings</code>, on enumeration values too, so that each keeps its TVB-O IRI) under the prefixes <code>om:</code> (<code>https://openminds.om-i.org/types/</code>) and <code>omi:</code> (<code>https://openminds.om-i.org/instances/</code>), and a test checks that each one names a type or instance openMINDS v5.0 defines.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>TVB-O</th>
+<th>openMINDS (v5.0)</th>
+<th>In the graph</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A recorded run of an experiment</td>
+<td><code>Simulation</code></td>
+<td>yes</td>
+</tr>
+<tr class="even">
+<td>A recorded run of an analysis</td>
+<td><code>DataAnalysis</code></td>
+<td>yes</td>
+</tr>
+<tr class="odd">
+<td>A run that read the container of one other run</td>
+<td><code>wasInformedBy</code> (openMINDS allows one)</td>
+<td>yes</td>
+</tr>
+<tr class="even">
+<td>The runs of a study</td>
+<td><code>WorkflowExecution</code>, with the runs as stages and the study document as its YAML <code>Configuration</code></td>
+<td>yes</td>
+</tr>
+<tr class="odd">
+<td><code>SoftwareEnvironment</code> of a run</td>
+<td><code>Environment</code>, with its machine as the <code>HardwareSystem</code> and the interpreter and package versions as a JSON <code>Configuration</code></td>
+<td>yes</td>
+</tr>
+<tr class="even">
+<td>A recorded run’s IRI</td>
+<td>the <code>@id</code> of its <code>Simulation</code> or <code>DataAnalysis</code></td>
+<td>yes</td>
+</tr>
+<tr class="odd">
+<td><code>File</code>: the study document, the result container, the frozen spec</td>
+<td><code>LocalFile</code>, with its content type</td>
+<td>yes</td>
+</tr>
+<tr class="even">
+<td><code>Digest</code> of a container, checksum of the study document</td>
+<td><code>Hash</code></td>
+<td>yes</td>
+</tr>
+<tr class="odd">
+<td><code>SimulationExperiment</code> as a YAML document</td>
+<td><code>WorkflowRecipeVersion</code></td>
+<td>no</td>
+</tr>
+<tr class="even">
+<td><code>SimulationStudy</code> and its published results</td>
+<td><code>DatasetVersion</code></td>
+<td>no</td>
+</tr>
+<tr class="odd">
+<td><code>Dynamics</code></td>
+<td><code>Model</code></td>
+<td>no</td>
+</tr>
+<tr class="even">
+<td><code>Parcellation</code></td>
+<td><code>ParcellationTerminologyVersion</code></td>
+<td>no</td>
+</tr>
+<tr class="odd">
+<td><code>BrainAtlas</code>, <code>CommonCoordinateSpace</code>, <code>ParcellationEntity</code>, <code>Coordinate</code></td>
+<td><code>AnatomicalAtlasVersion</code>, <code>CommonCoordinateFrameworkVersion</code>, <code>ParcellationEntity</code>, <code>CoordinatePoint</code></td>
+<td>no</td>
+</tr>
+<tr class="even">
+<td><code>Hemisphere</code> <code>left</code>, <code>right</code></td>
+<td><code>Laterality</code> <code>left</code>, <code>right</code></td>
+<td>no</td>
+</tr>
+<tr class="odd">
+<td><code>ModelType</code> <code>neural_mass</code>, <code>field</code>, <code>spiking</code></td>
+<td><code>ModelAbstractionLevel</code> population modelling: neural mass, population modelling: neural field, spiking neurons</td>
+<td>no</td>
+</tr>
+<tr class="even">
+<td>Parameters, state variables, equations, coupling, integrator, monitors</td>
+<td>no counterpart</td>
+<td>stay in the TVB-O document the graph names</td>
+</tr>
+</tbody>
+</table>
+<p>The graph holds no <code>DatasetVersion</code>, <code>WorkflowRecipeVersion</code>, <code>ModelVersion</code> or <code>SoftwareVersion</code>: openMINDS requires contributors and a release date for each, and an ethics jurisdiction for a dataset, which TVB-O does not record. A curator who registers a TVB-O dataset in the EBRAINS Knowledge Graph adds them.</p>
+</section>
+<section id="describe-a-tvb-o-dataset-in-openminds" class="level2">
+<h2 class="anchored" data-anchor-id="describe-a-tvb-o-dataset-in-openminds">Describe a TVB-O dataset in openMINDS</h2>
+<p>When a dataset produced with TVB-O is curated for the EBRAINS Knowledge Graph, these openMINDS library terms apply:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>openMINDS property</th>
+<th>Term</th>
+<th>Instance <code>@id</code> under <code>https://openminds.om-i.org/instances/</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>DatasetVersion <code>dataType</code></td>
+<td>simulated data</td>
+<td><code>semanticDataType/simulatedData</code></td>
+</tr>
+<tr class="even">
+<td>DatasetVersion <code>experimentalApproach</code></td>
+<td>computational modeling</td>
+<td><code>experimentalApproach/computationalModeling</code></td>
+</tr>
+<tr class="odd">
+<td>DatasetVersion <code>technique</code></td>
+<td>simulation</td>
+<td><code>technique/simulation</code></td>
+</tr>
+<tr class="even">
+<td>Model <code>abstractionLevel</code></td>
+<td>population modelling: neural mass (synonym: neural mass model)</td>
+<td><code>modelAbstractionLevel/populationModelling-neuralMass</code></td>
+</tr>
+<tr class="odd">
+<td>Model <code>scope</code></td>
+<td>network: whole brain</td>
+<td><code>modelScope/network-wholeBrain</code></td>
+</tr>
+<tr class="even">
+<td>File <code>format</code> of a TVB-O YAML document</td>
+<td>application/yaml</td>
+<td><code>contentTypes/application_yaml</code></td>
+</tr>
+</tbody>
+</table>
+<p>openMINDS has no technique yet for brain network modeling, for forward modeling of EEG, MEG or BOLD signals, or for parameter exploration, numerical continuation and bifurcation analysis. The request for them is <a href="https://github.com/openMetadataInitiative/openMINDS_instances/issues/105">openMINDS_instances #105</a>. Until openMINDS has them, the TVB-O ontology names each as an individual of <code>tvbo:Technique</code>, such as <code>tvbo:BrainNetworkModeling</code>, <code>tvbo:HemodynamicForwardModeling</code> and <code>tvbo:NumericalContinuation</code>.</p>
 
 
 <!-- -->
@@ -11687,175 +11715,205 @@ integration:
       </a>
   </div>
 </nav><div class="modal fade" id="quarto-embedded-source-code-modal" tabindex="-1" aria-labelledby="quarto-embedded-source-code-modal-label" aria-hidden="true"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="quarto-embedded-source-code-modal-label">Source Code</h5><button class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div class="">
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12" data-shortcodes="false"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="co">---</span></span>
-<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="an">title:</span><span class="co"> "OpenMINDS Interoperability"</span></span>
-<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="an">subtitle:</span><span class="co"> "Exporting TVBO simulations to OpenMINDS JSON-LD"</span></span>
-<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="an">author:</span><span class="co"> "TVBO Team"</span></span>
-<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a><span class="an">date:</span><span class="co"> today</span></span>
-<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a><span class="an">format:</span></span>
-<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a><span class="co">  html:</span></span>
-<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a><span class="co">    code-fold: false</span></span>
-<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a><span class="co">    code-tools: true</span></span>
-<span id="cb12-10"><a href="#cb12-10" aria-hidden="true" tabindex="-1"></a><span class="co">    toc: true</span></span>
-<span id="cb12-11"><a href="#cb12-11" aria-hidden="true" tabindex="-1"></a><span class="co">    toc-depth: 3</span></span>
-<span id="cb12-12"><a href="#cb12-12" aria-hidden="true" tabindex="-1"></a><span class="an">jupyter:</span><span class="co"> python3</span></span>
-<span id="cb12-13"><a href="#cb12-13" aria-hidden="true" tabindex="-1"></a><span class="co">---</span></span>
-<span id="cb12-14"><a href="#cb12-14" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-15"><a href="#cb12-15" aria-hidden="true" tabindex="-1"></a><span class="fu">## Overview</span></span>
-<span id="cb12-16"><a href="#cb12-16" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-17"><a href="#cb12-17" aria-hidden="true" tabindex="-1"></a>TVBO provides bidirectional interoperability with <span class="co">[</span><span class="ot">OpenMINDS</span><span class="co">](https://openminds.ebrains.eu/)</span>, enabling:</span>
-<span id="cb12-18"><a href="#cb12-18" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-19"><a href="#cb12-19" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>**Export** simulation experiments to OpenMINDS-compatible JSON-LD</span>
-<span id="cb12-20"><a href="#cb12-20" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>**Import** OpenMINDS JSON-LD back into TVBO objects</span>
-<span id="cb12-21"><a href="#cb12-21" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>**Integration** with EBRAINS Knowledge Graph</span>
-<span id="cb12-22"><a href="#cb12-22" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-23"><a href="#cb12-23" aria-hidden="true" tabindex="-1"></a><span class="fu">## Define a Simulation Experiment</span></span>
-<span id="cb12-24"><a href="#cb12-24" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-25"><a href="#cb12-25" aria-hidden="true" tabindex="-1"></a>The most readable way to define an experiment is using **pure YAML** with <span class="in">`SimulationExperiment.from_string()`</span>:</span>
-<span id="cb12-26"><a href="#cb12-26" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-29"><a href="#cb12-29" aria-hidden="true" tabindex="-1"></a><span class="in">```{python}</span></span>
-<span id="cb12-30"><a href="#cb12-30" aria-hidden="true" tabindex="-1"></a><span class="co">#| label: setup</span></span>
-<span id="cb12-31"><a href="#cb12-31" aria-hidden="true" tabindex="-1"></a><span class="co">#| code-fold: true</span></span>
-<span id="cb12-32"><a href="#cb12-32" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> json</span>
-<span id="cb12-33"><a href="#cb12-33" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo.classes.experiment <span class="im">import</span> SimulationExperiment</span>
-<span id="cb12-34"><a href="#cb12-34" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown</span>
-<span id="cb12-35"><a href="#cb12-35" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
-<span id="cb12-36"><a href="#cb12-36" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-39"><a href="#cb12-39" aria-hidden="true" tabindex="-1"></a><span class="in">```{python}</span></span>
-<span id="cb12-40"><a href="#cb12-40" aria-hidden="true" tabindex="-1"></a>yaml_definition <span class="op">=</span> <span class="st">"""</span></span>
-<span id="cb12-41"><a href="#cb12-41" aria-hidden="true" tabindex="-1"></a><span class="st">id: 1</span></span>
-<span id="cb12-42"><a href="#cb12-42" aria-hidden="true" tabindex="-1"></a><span class="st">label: Three-Node Oscillator Network</span></span>
-<span id="cb12-43"><a href="#cb12-43" aria-hidden="true" tabindex="-1"></a><span class="st">description: &gt;</span></span>
-<span id="cb12-44"><a href="#cb12-44" aria-hidden="true" tabindex="-1"></a><span class="st">  A simple 3-node network simulation using a damped harmonic oscillator model.</span></span>
-<span id="cb12-45"><a href="#cb12-45" aria-hidden="true" tabindex="-1"></a><span class="st">  Demonstrates round-trip conversion to/from OpenMINDS JSON-LD.</span></span>
-<span id="cb12-46"><a href="#cb12-46" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-47"><a href="#cb12-47" aria-hidden="true" tabindex="-1"></a><span class="st"># Custom oscillator model (avoids ontology lookup)</span></span>
-<span id="cb12-48"><a href="#cb12-48" aria-hidden="true" tabindex="-1"></a><span class="st">dynamics:</span></span>
-<span id="cb12-49"><a href="#cb12-49" aria-hidden="true" tabindex="-1"></a><span class="st">  name: TEST_Oscillator</span></span>
-<span id="cb12-50"><a href="#cb12-50" aria-hidden="true" tabindex="-1"></a><span class="st">  label: Damped Harmonic Oscillator</span></span>
-<span id="cb12-51"><a href="#cb12-51" aria-hidden="true" tabindex="-1"></a><span class="st">  description: Simple 2D oscillator for testing</span></span>
-<span id="cb12-52"><a href="#cb12-52" aria-hidden="true" tabindex="-1"></a><span class="st">  system_type: continuous</span></span>
-<span id="cb12-53"><a href="#cb12-53" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-54"><a href="#cb12-54" aria-hidden="true" tabindex="-1"></a><span class="st">  state_variables:</span></span>
-<span id="cb12-55"><a href="#cb12-55" aria-hidden="true" tabindex="-1"></a><span class="st">    x:</span></span>
-<span id="cb12-56"><a href="#cb12-56" aria-hidden="true" tabindex="-1"></a><span class="st">      name: x</span></span>
-<span id="cb12-57"><a href="#cb12-57" aria-hidden="true" tabindex="-1"></a><span class="st">      label: Position</span></span>
-<span id="cb12-58"><a href="#cb12-58" aria-hidden="true" tabindex="-1"></a><span class="st">      equation:</span></span>
-<span id="cb12-59"><a href="#cb12-59" aria-hidden="true" tabindex="-1"></a><span class="st">        lhs: d(x)/dt</span></span>
-<span id="cb12-60"><a href="#cb12-60" aria-hidden="true" tabindex="-1"></a><span class="st">        rhs: y</span></span>
-<span id="cb12-61"><a href="#cb12-61" aria-hidden="true" tabindex="-1"></a><span class="st">      domain: {lo: -10.0, hi: 10.0}</span></span>
-<span id="cb12-62"><a href="#cb12-62" aria-hidden="true" tabindex="-1"></a><span class="st">      variable_of_interest: true</span></span>
-<span id="cb12-63"><a href="#cb12-63" aria-hidden="true" tabindex="-1"></a><span class="st">      initial_value: 1.0</span></span>
-<span id="cb12-64"><a href="#cb12-64" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-65"><a href="#cb12-65" aria-hidden="true" tabindex="-1"></a><span class="st">    y:</span></span>
-<span id="cb12-66"><a href="#cb12-66" aria-hidden="true" tabindex="-1"></a><span class="st">      name: y</span></span>
-<span id="cb12-67"><a href="#cb12-67" aria-hidden="true" tabindex="-1"></a><span class="st">      label: Velocity</span></span>
-<span id="cb12-68"><a href="#cb12-68" aria-hidden="true" tabindex="-1"></a><span class="st">      equation:</span></span>
-<span id="cb12-69"><a href="#cb12-69" aria-hidden="true" tabindex="-1"></a><span class="st">        lhs: d(y)/dt</span></span>
-<span id="cb12-70"><a href="#cb12-70" aria-hidden="true" tabindex="-1"></a><span class="st">        rhs: -omega**2 * x - gamma * y + k * c_in</span></span>
-<span id="cb12-71"><a href="#cb12-71" aria-hidden="true" tabindex="-1"></a><span class="st">      coupling_variable: true</span></span>
-<span id="cb12-72"><a href="#cb12-72" aria-hidden="true" tabindex="-1"></a><span class="st">      initial_value: 0.0</span></span>
-<span id="cb12-73"><a href="#cb12-73" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-74"><a href="#cb12-74" aria-hidden="true" tabindex="-1"></a><span class="st">  parameters:</span></span>
-<span id="cb12-75"><a href="#cb12-75" aria-hidden="true" tabindex="-1"></a><span class="st">    omega:</span></span>
-<span id="cb12-76"><a href="#cb12-76" aria-hidden="true" tabindex="-1"></a><span class="st">      name: omega</span></span>
-<span id="cb12-77"><a href="#cb12-77" aria-hidden="true" tabindex="-1"></a><span class="st">      label: Angular frequency</span></span>
-<span id="cb12-78"><a href="#cb12-78" aria-hidden="true" tabindex="-1"></a><span class="st">      value: 1.0</span></span>
-<span id="cb12-79"><a href="#cb12-79" aria-hidden="true" tabindex="-1"></a><span class="st">      unit: rad/s</span></span>
-<span id="cb12-80"><a href="#cb12-80" aria-hidden="true" tabindex="-1"></a><span class="st">    gamma:</span></span>
-<span id="cb12-81"><a href="#cb12-81" aria-hidden="true" tabindex="-1"></a><span class="st">      name: gamma</span></span>
-<span id="cb12-82"><a href="#cb12-82" aria-hidden="true" tabindex="-1"></a><span class="st">      label: Damping coefficient</span></span>
-<span id="cb12-83"><a href="#cb12-83" aria-hidden="true" tabindex="-1"></a><span class="st">      value: 0.1</span></span>
-<span id="cb12-84"><a href="#cb12-84" aria-hidden="true" tabindex="-1"></a><span class="st">    k:</span></span>
-<span id="cb12-85"><a href="#cb12-85" aria-hidden="true" tabindex="-1"></a><span class="st">      name: k</span></span>
-<span id="cb12-86"><a href="#cb12-86" aria-hidden="true" tabindex="-1"></a><span class="st">      label: Coupling strength</span></span>
-<span id="cb12-87"><a href="#cb12-87" aria-hidden="true" tabindex="-1"></a><span class="st">      value: 0.05</span></span>
-<span id="cb12-88"><a href="#cb12-88" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-89"><a href="#cb12-89" aria-hidden="true" tabindex="-1"></a><span class="st">  coupling_inputs:</span></span>
-<span id="cb12-90"><a href="#cb12-90" aria-hidden="true" tabindex="-1"></a><span class="st">    c_in:</span></span>
-<span id="cb12-91"><a href="#cb12-91" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-92"><a href="#cb12-92" aria-hidden="true" tabindex="-1"></a><span class="st"># 3-node network with connectivity</span></span>
-<span id="cb12-93"><a href="#cb12-93" aria-hidden="true" tabindex="-1"></a><span class="st">network:</span></span>
-<span id="cb12-94"><a href="#cb12-94" aria-hidden="true" tabindex="-1"></a><span class="st">  number_of_nodes: 3</span></span>
-<span id="cb12-95"><a href="#cb12-95" aria-hidden="true" tabindex="-1"></a><span class="st">  nodes:</span></span>
-<span id="cb12-96"><a href="#cb12-96" aria-hidden="true" tabindex="-1"></a><span class="st">    - id: 0</span></span>
-<span id="cb12-97"><a href="#cb12-97" aria-hidden="true" tabindex="-1"></a><span class="st">      label: Region_A</span></span>
-<span id="cb12-98"><a href="#cb12-98" aria-hidden="true" tabindex="-1"></a><span class="st">    - id: 1</span></span>
-<span id="cb12-99"><a href="#cb12-99" aria-hidden="true" tabindex="-1"></a><span class="st">      label: Region_B</span></span>
-<span id="cb12-100"><a href="#cb12-100" aria-hidden="true" tabindex="-1"></a><span class="st">    - id: 2</span></span>
-<span id="cb12-101"><a href="#cb12-101" aria-hidden="true" tabindex="-1"></a><span class="st">      label: Region_C</span></span>
-<span id="cb12-102"><a href="#cb12-102" aria-hidden="true" tabindex="-1"></a><span class="st">  edges:</span></span>
-<span id="cb12-103"><a href="#cb12-103" aria-hidden="true" tabindex="-1"></a><span class="st">    - source: 0</span></span>
-<span id="cb12-104"><a href="#cb12-104" aria-hidden="true" tabindex="-1"></a><span class="st">      target: 1</span></span>
-<span id="cb12-105"><a href="#cb12-105" aria-hidden="true" tabindex="-1"></a><span class="st">      parameters:</span></span>
-<span id="cb12-106"><a href="#cb12-106" aria-hidden="true" tabindex="-1"></a><span class="st">        weight: </span><span class="sc">{value: 0.5}</span></span>
-<span id="cb12-107"><a href="#cb12-107" aria-hidden="true" tabindex="-1"></a><span class="st">    - source: 1</span></span>
-<span id="cb12-108"><a href="#cb12-108" aria-hidden="true" tabindex="-1"></a><span class="st">      target: 0</span></span>
-<span id="cb12-109"><a href="#cb12-109" aria-hidden="true" tabindex="-1"></a><span class="st">      parameters:</span></span>
-<span id="cb12-110"><a href="#cb12-110" aria-hidden="true" tabindex="-1"></a><span class="st">        weight: </span><span class="sc">{value: 0.5}</span></span>
-<span id="cb12-111"><a href="#cb12-111" aria-hidden="true" tabindex="-1"></a><span class="st">    - source: 1</span></span>
-<span id="cb12-112"><a href="#cb12-112" aria-hidden="true" tabindex="-1"></a><span class="st">      target: 2</span></span>
-<span id="cb12-113"><a href="#cb12-113" aria-hidden="true" tabindex="-1"></a><span class="st">      parameters:</span></span>
-<span id="cb12-114"><a href="#cb12-114" aria-hidden="true" tabindex="-1"></a><span class="st">        weight: </span><span class="sc">{value: 0.3}</span></span>
-<span id="cb12-115"><a href="#cb12-115" aria-hidden="true" tabindex="-1"></a><span class="st">    - source: 2</span></span>
-<span id="cb12-116"><a href="#cb12-116" aria-hidden="true" tabindex="-1"></a><span class="st">      target: 1</span></span>
-<span id="cb12-117"><a href="#cb12-117" aria-hidden="true" tabindex="-1"></a><span class="st">      parameters:</span></span>
-<span id="cb12-118"><a href="#cb12-118" aria-hidden="true" tabindex="-1"></a><span class="st">        weight: </span><span class="sc">{value: 0.3}</span></span>
-<span id="cb12-119"><a href="#cb12-119" aria-hidden="true" tabindex="-1"></a><span class="st">    - source: 0</span></span>
-<span id="cb12-120"><a href="#cb12-120" aria-hidden="true" tabindex="-1"></a><span class="st">      target: 2</span></span>
-<span id="cb12-121"><a href="#cb12-121" aria-hidden="true" tabindex="-1"></a><span class="st">      parameters:</span></span>
-<span id="cb12-122"><a href="#cb12-122" aria-hidden="true" tabindex="-1"></a><span class="st">        weight: </span><span class="sc">{value: 0.2}</span></span>
-<span id="cb12-123"><a href="#cb12-123" aria-hidden="true" tabindex="-1"></a><span class="st">    - source: 2</span></span>
-<span id="cb12-124"><a href="#cb12-124" aria-hidden="true" tabindex="-1"></a><span class="st">      target: 0</span></span>
-<span id="cb12-125"><a href="#cb12-125" aria-hidden="true" tabindex="-1"></a><span class="st">      parameters:</span></span>
-<span id="cb12-126"><a href="#cb12-126" aria-hidden="true" tabindex="-1"></a><span class="st">        weight: </span><span class="sc">{value: 0.2}</span></span>
-<span id="cb12-127"><a href="#cb12-127" aria-hidden="true" tabindex="-1"></a><span class="st">  coupling:</span></span>
-<span id="cb12-128"><a href="#cb12-128" aria-hidden="true" tabindex="-1"></a><span class="st">    Linear:</span></span>
-<span id="cb12-129"><a href="#cb12-129" aria-hidden="true" tabindex="-1"></a><span class="st">      label: Linear Diffusive Coupling</span></span>
-<span id="cb12-130"><a href="#cb12-130" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-131"><a href="#cb12-131" aria-hidden="true" tabindex="-1"></a><span class="st"># Integration settings</span></span>
-<span id="cb12-132"><a href="#cb12-132" aria-hidden="true" tabindex="-1"></a><span class="st">integration:</span></span>
-<span id="cb12-133"><a href="#cb12-133" aria-hidden="true" tabindex="-1"></a><span class="st">  method: heun</span></span>
-<span id="cb12-134"><a href="#cb12-134" aria-hidden="true" tabindex="-1"></a><span class="st">  step_size: 0.1</span></span>
-<span id="cb12-135"><a href="#cb12-135" aria-hidden="true" tabindex="-1"></a><span class="st">  duration: 100.0</span></span>
-<span id="cb12-136"><a href="#cb12-136" aria-hidden="true" tabindex="-1"></a><span class="st">  time_scale: s</span></span>
-<span id="cb12-137"><a href="#cb12-137" aria-hidden="true" tabindex="-1"></a><span class="st">"""</span></span>
-<span id="cb12-138"><a href="#cb12-138" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-139"><a href="#cb12-139" aria-hidden="true" tabindex="-1"></a><span class="co"># Step 1: Create experiment from YAML string</span></span>
-<span id="cb12-140"><a href="#cb12-140" aria-hidden="true" tabindex="-1"></a>experiment <span class="op">=</span> SimulationExperiment.from_string(yaml_definition)</span>
-<span id="cb12-141"><a href="#cb12-141" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-142"><a href="#cb12-142" aria-hidden="true" tabindex="-1"></a>Markdown(experiment.generate_report())</span>
-<span id="cb12-143"><a href="#cb12-143" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
-<span id="cb12-144"><a href="#cb12-144" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-147"><a href="#cb12-147" aria-hidden="true" tabindex="-1"></a><span class="in">```{python}</span></span>
-<span id="cb12-148"><a href="#cb12-148" aria-hidden="true" tabindex="-1"></a>experiment.run().integration.plot()</span>
-<span id="cb12-149"><a href="#cb12-149" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
-<span id="cb12-150"><a href="#cb12-150" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-151"><a href="#cb12-151" aria-hidden="true" tabindex="-1"></a><span class="fu">## Export to OpenMINDS JSON-LD</span></span>
-<span id="cb12-152"><a href="#cb12-152" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-155"><a href="#cb12-155" aria-hidden="true" tabindex="-1"></a><span class="in">```{python}</span></span>
-<span id="cb12-156"><a href="#cb12-156" aria-hidden="true" tabindex="-1"></a><span class="co"># Step 2: Convert to OpenMINDS JSON-LD</span></span>
-<span id="cb12-157"><a href="#cb12-157" aria-hidden="true" tabindex="-1"></a>jsonld <span class="op">=</span> experiment.to_openminds(base_id<span class="op">=</span><span class="st">"https://example.org/simulations"</span>)</span>
-<span id="cb12-158"><a href="#cb12-158" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-159"><a href="#cb12-159" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-160"><a href="#cb12-160" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"JSON-LD preview:"</span>)</span>
-<span id="cb12-161"><a href="#cb12-161" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(json.dumps(jsonld, indent<span class="op">=</span><span class="dv">2</span>, default<span class="op">=</span><span class="bu">str</span>)[:<span class="dv">1500</span>])</span>
-<span id="cb12-162"><a href="#cb12-162" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
-<span id="cb12-163"><a href="#cb12-163" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-164"><a href="#cb12-164" aria-hidden="true" tabindex="-1"></a><span class="fu">## Import from OpenMINDS JSON-LD</span></span>
-<span id="cb12-165"><a href="#cb12-165" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-168"><a href="#cb12-168" aria-hidden="true" tabindex="-1"></a><span class="in">```{python}</span></span>
-<span id="cb12-169"><a href="#cb12-169" aria-hidden="true" tabindex="-1"></a>reconstructed <span class="op">=</span> SimulationExperiment.from_openminds(jsonld)</span>
-<span id="cb12-170"><a href="#cb12-170" aria-hidden="true" tabindex="-1"></a>reconstructed.run().integration.plot()</span>
-<span id="cb12-171"><a href="#cb12-171" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
-<span id="cb12-172"><a href="#cb12-172" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-173"><a href="#cb12-173" aria-hidden="true" tabindex="-1"></a><span class="fu">## Convert Back to YAML</span></span>
-<span id="cb12-174"><a href="#cb12-174" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-177"><a href="#cb12-177" aria-hidden="true" tabindex="-1"></a><span class="in">```{python}</span></span>
-<span id="cb12-178"><a href="#cb12-178" aria-hidden="true" tabindex="-1"></a>yaml_output <span class="op">=</span> reconstructed.to_yaml()</span>
-<span id="cb12-179"><a href="#cb12-179" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(yaml_output[:<span class="dv">2000</span>])</span>
-<span id="cb12-180"><a href="#cb12-180" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"</span><span class="ch">\n</span><span class="st">... [truncated]"</span>)</span>
-<span id="cb12-181"><a href="#cb12-181" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16" data-shortcodes="false"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="co">---</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="an">title:</span><span class="co"> "openMINDS"</span></span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="an">subtitle:</span><span class="co"> "The runs of a study as an openMINDS v5.0 graph"</span></span>
+<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a><span class="an">format:</span></span>
+<span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a><span class="co">  html:</span></span>
+<span id="cb16-6"><a href="#cb16-6" aria-hidden="true" tabindex="-1"></a><span class="co">    code-fold: false</span></span>
+<span id="cb16-7"><a href="#cb16-7" aria-hidden="true" tabindex="-1"></a><span class="co">    code-tools: true</span></span>
+<span id="cb16-8"><a href="#cb16-8" aria-hidden="true" tabindex="-1"></a><span class="co">    toc: true</span></span>
+<span id="cb16-9"><a href="#cb16-9" aria-hidden="true" tabindex="-1"></a><span class="co">    toc-depth: 3</span></span>
+<span id="cb16-10"><a href="#cb16-10" aria-hidden="true" tabindex="-1"></a><span class="an">jupyter:</span><span class="co"> python3</span></span>
+<span id="cb16-11"><a href="#cb16-11" aria-hidden="true" tabindex="-1"></a><span class="co">---</span></span>
+<span id="cb16-12"><a href="#cb16-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-13"><a href="#cb16-13" aria-hidden="true" tabindex="-1"></a><span class="co">[</span><span class="ot">openMINDS</span><span class="co">](https://openminds.docs.om-i.org/)</span> is the metadata framework of the EBRAINS research infrastructure: schemas for datasets, models, software and computations, and libraries of controlled terms such as techniques and content types. <span class="in">`tvbo.adapters.openminds`</span> describes the runs a study recorded as an openMINDS v5.0 graph in JSON-LD, and reads such a graph back into the TVB-O study or experiment it describes.</span>
+<span id="cb16-14"><a href="#cb16-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-15"><a href="#cb16-15" aria-hidden="true" tabindex="-1"></a>openMINDS records what was done: which computation ran, in which environment, what it read and what it wrote. Everything a run needs to be repeated, the model, the network, the integrator and the rest, stays in the TVB-O documents the graph names. So the graph is read off what a run recorded, and importing it loads those documents, which loses nothing.</span>
+<span id="cb16-16"><a href="#cb16-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-17"><a href="#cb16-17" aria-hidden="true" tabindex="-1"></a>The graph is built and validated with openMINDS' own Python library, which the <span class="in">`openminds`</span> extra installs:</span>
+<span id="cb16-18"><a href="#cb16-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-19"><a href="#cb16-19" aria-hidden="true" tabindex="-1"></a><span class="in">```bash</span></span>
+<span id="cb16-20"><a href="#cb16-20" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">"tvbo[openminds]"</span></span>
+<span id="cb16-21"><a href="#cb16-21" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb16-22"><a href="#cb16-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-23"><a href="#cb16-23" aria-hidden="true" tabindex="-1"></a><span class="fu">## Run a study</span></span>
+<span id="cb16-24"><a href="#cb16-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-25"><a href="#cb16-25" aria-hidden="true" tabindex="-1"></a>A study with one experiment, a three-node network of damped oscillators, written to a new dataset folder:</span>
+<span id="cb16-26"><a href="#cb16-26" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-29"><a href="#cb16-29" aria-hidden="true" tabindex="-1"></a><span class="in">```{python}</span></span>
+<span id="cb16-30"><a href="#cb16-30" aria-hidden="true" tabindex="-1"></a><span class="co">#| label: setup</span></span>
+<span id="cb16-31"><a href="#cb16-31" aria-hidden="true" tabindex="-1"></a><span class="co">#| code-fold: true</span></span>
+<span id="cb16-32"><a href="#cb16-32" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> json</span>
+<span id="cb16-33"><a href="#cb16-33" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> tempfile</span>
+<span id="cb16-34"><a href="#cb16-34" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pathlib <span class="im">import</span> Path</span>
+<span id="cb16-35"><a href="#cb16-35" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-36"><a href="#cb16-36" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> SimulationExperiment, SimulationStudy</span>
+<span id="cb16-37"><a href="#cb16-37" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb16-38"><a href="#cb16-38" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-41"><a href="#cb16-41" aria-hidden="true" tabindex="-1"></a><span class="in">```{python}</span></span>
+<span id="cb16-42"><a href="#cb16-42" aria-hidden="true" tabindex="-1"></a>study_yaml <span class="op">=</span> <span class="st">"""</span></span>
+<span id="cb16-43"><a href="#cb16-43" aria-hidden="true" tabindex="-1"></a><span class="st">tvbo_class: tvbo:SimulationStudy</span></span>
+<span id="cb16-44"><a href="#cb16-44" aria-hidden="true" tabindex="-1"></a><span class="st">citekey: Oscillators</span></span>
+<span id="cb16-45"><a href="#cb16-45" aria-hidden="true" tabindex="-1"></a><span class="st">title: Three coupled damped oscillators</span></span>
+<span id="cb16-46"><a href="#cb16-46" aria-hidden="true" tabindex="-1"></a><span class="st">experiments:</span></span>
+<span id="cb16-47"><a href="#cb16-47" aria-hidden="true" tabindex="-1"></a><span class="st">  - id: 1</span></span>
+<span id="cb16-48"><a href="#cb16-48" aria-hidden="true" tabindex="-1"></a><span class="st">    label: Three-Node Oscillator Network</span></span>
+<span id="cb16-49"><a href="#cb16-49" aria-hidden="true" tabindex="-1"></a><span class="st">    dynamics:</span></span>
+<span id="cb16-50"><a href="#cb16-50" aria-hidden="true" tabindex="-1"></a><span class="st">      name: DampedOscillator</span></span>
+<span id="cb16-51"><a href="#cb16-51" aria-hidden="true" tabindex="-1"></a><span class="st">      label: Damped Harmonic Oscillator</span></span>
+<span id="cb16-52"><a href="#cb16-52" aria-hidden="true" tabindex="-1"></a><span class="st">      system_type: continuous</span></span>
+<span id="cb16-53"><a href="#cb16-53" aria-hidden="true" tabindex="-1"></a><span class="st">      state_variables:</span></span>
+<span id="cb16-54"><a href="#cb16-54" aria-hidden="true" tabindex="-1"></a><span class="st">        x:</span></span>
+<span id="cb16-55"><a href="#cb16-55" aria-hidden="true" tabindex="-1"></a><span class="st">          equation: {lhs: d(x)/dt, rhs: y}</span></span>
+<span id="cb16-56"><a href="#cb16-56" aria-hidden="true" tabindex="-1"></a><span class="st">          variable_of_interest: true</span></span>
+<span id="cb16-57"><a href="#cb16-57" aria-hidden="true" tabindex="-1"></a><span class="st">          initial_value: 1.0</span></span>
+<span id="cb16-58"><a href="#cb16-58" aria-hidden="true" tabindex="-1"></a><span class="st">        y:</span></span>
+<span id="cb16-59"><a href="#cb16-59" aria-hidden="true" tabindex="-1"></a><span class="st">          equation: {lhs: d(y)/dt, rhs: -omega**2 * x - gamma * y + k * c_in}</span></span>
+<span id="cb16-60"><a href="#cb16-60" aria-hidden="true" tabindex="-1"></a><span class="st">          coupling_variable: true</span></span>
+<span id="cb16-61"><a href="#cb16-61" aria-hidden="true" tabindex="-1"></a><span class="st">          initial_value: 0.0</span></span>
+<span id="cb16-62"><a href="#cb16-62" aria-hidden="true" tabindex="-1"></a><span class="st">      parameters:</span></span>
+<span id="cb16-63"><a href="#cb16-63" aria-hidden="true" tabindex="-1"></a><span class="st">        omega: </span><span class="sc">{value: 1.0}</span></span>
+<span id="cb16-64"><a href="#cb16-64" aria-hidden="true" tabindex="-1"></a><span class="st">        gamma: </span><span class="sc">{value: 0.1}</span></span>
+<span id="cb16-65"><a href="#cb16-65" aria-hidden="true" tabindex="-1"></a><span class="st">        k: </span><span class="sc">{value: 0.05}</span></span>
+<span id="cb16-66"><a href="#cb16-66" aria-hidden="true" tabindex="-1"></a><span class="st">      coupling_inputs:</span></span>
+<span id="cb16-67"><a href="#cb16-67" aria-hidden="true" tabindex="-1"></a><span class="st">        c_in:</span></span>
+<span id="cb16-68"><a href="#cb16-68" aria-hidden="true" tabindex="-1"></a><span class="st">    network:</span></span>
+<span id="cb16-69"><a href="#cb16-69" aria-hidden="true" tabindex="-1"></a><span class="st">      number_of_nodes: 3</span></span>
+<span id="cb16-70"><a href="#cb16-70" aria-hidden="true" tabindex="-1"></a><span class="st">      edges:</span></span>
+<span id="cb16-71"><a href="#cb16-71" aria-hidden="true" tabindex="-1"></a><span class="st">        - {source: 0, target: 1, parameters: {weight: </span><span class="sc">{value: 0.5}}}</span></span>
+<span id="cb16-72"><a href="#cb16-72" aria-hidden="true" tabindex="-1"></a><span class="st">        - {source: 1, target: 0, parameters: {weight: </span><span class="sc">{value: 0.5}}}</span></span>
+<span id="cb16-73"><a href="#cb16-73" aria-hidden="true" tabindex="-1"></a><span class="st">        - {source: 1, target: 2, parameters: {weight: </span><span class="sc">{value: 0.3}}}</span></span>
+<span id="cb16-74"><a href="#cb16-74" aria-hidden="true" tabindex="-1"></a><span class="st">        - {source: 2, target: 1, parameters: {weight: </span><span class="sc">{value: 0.3}}}</span></span>
+<span id="cb16-75"><a href="#cb16-75" aria-hidden="true" tabindex="-1"></a><span class="st">      coupling:</span></span>
+<span id="cb16-76"><a href="#cb16-76" aria-hidden="true" tabindex="-1"></a><span class="st">        Linear: </span><span class="sc">{}</span></span>
+<span id="cb16-77"><a href="#cb16-77" aria-hidden="true" tabindex="-1"></a><span class="st">    integration:</span></span>
+<span id="cb16-78"><a href="#cb16-78" aria-hidden="true" tabindex="-1"></a><span class="st">      method: heun</span></span>
+<span id="cb16-79"><a href="#cb16-79" aria-hidden="true" tabindex="-1"></a><span class="st">      step_size: 0.1</span></span>
+<span id="cb16-80"><a href="#cb16-80" aria-hidden="true" tabindex="-1"></a><span class="st">      duration: 100.0</span></span>
+<span id="cb16-81"><a href="#cb16-81" aria-hidden="true" tabindex="-1"></a><span class="st">"""</span></span>
+<span id="cb16-82"><a href="#cb16-82" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-83"><a href="#cb16-83" aria-hidden="true" tabindex="-1"></a>root <span class="op">=</span> Path(tempfile.mkdtemp())</span>
+<span id="cb16-84"><a href="#cb16-84" aria-hidden="true" tabindex="-1"></a>spec <span class="op">=</span> root <span class="op">/</span> <span class="st">"Oscillators.yaml"</span></span>
+<span id="cb16-85"><a href="#cb16-85" aria-hidden="true" tabindex="-1"></a>spec.write_text(study_yaml)</span>
+<span id="cb16-86"><a href="#cb16-86" aria-hidden="true" tabindex="-1"></a>SimulationStudy.from_file(<span class="bu">str</span>(spec)).run()</span>
+<span id="cb16-87"><a href="#cb16-87" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb16-88"><a href="#cb16-88" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-89"><a href="#cb16-89" aria-hidden="true" tabindex="-1"></a>The run wrote its result container to <span class="in">`derivatives/tvbo/`</span> and, in the container's YAML sidecar, the frozen experiment and a record of the run: the command, the clock, the environment, the files it read and the checksum of what it wrote.</span>
+<span id="cb16-90"><a href="#cb16-90" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-91"><a href="#cb16-91" aria-hidden="true" tabindex="-1"></a><span class="fu">## Export</span></span>
+<span id="cb16-92"><a href="#cb16-92" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-93"><a href="#cb16-93" aria-hidden="true" tabindex="-1"></a><span class="in">`to_openminds`</span> builds the graph of the recorded runs, validates it against openMINDS v5.0, and returns it as JSON-LD; given a path, it also writes it there. A graph that does not validate is never written. Each run becomes a <span class="in">`Simulation`</span>, and the study a <span class="in">`WorkflowExecution`</span> with its runs as stages, configured by the study document:</span>
+<span id="cb16-94"><a href="#cb16-94" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-97"><a href="#cb16-97" aria-hidden="true" tabindex="-1"></a><span class="in">```{python}</span></span>
+<span id="cb16-98"><a href="#cb16-98" aria-hidden="true" tabindex="-1"></a>study <span class="op">=</span> SimulationStudy.from_file(<span class="bu">str</span>(spec))</span>
+<span id="cb16-99"><a href="#cb16-99" aria-hidden="true" tabindex="-1"></a>graph <span class="op">=</span> study.to_openminds(root <span class="op">/</span> <span class="st">"Oscillators.jsonld"</span>)</span>
+<span id="cb16-100"><a href="#cb16-100" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-101"><a href="#cb16-101" aria-hidden="true" tabindex="-1"></a>simulation <span class="op">=</span> <span class="bu">next</span>(node <span class="cf">for</span> node <span class="kw">in</span> graph[<span class="st">"@graph"</span>] <span class="cf">if</span> node[<span class="st">"@type"</span>].endswith(<span class="st">"/Simulation"</span>))</span>
+<span id="cb16-102"><a href="#cb16-102" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(json.dumps(simulation, indent<span class="op">=</span><span class="dv">2</span>))</span>
+<span id="cb16-103"><a href="#cb16-103" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb16-104"><a href="#cb16-104" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-105"><a href="#cb16-105" aria-hidden="true" tabindex="-1"></a>Each run is identified by its TVB-O IRI, here <span class="in">`https://w3id.org/tvbo/exp/Oscillators/exp-1`</span>. The files are <span class="in">`LocalFile`</span> nodes with paths relative to the folder the graph is written to: the study document the run followed, and the container and the frozen spec it wrote. The container carries the checksum the run recorded, and the study document the checksum it has as the graph is written:</span>
+<span id="cb16-106"><a href="#cb16-106" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-109"><a href="#cb16-109" aria-hidden="true" tabindex="-1"></a><span class="in">```{python}</span></span>
+<span id="cb16-110"><a href="#cb16-110" aria-hidden="true" tabindex="-1"></a>files <span class="op">=</span> [node <span class="cf">for</span> node <span class="kw">in</span> graph[<span class="st">"@graph"</span>] <span class="cf">if</span> node[<span class="st">"@type"</span>].endswith(<span class="st">"/LocalFile"</span>)]</span>
+<span id="cb16-111"><a href="#cb16-111" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> node <span class="kw">in</span> files:</span>
+<span id="cb16-112"><a href="#cb16-112" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(node[<span class="st">"path"</span>], node.get(<span class="st">"hash"</span>, {}).get(<span class="st">"digest"</span>, <span class="st">""</span>))</span>
+<span id="cb16-113"><a href="#cb16-113" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb16-114"><a href="#cb16-114" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-115"><a href="#cb16-115" aria-hidden="true" tabindex="-1"></a>A <span class="in">`SimulationExperiment`</span> of the study exports the graph of its own runs:</span>
+<span id="cb16-116"><a href="#cb16-116" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-119"><a href="#cb16-119" aria-hidden="true" tabindex="-1"></a><span class="in">```{python}</span></span>
+<span id="cb16-120"><a href="#cb16-120" aria-hidden="true" tabindex="-1"></a>experiment_graph <span class="op">=</span> study.get_experiment(<span class="dv">1</span>).to_openminds()</span>
+<span id="cb16-121"><a href="#cb16-121" aria-hidden="true" tabindex="-1"></a><span class="bu">sorted</span>({node[<span class="st">"@type"</span>].rsplit(<span class="st">"/"</span>, <span class="dv">1</span>)[<span class="op">-</span><span class="dv">1</span>] <span class="cf">for</span> node <span class="kw">in</span> experiment_graph[<span class="st">"@graph"</span>]})</span>
+<span id="cb16-122"><a href="#cb16-122" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb16-123"><a href="#cb16-123" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-124"><a href="#cb16-124" aria-hidden="true" tabindex="-1"></a>A study or experiment that was never run has no graph, and <span class="in">`to_openminds`</span> says so. Each run records the document it followed and a digest of the experiment as it ran, so a graph is written only while the document still declares what its runs ran: an experiment edited since its run, in the document or in a file the document includes, is refused until it is run again. An edit that changes no experiment, a comment or a caption, leaves the runs as they are.</span>
+<span id="cb16-125"><a href="#cb16-125" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-126"><a href="#cb16-126" aria-hidden="true" tabindex="-1"></a><span class="fu">## Import</span></span>
+<span id="cb16-127"><a href="#cb16-127" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-128"><a href="#cb16-128" aria-hidden="true" tabindex="-1"></a><span class="in">`from_openminds`</span> takes the path of a graph, or the JSON-LD itself together with the folder its paths are relative to as <span class="in">`root=`</span>. <span class="in">`SimulationStudy.from_openminds`</span> loads the study document the <span class="in">`WorkflowExecution`</span> was configured by. <span class="in">`SimulationExperiment.from_openminds`</span> loads the experiment the graph's simulations ran, as the document they followed declares it, and checks it against the digest each run recorded; <span class="in">`run=`</span> names one simulation by its lookup label when the graph holds runs of several experiments. A document that has changed since the graph was written is refused, because the graph no longer describes it, and so is an experiment that is no longer the one its runs ran.</span>
+<span id="cb16-129"><a href="#cb16-129" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-132"><a href="#cb16-132" aria-hidden="true" tabindex="-1"></a><span class="in">```{python}</span></span>
+<span id="cb16-133"><a href="#cb16-133" aria-hidden="true" tabindex="-1"></a>same_study <span class="op">=</span> SimulationStudy.from_openminds(root <span class="op">/</span> <span class="st">"Oscillators.jsonld"</span>)</span>
+<span id="cb16-134"><a href="#cb16-134" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> same_study.model_dump() <span class="op">==</span> study.model_dump()</span>
+<span id="cb16-135"><a href="#cb16-135" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-136"><a href="#cb16-136" aria-hidden="true" tabindex="-1"></a>experiment <span class="op">=</span> SimulationExperiment.from_openminds(root <span class="op">/</span> <span class="st">"Oscillators.jsonld"</span>)</span>
+<span id="cb16-137"><a href="#cb16-137" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> experiment.model_dump() <span class="op">==</span> study.get_experiment(<span class="dv">1</span>).model_dump()</span>
+<span id="cb16-138"><a href="#cb16-138" aria-hidden="true" tabindex="-1"></a>experiment.run().integration.plot()</span>
+<span id="cb16-139"><a href="#cb16-139" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb16-140"><a href="#cb16-140" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-141"><a href="#cb16-141" aria-hidden="true" tabindex="-1"></a><span class="fu">## Round trips</span></span>
+<span id="cb16-142"><a href="#cb16-142" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-143"><a href="#cb16-143" aria-hidden="true" tabindex="-1"></a>What comes back from a graph is what was exported, and exporting it again gives the same graph:</span>
+<span id="cb16-144"><a href="#cb16-144" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-147"><a href="#cb16-147" aria-hidden="true" tabindex="-1"></a><span class="in">```{python}</span></span>
+<span id="cb16-148"><a href="#cb16-148" aria-hidden="true" tabindex="-1"></a>same_study.to_openminds(root <span class="op">/</span> <span class="st">"Oscillators-again.jsonld"</span>)</span>
+<span id="cb16-149"><a href="#cb16-149" aria-hidden="true" tabindex="-1"></a>first <span class="op">=</span> json.loads((root <span class="op">/</span> <span class="st">"Oscillators.jsonld"</span>).read_text())</span>
+<span id="cb16-150"><a href="#cb16-150" aria-hidden="true" tabindex="-1"></a>again <span class="op">=</span> json.loads((root <span class="op">/</span> <span class="st">"Oscillators-again.jsonld"</span>).read_text())</span>
+<span id="cb16-151"><a href="#cb16-151" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> first <span class="op">==</span> again</span>
+<span id="cb16-152"><a href="#cb16-152" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb16-153"><a href="#cb16-153" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-154"><a href="#cb16-154" aria-hidden="true" tabindex="-1"></a>A graph names, for each run, the document the run followed. A study's graph holds the runs of every study of its tree, each read from where <span class="in">`tvbo run`</span> put it: a sub-study written inline shares the study's document, and one held by <span class="in">`!include`</span> from a file of its own ran in that file's folder and is named by that file. It leaves out runs of other documents, such as a separate experiment run in the same dataset. An experiment of a study comes back as that experiment of the study, a lone experiment as its own document, an experiment of a sub-study as that experiment of the sub-study, and a cohort experiment run once per subject as the one experiment, with one <span class="in">`Simulation`</span> per subject. An experiment loaded from the frozen spec beside a container exports the run that wrote it.</span>
+<span id="cb16-155"><a href="#cb16-155" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-156"><a href="#cb16-156" aria-hidden="true" tabindex="-1"></a>A run redirected with <span class="in">`tvbo run -o &lt;folder&gt;`</span> wrote its containers into that folder, so the export is told where: <span class="in">`to_openminds(path, results=&lt;folder&gt;)`</span>, or <span class="in">`--results &lt;folder&gt;`</span> on the command line. A study run with <span class="in">`run(root=&lt;folder&gt;)`</span> wrote into <span class="in">`&lt;folder&gt;/derivatives/tvbo`</span> and each held study into a folder of its own below <span class="in">`&lt;folder&gt;`</span>; naming the first as <span class="in">`results=`</span> finds them all. Each record states the folder its files are named relative to, as a path from its own folder, so a dataset can be moved as a whole after its runs and still be exported.</span>
+<span id="cb16-157"><a href="#cb16-157" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-158"><a href="#cb16-158" aria-hidden="true" tabindex="-1"></a><span class="fu">## From the command line</span></span>
+<span id="cb16-159"><a href="#cb16-159" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-160"><a href="#cb16-160" aria-hidden="true" tabindex="-1"></a><span class="in">```bash</span></span>
+<span id="cb16-161"><a href="#cb16-161" aria-hidden="true" tabindex="-1"></a><span class="co"># Run the study, then write the graph of its runs</span></span>
+<span id="cb16-162"><a href="#cb16-162" aria-hidden="true" tabindex="-1"></a><span class="ex">tvbo</span> run Oscillators.yaml</span>
+<span id="cb16-163"><a href="#cb16-163" aria-hidden="true" tabindex="-1"></a><span class="ex">tvbo</span> export openminds Oscillators.yaml <span class="at">-o</span> Oscillators.jsonld</span>
+<span id="cb16-164"><a href="#cb16-164" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-165"><a href="#cb16-165" aria-hidden="true" tabindex="-1"></a><span class="co"># Load the study or experiment a graph describes</span></span>
+<span id="cb16-166"><a href="#cb16-166" aria-hidden="true" tabindex="-1"></a><span class="ex">tvbo</span> import Oscillators.jsonld</span>
+<span id="cb16-167"><a href="#cb16-167" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-168"><a href="#cb16-168" aria-hidden="true" tabindex="-1"></a><span class="co"># A run redirected with -o: name the folder it wrote into</span></span>
+<span id="cb16-169"><a href="#cb16-169" aria-hidden="true" tabindex="-1"></a><span class="ex">tvbo</span> run Oscillators.yaml <span class="at">-o</span> runs/</span>
+<span id="cb16-170"><a href="#cb16-170" aria-hidden="true" tabindex="-1"></a><span class="ex">tvbo</span> export openminds Oscillators.yaml <span class="at">-o</span> runs/Oscillators.jsonld <span class="at">--results</span> runs/</span>
+<span id="cb16-171"><a href="#cb16-171" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb16-172"><a href="#cb16-172" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-173"><a href="#cb16-173" aria-hidden="true" tabindex="-1"></a>A file ending in <span class="in">`.jsonld`</span> is read as openMINDS, and its paths are read relative to its own folder, wherever it was written. <span class="in">`SimulationExperiment.save(path)`</span> writes the graph when <span class="in">`path`</span> ends in <span class="in">`.jsonld`</span>. See <span class="co">[</span><span class="ot">export</span><span class="co">](../CLI/export.qmd)</span> and <span class="co">[</span><span class="ot">import</span><span class="co">](../CLI/import.qmd)</span> for the other formats.</span>
+<span id="cb16-174"><a href="#cb16-174" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-175"><a href="#cb16-175" aria-hidden="true" tabindex="-1"></a><span class="fu">## How TVB-O corresponds to openMINDS</span></span>
+<span id="cb16-176"><a href="#cb16-176" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-177"><a href="#cb16-177" aria-hidden="true" tabindex="-1"></a>The LinkML schema states these correspondences as mappings (<span class="in">`exact_mappings`</span>, <span class="in">`close_mappings`</span> and <span class="in">`related_mappings`</span>, on enumeration values too, so that each keeps its TVB-O IRI) under the prefixes <span class="in">`om:`</span> (<span class="in">`https://openminds.om-i.org/types/`</span>) and <span class="in">`omi:`</span> (<span class="in">`https://openminds.om-i.org/instances/`</span>), and a test checks that each one names a type or instance openMINDS v5.0 defines.</span>
+<span id="cb16-178"><a href="#cb16-178" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-179"><a href="#cb16-179" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> TVB-O <span class="pp">|</span> openMINDS (v5.0) <span class="pp">|</span> In the graph <span class="pp">|</span></span>
+<span id="cb16-180"><a href="#cb16-180" aria-hidden="true" tabindex="-1"></a><span class="pp">|---|---|---|</span></span>
+<span id="cb16-181"><a href="#cb16-181" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> A recorded run of an experiment <span class="pp">|</span> <span class="in">`Simulation`</span> <span class="pp">|</span> yes <span class="pp">|</span></span>
+<span id="cb16-182"><a href="#cb16-182" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> A recorded run of an analysis <span class="pp">|</span> <span class="in">`DataAnalysis`</span> <span class="pp">|</span> yes <span class="pp">|</span></span>
+<span id="cb16-183"><a href="#cb16-183" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> A run that read the container of one other run <span class="pp">|</span> <span class="in">`wasInformedBy`</span> (openMINDS allows one) <span class="pp">|</span> yes <span class="pp">|</span></span>
+<span id="cb16-184"><a href="#cb16-184" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> The runs of a study <span class="pp">|</span> <span class="in">`WorkflowExecution`</span>, with the runs as stages and the study document as its YAML <span class="in">`Configuration`</span> <span class="pp">|</span> yes <span class="pp">|</span></span>
+<span id="cb16-185"><a href="#cb16-185" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`SoftwareEnvironment`</span> of a run <span class="pp">|</span> <span class="in">`Environment`</span>, with its machine as the <span class="in">`HardwareSystem`</span> and the interpreter and package versions as a JSON <span class="in">`Configuration`</span> <span class="pp">|</span> yes <span class="pp">|</span></span>
+<span id="cb16-186"><a href="#cb16-186" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> A recorded run's IRI <span class="pp">|</span> the <span class="in">`@id`</span> of its <span class="in">`Simulation`</span> or <span class="in">`DataAnalysis`</span> <span class="pp">|</span> yes <span class="pp">|</span></span>
+<span id="cb16-187"><a href="#cb16-187" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`File`</span>: the study document, the result container, the frozen spec <span class="pp">|</span> <span class="in">`LocalFile`</span>, with its content type <span class="pp">|</span> yes <span class="pp">|</span></span>
+<span id="cb16-188"><a href="#cb16-188" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`Digest`</span> of a container, checksum of the study document <span class="pp">|</span> <span class="in">`Hash`</span> <span class="pp">|</span> yes <span class="pp">|</span></span>
+<span id="cb16-189"><a href="#cb16-189" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`SimulationExperiment`</span> as a YAML document <span class="pp">|</span> <span class="in">`WorkflowRecipeVersion`</span> <span class="pp">|</span> no <span class="pp">|</span></span>
+<span id="cb16-190"><a href="#cb16-190" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`SimulationStudy`</span> and its published results <span class="pp">|</span> <span class="in">`DatasetVersion`</span> <span class="pp">|</span> no <span class="pp">|</span></span>
+<span id="cb16-191"><a href="#cb16-191" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`Dynamics`</span> <span class="pp">|</span> <span class="in">`Model`</span> <span class="pp">|</span> no <span class="pp">|</span></span>
+<span id="cb16-192"><a href="#cb16-192" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`Parcellation`</span> <span class="pp">|</span> <span class="in">`ParcellationTerminologyVersion`</span> <span class="pp">|</span> no <span class="pp">|</span></span>
+<span id="cb16-193"><a href="#cb16-193" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`BrainAtlas`</span>, <span class="in">`CommonCoordinateSpace`</span>, <span class="in">`ParcellationEntity`</span>, <span class="in">`Coordinate`</span> <span class="pp">|</span> <span class="in">`AnatomicalAtlasVersion`</span>, <span class="in">`CommonCoordinateFrameworkVersion`</span>, <span class="in">`ParcellationEntity`</span>, <span class="in">`CoordinatePoint`</span> <span class="pp">|</span> no <span class="pp">|</span></span>
+<span id="cb16-194"><a href="#cb16-194" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`Hemisphere`</span> <span class="in">`left`</span>, <span class="in">`right`</span> <span class="pp">|</span> <span class="in">`Laterality`</span> <span class="in">`left`</span>, <span class="in">`right`</span> <span class="pp">|</span> no <span class="pp">|</span></span>
+<span id="cb16-195"><a href="#cb16-195" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`ModelType`</span> <span class="in">`neural_mass`</span>, <span class="in">`field`</span>, <span class="in">`spiking`</span> <span class="pp">|</span> <span class="in">`ModelAbstractionLevel`</span> population modelling: neural mass, population modelling: neural field, spiking neurons <span class="pp">|</span> no <span class="pp">|</span></span>
+<span id="cb16-196"><a href="#cb16-196" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Parameters, state variables, equations, coupling, integrator, monitors <span class="pp">|</span> no counterpart <span class="pp">|</span> stay in the TVB-O document the graph names <span class="pp">|</span></span>
+<span id="cb16-197"><a href="#cb16-197" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-198"><a href="#cb16-198" aria-hidden="true" tabindex="-1"></a>The graph holds no <span class="in">`DatasetVersion`</span>, <span class="in">`WorkflowRecipeVersion`</span>, <span class="in">`ModelVersion`</span> or <span class="in">`SoftwareVersion`</span>: openMINDS requires contributors and a release date for each, and an ethics jurisdiction for a dataset, which TVB-O does not record. A curator who registers a TVB-O dataset in the EBRAINS Knowledge Graph adds them.</span>
+<span id="cb16-199"><a href="#cb16-199" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-200"><a href="#cb16-200" aria-hidden="true" tabindex="-1"></a><span class="fu">## Describe a TVB-O dataset in openMINDS</span></span>
+<span id="cb16-201"><a href="#cb16-201" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-202"><a href="#cb16-202" aria-hidden="true" tabindex="-1"></a>When a dataset produced with TVB-O is curated for the EBRAINS Knowledge Graph, these openMINDS library terms apply:</span>
+<span id="cb16-203"><a href="#cb16-203" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-204"><a href="#cb16-204" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> openMINDS property <span class="pp">|</span> Term <span class="pp">|</span> Instance <span class="in">`@id`</span> under <span class="in">`https://openminds.om-i.org/instances/`</span> <span class="pp">|</span></span>
+<span id="cb16-205"><a href="#cb16-205" aria-hidden="true" tabindex="-1"></a><span class="pp">|---|---|---|</span></span>
+<span id="cb16-206"><a href="#cb16-206" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> DatasetVersion <span class="in">`dataType`</span> <span class="pp">|</span> simulated data <span class="pp">|</span> <span class="in">`semanticDataType/simulatedData`</span> <span class="pp">|</span></span>
+<span id="cb16-207"><a href="#cb16-207" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> DatasetVersion <span class="in">`experimentalApproach`</span> <span class="pp">|</span> computational modeling <span class="pp">|</span> <span class="in">`experimentalApproach/computationalModeling`</span> <span class="pp">|</span></span>
+<span id="cb16-208"><a href="#cb16-208" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> DatasetVersion <span class="in">`technique`</span> <span class="pp">|</span> simulation <span class="pp">|</span> <span class="in">`technique/simulation`</span> <span class="pp">|</span></span>
+<span id="cb16-209"><a href="#cb16-209" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Model <span class="in">`abstractionLevel`</span> <span class="pp">|</span> population modelling: neural mass (synonym: neural mass model) <span class="pp">|</span> <span class="in">`modelAbstractionLevel/populationModelling-neuralMass`</span> <span class="pp">|</span></span>
+<span id="cb16-210"><a href="#cb16-210" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Model <span class="in">`scope`</span> <span class="pp">|</span> network: whole brain <span class="pp">|</span> <span class="in">`modelScope/network-wholeBrain`</span> <span class="pp">|</span></span>
+<span id="cb16-211"><a href="#cb16-211" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> File <span class="in">`format`</span> of a TVB-O YAML document <span class="pp">|</span> application/yaml <span class="pp">|</span> <span class="in">`contentTypes/application_yaml`</span> <span class="pp">|</span></span>
+<span id="cb16-212"><a href="#cb16-212" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-213"><a href="#cb16-213" aria-hidden="true" tabindex="-1"></a>openMINDS has no technique yet for brain network modeling, for forward modeling of EEG, MEG or BOLD signals, or for parameter exploration, numerical continuation and bifurcation analysis. The request for them is <span class="co">[</span><span class="ot">openMINDS_instances #105</span><span class="co">](https://github.com/openMetadataInitiative/openMINDS_instances/issues/105)</span>. Until openMINDS has them, the TVB-O ontology names each as an individual of <span class="in">`tvbo:Technique`</span>, such as <span class="in">`tvbo:BrainNetworkModeling`</span>, <span class="in">`tvbo:HemodynamicForwardModeling`</span> and <span class="in">`tvbo:NumericalContinuation`</span>.</span>
 </code></pre></div><button title="Copy to Clipboard" class="code-copy-button" data-in-quarto-modal=""><i class="bi"></i></button></div>
 </div></div></div></div></div>
 </div> <!-- /content -->
@@ -11885,6 +11943,38 @@ integration:
     </div>
   </div>
 </footer>
+<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
+(function() {
+  let previousOnload = window.onload;
+  window.onload = () => {
+    if (previousOnload) {
+      previousOnload();
+    }
+    lightboxQuarto.on('slide_before_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      const href = trigger.getAttribute('href');
+      if (href !== null) {
+        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
+        if (imgEl !== null) {
+          const srcAttr = imgEl.getAttribute("src");
+          if (srcAttr && srcAttr.startsWith("data:")) {
+            slideConfig.href = srcAttr;
+          }
+        }
+      } 
+    });
+  
+    lightboxQuarto.on('slide_after_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(slideNode);
+      }
+    });
+  
+  };
+  
+})();
+          </script>
 
 
 

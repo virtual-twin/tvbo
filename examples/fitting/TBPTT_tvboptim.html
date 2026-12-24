@@ -83,7 +83,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-1cdd96727b61e0050038d279587a02c2.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script src="../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
+<link href="../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
+<link href="../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -743,9 +746,15 @@ window.Quarto = {
         <li class="sidebar-item">
  <span class="menu-text">EXAMPLES &amp; USE-CASES</span>
   </li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../examples/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">All examples</span></a>
+  </div>
+</li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a href="../../examples/index.html" class="sidebar-item-text sidebar-link">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" role="navigation" aria-expanded="false">
  <span class="menu-text">Quick examples</span></a>
           <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
@@ -1431,8 +1440,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/AxisCoordinate.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Axis Coordinate</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/AxisReduction.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Axis Reduction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Backdrop.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Backdrop</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1491,6 +1512,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/CellGroups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Cell Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/ClassReference.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Class Reference</span></a>
   </div>
@@ -1539,8 +1566,8 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../datamodel/classes/Colormaps.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Colormaps</span></a>
+  <a href="../../datamodel/classes/Colormap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Colormap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1571,6 +1598,18 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/ConditionalBlock.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Conditional Block</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Connector.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Connector</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/ConnectorEnd.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Connector End</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1755,6 +1794,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Equations.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Equations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/Event.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Event</span></a>
   </div>
@@ -1839,6 +1884,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Groups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/HeldParameter.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Held Parameter</span></a>
   </div>
@@ -1895,6 +1946,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/LossFunction.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Loss Function</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Margins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Margins</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1995,6 +2052,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/OutputDims.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Output Dims</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/Palette.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Palette</span></a>
   </div>
@@ -2085,6 +2148,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/PublishedItem.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Published Item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/PublishedValue.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Published Value</span></a>
   </div>
@@ -2147,6 +2216,24 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/ResultEntity.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Result Entity</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/ResultUnit.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Result Unit</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/RowGroups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Row Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/RowTree.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Row Tree</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2471,6 +2558,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/Volume.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Volume</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Waypoint.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Waypoint</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2882,6 +2975,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/backdrops.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">backdrops</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/backend.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">backend</span></a>
   </div>
@@ -3254,6 +3353,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/colorbar_decimals.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">colorbar_decimals</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/colorbar_ends.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">colorbar_ends</span></a>
   </div>
@@ -3374,6 +3479,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/connectors.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">connectors</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/constructor_args.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">constructor_args</span></a>
   </div>
@@ -3454,6 +3565,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/coordinateSpace.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">coordinate Space</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/coords.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">coords</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3568,6 +3685,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/dash.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">dash</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/dash_cap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">dash_cap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3902,12 +4025,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../datamodel/slots/diverging.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">diverging</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/document.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">document</span></a>
   </div>
@@ -3922,6 +4039,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/domain.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">domain</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/dot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">dot</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4124,6 +4247,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/end.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">end</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/end_tick_reach.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">end_tick_reach</span></a>
   </div>
@@ -4280,6 +4409,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/explored_labels.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">explored_labels</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/explored_values.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">explored_values</span></a>
   </div>
@@ -4310,8 +4445,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/facet.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">facet</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/factor.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">factor</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/fade.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fade</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4480,6 +4627,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/funder.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">funder</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/gap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">gap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4964,6 +5117,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/item.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/jobs.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">jobs</span></a>
   </div>
@@ -5338,6 +5497,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/manufacturer.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">manufacturer</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/margins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">margins</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -5990,12 +6155,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../datamodel/slots/optional.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">optional</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/options.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">options</span></a>
   </div>
@@ -6016,6 +6175,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/orientation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">orientation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/origin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">origin</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6052,6 +6217,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/output.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">output</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/output_dims.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">output_dims</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6098,8 +6269,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/pairwise.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pairwise</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/palette.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">palette</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/panel.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">panel</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6154,6 +6337,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/panel_numbers.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">panel_numbers</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/panel_pad.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">panel_pad</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6302,6 +6491,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/plan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">plan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/platform.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">platform</span></a>
   </div>
@@ -6428,6 +6623,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/published_item.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">published_item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/pulse_width.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">pulse_width</span></a>
   </div>
@@ -6442,6 +6643,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/quantities.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">quantities</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/quantity.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">quantity</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6608,6 +6815,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/reorder.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">reorder</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/repeats.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">repeats</span></a>
   </div>
@@ -6722,8 +6935,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/root.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">root</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/rotation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">rotation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/row_groups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">row_groups</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6742,6 +6967,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/row_labels.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">row_labels</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/row_tree.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">row_tree</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6890,12 +7121,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../datamodel/slots/sequential.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sequential</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/session.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">session</span></a>
   </div>
@@ -6950,6 +7175,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/share_color.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">share_color</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/share_x.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">share_x</span></a>
   </div>
@@ -6980,6 +7211,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/side.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">side</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/sigma.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">sigma</span></a>
   </div>
@@ -7006,6 +7243,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/size.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">size</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/skips_padding_along.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">skips_padding_along</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7142,6 +7385,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/start.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">start</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/started_at.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">started_at</span></a>
   </div>
@@ -7180,6 +7429,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/status.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">status</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/stdout.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">stdout</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7538,6 +7793,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/text_hinting.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">text_hinting</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/text_scale.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">text_scale</span></a>
   </div>
@@ -7708,6 +7969,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/title_scale.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">title_scale</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/title_used.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">title_used</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7886,6 +8153,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/unit_format.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">unit_format</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/units.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">units</span></a>
   </div>
@@ -8002,6 +8275,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/vertices_field.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">vertices_field</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/via.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">via</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -9433,6 +9712,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/behaviour/exploration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exploration</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/behaviour/figure.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Figure</span></a>
   </div>
@@ -9963,6 +10248,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/data/result_units.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Result Units</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/data/study_manifest.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study Manifest</span></a>
   </div>
@@ -10193,6 +10484,12 @@ window.Quarto = {
  <span class="menu-text">System</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/parse/text.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Text</span></a>
+  </div>
+</li>
       </ul>
   </li>
           <li class="sidebar-item sidebar-item-section">
@@ -10244,6 +10541,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../api/plot/dynamics_layout.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Dynamics Layout</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/plot/equation_graph.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Equation Graph</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -10624,7 +10927,7 @@ window.Quarto = {
 <nav class="tvbo-phase tvbo-phase--examples" style="--phase-color:#3f5457" aria-label="Documentation phase"><i class="fa-solid fa-flask-vial" aria-hidden="true"></i><span class="tvbo-phase__name">Examples &amp; Use-Cases</span><span class="tvbo-phase__sep">·</span><span class="tvbo-phase__section">Worked experiments</span></nav>
 <p>Why the exact FC-loss gradient breaks past the chaos onset, and how a single <code>integration.differentiation</code> window fixes it. The adiabatic bifurcation envelope, the diagnostics swept over the global coupling <span class="math inline">\(G\)</span> (loss, autodiff gradient, finite-difference ground truth, top Lyapunov exponent) and both optimization legs all derive from <strong>one</strong> experiment YAML via <code>exp.run</code>; only the plotting is hand-written. The figures reproduce the original tvboptim <a href="https://github.com/virtual-twin/tvboptim/blob/main/docs/workflows/TBPTT.qmd"><code>TBPTT.qmd</code></a> workflow through the tvbo declarative pipeline.</p>
 <p>The sweep spreads its points over as many CPU devices as <code>TVBO_XLA_DEVICE_COUNT</code> names. The motivation sweep’s reverse-mode autodiff diagnostic keeps the whole 60 s forward trajectory on tape, so one point already peaks near 13 GB and every extra device multiplies that; one device (the default) builds the page within a 32 GB machine with an identical result, only slower, and the reference uses 4 on a larger host. Eigen’s intra-op threading is off because the devices share one XLA thread pool, in which multithreaded FFTs running on several devices at once can deadlock.</p>
-<div id="468d13c8" class="cell" data-execution_count="1">
+<div id="6cfa193b" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> os</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>device_count <span class="op">=</span> os.environ.get(<span class="st">"TVBO_XLA_DEVICE_COUNT"</span>, <span class="st">"1"</span>)  <span class="co"># the sweep's parallel CPU devices; see above</span></span>
@@ -10660,11 +10963,11 @@ window.Quarto = {
   http://uri.interlex.org/tgbugs/uris/readable/atlas/Space
 
 INFO [tvbo.run] [+0s] STEP 1: Running simulation...
-INFO [tvbo.run] [+8s]   Simulation period: 60000.0 ms, dt: 1.0 ms
-INFO [tvbo.run] [+8s]   Transient period: 20000.0 ms (settled on (-20000.0, 0], warm-started via update_history)
-INFO [tvbo.run] [+22s]   Simulation complete.
-INFO [tvbo.run] [+22s] STEP 2: Running explorations...
-INFO [tvbo.run] [+22s]   &gt; G_sweep
+INFO [tvbo.run] [+7s]   Simulation period: 60000.0 ms, dt: 1.0 ms
+INFO [tvbo.run] [+7s]   Transient period: 20000.0 ms (settled on (-20000.0, 0], warm-started via update_history)
+INFO [tvbo.run] [+17s]   Simulation complete.
+INFO [tvbo.run] [+17s] STEP 2: Running explorations...
+INFO [tvbo.run] [+17s]   &gt; G_sweep
 INFO [tvbo.run]   grid batch 1/16 (6%)
 INFO [tvbo.run]   grid batch 2/16 (12%)
 INFO [tvbo.run]   grid batch 3/16 (18%)
@@ -10681,7 +10984,7 @@ INFO [tvbo.run]   grid batch 13/16 (81%)
 INFO [tvbo.run]   grid batch 14/16 (87%)
 INFO [tvbo.run]   grid batch 15/16 (93%)
 INFO [tvbo.run]   grid batch 16/16 (100%)
-INFO [tvbo.run] [+41s]   &gt; psp_bifurcation
+INFO [tvbo.run] [+37s]   &gt; psp_bifurcation
 INFO [tvbo.run]   psp_bifurcation 4/120 (3%)
 INFO [tvbo.run]   psp_bifurcation 8/120 (6%)
 INFO [tvbo.run]   psp_bifurcation 12/120 (10%)
@@ -10712,7 +11015,7 @@ INFO [tvbo.run]   psp_bifurcation 108/120 (90%)
 INFO [tvbo.run]   psp_bifurcation 112/120 (93%)
 INFO [tvbo.run]   psp_bifurcation 116/120 (96%)
 INFO [tvbo.run]   psp_bifurcation 120/120 (100%)
-INFO [tvbo.run] [+44s]   &gt; motivation_sweep
+INFO [tvbo.run] [+39s]   &gt; motivation_sweep
 INFO [tvbo.run]   grid batch 3/80 (3%)
 INFO [tvbo.run]   grid batch 6/80 (7%)
 INFO [tvbo.run]   grid batch 9/80 (11%)
@@ -10740,37 +11043,37 @@ INFO [tvbo.run]   grid batch 72/80 (90%)
 INFO [tvbo.run]   grid batch 75/80 (93%)
 INFO [tvbo.run]   grid batch 78/80 (97%)
 INFO [tvbo.run]   grid batch 80/80 (100%)
-INFO [tvbo.run] [+544s]   Explorations complete.
-INFO [tvbo.run] [+544s] STEP 4: Running optimization...
+INFO [tvbo.run] [+427s]   Explorations complete.
+INFO [tvbo.run] [+427s] STEP 4: Running optimization...
 INFO [tvbo.run]   step 0/100: loss=0.33267
-INFO [tvbo.run]   step 10/100: loss=0.236081
-INFO [tvbo.run]   step 20/100: loss=0.245769
-INFO [tvbo.run]   step 30/100: loss=0.258782
-INFO [tvbo.run]   step 40/100: loss=0.269438
-INFO [tvbo.run]   step 50/100: loss=0.284269
-INFO [tvbo.run]   step 60/100: loss=0.240232
-INFO [tvbo.run]   step 70/100: loss=0.246358
-INFO [tvbo.run]   step 80/100: loss=0.238884
-INFO [tvbo.run]   step 90/100: loss=0.238244
-INFO [tvbo.run] [+618s]   Optimization complete.
-INFO [tvbo.run] [+618s] Experiment complete.
+INFO [tvbo.run]   step 10/100: loss=0.233757
+INFO [tvbo.run]   step 20/100: loss=0.260364
+INFO [tvbo.run]   step 30/100: loss=0.265718
+INFO [tvbo.run]   step 40/100: loss=0.235389
+INFO [tvbo.run]   step 50/100: loss=0.277247
+INFO [tvbo.run]   step 60/100: loss=0.242427
+INFO [tvbo.run]   step 70/100: loss=0.258051
+INFO [tvbo.run]   step 80/100: loss=0.292104
+INFO [tvbo.run]   step 90/100: loss=0.250616
+INFO [tvbo.run] [+625s]   Optimization complete.
+INFO [tvbo.run] [+625s] Experiment complete.
 INFO [tvbo.run] [+0s] STEP 1: Running simulation...
-INFO [tvbo.run] [+1s]   Simulation period: 60000.0 ms, dt: 1.0 ms
-INFO [tvbo.run] [+1s]   Transient period: 20000.0 ms (settled on (-20000.0, 0], warm-started via update_history)
-INFO [tvbo.run] [+1s]   Simulation complete.
-INFO [tvbo.run] [+1s] STEP 4: Running optimization...
+INFO [tvbo.run] [+0s]   Simulation period: 60000.0 ms, dt: 1.0 ms
+INFO [tvbo.run] [+0s]   Transient period: 20000.0 ms (settled on (-20000.0, 0], warm-started via update_history)
+INFO [tvbo.run] [+0s]   Simulation complete.
+INFO [tvbo.run] [+0s] STEP 4: Running optimization...
 INFO [tvbo.run]   step 0/100: loss=0.33267
 INFO [tvbo.run]   step 10/100: loss=0.319942
-INFO [tvbo.run]   step 20/100: loss=0.330569
-INFO [tvbo.run]   step 30/100: loss=0.332238
-INFO [tvbo.run]   step 40/100: loss=0.332524
-INFO [tvbo.run]   step 50/100: loss=0.332614
-INFO [tvbo.run]   step 60/100: loss=0.332645
-INFO [tvbo.run]   step 70/100: loss=0.332655
-INFO [tvbo.run]   step 80/100: loss=0.332658
-INFO [tvbo.run]   step 90/100: loss=0.332659
-INFO [tvbo.run] [+113s]   Optimization complete.
-INFO [tvbo.run] [+113s] Experiment complete.</code></pre>
+INFO [tvbo.run]   step 20/100: loss=0.327828
+INFO [tvbo.run]   step 30/100: loss=0.331045
+INFO [tvbo.run]   step 40/100: loss=0.331232
+INFO [tvbo.run]   step 50/100: loss=0.331366
+INFO [tvbo.run]   step 60/100: loss=0.331515
+INFO [tvbo.run]   step 70/100: loss=0.33156
+INFO [tvbo.run]   step 80/100: loss=0.331571
+INFO [tvbo.run]   step 90/100: loss=0.331574
+INFO [tvbo.run] [+80s]   Optimization complete.
+INFO [tvbo.run] [+80s] Experiment complete.</code></pre>
 </div>
 </div>
 <section id="the-problem-the-exact-gradient-breaks-at-the-bifurcation" class="level2">
@@ -10865,14 +11168,14 @@ INFO [tvbo.run] [+113s] Experiment complete.</code></pre>
 <span id="cb3-84"><a href="#cb3-84" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output cell-output-stderr">
-<pre><code>/tmp/ipykernel_15608/1267832490.py:83: UserWarning: This figure includes Axes that are not compatible with tight_layout, so results might be incorrect.
+<pre><code>/tmp/ipykernel_16155/1267832490.py:83: UserWarning: This figure includes Axes that are not compatible with tight_layout, so results might be incorrect.
   plt.tight_layout()</code></pre>
 </div>
 <div class="cell-output cell-output-display">
 <div id="fig-tbptt-gradient-breaks" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-tbptt-gradient-breaks-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-<img src="TBPTT_tvboptim_files/figure-html/fig-tbptt-gradient-breaks-output-2.png" width="2301" height="2240" class="figure-img">
+<a href="TBPTT_tvboptim_files/figure-html/fig-tbptt-gradient-breaks-output-2.png" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Figure&nbsp;1: The exact FC-loss gradient breaks at the chaos onset. All three panels share the global-coupling axis G, with the chaotic band (\lambda_{max}>0) shaded red. Top: the adiabatic bifurcation envelope of the pyramidal PSP y_1 - y_2 (per-node temporal min/max averaged across the network; dotted = mean), swept up (G\!\uparrow, solid) and back down (G\!\downarrow, dashed) — flat at the fixed point, opening at the limit cycle, broad in chaos, with the branches revealing any hysteresis. Middle: the FC-RMSE loss L(G) (blue, left) and the top Lyapunov exponent \lambda_{max} (red, right), which crosses zero at the bifurcation; the loss optimum (blue dot) sits just below it. Bottom: the gradient dL/dG — the seed-averaged finite-difference gradient (line + \pmSEM band) is the ground truth; the autodiff gradient (markers) is coloured by how it compares (accurate within 1%, correct direction, wrong sign, unstable). AD tracks FD until G crosses \lambda_{max}=0, then flips sign and blows up."><img src="TBPTT_tvboptim_files/figure-html/fig-tbptt-gradient-breaks-output-2.png" width="2301" height="2237" class="figure-img"></a>
 </div>
 <figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-tbptt-gradient-breaks-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 Figure&nbsp;1: <strong>The exact FC-loss gradient breaks at the chaos onset.</strong> All three panels share the global-coupling axis <span class="math inline">\(G\)</span>, with the chaotic band (<span class="math inline">\(\lambda_{max}&gt;0\)</span>) shaded red. Top: the adiabatic bifurcation envelope of the pyramidal PSP <span class="math inline">\(y_1 - y_2\)</span> (per-node temporal min/max averaged across the network; dotted = mean), swept up (<span class="math inline">\(G\!\uparrow\)</span>, solid) and back down (<span class="math inline">\(G\!\downarrow\)</span>, dashed) — flat at the fixed point, opening at the limit cycle, broad in chaos, with the branches revealing any hysteresis. Middle: the FC-RMSE loss <span class="math inline">\(L(G)\)</span> (blue, left) and the top Lyapunov exponent <span class="math inline">\(\lambda_{max}\)</span> (red, right), which crosses zero at the bifurcation; the loss optimum (blue dot) sits just below it. Bottom: the gradient <span class="math inline">\(dL/dG\)</span> — the seed-averaged finite-difference gradient (line + <span class="math inline">\(\pm\)</span>SEM band) is the ground truth; the autodiff gradient (markers) is coloured by how it compares (accurate within 1%, correct direction, wrong sign, unstable). AD tracks FD until <span class="math inline">\(G\)</span> crosses <span class="math inline">\(\lambda_{max}=0\)</span>, then flips sign and blows up.
@@ -10934,7 +11237,7 @@ Figure&nbsp;1: <strong>The exact FC-loss gradient breaks at the chaos onset.</st
 <div id="fig-tbptt-schematic" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-tbptt-schematic-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-<img src="TBPTT_tvboptim_files/figure-html/fig-tbptt-schematic-output-1.png" width="2469" height="759" class="figure-img">
+<a href="TBPTT_tvboptim_files/figure-html/fig-tbptt-schematic-output-1.png" class="lightbox" data-gallery="quarto-lightbox-gallery-2" title="Figure&nbsp;2: How grad_horizon tiles the rollout. One continuous forward pass (top strip, colour = time) is split into windows of W steps. Every window is differentiated and contributes its local \partial L_k/\partial G, but the carried-state gradient is cut at every boundary (red dashed). The shared G is closed over by all windows, so its gradient is the sum of the per-window contributions; the window is kept below the chaotic memory horizon, W < \tau_\lambda."><img src="TBPTT_tvboptim_files/figure-html/fig-tbptt-schematic-output-1.png" width="2469" height="759" class="figure-img"></a>
 </div>
 <figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-tbptt-schematic-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 Figure&nbsp;2: <strong>How <code>grad_horizon</code> tiles the rollout.</strong> One continuous forward pass (top strip, colour = time) is split into windows of <span class="math inline">\(W\)</span> steps. Every window is differentiated and contributes its local <span class="math inline">\(\partial L_k/\partial G\)</span>, but the carried-state gradient is cut at every boundary (red dashed). The shared <span class="math inline">\(G\)</span> is closed over by all windows, so its gradient is the sum of the per-window contributions; the window is kept below the chaotic memory horizon, <span class="math inline">\(W &lt; \tau_\lambda\)</span>.
@@ -11032,7 +11335,7 @@ Figure&nbsp;2: <strong>How <code>grad_horizon</code> tiles the rollout.</strong>
 <div id="fig-tbptt-trajectories" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-tbptt-trajectories-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-<img src="TBPTT_tvboptim_files/figure-html/fig-tbptt-trajectories-output-1.png" width="2698" height="2382" class="figure-img">
+<a href="TBPTT_tvboptim_files/figure-html/fig-tbptt-trajectories-output-1.png" class="lightbox" data-gallery="quarto-lightbox-gallery-3" title="Figure&nbsp;3: Optimizing G to fit FC, with and without truncation. Top: each trajectory is one run; the y-axis is G at each optimization step, points coloured by the FC-RMSE they reached. The dashed line is the \lambda_{max}=0 boundary, the red band the chaotic regime, and the grey curve the RMSE(G) profile from the sweep (bulging right at the optimum). Full AD is driven into the chaotic band; TBPTT settles near the optimum on the stable side. Bottom: the simulated FC at each run’s optimized G beside the empirical target — the TBPTT fit reproduces the target structure, the full-AD run does not."><img src="TBPTT_tvboptim_files/figure-html/fig-tbptt-trajectories-output-1.png" width="2698" height="2382" class="figure-img"></a>
 </div>
 <figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-tbptt-trajectories-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 Figure&nbsp;3: <strong>Optimizing <span class="math inline">\(G\)</span> to fit FC, with and without truncation.</strong> Top: each trajectory is one run; the y-axis is <span class="math inline">\(G\)</span> at each optimization step, points coloured by the FC-RMSE they reached. The dashed line is the <span class="math inline">\(\lambda_{max}=0\)</span> boundary, the red band the chaotic regime, and the grey curve the <span class="math inline">\(RMSE(G)\)</span> profile from the sweep (bulging right at the optimum). Full AD is driven into the chaotic band; TBPTT settles near the optimum on the stable side. Bottom: the simulated FC at each run’s optimized <span class="math inline">\(G\)</span> beside the empirical target — the TBPTT fit reproduces the target structure, the full-AD run does not.
@@ -11498,6 +11801,38 @@ Figure&nbsp;3: <strong>Optimizing <span class="math inline">\(G\)</span> to fit 
     </div>
   </div>
 </footer>
+<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
+(function() {
+  let previousOnload = window.onload;
+  window.onload = () => {
+    if (previousOnload) {
+      previousOnload();
+    }
+    lightboxQuarto.on('slide_before_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      const href = trigger.getAttribute('href');
+      if (href !== null) {
+        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
+        if (imgEl !== null) {
+          const srcAttr = imgEl.getAttribute("src");
+          if (srcAttr && srcAttr.startsWith("data:")) {
+            slideConfig.href = srcAttr;
+          }
+        }
+      } 
+    });
+  
+    lightboxQuarto.on('slide_after_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(slideNode);
+      }
+    });
+  
+  };
+  
+})();
+          </script>
 
 
 

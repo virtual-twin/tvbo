@@ -84,7 +84,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-1cdd96727b61e0050038d279587a02c2.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script src="../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
+<link href="../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
+<link href="../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -744,9 +747,15 @@ window.Quarto = {
         <li class="sidebar-item">
  <span class="menu-text">EXAMPLES &amp; USE-CASES</span>
   </li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../examples/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">All examples</span></a>
+  </div>
+</li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a href="../../examples/index.html" class="sidebar-item-text sidebar-link">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" role="navigation" aria-expanded="false">
  <span class="menu-text">Quick examples</span></a>
           <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
@@ -1432,8 +1441,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/AxisCoordinate.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Axis Coordinate</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/AxisReduction.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Axis Reduction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Backdrop.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Backdrop</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1492,6 +1513,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/CellGroups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Cell Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/ClassReference.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Class Reference</span></a>
   </div>
@@ -1540,8 +1567,8 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../datamodel/classes/Colormaps.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Colormaps</span></a>
+  <a href="../../datamodel/classes/Colormap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Colormap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1572,6 +1599,18 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/ConditionalBlock.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Conditional Block</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Connector.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Connector</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/ConnectorEnd.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Connector End</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1756,6 +1795,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Equations.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Equations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/Event.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Event</span></a>
   </div>
@@ -1840,6 +1885,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Groups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/HeldParameter.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Held Parameter</span></a>
   </div>
@@ -1896,6 +1947,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/LossFunction.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Loss Function</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Margins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Margins</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1996,6 +2053,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/OutputDims.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Output Dims</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/Palette.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Palette</span></a>
   </div>
@@ -2086,6 +2149,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/PublishedItem.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Published Item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/PublishedValue.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Published Value</span></a>
   </div>
@@ -2148,6 +2217,24 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/ResultEntity.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Result Entity</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/ResultUnit.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Result Unit</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/RowGroups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Row Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/RowTree.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Row Tree</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2472,6 +2559,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/Volume.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Volume</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Waypoint.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Waypoint</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2883,6 +2976,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/backdrops.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">backdrops</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/backend.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">backend</span></a>
   </div>
@@ -3255,6 +3354,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/colorbar_decimals.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">colorbar_decimals</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/colorbar_ends.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">colorbar_ends</span></a>
   </div>
@@ -3375,6 +3480,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/connectors.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">connectors</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/constructor_args.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">constructor_args</span></a>
   </div>
@@ -3455,6 +3566,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/coordinateSpace.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">coordinate Space</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/coords.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">coords</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3569,6 +3686,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/dash.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">dash</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/dash_cap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">dash_cap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3903,12 +4026,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../datamodel/slots/diverging.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">diverging</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/document.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">document</span></a>
   </div>
@@ -3923,6 +4040,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/domain.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">domain</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/dot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">dot</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4125,6 +4248,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/end.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">end</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/end_tick_reach.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">end_tick_reach</span></a>
   </div>
@@ -4281,6 +4410,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/explored_labels.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">explored_labels</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/explored_values.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">explored_values</span></a>
   </div>
@@ -4311,8 +4446,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/facet.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">facet</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/factor.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">factor</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/fade.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fade</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4481,6 +4628,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/funder.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">funder</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/gap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">gap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4965,6 +5118,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/item.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/jobs.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">jobs</span></a>
   </div>
@@ -5339,6 +5498,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/manufacturer.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">manufacturer</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/margins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">margins</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -5991,12 +6156,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../datamodel/slots/optional.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">optional</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/options.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">options</span></a>
   </div>
@@ -6017,6 +6176,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/orientation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">orientation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/origin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">origin</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6053,6 +6218,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/output.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">output</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/output_dims.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">output_dims</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6099,8 +6270,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/pairwise.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pairwise</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/palette.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">palette</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/panel.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">panel</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6155,6 +6338,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/panel_numbers.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">panel_numbers</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/panel_pad.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">panel_pad</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6303,6 +6492,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/plan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">plan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/platform.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">platform</span></a>
   </div>
@@ -6429,6 +6624,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/published_item.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">published_item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/pulse_width.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">pulse_width</span></a>
   </div>
@@ -6443,6 +6644,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/quantities.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">quantities</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/quantity.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">quantity</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6609,6 +6816,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/reorder.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">reorder</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/repeats.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">repeats</span></a>
   </div>
@@ -6723,8 +6936,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/root.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">root</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/rotation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">rotation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/row_groups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">row_groups</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6743,6 +6968,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/row_labels.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">row_labels</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/row_tree.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">row_tree</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6891,12 +7122,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../datamodel/slots/sequential.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sequential</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/session.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">session</span></a>
   </div>
@@ -6951,6 +7176,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/share_color.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">share_color</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/share_x.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">share_x</span></a>
   </div>
@@ -6981,6 +7212,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/side.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">side</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/sigma.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">sigma</span></a>
   </div>
@@ -7007,6 +7244,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/size.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">size</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/skips_padding_along.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">skips_padding_along</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7143,6 +7386,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/start.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">start</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/started_at.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">started_at</span></a>
   </div>
@@ -7181,6 +7430,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/status.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">status</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/stdout.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">stdout</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7539,6 +7794,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/text_hinting.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">text_hinting</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/text_scale.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">text_scale</span></a>
   </div>
@@ -7709,6 +7970,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/title_scale.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">title_scale</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/title_used.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">title_used</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7887,6 +8154,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/unit_format.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">unit_format</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/units.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">units</span></a>
   </div>
@@ -8003,6 +8276,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/vertices_field.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">vertices_field</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/via.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">via</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -9434,6 +9713,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/behaviour/exploration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exploration</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/behaviour/figure.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Figure</span></a>
   </div>
@@ -9964,6 +10249,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/data/result_units.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Result Units</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/data/study_manifest.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study Manifest</span></a>
   </div>
@@ -10194,6 +10485,12 @@ window.Quarto = {
  <span class="menu-text">System</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/parse/text.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Text</span></a>
+  </div>
+</li>
       </ul>
   </li>
           <li class="sidebar-item sidebar-item-section">
@@ -10245,6 +10542,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../api/plot/dynamics_layout.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Dynamics Layout</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/plot/equation_graph.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Equation Graph</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -10718,7 +11021,7 @@ INFO [tvbo.run] [+1s] Experiment complete.</code></pre>
 <div id="fig-types" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-types-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-<img src="Visualization_files/figure-html/fig-types-output-1.png" width="3251" height="1747" class="figure-img">
+<a href="Visualization_files/figure-html/fig-types-output-1.png" class="lightbox" data-gallery="quarto-lightbox-gallery-1" title="Figure&nbsp;1: The same simulation in four built-in views."><img src="Visualization_files/figure-html/fig-types-output-1.png" width="3251" height="1747" class="figure-img"></a>
 </div>
 <figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-types-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 Figure&nbsp;1: The same simulation in four built-in views.
@@ -10749,7 +11052,7 @@ Figure&nbsp;1: The same simulation in four built-in views.
 <div id="fig-network" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-network-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-<img src="Visualization_files/figure-html/fig-network-output-1.png" width="2548" height="1148" class="figure-img">
+<a href="Visualization_files/figure-html/fig-network-output-1.png" class="lightbox" data-gallery="quarto-lightbox-gallery-2" title="Figure&nbsp;2: Structural connectivity of the Desikan-Killiany connectome: streamline counts (log-scaled) and tract lengths."><img src="Visualization_files/figure-html/fig-network-output-1.png" width="2548" height="1148" class="figure-img"></a>
 </div>
 <figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-network-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 Figure&nbsp;2: Structural connectivity of the Desikan-Killiany connectome: streamline counts (log-scaled) and tract lengths.
@@ -10758,67 +11061,176 @@ Figure&nbsp;2: Structural connectivity of the Desikan-Killiany connectome: strea
 </div>
 </div>
 </div>
-<p><code>plot_overview()</code> assembles a multi-panel summary with one row per edge property, each pairing a brain surface with its matrix, and <code>plot_brain_surface()</code> renders the surface alone. Both are heavier calls that build their own figure:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>net.plot_overview(log_weights<span class="op">=</span><span class="va">True</span>)   <span class="co"># brain surface + matrices, one row per property</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>net.plot_brain_surface()              <span class="co"># surface only</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="plotting-a-model" class="level2">
-<h2 class="anchored" data-anchor-id="plotting-a-model">Plotting a model</h2>
-<p>A <code>Dynamics</code> can draw its own trajectories. Passing state-variable names selects the projection: one name gives a time course, two give a phase portrait:</p>
-<div id="cell-fig-dynamics" class="cell" data-execution_count="4">
-<details class="code-fold">
-<summary>Code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>d <span class="op">=</span> Dynamics.from_db(<span class="st">"Generic2dOscillator"</span>)</span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>fig, axes <span class="op">=</span> plt.subplots(<span class="dv">1</span>, <span class="dv">2</span>, figsize<span class="op">=</span>(<span class="dv">10</span>, <span class="fl">3.6</span>))</span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>d.plot(<span class="st">"V"</span>, ax<span class="op">=</span>axes[<span class="dv">0</span>])</span>
-<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>d.plot(<span class="st">"V"</span>, <span class="st">"W"</span>, ax<span class="op">=</span>axes[<span class="dv">1</span>])</span>
-<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">0</span>].set_title(<span class="st">"V(t)"</span>, loc<span class="op">=</span><span class="st">"left"</span>, fontsize<span class="op">=</span><span class="dv">10</span>)</span>
-<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">1</span>].set_title(<span class="st">"phase plane"</span>, loc<span class="op">=</span><span class="st">"left"</span>, fontsize<span class="op">=</span><span class="dv">10</span>)</span>
-<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
-<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</details>
-<div class="cell-output cell-output-display">
-<div id="fig-dynamics" class="quarto-float quarto-figure quarto-figure-center anchored">
-<figure class="quarto-float quarto-float-fig figure">
-<div aria-describedby="fig-dynamics-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-<img src="Visualization_files/figure-html/fig-dynamics-output-1.png" width="2677" height="1028" class="figure-img">
+<p><code>plot_overview()</code> assembles a multi-panel summary with one row per edge property, each pairing a brain surface with its matrix:</p>
+<div id="cell-fig-network-overview" class="cell" data-execution_count="4">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>net.plot_overview(log_weights<span class="op">=</span><span class="va">True</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Downloading https://templateflow.s3.amazonaws.com/tpl-fsaverage/tpl-fsaverage_hemi-L_den-164k_pial.surf.gii
+
+  0%|          | 0.00/4.34M [00:00&lt;?, ?B/s]
+ 11%|█         | 487k/4.34M [00:00&lt;00:00, 4.29MB/s]
+100%|██████████| 4.34M/4.34M [00:00&lt;00:00, 23.4MB/s]
+Downloading https://templateflow.s3.amazonaws.com/tpl-fsaverage/tpl-fsaverage_hemi-R_den-164k_pial.surf.gii
+
+  0%|          | 0.00/4.34M [00:00&lt;?, ?B/s]
+  7%|▋         | 313k/4.34M [00:00&lt;00:01, 3.00MB/s]
+100%|██████████| 4.34M/4.34M [00:00&lt;00:00, 22.6MB/s]</code></pre>
 </div>
-<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-dynamics-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-Figure&nbsp;3: The Generic2dOscillator drawn by the model itself: V against time, and the V-W phase plane.
+<div class="cell-output cell-output-display" data-execution_count="4">
+<div id="fig-network-overview" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-network-overview-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<a href="Visualization_files/figure-html/fig-network-overview-output-2.png" class="lightbox" data-gallery="quarto-lightbox-gallery-3" title="Figure&nbsp;3: plot_overview(): the streamline counts (log-scaled) and the tract lengths, each on the brain surface beside its matrix."><img src="Visualization_files/figure-html/fig-network-overview-output-2.png" width="2913" height="2875" class="figure-img"></a>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-network-overview-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;3: <code>plot_overview()</code>: the streamline counts (log-scaled) and the tract lengths, each on the brain surface beside its matrix.
 </figcaption>
 </figure>
 </div>
 </div>
 </div>
-<p>Two structural views are also available, useful when a model is unfamiliar:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>d.plot_dependency_tree()   <span class="co"># how variables and parameters depend on each other</span></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>d.plot_ontology()          <span class="co"># the model's place in the ontology</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>A coupling likewise plots its own transfer function. See <a href="../../2-specify/Networks/CouplingFunctions.html">coupling functions</a> for what that curve means:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>Coupling.from_db(<span class="st">"Sigmoidal"</span>).plot()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><code>plot_brain_surface()</code> renders the surface alone, into an axis of your own:</p>
+<div id="cell-fig-network-surface" class="cell" data-execution_count="5">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">5</span>, <span class="dv">5</span>))</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>net.plot_brain_surface(ax<span class="op">=</span>ax)</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-display">
+<div id="fig-network-surface" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-network-surface-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<a href="Visualization_files/figure-html/fig-network-surface-output-1.png" class="lightbox" data-gallery="quarto-lightbox-gallery-4" title="Figure&nbsp;4: plot_brain_surface(): the connectome’s edges drawn on the cortical surface."><img src="Visualization_files/figure-html/fig-network-surface-output-1.png" width="1192" height="876" class="figure-img"></a>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-network-surface-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;4: <code>plot_brain_surface()</code>: the connectome’s edges drawn on the cortical surface.
+</figcaption>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="plotting-a-model" class="level2">
+<h2 class="anchored" data-anchor-id="plotting-a-model">Plotting a model</h2>
+<p>A <code>Dynamics</code> can draw its own trajectories. Passing state-variable names selects the projection: one name gives a time course, two give a phase portrait:</p>
+<div id="cell-fig-dynamics" class="cell" data-execution_count="6">
+<details class="code-fold">
+<summary>Code</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>d <span class="op">=</span> Dynamics.from_db(<span class="st">"Generic2dOscillator"</span>)</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>fig, axes <span class="op">=</span> plt.subplots(<span class="dv">1</span>, <span class="dv">2</span>, figsize<span class="op">=</span>(<span class="dv">10</span>, <span class="fl">3.6</span>))</span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>d.plot(<span class="st">"V"</span>, ax<span class="op">=</span>axes[<span class="dv">0</span>])</span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>d.plot(<span class="st">"V"</span>, <span class="st">"W"</span>, ax<span class="op">=</span>axes[<span class="dv">1</span>])</span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">0</span>].set_title(<span class="st">"V(t)"</span>, loc<span class="op">=</span><span class="st">"left"</span>, fontsize<span class="op">=</span><span class="dv">10</span>)</span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">1</span>].set_title(<span class="st">"phase plane"</span>, loc<span class="op">=</span><span class="st">"left"</span>, fontsize<span class="op">=</span><span class="dv">10</span>)</span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</details>
+<div class="cell-output cell-output-display">
+<div id="fig-dynamics" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-dynamics-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<a href="Visualization_files/figure-html/fig-dynamics-output-1.png" class="lightbox" data-gallery="quarto-lightbox-gallery-5" title="Figure&nbsp;5: The Generic2dOscillator drawn by the model itself: V against time, and the V-W phase plane."><img src="Visualization_files/figure-html/fig-dynamics-output-1.png" width="2677" height="1028" class="figure-img"></a>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-dynamics-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;5: The Generic2dOscillator drawn by the model itself: V against time, and the V-W phase plane.
+</figcaption>
+</figure>
+</div>
+</div>
+</div>
+<p>Two structural views are also available, useful when a model is unfamiliar. <code>plot_dependency_tree()</code> shows how the derivatives depend on the variables and parameters:</p>
+<div id="cell-fig-dependency-tree" class="cell" data-execution_count="7">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">10</span>, <span class="fl">3.5</span>))</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>d.plot_dependency_tree(ax<span class="op">=</span>ax)</span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-display">
+<div id="fig-dependency-tree" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-dependency-tree-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<a href="Visualization_files/figure-html/fig-dependency-tree-output-1.png" class="lightbox" data-gallery="quarto-lightbox-gallery-6" title="Figure&nbsp;6: The Generic2dOscillator’s dependency tree: every parameter and state variable each derivative reads."><img src="Visualization_files/figure-html/fig-dependency-tree-output-1.png" width="2355" height="838" class="figure-img"></a>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-dependency-tree-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;6: The Generic2dOscillator’s dependency tree: every parameter and state variable each derivative reads.
+</figcaption>
+</figure>
+</div>
+</div>
+</div>
+<p><code>style="graph"</code> draws the same dependencies as a graph of the variables. Each derivative is merged with its state, so the feedback between the states is visible, and the parameters stand small beside what they enter:</p>
+<div id="cell-fig-equation-graph" class="cell" data-execution_count="8">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>d.plot_dependency_tree(style<span class="op">=</span><span class="st">"graph"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-display" data-execution_count="8">
+<div id="fig-equation-graph" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-equation-graph-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<a href="Visualization_files/figure-html/fig-equation-graph-output-1.png" class="lightbox" data-gallery="quarto-lightbox-gallery-7" title="Figure&nbsp;7: The Generic2dOscillator’s equation graph: its variables in boxes, its parameters and inputs beside the variables they enter."><img src="Visualization_files/figure-html/fig-equation-graph-output-1.png" width="913" height="353" class="figure-img"></a>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-equation-graph-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;7: The Generic2dOscillator’s equation graph: its variables in boxes, its parameters and inputs beside the variables they enter.
+</figcaption>
+</figure>
+</div>
+</div>
+</div>
+<p>With <code>coupling=network.coupling</code> the input a network fills is drawn with what it is made of, and <code>places</code>, <code>colors</code>, <code>names</code> and <code>filled</code> set the arrangement and mark symbols.</p>
+<p><code>plot_ontology()</code> shows the model’s place in the ontology, each parameter and state variable linked to the terms it is defined by:</p>
+<div id="cell-fig-model-ontology" class="cell" data-execution_count="9">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>d.plot_ontology()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-display" data-execution_count="9">
+<div id="fig-model-ontology" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-model-ontology-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<a href="Visualization_files/figure-html/fig-model-ontology-output-1.png" class="lightbox" data-gallery="quarto-lightbox-gallery-8" title="Figure&nbsp;8: The Generic2dOscillator in the ontology: its parameters, state variables and derivatives, and the relations between them."><img src="Visualization_files/figure-html/fig-model-ontology-output-1.png" width="2949" height="1753" class="figure-img"></a>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-model-ontology-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;8: The Generic2dOscillator in the ontology: its parameters, state variables and derivatives, and the relations between them.
+</figcaption>
+</figure>
+</div>
+</div>
+</div>
+<p>A coupling likewise plots its own transfer function: what one node receives as one input sweeps a range, the others held fixed. With a single connection, from node 0 to node 1, the curve is the coupling of that one input. See <a href="../../2-specify/Networks/CouplingFunctions.html">coupling functions</a> for what it means:</p>
+<div id="cell-fig-coupling" class="cell" data-execution_count="10">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>weights <span class="op">=</span> np.array([[<span class="dv">0</span>, <span class="dv">0</span>, <span class="dv">0</span>], [<span class="dv">1</span>, <span class="dv">0</span>, <span class="dv">0</span>], [<span class="dv">0</span>, <span class="dv">0</span>, <span class="dv">0</span>]])</span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>coupling <span class="op">=</span> Coupling.from_db(<span class="st">"Sigmoidal"</span>)</span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>midpoint <span class="op">=</span> coupling.parameters[<span class="st">"midpoint"</span>].value</span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>sigma <span class="op">=</span> coupling.parameters[<span class="st">"sigma"</span>].value</span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a>coupling.plot(weights<span class="op">=</span>weights, xs<span class="op">=</span>np.linspace(midpoint <span class="op">-</span> <span class="dv">6</span> <span class="op">*</span> sigma, midpoint <span class="op">+</span> <span class="dv">6</span> <span class="op">*</span> sigma, <span class="dv">301</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-display" data-execution_count="10">
+<div id="fig-coupling" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-coupling-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<a href="Visualization_files/figure-html/fig-coupling-output-1.png" class="lightbox" data-gallery="quarto-lightbox-gallery-9" title="Figure&nbsp;9: The Sigmoidal coupling of one input, swept over six times its width sigma on either side of its midpoint."><img src="Visualization_files/figure-html/fig-coupling-output-1.png" width="1194" height="906" class="figure-img"></a>
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-coupling-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Figure&nbsp;9: The Sigmoidal coupling of one input, swept over six times its width <code>sigma</code> on either side of its midpoint.
+</figcaption>
+</figure>
+</div>
+</div>
+</div>
 </section>
 <section id="restyling" class="level2">
 <h2 class="anchored" data-anchor-id="restyling">Restyling</h2>
 <p>Every helper returns Matplotlib objects, so nothing is a dead end: capture the axis and treat it like any other plot.</p>
-<div id="cell-fig-restyle" class="cell" data-execution_count="5">
+<div id="cell-fig-restyle" class="cell" data-execution_count="11">
 <details class="code-fold">
 <summary>Code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">9</span>, <span class="fl">2.8</span>))</span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>sim.plot(<span class="bu">type</span><span class="op">=</span><span class="st">"timeseries"</span>, ax<span class="op">=</span>ax)</span>
-<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>ax.set_title(<span class="st">"Generic2dOscillator, 8 nodes"</span>, loc<span class="op">=</span><span class="st">"left"</span>)</span>
-<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>ax.set_xlabel(<span class="st">"time (ms)"</span>)</span>
-<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>ax.grid(alpha<span class="op">=</span><span class="fl">0.3</span>)</span>
-<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
-<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">9</span>, <span class="fl">2.8</span>))</span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>sim.plot(<span class="bu">type</span><span class="op">=</span><span class="st">"timeseries"</span>, ax<span class="op">=</span>ax)</span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>ax.set_title(<span class="st">"Generic2dOscillator, 8 nodes"</span>, loc<span class="op">=</span><span class="st">"left"</span>)</span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a>ax.set_xlabel(<span class="st">"time (ms)"</span>)</span>
+<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a>ax.grid(alpha<span class="op">=</span><span class="fl">0.3</span>)</span>
+<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb14-7"><a href="#cb14-7" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output cell-output-display">
 <div id="fig-restyle" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-restyle-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-<img src="Visualization_files/figure-html/fig-restyle-output-1.png" width="2651" height="861" class="figure-img">
+<a href="Visualization_files/figure-html/fig-restyle-output-1.png" class="lightbox" data-gallery="quarto-lightbox-gallery-10" title="Figure&nbsp;10: A built-in plot, restyled after the fact."><img src="Visualization_files/figure-html/fig-restyle-output-1.png" width="2651" height="861" class="figure-img"></a>
 </div>
 <figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-restyle-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-Figure&nbsp;4: A built-in plot, restyled after the fact.
+Figure&nbsp;10: A built-in plot, restyled after the fact.
 </figcaption>
 </figure>
 </div>
@@ -10829,27 +11241,27 @@ Figure&nbsp;4: A built-in plot, restyled after the fact.
 <section id="the-network-as-a-graph" class="level2">
 <h2 class="anchored" data-anchor-id="the-network-as-a-graph">The network as a graph</h2>
 <p><code>plot_graph()</code> draws the connectome as a node-link diagram rather than a matrix, which makes hub structure legible. Thresholding keeps the strongest edges:</p>
-<div id="cell-fig-graph" class="cell" data-execution_count="6">
+<div id="cell-fig-graph" class="cell" data-execution_count="12">
 <details class="code-fold">
 <summary>Code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">7</span>, <span class="dv">6</span>))</span>
-<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>net.plot_graph(</span>
-<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>    ax<span class="op">=</span>ax,</span>
-<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>    threshold_percentile<span class="op">=</span><span class="dv">98</span>,     <span class="co"># strongest 2% of edges</span></span>
-<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a>    node_labels<span class="op">=</span><span class="va">False</span>,</span>
-<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a>    edge_labels<span class="op">=</span><span class="va">False</span>,</span>
-<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
-<span id="cb11-9"><a href="#cb11-9" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">7</span>, <span class="dv">6</span>))</span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>net.plot_graph(</span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>    ax<span class="op">=</span>ax,</span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a>    threshold_percentile<span class="op">=</span><span class="dv">98</span>,     <span class="co"># strongest 2% of edges</span></span>
+<span id="cb15-5"><a href="#cb15-5" aria-hidden="true" tabindex="-1"></a>    node_labels<span class="op">=</span><span class="va">False</span>,</span>
+<span id="cb15-6"><a href="#cb15-6" aria-hidden="true" tabindex="-1"></a>    edge_labels<span class="op">=</span><span class="va">False</span>,</span>
+<span id="cb15-7"><a href="#cb15-7" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb15-8"><a href="#cb15-8" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb15-9"><a href="#cb15-9" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output cell-output-display">
 <div id="fig-graph" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-graph-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-<img src="Visualization_files/figure-html/fig-graph-output-1.png" width="2049" height="1749" class="figure-img">
+<a href="Visualization_files/figure-html/fig-graph-output-1.png" class="lightbox" data-gallery="quarto-lightbox-gallery-11" title="Figure&nbsp;11: The Desikan-Killiany connectome as a graph, showing only the strongest 2% of edges. Node size and colour follow in-strength."><img src="Visualization_files/figure-html/fig-graph-output-1.png" width="2049" height="1749" class="figure-img"></a>
 </div>
 <figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-graph-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-Figure&nbsp;5: The Desikan-Killiany connectome as a graph, showing only the strongest 2% of edges. Node size and colour follow in-strength.
+Figure&nbsp;11: The Desikan-Killiany connectome as a graph, showing only the strongest 2% of edges. Node size and colour follow in-strength.
 </figcaption>
 </figure>
 </div>
@@ -10859,25 +11271,25 @@ Figure&nbsp;5: The Desikan-Killiany connectome as a graph, showing only the stro
 <section id="vector-fields-and-phase-planes" class="level2">
 <h2 class="anchored" data-anchor-id="vector-fields-and-phase-planes">Vector fields and phase planes</h2>
 <p>For a two-variable model, <code>vector_field</code> draws the flow the trajectory moves through:</p>
-<div id="cell-fig-vector" class="cell" data-execution_count="7">
+<div id="cell-fig-vector" class="cell" data-execution_count="13">
 <details class="code-fold">
 <summary>Code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>fig, axes <span class="op">=</span> plt.subplots(<span class="dv">1</span>, <span class="dv">2</span>, figsize<span class="op">=</span>(<span class="dv">11</span>, <span class="dv">4</span>))</span>
-<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>sim.plot(<span class="bu">type</span><span class="op">=</span><span class="st">"vector_field"</span>, ax<span class="op">=</span>axes[<span class="dv">0</span>])</span>
-<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">0</span>].set_title(<span class="st">"isolated node"</span>, loc<span class="op">=</span><span class="st">"left"</span>, fontsize<span class="op">=</span><span class="dv">10</span>)</span>
-<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>sim.plot(<span class="bu">type</span><span class="op">=</span><span class="st">"vector_field"</span>, inputs<span class="op">=</span>{<span class="st">"c_glob"</span>: <span class="fl">0.3</span>}, ax<span class="op">=</span>axes[<span class="dv">1</span>])</span>
-<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">1</span>].set_title(<span class="st">"with coupling drive $c_</span><span class="sc">{glob}</span><span class="st">=0.3$"</span>, loc<span class="op">=</span><span class="st">"left"</span>, fontsize<span class="op">=</span><span class="dv">10</span>)</span>
-<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
-<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>fig, axes <span class="op">=</span> plt.subplots(<span class="dv">1</span>, <span class="dv">2</span>, figsize<span class="op">=</span>(<span class="dv">11</span>, <span class="dv">4</span>))</span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>sim.plot(<span class="bu">type</span><span class="op">=</span><span class="st">"vector_field"</span>, ax<span class="op">=</span>axes[<span class="dv">0</span>])</span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">0</span>].set_title(<span class="st">"isolated node"</span>, loc<span class="op">=</span><span class="st">"left"</span>, fontsize<span class="op">=</span><span class="dv">10</span>)</span>
+<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a>sim.plot(<span class="bu">type</span><span class="op">=</span><span class="st">"vector_field"</span>, inputs<span class="op">=</span>{<span class="st">"c_glob"</span>: <span class="fl">0.3</span>}, ax<span class="op">=</span>axes[<span class="dv">1</span>])</span>
+<span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a>axes[<span class="dv">1</span>].set_title(<span class="st">"with coupling drive $c_</span><span class="sc">{glob}</span><span class="st">=0.3$"</span>, loc<span class="op">=</span><span class="st">"left"</span>, fontsize<span class="op">=</span><span class="dv">10</span>)</span>
+<span id="cb16-6"><a href="#cb16-6" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
+<span id="cb16-7"><a href="#cb16-7" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output cell-output-display">
 <div id="fig-vector" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-vector-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-<img src="Visualization_files/figure-html/fig-vector-output-1.png" width="3251" height="1149" class="figure-img">
+<a href="Visualization_files/figure-html/fig-vector-output-1.png" class="lightbox" data-gallery="quarto-lightbox-gallery-12" title="Figure&nbsp;12: Vector field of the Generic2dOscillator with the simulated trajectory overlaid. Coupling inputs are evaluated at zero — the isolated-node flow."><img src="Visualization_files/figure-html/fig-vector-output-1.png" width="3251" height="1149" class="figure-img"></a>
 </div>
 <figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-vector-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-Figure&nbsp;6: Vector field of the Generic2dOscillator with the simulated trajectory overlaid. Coupling inputs are evaluated at zero — the isolated-node flow.
+Figure&nbsp;12: Vector field of the Generic2dOscillator with the simulated trajectory overlaid. Coupling inputs are evaluated at zero — the isolated-node flow.
 </figcaption>
 </figure>
 </div>
@@ -10885,26 +11297,26 @@ Figure&nbsp;6: Vector field of the Generic2dOscillator with the simulated trajec
 </div>
 <p>A phase plane needs values for anything the model’s equations expect but the plane does not supply, namely the coupling inputs. By default these are evaluated at <span class="math inline">\(0\)</span>, giving the <strong>isolated-node</strong> field; pass <code>inputs={"c_glob": ...}</code> to draw the flow at a fixed coupling drive, as on the right above.</p>
 <p><code>plot_graph</code> has two rendering backends. The default <code>networkx</code> one is shown above; <code>format="bsplot"</code> draws the same graph through bsplot’s edge renderer, which gives curved edges and the house styling:</p>
-<div id="cell-fig-graph-bsplot" class="cell" data-execution_count="8">
+<div id="cell-fig-graph-bsplot" class="cell" data-execution_count="14">
 <details class="code-fold">
 <summary>Code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="co"># The bsplot backend builds its own Figure outside pyplot's registry, so return it</span></span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="co"># rather than calling plt.show() — which would have nothing to display.</span></span>
-<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>net.plot_graph(</span>
-<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">format</span><span class="op">=</span><span class="st">"bsplot"</span>,</span>
-<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a>    threshold_percentile<span class="op">=</span><span class="dv">98</span>,</span>
-<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a>    node_labels<span class="op">=</span><span class="va">False</span>,</span>
-<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a>    edge_labels<span class="op">=</span><span class="va">False</span>,</span>
-<span id="cb13-8"><a href="#cb13-8" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="co"># The bsplot backend builds its own Figure outside pyplot's registry, so return it</span></span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="co"># rather than calling plt.show() — which would have nothing to display.</span></span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a>net.plot_graph(</span>
+<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">format</span><span class="op">=</span><span class="st">"bsplot"</span>,</span>
+<span id="cb17-5"><a href="#cb17-5" aria-hidden="true" tabindex="-1"></a>    threshold_percentile<span class="op">=</span><span class="dv">98</span>,</span>
+<span id="cb17-6"><a href="#cb17-6" aria-hidden="true" tabindex="-1"></a>    node_labels<span class="op">=</span><span class="va">False</span>,</span>
+<span id="cb17-7"><a href="#cb17-7" aria-hidden="true" tabindex="-1"></a>    edge_labels<span class="op">=</span><span class="va">False</span>,</span>
+<span id="cb17-8"><a href="#cb17-8" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
-<div class="cell-output cell-output-display" data-execution_count="8">
+<div class="cell-output cell-output-display" data-execution_count="14">
 <div id="fig-graph-bsplot" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-graph-bsplot-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-<img src="Visualization_files/figure-html/fig-graph-bsplot-output-1.png" width="2451" height="2340" class="figure-img">
+<a href="Visualization_files/figure-html/fig-graph-bsplot-output-1.png" class="lightbox" data-gallery="quarto-lightbox-gallery-13" title="Figure&nbsp;13: The same thresholded connectome through the bsplot backend."><img src="Visualization_files/figure-html/fig-graph-bsplot-output-1.png" width="2451" height="2340" class="figure-img"></a>
 </div>
 <figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-graph-bsplot-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-Figure&nbsp;7: The same thresholded connectome through the bsplot backend.
+Figure&nbsp;13: The same thresholded connectome through the bsplot backend.
 </figcaption>
 </figure>
 </div>
@@ -11376,6 +11788,38 @@ Figure&nbsp;7: The same thresholded connectome through the bsplot backend.
     </div>
   </div>
 </footer>
+<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
+(function() {
+  let previousOnload = window.onload;
+  window.onload = () => {
+    if (previousOnload) {
+      previousOnload();
+    }
+    lightboxQuarto.on('slide_before_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      const href = trigger.getAttribute('href');
+      if (href !== null) {
+        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
+        if (imgEl !== null) {
+          const srcAttr = imgEl.getAttribute("src");
+          if (srcAttr && srcAttr.startsWith("data:")) {
+            slideConfig.href = srcAttr;
+          }
+        }
+      } 
+    });
+  
+    lightboxQuarto.on('slide_after_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(slideNode);
+      }
+    });
+  
+  };
+  
+})();
+          </script>
 
 
 

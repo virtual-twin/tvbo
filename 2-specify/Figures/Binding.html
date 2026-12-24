@@ -84,7 +84,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-1cdd96727b61e0050038d279587a02c2.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script src="../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
+<link href="../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
+<link href="../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -744,9 +747,15 @@ window.Quarto = {
         <li class="sidebar-item">
  <span class="menu-text">EXAMPLES &amp; USE-CASES</span>
   </li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../examples/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">All examples</span></a>
+  </div>
+</li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a href="../../examples/index.html" class="sidebar-item-text sidebar-link">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" role="navigation" aria-expanded="false">
  <span class="menu-text">Quick examples</span></a>
           <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
@@ -1432,8 +1441,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/AxisCoordinate.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Axis Coordinate</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/AxisReduction.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Axis Reduction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Backdrop.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Backdrop</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1492,6 +1513,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/CellGroups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Cell Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/ClassReference.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Class Reference</span></a>
   </div>
@@ -1540,8 +1567,8 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../datamodel/classes/Colormaps.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Colormaps</span></a>
+  <a href="../../datamodel/classes/Colormap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Colormap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1572,6 +1599,18 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/ConditionalBlock.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Conditional Block</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Connector.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Connector</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/ConnectorEnd.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Connector End</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1756,6 +1795,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Equations.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Equations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/Event.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Event</span></a>
   </div>
@@ -1840,6 +1885,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Groups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/HeldParameter.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Held Parameter</span></a>
   </div>
@@ -1896,6 +1947,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/LossFunction.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Loss Function</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Margins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Margins</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1996,6 +2053,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/OutputDims.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Output Dims</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/Palette.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Palette</span></a>
   </div>
@@ -2086,6 +2149,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/PublishedItem.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Published Item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/PublishedValue.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Published Value</span></a>
   </div>
@@ -2148,6 +2217,24 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/ResultEntity.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Result Entity</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/ResultUnit.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Result Unit</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/RowGroups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Row Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/RowTree.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Row Tree</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2472,6 +2559,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/Volume.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Volume</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Waypoint.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Waypoint</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2883,6 +2976,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/backdrops.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">backdrops</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/backend.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">backend</span></a>
   </div>
@@ -3255,6 +3354,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/colorbar_decimals.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">colorbar_decimals</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/colorbar_ends.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">colorbar_ends</span></a>
   </div>
@@ -3375,6 +3480,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/connectors.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">connectors</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/constructor_args.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">constructor_args</span></a>
   </div>
@@ -3455,6 +3566,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/coordinateSpace.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">coordinate Space</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/coords.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">coords</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3569,6 +3686,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/dash.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">dash</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/dash_cap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">dash_cap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3903,12 +4026,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../datamodel/slots/diverging.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">diverging</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/document.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">document</span></a>
   </div>
@@ -3923,6 +4040,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/domain.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">domain</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/dot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">dot</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4125,6 +4248,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/end.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">end</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/end_tick_reach.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">end_tick_reach</span></a>
   </div>
@@ -4281,6 +4410,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/explored_labels.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">explored_labels</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/explored_values.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">explored_values</span></a>
   </div>
@@ -4311,8 +4446,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/facet.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">facet</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/factor.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">factor</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/fade.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fade</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4481,6 +4628,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/funder.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">funder</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/gap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">gap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4965,6 +5118,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/item.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/jobs.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">jobs</span></a>
   </div>
@@ -5339,6 +5498,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/manufacturer.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">manufacturer</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/margins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">margins</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -5991,12 +6156,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../datamodel/slots/optional.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">optional</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/options.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">options</span></a>
   </div>
@@ -6017,6 +6176,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/orientation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">orientation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/origin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">origin</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6053,6 +6218,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/output.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">output</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/output_dims.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">output_dims</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6099,8 +6270,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/pairwise.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pairwise</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/palette.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">palette</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/panel.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">panel</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6155,6 +6338,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/panel_numbers.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">panel_numbers</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/panel_pad.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">panel_pad</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6303,6 +6492,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/plan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">plan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/platform.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">platform</span></a>
   </div>
@@ -6429,6 +6624,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/published_item.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">published_item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/pulse_width.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">pulse_width</span></a>
   </div>
@@ -6443,6 +6644,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/quantities.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">quantities</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/quantity.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">quantity</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6609,6 +6816,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/reorder.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">reorder</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/repeats.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">repeats</span></a>
   </div>
@@ -6723,8 +6936,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/root.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">root</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/rotation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">rotation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/row_groups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">row_groups</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6743,6 +6968,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/row_labels.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">row_labels</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/row_tree.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">row_tree</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6891,12 +7122,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../datamodel/slots/sequential.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sequential</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/session.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">session</span></a>
   </div>
@@ -6951,6 +7176,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/share_color.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">share_color</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/share_x.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">share_x</span></a>
   </div>
@@ -6981,6 +7212,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/side.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">side</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/sigma.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">sigma</span></a>
   </div>
@@ -7007,6 +7244,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/size.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">size</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/skips_padding_along.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">skips_padding_along</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7143,6 +7386,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/start.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">start</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/started_at.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">started_at</span></a>
   </div>
@@ -7181,6 +7430,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/status.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">status</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/stdout.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">stdout</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7539,6 +7794,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/text_hinting.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">text_hinting</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/text_scale.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">text_scale</span></a>
   </div>
@@ -7709,6 +7970,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/title_scale.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">title_scale</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/title_used.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">title_used</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7887,6 +8154,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/unit_format.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">unit_format</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/units.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">units</span></a>
   </div>
@@ -8003,6 +8276,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/vertices_field.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">vertices_field</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/via.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">via</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -9434,6 +9713,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/behaviour/exploration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exploration</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/behaviour/figure.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Figure</span></a>
   </div>
@@ -9964,6 +10249,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/data/result_units.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Result Units</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/data/study_manifest.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study Manifest</span></a>
   </div>
@@ -10194,6 +10485,12 @@ window.Quarto = {
  <span class="menu-text">System</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/parse/text.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Text</span></a>
+  </div>
+</li>
       </ul>
   </li>
           <li class="sidebar-item sidebar-item-section">
@@ -10245,6 +10542,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../api/plot/dynamics_layout.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Dynamics Layout</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/plot/equation_graph.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Equation Graph</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -10640,7 +10943,7 @@ window.Quarto = {
 <div id="setup" class="cell" data-execution_count="1">
 <details class="code-fold">
 <summary>Run the gallery study in a scratch directory</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> _gallery <span class="im">import</span> run, show</span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> _gallery <span class="im">import</span> example, run, show</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>root <span class="op">=</span> run()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
@@ -10752,7 +11055,7 @@ window.Quarto = {
 </div>
 </div>
 </div>
-<p><img src="Binding_files/figure-html/cell-3-output-2.png" class="img-fluid"></p>
+<p><a href="Binding_files/figure-html/cell-3-output-2.png" class="lightbox" data-gallery="quarto-lightbox-gallery-1"><img src="Binding_files/figure-html/cell-3-output-2.png" class="img-fluid"></a></p>
 <p><code>sel</code> behaves as xarray’s <code>.sel</code>. A list keeps the dimension and a single label drops it, and a label that is not in the container raises <code>KeyError</code>. That error is the point: a node list that was reordered, or lost a region, fails here instead of plotting a neighbouring region under the wrong name.</p>
 </section>
 <section id="colour-over-a-swept-parameter" class="level2">
@@ -10811,7 +11114,7 @@ window.Quarto = {
 </div>
 </div>
 </div>
-<p><img src="Binding_files/figure-html/cell-4-output-2.png" class="img-fluid"></p>
+<p><a href="Binding_files/figure-html/cell-4-output-2.png" class="lightbox" data-gallery="quarto-lightbox-gallery-2"><img src="Binding_files/figure-html/cell-4-output-2.png" class="img-fluid"></a></p>
 <p><code>style: {colormap: viridis}</code> orders the colours along the sweep. Without a colormap, a fan takes the theme’s categorical hues, which suit unordered entries such as regions.</p>
 </section>
 <section id="grouping-without-colour" class="level2">
@@ -10884,7 +11187,7 @@ window.Quarto = {
 </div>
 </div>
 </div>
-<p><img src="Binding_files/figure-html/cell-5-output-2.png" class="img-fluid"></p>
+<p><a href="Binding_files/figure-html/cell-5-output-2.png" class="lightbox" data-gallery="quarto-lightbox-gallery-3"><img src="Binding_files/figure-html/cell-5-output-2.png" class="img-fluid"></a></p>
 <p><code>detail</code> and <code>color</code> on one layer are refused: one draws the parts alike, the other tells them apart.</p>
 </section>
 <section id="two-variables-of-one-container" class="level2">
@@ -10960,7 +11263,7 @@ window.Quarto = {
 </div>
 </div>
 </div>
-<p><img src="Binding_files/figure-html/cell-6-output-2.png" class="img-fluid"></p>
+<p><a href="Binding_files/figure-html/cell-6-output-2.png" class="lightbox" data-gallery="quarto-lightbox-gallery-4"><img src="Binding_files/figure-html/cell-6-output-2.png" class="img-fluid"></a></p>
 <p><code>encoding: {x: x_mean}</code> names a variable, not a coordinate. A channel name is looked up as a coordinate of the layer’s array first, then as one label of a coordinate (a state variable along a <code>variable</code> axis), then as another variable of the same container, and finally as a dimension, whose index then serves as the position. The <code>annotations</code> entry reads <code>r</code> from the same result and formats it through <code>text</code>, so the printed number is the computed one and changes when the run does.</p>
 </section>
 <section id="an-axis-an-analysis-labels" class="level2">
@@ -11021,7 +11324,7 @@ window.Quarto = {
 </div>
 </div>
 </div>
-<p><img src="Binding_files/figure-html/cell-7-output-2.png" class="img-fluid"></p>
+<p><a href="Binding_files/figure-html/cell-7-output-2.png" class="lightbox" data-gallery="quarto-lightbox-gallery-5"><img src="Binding_files/figure-html/cell-7-output-2.png" class="img-fluid"></a></p>
 <p>Each drive’s spectrum peaks at the column’s rhythm, which rises with the drive and reaches the alpha band at the two strongest. <code>yscale: log</code> keeps both the peaks and the floor in view, and <code>ylim</code> is in the power’s own units.</p>
 </section>
 <section id="the-channels" class="level2">
@@ -11052,24 +11355,110 @@ window.Quarto = {
 </tr>
 <tr class="even">
 <td><code>display</code></td>
-<td>A factor each channel is printed at, such as a time stored in ms and read in s</td>
+<td>The unit or the factor each channel is printed in, and the value printed as zero, such as a time stored in ms and read in s from the onset of a pulse</td>
 </tr>
 </tbody>
 </table>
-<p><code>display</code> converts what the axis prints and nothing else. <code>sel</code> still selects in the stored values, and every number the panel declares about that axis (<code>xlim</code>, <code>xticks</code>, <code>rules</code>, an annotation in data coordinates) is in the printed ones:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="fu">encoding</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">x</span><span class="kw">:</span><span class="at"> time</span><span class="kw">,</span><span class="at"> </span><span class="fu">display</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">x</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">factor</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.001</span><span class="kw">}}}</span><span class="co">   # stored in ms, printed in s; declare xlabel: "Time (s)"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>A factor states no unit. A panel that declares no label prints the factor before the quantity’s name, <code>0.001 × time</code>; the unit belongs in the label the panel declares.</p>
+<p><code>display</code> converts what the axis prints and nothing else. <code>sel</code> still selects in the stored values, and every number the panel declares about that axis (<code>xlim</code>, <code>xticks</code>, <code>rules</code>, an annotation in data coordinates) is in the printed ones. The activity trace, stored in ms and printed in s:</p>
+<div class="tabset-margin-container"></div><div id="figure-activity-7c5a85f3" class="panel-tabset">
+<ul class="nav nav-tabs" role="tablist"><li class="nav-item" role="presentation"><a class="nav-link active" id="tabset-6-1-tab" data-bs-toggle="tab" data-bs-target="#tabset-6-1" role="tab" aria-controls="tabset-6-1" aria-selected="true" href="">YAML</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-6-2-tab" data-bs-toggle="tab" data-bs-target="#tabset-6-2" role="tab" aria-controls="tabset-6-2" aria-selected="false" href="">Python</a></li></ul>
+<div id="figure-activity-7c5a85f3" class="tab-content">
+<div id="tabset-6-1" class="tab-pane active" role="tabpanel" aria-labelledby="tabset-6-1-tab">
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="fu">panels</span><span class="kw">:</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">a</span><span class="kw">:</span></span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">xlabel</span><span class="kw">:</span><span class="at"> </span><span class="st">"Time"</span></span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">xlim</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="dv">0</span><span class="kw">,</span><span class="at"> </span><span class="dv">2</span><span class="kw">]</span></span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">layers</span><span class="kw">:</span></span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> </span><span class="fu">used</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">experiment</span><span class="kw">:</span><span class="at"> </span><span class="dv">1</span><span class="kw">,</span><span class="at"> </span><span class="fu">output</span><span class="kw">:</span><span class="at"> observation__eeg</span><span class="kw">}</span></span>
+<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">mark</span><span class="kw">:</span><span class="at"> line</span></span>
+<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">encoding</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">x</span><span class="kw">:</span><span class="at"> time</span><span class="kw">,</span><span class="at"> </span><span class="fu">display</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">x</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">unit</span><span class="kw">:</span><span class="at"> s</span><span class="kw">}}}</span></span>
+<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a><span class="fu">theme</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">unit_format</span><span class="kw">:</span><span class="at"> </span><span class="st">" [{}]"</span><span class="kw">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<div id="tabset-6-2" class="tab-pane" role="tabpanel" aria-labelledby="tabset-6-2-tab">
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo.datamodel <span class="im">import</span> DataRef, DisplayScale, Encoding, Figure, Layer, Panel, Theme</span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>figure <span class="op">=</span> Figure(</span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>    panels<span class="op">=</span>[</span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a>        Panel(</span>
+<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a>            panel_key<span class="op">=</span><span class="st">"a"</span>,</span>
+<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a>            xlabel<span class="op">=</span><span class="st">"Time"</span>,</span>
+<span id="cb13-8"><a href="#cb13-8" aria-hidden="true" tabindex="-1"></a>            xlim<span class="op">=</span>[<span class="dv">0</span>, <span class="dv">2</span>],</span>
+<span id="cb13-9"><a href="#cb13-9" aria-hidden="true" tabindex="-1"></a>            layers<span class="op">=</span>[</span>
+<span id="cb13-10"><a href="#cb13-10" aria-hidden="true" tabindex="-1"></a>                Layer(</span>
+<span id="cb13-11"><a href="#cb13-11" aria-hidden="true" tabindex="-1"></a>                    used<span class="op">=</span>DataRef(experiment<span class="op">=</span><span class="dv">1</span>, output<span class="op">=</span><span class="st">"observation__eeg"</span>),</span>
+<span id="cb13-12"><a href="#cb13-12" aria-hidden="true" tabindex="-1"></a>                    mark<span class="op">=</span><span class="st">"line"</span>,</span>
+<span id="cb13-13"><a href="#cb13-13" aria-hidden="true" tabindex="-1"></a>                    encoding<span class="op">=</span>Encoding(</span>
+<span id="cb13-14"><a href="#cb13-14" aria-hidden="true" tabindex="-1"></a>                        x<span class="op">=</span><span class="st">"time"</span>, display<span class="op">=</span>[DisplayScale(channel<span class="op">=</span><span class="st">"x"</span>, unit<span class="op">=</span><span class="st">"s"</span>)]</span>
+<span id="cb13-15"><a href="#cb13-15" aria-hidden="true" tabindex="-1"></a>                    ),</span>
+<span id="cb13-16"><a href="#cb13-16" aria-hidden="true" tabindex="-1"></a>                )</span>
+<span id="cb13-17"><a href="#cb13-17" aria-hidden="true" tabindex="-1"></a>            ],</span>
+<span id="cb13-18"><a href="#cb13-18" aria-hidden="true" tabindex="-1"></a>        )</span>
+<span id="cb13-19"><a href="#cb13-19" aria-hidden="true" tabindex="-1"></a>    ],</span>
+<span id="cb13-20"><a href="#cb13-20" aria-hidden="true" tabindex="-1"></a>    theme<span class="op">=</span>Theme(unit_format<span class="op">=</span><span class="st">" [</span><span class="sc">{}</span><span class="st">]"</span>),</span>
+<span id="cb13-21"><a href="#cb13-21" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</div>
+</div>
+<p><a href="Binding_files/figure-html/cell-8-output-2.png" class="lightbox" data-gallery="quarto-lightbox-gallery-6"><img src="Binding_files/figure-html/cell-8-output-2.png" class="img-fluid"></a></p>
+<p><code>unit</code> takes the factor from the unit the study declares for the quantity, so neither is typed. A quantity declared in no unit is dimensionless and converts to <code>percent</code> only, and a unit of another dimension is refused. <code>origin</code> is the stored value printed as zero, a number or a parameter of the run: <code>{x: {unit: s, origin: stim.onset}}</code> counts seconds from the onset of the event <code>stim</code>. <code>factor</code> multiplies by a number that is no change of unit, such as a coupling a paper prints at 1000 times its value; a panel that declares no label prints it before the quantity’s name, <code>1000 × K</code>.</p>
+<p>A label names the quantity and the specification its unit. With <code>unit_format: " [{}]"</code> in the theme, <code>xlabel: Time</code> prints <code>Time [s]</code>. The unit is the one a channel is converted to, else the one declared for what it draws: the <code>unit</code> of a parameter, a state or an observation, of the clock on <code>integration</code>, or an analysis’s <code>units: {peak: Hz}</code>. A run writes these units on the arrays of its result, as their <code>units</code> attribute. A quantity nobody gave a unit is printed without one. A <a href="../../2-specify/Figures/custom-panels.html">custom panel</a> labels the axes it makes itself with <code>ctx["layers"][0]["unit_text"]["x"]</code>, the same text for a channel that layer encodes.</p>
 </section>
 <section id="a-number-on-the-panel" class="level2">
 <h2 class="anchored" data-anchor-id="a-number-on-the-panel">A number on the panel</h2>
-<p>An annotation with <code>used:</code> reads one value from a result. With <code>significance:</code> it also reads a p-value and appends one asterisk per threshold it falls below, 0.05, 0.01 and 0.001 unless <code>levels</code> names others:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="fu">annotations</span><span class="kw">:</span></span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">text</span><span class="kw">:</span><span class="at"> </span><span class="st">"r = {:.2f}"</span></span>
-<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">used</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">analysis</span><span class="kw">:</span><span class="at"> strength_vs_sd</span><span class="kw">,</span><span class="at"> </span><span class="fu">output</span><span class="kw">:</span><span class="at"> r</span><span class="kw">}</span></span>
-<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">significance</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">used</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">analysis</span><span class="kw">:</span><span class="at"> strength_vs_sd</span><span class="kw">,</span><span class="at"> </span><span class="fu">output</span><span class="kw">:</span><span class="at"> p</span><span class="kw">}}</span></span>
-<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">x</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.6</span></span>
-<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">y</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.9</span></span>
-<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">coordinate_system</span><span class="kw">:</span><span class="at"> axes</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>An annotation with <code>used:</code> reads one value from a result. With <code>significance:</code> it also reads a p-value and appends one asterisk per threshold it falls below, 0.05, 0.01 and 0.001 unless <code>levels</code> names others. The strength figure’s correlation, its asterisks counted against 0.1, 0.05 and 0.01, and the p-value they were counted from printed beneath it:</p>
+<div class="tabset-margin-container"></div><div id="figure-strength-56cfe04e" class="panel-tabset">
+<ul class="nav nav-tabs" role="tablist"><li class="nav-item" role="presentation"><a class="nav-link active" id="tabset-7-1-tab" data-bs-toggle="tab" data-bs-target="#tabset-7-1" role="tab" aria-controls="tabset-7-1" aria-selected="true" href="">YAML</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-7-2-tab" data-bs-toggle="tab" data-bs-target="#tabset-7-2" role="tab" aria-controls="tabset-7-2" aria-selected="false" href="">Python</a></li></ul>
+<div id="figure-strength-56cfe04e" class="tab-content">
+<div id="tabset-7-1" class="tab-pane active" role="tabpanel" aria-labelledby="tabset-7-1-tab">
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="fu">panels</span><span class="kw">:</span></span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">a</span><span class="kw">:</span></span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">annotations</span><span class="kw">:</span></span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> </span><span class="fu">text</span><span class="kw">:</span><span class="at"> </span><span class="st">"r = {:.2f}"</span></span>
+<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">used</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">analysis</span><span class="kw">:</span><span class="at"> strength_vs_sd</span><span class="kw">,</span><span class="at"> </span><span class="fu">output</span><span class="kw">:</span><span class="at"> r</span><span class="kw">}</span></span>
+<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">significance</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">used</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">analysis</span><span class="kw">:</span><span class="at"> strength_vs_sd</span><span class="kw">,</span><span class="at"> </span><span class="fu">output</span><span class="kw">:</span><span class="at"> p</span><span class="kw">},</span><span class="at"> </span><span class="fu">levels</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="fl">0.1</span><span class="kw">,</span><span class="at"> </span><span class="fl">0.05</span><span class="kw">,</span><span class="at"> </span><span class="fl">0.01</span><span class="kw">]}</span></span>
+<span id="cb14-7"><a href="#cb14-7" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">x</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.6</span></span>
+<span id="cb14-8"><a href="#cb14-8" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">y</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.9</span></span>
+<span id="cb14-9"><a href="#cb14-9" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">coordinate_system</span><span class="kw">:</span><span class="at"> axes</span></span>
+<span id="cb14-10"><a href="#cb14-10" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> </span><span class="fu">text</span><span class="kw">:</span><span class="at"> </span><span class="st">"p = {:.3f}"</span></span>
+<span id="cb14-11"><a href="#cb14-11" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">used</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">analysis</span><span class="kw">:</span><span class="at"> strength_vs_sd</span><span class="kw">,</span><span class="at"> </span><span class="fu">output</span><span class="kw">:</span><span class="at"> p</span><span class="kw">}</span></span>
+<span id="cb14-12"><a href="#cb14-12" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">x</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.6</span></span>
+<span id="cb14-13"><a href="#cb14-13" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">y</span><span class="kw">:</span><span class="at"> </span><span class="fl">0.8</span></span>
+<span id="cb14-14"><a href="#cb14-14" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">coordinate_system</span><span class="kw">:</span><span class="at"> axes</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<div id="tabset-7-2" class="tab-pane" role="tabpanel" aria-labelledby="tabset-7-2-tab">
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo.datamodel <span class="im">import</span> Annotation, DataRef, Figure, Panel, Significance</span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>figure <span class="op">=</span> Figure(</span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a>    panels<span class="op">=</span>[</span>
+<span id="cb15-5"><a href="#cb15-5" aria-hidden="true" tabindex="-1"></a>        Panel(</span>
+<span id="cb15-6"><a href="#cb15-6" aria-hidden="true" tabindex="-1"></a>            panel_key<span class="op">=</span><span class="st">"a"</span>,</span>
+<span id="cb15-7"><a href="#cb15-7" aria-hidden="true" tabindex="-1"></a>            annotations<span class="op">=</span>[</span>
+<span id="cb15-8"><a href="#cb15-8" aria-hidden="true" tabindex="-1"></a>                Annotation(</span>
+<span id="cb15-9"><a href="#cb15-9" aria-hidden="true" tabindex="-1"></a>                    text<span class="op">=</span><span class="st">"r = </span><span class="sc">{:.2f}</span><span class="st">"</span>,</span>
+<span id="cb15-10"><a href="#cb15-10" aria-hidden="true" tabindex="-1"></a>                    used<span class="op">=</span>DataRef(analysis<span class="op">=</span><span class="st">"strength_vs_sd"</span>, output<span class="op">=</span><span class="st">"r"</span>),</span>
+<span id="cb15-11"><a href="#cb15-11" aria-hidden="true" tabindex="-1"></a>                    significance<span class="op">=</span>Significance(</span>
+<span id="cb15-12"><a href="#cb15-12" aria-hidden="true" tabindex="-1"></a>                        used<span class="op">=</span>DataRef(analysis<span class="op">=</span><span class="st">"strength_vs_sd"</span>, output<span class="op">=</span><span class="st">"p"</span>),</span>
+<span id="cb15-13"><a href="#cb15-13" aria-hidden="true" tabindex="-1"></a>                        levels<span class="op">=</span>[<span class="fl">0.1</span>, <span class="fl">0.05</span>, <span class="fl">0.01</span>],</span>
+<span id="cb15-14"><a href="#cb15-14" aria-hidden="true" tabindex="-1"></a>                    ),</span>
+<span id="cb15-15"><a href="#cb15-15" aria-hidden="true" tabindex="-1"></a>                    x<span class="op">=</span><span class="fl">0.6</span>,</span>
+<span id="cb15-16"><a href="#cb15-16" aria-hidden="true" tabindex="-1"></a>                    y<span class="op">=</span><span class="fl">0.9</span>,</span>
+<span id="cb15-17"><a href="#cb15-17" aria-hidden="true" tabindex="-1"></a>                    coordinate_system<span class="op">=</span><span class="st">"axes"</span>,</span>
+<span id="cb15-18"><a href="#cb15-18" aria-hidden="true" tabindex="-1"></a>                ),</span>
+<span id="cb15-19"><a href="#cb15-19" aria-hidden="true" tabindex="-1"></a>                Annotation(</span>
+<span id="cb15-20"><a href="#cb15-20" aria-hidden="true" tabindex="-1"></a>                    text<span class="op">=</span><span class="st">"p = </span><span class="sc">{:.3f}</span><span class="st">"</span>,</span>
+<span id="cb15-21"><a href="#cb15-21" aria-hidden="true" tabindex="-1"></a>                    used<span class="op">=</span>DataRef(analysis<span class="op">=</span><span class="st">"strength_vs_sd"</span>, output<span class="op">=</span><span class="st">"p"</span>),</span>
+<span id="cb15-22"><a href="#cb15-22" aria-hidden="true" tabindex="-1"></a>                    x<span class="op">=</span><span class="fl">0.6</span>,</span>
+<span id="cb15-23"><a href="#cb15-23" aria-hidden="true" tabindex="-1"></a>                    y<span class="op">=</span><span class="fl">0.8</span>,</span>
+<span id="cb15-24"><a href="#cb15-24" aria-hidden="true" tabindex="-1"></a>                    coordinate_system<span class="op">=</span><span class="st">"axes"</span>,</span>
+<span id="cb15-25"><a href="#cb15-25" aria-hidden="true" tabindex="-1"></a>                ),</span>
+<span id="cb15-26"><a href="#cb15-26" aria-hidden="true" tabindex="-1"></a>            ],</span>
+<span id="cb15-27"><a href="#cb15-27" aria-hidden="true" tabindex="-1"></a>        )</span>
+<span id="cb15-28"><a href="#cb15-28" aria-hidden="true" tabindex="-1"></a>    ]</span>
+<span id="cb15-29"><a href="#cb15-29" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</div>
+</div>
+<p><a href="Binding_files/figure-html/cell-9-output-2.png" class="lightbox" data-gallery="quarto-lightbox-gallery-7"><img src="Binding_files/figure-html/cell-9-output-2.png" class="img-fluid"></a></p>
 </section>
 <section id="keeping-computation-out-of-the-figure" class="level2">
 <h2 class="anchored" data-anchor-id="keeping-computation-out-of-the-figure">Keeping computation out of the figure</h2>
@@ -11528,6 +11917,38 @@ window.Quarto = {
     </div>
   </div>
 </footer>
+<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
+(function() {
+  let previousOnload = window.onload;
+  window.onload = () => {
+    if (previousOnload) {
+      previousOnload();
+    }
+    lightboxQuarto.on('slide_before_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      const href = trigger.getAttribute('href');
+      if (href !== null) {
+        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
+        if (imgEl !== null) {
+          const srcAttr = imgEl.getAttribute("src");
+          if (srcAttr && srcAttr.startsWith("data:")) {
+            slideConfig.href = srcAttr;
+          }
+        }
+      } 
+    });
+  
+    lightboxQuarto.on('slide_after_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(slideNode);
+      }
+    });
+  
+  };
+  
+})();
+          </script>
 
 
 

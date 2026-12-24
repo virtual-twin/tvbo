@@ -83,7 +83,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../../site_libs/bootstrap/bootstrap-1cdd96727b61e0050038d279587a02c2.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script src="../../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
+<link href="../../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
+<link href="../../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -743,9 +746,15 @@ window.Quarto = {
         <li class="sidebar-item">
  <span class="menu-text">EXAMPLES &amp; USE-CASES</span>
   </li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../examples/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">All examples</span></a>
+  </div>
+</li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a href="../../../examples/index.html" class="sidebar-item-text sidebar-link">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" role="navigation" aria-expanded="false">
  <span class="menu-text">Quick examples</span></a>
           <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
@@ -1431,8 +1440,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/classes/AxisCoordinate.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Axis Coordinate</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/classes/AxisReduction.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Axis Reduction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/classes/Backdrop.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Backdrop</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1491,6 +1512,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/classes/CellGroups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Cell Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/classes/ClassReference.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Class Reference</span></a>
   </div>
@@ -1539,8 +1566,8 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../../datamodel/classes/Colormaps.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Colormaps</span></a>
+  <a href="../../../datamodel/classes/Colormap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Colormap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1571,6 +1598,18 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../../datamodel/classes/ConditionalBlock.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Conditional Block</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/classes/Connector.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Connector</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/classes/ConnectorEnd.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Connector End</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1755,6 +1794,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/classes/Equations.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Equations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/classes/Event.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Event</span></a>
   </div>
@@ -1839,6 +1884,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/classes/Groups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/classes/HeldParameter.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Held Parameter</span></a>
   </div>
@@ -1895,6 +1946,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../../datamodel/classes/LossFunction.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Loss Function</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/classes/Margins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Margins</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1995,6 +2052,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/classes/OutputDims.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Output Dims</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/classes/Palette.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Palette</span></a>
   </div>
@@ -2085,6 +2148,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/classes/PublishedItem.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Published Item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/classes/PublishedValue.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Published Value</span></a>
   </div>
@@ -2147,6 +2216,24 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../../datamodel/classes/ResultEntity.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Result Entity</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/classes/ResultUnit.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Result Unit</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/classes/RowGroups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Row Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/classes/RowTree.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Row Tree</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2471,6 +2558,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../../datamodel/classes/Volume.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Volume</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/classes/Waypoint.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Waypoint</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2882,6 +2975,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/backdrops.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">backdrops</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/backend.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">backend</span></a>
   </div>
@@ -3254,6 +3353,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/colorbar_decimals.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">colorbar_decimals</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/colorbar_ends.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">colorbar_ends</span></a>
   </div>
@@ -3374,6 +3479,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/connectors.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">connectors</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/constructor_args.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">constructor_args</span></a>
   </div>
@@ -3454,6 +3565,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/coordinateSpace.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">coordinate Space</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/coords.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">coords</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3568,6 +3685,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/dash.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">dash</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/dash_cap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">dash_cap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3902,12 +4025,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../../datamodel/slots/diverging.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">diverging</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/document.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">document</span></a>
   </div>
@@ -3922,6 +4039,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/domain.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">domain</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/dot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">dot</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4124,6 +4247,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/end.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">end</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/end_tick_reach.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">end_tick_reach</span></a>
   </div>
@@ -4280,6 +4409,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/explored_labels.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">explored_labels</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/explored_values.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">explored_values</span></a>
   </div>
@@ -4310,8 +4445,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/facet.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">facet</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/factor.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">factor</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/fade.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fade</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4480,6 +4627,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/funder.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">funder</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/gap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">gap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4964,6 +5117,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/item.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/jobs.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">jobs</span></a>
   </div>
@@ -5338,6 +5497,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/manufacturer.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">manufacturer</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/margins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">margins</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -5990,12 +6155,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../../datamodel/slots/optional.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">optional</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/options.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">options</span></a>
   </div>
@@ -6016,6 +6175,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/orientation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">orientation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/origin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">origin</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6052,6 +6217,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/output.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">output</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/output_dims.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">output_dims</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6098,8 +6269,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/pairwise.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pairwise</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/palette.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">palette</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/panel.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">panel</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6154,6 +6337,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/panel_numbers.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">panel_numbers</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/panel_pad.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">panel_pad</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6302,6 +6491,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/plan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">plan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/platform.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">platform</span></a>
   </div>
@@ -6428,6 +6623,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/published_item.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">published_item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/pulse_width.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">pulse_width</span></a>
   </div>
@@ -6442,6 +6643,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/quantities.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">quantities</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/quantity.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">quantity</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6608,6 +6815,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/reorder.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">reorder</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/repeats.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">repeats</span></a>
   </div>
@@ -6722,8 +6935,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/root.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">root</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/rotation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">rotation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/row_groups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">row_groups</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6742,6 +6967,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/row_labels.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">row_labels</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/row_tree.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">row_tree</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6890,12 +7121,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../../datamodel/slots/sequential.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sequential</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/session.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">session</span></a>
   </div>
@@ -6950,6 +7175,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/share_color.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">share_color</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/share_x.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">share_x</span></a>
   </div>
@@ -6980,6 +7211,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/side.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">side</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/sigma.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">sigma</span></a>
   </div>
@@ -7006,6 +7243,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/size.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">size</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/skips_padding_along.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">skips_padding_along</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7142,6 +7385,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/start.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">start</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/started_at.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">started_at</span></a>
   </div>
@@ -7180,6 +7429,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/status.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">status</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/stdout.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">stdout</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7538,6 +7793,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/text_hinting.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">text_hinting</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/text_scale.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">text_scale</span></a>
   </div>
@@ -7708,6 +7969,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/title_scale.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">title_scale</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/title_used.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">title_used</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7886,6 +8153,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/unit_format.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">unit_format</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/units.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">units</span></a>
   </div>
@@ -8002,6 +8275,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../../datamodel/slots/vertices_field.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">vertices_field</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../datamodel/slots/via.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">via</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -9433,6 +9712,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../api/behaviour/exploration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exploration</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../api/behaviour/figure.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Figure</span></a>
   </div>
@@ -9963,6 +10248,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../../api/data/result_units.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Result Units</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../../api/data/study_manifest.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study Manifest</span></a>
   </div>
@@ -10193,6 +10484,12 @@ window.Quarto = {
  <span class="menu-text">System</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../api/parse/text.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Text</span></a>
+  </div>
+</li>
       </ul>
   </li>
           <li class="sidebar-item sidebar-item-section">
@@ -10244,6 +10541,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../../api/plot/dynamics_layout.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Dynamics Layout</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../../api/plot/equation_graph.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Equation Graph</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -10603,6 +10906,7 @@ window.Quarto = {
   <li><a href="#bifurcationkit.jl-codim-2" id="toc-bifurcationkit.jl-codim-2" class="nav-link" data-scroll-target="#bifurcationkit.jl-codim-2">BifurcationKit.jl codim-2</a></li>
   <li><a href="#pyratespycobi-codim-2" id="toc-pyratespycobi-codim-2" class="nav-link" data-scroll-target="#pyratespycobi-codim-2">PyRates/PyCoBi codim-2</a></li>
   <li><a href="#d-bifurcation-diagram" id="toc-d-bifurcation-diagram" class="nav-link" data-scroll-target="#d-bifurcation-diagram">3D Bifurcation Diagram</a></li>
+  <li><a href="#branches-of-a-periodic-orbit-branch" id="toc-branches-of-a-periodic-orbit-branch" class="nav-link" data-scroll-target="#branches-of-a-periodic-orbit-branch">Branches of a periodic-orbit branch</a></li>
   </ul></li>
   <li><a href="#jansen-rit-model" id="toc-jansen-rit-model" class="nav-link" data-scroll-target="#jansen-rit-model">Jansen-Rit Model</a></li>
   <li><a href="#network-whole-brain-continuation" id="toc-network-whole-brain-continuation" class="nav-link" data-scroll-target="#network-whole-brain-continuation">Network (whole-brain) continuation</a></li>
@@ -10640,7 +10944,7 @@ window.Quarto = {
 </ul>
 <section id="quick-start" class="level2">
 <h2 class="anchored" data-anchor-id="quick-start">Quick Start</h2>
-<div id="10ef6ef4" class="cell" data-execution_count="1">
+<div id="da0818e7" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Continuation, Dynamics, SimulationExperiment</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -10662,24 +10966,25 @@ window.Quarto = {
 <p>system: continuous; autonomous: True; modes: 1; state variables: 2; parameters: 12.</p>
 <p><strong>State Equations</strong></p>
 <p><span class="math display">\[
-\dot{V} = d \tau \left(I \gamma + V g + V c_{local} + W \alpha + c_{glob} \gamma + e V^{2} - f V^{3}\right)
-\]</span> <span class="math display">\[
-\dot{W} = \frac{d \left(a + V b + c V^{2} - W \beta\right)}{\tau}
+\begin{aligned}
+\dot{V} &amp;= d \tau \left(\alpha W - f V^{3} + e V^{2} + g V + \gamma I + \gamma c_{glob} + c_{local} V\right) \\[0.6em]
+\dot{W} &amp;= \frac{d}{\tau} \left(a + b V + c V^{2} - \beta W\right)
+\end{aligned}
 \]</span></p>
 <p><strong>State Variables</strong></p>
 <table class="caption-top table table-sm table-striped small">
 <colgroup>
-<col style="width: 8%">
+<col style="width: 10%">
 <col style="width: 20%">
-<col style="width: 15%">
 <col style="width: 16%">
-<col style="width: 40%">
+<col style="width: 16%">
+<col style="width: 36%">
 </colgroup>
 <thead>
 <tr class="header">
 <th style="text-align: left;">Variable</th>
 <th style="text-align: left;">Equation</th>
-<th style="text-align: left;">Domain / Sampling</th>
+<th style="text-align: left;">Domain / sampling</th>
 <th style="text-align: left;">Flags</th>
 <th style="text-align: left;">Description</th>
 </tr>
@@ -10704,16 +11009,16 @@ window.Quarto = {
 <p><strong>Parameters</strong></p>
 <table class="caption-top table table-sm table-striped small">
 <colgroup>
-<col style="width: 10%">
+<col style="width: 11%">
 <col style="width: 10%">
 <col style="width: 27%">
-<col style="width: 51%">
+<col style="width: 50%">
 </colgroup>
 <thead>
 <tr class="header">
 <th style="text-align: left;">Parameter</th>
 <th style="text-align: right;">Value</th>
-<th style="text-align: left;">Domain / Sampling</th>
+<th style="text-align: left;">Domain / sampling</th>
 <th style="text-align: left;">Description</th>
 </tr>
 </thead>
@@ -10795,11 +11100,13 @@ window.Quarto = {
 <p><strong>Coupling Inputs</strong></p>
 <p>c_glob, local_coupling</p>
 <p><strong>References</strong></p>
-<p>Nagumo, J., Arimoto, S., &amp; Yoshizawa, S. (1962). An active pulse transmission line simulating nerve axon. <em>Proceedings of the IRE</em>, 50(10), 2061-2070.</p>
-<p>FitzHugh, R. (1961). Impulses and physiological states in theoretical models of nerve membrane. <em>Biophysical Journal</em>, 1(6), 445-466.</p>
+<ul>
+<li>FitzHugh, R. (1961). Impulses and Physiological States in Theoretical Models of Nerve Membrane. <em>Biophysical Journal</em>, <em>1</em>(6), 445–466. <a href="https://doi.org/10.1016/s0006-3495(61)86902-6" class="uri">https://doi.org/10.1016/s0006-3495(61)86902-6</a></li>
+<li>Nagumo, J., Arimoto, S., &amp; Yoshizawa, S. (1962). An Active Pulse Transmission Line Simulating Nerve Axon. <em>Proceedings of the IRE</em>, <em>50</em>(10), 2061–2070. <a href="https://doi.org/10.1109/jrproc.1962.288235" class="uri">https://doi.org/10.1109/jrproc.1962.288235</a></li>
+</ul>
 </div>
 </div>
-<div id="1343f124" class="cell" data-execution_count="2">
+<div id="c4abfa8b" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>cont <span class="op">=</span> Continuation.from_string(</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="st">"""</span><span class="op">\</span></span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="st">name: eq_in_I</span></span>
@@ -10826,14 +11133,14 @@ window.Quarto = {
 <p>Each <code>exp.run(...)</code> call returns an <code>ExperimentResult</code>. Continuation outputs are stored in <code>result.continuations</code> and keyed by the continuation <code>name</code> from the metadata. For single-continuation experiments, the container still delegates plotting methods to that continuation for convenience.</p>
 <section id="bifurcationkit.jl-backend" class="level3">
 <h3 class="anchored" data-anchor-id="bifurcationkit.jl-backend">BifurcationKit.jl backend</h3>
-<div id="1c297243" class="cell" data-execution_count="3">
+<div id="e798c996" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>bif_result_jl <span class="op">=</span> exp.run(<span class="st">"bifurcationkit.jl"</span>)</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>eq_in_I_jl <span class="op">=</span> bif_result_jl.continuations[<span class="st">"eq_in_I"</span>]</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>eq_in_I_jl.plot(VOI<span class="op">=</span><span class="st">"V"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
-<pre><code>[juliapkg] Found dependencies: /work/tvbo/juliapkg.json
+<pre><code>[juliapkg] Found dependencies: /usr/local/lib/python3.13/site-packages/juliapkg/juliapkg.json
+[juliapkg] Found dependencies: /work/tvbo/juliapkg.json
 [juliapkg] Found dependencies: /usr/local/lib/python3.13/site-packages/juliacall/juliapkg.json
-[juliapkg] Found dependencies: /usr/local/lib/python3.13/site-packages/juliapkg/juliapkg.json
 [juliapkg] Locating Julia ^1.10.3
 [juliapkg] Querying Julia versions from https://julialang-s3.julialang.org/bin/versions.json
 [juliapkg] Using Julia 1.13.5 at /opt/julia-depot/environments/pyjuliapkg/pyjuliapkg/install/bin/julia
@@ -10926,7 +11233,7 @@ window.Quarto = {
 
 <span class="ansi-green-fg">⌃</span> <span class="ansi-bright-black-fg">[961ee093] </span><span class="ansi-bright-green-fg">+ ModelingToolkit v10.32.1</span>
 
-  <span class="ansi-bright-black-fg">[77ba4419] </span><span class="ansi-bright-green-fg">+ NaNMath v1.1.5</span>
+  <span class="ansi-bright-black-fg">[77ba4419] </span><span class="ansi-bright-green-fg">+ NaNMath v1.2.0</span>
 
 <span class="ansi-yellow-fg">⌅</span> <span class="ansi-bright-black-fg">[22e9dc34] </span><span class="ansi-bright-green-fg">+ NetworkDynamics v0.10.17</span>
 
@@ -10942,7 +11249,7 @@ window.Quarto = {
 
 <span class="ansi-yellow-fg">⌅</span> <span class="ansi-bright-black-fg">[79d7bb75] </span><span class="ansi-bright-green-fg">+ OrdinaryDiffEqVerner v1.14.0</span>
 
-  <span class="ansi-bright-black-fg">[91a5bcdd] </span><span class="ansi-bright-green-fg">+ Plots v1.41.10</span>
+  <span class="ansi-bright-black-fg">[91a5bcdd] </span><span class="ansi-bright-green-fg">+ Plots v1.41.11</span>
 
   <span class="ansi-bright-black-fg">[6099a3de] </span><span class="ansi-bright-green-fg">+ PythonCall v0.9.37</span>
 
@@ -10954,13 +11261,13 @@ window.Quarto = {
 
 <span class="ansi-green-fg">⌃</span> <span class="ansi-bright-black-fg">[789caeaf] </span><span class="ansi-bright-green-fg">+ StochasticDiffEq v6.102.0</span>
 
-  <span class="ansi-bright-black-fg">[2efcf032] </span><span class="ansi-bright-green-fg">+ SymbolicIndexingInterface v0.3.56</span>
+  <span class="ansi-bright-black-fg">[2efcf032] </span><span class="ansi-bright-green-fg">+ SymbolicIndexingInterface v0.3.59</span>
 
   <span class="ansi-bright-black-fg">[458c3c95] </span><span class="ansi-bright-yellow-fg">~ OpenSSL_jll ⇒ v3.5.10+0</span>
 
 <span class="ansi-green-fg ansi-bold">    Updating</span> `/opt/julia-depot/environments/pyjuliapkg/Manifest.toml`
 
-  <span class="ansi-bright-black-fg">[47edcb42] </span><span class="ansi-bright-green-fg">+ ADTypes v1.25.0</span>
+  <span class="ansi-bright-black-fg">[47edcb42] </span><span class="ansi-bright-green-fg">+ ADTypes v1.25.1</span>
 
   <span class="ansi-bright-black-fg">[14f7f29c] </span><span class="ansi-bright-green-fg">+ AMD v0.5.4</span>
 
@@ -11000,7 +11307,7 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[2a0fbf3d] </span><span class="ansi-bright-green-fg">+ CPUSummary v0.2.7</span>
 
-  <span class="ansi-bright-black-fg">[d360d2e6] </span><span class="ansi-bright-green-fg">+ ChainRulesCore v1.26.10</span>
+  <span class="ansi-bright-black-fg">[d360d2e6] </span><span class="ansi-bright-green-fg">+ ChainRulesCore v1.27.0</span>
 
   <span class="ansi-bright-black-fg">[fb6a15b2] </span><span class="ansi-bright-green-fg">+ CloseOpenIntervals v0.1.13</span>
 
@@ -11020,7 +11327,7 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[bbf7d656] </span><span class="ansi-bright-green-fg">+ CommonSubexpressions v0.3.1</span>
 
-  <span class="ansi-bright-black-fg">[f70d9fcc] </span><span class="ansi-bright-green-fg">+ CommonWorldInvalidations v1.2.2</span>
+  <span class="ansi-bright-black-fg">[f70d9fcc] </span><span class="ansi-bright-green-fg">+ CommonWorldInvalidations v1.2.3</span>
 
   <span class="ansi-bright-black-fg">[34da2185] </span><span class="ansi-bright-green-fg">+ Compat v4.18.1</span>
 
@@ -11028,7 +11335,7 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[a33af91c] </span><span class="ansi-bright-green-fg">+ CompositionsBase v0.1.2</span>
 
-  <span class="ansi-bright-black-fg">[2569d6c7] </span><span class="ansi-bright-green-fg">+ ConcreteStructs v0.2.8</span>
+  <span class="ansi-bright-black-fg">[2569d6c7] </span><span class="ansi-bright-green-fg">+ ConcreteStructs v0.2.10</span>
 
   <span class="ansi-bright-black-fg">[992eb4ea] </span><span class="ansi-bright-green-fg">+ CondaPkg v0.2.38</span>
 
@@ -11058,7 +11365,7 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[a0c0ee7d] </span><span class="ansi-bright-green-fg">+ DifferentiationInterface v0.7.22</span>
 
-  <span class="ansi-bright-black-fg">[8d63f2c5] </span><span class="ansi-bright-green-fg">+ DispatchDoctor v0.4.29</span>
+  <span class="ansi-bright-black-fg">[8d63f2c5] </span><span class="ansi-bright-green-fg">+ DispatchDoctor v0.4.30</span>
 
   <span class="ansi-bright-black-fg">[31c24e10] </span><span class="ansi-bright-green-fg">+ Distributions v0.25.136</span>
 
@@ -11072,7 +11379,7 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[4e289a0a] </span><span class="ansi-bright-green-fg">+ EnumX v1.0.7</span>
 
-  <span class="ansi-bright-black-fg">[f151be2c] </span><span class="ansi-bright-green-fg">+ EnzymeCore v0.8.29</span>
+  <span class="ansi-bright-black-fg">[f151be2c] </span><span class="ansi-bright-green-fg">+ EnzymeCore v0.8.31</span>
 
 <span class="ansi-green-fg">⌃</span> <span class="ansi-bright-black-fg">[d4d017d3] </span><span class="ansi-bright-green-fg">+ ExponentialUtilities v1.31.0</span>
 
@@ -11082,19 +11389,19 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[c87230d0] </span><span class="ansi-bright-green-fg">+ FFMPEG v0.4.6</span>
 
-  <span class="ansi-bright-black-fg">[7034ab61] </span><span class="ansi-bright-green-fg">+ FastBroadcast v1.5.1</span>
+<span class="ansi-yellow-fg">⌅</span> <span class="ansi-bright-black-fg">[7034ab61] </span><span class="ansi-bright-green-fg">+ FastBroadcast v1.5.2</span>
 
   <span class="ansi-bright-black-fg">[9aa1b823] </span><span class="ansi-bright-green-fg">+ FastClosures v0.3.2</span>
 
   <span class="ansi-bright-black-fg">[442a2c76] </span><span class="ansi-bright-green-fg">+ FastGaussQuadrature v1.3.0</span>
 
-  <span class="ansi-bright-black-fg">[a4df4552] </span><span class="ansi-bright-green-fg">+ FastPower v1.5.2</span>
+  <span class="ansi-bright-black-fg">[a4df4552] </span><span class="ansi-bright-green-fg">+ FastPower v1.5.3</span>
 
   <span class="ansi-bright-black-fg">[1a297f60] </span><span class="ansi-bright-green-fg">+ FillArrays v1.19.0</span>
 
 <span class="ansi-yellow-fg">⌅</span> <span class="ansi-bright-black-fg">[64ca27bc] </span><span class="ansi-bright-green-fg">+ FindFirstFunctions v1.8.0</span>
 
-  <span class="ansi-bright-black-fg">[6a86dc24] </span><span class="ansi-bright-green-fg">+ FiniteDiff v2.33.0</span>
+  <span class="ansi-bright-black-fg">[6a86dc24] </span><span class="ansi-bright-green-fg">+ FiniteDiff v2.33.1</span>
 
   <span class="ansi-bright-black-fg">[53c48c17] </span><span class="ansi-bright-green-fg">+ FixedPointNumbers v0.9.4</span>
 
@@ -11110,11 +11417,11 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[46192b85] </span><span class="ansi-bright-green-fg">+ GPUArraysCore v0.2.2</span>
 
-  <span class="ansi-bright-black-fg">[28b8d3ca] </span><span class="ansi-bright-green-fg">+ GR v0.73.29</span>
+  <span class="ansi-bright-black-fg">[28b8d3ca] </span><span class="ansi-bright-green-fg">+ GR v0.73.30</span>
 
 <span class="ansi-green-fg">⌃</span> <span class="ansi-bright-black-fg">[a0844989] </span><span class="ansi-bright-green-fg">+ Gamma v1.1.0</span>
 
-  <span class="ansi-bright-black-fg">[c145ed77] </span><span class="ansi-bright-green-fg">+ GenericSchur v0.5.9</span>
+<span class="ansi-yellow-fg">⌅</span> <span class="ansi-bright-black-fg">[c145ed77] </span><span class="ansi-bright-green-fg">+ GenericSchur v0.5.9</span>
 
   <span class="ansi-bright-black-fg">[c27321d9] </span><span class="ansi-bright-green-fg">+ Glob v1.5.0</span>
 
@@ -11150,11 +11457,11 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[692b3bcd] </span><span class="ansi-bright-green-fg">+ JLLWrappers v1.8.0</span>
 
-  <span class="ansi-bright-black-fg">[682c06a0] </span><span class="ansi-bright-green-fg">+ JSON v1.13.4</span>
+  <span class="ansi-bright-black-fg">[682c06a0] </span><span class="ansi-bright-green-fg">+ JSON v1.14.0</span>
 
   <span class="ansi-bright-black-fg">[ae98c720] </span><span class="ansi-bright-green-fg">+ Jieko v0.2.1</span>
 
-  <span class="ansi-bright-black-fg">[98e50ef6] </span><span class="ansi-bright-green-fg">+ JuliaFormatter v2.14.12</span>
+  <span class="ansi-bright-black-fg">[98e50ef6] </span><span class="ansi-bright-green-fg">+ JuliaFormatter v2.15.0</span>
 
   <span class="ansi-bright-black-fg">[70703baa] </span><span class="ansi-bright-green-fg">+ JuliaSyntax v1.0.2</span>
 
@@ -11162,11 +11469,11 @@ window.Quarto = {
 
 <span class="ansi-yellow-fg">⌅</span> <span class="ansi-bright-black-fg">[63c18a36] </span><span class="ansi-bright-green-fg">+ KernelAbstractions v0.9.48</span>
 
-  <span class="ansi-bright-black-fg">[ba0b0d4f] </span><span class="ansi-bright-green-fg">+ Krylov v0.10.12</span>
+  <span class="ansi-bright-black-fg">[ba0b0d4f] </span><span class="ansi-bright-green-fg">+ Krylov v0.10.14</span>
 
   <span class="ansi-bright-black-fg">[0b1a1467] </span><span class="ansi-bright-green-fg">+ KrylovKit v0.10.4</span>
 
-  <span class="ansi-bright-black-fg">[929cbde3] </span><span class="ansi-bright-green-fg">+ LLVM v10.9.0</span>
+  <span class="ansi-bright-black-fg">[929cbde3] </span><span class="ansi-bright-green-fg">+ LLVM v10.14.0</span>
 
   <span class="ansi-bright-black-fg">[b964fa9f] </span><span class="ansi-bright-green-fg">+ LaTeXStrings v1.4.1</span>
 
@@ -11180,7 +11487,7 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[d3d80556] </span><span class="ansi-bright-green-fg">+ LineSearches v7.8.2</span>
 
-  <span class="ansi-bright-black-fg">[7a12625a] </span><span class="ansi-bright-green-fg">+ LinearMaps v3.11.5</span>
+  <span class="ansi-bright-black-fg">[7a12625a] </span><span class="ansi-bright-green-fg">+ LinearMaps v3.11.6</span>
 
 <span class="ansi-yellow-fg">⌅</span> <span class="ansi-bright-black-fg">[7ed4a6bd] </span><span class="ansi-bright-green-fg">+ LinearSolve v3.87.0</span>
 
@@ -11198,11 +11505,11 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[a3b82374] </span><span class="ansi-bright-green-fg">+ MatrixFactorizations v3.2.1</span>
 
-  <span class="ansi-bright-black-fg">[bb5d69b7] </span><span class="ansi-bright-green-fg">+ MaybeInplace v0.1.8</span>
+  <span class="ansi-bright-black-fg">[bb5d69b7] </span><span class="ansi-bright-green-fg">+ MaybeInplace v0.1.9</span>
 
   <span class="ansi-bright-black-fg">[442fdcdd] </span><span class="ansi-bright-green-fg">+ Measures v0.3.3</span>
 
-  <span class="ansi-bright-black-fg">[0b3b1443] </span><span class="ansi-bright-green-fg">+ MicroMamba v0.1.15</span>
+  <span class="ansi-bright-black-fg">[0b3b1443] </span><span class="ansi-bright-green-fg">+ MicroMamba v0.1.16</span>
 
   <span class="ansi-bright-black-fg">[e1d29d7a] </span><span class="ansi-bright-green-fg">+ Missings v1.2.1</span>
 
@@ -11212,7 +11519,7 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[2e0e35c7] </span><span class="ansi-bright-green-fg">+ Moshi v0.3.13</span>
 
-  <span class="ansi-bright-black-fg">[46d2c3a1] </span><span class="ansi-bright-green-fg">+ MuladdMacro v0.2.7</span>
+  <span class="ansi-bright-black-fg">[46d2c3a1] </span><span class="ansi-bright-green-fg">+ MuladdMacro v0.2.8</span>
 
 <span class="ansi-yellow-fg">⌅</span> <span class="ansi-bright-black-fg">[102ac46a] </span><span class="ansi-bright-green-fg">+ MultivariatePolynomials v0.5.20</span>
 
@@ -11222,7 +11529,7 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[872c559c] </span><span class="ansi-bright-green-fg">+ NNlib v0.9.62</span>
 
-  <span class="ansi-bright-black-fg">[77ba4419] </span><span class="ansi-bright-green-fg">+ NaNMath v1.1.5</span>
+  <span class="ansi-bright-black-fg">[77ba4419] </span><span class="ansi-bright-green-fg">+ NaNMath v1.2.0</span>
 
 <span class="ansi-yellow-fg">⌅</span> <span class="ansi-bright-black-fg">[22e9dc34] </span><span class="ansi-bright-green-fg">+ NetworkDynamics v0.10.17</span>
 
@@ -11314,7 +11621,7 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[995b91a9] </span><span class="ansi-bright-green-fg">+ PlotUtils v1.5.1</span>
 
-  <span class="ansi-bright-black-fg">[91a5bcdd] </span><span class="ansi-bright-green-fg">+ Plots v1.41.10</span>
+  <span class="ansi-bright-black-fg">[91a5bcdd] </span><span class="ansi-bright-green-fg">+ Plots v1.41.11</span>
 
 <span class="ansi-green-fg">⌃</span> <span class="ansi-bright-black-fg">[e409e4f3] </span><span class="ansi-bright-green-fg">+ PoissonRandom v0.4.13</span>
 
@@ -11332,7 +11639,7 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[43287f4e] </span><span class="ansi-bright-green-fg">+ PtrArrays v1.4.0</span>
 
-  <span class="ansi-bright-black-fg">[0c0d3e7f] </span><span class="ansi-bright-green-fg">+ PureKLU v1.7.0</span>
+  <span class="ansi-bright-black-fg">[0c0d3e7f] </span><span class="ansi-bright-green-fg">+ PureKLU v1.8.0</span>
 
   <span class="ansi-bright-black-fg">[6099a3de] </span><span class="ansi-bright-green-fg">+ PythonCall v0.9.37</span>
 
@@ -11350,13 +11657,13 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[ae029012] </span><span class="ansi-bright-green-fg">+ Requires v1.3.1</span>
 
-  <span class="ansi-bright-black-fg">[ae5879a3] </span><span class="ansi-bright-green-fg">+ ResettableStacks v1.4.0</span>
+  <span class="ansi-bright-black-fg">[ae5879a3] </span><span class="ansi-bright-green-fg">+ ResettableStacks v1.4.1</span>
 
   <span class="ansi-bright-black-fg">[79098fc4] </span><span class="ansi-bright-green-fg">+ Rmath v0.9.0</span>
 
-  <span class="ansi-bright-black-fg">[f2b01f46] </span><span class="ansi-bright-green-fg">+ Roots v3.0.16</span>
+  <span class="ansi-bright-black-fg">[f2b01f46] </span><span class="ansi-bright-green-fg">+ Roots v3.0.18</span>
 
-  <span class="ansi-bright-black-fg">[7e49a35a] </span><span class="ansi-bright-green-fg">+ RuntimeGeneratedFunctions v0.5.27</span>
+  <span class="ansi-bright-black-fg">[7e49a35a] </span><span class="ansi-bright-green-fg">+ RuntimeGeneratedFunctions v0.5.28</span>
 
 <span class="ansi-green-fg">⌃</span> <span class="ansi-bright-black-fg">[9dfe8606] </span><span class="ansi-bright-green-fg">+ SCCNonlinearSolve v1.13.0</span>
 
@@ -11368,11 +11675,11 @@ window.Quarto = {
 
 <span class="ansi-yellow-fg">⌅</span> <span class="ansi-bright-black-fg">[a6db7da4] </span><span class="ansi-bright-green-fg">+ SciMLLogging v1.10.1</span>
 
-  <span class="ansi-bright-black-fg">[c0aeaf25] </span><span class="ansi-bright-green-fg">+ SciMLOperators v1.30.5</span>
+  <span class="ansi-bright-black-fg">[c0aeaf25] </span><span class="ansi-bright-green-fg">+ SciMLOperators v1.31.0</span>
 
-  <span class="ansi-bright-black-fg">[431bcebd] </span><span class="ansi-bright-green-fg">+ SciMLPublic v1.3.0</span>
+  <span class="ansi-bright-black-fg">[431bcebd] </span><span class="ansi-bright-green-fg">+ SciMLPublic v1.3.1</span>
 
-  <span class="ansi-bright-black-fg">[53ae85a6] </span><span class="ansi-bright-green-fg">+ SciMLStructures v1.10.6</span>
+  <span class="ansi-bright-black-fg">[53ae85a6] </span><span class="ansi-bright-green-fg">+ SciMLStructures v1.10.7</span>
 
   <span class="ansi-bright-black-fg">[7e506255] </span><span class="ansi-bright-green-fg">+ ScopedValues v1.6.2</span>
 
@@ -11390,7 +11697,7 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[a2af1166] </span><span class="ansi-bright-green-fg">+ SortingAlgorithms v1.2.3</span>
 
-  <span class="ansi-bright-black-fg">[a57abbd0] </span><span class="ansi-bright-green-fg">+ SparseColumnPivotedQR v2.2.0</span>
+  <span class="ansi-bright-black-fg">[a57abbd0] </span><span class="ansi-bright-green-fg">+ SparseColumnPivotedQR v2.2.1</span>
 
   <span class="ansi-bright-black-fg">[0a514795] </span><span class="ansi-bright-green-fg">+ SparseMatrixColorings v0.4.30</span>
 
@@ -11400,7 +11707,7 @@ window.Quarto = {
 
 <span class="ansi-yellow-fg">⌅</span> <span class="ansi-bright-black-fg">[0c0c59c1] </span><span class="ansi-bright-green-fg">+ StarAlgebras v0.3.1</span>
 
-  <span class="ansi-bright-black-fg">[aedffcd0] </span><span class="ansi-bright-green-fg">+ Static v1.4.6</span>
+  <span class="ansi-bright-black-fg">[aedffcd0] </span><span class="ansi-bright-green-fg">+ Static v1.4.7</span>
 
   <span class="ansi-bright-black-fg">[0d7ed370] </span><span class="ansi-bright-green-fg">+ StaticArrayInterface v1.10.0</span>
 
@@ -11444,11 +11751,11 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[7792a7ef] </span><span class="ansi-bright-green-fg">+ StrideArraysCore v0.5.9</span>
 
-  <span class="ansi-bright-black-fg">[09ab397b] </span><span class="ansi-bright-green-fg">+ StructArrays v0.7.4</span>
+  <span class="ansi-bright-black-fg">[09ab397b] </span><span class="ansi-bright-green-fg">+ StructArrays v0.7.5</span>
 
   <span class="ansi-bright-black-fg">[ec057cc2] </span><span class="ansi-bright-green-fg">+ StructUtils v2.12.1</span>
 
-  <span class="ansi-bright-black-fg">[2efcf032] </span><span class="ansi-bright-green-fg">+ SymbolicIndexingInterface v0.3.56</span>
+  <span class="ansi-bright-black-fg">[2efcf032] </span><span class="ansi-bright-green-fg">+ SymbolicIndexingInterface v0.3.59</span>
 
 <span class="ansi-yellow-fg">⌅</span> <span class="ansi-bright-black-fg">[19f23fe9] </span><span class="ansi-bright-green-fg">+ SymbolicLimits v0.2.3</span>
 
@@ -11468,7 +11775,7 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[1c621080] </span><span class="ansi-bright-green-fg">+ TestItems v1.1.0</span>
 
-  <span class="ansi-bright-black-fg">[8290d209] </span><span class="ansi-bright-green-fg">+ ThreadingUtilities v0.5.7</span>
+  <span class="ansi-bright-black-fg">[8290d209] </span><span class="ansi-bright-green-fg">+ ThreadingUtilities v0.5.8</span>
 
 <span class="ansi-yellow-fg">⌅</span> <span class="ansi-bright-black-fg">[a759f4b9] </span><span class="ansi-bright-green-fg">+ TimerOutputs v0.5.29</span>
 
@@ -11476,7 +11783,7 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[781d530d] </span><span class="ansi-bright-green-fg">+ TruncatedStacktraces v1.4.0</span>
 
-  <span class="ansi-bright-black-fg">[5c2747f8] </span><span class="ansi-bright-green-fg">+ URIs v1.7.3</span>
+  <span class="ansi-bright-black-fg">[5c2747f8] </span><span class="ansi-bright-green-fg">+ URIs v1.8.0</span>
 
   <span class="ansi-bright-black-fg">[3a884ed6] </span><span class="ansi-bright-green-fg">+ UnPack v1.0.2</span>
 
@@ -11496,7 +11803,7 @@ window.Quarto = {
 
 <span class="ansi-yellow-fg">⌅</span> <span class="ansi-bright-black-fg">[68821587] </span><span class="ansi-bright-green-fg">+ Arpack_jll v3.5.2+0</span>
 
-  <span class="ansi-bright-black-fg">[6e34b625] </span><span class="ansi-bright-green-fg">+ Bzip2_jll v1.0.10</span>
+  <span class="ansi-bright-black-fg">[6e34b625] </span><span class="ansi-bright-green-fg">+ Bzip2_jll v1.0.11</span>
 
   <span class="ansi-bright-black-fg">[83423d85] </span><span class="ansi-bright-green-fg">+ Cairo_jll v1.18.8+1</span>
 
@@ -11516,13 +11823,13 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[0656b61e] </span><span class="ansi-bright-green-fg">+ GLFW_jll v3.5.1+0</span>
 
-  <span class="ansi-bright-black-fg">[d2c73de3] </span><span class="ansi-bright-green-fg">+ GR_jll v0.73.29+0</span>
+  <span class="ansi-bright-black-fg">[d2c73de3] </span><span class="ansi-bright-green-fg">+ GR_jll v0.73.30+0</span>
 
 <span class="ansi-yellow-fg">⌅</span> <span class="ansi-bright-black-fg">[b0724c58] </span><span class="ansi-bright-green-fg">+ GettextRuntime_jll v0.22.4+0</span>
 
   <span class="ansi-bright-black-fg">[61579ee1] </span><span class="ansi-bright-green-fg">+ Ghostscript_jll v10.8.0+0</span>
 
-  <span class="ansi-bright-black-fg">[7746bdde] </span><span class="ansi-bright-green-fg">+ Glib_jll v2.90.2+0</span>
+  <span class="ansi-bright-black-fg">[7746bdde] </span><span class="ansi-bright-green-fg">+ Glib_jll v2.90.3+0</span>
 
   <span class="ansi-bright-black-fg">[3b182d85] </span><span class="ansi-bright-green-fg">+ Graphite2_jll v1.3.16+0</span>
 
@@ -11534,7 +11841,7 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[1d5cc7b8] </span><span class="ansi-bright-green-fg">+ IntelOpenMP_jll v2025.2.0+0</span>
 
-  <span class="ansi-bright-black-fg">[aacddb02] </span><span class="ansi-bright-green-fg">+ JpegTurbo_jll v3.2.1+0</span>
+  <span class="ansi-bright-black-fg">[aacddb02] </span><span class="ansi-bright-green-fg">+ JpegTurbo_jll v3.2.2</span>
 
   <span class="ansi-bright-black-fg">[c1c5ebd0] </span><span class="ansi-bright-green-fg">+ LAME_jll v4.1.0</span>
 
@@ -11546,9 +11853,9 @@ window.Quarto = {
 
 <span class="ansi-yellow-fg">⌅</span> <span class="ansi-bright-black-fg">[e9f186c6] </span><span class="ansi-bright-green-fg">+ Libffi_jll v3.4.7+0</span>
 
-  <span class="ansi-bright-black-fg">[7e76a0d4] </span><span class="ansi-bright-green-fg">+ Libglvnd_jll v1.7.1+1</span>
+  <span class="ansi-bright-black-fg">[7e76a0d4] </span><span class="ansi-bright-green-fg">+ Libglvnd_jll v1.7.2+0</span>
 
-  <span class="ansi-bright-black-fg">[94ce4f54] </span><span class="ansi-bright-green-fg">+ Libiconv_jll v1.18.1</span>
+  <span class="ansi-bright-black-fg">[94ce4f54] </span><span class="ansi-bright-green-fg">+ Libiconv_jll v1.18.2</span>
 
   <span class="ansi-bright-black-fg">[4b2f31a3] </span><span class="ansi-bright-green-fg">+ Libmount_jll v2.42.4+0</span>
 
@@ -11558,9 +11865,9 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[856f044c] </span><span class="ansi-bright-green-fg">+ MKL_jll v2025.2.0+0</span>
 
-  <span class="ansi-bright-black-fg">[b5ada748] </span><span class="ansi-bright-green-fg">+ MPIABI_jll v1.0.1+0</span>
+  <span class="ansi-bright-black-fg">[b5ada748] </span><span class="ansi-bright-green-fg">+ MPIABI_jll v1.0.2+0</span>
 
-  <span class="ansi-bright-black-fg">[7cb0a576] </span><span class="ansi-bright-green-fg">+ MPICH_jll v5.0.3+0</span>
+  <span class="ansi-bright-black-fg">[7cb0a576] </span><span class="ansi-bright-green-fg">+ MPICH_jll v5.0.4+0</span>
 
   <span class="ansi-bright-black-fg">[f1f71cc9] </span><span class="ansi-bright-green-fg">+ MPItrampoline_jll v5.5.7+0</span>
 
@@ -11594,7 +11901,7 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[a2964d1f] </span><span class="ansi-bright-green-fg">+ Wayland_jll v1.24.0+0</span>
 
-  <span class="ansi-bright-black-fg">[02c8fc9c] </span><span class="ansi-bright-green-fg">+ XML2_jll v2.15.6</span>
+  <span class="ansi-bright-black-fg">[02c8fc9c] </span><span class="ansi-bright-green-fg">+ XML2_jll v2.15.7</span>
 
   <span class="ansi-bright-black-fg">[ffd25f8a] </span><span class="ansi-bright-green-fg">+ XZ_jll v5.8.5+0</span>
 
@@ -11622,7 +11929,7 @@ window.Quarto = {
 
   <span class="ansi-bright-black-fg">[ea2f1a96] </span><span class="ansi-bright-green-fg">+ Xorg_libXrender_jll v0.9.13+0</span>
 
-  <span class="ansi-bright-black-fg">[a65dc6b1] </span><span class="ansi-bright-green-fg">+ Xorg_libpciaccess_jll v0.19.0+0</span>
+  <span class="ansi-bright-black-fg">[a65dc6b1] </span><span class="ansi-bright-green-fg">+ Xorg_libpciaccess_jll v0.19.1+0</span>
 
   <span class="ansi-bright-black-fg">[c7cfdc94] </span><span class="ansi-bright-green-fg">+ Xorg_libxcb_jll v1.17.1+0</span>
 
@@ -11820,24 +12127,24 @@ window.Quarto = {
 </div>
 <div class="cell-output cell-output-stdout">
 <pre><code>Detected IPython. Loading juliacall extension. See https://juliapy.github.io/PythonCall.jl/stable/compat/#IPython
-CT: 1.220753 seconds (2.46 M allocations: 134.237 MiB, 3.14% gc time, 99.83% compilation time)
-CT: 4.000091 seconds (6.04 M allocations: 6.002 GiB, 15.88% gc time, 51.28% compilation time)</code></pre>
+CT: 1.208178 seconds (2.44 M allocations: 133.583 MiB, 99.84% compilation time)
+CT: 4.232970 seconds (6.03 M allocations: 6.001 GiB, 16.07% gc time, 51.93% compilation time)</code></pre>
 </div>
 <div class="cell-output cell-output-display">
 <div>
 <figure class="figure">
-<p><img src="BifurcationAnalysis_files/figure-html/cell-4-output-4.png" width="1251" height="965" class="figure-img"></p>
+<p><a href="BifurcationAnalysis_files/figure-html/cell-4-output-4.png" class="lightbox" data-gallery="quarto-lightbox-gallery-1"><img src="BifurcationAnalysis_files/figure-html/cell-4-output-4.png" width="1251" height="965" class="figure-img"></a></p>
 </figure>
 </div>
 </div>
 <div class="cell-output cell-output-stdout">
-<pre><code>CT: 1.673680 seconds (3.78 M allocations: 6.194 GiB, 17.94% gc time)</code></pre>
+<pre><code>CT: 1.749907 seconds (3.78 M allocations: 6.194 GiB, 17.64% gc time)</code></pre>
 </div>
 </div>
 </section>
 <section id="pyratespycobi-backend-same-specification" class="level3">
 <h3 class="anchored" data-anchor-id="pyratespycobi-backend-same-specification">PyRates/PyCoBi backend (same specification!)</h3>
-<div id="82acb455" class="cell" data-execution_count="4">
+<div id="872e89ae" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>bif_result_py <span class="op">=</span> exp.run(<span class="st">"pyrates-bifurcation"</span>)</span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>eq_in_I_py <span class="op">=</span> bif_result_py.continuations[<span class="st">"eq_in_I"</span>]</span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>eq_in_I_py.plot(VOI<span class="op">=</span><span class="st">"V"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -11967,7 +12274,7 @@ Starting tvbo_bif ...
    1  2040      103   1.98003E+03   2.20154E-01  -1.88652E-01  -1.13482E-01
    1  2060  UZ  104   2.00000E+03   2.20154E-01  -1.88652E-01  -1.13482E-01
 
- Total Time    0.379E-01
+ Total Time    0.378E-01
 tvbo_bif ... done
 Starting tvbo_bif ...
 
@@ -12007,7 +12314,7 @@ Starting tvbo_bif ...
    1   310      137   1.94140E+01   2.34537E+01   2.13563E+00  -2.33563E+01
    1   318  EP  138   2.00059E+01   2.39918E+01   2.18918E+00  -2.38918E+01
 
- Total Time    0.100E-01
+ Total Time    0.106E-01
 tvbo_bif ... done
 Starting tvbo_bif ...
 
@@ -12216,7 +12523,7 @@ Starting tvbo_bif ...
  110  1990      340   1.53646E+01   1.82666E+01   2.64618E+00  -1.43071E+01
  110  2000  EP  341   1.55609E+01   1.86243E+01   2.58362E+00  -1.51045E+01
 
- Total Time    0.177E+01
+ Total Time    0.189E+01
 tvbo_bif ... done
 Starting tvbo_bif ...
 
@@ -12426,13 +12733,13 @@ Starting tvbo_bif ...
  132  1990      341   4.38893E+00   5.89637E+00   1.23147E+00  -2.80910E+00
  132  2000  EP  342   4.26122E+00   5.55257E+00   1.11586E+00  -2.77267E+00
 
- Total Time    0.187E+01
+ Total Time    0.209E+01
 tvbo_bif ... done</code></pre>
 </div>
 <div class="cell-output cell-output-display">
 <div>
 <figure class="figure">
-<p><img src="BifurcationAnalysis_files/figure-html/cell-5-output-2.png" width="1251" height="965" class="figure-img"></p>
+<p><a href="BifurcationAnalysis_files/figure-html/cell-5-output-2.png" class="lightbox" data-gallery="quarto-lightbox-gallery-2"><img src="BifurcationAnalysis_files/figure-html/cell-5-output-2.png" width="1251" height="965" class="figure-img"></a></p>
 </figure>
 </div>
 </div>
@@ -12444,7 +12751,7 @@ tvbo_bif ... done</code></pre>
 <p>Codim-2 continuation traces how bifurcation points (folds, Hopfs) move in a <strong>two-parameter</strong> plane. This reveals cusp, Bogdanov-Takens (BT), and generalized Hopf (GH) organizing centers.</p>
 <p>Choose parameter pairs that interact <strong>nonlinearly</strong>, such as <code>I</code> (nullcline shift) with <code>b</code> (nullcline slope), rather than two shift parameters like <code>I</code> and <code>a</code> which produce trivially parallel curves.</p>
 <p>Both backends support codim-2. Add a <code>continuation</code> with <code>free_parameters</code> inside a branch:</p>
-<div id="095baef4" class="cell" data-execution_count="5">
+<div id="79c47ba6" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>cont_c2 <span class="op">=</span> Continuation.from_string(</span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>    <span class="st">"""</span><span class="op">\</span></span>
 <span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="st">name: eq_I_with_codim2</span></span>
@@ -12478,16 +12785,16 @@ tvbo_bif ... done</code></pre>
 </div>
 <section id="bifurcationkit.jl-codim-2" class="level3">
 <h3 class="anchored" data-anchor-id="bifurcationkit.jl-codim-2">BifurcationKit.jl codim-2</h3>
-<div id="14c5b043" class="cell" data-execution_count="6">
+<div id="d2a0a193" class="cell" data-execution_count="6">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>result_c2_jl <span class="op">=</span> exp_c2.run(<span class="st">"bifurcationkit.jl"</span>)</span>
 <span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>eq_I_with_codim2_jl <span class="op">=</span> result_c2_jl.continuations[<span class="st">"eq_I_with_codim2"</span>]</span>
 <span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>eq_I_with_codim2_jl.plot()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
-<pre><code>CT: 0.637214 seconds (575.91 k allocations: 31.305 MiB, 6.00% gc time, 99.71% compilation time)
-CT: 3.495423 seconds (5.60 M allocations: 5.978 GiB, 11.32% gc time, 50.16% compilation time)
-CT: 1.695637 seconds (3.78 M allocations: 6.194 GiB, 19.81% gc time)
-CT: 0.017425 seconds (261.80 k allocations: 18.995 MiB, 47.00% compilation time)
-CT: 0.001275 seconds (38.68 k allocations: 2.628 MiB)</code></pre>
+<pre><code>CT: 0.581201 seconds (575.91 k allocations: 31.309 MiB, 99.69% compilation time)
+CT: 3.464563 seconds (5.60 M allocations: 5.978 GiB, 12.52% gc time, 48.69% compilation time)
+CT: 1.786467 seconds (3.78 M allocations: 6.194 GiB, 19.61% gc time)
+CT: 0.019877 seconds (261.80 k allocations: 19.012 MiB, 53.58% compilation time)
+CT: 0.001267 seconds (38.68 k allocations: 2.628 MiB)</code></pre>
 </div>
 <div class="cell-output cell-output-stderr">
 <pre><code>┌ Warning: Codim-2 continuation from hopf 1 failed
@@ -12571,7 +12878,7 @@ CT: 0.001275 seconds (38.68 k allocations: 2.628 MiB)</code></pre>
 <div class="cell-output cell-output-display">
 <div>
 <figure class="figure">
-<p><img src="BifurcationAnalysis_files/figure-html/cell-7-output-3.png" width="1241" height="965" class="figure-img"></p>
+<p><a href="BifurcationAnalysis_files/figure-html/cell-7-output-3.png" class="lightbox" data-gallery="quarto-lightbox-gallery-3"><img src="BifurcationAnalysis_files/figure-html/cell-7-output-3.png" width="1241" height="965" class="figure-img"></a></p>
 </figure>
 </div>
 </div>
@@ -12579,7 +12886,7 @@ CT: 0.001275 seconds (38.68 k allocations: 2.628 MiB)</code></pre>
 </section>
 <section id="pyratespycobi-codim-2" class="level3">
 <h3 class="anchored" data-anchor-id="pyratespycobi-codim-2">PyRates/PyCoBi codim-2</h3>
-<div id="3f897433" class="cell" data-execution_count="7">
+<div id="962f7e38" class="cell" data-execution_count="7">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>result_c2_py <span class="op">=</span> exp_c2.run(<span class="st">"pyrates-bifurcation"</span>)</span>
 <span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>eq_I_with_codim2_py <span class="op">=</span> result_c2_py.continuations[<span class="st">"eq_I_with_codim2"</span>]</span>
 <span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>eq_I_with_codim2_py.plot()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -12703,7 +13010,7 @@ Starting tvbo_bif ...
    1  2040      103   1.98003E+03   2.20154E-01  -1.88652E-01  -1.13482E-01
    1  2060  UZ  104   2.00000E+03   2.20154E-01  -1.88652E-01  -1.13482E-01
 
- Total Time    0.395E-01
+ Total Time    0.350E-01
 tvbo_bif ... done
 Starting tvbo_bif ...
 
@@ -12743,7 +13050,7 @@ Starting tvbo_bif ...
    1   310      137   1.94140E+01   2.34537E+01   2.13563E+00  -2.33563E+01
    1   318  EP  138   2.00059E+01   2.39918E+01   2.18918E+00  -2.38918E+01
 
- Total Time    0.105E-01
+ Total Time    0.130E-01
 tvbo_bif ... done
 Starting tvbo_bif ...
 
@@ -12952,7 +13259,7 @@ Starting tvbo_bif ...
  110  1990      340   1.53646E+01   1.82666E+01   2.64618E+00  -1.43071E+01
  110  2000  EP  341   1.55609E+01   1.86243E+01   2.58362E+00  -1.51045E+01
 
- Total Time    0.191E+01
+ Total Time    0.207E+01
 tvbo_bif ... done
 Starting tvbo_bif ...
 
@@ -13162,7 +13469,7 @@ Starting tvbo_bif ...
  132  1990      341   4.38893E+00   5.89637E+00   1.23147E+00  -2.80910E+00
  132  2000  EP  342   4.26122E+00   5.55257E+00   1.11586E+00  -2.77267E+00
 
- Total Time    0.191E+01
+ Total Time    0.214E+01
 tvbo_bif ... done
 Starting tvbo_bif ...
 
@@ -13179,7 +13486,7 @@ Starting tvbo_bif ...
  110   100      148   5.45600E+00   5.55387E+00   1.83503E-01  -5.55084E+00  -1.93503E+01
  110   107  UZ  149   5.57523E+00   5.67304E+00   1.83503E-01  -5.67007E+00  -2.00000E+01
 
- Total Time    0.495E-02
+ Total Time    0.402E-02
 tvbo_bif ... done
 Starting tvbo_bif ...
 
@@ -13196,7 +13503,7 @@ Starting tvbo_bif ...
  110    90      148   2.21877E+00   2.32087E+00   1.83503E-01  -2.31361E+00  -1.70901E+00
  110    98  BT  149   2.08866E+00   2.19120E+00   1.83503E-01  -2.18350E+00  -1.00000E+00
 
- Total Time    0.375E-02
+ Total Time    0.354E-02
 tvbo_bif ... done
 Merge done
 Starting tvbo_bif ...
@@ -13210,7 +13517,7 @@ Starting tvbo_bif ...
  132    60      144   1.99894E+01   2.39635E+01   1.81650E+00  -2.38946E+01  -1.20532E+01
  132    61  EP  145   2.00553E+01   2.40292E+01   1.81650E+00  -2.39605E+01  -1.20895E+01
 
- Total Time    0.239E-02
+ Total Time    0.276E-02
 tvbo_bif ... done
 Starting tvbo_bif ...
 
@@ -13243,14 +13550,14 @@ Starting tvbo_bif ...
  132   250      164   6.07470E-02   4.36212E+00   1.81650E+00  -3.96591E+00  -1.08225E+00
  132   253  BT  165  -8.86621E-02   4.22674E+00   1.81650E+00  -3.81650E+00  -1.00000E+00
 
- Total Time    0.872E-02
+ Total Time    0.975E-02
 tvbo_bif ... done
 Merge done</code></pre>
 </div>
 <div class="cell-output cell-output-display">
 <div>
 <figure class="figure">
-<p><img src="BifurcationAnalysis_files/figure-html/cell-8-output-2.png" width="1273" height="965" class="figure-img"></p>
+<p><a href="BifurcationAnalysis_files/figure-html/cell-8-output-2.png" class="lightbox" data-gallery="quarto-lightbox-gallery-4"><img src="BifurcationAnalysis_files/figure-html/cell-8-output-2.png" width="1273" height="965" class="figure-img"></a></p>
 </figure>
 </div>
 </div>
@@ -13259,61 +13566,87 @@ Merge done</code></pre>
 <section id="d-bifurcation-diagram" class="level3">
 <h3 class="anchored" data-anchor-id="d-bifurcation-diagram">3D Bifurcation Diagram</h3>
 <p>The 3D plot shows the equilibrium backbone, periodic orbit tube surfaces (using the second state variable for cross-section shape), and codim-2 curves sweeping through parameter space:</p>
-<div id="259f1900" class="cell" data-execution_count="8">
+<div id="2b153e91" class="cell" data-execution_count="8">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>eq_I_with_codim2_jl.plot_3d(VOI<span class="op">=</span><span class="st">"V"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display">
 <div>
 <figure class="figure">
-<p><img src="BifurcationAnalysis_files/figure-html/cell-9-output-1.png" width="1443" height="1300" class="figure-img"></p>
+<p><a href="BifurcationAnalysis_files/figure-html/cell-9-output-1.png" class="lightbox" data-gallery="quarto-lightbox-gallery-5"><img src="BifurcationAnalysis_files/figure-html/cell-9-output-1.png" width="1443" height="1300" class="figure-img"></a></p>
 </figure>
 </div>
 </div>
 </div>
 <p>The tube surface shows the actual orbit shape at each parameter value, so the cross-section is the V-W phase portrait projected along the parameter axis. Individual orbit loops are drawn for clarity.</p>
 </section>
+<section id="branches-of-a-periodic-orbit-branch" class="level3">
+<h3 class="anchored" data-anchor-id="branches-of-a-periodic-orbit-branch">Branches of a periodic-orbit branch</h3>
+<p>A periodic-orbit branch can declare branches of its own, in its nested <code>continuation</code>. Each frees a second parameter, and its <code>source_point</code> says what is continued. From <code>fold:&lt;n&gt;</code> or <code>fold:all</code> it is the fold of limit cycles, followed in both parameters: the curve on which a stable and an unstable cycle meet, which can end in a generalized Hopf point of the Hopf curve. From <code>at:&lt;value&gt;</code> it is the limit cycle found where the continuation’s own parameter takes that value, followed in the second parameter with the first held there. That gives a diagram of the cycles along a parameter in which the equilibrium has no Hopf point to start them from.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="fu">branches</span><span class="kw">:</span></span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">cycles</span><span class="kw">:</span></span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">source_point</span><span class="kw">:</span><span class="at"> </span><span class="st">"hopf:all"</span></span>
+<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">continuation</span><span class="kw">:</span></span>
+<span id="cb17-5"><a href="#cb17-5" aria-hidden="true" tabindex="-1"></a><span class="at">            </span><span class="fu">name</span><span class="kw">:</span><span class="at"> cycles</span></span>
+<span id="cb17-6"><a href="#cb17-6" aria-hidden="true" tabindex="-1"></a><span class="at">            </span><span class="fu">branches</span><span class="kw">:</span></span>
+<span id="cb17-7"><a href="#cb17-7" aria-hidden="true" tabindex="-1"></a><span class="at">                </span><span class="fu">cycle_folds</span><span class="kw">:</span></span>
+<span id="cb17-8"><a href="#cb17-8" aria-hidden="true" tabindex="-1"></a><span class="at">                    </span><span class="fu">source_point</span><span class="kw">:</span><span class="at"> </span><span class="st">"fold:1"</span></span>
+<span id="cb17-9"><a href="#cb17-9" aria-hidden="true" tabindex="-1"></a><span class="at">                    </span><span class="fu">bothside</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
+<span id="cb17-10"><a href="#cb17-10" aria-hidden="true" tabindex="-1"></a><span class="at">                    </span><span class="fu">continuation</span><span class="kw">:</span></span>
+<span id="cb17-11"><a href="#cb17-11" aria-hidden="true" tabindex="-1"></a><span class="at">                        </span><span class="fu">name</span><span class="kw">:</span><span class="at"> cycle_folds</span></span>
+<span id="cb17-12"><a href="#cb17-12" aria-hidden="true" tabindex="-1"></a><span class="at">                        </span><span class="fu">free_parameters</span><span class="kw">:</span></span>
+<span id="cb17-13"><a href="#cb17-13" aria-hidden="true" tabindex="-1"></a><span class="at">                            </span><span class="kw">-</span><span class="at"> </span><span class="fu">name</span><span class="kw">:</span><span class="at"> b</span></span>
+<span id="cb17-14"><a href="#cb17-14" aria-hidden="true" tabindex="-1"></a><span class="at">                              </span><span class="fu">domain</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">lo</span><span class="kw">:</span><span class="at"> </span><span class="dv">-20</span><span class="kw">,</span><span class="at"> </span><span class="fu">hi</span><span class="kw">:</span><span class="at"> </span><span class="dv">0</span><span class="kw">}</span></span>
+<span id="cb17-15"><a href="#cb17-15" aria-hidden="true" tabindex="-1"></a><span class="at">                </span><span class="fu">cycles_along_b</span><span class="kw">:</span></span>
+<span id="cb17-16"><a href="#cb17-16" aria-hidden="true" tabindex="-1"></a><span class="at">                    </span><span class="fu">source_point</span><span class="kw">:</span><span class="at"> </span><span class="st">"at:2.5"</span></span>
+<span id="cb17-17"><a href="#cb17-17" aria-hidden="true" tabindex="-1"></a><span class="at">                    </span><span class="fu">continuation</span><span class="kw">:</span></span>
+<span id="cb17-18"><a href="#cb17-18" aria-hidden="true" tabindex="-1"></a><span class="at">                        </span><span class="fu">name</span><span class="kw">:</span><span class="at"> cycles_along_b</span></span>
+<span id="cb17-19"><a href="#cb17-19" aria-hidden="true" tabindex="-1"></a><span class="at">                        </span><span class="fu">free_parameters</span><span class="kw">:</span></span>
+<span id="cb17-20"><a href="#cb17-20" aria-hidden="true" tabindex="-1"></a><span class="at">                            </span><span class="kw">-</span><span class="at"> </span><span class="fu">name</span><span class="kw">:</span><span class="at"> b</span></span>
+<span id="cb17-21"><a href="#cb17-21" aria-hidden="true" tabindex="-1"></a><span class="at">                              </span><span class="fu">domain</span><span class="kw">:</span><span class="at"> </span><span class="kw">{</span><span class="fu">lo</span><span class="kw">:</span><span class="at"> </span><span class="dv">-20</span><span class="kw">,</span><span class="at"> </span><span class="fu">hi</span><span class="kw">:</span><span class="at"> </span><span class="dv">0</span><span class="kw">}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>AUTO-07p (<code>auto-07p</code>) runs both; the other backends refuse them by name. A fold curve is stored with the two-parameter curves of the continuation, as <code>continuation__&lt;name&gt;__&lt;orbit branch&gt;_HB&lt;k&gt;_&lt;branch&gt;__&lt;variable&gt;</code> for the orbit from the <code>k</code>-th Hopf point, and the cycles along the second parameter under the orbit they start from, as <code>continuation__&lt;name&gt;__po&lt;i&gt;__&lt;branch&gt;_&lt;n&gt;__&lt;variable&gt;</code>, <code>po&lt;i&gt;</code> the name that orbit is stored under and <code>&lt;n&gt;</code> counting the cycles found at the value. Both carry the waveform of every cycle as <code>__profile</code>.</p>
+</section>
 </section>
 <section id="jansen-rit-model" class="level2">
 <h2 class="anchored" data-anchor-id="jansen-rit-model">Jansen-Rit Model</h2>
-<div id="4430febd" class="cell" data-execution_count="9">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a>cont <span class="op">=</span> Continuation.from_string(</span>
-<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a>    <span class="st">"""</span><span class="op">\</span></span>
-<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a><span class="st">name: jr_mu</span></span>
-<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a><span class="st">dynamics: JansenRit</span></span>
-<span id="cb17-5"><a href="#cb17-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb17-6"><a href="#cb17-6" aria-hidden="true" tabindex="-1"></a><span class="st">free_parameters:</span></span>
-<span id="cb17-7"><a href="#cb17-7" aria-hidden="true" tabindex="-1"></a><span class="st">    - name: mu</span></span>
-<span id="cb17-8"><a href="#cb17-8" aria-hidden="true" tabindex="-1"></a><span class="st">      domain:</span></span>
-<span id="cb17-9"><a href="#cb17-9" aria-hidden="true" tabindex="-1"></a><span class="st">          lo: "-1"</span></span>
-<span id="cb17-10"><a href="#cb17-10" aria-hidden="true" tabindex="-1"></a><span class="st">          hi: "1"</span></span>
-<span id="cb17-11"><a href="#cb17-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb17-12"><a href="#cb17-12" aria-hidden="true" tabindex="-1"></a><span class="st">max_steps: 200</span></span>
-<span id="cb17-13"><a href="#cb17-13" aria-hidden="true" tabindex="-1"></a><span class="st">ds: 0.01</span></span>
-<span id="cb17-14"><a href="#cb17-14" aria-hidden="true" tabindex="-1"></a><span class="st">tol_stability: 1.0e-12</span></span>
-<span id="cb17-15"><a href="#cb17-15" aria-hidden="true" tabindex="-1"></a><span class="st">newton_tol: 1.0e-6</span></span>
-<span id="cb17-16"><a href="#cb17-16" aria-hidden="true" tabindex="-1"></a><span class="st">bothside: true</span></span>
-<span id="cb17-17"><a href="#cb17-17" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb17-18"><a href="#cb17-18" aria-hidden="true" tabindex="-1"></a><span class="st">branches:</span></span>
-<span id="cb17-19"><a href="#cb17-19" aria-hidden="true" tabindex="-1"></a><span class="st">    - name: po_from_hopf</span></span>
-<span id="cb17-20"><a href="#cb17-20" aria-hidden="true" tabindex="-1"></a><span class="st">      source_point: "hopf:all"</span></span>
-<span id="cb17-21"><a href="#cb17-21" aria-hidden="true" tabindex="-1"></a><span class="st">      bothside: true</span></span>
-<span id="cb17-22"><a href="#cb17-22" aria-hidden="true" tabindex="-1"></a><span class="st">"""</span></span>
-<span id="cb17-23"><a href="#cb17-23" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb17-24"><a href="#cb17-24" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb17-25"><a href="#cb17-25" aria-hidden="true" tabindex="-1"></a>exp <span class="op">=</span> SimulationExperiment(</span>
-<span id="cb17-26"><a href="#cb17-26" aria-hidden="true" tabindex="-1"></a>    dynamics<span class="op">=</span>Dynamics.from_ontology(<span class="st">"JansenRit"</span>), continuations<span class="op">=</span>[cont]</span>
-<span id="cb17-27"><a href="#cb17-27" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb17-28"><a href="#cb17-28" aria-hidden="true" tabindex="-1"></a>bif_result2 <span class="op">=</span> exp.run(<span class="st">"bifurcationkit.jl"</span>)</span>
-<span id="cb17-29"><a href="#cb17-29" aria-hidden="true" tabindex="-1"></a>bif_result2.continuations[<span class="st">"jr_mu"</span>].plot(VOI<span class="op">=</span><span class="st">"y0"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div id="9690d61a" class="cell" data-execution_count="9">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb18"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a>cont <span class="op">=</span> Continuation.from_string(</span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>    <span class="st">"""</span><span class="op">\</span></span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a><span class="st">name: jr_mu</span></span>
+<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a><span class="st">dynamics: JansenRit</span></span>
+<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb18-6"><a href="#cb18-6" aria-hidden="true" tabindex="-1"></a><span class="st">free_parameters:</span></span>
+<span id="cb18-7"><a href="#cb18-7" aria-hidden="true" tabindex="-1"></a><span class="st">    - name: mu</span></span>
+<span id="cb18-8"><a href="#cb18-8" aria-hidden="true" tabindex="-1"></a><span class="st">      domain:</span></span>
+<span id="cb18-9"><a href="#cb18-9" aria-hidden="true" tabindex="-1"></a><span class="st">          lo: "-1"</span></span>
+<span id="cb18-10"><a href="#cb18-10" aria-hidden="true" tabindex="-1"></a><span class="st">          hi: "1"</span></span>
+<span id="cb18-11"><a href="#cb18-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb18-12"><a href="#cb18-12" aria-hidden="true" tabindex="-1"></a><span class="st">max_steps: 200</span></span>
+<span id="cb18-13"><a href="#cb18-13" aria-hidden="true" tabindex="-1"></a><span class="st">ds: 0.01</span></span>
+<span id="cb18-14"><a href="#cb18-14" aria-hidden="true" tabindex="-1"></a><span class="st">tol_stability: 1.0e-12</span></span>
+<span id="cb18-15"><a href="#cb18-15" aria-hidden="true" tabindex="-1"></a><span class="st">newton_tol: 1.0e-6</span></span>
+<span id="cb18-16"><a href="#cb18-16" aria-hidden="true" tabindex="-1"></a><span class="st">bothside: true</span></span>
+<span id="cb18-17"><a href="#cb18-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb18-18"><a href="#cb18-18" aria-hidden="true" tabindex="-1"></a><span class="st">branches:</span></span>
+<span id="cb18-19"><a href="#cb18-19" aria-hidden="true" tabindex="-1"></a><span class="st">    - name: po_from_hopf</span></span>
+<span id="cb18-20"><a href="#cb18-20" aria-hidden="true" tabindex="-1"></a><span class="st">      source_point: "hopf:all"</span></span>
+<span id="cb18-21"><a href="#cb18-21" aria-hidden="true" tabindex="-1"></a><span class="st">      bothside: true</span></span>
+<span id="cb18-22"><a href="#cb18-22" aria-hidden="true" tabindex="-1"></a><span class="st">"""</span></span>
+<span id="cb18-23"><a href="#cb18-23" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb18-24"><a href="#cb18-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb18-25"><a href="#cb18-25" aria-hidden="true" tabindex="-1"></a>exp <span class="op">=</span> SimulationExperiment(</span>
+<span id="cb18-26"><a href="#cb18-26" aria-hidden="true" tabindex="-1"></a>    dynamics<span class="op">=</span>Dynamics.from_ontology(<span class="st">"JansenRit"</span>), continuations<span class="op">=</span>[cont]</span>
+<span id="cb18-27"><a href="#cb18-27" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb18-28"><a href="#cb18-28" aria-hidden="true" tabindex="-1"></a>bif_result2 <span class="op">=</span> exp.run(<span class="st">"bifurcationkit.jl"</span>)</span>
+<span id="cb18-29"><a href="#cb18-29" aria-hidden="true" tabindex="-1"></a>bif_result2.continuations[<span class="st">"jr_mu"</span>].plot(VOI<span class="op">=</span><span class="st">"y0"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
-<pre><code>CT: 0.674929 seconds (584.89 k allocations: 32.060 MiB, 99.72% compilation time)
-CT: 0.002511 seconds (22.23 k allocations: 3.599 MiB)
-CT: 11.556458 seconds (4.32 M allocations: 25.304 GiB, 16.32% gc time, 15.57% compilation time)
-CT: 10.017725 seconds (2.20 M allocations: 25.295 GiB, 18.51% gc time)</code></pre>
+<pre><code>CT: 0.666355 seconds (570.20 k allocations: 31.378 MiB, 99.73% compilation time)
+CT: 0.002459 seconds (22.23 k allocations: 3.599 MiB)
+CT: 11.351648 seconds (4.31 M allocations: 25.303 GiB, 16.76% gc time, 15.97% compilation time)
+CT: 9.217844 seconds (2.20 M allocations: 25.295 GiB, 19.88% gc time)</code></pre>
 </div>
 <div class="cell-output cell-output-display">
 <div>
 <figure class="figure">
-<p><img src="BifurcationAnalysis_files/figure-html/cell-10-output-2.png" width="1245" height="965" class="figure-img"></p>
+<p><a href="BifurcationAnalysis_files/figure-html/cell-10-output-2.png" class="lightbox" data-gallery="quarto-lightbox-gallery-6"><img src="BifurcationAnalysis_files/figure-html/cell-10-output-2.png" width="1245" height="965" class="figure-img"></a></p>
 </figure>
 </div>
 </div>
@@ -13323,39 +13656,38 @@ CT: 10.017725 seconds (2.20 M allocations: 25.295 GiB, 18.51% gc time)</code></p
 <h2 class="anchored" data-anchor-id="network-whole-brain-continuation">Network (whole-brain) continuation</h2>
 <p>The examples above continue a <strong>single node</strong>. When the experiment carries a multi-node <code>Network</code>, <code>exp.run("bifurcationkit.jl")</code> continues the <strong>coupled system</strong> instead: the state is laid out as <code>n_nodes</code> blocks per state variable, each long-range coupling term becomes a connectivity matvec <code>c = W · s</code> evaluated once per step (with <code>W</code> taken from <code>network.weights_matrix</code>), and the per-node right-hand side runs in a loop. This is the vector field a whole-brain equilibrium diagram is continued along, such as the global-coupling <code>G</code> bifurcation of a Wong–Wang network.</p>
 <p>No special flag is needed: attach a network and continue in the coupling parameter. The recorded observables become per-node summaries (<code>&lt;state&gt;_max</code>, <code>&lt;state&gt;_mean</code> across nodes), so the branch plots the maximum firing across the network against <code>G</code>, as in Deco et al.&nbsp;(2014) Fig. 2c.</p>
-<div id="1d07d044" class="cell" data-execution_count="10">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb19"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Continuation, Dynamics, SimulationExperiment</span>
-<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo.classes.network <span class="im">import</span> Network</span>
-<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a>model <span class="op">=</span> Dynamics.from_ontology(<span class="st">"ReducedWongWangExcInh"</span>)</span>
-<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb19-6"><a href="#cb19-6" aria-hidden="true" tabindex="-1"></a>cont <span class="op">=</span> Continuation.from_string(</span>
-<span id="cb19-7"><a href="#cb19-7" aria-hidden="true" tabindex="-1"></a>    <span class="st">"""</span><span class="op">\</span></span>
-<span id="cb19-8"><a href="#cb19-8" aria-hidden="true" tabindex="-1"></a><span class="st">name: eq_G</span></span>
-<span id="cb19-9"><a href="#cb19-9" aria-hidden="true" tabindex="-1"></a><span class="st">dynamics: ReducedWongWangExcInh</span></span>
-<span id="cb19-10"><a href="#cb19-10" aria-hidden="true" tabindex="-1"></a><span class="st">free_parameters:</span></span>
-<span id="cb19-11"><a href="#cb19-11" aria-hidden="true" tabindex="-1"></a><span class="st">    - name: G</span></span>
-<span id="cb19-12"><a href="#cb19-12" aria-hidden="true" tabindex="-1"></a><span class="st">      domain: {lo: 0.0, hi: 6.0}</span></span>
-<span id="cb19-13"><a href="#cb19-13" aria-hidden="true" tabindex="-1"></a><span class="st">ds: 0.005</span></span>
-<span id="cb19-14"><a href="#cb19-14" aria-hidden="true" tabindex="-1"></a><span class="st">ds_max: 0.05</span></span>
-<span id="cb19-15"><a href="#cb19-15" aria-hidden="true" tabindex="-1"></a><span class="st">max_steps: 2500</span></span>
-<span id="cb19-16"><a href="#cb19-16" aria-hidden="true" tabindex="-1"></a><span class="st">detect_fold: true</span></span>
-<span id="cb19-17"><a href="#cb19-17" aria-hidden="true" tabindex="-1"></a><span class="st">detect_bifurcation: 2</span></span>
-<span id="cb19-18"><a href="#cb19-18" aria-hidden="true" tabindex="-1"></a><span class="st">initial_state: {method: time_integration, duration: 5000.0}</span></span>
-<span id="cb19-19"><a href="#cb19-19" aria-hidden="true" tabindex="-1"></a><span class="st">bothside: true</span></span>
-<span id="cb19-20"><a href="#cb19-20" aria-hidden="true" tabindex="-1"></a><span class="st">"""</span></span>
-<span id="cb19-21"><a href="#cb19-21" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb19-22"><a href="#cb19-22" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb19-23"><a href="#cb19-23" aria-hidden="true" tabindex="-1"></a>exp <span class="op">=</span> SimulationExperiment(dynamics<span class="op">=</span>model, continuations<span class="op">=</span>[cont])</span>
-<span id="cb19-24"><a href="#cb19-24" aria-hidden="true" tabindex="-1"></a>exp.network <span class="op">=</span> Network.from_matrix(weights, lengths)  <span class="co"># e.g. a 66-region connectome</span></span>
-<span id="cb19-25"><a href="#cb19-25" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb19-26"><a href="#cb19-26" aria-hidden="true" tabindex="-1"></a>bif <span class="op">=</span> exp.run(<span class="st">"bifurcationkit.jl"</span>)</span>
-<span id="cb19-27"><a href="#cb19-27" aria-hidden="true" tabindex="-1"></a>bif.continuations[<span class="st">"eq_G"</span>].plot(VOI<span class="op">=</span><span class="st">"S_e_max"</span>)  <span class="co"># max excitatory gating across nodes vs G</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div id="9eac2115" class="cell" data-execution_count="10">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb20"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Continuation, Dynamics, SimulationExperiment</span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo.classes.network <span class="im">import</span> Network</span>
+<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a>model <span class="op">=</span> Dynamics.from_ontology(<span class="st">"ReducedWongWangExcInh"</span>)</span>
+<span id="cb20-5"><a href="#cb20-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb20-6"><a href="#cb20-6" aria-hidden="true" tabindex="-1"></a>cont <span class="op">=</span> Continuation.from_string(</span>
+<span id="cb20-7"><a href="#cb20-7" aria-hidden="true" tabindex="-1"></a>    <span class="st">"""</span><span class="op">\</span></span>
+<span id="cb20-8"><a href="#cb20-8" aria-hidden="true" tabindex="-1"></a><span class="st">name: eq_G</span></span>
+<span id="cb20-9"><a href="#cb20-9" aria-hidden="true" tabindex="-1"></a><span class="st">dynamics: ReducedWongWangExcInh</span></span>
+<span id="cb20-10"><a href="#cb20-10" aria-hidden="true" tabindex="-1"></a><span class="st">free_parameters:</span></span>
+<span id="cb20-11"><a href="#cb20-11" aria-hidden="true" tabindex="-1"></a><span class="st">    - name: G</span></span>
+<span id="cb20-12"><a href="#cb20-12" aria-hidden="true" tabindex="-1"></a><span class="st">      domain: {lo: 0.0, hi: 6.0}</span></span>
+<span id="cb20-13"><a href="#cb20-13" aria-hidden="true" tabindex="-1"></a><span class="st">ds: 0.005</span></span>
+<span id="cb20-14"><a href="#cb20-14" aria-hidden="true" tabindex="-1"></a><span class="st">ds_max: 0.05</span></span>
+<span id="cb20-15"><a href="#cb20-15" aria-hidden="true" tabindex="-1"></a><span class="st">max_steps: 2500</span></span>
+<span id="cb20-16"><a href="#cb20-16" aria-hidden="true" tabindex="-1"></a><span class="st">detect_fold: true</span></span>
+<span id="cb20-17"><a href="#cb20-17" aria-hidden="true" tabindex="-1"></a><span class="st">detect_bifurcation: 2</span></span>
+<span id="cb20-18"><a href="#cb20-18" aria-hidden="true" tabindex="-1"></a><span class="st">initial_state: {method: time_integration, duration: 5000.0}</span></span>
+<span id="cb20-19"><a href="#cb20-19" aria-hidden="true" tabindex="-1"></a><span class="st">bothside: true</span></span>
+<span id="cb20-20"><a href="#cb20-20" aria-hidden="true" tabindex="-1"></a><span class="st">"""</span></span>
+<span id="cb20-21"><a href="#cb20-21" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb20-22"><a href="#cb20-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb20-23"><a href="#cb20-23" aria-hidden="true" tabindex="-1"></a>exp <span class="op">=</span> SimulationExperiment(dynamics<span class="op">=</span>model, continuations<span class="op">=</span>[cont])</span>
+<span id="cb20-24"><a href="#cb20-24" aria-hidden="true" tabindex="-1"></a>exp.network <span class="op">=</span> Network.from_matrix(weights, lengths)  <span class="co"># e.g. a 66-region connectome</span></span>
+<span id="cb20-25"><a href="#cb20-25" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb20-26"><a href="#cb20-26" aria-hidden="true" tabindex="-1"></a>bif <span class="op">=</span> exp.run(<span class="st">"bifurcationkit.jl"</span>)</span>
+<span id="cb20-27"><a href="#cb20-27" aria-hidden="true" tabindex="-1"></a>bif.continuations[<span class="st">"eq_G"</span>].plot(VOI<span class="op">=</span><span class="st">"S_e_max"</span>)  <span class="co"># max excitatory gating across nodes vs G</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 <p><strong>Heterogeneous parameters.</strong> A per-node parameter — for example the feedback-inhibition weights <code>J_i</code> fitted per region (FIC) — is supplied as a length-<code>n_nodes</code> array; it is emitted as a Julia vector and gathered per node inside the loop. Scalar parameters (such as the feed-forward-inhibition switch <code>lambda</code>) stay scalar. Special points are classified through the ontology’s bifurcation taxonomy (see <code>ontology/tvb-o-bifurcation.ttl</code>): a saddle-node fold is reported as a <strong>limit point (LP)</strong> even when the backend labels it a generic branch point, by testing whether the continuation parameter turns around at that point.</p>
 
 
-<div class="tvbo-usecases"><h2 class="tvbo-usecases__head anchored"><i class="fa-solid fa-flask-vial" aria-hidden="true"></i>Used to replicate published studies</h2><p class="tvbo-usecases__lede">TVB-O replicates 3 peer-reviewed studies with recipes that use what this page documents.</p><ul><li><a href="https://doi.org/10.1073/pnas.1316071110"><strong>Cortes (2013)</strong></a> — Short-term synaptic plasticity in the deterministic Tsodyks–Markram model leads to unpredictable network dynamics</li><li><a href="https://doi.org/10.1523/JNEUROSCI.5068-13.2014"><strong>Deco (2014)</strong></a> — How Local Excitation-Inhibition Ratio Impacts the Whole Brain Dynamics</li><li><strong>Model &amp; Comparison</strong> — Shared dynamical regimes across neural mass models</li></ul></div>
 </section>
 
 </main> <!-- /main -->
@@ -13798,6 +14130,38 @@ CT: 10.017725 seconds (2.20 M allocations: 25.295 GiB, 18.51% gc time)</code></p
     </div>
   </div>
 </footer>
+<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
+(function() {
+  let previousOnload = window.onload;
+  window.onload = () => {
+    if (previousOnload) {
+      previousOnload();
+    }
+    lightboxQuarto.on('slide_before_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      const href = trigger.getAttribute('href');
+      if (href !== null) {
+        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
+        if (imgEl !== null) {
+          const srcAttr = imgEl.getAttribute("src");
+          if (srcAttr && srcAttr.startsWith("data:")) {
+            slideConfig.href = srcAttr;
+          }
+        }
+      } 
+    });
+  
+    lightboxQuarto.on('slide_after_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(slideNode);
+      }
+    });
+  
+  };
+  
+})();
+          </script>
 
 
 

@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="A gallery of copy-paste runnable examples — models, dynamics, and networks loaded from the database.">
+<meta name="description" content="Pages you can run from top to bottom, grouped by what you want to do.">
 
 <title>Examples – TVB-O Documentation</title>
 <style>
@@ -40,8 +40,6 @@ ul.task-list li input[type="checkbox"] {
 <link href="../examples/create_network.html" rel="next">
 <link href="../Interoperability/FHIR.html" rel="prev">
 <link href="../_static/tvbo_python_square.svg" rel="icon" type="image/svg+xml">
-<script src="../site_libs/quarto-listing/list.min.js"></script>
-<script src="../site_libs/quarto-listing/quarto-listing.js"></script>
 <script src="../site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
 <script src="../site_libs/quarto-html/popper.min.js"></script>
@@ -51,7 +49,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-1cdd96727b61e0050038d279587a02c2.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -79,68 +77,10 @@ ul.task-list li input[type="checkbox"] {
     "search-label": "Search"
   }
 }</script>
-<script>
-
-  window.document.addEventListener("DOMContentLoaded", function (_event) {
-    const listingTargetEl = window.document.querySelector('#listing-examples-listing .list');
-    if (!listingTargetEl) {
-      // No listing discovered, do not attach.
-      return; 
-    }
-
-    const options = {
-      valueNames: ['listing-image','listing-title','listing-description',{ data: ['index'] },{ data: ['categories'] },{ data: ['listing-date-sort'] },{ data: ['listing-file-modified-sort'] }],
-      
-      searchColumns: ["listing-title","listing-author","listing-image","listing-description"],
-    };
-
-    window['quarto-listings'] = window['quarto-listings'] || {};
-    window['quarto-listings']['listing-examples-listing'] = new List('listing-examples-listing', options);
-
-    if (window['quarto-listing-loaded']) {
-      window['quarto-listing-loaded']();
-    }
-  });
-
-  window.addEventListener('hashchange',() => {
-    if (window['quarto-listing-loaded']) {
-      window['quarto-listing-loaded']();
-    }
-  })
-  </script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" referrerpolicy="no-referrer">
 <script src="//unpkg.com/3d-force-graph"></script>
 <script src="../_static/tvbo-icons.js"></script>
 
-  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
-  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
-
-<script type="text/javascript">
-const typesetMath = (el) => {
-  if (window.MathJax) {
-    // MathJax Typeset
-    window.MathJax.typeset([el]);
-  } else if (window.katex) {
-    // KaTeX Render
-    var mathElements = el.getElementsByClassName("math");
-    var macros = [];
-    for (var i = 0; i < mathElements.length; i++) {
-      var texText = mathElements[i].firstChild;
-      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
-        window.katex.render(texText.data, mathElements[i], {
-          displayMode: mathElements[i].classList.contains('display'),
-          throwOnError: false,
-          macros: macros,
-          fleqn: false
-        });
-      }
-    }
-  }
-}
-window.Quarto = {
-  typesetMath
-};
-</script>
 
 <link rel="stylesheet" href="../_static/palette.css">
 <link rel="stylesheet" href="../_static/phases.css">
@@ -200,7 +140,7 @@ window.Quarto = {
       <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../examples/index.html">Quick examples</a></li></ol></nav>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../examples/index.html">All examples</a></li></ol></nav>
         <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
     </div>
@@ -740,15 +680,21 @@ window.Quarto = {
         <li class="sidebar-item">
  <span class="menu-text">EXAMPLES &amp; USE-CASES</span>
   </li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../examples/index.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">All examples</span></a>
+  </div>
+</li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a href="../examples/index.html" class="sidebar-item-text sidebar-link active">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" role="navigation" aria-expanded="false">
  <span class="menu-text">Quick examples</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" role="navigation" aria-expanded="true" aria-label="Toggle section">
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
       </div>
-      <ul id="quarto-sidebar-section-16" class="collapse list-unstyled sidebar-section depth1 show">  
+      <ul id="quarto-sidebar-section-16" class="collapse list-unstyled sidebar-section depth1 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../examples/create_network.html" class="sidebar-item-text sidebar-link">
@@ -1428,8 +1374,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/AxisCoordinate.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Axis Coordinate</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/classes/AxisReduction.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Axis Reduction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/Backdrop.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Backdrop</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1488,6 +1446,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/CellGroups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Cell Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/classes/ClassReference.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Class Reference</span></a>
   </div>
@@ -1536,8 +1500,8 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../datamodel/classes/Colormaps.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Colormaps</span></a>
+  <a href="../datamodel/classes/Colormap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Colormap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1568,6 +1532,18 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/classes/ConditionalBlock.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Conditional Block</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/Connector.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Connector</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/ConnectorEnd.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Connector End</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1752,6 +1728,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/Equations.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Equations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/classes/Event.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Event</span></a>
   </div>
@@ -1836,6 +1818,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/Groups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/classes/HeldParameter.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Held Parameter</span></a>
   </div>
@@ -1892,6 +1880,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/classes/LossFunction.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Loss Function</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/Margins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Margins</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1992,6 +1986,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/OutputDims.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Output Dims</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/classes/Palette.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Palette</span></a>
   </div>
@@ -2082,6 +2082,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/PublishedItem.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Published Item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/classes/PublishedValue.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Published Value</span></a>
   </div>
@@ -2144,6 +2150,24 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/classes/ResultEntity.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Result Entity</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/ResultUnit.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Result Unit</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/RowGroups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Row Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/RowTree.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Row Tree</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2468,6 +2492,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/classes/Volume.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Volume</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/classes/Waypoint.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Waypoint</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2879,6 +2909,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/backdrops.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">backdrops</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/backend.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">backend</span></a>
   </div>
@@ -3251,6 +3287,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/colorbar_decimals.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">colorbar_decimals</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/colorbar_ends.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">colorbar_ends</span></a>
   </div>
@@ -3371,6 +3413,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/connectors.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">connectors</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/constructor_args.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">constructor_args</span></a>
   </div>
@@ -3451,6 +3499,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/coordinateSpace.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">coordinate Space</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/coords.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">coords</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3565,6 +3619,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/dash.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">dash</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/dash_cap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">dash_cap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3899,12 +3959,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../datamodel/slots/diverging.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">diverging</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/document.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">document</span></a>
   </div>
@@ -3919,6 +3973,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/domain.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">domain</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/dot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">dot</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4121,6 +4181,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/end.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">end</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/end_tick_reach.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">end_tick_reach</span></a>
   </div>
@@ -4277,6 +4343,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/explored_labels.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">explored_labels</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/explored_values.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">explored_values</span></a>
   </div>
@@ -4307,8 +4379,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/facet.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">facet</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/factor.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">factor</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/fade.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fade</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4477,6 +4561,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/funder.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">funder</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/gap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">gap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4961,6 +5051,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/item.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/jobs.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">jobs</span></a>
   </div>
@@ -5335,6 +5431,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/manufacturer.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">manufacturer</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/margins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">margins</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -5987,12 +6089,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../datamodel/slots/optional.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">optional</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/options.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">options</span></a>
   </div>
@@ -6013,6 +6109,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/orientation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">orientation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/origin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">origin</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6049,6 +6151,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/output.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">output</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/output_dims.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">output_dims</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6095,8 +6203,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/pairwise.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pairwise</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/palette.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">palette</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/panel.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">panel</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6151,6 +6271,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/panel_numbers.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">panel_numbers</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/panel_pad.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">panel_pad</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6299,6 +6425,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/plan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">plan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/platform.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">platform</span></a>
   </div>
@@ -6425,6 +6557,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/published_item.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">published_item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/pulse_width.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">pulse_width</span></a>
   </div>
@@ -6439,6 +6577,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/quantities.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">quantities</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/quantity.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">quantity</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6605,6 +6749,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/reorder.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">reorder</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/repeats.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">repeats</span></a>
   </div>
@@ -6719,8 +6869,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/root.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">root</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/rotation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">rotation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/row_groups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">row_groups</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6739,6 +6901,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/row_labels.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">row_labels</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/row_tree.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">row_tree</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6887,12 +7055,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../datamodel/slots/sequential.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sequential</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/session.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">session</span></a>
   </div>
@@ -6947,6 +7109,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/share_color.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">share_color</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/share_x.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">share_x</span></a>
   </div>
@@ -6977,6 +7145,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/side.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">side</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/sigma.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">sigma</span></a>
   </div>
@@ -7003,6 +7177,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/size.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">size</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/skips_padding_along.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">skips_padding_along</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7139,6 +7319,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/start.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">start</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/started_at.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">started_at</span></a>
   </div>
@@ -7177,6 +7363,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/status.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">status</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/stdout.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">stdout</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7535,6 +7727,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/text_hinting.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">text_hinting</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/text_scale.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">text_scale</span></a>
   </div>
@@ -7705,6 +7903,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/title_scale.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">title_scale</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/title_used.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">title_used</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7883,6 +8087,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/unit_format.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">unit_format</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/units.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">units</span></a>
   </div>
@@ -7999,6 +8209,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../datamodel/slots/vertices_field.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">vertices_field</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../datamodel/slots/via.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">via</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -9430,6 +9646,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../api/behaviour/exploration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exploration</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../api/behaviour/figure.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Figure</span></a>
   </div>
@@ -9960,6 +10182,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../api/data/result_units.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Result Units</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../api/data/study_manifest.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study Manifest</span></a>
   </div>
@@ -10190,6 +10418,12 @@ window.Quarto = {
  <span class="menu-text">System</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../api/parse/text.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Text</span></a>
+  </div>
+</li>
       </ul>
   </li>
           <li class="sidebar-item sidebar-item-section">
@@ -10241,6 +10475,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../api/plot/dynamics_layout.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Dynamics Layout</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../api/plot/equation_graph.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Equation Graph</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -10585,8 +10825,16 @@ window.Quarto = {
 </nav>
 <div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
 <!-- margin-sidebar -->
-    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar zindex-bottom">
-        
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#quick-examples" id="toc-quick-examples" class="nav-link active" data-scroll-target="#quick-examples">Quick examples</a></li>
+  <li><a href="#worked-experiments" id="toc-worked-experiments" class="nav-link" data-scroll-target="#worked-experiments">Worked experiments</a></li>
+  <li><a href="#bifurcation-track" id="toc-bifurcation-track" class="nav-link" data-scroll-target="#bifurcation-track">Bifurcation track</a></li>
+  </ul>
+<div class="toc-actions"><ul><li><a href="https://github.com/virtual-twin/tvbo/edit/main/examples/index.qmd" class="toc-action"><i class="bi bi-github"></i>Edit this page</a></li><li><a href="https://github.com/virtual-twin/tvbo/issues/new/choose" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
     </div>
 <!-- main -->
 <main class="content" id="quarto-document-content">
@@ -10598,7 +10846,7 @@ window.Quarto = {
 
 <div>
   <div class="description">
-    A gallery of copy-paste runnable examples — models, dynamics, and networks loaded from the database.
+    Pages you can run from top to bottom, grouped by what you want to do.
   </div>
 </div>
 
@@ -10616,296 +10864,37 @@ window.Quarto = {
 
 
 <nav class="tvbo-phase tvbo-phase--examples" style="--phase-color:#3f5457" aria-label="Documentation phase"><i class="fa-solid fa-flask-vial" aria-hidden="true"></i><span class="tvbo-phase__name">Examples &amp; Use-Cases</span></nav>
-<p>Browse runnable examples demonstrating TVBO capabilities.</p>
-<div id="listing-examples-listing" class="quarto-listing quarto-listing-container-grid">
-<div class="list grid quarto-listing-cols-3">
-<div class="g-col-1" data-index="0" data-listing-file-modified-sort="1796992681453" data-listing-reading-time-sort="3" data-listing-word-count-sort="559">
-<a href="../examples/bifurcation/01-LinearStability.html" class="quarto-grid-link">
-</a><div class="quarto-grid-item card h-100 card-left"><a href="../examples/bifurcation/01-LinearStability.html" class="quarto-grid-link">
-<p class="card-img-top"><img loading='lazy' src="bifurcation/01-LinearStability_files/figure-html/cell-3-output-2.png" style="height: 200;"  class="thumbnail-image card-img"/></p>
-<div class="card-body post-contents">
-<h5 class="no-anchor card-title listing-title">
-<ol type="1">
-<li>Linear Stability
-</li></ol></h5>
-
-<div class="card-text listing-description delink">
-<em>“The simplest dynamical system is also the most fundamental:<em> </em>its qualitative behaviour is governed by a single number.”</em>
-</div>
-<p>:::</p>
-</div></a>
-<p>:::</p>
-<div class="g-col-1" data-index="1" data-listing-file-modified-sort="1796992681454" data-listing-reading-time-sort="4" data-listing-word-count-sort="643">
-<a href="../examples/bifurcation/02-PhasePortrait2D.html" class="quarto-grid-link">
-</a><div class="quarto-grid-item card h-100 card-left"><a href="../examples/bifurcation/02-PhasePortrait2D.html" class="quarto-grid-link">
-<p class="card-img-top"><img loading='lazy' src="bifurcation/02-PhasePortrait2D_files/figure-html/cell-3-output-2.png" style="height: 200;"  class="thumbnail-image card-img"/></p>
-<div class="card-body post-contents">
-<h5 class="no-anchor card-title listing-title">
-<ol start="2" type="1">
-<li>2D Phase Portraits
-</li></ol></h5>
-
-<div class="card-text listing-description delink">
-For two-dimensional linear systems
-</div>
-<p>:::</p>
-</div></a>
-<p>:::</p>
-<div class="g-col-1" data-index="2" data-listing-file-modified-sort="1796992681454" data-listing-reading-time-sort="3" data-listing-word-count-sort="533">
-<a href="../examples/bifurcation/03-SaddleNode.html" class="quarto-grid-link">
-</a><div class="quarto-grid-item card h-100 card-left"><a href="../examples/bifurcation/03-SaddleNode.html" class="quarto-grid-link">
-<p class="card-img-top"><img loading='lazy' src="bifurcation/03-SaddleNode_files/figure-html/cell-3-output-1.png" style="height: 200;"  class="thumbnail-image card-img"/></p>
-<div class="card-body post-contents">
-<h5 class="no-anchor card-title listing-title">
-<ol start="3" type="1">
-<li>Saddle-Node
-</li></ol></h5>
-
-<div class="card-text listing-description delink">
-The saddle-node (also “fold” or “tangent”) bifurcation is the simplest codimension-1 local bifurcation:
-</div>
-<p>:::</p>
-</div></a>
-<p>:::</p>
-<div class="g-col-1" data-index="3" data-listing-file-modified-sort="1796992681454" data-listing-reading-time-sort="4" data-listing-word-count-sort="606">
-<a href="../examples/bifurcation/04-Pitchfork.html" class="quarto-grid-link">
-</a><div class="quarto-grid-item card h-100 card-left"><a href="../examples/bifurcation/04-Pitchfork.html" class="quarto-grid-link">
-<p class="card-img-top"><img loading='lazy' src="bifurcation/04-Pitchfork_files/figure-html/cell-3-output-1.png" style="height: 200;"  class="thumbnail-image card-img"/></p>
-<div class="card-body post-contents">
-<h5 class="no-anchor card-title listing-title">
-<ol start="4" type="1">
-<li>Pitchfork
-</li></ol></h5>
-
-<div class="card-text listing-description delink">
-The supercritical pitchfork bifurcation:
-</div>
-<p>:::</p>
-</div></a>
-<p>:::</p>
-<div class="g-col-1" data-index="4" data-listing-file-modified-sort="1796992681454" data-listing-reading-time-sort="3" data-listing-word-count-sort="467">
-<a href="../examples/bifurcation/05-Hysteresis.html" class="quarto-grid-link">
-</a><div class="quarto-grid-item card h-100 card-left"><a href="../examples/bifurcation/05-Hysteresis.html" class="quarto-grid-link">
-<p class="card-img-top"><img loading='lazy' src="bifurcation/05-Hysteresis_files/figure-html/cell-3-output-2.png" style="height: 200;"  class="thumbnail-image card-img"/></p>
-<div class="card-body post-contents">
-<h5 class="no-anchor card-title listing-title">
-<ol start="5" type="1">
-<li>Hysteresis (Double Saddle-Node)
-</li></ol></h5>
-
-<div class="card-text listing-description delink">
-A small constant tilt added to the pitchfork unfolds it into a hysteresis curve with <strong>two</strong> saddle-node bifurcations:
-</div>
-<p>:::</p>
-</div></a>
-<p>:::</p>
-<div class="g-col-1" data-index="5" data-listing-file-modified-sort="1796992681454" data-listing-reading-time-sort="4" data-listing-word-count-sort="705">
-<a href="../examples/bifurcation/06-Hopf.html" class="quarto-grid-link">
-</a><div class="quarto-grid-item card h-100 card-left"><a href="../examples/bifurcation/06-Hopf.html" class="quarto-grid-link">
-<p class="card-img-top"><img loading='lazy' src="bifurcation/06-Hopf_files/figure-html/cell-3-output-1.png" style="height: 200;"  class="thumbnail-image card-img"/></p>
-<div class="card-body post-contents">
-<h5 class="no-anchor card-title listing-title">
-<ol start="6" type="1">
-<li>Hopf Normal Form
-</li></ol></h5>
-
-<div class="card-text listing-description delink">
-<strong>HopfNF</strong>
-</div>
-<p>:::</p>
-</div></a>
-<p>:::</p>
-<div class="g-col-1" data-index="6" data-listing-file-modified-sort="1796992681519" data-listing-reading-time-sort="4" data-listing-word-count-sort="746">
-<a href="../examples/fitting/Bayesian_tvboptim.html" class="quarto-grid-link">
-<div class="quarto-grid-item card h-100 card-left">
-<p class="card-img-top"><img loading='lazy' src="fitting/Bayesian_tvboptim_files/figure-html/cell-5-output-1.png" style="height: 200;"  class="thumbnail-image card-img"/></p>
-<div class="card-body post-contents">
-<h5 class="no-anchor card-title listing-title">
-Bayesian Inference of Stimulation &amp; Excitability via tvboptim
-</h5>
-<div class="card-text listing-description delink">
-<p>Recover a pulse amplitude and a node’s excitability from one noisy recording, and watch the priors slide the posterior along the ridge where the two trade off.</p>
-</div>
-</div>
-</div></a>
-</div>
-<div class="g-col-1" data-index="7" data-listing-file-modified-sort="1796992681520" data-listing-reading-time-sort="5" data-listing-word-count-sort="889">
-<a href="../examples/fitting/Hopf_Pareto_tvboptim.html" class="quarto-grid-link">
-<div class="quarto-grid-item card h-100 card-left">
-<p class="card-img-top"><img loading='lazy' src="fitting/Hopf_Pareto_tvboptim_files/figure-html/fig-hopf-pareto-output-1.png" style="height: 200;"  class="thumbnail-image card-img"/></p>
-<div class="card-body post-contents">
-<h5 class="no-anchor card-title listing-title">
-Competing Objectives in Hopf Network Fitting via tvboptim
-</h5>
-<div class="card-text listing-description delink">
-A delay-coupled <code>SupHopf</code> network is fit to <strong>two targets at once</strong>: an empirical <strong>functional connectivity (FC)</strong> matrix and a spatial <strong>peak-frequency gradient</strong>. The point is what…<span class="math inline"></span><span class="math inline"></span><strong></strong>
-</div>
-</div>
-</div></a>
-</div>
-<div class="g-col-1" data-index="8" data-listing-file-modified-sort="1796992681520" data-listing-reading-time-sort="5" data-listing-word-count-sort="965">
-<a href="../examples/fitting/Delay_Speed_Synchronization_tvboptim.html" class="quarto-grid-link">
-<div class="quarto-grid-item card h-100 card-left">
-<p class="card-img-top"><img loading='lazy' src="fitting/Delay_Speed_Synchronization_tvboptim_files/figure-html/fig-delay-speed-output-1.png" style="height: 200;"  class="thumbnail-image card-img"/></p>
-<div class="card-body post-contents">
-<h5 class="no-anchor card-title listing-title">
-Delays Shape Synchronization via tvboptim
-</h5>
-<div class="card-text listing-description delink">
-Transmission delays organize the synchronization of a brain network of coupled phase oscillators. Because the connectome carries <strong>tract lengths</strong>, tvbo lowers the delayed…<code></code><code></code><em></em><span class="math inline"></span><code></code><strong></strong>
-</div>
-</div>
-</div></a>
-</div>
-<div class="g-col-1" data-index="9" data-listing-file-modified-sort="1796992681474" data-listing-reading-time-sort="4" data-listing-word-count-sort="609">
-<a href="../examples/dynamics_from_db.html" class="quarto-grid-link">
-<div class="quarto-grid-item card h-100 card-left">
-<p class="card-img-top"><img loading='lazy' src="dynamics_from_db_files/figure-html/fig-gallery-output-1.png" style="height: 200;"  class="thumbnail-image card-img"/></p>
-<div class="card-body post-contents">
-<h5 class="no-anchor card-title listing-title">
-Dynamics Database Gallery
-</h5>
-<div class="card-text listing-description delink">
-<p>Overview of all models in the TVBO database, organised by category.</p>
-</div>
-</div>
-</div></a>
-</div>
-<div class="g-col-1" data-index="10" data-listing-file-modified-sort="1796992681520" data-listing-reading-time-sort="4" data-listing-word-count-sort="607">
-<a href="../examples/fitting/EI_Tuning_tvboptim.html" class="quarto-grid-link">
-<div class="quarto-grid-item card h-100 card-left">
-<p class="card-img-top"><img loading='lazy' src="fitting/EI_Tuning_tvboptim_files/figure-html/cell-5-output-1.png" style="height: 200;"  class="thumbnail-image card-img"/></p>
-<div class="card-body post-contents">
-<h5 class="no-anchor card-title listing-title">
-Excitation-Inhibition Balance Tuning via tvboptim
-</h5>
-<div class="card-text listing-description delink">
-<p>Three ways to tune a Reduced Wong-Wang network against the same empirical FC — a feedback-inhibition loop, a combined FIC+EIB loop, and a gradient fit — compared on the…</p>
-</div>
-</div>
-</div></a>
-</div>
-<div class="g-col-1" data-index="11" data-listing-file-modified-sort="1796992681520" data-listing-reading-time-sort="4" data-listing-word-count-sort="704">
-<a href="../examples/fitting/JR_tvboptim.html" class="quarto-grid-link">
-<div class="quarto-grid-item card h-100 card-left">
-<p class="card-img-top"><img loading='lazy' src="fitting/JR_tvboptim_files/figure-html/cell-4-output-1.png" style="height: 200;"  class="thumbnail-image card-img"/></p>
-<div class="card-body post-contents">
-<h5 class="no-anchor card-title listing-title">
-Jansen-Rit MEG Frequency Gradient Optimization via tvboptim
-</h5>
-<div class="card-text listing-description delink">
-<p>Fit region-specific Jansen-Rit time constants to a cortical peak-frequency gradient, with the target derived from the connectome rather than supplied to the fit.</p>
-</div>
-</div>
-</div></a>
-</div>
-<div class="g-col-1" data-index="12" data-listing-file-modified-sort="1796992681524" data-listing-reading-time-sort="1" data-listing-word-count-sort="41">
-<a href="../examples/network_from_db.html" class="quarto-grid-link">
-<div class="quarto-grid-item card h-100 card-left">
-<p class="card-img-top"><img loading='lazy' src="network_from_db_files/figure-html/cell-2-output-1.png" style="height: 200;"  class="thumbnail-image card-img"/></p>
-<div class="card-body post-contents">
-<h5 class="no-anchor card-title listing-title">
-Load Normative Networks
-</h5>
-<div class="card-text listing-description delink">
-<p>Load and visualize normative brain networks from the TVBO database.</p>
-</div>
-</div>
-</div></a>
-</div>
-<div class="g-col-1" data-index="13" data-listing-file-modified-sort="1796992681439" data-listing-reading-time-sort="21" data-listing-word-count-sort="4064">
-<a href="../examples/PDESimulation.html" class="quarto-grid-link">
-<div class="quarto-grid-item card h-100 card-left">
-<p class="card-img-top"><img loading='lazy' src="_output/pde_heat_2d.gif" style="height: 200;"  class="thumbnail-image card-img"/></p>
-<div class="card-body post-contents">
-<h5 class="no-anchor card-title listing-title">
-PDE Simulation
-</h5>
-<div class="card-text listing-description delink">
-TVB-O integrates partial differential equations on a mesh with linear finite elements. The PDE backend generates a self-contained solver from a YAML experiment description…<code></code>
-</div>
-</div>
-</div></a>
-</div>
-<div class="g-col-1" data-index="14" data-listing-file-modified-sort="1796992681520" data-listing-reading-time-sort="5" data-listing-word-count-sort="815">
-<a href="../examples/fitting/RWW_tvboptim.html" class="quarto-grid-link">
-<div class="quarto-grid-item card h-100 card-left">
-<p class="card-img-top"><img loading='lazy' src="fitting/RWW_tvboptim_files/figure-html/fig-rww-results-output-2.png" style="height: 200;"  class="thumbnail-image card-img"/></p>
-<div class="card-body post-contents">
-<h5 class="no-anchor card-title listing-title">
-Reduced Wong-Wang BOLD FC Optimization via tvboptim
-</h5>
-<div class="card-text listing-description delink">
-Complete BOLD functional connectivity simulation &amp; optimization: simulation, exploration, global and regional parameter fitting.
-</div>
-</div>
-</div></a>
-</div>
-<div class="g-col-1" data-index="15" data-listing-file-modified-sort="1796992681520" data-listing-reading-time-sort="14" data-listing-word-count-sort="2718">
-<a href="../examples/fitting/TBPTT_tvboptim.html" class="quarto-grid-link">
-<div class="quarto-grid-item card h-100 card-left">
-<p class="card-img-top"><img loading='lazy' src="fitting/TBPTT_tvboptim_files/figure-html/fig-tbptt-gradient-breaks-output-2.png" style="height: 200;"  class="thumbnail-image card-img"/></p>
-<div class="card-body post-contents">
-<h5 class="no-anchor card-title listing-title">
-Truncated Backprop-Through-Time (TBPTT) via tvboptim
-</h5>
-<div class="card-text listing-description delink">
-Why the exact FC-loss gradient breaks past the chaos onset, and how a single <code>integration.differentiation</code> window fixes it. The adiabatic bifurcation envelope, the diagnostics…<span class="math inline"></span><strong></strong><code></code><code></code>
-</div>
-</div>
-</div></a>
-</div>
-<div class="g-col-1" data-index="16" data-listing-file-modified-sort="1796992681474" data-listing-reading-time-sort="2" data-listing-word-count-sort="211">
-<a href="../examples/create_network.html" class="quarto-grid-link">
-<div class="quarto-grid-item card h-100 card-left">
-<p class="card-img-top"><img loading='lazy' src="create_network_files/figure-html/cell-2-output-1.png" style="height: 200;"  class="thumbnail-image card-img"/></p>
-<div class="card-body post-contents">
-<div class="card-text listing-description delink">
-
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><span class="im">import</span> numpy <span class="im">as</span> np</span>
-<span id="cb1-2"><span class="im">from</span> tvbo <span class="im">import</span> Network</span>
-<span id="cb1-3"></span>
-<span id="cb1-4">np.random.seed(<span class="dv">42</span>)</span>
-<span id="cb1-5">noise <span class="op">=</span> np.random.uniform(<span class="fl">0.05</span>, <span class="fl">0.15</span>, (<span class="dv">9</span>, <span class="dv">9</span>))</span>
-<span id="cb1-6">np.fill_diagonal(noise, <span class="dv">0</span>)  <span class="co"># no self-connections</span></span>
-<span id="cb1-7"></span>
-<span id="cb1-8"><span class="co"># SC = :(…</span></span><span id="cb1-9"><span class="op"></span></span><span id="cb1-10"><span class="dv"></span><span class="dv"></span><span class="op"></span><span class="dv"></span><span class="dv"></span><span class="op"></span><span class="fl"></span><span class="co"></span></span><span id="cb1-11"><span class="dv"></span><span class="dv"></span><span class="op"></span><span class="dv"></span><span class="dv"></span><span class="op"></span><span class="dv"></span><span class="dv"></span><span class="op"></span><span class="fl"></span><span class="co"></span></span><span id="cb1-12"><span class="dv"></span><span class="dv"></span><span class="op"></span><span class="dv"></span><span class="dv"></span><span class="op"></span><span class="fl"></span><span class="co"></span></span><span id="cb1-13"><span class="dv"></span><span class="dv"></span><span class="op"></span><span class="dv"></span><span class="dv"></span><span class="op"></span><span class="fl"></span><span class="co"></span></span><span id="cb1-14"></span><span id="cb1-15"><span class="co"></span></span><span id="cb1-16"><span class="op"></span></span><span id="cb1-17"><span class="dv"></span><span class="dv"></span><span class="op"></span><span class="dv"></span><span class="dv"></span><span class="op"></span><span class="fl"></span><span class="co"></span></span><span id="cb1-18"><span class="dv"></span><span class="dv"></span><span class="op"></span><span class="dv"></span><span class="dv"></span><span class="op"></span><span class="fl"></span><span class="co"></span></span><span id="cb1-19"><span class="dv"></span><span class="dv"></span><span class="op"></span><span class="dv"></span><span class="dv"></span><span class="op"></span><span class="fl"></span><span class="co"></span></span><span id="cb1-20"><span class="dv"></span><span class="dv"></span><span class="op"></span><span class="dv"></span><span class="dv"></span><span class="op"></span><span class="dv"></span><span class="dv"></span><span class="op"></span><span class="fl"></span><span class="co"></span></span><span id="cb1-21"></span><span id="cb1-22"><span class="op"></span><span class="op"></span><span class="op"></span><span class="op"></span><span class="st"></span></span><span id="cb1-23"></span></code></pre></div></div><div class="cell-output cell-output-display" data-execution_count="1"><div><figure class="figure"><p></p></figure></div></div>
-</div>
-</div>
-</div></a>
-</div>
-<div class="g-col-1" data-index="17" data-listing-file-modified-sort="1796992681486" data-listing-reading-time-sort="1" data-listing-word-count-sort="34">
-<a href="../examples/first-simulation/docs/figures/first_simulation.caption.html" class="quarto-grid-link">
-<div class="quarto-grid-item card h-100 card-left">
-<div class="listing-item-img-placeholder card-img-top" style="height: 200;">&nbsp;</div>
-<div class="card-body post-contents">
-<div class="card-text listing-description delink">
-<strong>A first whole-brain simulation.</strong> <strong>(a)</strong> The connectome. network (integration) from experiment 1. <strong>(b)</strong> On the cortex. surface (integration) from experiment 1. <strong>(c)</strong> Regional…
-</div>
-</div>
-</div></a>
-</div>
-<p>:::</p>
-<div class="listing-no-matching d-none">No matching items</div>
-<p>:::</p>
-<p>:::</p>
-
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
+<p>Jump to <a href="#quick-examples">Quick examples</a>, <a href="#worked-experiments">Worked experiments</a> or the <a href="#bifurcation-track">Bifurcation track</a>. Published studies that TVB-O reproduces are under <a href="../Replication/index.html">Replication studies</a>.</p>
+<section id="quick-examples" class="level2">
+<h2 class="anchored" data-anchor-id="quick-examples">Quick examples</h2>
+<p>Short pages that build or load one part of an experiment.</p>
+<div class="tvbo-cards"><a class="tvbo-card" href="create_network.html" style="--tile: #3f5457"><span class="tvbo-card__thumb"><img src="../_static/thumbs/examples-create_network.png" alt="" loading="lazy"></span><span class="tvbo-card__text"><span class="tvbo-card__title">Create a network</span><p>Build a network from your own structural and functional matrices, and
+plot both.</p></span></a><a class="tvbo-card" href="network_from_db.html" style="--tile: #3f5457"><span class="tvbo-card__thumb"><img src="../_static/thumbs/examples-network_from_db.png" alt="" loading="lazy"></span><span class="tvbo-card__text"><span class="tvbo-card__title">Network from the database</span><p>Load a normative connectome by atlas, and plot it on the brain.</p></span></a><a class="tvbo-card" href="dynamics_from_db.html" style="--tile: #3f5457"><span class="tvbo-card__thumb"><img src="../_static/thumbs/examples-dynamics_from_db.png" alt="" loading="lazy"></span><span class="tvbo-card__text"><span class="tvbo-card__title">Dynamics from the database</span><p>Run the database’s models for 100 ms each, plotted by category.</p></span></a></div>
+</section>
+<section id="worked-experiments" class="level2">
+<h2 class="anchored" data-anchor-id="worked-experiments">Worked experiments</h2>
+<p>Whole experiments loaded from the database and run end to end: fitted to data, tuned, swept or solved on a surface.</p>
+<div class="tvbo-cards"><a class="tvbo-card" href="fitting/RWW_tvboptim.html" style="--tile: #3f5457"><span class="tvbo-card__thumb"><img src="../_static/thumbs/examples-fitting-RWW_tvboptim.png" alt="" loading="lazy"></span><span class="tvbo-card__text"><span class="tvbo-card__title">Fit functional connectivity (RWW)</span><p>Simulate BOLD with a Reduced Wong-Wang network, then fit global and
+regional parameters to an empirical connectome.</p></span></a><a class="tvbo-card" href="fitting/JR_tvboptim.html" style="--tile: #3f5457"><span class="tvbo-card__thumb"><img src="../_static/thumbs/examples-fitting-JR_tvboptim.png" alt="" loading="lazy"></span><span class="tvbo-card__text"><span class="tvbo-card__title">Fit a MEG frequency gradient (Jansen-Rit)</span><p>Fit regional time constants so the peak frequency falls from visual
+to association cortex.</p></span></a><a class="tvbo-card" href="fitting/EI_Tuning_tvboptim.html" style="--tile: #3f5457"><span class="tvbo-card__thumb"><img src="../_static/thumbs/examples-fitting-EI_Tuning_tvboptim.png" alt="" loading="lazy"></span><span class="tvbo-card__text"><span class="tvbo-card__title">Tune E/I balance</span><p>Tune one network three ways, with feedback inhibition, a combined
+loop and a gradient fit, and compare the results.</p></span></a><a class="tvbo-card" href="fitting/Bayesian_tvboptim.html" style="--tile: #3f5457"><span class="tvbo-card__thumb"><img src="../_static/thumbs/examples-fitting-Bayesian_tvboptim.png" alt="" loading="lazy"></span><span class="tvbo-card__text"><span class="tvbo-card__title">Bayesian inference</span><p>Recover a pulse’s strength and a node’s excitability from one noisy
+recording.</p></span></a><a class="tvbo-card" href="fitting/Hopf_Pareto_tvboptim.html" style="--tile: #3f5457"><span class="tvbo-card__thumb"><img src="../_static/thumbs/examples-fitting-Hopf_Pareto_tvboptim.png" alt="" loading="lazy"></span><span class="tvbo-card__text"><span class="tvbo-card__title">Multi-objective (Hopf-Pareto)</span><p>Fit functional connectivity and a frequency gradient at once, where
+the two targets pull apart.</p></span></a><a class="tvbo-card" href="fitting/Delay_Speed_Synchronization_tvboptim.html" style="--tile: #3f5457"><span class="tvbo-card__thumb"><img src="../_static/thumbs/examples-fitting-Delay_Speed_Synchronization_tvboptim.png" alt="" loading="lazy"></span><span class="tvbo-card__text"><span class="tvbo-card__title">Delay &amp; speed synchronization</span><p>Sweep the conduction speed and see how transmission delays change
+synchronization.</p></span></a><a class="tvbo-card" href="fitting/TBPTT_tvboptim.html" style="--tile: #3f5457"><span class="tvbo-card__thumb"><img src="../_static/thumbs/examples-fitting-TBPTT_tvboptim.png" alt="" loading="lazy"></span><span class="tvbo-card__text"><span class="tvbo-card__title">Gradient stability &amp; TBPTT</span><p>Why the exact gradient breaks down past the onset of chaos, and how a
+truncated window fixes it.</p></span></a><a class="tvbo-card" href="PDESimulation.html" style="--tile: #3f5457"><span class="tvbo-card__thumb"><img src="../_static/thumbs/examples-PDESimulation.png" alt="" loading="lazy"></span><span class="tvbo-card__text"><span class="tvbo-card__title">Surface &amp; PDE simulation</span><p>Solve partial differential equations on a mesh, the cortical surface
+included.</p></span></a></div>
+</section>
+<section id="bifurcation-track" class="level2">
+<h2 class="anchored" data-anchor-id="bifurcation-track">Bifurcation track</h2>
+<p>Six short lessons, best read in order, from one linear equation to the Hopf normal form.</p>
+<div class="tvbo-cards"><a class="tvbo-card" href="bifurcation/01-LinearStability.html" style="--tile: #3f5457"><span class="tvbo-card__thumb"><img src="../_static/thumbs/examples-bifurcation-01-LinearStability.png" alt="" loading="lazy"></span><span class="tvbo-card__text"><span class="tvbo-card__title">1. Linear stability</span><p>The sign of one number decides whether a linear system grows or
+decays.</p></span></a><a class="tvbo-card" href="bifurcation/02-PhasePortrait2D.html" style="--tile: #3f5457"><span class="tvbo-card__thumb"><img src="../_static/thumbs/examples-bifurcation-02-PhasePortrait2D.png" alt="" loading="lazy"></span><span class="tvbo-card__text"><span class="tvbo-card__title">2. 2D phase portraits</span><p>The eigenvalues of a two-dimensional system sort its equilibrium into
+four kinds.</p></span></a><a class="tvbo-card" href="bifurcation/03-SaddleNode.html" style="--tile: #3f5457"><span class="tvbo-card__thumb"><img src="../_static/thumbs/examples-bifurcation-03-SaddleNode.png" alt="" loading="lazy"></span><span class="tvbo-card__text"><span class="tvbo-card__title">3. Saddle-node</span><p>Two equilibria meet and vanish as a parameter crosses zero.</p></span></a><a class="tvbo-card" href="bifurcation/04-Pitchfork.html" style="--tile: #3f5457"><span class="tvbo-card__thumb"><img src="../_static/thumbs/examples-bifurcation-04-Pitchfork.png" alt="" loading="lazy"></span><span class="tvbo-card__text"><span class="tvbo-card__title">4. Pitchfork</span><p>One stable state splits into two as a parameter crosses zero.</p></span></a><a class="tvbo-card" href="bifurcation/05-Hysteresis.html" style="--tile: #3f5457"><span class="tvbo-card__thumb"><img src="../_static/thumbs/examples-bifurcation-05-Hysteresis.png" alt="" loading="lazy"></span><span class="tvbo-card__text"><span class="tvbo-card__title">5. Hysteresis</span><p>Two folds frame a range where two stable states exist side by
+side.</p></span></a><a class="tvbo-card" href="bifurcation/06-Hopf.html" style="--tile: #3f5457"><span class="tvbo-card__thumb"><img src="../_static/thumbs/examples-bifurcation-06-Hopf.png" alt="" loading="lazy"></span><span class="tvbo-card__text"><span class="tvbo-card__title">6. Hopf</span><p>A stable focus gives way to a limit cycle, traced by
+continuation.</p></span></a></div>
 
 
+</section>
 
 </main> <!-- /main -->
 <script id="quarto-html-after-body" type="application/javascript">
@@ -11328,7 +11317,7 @@ Why the exact FC-loss gradient breaks past the chaos onset, and how a single <co
     </div>   
     <div class="nav-footer-center">
 <p>© Charité - Universitätsmedizin Berlin</p>
-<div class="toc-actions"><ul><li><a href="https://github.com/virtual-twin/tvbo/edit/main/examples/index.qmd" class="toc-action"><i class="bi bi-github"></i>Edit this page</a></li><li><a href="https://github.com/virtual-twin/tvbo/issues/new/choose" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></div>
+<div class="toc-actions d-sm-block d-md-none"><ul><li><a href="https://github.com/virtual-twin/tvbo/edit/main/examples/index.qmd" class="toc-action"><i class="bi bi-github"></i>Edit this page</a></li><li><a href="https://github.com/virtual-twin/tvbo/issues/new/choose" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></div>
     <div class="nav-footer-right">
       <ul class="footer-items list-unstyled">
     <li class="nav-item compact">

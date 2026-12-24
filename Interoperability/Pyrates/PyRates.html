@@ -83,7 +83,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-1cdd96727b61e0050038d279587a02c2.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script src="../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
+<link href="../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
+<link href="../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -743,9 +746,15 @@ window.Quarto = {
         <li class="sidebar-item">
  <span class="menu-text">EXAMPLES &amp; USE-CASES</span>
   </li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../examples/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">All examples</span></a>
+  </div>
+</li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a href="../../examples/index.html" class="sidebar-item-text sidebar-link">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" role="navigation" aria-expanded="false">
  <span class="menu-text">Quick examples</span></a>
           <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-16" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
@@ -1431,8 +1440,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/AxisCoordinate.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Axis Coordinate</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/AxisReduction.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Axis Reduction</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Backdrop.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Backdrop</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1491,6 +1512,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/CellGroups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Cell Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/ClassReference.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Class Reference</span></a>
   </div>
@@ -1539,8 +1566,8 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../datamodel/classes/Colormaps.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Colormaps</span></a>
+  <a href="../../datamodel/classes/Colormap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Colormap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1571,6 +1598,18 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/ConditionalBlock.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Conditional Block</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Connector.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Connector</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/ConnectorEnd.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Connector End</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1755,6 +1794,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Equations.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Equations</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/Event.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Event</span></a>
   </div>
@@ -1839,6 +1884,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Groups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/HeldParameter.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Held Parameter</span></a>
   </div>
@@ -1895,6 +1946,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/LossFunction.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Loss Function</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Margins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Margins</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1995,6 +2052,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/OutputDims.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Output Dims</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/Palette.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Palette</span></a>
   </div>
@@ -2085,6 +2148,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/PublishedItem.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Published Item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/PublishedValue.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Published Value</span></a>
   </div>
@@ -2147,6 +2216,24 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/ResultEntity.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Result Entity</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/ResultUnit.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Result Unit</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/RowGroups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Row Groups</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/RowTree.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Row Tree</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2471,6 +2558,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/classes/Volume.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Volume</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/classes/Waypoint.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Waypoint</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2882,6 +2975,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/backdrops.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">backdrops</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/backend.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">backend</span></a>
   </div>
@@ -3254,6 +3353,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/colorbar_decimals.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">colorbar_decimals</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/colorbar_ends.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">colorbar_ends</span></a>
   </div>
@@ -3374,6 +3479,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/connectors.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">connectors</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/constructor_args.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">constructor_args</span></a>
   </div>
@@ -3454,6 +3565,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/coordinateSpace.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">coordinate Space</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/coords.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">coords</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3568,6 +3685,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/dash.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">dash</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/dash_cap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">dash_cap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -3902,12 +4025,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../datamodel/slots/diverging.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">diverging</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/document.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">document</span></a>
   </div>
@@ -3922,6 +4039,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/domain.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">domain</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/dot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">dot</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4124,6 +4247,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/end.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">end</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/end_tick_reach.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">end_tick_reach</span></a>
   </div>
@@ -4280,6 +4409,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/explored_labels.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">explored_labels</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/explored_values.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">explored_values</span></a>
   </div>
@@ -4310,8 +4445,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/facet.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">facet</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/factor.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">factor</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/fade.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fade</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4480,6 +4627,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/funder.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">funder</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/gap.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">gap</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -4964,6 +5117,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/item.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/jobs.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">jobs</span></a>
   </div>
@@ -5338,6 +5497,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/manufacturer.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">manufacturer</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/margins.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">margins</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -5990,12 +6155,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../datamodel/slots/optional.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">optional</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/options.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">options</span></a>
   </div>
@@ -6016,6 +6175,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/orientation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">orientation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/origin.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">origin</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6052,6 +6217,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/output.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">output</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/output_dims.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">output_dims</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6098,8 +6269,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/pairwise.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pairwise</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/palette.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">palette</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/panel.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">panel</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6154,6 +6337,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/panel_numbers.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">panel_numbers</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/panel_pad.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">panel_pad</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6302,6 +6491,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/plan.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">plan</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/platform.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">platform</span></a>
   </div>
@@ -6428,6 +6623,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/published_item.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">published_item</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/pulse_width.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">pulse_width</span></a>
   </div>
@@ -6442,6 +6643,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/quantities.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">quantities</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/quantity.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">quantity</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6608,6 +6815,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/reorder.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">reorder</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/repeats.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">repeats</span></a>
   </div>
@@ -6722,8 +6935,20 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/root.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">root</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/rotation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">rotation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/row_groups.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">row_groups</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6742,6 +6967,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/row_labels.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">row_labels</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/row_tree.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">row_tree</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -6890,12 +7121,6 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../../datamodel/slots/sequential.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">sequential</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/session.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">session</span></a>
   </div>
@@ -6950,6 +7175,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/share_color.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">share_color</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/share_x.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">share_x</span></a>
   </div>
@@ -6980,6 +7211,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/side.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">side</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/sigma.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">sigma</span></a>
   </div>
@@ -7006,6 +7243,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/size.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">size</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/skips_padding_along.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">skips_padding_along</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7142,6 +7385,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/start.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">start</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/started_at.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">started_at</span></a>
   </div>
@@ -7180,6 +7429,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/status.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">status</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/stdout.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">stdout</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7538,6 +7793,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/text_hinting.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">text_hinting</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/text_scale.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">text_scale</span></a>
   </div>
@@ -7708,6 +7969,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/title_scale.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">title_scale</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/title_used.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">title_used</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -7886,6 +8153,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/unit_format.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">unit_format</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/units.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">units</span></a>
   </div>
@@ -8002,6 +8275,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../datamodel/slots/vertices_field.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">vertices_field</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../datamodel/slots/via.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">via</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -9433,6 +9712,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/behaviour/exploration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Exploration</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/behaviour/figure.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Figure</span></a>
   </div>
@@ -9963,6 +10248,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/data/result_units.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Result Units</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/data/study_manifest.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study Manifest</span></a>
   </div>
@@ -10193,6 +10484,12 @@ window.Quarto = {
  <span class="menu-text">System</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/parse/text.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Text</span></a>
+  </div>
+</li>
       </ul>
   </li>
           <li class="sidebar-item sidebar-item-section">
@@ -10244,6 +10541,12 @@ window.Quarto = {
   <div class="sidebar-item-container"> 
   <a href="../../api/plot/dynamics_layout.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Dynamics Layout</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/plot/equation_graph.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Equation Graph</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -10738,7 +11041,7 @@ window.Quarto = {
 <h2 class="anchored" data-anchor-id="round-trip-1-tvbo-pyrates-tvbo">Round-Trip 1: TVBO → PyRates → TVBO</h2>
 <section id="step-1-define-model-in-tvbo" class="level3">
 <h3 class="anchored" data-anchor-id="step-1-define-model-in-tvbo">Step 1: Define Model in TVBO</h3>
-<div id="aae47b43" class="cell" data-execution_count="1">
+<div id="c6d9b187" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Dynamics</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown, display</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -10767,16 +11070,17 @@ window.Quarto = {
 <p>system: continuous; autonomous: True; modes: 1; state variables: 2; parameters: 1.</p>
 <p><strong>State Equations</strong></p>
 <p><span class="math display">\[
-\dot{x} = z
-\]</span> <span class="math display">\[
-\dot{z} = - x + \mu z \left(1 - x^{2}\right)
+\begin{aligned}
+\dot{x} &amp;= z \\
+\dot{z} &amp;= \mu \left(1 - x^{2}\right) z - x
+\end{aligned}
 \]</span></p>
 <p><strong>State Variables</strong></p>
 <table class="caption-top table table-sm table-striped small">
 <thead>
 <tr class="header">
 <th style="text-align: left;">Variable</th>
-<th style="text-align: left;">Initial Value</th>
+<th style="text-align: left;">Initial value</th>
 <th style="text-align: left;">Equation</th>
 <th style="text-align: left;">Flags</th>
 <th style="text-align: left;">Description</th>
@@ -10821,13 +11125,13 @@ window.Quarto = {
 </section>
 <section id="step-2-export-to-pyrates-and-simulate" class="level3">
 <h3 class="anchored" data-anchor-id="step-2-export-to-pyrates-and-simulate">Step 2: Export to PyRates and Simulate</h3>
-<div id="b42c84dc" class="cell" data-execution_count="2">
+<div id="cb2e58b2" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> os</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> shutil</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
 <span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pyrates <span class="im">import</span> CircuitTemplate, clear</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
-<div id="9168835c" class="cell" data-execution_count="3">
+<div id="0eb08694" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Export TVBO model to PyRates format</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>os.makedirs(<span class="st">'_pyrates_vdp'</span>, exist_ok<span class="op">=</span><span class="va">True</span>)</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> <span class="bu">open</span>(<span class="st">'_pyrates_vdp/__init__.py'</span>, <span class="st">'w'</span>) <span class="im">as</span> f:</span>
@@ -10865,7 +11169,7 @@ def VanDerPol(
 </code></pre>
 </div>
 </div>
-<div id="0d931d55" class="cell" data-execution_count="4">
+<div id="7f4fc156" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Run in PyRates</span></span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>T <span class="op">=</span> <span class="fl">100.0</span></span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>step_size <span class="op">=</span> <span class="fl">1e-2</span></span>
@@ -10917,12 +11221,12 @@ Simulation Progress
      (2) Processing output variables...
         ...finished.
      (3) Running the simulation...
-        ...finished after 0.15476191399920936s.</code></pre>
+        ...finished after 0.16272114799903648s.</code></pre>
 </div>
 <div class="cell-output cell-output-display">
 <div>
 <figure class="figure">
-<p><img src="PyRates_files/figure-html/cell-5-output-2.png" width="1143" height="374" class="figure-img"></p>
+<p><a href="PyRates_files/figure-html/cell-5-output-2.png" class="lightbox" data-gallery="quarto-lightbox-gallery-1"><img src="PyRates_files/figure-html/cell-5-output-2.png" width="1143" height="374" class="figure-img"></a></p>
 </figure>
 </div>
 </div>
@@ -10930,7 +11234,7 @@ Simulation Progress
 </section>
 <section id="step-3-load-back-into-tvbo" class="level3">
 <h3 class="anchored" data-anchor-id="step-3-load-back-into-tvbo">Step 3: Load Back into TVBO</h3>
-<div id="50d6da81" class="cell" data-execution_count="5">
+<div id="26001e8d" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> tempfile</span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown, display</span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -10954,16 +11258,17 @@ Simulation Progress
 <p>system: continuous; autonomous: True; modes: 1; state variables: 2; parameters: 1.</p>
 <p><strong>State Equations</strong></p>
 <p><span class="math display">\[
-\dot{x} = z
-\]</span> <span class="math display">\[
-\dot{z} = - x + \mu z \left(1 - x^{2}\right)
+\begin{aligned}
+\dot{x} &amp;= z \\
+\dot{z} &amp;= \mu z \left(1 - x^{2}\right) - x
+\end{aligned}
 \]</span></p>
 <p><strong>State Variables</strong></p>
 <table class="caption-top table table-sm table-striped small">
 <thead>
 <tr class="header">
 <th style="text-align: left;">Variable</th>
-<th style="text-align: left;">Initial Value</th>
+<th style="text-align: left;">Initial value</th>
 <th style="text-align: left;">Equation</th>
 <th style="text-align: left;">Flags</th>
 </tr>
@@ -11003,7 +11308,7 @@ Simulation Progress
 </section>
 <section id="step-4-run-in-tvbo" class="level3">
 <h3 class="anchored" data-anchor-id="step-4-run-in-tvbo">Step 4: Run in TVBO</h3>
-<div id="0aa8aaef" class="cell" data-execution_count="6">
+<div id="02db3fc2" class="cell" data-execution_count="6">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> SimulationExperiment</span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown, display</span>
 <span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -11045,13 +11350,13 @@ Simulation Progress
 <p>Van der Pol oscillator - a classical nonlinear oscillator</p>
 <p>system: continuous; autonomous: True; modes: 1; state variables: 2; parameters: 1.</p>
 <p><strong>State Equations</strong></p>
-<p><span class="math display">\[\dot{x} = z\]</span> <span class="math display">\[\dot{z} = - x + \mu z \left(1 - x^{2}\right)\]</span></p>
+<p><span class="math display">\[\dot{x} = z\]</span> <span class="math display">\[\dot{z} = \mu z \left(1 - x^{2}\right) - x\]</span></p>
 <p><strong>State Variables</strong></p>
 <table class="caption-top table table-sm table-striped small">
 <thead>
 <tr class="header">
 <th style="text-align: left;">Variable</th>
-<th style="text-align: left;">Initial Value</th>
+<th style="text-align: left;">Initial value</th>
 <th style="text-align: left;">Equation</th>
 <th style="text-align: left;">Flags</th>
 </tr>
@@ -11179,7 +11484,7 @@ Simulation Progress
 </tbody>
 </table>
 <p><strong>Integration Update Expressions</strong></p>
-<p><span class="math display">\[X_{1} = X + noise + dX_{0} \cdot dt + dt \cdot stimulus\]</span> <span class="math display">\[dX = \frac{dt \cdot \left(dX_{0} + dX_{1}\right)}{2}\]</span></p>
+<p><span class="math display">\[X_{1} = X + dX_{0} \cdot dt + noise + stimulus \cdot dt\]</span> <span class="math display">\[dX = \frac{dt}{2} \cdot \left(dX_{0} + dX_{1}\right)\]</span></p>
 </div>
 <div class="cell-output cell-output-stderr">
 <pre><code>INFO [tvbo.run] [+0s] STEP 1: Running simulation...
@@ -11190,7 +11495,7 @@ INFO [tvbo.run] [+0s] Experiment complete.</code></pre>
 <div class="cell-output cell-output-display">
 <div>
 <figure class="figure">
-<p><img src="PyRates_files/figure-html/cell-7-output-3.png" width="3548" height="1148" class="figure-img"></p>
+<p><a href="PyRates_files/figure-html/cell-7-output-3.png" class="lightbox" data-gallery="quarto-lightbox-gallery-2"><img src="PyRates_files/figure-html/cell-7-output-3.png" width="3548" height="1148" class="figure-img"></a></p>
 </figure>
 </div>
 </div>
@@ -11201,7 +11506,7 @@ INFO [tvbo.run] [+0s] Experiment complete.</code></pre>
 <h2 class="anchored" data-anchor-id="round-trip-2-pyrates-tvbo-pyrates">Round-Trip 2: PyRates → TVBO → PyRates</h2>
 <section id="step-1-load-pyrates-model-into-tvbo" class="level3">
 <h3 class="anchored" data-anchor-id="step-1-load-pyrates-model-into-tvbo">Step 1: Load PyRates Model into TVBO</h3>
-<div id="bcaf825a" class="cell" data-execution_count="7">
+<div id="4be34fa6" class="cell" data-execution_count="7">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Dynamics</span>
 <span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown, display</span>
 <span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -11219,16 +11524,17 @@ INFO [tvbo.run] [+0s] Experiment complete.</code></pre>
 <p>system: continuous; autonomous: True; modes: 1; state variables: 2; parameters: 2.</p>
 <p><strong>State Equations</strong></p>
 <p><span class="math display">\[
-\dot{x} = z
-\]</span> <span class="math display">\[
-\dot{z} = inp - x + \mu z \left(1 - x^{2}\right)
+\begin{aligned}
+\dot{x} &amp;= z \\
+\dot{z} &amp;= \mu z \left(1 - x^{2}\right) - x + inp
+\end{aligned}
 \]</span></p>
 <p><strong>State Variables</strong></p>
 <table class="caption-top table table-sm table-striped small">
 <thead>
 <tr class="header">
 <th style="text-align: left;">Variable</th>
-<th style="text-align: left;">Initial Value</th>
+<th style="text-align: left;">Initial value</th>
 <th style="text-align: left;">Equation</th>
 <th style="text-align: left;">Flags</th>
 </tr>
@@ -11272,7 +11578,7 @@ INFO [tvbo.run] [+0s] Experiment complete.</code></pre>
 </section>
 <section id="step-2-modify-in-tvbo-and-display-code" class="level3">
 <h3 class="anchored" data-anchor-id="step-2-modify-in-tvbo-and-display-code">Step 2: Modify in TVBO and Display Code</h3>
-<div id="ec4f3d67" class="cell" data-execution_count="8">
+<div id="546c5527" class="cell" data-execution_count="8">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown, display</span>
 <span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Modify parameter in TVBO</span></span>
@@ -11312,7 +11618,7 @@ def vdp(
 </section>
 <section id="step-3-run-in-tvbo" class="level3">
 <h3 class="anchored" data-anchor-id="step-3-run-in-tvbo">Step 3: Run in TVBO</h3>
-<div id="1fa1351d" class="cell" data-execution_count="9">
+<div id="dfdcbd20" class="cell" data-execution_count="9">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown, display</span>
 <span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Run the modified model in TVBO</span></span>
@@ -11328,13 +11634,13 @@ def vdp(
 <p><strong>Local Dynamics: vdp</strong></p>
 <p>system: continuous; autonomous: True; modes: 1; state variables: 2; parameters: 2.</p>
 <p><strong>State Equations</strong></p>
-<p><span class="math display">\[\dot{x} = z\]</span> <span class="math display">\[\dot{z} = inp - x + \mu z \left(1 - x^{2}\right)\]</span></p>
+<p><span class="math display">\[\dot{x} = z\]</span> <span class="math display">\[\dot{z} = \mu z \left(1 - x^{2}\right) - x + inp\]</span></p>
 <p><strong>State Variables</strong></p>
 <table class="caption-top table table-sm table-striped small">
 <thead>
 <tr class="header">
 <th style="text-align: left;">Variable</th>
-<th style="text-align: left;">Initial Value</th>
+<th style="text-align: left;">Initial value</th>
 <th style="text-align: left;">Equation</th>
 <th style="text-align: left;">Flags</th>
 </tr>
@@ -11466,10 +11772,10 @@ def vdp(
 </tbody>
 </table>
 <p><strong>Integration Update Expressions</strong></p>
-<p><span class="math display">\[X_{1} = X + noise + dX_{0} \cdot dt + dt \cdot stimulus\]</span> <span class="math display">\[dX = \frac{dt \cdot \left(dX_{0} + dX_{1}\right)}{2}\]</span></p>
+<p><span class="math display">\[X_{1} = X + dX_{0} \cdot dt + noise + stimulus \cdot dt\]</span> <span class="math display">\[dX = \frac{dt}{2} \cdot \left(dX_{0} + dX_{1}\right)\]</span></p>
 </div>
 </div>
-<div id="3996438f" class="cell" data-execution_count="10">
+<div id="6cde92ac" class="cell" data-execution_count="10">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>result <span class="op">=</span> exp.run().integration</span>
 <span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>result.plot()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stderr">
@@ -11481,7 +11787,7 @@ INFO [tvbo.run] [+0s] Experiment complete.</code></pre>
 <div class="cell-output cell-output-display" data-execution_count="10">
 <div>
 <figure class="figure">
-<p><img src="PyRates_files/figure-html/cell-11-output-2.png" width="1847" height="1312" class="figure-img"></p>
+<p><a href="PyRates_files/figure-html/cell-11-output-2.png" class="lightbox" data-gallery="quarto-lightbox-gallery-3"><img src="PyRates_files/figure-html/cell-11-output-2.png" width="1847" height="1312" class="figure-img"></a></p>
 </figure>
 </div>
 </div>
@@ -11489,7 +11795,7 @@ INFO [tvbo.run] [+0s] Experiment complete.</code></pre>
 </section>
 <section id="step-4-export-back-to-pyrates" class="level3">
 <h3 class="anchored" data-anchor-id="step-4-export-back-to-pyrates">Step 4: Export Back to PyRates</h3>
-<div id="4067395c" class="cell" data-execution_count="11">
+<div id="7cfb2e1d" class="cell" data-execution_count="11">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb18"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> tempfile</span>
 <span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> tempfile.TemporaryDirectory() <span class="im">as</span> tmpdir:</span>
@@ -11548,7 +11854,7 @@ vdp_circuit:
 <section id="loading-multi-operator-pyrates-files" class="level2">
 <h2 class="anchored" data-anchor-id="loading-multi-operator-pyrates-files">Loading Multi-Operator PyRates Files</h2>
 <p>PyRates files can contain multiple <code>OperatorTemplates</code>. Use <code>SimulationExperiment.from_pyrates()</code> to load all of them:</p>
-<div id="13c2fae7" class="cell" data-execution_count="12">
+<div id="5e78ce5a" class="cell" data-execution_count="12">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb20"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> SimulationExperiment</span>
 <span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown, display</span>
 <span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -11571,20 +11877,23 @@ vdp_circuit:
 <p>system: continuous; autonomous: True; modes: 1; state variables: 2; parameters: 5; derived variables: 1; outputs: r_eff.</p>
 <p><strong>State Equations</strong></p>
 <p><span class="math display">\[
-\dot{x} = \frac{1 - x}{\tau_{x}} - k r_{in} u x
-\]</span> <span class="math display">\[
-\dot{u} = \frac{U_{0} - u}{\tau_{u}} + U_{0} r_{in} \left(1 - u\right)
+\begin{aligned}
+\dot{x} &amp;= \frac{1}{\tau_{x}} \left(1 - x\right) - k x u r_{in} \\[0.6em]
+\dot{u} &amp;= \frac{1}{\tau_{u}} \left(U_{0} - u\right) + U_{0} \left(1 - u\right) r_{in}
+\end{aligned}
 \]</span></p>
 <p>where</p>
 <p><span class="math display">\[
-r_{eff} = r_{in} u x
+\begin{aligned}
+r_{eff} &amp;= r_{in} x u
+\end{aligned}
 \]</span></p>
 <p><strong>State Variables</strong></p>
 <table class="caption-top table table-sm table-striped small">
 <thead>
 <tr class="header">
 <th style="text-align: left;">Variable</th>
-<th style="text-align: left;">Initial Value</th>
+<th style="text-align: left;">Initial value</th>
 <th style="text-align: left;">Equation</th>
 <th style="text-align: left;">Flags</th>
 </tr>
@@ -11645,18 +11954,22 @@ r_{eff} = r_{in} u x
 <p>system: continuous; autonomous: True; modes: 1; state variables: 1; parameters: 3; derived variables: 1; outputs: r_eff.</p>
 <p><strong>State Equations</strong></p>
 <p><span class="math display">\[
-\dot{x} = \frac{1 - x}{\tau_{x}} - k r_{in} x
+\begin{aligned}
+\dot{x} &amp;= \frac{1}{\tau_{x}} \left(1 - x\right) - k x r_{in}
+\end{aligned}
 \]</span></p>
 <p>where</p>
 <p><span class="math display">\[
-r_{eff} = r_{in} x
+\begin{aligned}
+r_{eff} &amp;= r_{in} x
+\end{aligned}
 \]</span></p>
 <p><strong>State Variables</strong></p>
 <table class="caption-top table table-sm table-striped small">
 <thead>
 <tr class="header">
 <th style="text-align: left;">Variable</th>
-<th style="text-align: left;">Initial Value</th>
+<th style="text-align: left;">Initial value</th>
 <th style="text-align: left;">Equation</th>
 <th style="text-align: left;">Flags</th>
 </tr>
@@ -11703,18 +12016,22 @@ r_{eff} = r_{in} x
 <p>system: continuous; autonomous: True; modes: 1; state variables: 1; parameters: 3; derived variables: 1; outputs: r_eff.</p>
 <p><strong>State Equations</strong></p>
 <p><span class="math display">\[
-\dot{u} = \frac{U_{0} - u}{\tau_{u}} - U_{0} r_{in} \left(1 - u\right)
+\begin{aligned}
+\dot{u} &amp;= \frac{1}{\tau_{u}} \left(U_{0} - u\right) - U_{0} \left(1 - u\right) r_{in}
+\end{aligned}
 \]</span></p>
 <p>where</p>
 <p><span class="math display">\[
-r_{eff} = r_{in} u
+\begin{aligned}
+r_{eff} &amp;= r_{in} u
+\end{aligned}
 \]</span></p>
 <p><strong>State Variables</strong></p>
 <table class="caption-top table table-sm table-striped small">
 <thead>
 <tr class="header">
 <th style="text-align: left;">Variable</th>
-<th style="text-align: left;">Initial Value</th>
+<th style="text-align: left;">Initial value</th>
 <th style="text-align: left;">Equation</th>
 <th style="text-align: left;">Flags</th>
 </tr>
@@ -11755,7 +12072,7 @@ r_{eff} = r_{in} u
 </div>
 <section id="run-tsodyks-markram-synapse-model" class="level3">
 <h3 class="anchored" data-anchor-id="run-tsodyks-markram-synapse-model">Run Tsodyks-Markram Synapse Model</h3>
-<div id="8dc06957" class="cell" data-execution_count="13">
+<div id="275385fa" class="cell" data-execution_count="13">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb24"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown, display</span>
 <span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Run the Tsodyks-Markram model with constant presynaptic input</span></span>
@@ -11850,15 +12167,15 @@ def tsodyks(
 <p><strong>Local Dynamics: tsodyks</strong></p>
 <p>system: continuous; autonomous: True; modes: 1; state variables: 2; parameters: 5; derived variables: 1; outputs: r_eff.</p>
 <p><strong>State Equations</strong></p>
-<p><span class="math display">\[\dot{x} = \frac{1 - x}{\tau_{x}} - k r_{in} u x\]</span> <span class="math display">\[\dot{u} = \frac{U_{0} - u}{\tau_{u}} + U_{0} r_{in} \left(1 - u\right)\]</span></p>
+<p><span class="math display">\[\dot{x} = \frac{1}{\tau_{x}} \left(1 - x\right) - k x u r_{in}\]</span> <span class="math display">\[\dot{u} = \frac{1}{\tau_{u}} \left(U_{0} - u\right) + U_{0} \left(1 - u\right) r_{in}\]</span></p>
 <p>where</p>
-<p><span class="math display">\[r_{eff} = r_{in} \cdot u \cdot x\]</span></p>
+<p><span class="math display">\[r_{eff} = r_{in} \cdot x \cdot u\]</span></p>
 <p><strong>State Variables</strong></p>
 <table class="caption-top table table-sm table-striped small">
 <thead>
 <tr class="header">
 <th style="text-align: left;">Variable</th>
-<th style="text-align: left;">Initial Value</th>
+<th style="text-align: left;">Initial value</th>
 <th style="text-align: left;">Equation</th>
 <th style="text-align: left;">Flags</th>
 </tr>
@@ -12002,7 +12319,7 @@ def tsodyks(
 </tbody>
 </table>
 <p><strong>Integration Update Expressions</strong></p>
-<p><span class="math display">\[X_{1} = X + noise + dX_{0} \cdot dt + dt \cdot stimulus\]</span> <span class="math display">\[dX = \frac{dt \cdot \left(dX_{0} + dX_{1}\right)}{2}\]</span></p>
+<p><span class="math display">\[X_{1} = X + dX_{0} \cdot dt + noise + stimulus \cdot dt\]</span> <span class="math display">\[dX = \frac{dt}{2} \cdot \left(dX_{0} + dX_{1}\right)\]</span></p>
 </div>
 <div class="cell-output cell-output-stderr">
 <pre><code>INFO [tvbo.run] [+0s] STEP 1: Running simulation...
@@ -12013,7 +12330,7 @@ INFO [tvbo.run] [+0s] Experiment complete.</code></pre>
 <div class="cell-output cell-output-display">
 <div>
 <figure class="figure">
-<p><img src="PyRates_files/figure-html/cell-14-output-4.png" width="4150" height="1148" class="figure-img"></p>
+<p><a href="PyRates_files/figure-html/cell-14-output-4.png" class="lightbox" data-gallery="quarto-lightbox-gallery-4"><img src="PyRates_files/figure-html/cell-14-output-4.png" width="4150" height="1148" class="figure-img"></a></p>
 </figure>
 </div>
 </div>
@@ -12029,7 +12346,7 @@ Steady-state efficacy: 0.005</code></pre>
 <section id="pyrates-vs-tvbo-numerical-comparison" class="level2">
 <h2 class="anchored" data-anchor-id="pyrates-vs-tvbo-numerical-comparison">PyRates vs TVBO: Numerical Comparison</h2>
 <p>Let’s verify that both engines produce identical results:</p>
-<div id="1c0733ee" class="cell" data-execution_count="14">
+<div id="3ef906ac" class="cell" data-execution_count="14">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb28"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
 <span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown, display</span>
 <span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -12098,16 +12415,17 @@ Steady-state efficacy: 0.005</code></pre>
 <p>system: continuous; autonomous: True; modes: 1; state variables: 2; parameters: 1.</p>
 <p><strong>State Equations</strong></p>
 <p><span class="math display">\[
-\dot{x} = z
-\]</span> <span class="math display">\[
-\dot{z} = - x + \mu z \left(1 - x^{2}\right)
+\begin{aligned}
+\dot{x} &amp;= z \\
+\dot{z} &amp;= \mu \left(1 - x^{2}\right) z - x
+\end{aligned}
 \]</span></p>
 <p><strong>State Variables</strong></p>
 <table class="caption-top table table-sm table-striped small">
 <thead>
 <tr class="header">
 <th style="text-align: left;">Variable</th>
-<th style="text-align: left;">Initial Value</th>
+<th style="text-align: left;">Initial value</th>
 <th style="text-align: left;">Equation</th>
 <th style="text-align: left;">Flags</th>
 </tr>
@@ -12165,12 +12483,12 @@ Simulation Progress
      (2) Processing output variables...
         ...finished.
      (3) Running the simulation...
-        ...finished after 0.42894574199999624s.</code></pre>
+        ...finished after 0.2801030950013228s.</code></pre>
 </div>
 <div class="cell-output cell-output-display">
 <div>
 <figure class="figure">
-<p><img src="PyRates_files/figure-html/cell-15-output-4.png" width="2164" height="1109" class="figure-img"></p>
+<p><a href="PyRates_files/figure-html/cell-15-output-4.png" class="lightbox" data-gallery="quarto-lightbox-gallery-5"><img src="PyRates_files/figure-html/cell-15-output-4.png" width="2164" height="1109" class="figure-img"></a></p>
 </figure>
 </div>
 </div>
@@ -12619,6 +12937,38 @@ Simulation Progress
     </div>
   </div>
 </footer>
+<script>var lightboxQuarto = GLightbox({"closeEffect":"zoom","descPosition":"bottom","loop":false,"openEffect":"zoom","selector":".lightbox"});
+(function() {
+  let previousOnload = window.onload;
+  window.onload = () => {
+    if (previousOnload) {
+      previousOnload();
+    }
+    lightboxQuarto.on('slide_before_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      const href = trigger.getAttribute('href');
+      if (href !== null) {
+        const imgEl = window.document.querySelector(`a[href="${href}"] img`);
+        if (imgEl !== null) {
+          const srcAttr = imgEl.getAttribute("src");
+          if (srcAttr && srcAttr.startsWith("data:")) {
+            slideConfig.href = srcAttr;
+          }
+        }
+      } 
+    });
+  
+    lightboxQuarto.on('slide_after_load', (data) => {
+      const { slideIndex, slideNode, slideConfig, player, trigger } = data;
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(slideNode);
+      }
+    });
+  
+  };
+  
+})();
+          </script>
 
 
 
