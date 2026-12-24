@@ -6,7 +6,7 @@
 <%
 import shlex
 
-from tvbo.data.provenance import REVISION_FILE
+from tvbo.data.provenance import KIT_ROOT, RESULT_DIR, REVISION_FILE, STUDY_FILE
 from tvbo.run.workflow import cell_out_relpath, cell_run_flag
 
 axes = plan.workflow_axes
@@ -26,7 +26,7 @@ cell_dir = os.path.dirname(cell_out_relpath(_ep, wildcard=_nf))
 publish_root = ("" if os.path.isabs(plan.out_dir) else _nf("projectDir") + "/") + plan.out_dir + "/" + str(plan.experiment_key)
 reference_root = ("" if os.path.isabs(plan.reference_root) else '"' + _nf("projectDir") + '"/') + _sh(shlex.quote(plan.reference_root))
 # What a task reads of the kit, staged so its working directory mirrors the kit root and a container mounts it.
-staged = ["spec", "data", "code", REVISION_FILE]
+staged = ["spec", "data", "code", REVISION_FILE, STUDY_FILE]
 if getattr(plan, "needs_container_layer", False):
     staged.append(plan.container_extras_venv.split("/")[0])
 staged = list(dict.fromkeys(staged))
@@ -59,6 +59,9 @@ process tvbo_run {
     script:
     """
     cd kit
+## The record of a run names files from the kit and states where the kit is from the published result, neither of which the task's work directory shows.
+    export ${KIT_ROOT}="${_nf('projectDir')}"
+    export ${RESULT_DIR}="${publish_root}${"/" + cell_dir if cell_dir else ""}"
 ## env is exported ahead of the task command (values shell-quoted in the plan).
 % for _e in (block.get("env") or []):
     export ${_e['name']}=${_sh(_e['value'])}

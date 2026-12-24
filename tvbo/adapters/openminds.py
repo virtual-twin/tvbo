@@ -57,7 +57,6 @@ def to_openminds(owner, filepath: str | os.PathLike | None = None, results: str 
     """
     from tvbo.classes.study import SimulationStudy
     from tvbo.data.provenance import placed
-    from tvbo.run.study import experiment_iri, study_id
 
     om = _openminds()
     study = isinstance(owner, SimulationStudy)
@@ -69,13 +68,8 @@ def to_openminds(owner, filepath: str | os.PathLike | None = None, results: str 
         )
     spec = Path(owner._source_file).resolve()
     own = None if study else _own_run(owner, spec)
-    if own is not None:
-        document, iri = own
-        sources = [(spec.parent, document)]
-    else:
-        sources = _sources(owner, spec, results, study)
-        iri = None if study else experiment_iri(study_id(owner, str(spec)), owner)
-    runs = _runs(sources, iri, what, spec)
+    sources = [(spec.parent, own)] if own is not None else _sources(owner, spec, results, study)
+    runs = _runs(sources, None if study else _recorded_as(owner, spec), what, spec)
     if own is not None:
         runs = [run for run in runs if run.sidecar.resolve() == spec]
     _verify(runs, spec)
@@ -143,8 +137,20 @@ def _sources(owner, spec: Path, results, study: bool) -> list[tuple[Path, Path]]
     return list(dict.fromkeys(places))
 
 
-def _own_run(experiment, spec: Path) -> tuple[Path, str] | None:
-    """The document the run that wrote a container followed and the run's IRI, when *spec*, which *experiment* was loaded from, is the sidecar of that container; ``None`` for any other file.
+def _recorded_as(experiment, spec: Path):
+    """Whether a run IRI names *experiment*, loaded from *spec*, as a predicate on the IRI: the experiment's own IRI (:func:`tvbo.run.study.experiment_iri`) for one taken from a study, and for one in a file of its own that IRI under any study name, since a workflow kit written anew may state another name than the runs it already holds are recorded under."""
+    from tvbo.data.dataref import iri_scope
+    from tvbo.run.study import experiment_iri, study_id
+
+    own = experiment_iri(study_id(experiment, str(spec)), experiment)
+    if getattr(experiment, "_study_id", None):
+        return lambda iri: iri == own
+    kind, _, name = iri_scope(own)
+    return lambda iri: iri_scope(iri)[::2] == (kind, name)
+
+
+def _own_run(experiment, spec: Path) -> Path | None:
+    """The document the run that wrote a container followed, when *spec*, which *experiment* was loaded from, is the sidecar of that container; ``None`` for any other file.
 
     Raises:
         ValueError: The record names no document its run followed, as records written before runs named one do not.
@@ -159,11 +165,11 @@ def _own_run(experiment, spec: Path) -> tuple[Path, str] | None:
         raise ValueError(
             f"the record in {spec.name} names no document its run followed, as records written before runs named one do not: rerun the study or experiment file it ran, and export that."
         )
-    return _located(activity.plan, recorded_root(spec, record.root)), activity.iri
+    return _located(activity.plan, recorded_root(spec, record.root))
 
 
-def _runs(sources: list, iri: str | None, what: str, spec: Path) -> list[_Run]:
-    """The recorded runs of *sources* (:func:`_sources`): the records whose plan is a document of their place, narrowed to the run IRI *iri* where it is given. Without *iri*, a study's, what is there and cannot be told to be its run is logged as left out: a record naming no document, and a container holding no record, as one gathered (``tvbo workflow finalize``) from parts without a record holds none.
+def _runs(sources: list, is_own, what: str, spec: Path) -> list[_Run]:
+    """The recorded runs of *sources* (:func:`_sources`): the records whose plan is a document of their place, narrowed to those whose run IRI the predicate *is_own* holds for where it is given. Without *is_own*, a study's, what is there and cannot be told to be its run is logged as left out: a record naming no document, and a container holding no record, as one gathered (``tvbo workflow finalize``) from parts without a record holds none.
 
     Raises:
         FileNotFoundError: A document is not where its records name it.
@@ -182,7 +188,7 @@ def _runs(sources: list, iri: str | None, what: str, spec: Path) -> list[_Run]:
         found = [_Run.of(label, record) for label, record in read_records(results_dir, results_dir).items()]
         unrecorded |= {placed(path) for path in results_dir.glob("*_result.h5")} - {run.container for run in found}
         for run in found:
-            if run.plan in followed and iri in (None, run.record["ent"]["produced_by"]):
+            if run.plan in followed and (is_own is None or is_own(run.record["ent"]["produced_by"])):
                 runs.append(run)
             elif run.plan is None:
                 unplanned.add(run.sidecar)
@@ -198,7 +204,7 @@ def _runs(sources: list, iri: str | None, what: str, spec: Path) -> list[_Run]:
             f"{', '.join(sorted(path.name for path in unrecorded))} there hold no record of a run, as a container gathered without a spec or from parts without a record holds none."
         )
     if runs:
-        if iri is None and unattributed:
+        if is_own is None and unattributed:
             logger.warning(
                 f"the openMINDS graph of {what} leaves out results it cannot attribute to a run. {' '.join(unattributed)}"
             )
@@ -209,7 +215,13 @@ def _runs(sources: list, iri: str | None, what: str, spec: Path) -> list[_Run]:
         f"no recorded run of {what} under {', '.join(map(str, searched))}: an openMINDS graph describes what was run, so run it first with `tvbo run {spec}`, and name the directory a redirected run wrote into as `results=`."
     ]
     if others:
-        notes.append(f"The runs recorded there followed {', '.join(sorted(others))}: export that document.")
+        absent = sorted(path for path in others if not Path(path).is_file())
+        if held := sorted(others.difference(absent)):
+            notes.append(f"Runs recorded there followed {', '.join(held)}: export that document.")
+        if absent:
+            notes.append(
+                f"Runs recorded there followed {', '.join(absent)}, which is not there, as when the results of a workflow kit were copied without the kit: export them from the kit."
+            )
     notes += unattributed
     if sampled:
         notes.append(
