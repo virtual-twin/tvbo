@@ -4,6 +4,7 @@ The frozen spec beside a container is the recipe; this record is the run — the
 """
 
 import importlib.metadata
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,6 +17,8 @@ from rdflib import Graph, URIRef
 from rdflib.compare import isomorphic
 from rdflib.namespace import PROV, RDF, RDFS
 
+import tvbo
+from tvbo import datamodel
 from tvbo.data import provenance
 from tvbo.utils.study_layout import is_tracked, load_layout, relpath, study_path
 
@@ -121,12 +124,10 @@ def test_the_activity_records_the_clock_and_what_produced_the_container(study):
 
 
 def test_the_environment_reports_versions_that_actually_ran(study):
-    """A pinned requirement is what was asked for; what ran is what the interpreter reports."""
-    from importlib.metadata import version
-
+    """A pinned requirement is what was asked for; what ran is what the loaded code states, which the metadata of an editable install does not follow."""
     _root, document = _record(study)
     found = {r["name"]: r["version"] for r in document["provenance"]["environment"]["requirements"]}
-    assert found["tvbo"] == version("tvbo")
+    assert found["tvbo"] == tvbo.__version__
     assert "numpy" in found
 
 
@@ -141,6 +142,162 @@ def test_the_environment_names_the_machine(study):
     _root, document = _record(study)
     environment = document["provenance"]["environment"]
     assert environment["platform"] and environment["version"]
+
+
+def test_the_environment_names_the_processor(study):
+    """Two machines that run the same versions can still round the last digit of a result differently."""
+    from tvbo.utils.machine import cpu_model
+
+    _root, document = _record(study)
+    assert document["provenance"]["environment"]["cpu_model"] == cpu_model() != ""
+
+
+@pytest.fixture
+def versioned(tmp_path):
+    """A study committed to a repository of its own, whose recipe names a fragment, a function that runs git in it and one that commits all it holds."""
+
+    def git(*arguments):
+        identity = ("-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false")
+        done = subprocess.run(["git", "-C", tmp_path, *identity, *arguments], check=True, capture_output=True, text=True)
+        return done.stdout.strip()
+
+    def commit():
+        git("add", ".")
+        git("commit", "-q", "-m", "a version")
+
+    (tmp_path / "Demo.yaml").write_text("dynamics: !include model.yaml\n")
+    (tmp_path / "model.yaml").write_text("name: P\n")
+    (tmp_path / "notes.md").write_text("notes\n")
+    (tmp_path / ".gitignore").write_text("work/\n")
+    git("init", "-q")
+    commit()
+    return tmp_path, git, commit
+
+
+def test_the_revision_of_a_plan_is_the_commit_it_was_run_at(versioned):
+    root, git, _commit = versioned
+    assert provenance.plan_revision(root / "Demo.yaml", root) == git("rev-parse", "HEAD")
+
+
+@pytest.mark.parametrize("changed", ["Demo.yaml", "model.yaml", "code/helper.py"])
+def test_a_change_no_commit_has_marks_the_revision(versioned, changed):
+    """The recipe, a file it names and the study's code decide what ran, a new file of the code included."""
+    root, git, _commit = versioned
+    (root / changed).parent.mkdir(exist_ok=True)
+    with (root / changed).open("a") as document:
+        document.write("# changed\n")
+    assert provenance.plan_revision(root / "Demo.yaml", root) == f"{git('rev-parse', 'HEAD')}-dirty"
+
+
+def test_a_change_in_the_code_a_recipe_uses_marks_the_revision_wherever_that_code_is(versioned, tmp_path):
+    """The directory a `code_source` names and the one beside the recipe count, whichever root the results go to."""
+    root, git, commit = versioned
+    (root / "lib").mkdir()
+    (root / "code").mkdir()
+    for folder in ("lib", "code"):
+        (root / folder / "helper.py").write_text("a = 1\n")
+    (root / "Demo.yaml").write_text("code_source: {path: lib}\n")
+    commit()
+    for folder in ("lib", "code"):
+        (root / folder / "helper.py").write_text("a = 2\n")
+        assert provenance.plan_revision(root / "Demo.yaml", tmp_path / "out") == f"{git('rev-parse', 'HEAD')}-dirty"
+        git("checkout", "-q", folder)
+
+
+def test_a_repointed_link_marks_the_revision_and_a_cache_does_not(versioned):
+    """git-annex holds a file as a link into its store, and Python writes a cache beside the code it imports."""
+    root, git, commit = versioned
+    (root / "one").write_text("1")
+    (root / "two").write_text("2")
+    (root / "data.h5").symlink_to("one")
+    (root / "Demo.yaml").write_text("data: data.h5\n")
+    commit()
+    (root / "code" / "__pycache__").mkdir(parents=True)
+    (root / "code" / "__pycache__" / "helper.pyc").write_text("cache")
+    assert provenance.plan_revision(root / "Demo.yaml", root) == git("rev-parse", "HEAD")
+    (root / "data.h5").unlink()
+    (root / "data.h5").symlink_to("two")
+    assert provenance.plan_revision(root / "Demo.yaml", root) == f"{git('rev-parse', 'HEAD')}-dirty"
+
+
+def test_a_commit_made_during_a_run_is_not_recorded_for_it(versioned):
+    """A study run as part of a tree keeps what the tree began with."""
+    from tvbo.run import study as study_run
+
+    root, git, _commit = versioned
+    began = git("rev-parse", "HEAD")
+    with study_run._one_revision([(str(root / "Demo.yaml"), root)]):
+        git("commit", "-q", "--allow-empty", "-m", "later")
+        with study_run._one_revision():
+            assert study_run.followed_revision(root / "Demo.yaml", root) == began != git("rev-parse", "HEAD")
+    assert study_run.followed_revision(root / "Demo.yaml", root) == git("rev-parse", "HEAD")
+
+
+def test_a_platform_jax_cannot_start_leaves_the_record_without_an_accelerator(study, monkeypatch):
+    """A machine without the accelerator `JAX_PLATFORMS` names still records what ran on it."""
+    import jax
+
+    def unavailable():
+        raise RuntimeError("Unable to initialize backend 'cuda'")
+
+    monkeypatch.setattr(jax, "local_devices", unavailable)
+    _root, document = _record(study)
+    assert "gpu_model" not in document["provenance"]["environment"]
+
+
+def test_a_change_the_run_does_not_read_leaves_the_revision_clean(versioned):
+    root, git, _commit = versioned
+    (root / "notes.md").write_text("other notes\n")
+    assert provenance.plan_revision(root / "Demo.yaml", root) == git("rev-parse", "HEAD")
+
+
+def test_a_plan_git_does_not_hold_has_no_revision(versioned, tmp_path_factory):
+    """The commit of the repository around an ignored plan says nothing about that plan."""
+    root, _git, _commit = versioned
+    (root / "work").mkdir()
+    elsewhere = tmp_path_factory.mktemp("elsewhere")
+    for folder in (root / "work", elsewhere):
+        (folder / "Demo.yaml").write_text("name: P\n")
+        assert provenance.plan_revision(folder / "Demo.yaml", folder) is None
+
+
+def test_a_kit_states_the_revision_of_the_plan_it_was_written_from(versioned):
+    from tvbo.cli.workflow import _write_plan_revision
+
+    root, git, _commit = versioned
+    kit = root / "work" / "kit"
+    (kit / "spec").mkdir(parents=True)
+    _write_plan_revision(kit, root / "Demo.yaml")
+    assert provenance.plan_revision(kit / "spec" / "exp-1.yaml", kit) == git("rev-parse", "HEAD")
+
+
+def test_a_gathered_run_names_what_each_of_its_parts_ran_with(study):
+    """The process that gathers the parts may run on another machine and at another commit."""
+    root, container = study
+    parts = []
+    for part, (processor, revision) in enumerate([("one", "a1"), ("two", "a1"), ("one", None)]):
+        parts.append(container.with_name(f"part-{part}_result.h5"))
+        environment = datamodel.SoftwareEnvironment(name="e", cpu_model=processor)
+        provenance.emit(container=parts[-1], produced_by="tvbo:exp/D/exp-3", environment=environment, plan_revision=revision)
+    run = provenance.run_of_parts(parts, root)
+    assert (run["environment"].cpu_model, run["environment"].gpu_model, run["plan_revision"]) == ("one, two", None, "a1")
+
+
+@pytest.mark.parametrize(
+    ("commands", "stated"),
+    [
+        (["run a.yaml --shard=0/2 -o out", "run a.yaml --shard=1/2 -o out"], "run a.yaml --shard=… -o out"),
+        (["run a.yaml --pin=M.g=0.5 -o g1", "run a.yaml --pin=M.g=1.0 -o g2"], "run a.yaml --pin=M.g=… -o …"),
+        (
+            ["run a.yaml --pin=a=1 --pin=b=1 -o r/a=1/b=1", "run a.yaml --pin=a=2 --pin=b=1 -o r/a=2/b=1"],
+            "run a.yaml --pin=a=… --pin=b=1 -o …",
+        ),
+        (["run a.yaml --shard=0/2", "run a.yaml --smoke"], "run a.yaml --shard=0/2 && run a.yaml --smoke"),
+        ([], ""),
+    ],
+)
+def test_the_commands_of_the_parts_are_stated_once(commands, stated):
+    assert provenance._shared_command(commands) == stated
 
 
 def test_the_environment_travels_in_full_rather_than_by_name(study):
@@ -335,28 +492,14 @@ def test_the_activity_is_attributed_to_the_packages_that_carried_it_out(study):
     assert "tvbo" in agents and agents["tvbo"]
 
 
-def _with_tvbo_version(monkeypatch, release: str | None) -> None:
-    """Make the installed tvbo report *release*, or, for ``None``, make it a source tree that is not installed."""
-    installed = importlib.metadata.version
-
-    def version(name):
-        if name != "tvbo":
-            return installed(name)
-        if release is None:
-            raise importlib.metadata.PackageNotFoundError(name)
-        return release
-
-    monkeypatch.setattr(importlib.metadata, "version", version)
-
-
 def test_runs_on_different_releases_are_different_agents(study, monkeypatch):
     """One agent per package at the version that ran, so a run is never credited to a release it did not use."""
     root, container = study
     other = container.parent / "exp-4_model-Kuramoto_result.h5"
     other.write_bytes(container.read_bytes())
     _record(study)
-    here = importlib.metadata.version("tvbo")
-    _with_tvbo_version(monkeypatch, "0.0.1")
+    here = tvbo.__version__
+    monkeypatch.setattr(tvbo, "__version__", "0.0.1")
     provenance.emit(container=other, produced_by="tvbo:exp/Demo/exp-4")
     graph = provenance.provenance_graph(root)
     versions = {n["id"]: n["version"] for n in graph["nodes"] if n["label"] == "tvbo"}
@@ -366,11 +509,15 @@ def test_runs_on_different_releases_are_different_agents(study, monkeypatch):
 
 
 def test_a_run_of_an_uninstalled_tvbo_still_names_its_plan(study, monkeypatch):
-    """A source tree on the path has no installed version to record, and the run it made followed a recipe all the same."""
-    _with_tvbo_version(monkeypatch, None)
+    """A source tree on the path is not installed, and the run it made is credited to the version it states and followed a recipe all the same."""
+
+    def not_installed(name):
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(importlib.metadata, "version", not_installed)
     root, _ = _record(study)
     plans = {e["target"]: e["plan"] for e in provenance.provenance_graph(root)["edges"] if "plan" in e}
-    assert plans == {"agent:tvbo": "tvbo:exp/Demo/exp-3"}
+    assert plans == {f"agent:tvbo@{tvbo.__version__}": "tvbo:exp/Demo/exp-3"}
 
 
 def test_a_container_that_is_a_link_keeps_its_name_in_the_study(study):
