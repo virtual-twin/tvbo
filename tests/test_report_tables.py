@@ -305,6 +305,7 @@ TARGETS_MD = """
 | T2 | Time-to-peak vs myelin | 4e | core | dec | short |
 | T3 | Mass-model comparison | 4a, 4b | extended | mech | out |
 | T4 | Individual surfaces | Supp 3 | extended | — | blocked |
+| T5 | Spectra under noise | 5a | core | dec | not attempted |
 
 ## F. Why each shortfall target falls short
 
@@ -324,7 +325,7 @@ def _scorecard():
 
 def test_the_scorecard_reads_every_target_and_its_reason():
     sc = _scorecard()
-    assert len(sc.rows) == 4
+    assert len(sc.rows) == 5
     assert sc.reasons["T4"] == "Behind a data-use agreement."
 
 
@@ -332,6 +333,8 @@ def test_a_shortfall_verdict_is_spelled_out_not_abbreviated():
     sc = _scorecard()
     assert sc.verdict(sc.of("short")[0]) == "short of criterion"
     assert sc.verdict(sc.of("blocked")[0]) == "input unobtainable"
+    assert sc.verdict(sc.of("out")[0]) == "out of scope"
+    assert sc.verdict(sc.of("not attempted")[0]) == "not attempted"
 
 
 def test_each_target_is_counted_in_exactly_one_cell_of_the_tally():
@@ -349,7 +352,7 @@ def test_the_tier_column_never_carries_an_outcome_word():
     assert not (tiers & set(sc.verdicts)), f"tier vocabulary overlaps outcomes: {tiers}"
 
 
-def test_the_three_shortfall_kinds_are_reported_separately():
+def test_the_four_shortfall_kinds_are_reported_separately():
     """Each non-met outcome gets its own led group, in the order failure-first.
 
     Asserted through ``VERDICTS`` rather than against literal headings, so rewording a label cannot silently turn this into a test of nothing.
@@ -357,10 +360,24 @@ def test_the_three_shortfall_kinds_are_reported_separately():
     from tvbo.utils.report import VERDICTS
 
     prose = _scorecard().shortfall_prose()
-    assert prose.count("**") >= 6  # a bold lead per group
-    leads = [prose.lower().find(VERDICTS[v]) for v in ("short", "out", "blocked")]
+    assert prose.count("**") >= 8  # a bold lead per group
+    leads = [prose.lower().find(f"{VERDICTS[v]} (") for v in ("short", "not attempted", "out", "blocked")]
     assert all(i >= 0 for i in leads), f"a shortfall group is unlabelled: {leads}"
     assert leads == sorted(leads), "failure must be led first, never buried after a scope decision"
+
+
+def test_a_public_build_stops_on_a_target_that_is_not_attempted_and_an_internal_one_names_it(monkeypatch):
+    """Only `not attempted` stops the public build; `out` and `blocked` pass with their reasons."""
+    from tvbo.utils.report import Scorecard, require_attempted
+
+    sc = _scorecard()
+    monkeypatch.setenv("QUARTO_DOCUMENT_FILE", "report_internal.qmd")
+    assert [r["ID"] for r in require_attempted(sc)] == ["T5"]
+    monkeypatch.setenv("QUARTO_DOCUMENT_FILE", "report.qmd")
+    with pytest.raises(RuntimeError, match=r"T5 \(Spectra under noise\)"):
+        require_attempted(sc)
+    complete = Scorecard("\n".join(line for line in TARGETS_MD.splitlines() if not line.startswith("| T5")))
+    assert require_attempted(complete) == []
 
 
 def test_a_target_with_no_recorded_reason_says_so_rather_than_going_blank():

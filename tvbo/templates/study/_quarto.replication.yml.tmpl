@@ -1,9 +1,9 @@
-# Seeded as docs/_quarto.yml: one project, two entries — report.qmd builds the public report.pdf and report_internal.qmd the git-ignored A/B build, which is why neither carries front matter (see the header of report.qmd).
+# Seeded as docs/_quarto.yml: one project, two entries — report.qmd builds the public report.pdf and report_internal.qmd the git-ignored A/B build, which is why neither carries front matter (see the header of report.qmd). The internal entry is listed first, so it is built before the public one stops on a target that is not attempted.
 project:
   type: default
   render:
-    - report.qmd
     - report_internal.qmd
+    - report.qmd
 title: "TVBO replication of <Author> et al. (<Year>)"
 subtitle: "*<Paper title>* (<venue>), replicated with a single declarative tvbo recipe"
 format:

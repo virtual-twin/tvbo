@@ -67,6 +67,13 @@ def test_a_placeholder_panel_states_no_number_and_a_panel_without_one_refuses_a_
         bsplot.compose_caption(_figure(tmp_path), tmp_path)
 
 
+def test_a_caption_opens_with_the_published_item_the_figure_follows(tmp_path):
+    figure = _figure(tmp_path, placeholder=True)
+    assert not bsplot.compose_caption(figure, tmp_path, titled=False).startswith("After")
+    figure.published_item = tvbo.datamodel.PublishedItem(reference="Toy2000", item="Fig. 1a")
+    assert bsplot.compose_caption(figure, tmp_path, titled=False).startswith("After Fig. 1a of @Toy2000. Group means.")
+
+
 def test_the_command_prints_the_caption_of_every_figure_and_writes_nothing(tmp_path):
     figure = _figure(tmp_path)
     _write_groups(tmp_path, 663.0)
