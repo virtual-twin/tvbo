@@ -84,9 +84,66 @@ def test_the_rim_is_not_cut_at_the_edge_of_the_axes(study):
     assert not any(p.get_clip_on() for p in _outline(_axes(study)))
 
 
-def test_a_region_below_the_scale_takes_the_under_colour(study):
-    """The colour map paints values under `vmin` in the declared colour; unset it paints them in its lowest colour."""
-    (image,) = _axes(study, under_color="#c0c0c0").images
-    assert image.cmap.get_under() == pytest.approx(to_rgba("#c0c0c0"))
-    (plain,) = _axes(study).images
-    assert plain.cmap.get_under() == pytest.approx(plain.cmap(0.0))
+def _colour_at(ax, x, z):
+    """The colour of the topmost image of *ax* that covers the point, as drawn."""
+    for image in reversed(ax.images):
+        left, right, bottom, top = image.get_extent()
+        data = image.get_array()
+        row = round((z - bottom) / (top - bottom) * (data.shape[0] - 1))
+        column = round((x - left) / (right - left) * (data.shape[1] - 1))
+        if 0 <= row < data.shape[0] and 0 <= column < data.shape[1]:
+            colour = image.to_rgba(data)[row, column]
+            if colour[3] > 0:
+                return colour
+    return None
+
+
+@pytest.fixture(params=["behind", "at zero", "tilted"])
+def covered(request, study):
+    """The study with `seed` wholly behind `target` along the view, plainly, at the value 0, or in a segmentation tilted against the world axes."""
+    import nibabel as nib
+
+    from tvbo.data.dataref import analysis_container_path
+    from tvbo.utils.study_layout import study_path
+
+    path = str(study / "atlas-two_dseg.nii.gz")
+    affine = nib.load(path).affine
+    seg = np.zeros((20, 24, 20), dtype=np.int16)
+    seg[3:17, 6:12, 4:16] = 2
+    seg[7:13, 14:18, 7:13] = 1
+    if request.param == "tilted":
+        angle = np.deg2rad(15.0)
+        turn = np.eye(4)
+        turn[1:3, 1:3] = [[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]]
+        affine = turn @ affine
+    nib.save(nib.Nifti1Image(seg, affine), path)
+    if request.param == "at zero":
+        xr.Dataset({"distance": ("region", [0.0, 2.0])}, coords={"region": ["seed", "target"]}).to_netcdf(
+            analysis_container_path(study_path("results", root=study), "distances"), engine="h5netcdf"
+        )
+    centre = nib.affines.apply_affine(affine, [9.5, 15.5, 9.5])
+    beside = nib.affines.apply_affine(affine, [4.0, 8.5, 9.5])
+    return study, (centre[0], centre[2]), (beside[0], beside[2])
+
+
+@pytest.mark.parametrize("projection", ["absmax", "max", "mean"])
+def test_a_region_below_the_scale_is_drawn_in_front(covered, projection):
+    """The region below `vmin` takes the declared colour over its whole outline though another region covers it, the other keeps its own, and the limits of the axes stay those of the panel without it."""
+    study, seed, target = covered
+    drawn, plain = (_axes(study, intensity_projection=projection, **volume) for volume in ({"under_color": "#c02020"}, {}))
+    assert _colour_at(drawn, *seed) == pytest.approx(to_rgba("#c02020"))
+    assert _colour_at(drawn, *target) == pytest.approx(_colour_at(plain, *target))
+    assert (drawn.get_xlim(), drawn.get_ylim()) == (plain.get_xlim(), plain.get_ylim())
+
+
+def test_the_layer_on_top_lies_on_the_same_voxels(study):
+    """Bsplot fits an image to the voxels it holds, so a layer of the low region alone would be shifted against the map."""
+    below, above = _axes(study, under_color="#c02020").images
+    assert above.get_extent() == below.get_extent()
+    assert above.get_array().shape == below.get_array().shape
+
+
+def test_an_undeclared_under_colour_draws_no_second_image(study):
+    """Unset, a region below the scale keeps the scale's lowest colour."""
+    (image,) = _axes(study).images
+    assert image.cmap.get_under() == pytest.approx(image.cmap(0.0))
