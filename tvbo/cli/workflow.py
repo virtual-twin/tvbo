@@ -2001,10 +2001,9 @@ def _kits_root(spec: str) -> Path:
 
 def _write_plan_revision(out_dir: Path, source: Path | None) -> None:
     """Write the revision of *source* into the kit at *out_dir* for its runs to record (:func:`tvbo.data.provenance.plan_revision`), empty where *source* has none, so that a kit inside a repository does not take that repository's."""
-    from tvbo.data.provenance import REVISION_FILE, plan_revision
+    from tvbo.data.provenance import REVISION_FILE
 
-    root = _study_run.provenance_root(str(source), None) if source is not None else None
-    revision = plan_revision(source, root) if source is not None else None
+    revision = _study_run.followed_revision(source, _study_run.provenance_root(str(source), None)) if source else None
     (out_dir / REVISION_FILE).write_text(f"{revision or ''}\n", encoding="utf-8")
 
 

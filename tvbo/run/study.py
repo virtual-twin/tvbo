@@ -360,7 +360,7 @@ def provenance_ctx(
 ) -> dict:
     """What a run needs in hand to record itself beside each container it writes; *owner* is the study (or lone experiment) the records name, and *experiment* the experiment the run is about to run whole, if it runs one: a run of part of one (:attr:`RunOptions.as_declared`) records no digest.
 
-    Always built. The record goes into the container's own sidecar, which is a product of the run and never tracked, so remembering what happened costs one key in a file the run was writing anyway — there is nothing for a study to switch off. ``plan`` is the recipe *spec* named as the records name every file (:func:`tvbo.data.provenance.entity_name`), the document each run followed; a spec that is not a file, such as a curated experiment run by name, has none. ``plan_revision`` is its version when the run starts (:func:`tvbo.data.provenance.plan_revision`). ``experiment_yaml_hash`` is *experiment* with its overrides applied, digested before pinning or running can touch it, a pin its own axis reads from a reference included. A field that cannot be read is left out with a warning (:func:`_for_the_record`).
+    Always built. The record goes into the container's own sidecar, which is a product of the run and never tracked, so remembering what happened costs one key in a file the run was writing anyway — there is nothing for a study to switch off. ``plan`` is the recipe *spec* named as the records name every file (:func:`tvbo.data.provenance.entity_name`), the document each run followed; a spec that is not a file, such as a curated experiment run by name, has none. ``plan_revision`` is its version when the run starts (:func:`followed_revision`). ``experiment_yaml_hash`` is *experiment* with its overrides applied, digested before pinning or running can touch it, a pin its own axis reads from a reference included. A field that cannot be read is left out with a warning (:func:`_for_the_record`).
     """
     from tvbo.data import provenance
 
@@ -369,9 +369,7 @@ def provenance_ctx(
     return {
         "study_root": root,
         "plan": provenance.entity_name(document, root) if document is not None else None,
-        "plan_revision": _for_the_record(f"revision of {document.name}", provenance.plan_revision, document, root)
-        if document is not None
-        else None,
+        "plan_revision": followed_revision(document, root) if document is not None else None,
         "experiment_yaml_hash": _for_the_record(
             f"digest of experiment {getattr(experiment, 'id', '?')}", provenance.experiment_digest, experiment
         )
@@ -381,6 +379,36 @@ def provenance_ctx(
         "started_at": provenance.now(),
         "declared": tuple(r["package"] for r in declared_requirements(owner) if r["package"]),
     }
+
+
+_REVISIONS: ContextVar[dict | None] = ContextVar("tvbo_revisions", default=None)
+
+
+@contextmanager
+def _one_revision(places=()):
+    """The scope of one run, of a study or of the tree of studies it is part of, in which :func:`followed_revision` reads each document's revision once, that of each ``(spec, root)`` of *places* as it opens, so a commit made while the run computes is not recorded for what follows it."""
+    if _REVISIONS.get() is not None:
+        yield
+        return
+    token = _REVISIONS.set({})
+    try:
+        for spec, root in places:
+            if (document := spec_file(spec)) is not None:
+                followed_revision(document, provenance_root(spec, None, base=root))
+        yield
+    finally:
+        _REVISIONS.reset(token)
+
+
+def followed_revision(document: Path, root: Path) -> str | None:
+    """The revision of *document* a run of the study at *root* records (:func:`tvbo.data.provenance.plan_revision`), the one its run began with where it is part of one (:func:`_one_revision`)."""
+    from tvbo.data.provenance import plan_revision
+
+    held = _REVISIONS.get()
+    held = {} if held is None else held
+    if document not in held:
+        held[document] = _for_the_record(f"revision of {document.name}", plan_revision, document, root)
+    return held[document]
 
 
 def _for_the_record(missing: str, read, *arguments):
@@ -1734,6 +1762,7 @@ def run_study(
     produced = [analysis_name(a) for a in running]
     ran = [i for r in records for i in experiment_ids(r)]
     with (
+        _one_revision(),
         declared_checked(_running(study, records, running)),
         _reading_sample(spec, out_dir, base, options, experiments=ran, analyses=produced),
     ):
@@ -1878,13 +1907,15 @@ def run_tree(
     options = RunOptions(backend=backend)
     # A failed analysis stage means the containers the manifest reads are stale or absent, so emitting from them would report a number the run did not produce. Every study is attempted first — one broken study should not hide the state of the others.
     failed: list[str] = []
-    for label, nested, source, root in nested_places(inv, spec, base, to_run):
-        logger.info(f"=== study: {label} ({source}) ===")
-        if not run_study(nested, source, base=root, options=options, figures=figures):
-            failed.append(label)
+    places = nested_places(inv, spec, base, to_run)
+    with _one_revision([(spec, base), *((source, root) for _, _, source, root in places)]):
+        for label, nested, source, root in places:
+            logger.info(f"=== study: {label} ({source}) ===")
+            if not run_study(nested, source, base=root, options=options, figures=figures):
+                failed.append(label)
 
-    if not run_study(inv, spec, out_dir, base=base, options=options, figures=figures):
-        failed.append(getattr(inv, "title", None) or spec)
+        if not run_study(inv, spec, out_dir, base=base, options=options, figures=figures):
+            failed.append(getattr(inv, "title", None) or spec)
     if failed:
         raise StudyRunError(
             "analysis stage failed for: "
