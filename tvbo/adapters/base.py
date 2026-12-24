@@ -652,7 +652,7 @@ class BaseAdapter:
 
     @property
     def backend(self) -> str:
-        """This backend's name as an error message spells it: the adapter's class name without its suffix."""
+        """This backend's name as an error message spells it and as its tool's record is found by: the adapter's class name without its suffix."""
         return type(self).__name__.removesuffix("Adapter")
 
     def delayed_couplings(self) -> list[str]:
@@ -671,8 +671,11 @@ class BaseAdapter:
     def refuse_unrenderable(self) -> None:
         """Raise where this backend's templates would drop part of the declaration and emit well-formed code for the rest.
 
-        Here this is `refuse_missing_edge_attributes`: a delayed coupling over a network with no tract lengths is the case every backend here would otherwise integrate instantaneous and report as a success. A backend overrides it, calling up, to name what else its templates do not lower and its record cannot say, because code that compiles and then answers a different question is indistinguishable from support to every caller that does not already know the answer.
+        Here this is what the backend's record does not list (`tvbo.semantics.refuse_unsupported`), so an adapter called directly is held to it as one the registry calls, and `refuse_missing_edge_attributes`: a delayed coupling over a network with no tract lengths is the case every backend here would otherwise integrate instantaneous and report as a success. A backend overrides it, calling up, to name what else its templates do not lower and its record cannot say, because code that compiles and then answers a different question is indistinguishable from support to every caller that does not already know the answer.
         """
+        from tvbo.semantics import refuse_unsupported
+
+        refuse_unsupported(self.experiment, self.backend)
         self.refuse_missing_edge_attributes()
 
     def get_network_info(self) -> dict:

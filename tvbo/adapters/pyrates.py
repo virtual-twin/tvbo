@@ -289,6 +289,8 @@ class PyRatesAdapter(BaseAdapter):
 
         from tvbo.data.types import ExperimentResult
 
+        self.refuse_unrenderable()
+
         # Fix networkx 3.4+ backend dispatch conflict
         _patch_pyrates_networkx_backend()
 

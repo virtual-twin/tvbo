@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING
 from tvbo.adapters.base import BaseAdapter, on_the_measurement_clock
 
 if TYPE_CHECKING:
-    from tvbo.classes.experiment import SimulationExperiment
     from tvbo.data.types import ExperimentResult
 
 
@@ -33,39 +32,30 @@ def _strip_plot_lines(code: str) -> str:
     return "\n".join(lines)
 
 
-class DiffEqAdapter:
+class DiffEqAdapter(BaseAdapter):
     """Adapter for running SimulationExperiment via DifferentialEquations.jl.
 
     Renders the Julia DifferentialEquations template, executes it via juliacall, and returns a TVBO TimeSeries.
     """
 
-    def __init__(self, experiment: SimulationExperiment):
-        self.experiment = experiment
+    TEMPLATE = "tvbo-julia-DifferentialEquations.jl.mako"
 
-    def render_code(self, **kwargs) -> str:
-        """Render Julia code for this experiment.
+    def prepare_context(self) -> dict:
+        """What the script's template reads: the experiment, its model and the window.
 
         Reads the experiment and does not modify it, like every other renderer: a model is normalised when it is built, and re-normalising here made the emitted source depend on how many times it had already been rendered. The time span opens at ``-transient_time``, so the settle ends and the measured window opens at ``t = 0`` as on every backend.
         """
-        from tvbo import templates
-
         exp = self.experiment
-        model = exp.dynamics
-        window = BaseAdapter(exp).get_integration_info()
-
-        ctx = {
+        window = self.get_integration_info()
+        return {
             "experiment": exp,
-            "model": model,
+            "model": exp.dynamics,
             "duration": window["duration"],
             "transient_time": window["transient_time"],
             "dt": window["dt"],
             "plot": False,
             "fout": False,
         }
-        ctx.update(kwargs)
-
-        template = templates.lookup.get_template("tvbo-julia-DifferentialEquations.jl.mako")
-        return template.render(**ctx)
 
     def run(self, **kwargs) -> ExperimentResult:
         """Run simulation using DifferentialEquations.jl.

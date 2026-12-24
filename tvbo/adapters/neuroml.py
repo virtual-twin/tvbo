@@ -3345,7 +3345,9 @@ class NeuroMLAdapter(BaseAdapter):
         super().__init__(source)
 
     def refuse_unrenderable(self) -> None:
-        """`BaseAdapter.refuse_unrenderable`, a model with a mode axis, and an input a declared settle cannot be run ahead of.
+        """`BaseAdapter.refuse_unrenderable`, a connectome, a model with a mode axis, and an input a declared settle cannot be run ahead of.
+
+        Only populations listed under `nodes` and wired under `edges` are lowered to LEMS, so nodes declared by a matrix, a generator or a count would be emitted as one population.
 
         A LEMS component type holds one scalar per state variable and its expressions have no array operation, so a model of several modes would be emitted as one mode, with `mode_dot` and `mode_sum` written into the document as calls LEMS does not have.
 
@@ -3353,9 +3355,15 @@ class NeuroMLAdapter(BaseAdapter):
 
         Raises:
             ValueError: Where the network lacks an edge attribute this backend reads, or the dynamics have more than one mode.
-            NotImplementedError: If the experiment declares a positive ``transient_time`` and an input `settle_refusal` names.
+            NotImplementedError: If the experiment needs what the backend's record does not list, declares several nodes other than as listed populations and edges, or declares a positive ``transient_time`` and an input `settle_refusal` names.
         """
         super().refuse_unrenderable()
+        network = getattr(self.experiment, "network", None)
+        nodes = declared_node_count(network)
+        if nodes > 1 and not (network.nodes and network.edges):
+            raise NotImplementedError(
+                f"the {self.backend} backend integrates the populations a network declares node by node, and this experiment declares its {nodes} nodes by a matrix, a generator or a count. List them under `nodes` and wire them under `edges`, or run it on a backend that lowers a connectome (tvb, tvboptim, jax, python, pyrates)."
+            )
         dynamics = getattr(self.experiment, "dynamics", None)
         modes = int(getattr(dynamics, "number_of_modes", None) or 1)
         if modes > 1:
@@ -3365,7 +3373,6 @@ class NeuroMLAdapter(BaseAdapter):
         settle = self.get_integration_info()["transient_time"]
         if not settle:
             return
-        network = getattr(self.experiment, "network", None)
         pending = [self.experiment.dynamics, *(getattr(network, "dynamics", None) or {}).values()]
         while pending:
             dynamics = pending.pop()
@@ -3611,6 +3618,7 @@ class NeuroMLAdapter(BaseAdapter):
         if backend not in self._BACKENDS:
             raise ValueError(f"Unknown NeuroML backend {backend!r}. Supported: {', '.join(sorted(self._BACKENDS))}")
 
+        self.refuse_unrenderable()
         uses_std = self.experiment and self.experiment.dynamics and _uses_neuroml_types(self.experiment.dynamics)
 
         # Check for standard-type network (cell types in network.dynamics)
@@ -3656,13 +3664,6 @@ class NeuroMLAdapter(BaseAdapter):
             sv_names = list(ctx["svs"].keys())
             net_ctx = ctx.get("net_ctx")
             cell_contexts = ctx.get("cell_contexts", {})
-            if net_ctx is None:
-                # Only explicit populations and edges are lowered to LEMS; a connectome declared as a matrix or a generator would be emitted as one population.
-                nodes = declared_node_count(self.experiment.network)
-                if nodes > 1:
-                    raise NotImplementedError(
-                        f"the {self.backend} backend integrates the populations a network declares node by node, and this experiment declares its {nodes} nodes by a matrix, a generator or a count. List them under `nodes`, or run it on a backend that lowers a connectome (tvb, tvboptim, jax, python, pyrates)."
-                    )
 
         xml = self.render_code(use_standard_types=True, **kwargs)
 

@@ -80,6 +80,10 @@ def run_cuda(
     Returns:
         Dict with 'tavg', 'n_node', 'n_steps', 'dt'
     """
+    from tvbo.semantics import refuse_unsupported
+
+    refuse_unsupported(experiment, "cuda")
+
     import pycuda.driver as cuda
     import pycuda.gpuarray as gpuarray
 
