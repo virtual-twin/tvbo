@@ -235,9 +235,16 @@ def _render_rateml_python(exp, **kw):
 
 
 def _render_rateml_cuda(exp, **kw):
+    from tvbo.adapters.base import dynamics_library
     from tvbo.classes.experiment import templates
+    from tvbo.codegen.code import _CKeywordsMixin, refuse_declared_names
+    from tvbo.export.registry import _VARIABLES
+    from tvbo.templates.rateml.utils import KERNEL_NAMES
 
     _refuse_declared_delays(exp, "cuda")
+    refuse_declared_names(dynamics_library(exp).values(), _CKeywordsMixin.reserved_words, "a reserved word of C", _VARIABLES)
+    taken = KERNEL_NAMES | {f"d{state}" for state in exp.dynamics.state_variables}
+    refuse_declared_names([exp.dynamics], taken, "a name the CUDA kernel defines itself", _VARIABLES)
     template = templates.lookup.get_template("rateml/tvbo-rateml-cuda.c.mako")
     return template.render(model=exp.dynamics, experiment=exp, **kw)
 
