@@ -455,6 +455,13 @@ def figure_label(figure) -> tuple[str, int]:
     return (kind, int(number))
 
 
+def item_label(item: str) -> tuple[str, int]:
+    """The kind and number of a display item as its publication labels it (``Fig. 3a``, ``Supplementary Fig. 4``, ``S1 Fig``, ``Extended Data Fig. 2``), in the terms of :func:`figure_label`; the kind is read from the words before the number, so ``Figure 2, figure supplement 1`` is main figure 2."""
+    before, digits = re.match(r"(\D*)(\d*)", item).groups()
+    kind = "EDF" if re.search(r"(?i)extended|EDF", before) else "Supp" if re.search(r"(?i)supp|\bS$", before) else "Fig"
+    return kind, int(digits or 0)
+
+
 def figure_title(figure) -> str:
     """A figure's heading: the paper's number, or its own name where it has none.
 
@@ -660,20 +667,13 @@ def report_figure(
 VERDICTS = {
     "met": "met",
     "short": "short of criterion",
-    "out": "not attempted",
+    "not attempted": "not attempted",
+    "out": "out of scope",
     "blocked": "input unobtainable",
 }
-"""The four outcomes a replication target can have.
+"""The five outcomes a replication target can have, each under the label a reader sees.
 
-`short` is the only one that is a failure of the replication: it was run and missed. `out` was
-declared before running and covers two cases its row must separate — the target tests nothing
-another target does not, or it is in scope and simply not done yet. `blocked` is an input that
-cannot be obtained. Collapsing them lets a scope decision read as a failure, and a failure hide
-inside a scope decision.
-
-`out` is labelled *not attempted* rather than *out of scope* precisely because of that second
-case: a target still owed is not a target judged unnecessary, and a column header saying
-"out of scope" would quietly assert the stronger claim for both.
+`short` is the only one that is a failure of the replication: it was run and missed. The other three have no run and differ in what would change them. `not attempted` is in scope and waits only for the study's own work, which is why it alone stops a public build (:func:`require_attempted`). `out` is excluded by a scope decision whose reason is stated, and `blocked` waits for something outside the study that its reason names. Collapsing them lets a scope decision read as a failure, an open commitment read as a closed decision, and a failure hide inside either.
 """
 
 TIERS = ("core", "extended")
@@ -685,7 +685,7 @@ the table is counting two things or one.
 """
 
 
-SCORED_VERDICTS = {"met": "met", "short": "short", "not run": "out", "out": "out", "blocked": "blocked"}
+SCORED_VERDICTS = {"met": "met", "short": "short", "not run": "not attempted", "out": "out", "blocked": "blocked"}
 """The outcome of :data:`VERDICTS` each status of a scorecard container (:mod:`tvbo.analysis.targets`) reads as: a target not run yet is not attempted."""
 
 
@@ -863,7 +863,7 @@ class Scorecard:
     def figure_callout(self, figure, scored_in: str = "@sec-scorecard") -> str:
         """A figure's verdict, assembled from the outcome of every target it carries.
 
-        Red is reserved for a target that was attempted and missed. A declared scope decision is not a failure of the figure, and an unobtainable input is a gap in the data — both are yellow, and a figure whose targets all met is green.
+        Red is reserved for a target that was attempted and missed. A target without a run is not a failure of the figure, whichever of the three reasons it has: a figure none of whose targets met is yellow, and a figure whose targets all met is green.
         """
 
         def names(rows):
@@ -875,25 +875,22 @@ class Scorecard:
             by.setdefault(row["Status"].strip(), []).append(row)
         if not by:
             return ""
-        met, short = by.get("met", []), by.get("short", [])
-        out, blocked = by.get("out", []), by.get("blocked", [])
-        kind = "important" if short else "warning" if (out or blocked) and not met else "note"
-        said = []
-        if met:
-            said.append(f"{names(met)} met")
-        if short:
-            said.append(f"{names(short)} attempted and short of its criterion")
-        if out:
-            said.append(f"{names(out)} declared unattempted")
-        if blocked:
-            said.append(f"{names(blocked)} blocked on an unobtainable input")
-        tail = f" Each is scored in {scored_in}." if (short or out or blocked) else ""
+        wording = {
+            "met": "met",
+            "short": "attempted and short of its criterion",
+            "not attempted": "not attempted",
+            "out": "declared out of scope",
+            "blocked": "blocked on an unobtainable input",
+        }
+        said = [f"{names(by[status])} {words}" for status, words in wording.items() if status in by]
+        kind = "important" if "short" in by else "note" if "met" in by else "warning"
+        tail = f" Each is scored in {scored_in}." if set(by) - {"met"} else ""
         return f"::: {{.callout-{kind}}}\n{'; '.join(said)}.{tail}\n:::\n"
 
     def shortfall_prose(self) -> str:
         """The shortfall, as one paragraph per outcome — never one undifferentiated list.
 
-        Separate paragraphs are what stop a scope decision reading as a failure. The default wording states what each outcome means before naming its targets; reword it in the report if a study needs to, but keep the three groups apart.
+        Separate paragraphs are what stop a scope decision reading as a failure. The default wording states what each outcome means before naming its targets; reword it in the report if a study needs to, but keep the four groups apart.
         """
 
         def sentences(rows):
@@ -909,20 +906,19 @@ class Scorecard:
                     "criterion written for them, so they are the replication's own shortfall.",
                 ),
                 (
+                    "not attempted",
+                    "In scope and {}",
+                    "Nothing was run here and nothing failed. Only this study's own remaining work stands between each of these targets and a run.",
+                ),
+                (
                     "out",
                     "Declared {}",
-                    "Nothing was attempted here and nothing failed. Each "
-                    "row says which of two things it is: a target judged, before anything was run, to "
-                    "add no test of the paper's claims that another target does not already make, or "
-                    "one that is in scope and simply not done yet. The first is a closed decision, the "
-                    "second an open commitment, and the row must not blur them.",
+                    "Nothing was run here and nothing failed. Each was excluded by a decision made before anything was run, and its row states the reason.",
                 ),
                 (
                     "blocked",
-                    "Blocked — {}",
-                    "These would be in scope, and the "
-                    "method for them is the one already used elsewhere in this replication. What is "
-                    "missing is data we cannot get.",
+                    "Blocked: {}",
+                    "These are in scope and wait for something outside the study, which each row names.",
                 ),
             ],
         )
@@ -932,6 +928,18 @@ class Scorecard:
             if rows:
                 blocks.append(f"**{title} ({len(rows)}).** {lead} {sentences(rows)}\n")
         return "\n".join(blocks)
+
+
+def require_attempted(scorecard: Scorecard) -> list[dict]:
+    """The targets of *scorecard* that are ``not attempted``; in a public build they stop the render.
+
+    The internal build (:func:`is_internal`) renders at any time and gets the rows back, to name them and hold their panels with placeholders. A public build with one such target raises, naming each, because what reaches a reader is complete. ``out`` and ``blocked`` rows pass, each with its stated reason.
+    """
+    rows = scorecard.of("not attempted")
+    if rows and not is_internal():
+        names = ", ".join(f"{r['ID']} ({scorecard.headline(r)})" for r in rows)
+        raise RuntimeError(f"the public report is not rendered while a target is not attempted: {names}")
+    return rows
 
 
 def published_values_table(study, results_root, source_dir=None, digits: int = 4) -> str:

@@ -378,6 +378,7 @@ def study(
             *checks.stale_analyses(loaded, results_dir),
             *checks.cell_problems(loaded),
             *checks.missing_reference_images(loaded, recipe),
+            *checks.published_item_problems(loaded),
             *checks.typed_equations(documents, root),
             *checks.self_history(documents, root),
             *checks.pairs_problems(loaded, results_dir),

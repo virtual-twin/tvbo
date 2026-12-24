@@ -5379,7 +5379,7 @@ def _sentence(text: str) -> str:
 
 
 def compose_caption(figure, base_dir=None, *, titled: bool = True) -> str:
-    """Compose a figure's caption from its spec — the authored lead plus one clause per panel.
+    """Compose a figure's caption from its spec — the published item it follows, the authored lead, and one clause per panel.
 
     Each panel contributes ``(letter) label <Panel.description> <caption annotations>`` in the order of the letters, the caption annotations' numbers read from the containers under *base_dir* (:func:`_caption_annotations`), the letter taken from the same identity the panel draws (:func:`_letter_identity`) so caption and figure cannot disagree. Cells sharing a paper letter share its clause, each adding only what the clause does not already say, so a grid does not repeat one descriptor per cell and a sibling's authored prose is not dropped with its letter. A sibling that authors no prose and derives no descriptor contributes nothing at all: its drawn title is a label on the figure, not a sentence in the caption. A lettered panel no part of which says anything gets no clause, so its letter does not stand alone. Only where no cell of a letter has a description does the clause state what the panel's layers draw instead (:func:`_panel_descriptor`), so a caption never says one thing twice. Where the figure has a description and none of its panels has one, that description is the whole account of the panels and only their caption annotations join it. The authored ``Figure.description`` (lead) and ``Panel.description`` (per-panel interpretation) are the only parts a human writes. *titled* opens the caption with the bold ``Figure.label``; a float that a document numbers itself leaves it out.
     """
@@ -5389,6 +5389,9 @@ def compose_caption(figure, base_dir=None, *, titled: bool = True) -> str:
     label = getattr(figure, "label", None)
     if label and titled:
         lead.append(f"**{str(label).strip()}.**")  # journal convention: a bold figure title
+    published = getattr(figure, "published_item", None)
+    if published is not None:
+        lead.append(f"After {published.item} of @{published.reference}.")
     lead.append(_sentence(getattr(figure, "description", None) or ""))
     clauses: list[list] = []  # [rank of the letter, text]
     seen: set[str] = set()

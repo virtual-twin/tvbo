@@ -6,6 +6,7 @@ figures:
   - name: <Study>_Fig2_sweep
     description: "K-sweep: order parameter (heatmap) and the mean branch (line)."
     reference_image: sourcedata/original_study/img/fig02.png   # the uncut published figure the A/B sets ours against
+    published_item: {reference: <Citekey>, item: "Fig. 2"}     # opens the composed caption: "After Fig. 2 of @<Citekey>."
     layout: aab/ccb              # a spans top-left, b is a tall right column, c bottom-left
     width: 96.0                  # physical print size in mm, measured off the original
     height: 76.0
