@@ -18,7 +18,8 @@ from typer.testing import CliRunner
 from tvbo.cli import app
 from tvbo.data import analysis_io
 from tvbo.data.dataref import AmbiguousContainerError, locate_exp_container, resolve_dataref
-from tvbo.data.types import reassemble_experiment_results
+from tvbo.data.provenance import _shared_command
+from tvbo.data.types import _recorded_pins, reassemble_experiment_results
 from tvbo.datamodel import Analysis, DataRef
 
 xr = pytest.importorskip("xarray")
@@ -139,6 +140,133 @@ def test_gathering_again_does_not_take_the_gathered_container_for_a_part(sweep, 
     xr.testing.assert_allclose(_results(cells / f"{STEM}.h5"), _results(whole))
 
 
+def _provenance(h5: Path) -> dict:
+    import yaml
+
+    return yaml.safe_load(h5.with_suffix(".yaml").read_text())["provenance"]
+
+
+@pytest.mark.parametrize("split", ["cells", "shards"])
+def test_the_gather_records_the_run_its_parts_recorded(sweep, tmp_path, split):
+    """A part that ran elsewhere counts with its own machine and versions, never with those of the process that gathers it, and the parts are together a run of the experiment as declared."""
+    import yaml
+
+    recipe, whole, cells = sweep
+    if split == "cells":
+        cells = _cells_copy(sweep, tmp_path)
+    else:
+        cells = tmp_path / "shards"
+        for shard in range(2):
+            _tvbo("run", recipe, f"--shard={shard:04d}/2", "-o", cells)
+    parts = sorted(cells.rglob("*_result.h5"))
+    for i, part in enumerate(parts):
+        _record_command(part, f"tvbo run spec.yaml --shard={i}/{len(parts)}")
+    away = parts[0].with_suffix(".yaml")
+    document = yaml.safe_load(away.read_text())
+    record = document["provenance"]
+    record["environment"] |= {"platform": "Elsewhere", "requirements": [{"name": "tvbo", "version": "0.0.1"}]}
+    record["activities"][0]["started_at"] = "2001-01-01T00:00:00+00:00"
+    away.write_text(yaml.safe_dump(document))
+    _tvbo("workflow", "finalize", cells, "-o", tmp_path / "out", "--stem", STEM, "--spec", recipe)
+    gathered, direct = _provenance(tmp_path / "out" / f"{STEM}.h5"), _provenance(whole)
+    here = direct["environment"]
+    assert gathered["environment"]["platform"] == f"Elsewhere, {here['platform']}"
+    versions = {r["name"]: r["version"] for r in gathered["environment"]["requirements"]}
+    installed = {r["name"]: r["version"] for r in here["requirements"]}
+    assert versions == {**installed, "tvbo": f"0.0.1, {installed['tvbo']}"}
+    assert gathered["activities"][0]["started_at"] == "2001-01-01T00:00:00+00:00"
+    assert gathered["activities"][0]["iri"] == direct["activities"][0]["iri"]
+    assert gathered["activities"][0]["command"].startswith("tvbo run spec.yaml --shard=… && ")
+    for field in ("experiment_yaml_hash", "outputs"):
+        assert gathered[field] == direct[field], field
+
+
+@pytest.mark.parametrize("option", ["--max-iterations 2", "--smoke", "--duration 5", "--set integration.step_size=0.5"])
+def test_the_record_of_a_gather_holds_no_digest_where_a_part_ran_another_experiment_than_declared(sweep, tmp_path, option):
+    recipe, _, _ = sweep
+    cells = _cells_copy(sweep, tmp_path)
+    _record_command(min(cells.glob("*/*_result.h5")), f"tvbo run spec.yaml --pin=Kuramoto.omega=0.05 {option}")
+    _tvbo("workflow", "finalize", cells, "-o", cells, "--stem", STEM, "--spec", recipe)
+    assert "experiment_yaml_hash" not in _provenance(cells / f"{STEM}.h5")
+
+
+def _drop_record(document: dict) -> None:
+    del document["provenance"]
+
+
+def _record_unknown_slot(document: dict) -> None:
+    document["provenance"]["environment"]["from_another_version"] = 1
+
+
+@pytest.mark.parametrize(("ran", "whole"), [((0, 1), True), ((0,), False)], ids=["every-share", "one-share"])
+def test_only_every_share_of_a_sharded_sweep_is_a_run_of_the_experiment(tmp_path, ran, whole):
+    """A smoke submission runs one array task and its gather follows, so the record of that gather claims no whole run."""
+    recipe = tmp_path / "recipe.yaml"
+    recipe.write_text(CHUNKED)
+    for shard in ran:
+        _tvbo("run", recipe, f"--shard={shard}/2", "-o", tmp_path / "shards" / str(shard))
+        _record_command(
+            next((tmp_path / "shards" / str(shard)).glob("*_result.h5")), f"tvbo run recipe.yaml --shard={shard}/2"
+        )
+    _tvbo("workflow", "finalize", tmp_path / "shards", "-o", tmp_path / "out", "--stem", STEM, "--spec", recipe)
+    assert ("experiment_yaml_hash" in _provenance(tmp_path / "out" / f"{STEM}.h5")) == whole
+
+
+@pytest.mark.parametrize(
+    ("change", "recorded"), [(_drop_record, True), (_record_unknown_slot, False)], ids=["absent", "unreadable"]
+)
+def test_a_part_whose_record_is_absent_or_unreadable_never_fails_the_gather(sweep, tmp_path, change, recorded):
+    """Without one part's record the run cannot be told to be the experiment as declared, so its record holds no digest; a record this version cannot read leaves the container without one."""
+    import yaml
+
+    recipe, _, _ = sweep
+    cells = _cells_copy(sweep, tmp_path)
+    sidecar = min(cells.glob("*/*_result.h5")).with_suffix(".yaml")
+    document = yaml.safe_load(sidecar.read_text())
+    change(document)
+    sidecar.write_text(yaml.safe_dump(document))
+    _tvbo("workflow", "finalize", cells, "-o", cells, "--stem", STEM, "--spec", recipe)
+    gathered = yaml.safe_load((cells / f"{STEM}.yaml").read_text())
+    assert ("provenance" in gathered) == recorded
+    assert "experiment_yaml_hash" not in gathered.get("provenance", {})
+
+
+def test_parts_without_a_record_leave_the_gathered_container_without_one(sweep, tmp_path, caplog):
+    import yaml
+
+    recipe, _, _ = sweep
+    cells = _cells_copy(sweep, tmp_path)
+    for h5 in cells.glob("*/*_result.h5"):
+        document = yaml.safe_load(h5.with_suffix(".yaml").read_text())
+        del document["provenance"]
+        h5.with_suffix(".yaml").write_text(yaml.safe_dump(document))
+    _tvbo("workflow", "finalize", cells, "-o", cells, "--stem", STEM, "--spec", recipe)
+    assert "provenance" not in yaml.safe_load((cells / f"{STEM}.yaml").read_text())
+    assert "none of its 3 parts holds one" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("values", "rows"),
+    [([0.1 + 0.2, 0.3], 1), ([1.0, np.inf], 2), ([1.0, np.nan], 2), ([0.0, 1e-300], 2), ([1, 2], 2)],
+)
+def test_only_values_a_rounding_apart_are_one_swept_value(values, rows):
+    from tvbo.data.types import _one_value_per_point
+
+    assert len(np.unique(_one_value_per_point(values))) == rows
+    single = _one_value_per_point(np.array([np.float32(0.1), np.nextafter(np.float32(0.1), np.float32(1))]))
+    assert single[0] == single[1]
+
+
+def test_a_point_near_zero_and_the_declared_ones_of_a_log_axis_keep_their_rows():
+    """Zero computed as 1e-17 on an axis reaching 0.6 is the declared zero, and declared points closer together than that stay apart."""
+    from tvbo.data.types import _one_value_per_point
+
+    np.testing.assert_array_equal(_one_value_per_point([-0.3, 0.0, -1.4e-17, 0.6], (-0.3, 0.0, 0.6)), [-0.3, 0, 0, 0.6])
+    log = [1e-20, 1e-18, 1.0]
+    np.testing.assert_array_equal(_one_value_per_point(log, log), log)
+    np.testing.assert_array_equal(_one_value_per_point([1.0, 5.0, np.inf], [1.0, np.inf]), [1.0, 5.0, np.inf])
+
+
 def test_a_reference_reads_the_gathered_container_and_refuses_ungathered_cells(sweep, tmp_path):
     recipe, _, _ = sweep
     cells = _cells_copy(sweep, tmp_path)
@@ -224,6 +352,14 @@ def _record_command(h5: Path, command: str | None) -> None:
     record = yaml.safe_load(sidecar.read_text())
     record["provenance"]["activities"] = [{"name": "run", "command": command}] if command else []
     sidecar.write_text(yaml.safe_dump(record))
+
+
+def test_an_axis_a_gathered_run_holds_is_no_pin_of_it(tmp_path):
+    """Its command states the values its parts do not share as one sign, and a result gathered from it is not placed by them."""
+    h5 = tmp_path / "part_result.h5"
+    h5.with_suffix(".yaml").write_text("provenance: {}\n")
+    _record_command(h5, _shared_command([f"tvbo run a.yaml --pin=M.g={g} --pin=M.a=2.0 -o g{g}" for g in (0.5, 1.0)]))
+    assert _recorded_pins(str(h5)) == {"M.a": 2.0}
 
 
 def _without_pinned_axis(cells: Path, command: str | None) -> None:
@@ -1270,3 +1406,24 @@ def test_a_cell_is_placed_by_its_pin_read_as_a_number_where_it_is_one(declared, 
 
     cells = place_pinned_cells(["a.h5", "b.h5"], [{"x": pin} for pin in pins], ["x"], {"x": declared})
     assert cells == {(0,): 0, (1,): 1}
+
+
+def test_shards_gather_into_the_layout_and_rows_of_a_whole_run(tmp_path):
+    """A gathered grid lists its axes first, as a run of the whole sweep does, and holds one row per swept value although two jobs computed it to a different last bit."""
+    recipe = tmp_path / "recipe.yaml"
+    recipe.write_text(CHUNKED)
+    _tvbo("run", recipe, "-o", tmp_path / "whole")
+    for shard in range(2):
+        _tvbo("run", recipe, f"--shard={shard:04d}/2", "-o", tmp_path / "shards")
+    first = min((tmp_path / "shards").glob("*_result.h5"))
+    ds = xr.open_dataset(first, engine="h5netcdf").load()
+    ds.close()
+    ds.assign_coords({"Kuramoto.omega": ds["Kuramoto.omega"].copy(data=np.nextafter(ds["Kuramoto.omega"], 1))}).to_netcdf(
+        first, engine="h5netcdf"
+    )
+    reassemble_experiment_results(tmp_path / "shards", tmp_path / "out", stem=STEM, axes=lambda: AXES)
+    whole = xr.open_dataset(tmp_path / "whole" / f"{STEM}.h5", engine="h5netcdf")
+    gathered = xr.open_dataset(tmp_path / "out" / f"{STEM}.h5", engine="h5netcdf")
+    for name, value in whole.data_vars.items():
+        assert gathered[name].dims == value.dims, name
+        np.testing.assert_allclose(gathered[name], value, err_msg=name)

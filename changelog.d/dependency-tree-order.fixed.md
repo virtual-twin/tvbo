@@ -1,1 +1,0 @@
-- **A model's dependency graph is drawn the same in every run.** `dependency_tree` read the symbols of an equation from a set, whose order changes between Python processes, so `plot_dependency_tree` could swap nodes from one render to the next.

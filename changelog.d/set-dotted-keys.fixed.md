@@ -1,1 +1,0 @@
-- **`--set` reaches an exploration axis.** An axis is keyed by its parameter's path (`Model.g`), and the override's path was split at every dot, so `--set explorations.<name>.space.Model.g.domain.n=11` was refused; a mapping's key is taken as the longest run of segments that names one.

@@ -1,1 +1,0 @@
-- **A multi-start fit can start from cells whose values another run stored.** An exploration axis that takes its points from `values:` or a `builder:` was refused as a start of `Optimization.starts`, though it sweeps a free parameter. Its cells now start fits as those of any other axis do, a cell that holds an array giving the array.
