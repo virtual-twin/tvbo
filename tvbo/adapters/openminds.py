@@ -163,7 +163,7 @@ def _own_run(experiment, spec: Path) -> tuple[Path, str] | None:
 
 
 def _runs(sources: list, iri: str | None, what: str, spec: Path) -> list[_Run]:
-    """The recorded runs of *sources* (:func:`_sources`): the records whose plan is a document of their place, narrowed to the run IRI *iri* where it is given. Without *iri*, a study's, what is there and cannot be told to be its run is logged as left out: a record naming no document, and a container holding no record, as the gather of a workflow kit (``tvbo workflow finalize``) writes none.
+    """The recorded runs of *sources* (:func:`_sources`): the records whose plan is a document of their place, narrowed to the run IRI *iri* where it is given. Without *iri*, a study's, what is there and cannot be told to be its run is logged as left out: a record naming no document, and a container holding no record, as one gathered (``tvbo workflow finalize``) from parts without a record holds none.
 
     Raises:
         FileNotFoundError: A document is not where its records name it.
@@ -195,7 +195,7 @@ def _runs(sources: list, iri: str | None, what: str, spec: Path) -> list[_Run]:
         )
     if unrecorded:
         unattributed.append(
-            f"{', '.join(sorted(path.name for path in unrecorded))} there hold no record of a run, as a container `tvbo workflow finalize` gathered holds none."
+            f"{', '.join(sorted(path.name for path in unrecorded))} there hold no record of a run, as a container gathered without a spec or from parts without a record holds none."
         )
     if runs:
         if iri is None and unattributed:
