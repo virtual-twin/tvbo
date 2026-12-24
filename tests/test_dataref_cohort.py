@@ -75,7 +75,7 @@ def test_reconciling_a_stacked_cohort_leaves_subjects_named_like_nodes_in_place(
         ds = xr.Dataset({"estimate__J_i": (("node",), 10.0 * int(sid) + np.arange(n_nodes))}, coords={"node": nodes})
         ds.to_netcdf(tmp_path / f"sub-{sid}_exp-30_desc-Model_result.h5", engine="h5netcdf")
     ref = _ref(experiment=30, output="J_i", reconcile="by_label")
-    da = dr.resolve_dataref(ref, results_root=tmp_path, alias_map={}, model_labels=nodes[::-1])
+    da = dr.resolve_dataref(ref, results_root=tmp_path, node_order=lambda: (nodes[::-1], {}))
     assert da.dims == ("subject", "node")
     assert list(da.subject.values) == subjects and list(da.node.values) == nodes[::-1]
     np.testing.assert_array_equal(da.sel(subject="2").values, 20.0 + np.arange(n_nodes)[::-1])

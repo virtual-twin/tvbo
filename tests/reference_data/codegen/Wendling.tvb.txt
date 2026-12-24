@@ -8,60 +8,60 @@ from tvb.simulator.models.base import Model
 class Wendling(Model):
 
     A = NArray(
-        label=r":math:`A`",
+        label=":math:`A`",
         default=np.array([4.0]),
         domain=Range(lo=2.5, hi=7.0, step=1.0),
         doc="""Average excitatory synaptic gain (EXC); amplitude of the excitatory PSP impulse response. Domain is the genetic-algorithm search range of Cai et al. (2024, Table 2).""",
     )
     B = NArray(
-        label=r":math:`B`",
+        label=":math:`B`",
         default=np.array([40.0]),
         domain=Range(lo=0.0, hi=50.0, step=1.0),
         doc="""Average slow dendritic inhibitory synaptic gain (SDI, GABA_A slow); amplitude of the slow IPSP impulse response. Domain is the genetic-algorithm search range of Cai et al. (2024, Table 2).""",
     )
     G = NArray(
-        label=r":math:`G`",
+        label=":math:`G`",
         default=np.array([20.0]),
         domain=Range(lo=0.0, hi=30.0, step=1.0),
         doc="""Average fast somatic inhibitory synaptic gain (FSI, GABA_A fast); amplitude of the fast IPSP impulse response. Domain is the genetic-algorithm search range of Cai et al. (2024, Table 2).""",
     )
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([0.1]),
         doc="""Reciprocal of the dendritic average time constant in the excitatory feedback loop (100 s^-1).""",
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([0.05]),
         doc="""Reciprocal of the dendritic average time constant in the slow feedback inhibitory loop (50 s^-1).""",
     )
     g = NArray(
-        label=r":math:`g`",
+        label=":math:`g`",
         default=np.array([0.35]),
         doc="""Reciprocal of the somatic average time constant in the fast feedback inhibitory loop (350 s^-1).""",
     )
     C = NArray(
-        label=r":math:`C`",
+        label=":math:`C`",
         default=np.array([135.0]),
         doc="""Average number of synaptic contacts that scales the connectivity constants C1 to C7.""",
     )
     v0 = NArray(
-        label=r":math:`v0`",
+        label=":math:`v0`",
         default=np.array([6.0]),
         doc="""Average membrane potential at which the sigmoid reaches half its maximum firing rate.""",
     )
     e0 = NArray(
-        label=r":math:`e0`",
+        label=":math:`e0`",
         default=np.array([0.0025]),
         doc="""Half of the maximum firing rate of the sigmoid (2.5 s^-1).""",
     )
     r = NArray(
-        label=r":math:`r`",
+        label=":math:`r`",
         default=np.array([0.56]),
         doc="""Steepness of the sigmoid wave-to-pulse function.""",
     )
     p = NArray(
-        label=r":math:`p`",
+        label=":math:`p`",
         default=np.array([0.09]),
         doc="""Mean afferent pulse density to the excitatory input of the pyramidal cells (90 pulses/s). The sources draw p(t) as Gaussian white noise with mean 90 pulses/s and standard deviation 30 pulses/s; the record carries the mean, and an experiment adds the fluctuation as additive noise on y6.""",
     )

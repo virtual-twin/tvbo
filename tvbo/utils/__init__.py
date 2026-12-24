@@ -297,9 +297,18 @@ def delay_declaration(network) -> str | None:
 def network_couplings(network) -> dict:
     """*network*'s couplings, keyed by the role each fills.
 
-    A coupling acts over a connectivity, so this slot is the only place one is declared and every backend reads it through here, in either spelling of the collection.
+    A coupling acts over a connectivity, so this slot is the only place one is declared and every backend reads it through here, in either spelling of the collection. A `GraphRunner` holds its one coupling itself.
     """
-    return {str(key): coupling for key, coupling in keyed_items(getattr(network, "coupling", None), "coupling")}
+    held = getattr(network, "coupling", None)
+    if hasattr(held, "post_expression"):
+        held = [held]
+    return {str(key): coupling for key, coupling in keyed_items(held, "coupling")}
+
+
+def connections_delayed(network) -> bool:
+    """Whether *network*'s connections carry their delays: under a delayed coupling, or where it declares no coupling."""
+    couplings = network_couplings(network).values()
+    return not couplings or any(coupling.delayed for coupling in couplings)
 
 
 def coupling_parameters_path(network, coupling) -> str:

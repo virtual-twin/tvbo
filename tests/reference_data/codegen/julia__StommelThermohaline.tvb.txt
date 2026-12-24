@@ -8,17 +8,17 @@ from tvb.simulator.models.base import Model
 class StommelThermohaline(Model):
 
     eta1 = NArray(
-        label=r":math:`eta1`",
+        label=":math:`eta1`",
         default=np.array([3.0]),
         doc="""Thermal forcing parameter η₁.""",
     )
     eta2 = NArray(
-        label=r":math:`eta2`",
+        label=":math:`eta2`",
         default=np.array([1.0]),
         doc="""Freshwater/salinity source parameter η₂.""",
     )
     eta3 = NArray(
-        label=r":math:`eta3`",
+        label=":math:`eta3`",
         default=np.array([0.3]),
         doc="""Salinity damping coefficient η₃.""",
     )

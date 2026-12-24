@@ -53,12 +53,21 @@ def test_experiment_export_formats_endpoint(client: TestClient):
     assert "tvboptim" in formats
 
 
+def test_a_format_whose_package_is_missing_is_answered_with_the_reason(client: TestClient, monkeypatch):
+    import sys
+
+    monkeypatch.setitem(sys.modules, "openminds", None)
+    resp = client.post("/api/v1/experiments/render", json={"experiment": {}, "format": "openminds"})
+    assert resp.status_code == 501
+    assert "tvbo[openminds]" in resp.json()["detail"]
+
+
 def test_render_stored_experiment_yaml(client: TestClient):
     experiment_id = _first_experiment_id(client)
 
     resp = client.get(f"/api/v1/experiments/{experiment_id}/render", params={"format": "yaml"})
     assert resp.status_code == 200
-    assert resp.headers["content-type"].startswith("application/x-yaml")
+    assert resp.headers["content-type"].startswith("application/yaml")
     assert "id:" in resp.text
 
 

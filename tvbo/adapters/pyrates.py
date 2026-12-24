@@ -5,8 +5,8 @@ This module handles all PyRates-specific logic for running simulations, converti
 
 from __future__ import annotations
 
+import functools
 import os
-import re
 import shutil
 import sys
 import tempfile
@@ -17,12 +17,19 @@ import numpy as np
 
 from tvbo.adapters.base import BaseAdapter, dense_matrix
 from tvbo.adapters.smallscale.lowering import node_dynamics_name
+from tvbo.behaviour.network import _holds_tract
 from tvbo.codegen.code import inline_functions
 
 # Single source of truth (forward map + derived reverse) lives in tvbo/codegen/pyrates.py; re-imported here and used by the model template so the rename mapping is defined exactly once. See PYRATES_REPL there.
-from tvbo.codegen.pyrates import PYRATES_REPL  # noqa: F401
+from tvbo.codegen.pyrates import (  # noqa: F401
+    PYRATES_REPL,
+    circuit_label,
+    coupling_written_inputs,
+    driven_input,
+    network_operator,
+)
 from tvbo.parse.expression import function_bodies, parse_eq, states_an_expression
-from tvbo.utils import as_list, is_array_valued
+from tvbo.utils import as_list, connections_delayed, is_array_valued, network_couplings
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -168,6 +175,47 @@ def _patch_pyrates_missing_funcs():
         _pr_parser.ExpressionParser.parse_expr = _patched_parse_expr
 
 
+def _patch_pyrates_delay_history():
+    """Start PyRates' delay lines at the sending variable's opening value.
+
+    PyRates fills the buffer of a delayed edge with zeros, so until the delay has passed a node receives nothing, where every other backend sends it the initial state.
+    """
+    from pyrates.ir.circuit import NetworkGraph
+
+    def opened(add_buffer):
+        @functools.wraps(add_buffer)
+        def add(self, node, op, var, *args, **kwargs):
+            add_buffer(self, node, op, var, *args, **kwargs)
+            variables = self[f"{node}/{op}"]["variables"]
+            for name, variable in variables.items():
+                if name.startswith(f"{var}_buffer") and variable["vtype"] == "variable":
+                    variable["value"] = float(np.ravel(variables[var]["value"])[0])
+
+        return add
+
+    for method in ("_add_matrix_delay", "_add_edge_buffer"):
+        add_buffer = getattr(NetworkGraph, method, None)  # the first is absent before PyRates 1.2
+        if add_buffer and not hasattr(add_buffer, "__wrapped__"):
+            setattr(NetworkGraph, method, opened(add_buffer))
+
+
+def _patch_pyrates_heun():
+    """Give PyRates' Heun solver both of its slopes.
+
+    The generated vector field returns the one array it writes into, so the second evaluation of a step overwrites the first and the solver adds the later slope twice, a scheme of first order.
+    """
+    from pyrates.backend.base.base_backend import BaseBackend
+
+    solve = BaseBackend._solve_heun
+    if not hasattr(solve, "__wrapped__"):
+
+        @functools.wraps(solve)
+        def both_slopes(func, *args, **kwargs):
+            return solve(lambda *state: np.array(func(*state)), *args, **kwargs)
+
+        BaseBackend._solve_heun = staticmethod(both_slopes)
+
+
 def _legacy_input_variable(dynamics):
     """``I_ext`` where *dynamics* actually declares it, else nothing.
 
@@ -181,6 +229,11 @@ def _legacy_input_variable(dynamics):
     return "I_ext" if "I_ext" in declared else None
 
 
+def _after_opening(result):
+    """*result* without the state the run opens on: PyRates samples before each step, so a run one sample longer, without its opening, is sampled after each step as on every other backend."""
+    return result.loc[np.asarray(result.index, dtype=float) > 0]
+
+
 class PyRatesAdapter(BaseAdapter):
     """Adapter for running SimulationExperiment via PyRates backend."""
 
@@ -188,7 +241,7 @@ class PyRatesAdapter(BaseAdapter):
     """Explicit per-edge delays are used as they are; tract lengths are converted through `Network.calculate_delays`."""
 
     READS_DECLARED_DELAYS = True
-    """`_get_delays` asks `SimulationExperiment.network_delays`, so a stored ``delay`` layer and the transforms on ``delay`` are what the edges added from the matrices carry (`_declared_delays_by_matrix`)."""
+    """`_get_delays` asks `SimulationExperiment.network_delays`, so a stored ``delay`` layer and the transforms on ``delay`` are what the edges added from the matrices carry."""
 
     def __init__(self, experiment: SimulationExperiment):
         """Initialize adapter with experiment reference.
@@ -242,6 +295,9 @@ class PyRatesAdapter(BaseAdapter):
         # Register missing math functions (erfc, erf, fmod)
         _patch_pyrates_missing_funcs()
 
+        _patch_pyrates_delay_history()
+        _patch_pyrates_heun()
+
         # Allow declared params named like SymPy fns (Gamma, beta, exp, …)
         _patch_pyrates_reserved_names()
 
@@ -255,7 +311,7 @@ class PyRatesAdapter(BaseAdapter):
         network = getattr(exp, "network", None)
         n_nodes = self._get_node_count(network)
         use_matrix_edges = hasattr(network, "matrix") and (
-            n_nodes > matrix_edge_threshold or self._declared_delays_by_matrix(network)
+            n_nodes > matrix_edge_threshold or bool(network_couplings(network)) or not network._placed_edges()
         )
 
         # ── Shared setup: single YAML export + circuit load ──────────
@@ -265,14 +321,23 @@ class PyRatesAdapter(BaseAdapter):
             # For large networks, add edges via matrix
             if use_matrix_edges:
                 self._add_edges_from_matrix(circuit, network)
+            if solver == "scipy" and any(np.any(attributes.get("delay") or 0.0) for *_, attributes in circuit.edges):
+                raise NotImplementedError(
+                    "PyRates's adaptive solver, which RungeKutta4thOrder runs on, does not integrate delayed connections correctly. Run this network with method Heun or Euler, or on another backend."
+                )
+            if solver == "heun":
+                for *_, attributes in circuit.edges:  # PyRates advances a delay line at each evaluation, twice per Heun step
+                    attributes["delay"] = 2 * (attributes.get("delay") or 0.0)
 
             # Build outputs/inputs if not provided
             if outputs is None:
                 outputs = self._build_outputs()
             if inputs is None:
                 inputs = self._build_inputs()
+            inputs = {self._reached(path): series for path, series in inputs.items()}
 
             # PyRates vectorize=True breaks for single-node and heterogeneous
+            kwargs.setdefault("float_precision", "float64")
             if "vectorize" not in kwargs:
                 if n_nodes <= 1 or self._is_heterogeneous():
                     kwargs["vectorize"] = False
@@ -285,16 +350,21 @@ class PyRatesAdapter(BaseAdapter):
                 int_kwargs = dict(kwargs)
                 int_kwargs.setdefault("file_name", f"pyrates_run_{pkg_name}_{run_id}")
 
+                sampling = kwargs.get("sampling_step_size") or integration.step_size
+                held = round(sampling / integration.step_size)
                 result_df = circuit.run(
                     step_size=integration.step_size,
-                    simulation_time=integration.duration,
-                    inputs=inputs,
+                    simulation_time=integration.duration + sampling,
+                    inputs={
+                        path: np.append(series, np.repeat(series[-1:], held, axis=0), axis=0)
+                        for path, series in inputs.items()
+                    },
                     outputs=outputs,
                     solver=solver,
                     **int_kwargs,
                 )
 
-                result_df = self._compute_outputs(result_df)
+                result_df = self._compute_outputs(_after_opening(result_df).copy())
                 sim_result = self._df_to_simulation_result(result_df)
 
             # ── Explorations ─────────────────────────────────────────
@@ -316,6 +386,18 @@ class PyRatesAdapter(BaseAdapter):
             source=exp,
             name=getattr(exp, "label", None),
         )
+
+    def _reached(self, path: str) -> str:
+        """The variable the input *path* (``node/operator/variable``) is fed to: `driven_input` where a coupling function writes that variable, named as the model or as PyRates names it."""
+        node, operator, variable = path.split("/")
+        model = self.build_dynamics_dict().get(operator.removesuffix("_op"))
+        if model is not None:
+            written = coupling_written_inputs(model, getattr(self.experiment, "network", None))
+            spelled = PYRATES_REPL.get(variable, variable)
+            name = next((name for name in written if PYRATES_REPL.get(name, name) == spelled), None)
+            if name:
+                variable = driven_input(name)
+        return f"{node}/{operator}/{variable}"
 
     def _run_explorations(
         self,
@@ -373,14 +455,14 @@ class PyRatesAdapter(BaseAdapter):
                 param_grid=param_grid,
                 param_map=param_map,
                 step_size=integration.step_size,
-                simulation_time=integration.duration,
+                simulation_time=integration.duration + (kwargs.get("sampling_step_size") or integration.step_size),
                 outputs=outputs,
                 permute_grid=permute,
                 solver=solver,
                 **gs_kwargs,
             )
 
-            results[expl_name] = self._df_to_exploration_result(results_df, results_map, axes, expl, expl_name)
+            results[expl_name] = self._df_to_exploration_result(_after_opening(results_df), results_map, axes, expl, expl_name)
 
         return results
 
@@ -582,7 +664,7 @@ class PyRatesAdapter(BaseAdapter):
         Returns:
         -------
         dict
-            ``{dyn_name: {'op': str, 'nodes': list[str]}}``
+            ``{dyn_name: {'op': str, 'nodes': list[str], 'rows': list[int]}}``, ``rows`` the place of each node in the network's matrices.
         """
         dynamics_dict = self.build_dynamics_dict()
         exp = self.experiment
@@ -593,12 +675,13 @@ class PyRatesAdapter(BaseAdapter):
         if network and hasattr(network, "nodes") and network.nodes:
             # Schema-based Network: each node declares its dynamics
             default_dyn = next(iter(dynamics_dict), None)
-            for node in network.nodes:
-                label = str(getattr(node, "label", None) or f"node_{node.id}").replace(" ", "_").replace("-", "_")
+            for row, node in enumerate(network.nodes):
+                label = circuit_label(getattr(node, "label", None) or f"node_{node.id}")
                 dyn_name = node_dynamics_name(node, default_dyn)
                 if dyn_name:
-                    nmap.setdefault(dyn_name, {"op": f"{dyn_name}_op", "nodes": []})
+                    nmap.setdefault(dyn_name, {"op": f"{dyn_name}_op", "nodes": [], "rows": []})
                     nmap[dyn_name]["nodes"].append(label)
+                    nmap[dyn_name]["rows"].append(row)
         elif network is not None:
             # Base Network/Connectome: all nodes share the default dynamics
             n_nodes = getattr(network, "number_of_nodes", 0)
@@ -606,17 +689,17 @@ class PyRatesAdapter(BaseAdapter):
             if weights is not None:
                 n_nodes = weights.shape[0]
             if hasattr(network, "node_labels") and network.node_labels:
-                labels = [str(lbl).replace(" ", "_").replace("-", "_") for lbl in network.node_labels]
+                labels = [circuit_label(lbl) for lbl in network.node_labels]
             elif hasattr(network, "region_labels") and network.region_labels:
-                labels = [str(lbl).replace(" ", "_").replace("-", "_") for lbl in network.region_labels]
+                labels = [circuit_label(lbl) for lbl in network.region_labels]
             else:
                 labels = [f"node_{i}" for i in range(n_nodes)]
             dyn_name = next(iter(dynamics_dict))
-            nmap[dyn_name] = {"op": f"{dyn_name}_op", "nodes": labels}
+            nmap[dyn_name] = {"op": f"{dyn_name}_op", "nodes": labels, "rows": list(range(len(labels)))}
         else:
             # Single dynamics → node 'p' (matches YAML template)
             for dyn_name in dynamics_dict:
-                nmap[dyn_name] = {"op": f"{dyn_name}_op", "nodes": ["p"]}
+                nmap[dyn_name] = {"op": f"{dyn_name}_op", "nodes": ["p"], "rows": [0]}
 
         return nmap
 
@@ -634,10 +717,6 @@ class PyRatesAdapter(BaseAdapter):
 
         # Export to PyRates YAML
         yaml_content = exp.to_yaml(format="pyrates", edges=include_edges)
-
-        # For large networks, strip edges from YAML
-        if not include_edges:
-            yaml_content = self._strip_edges_from_yaml(yaml_content)
 
         # Create temporary package
         tmpdir = tempfile.mkdtemp(prefix="tvbo_pyrates_")
@@ -657,7 +736,7 @@ class PyRatesAdapter(BaseAdapter):
         dynamics = getattr(exp, "dynamics", None)
 
         if network is not None:
-            circuit_name = getattr(network, "label", None) or getattr(network, "name", None) or "tvbo_circuit"
+            circuit_name = circuit_label(getattr(network, "label", None) or getattr(network, "name", None) or "tvbo_circuit")
         elif dynamics is not None:
             model_name = getattr(dynamics, "name", None) or "tvbo_model"
             circuit_name = f"{model_name}_circuit"
@@ -666,11 +745,6 @@ class PyRatesAdapter(BaseAdapter):
 
         circuit = CircuitTemplate.from_yaml(f"{pkg_name}.model.{circuit_name}")
         return circuit, tmpdir, pkg_name
-
-    def _strip_edges_from_yaml(self, yaml_content: str) -> str:
-        """Remove edges section from YAML for large networks."""
-        pattern = r"(  edges:\n(?:    - \[.*\]\n)*)"
-        return re.sub(pattern, "", yaml_content)
 
     def _cleanup(self, tmpdir: str, pkg_name: str) -> None:
         """Clean up temporary files and modules."""
@@ -687,65 +761,36 @@ class PyRatesAdapter(BaseAdapter):
             os.remove(f)
 
     def _add_edges_from_matrix(self, circuit, network) -> None:
-        """Add edges to circuit using weight matrix (efficient for large networks)."""
-        dynamics_dict = self.build_dynamics_dict()
-
-        # Get node labels
-        node_labels = []
-        if hasattr(network, "nodes") and network.nodes:
-            for node in network.nodes:
-                label = getattr(node, "label", None) or f"node_{node.id}"
-                node_labels.append(str(label).replace(" ", "_").replace("-", "_"))
-        else:
-            n_nodes = network.matrix("weight").shape[0]
-            node_labels = [f"node_{i}" for i in range(n_nodes)]
-
-        # Get source/target variables from dynamics
-        first_dyn = next(iter(dynamics_dict.values()))
-        dyn_name = first_dyn.name
-
-        # Source: prefer output, fallback to first state variable
-        if first_dyn.output:
-            src_var = f"{dyn_name}_op/{next(iter(first_dyn.output))}"
-        elif first_dyn.state_variables:
-            src_var = f"{dyn_name}_op/{list(first_dyn.state_variables.keys())[0]}"
-        else:
-            src_var = f"{dyn_name}_op/x"
-
-        # Target: coupling input
-        ci = getattr(first_dyn, "coupling_inputs", None)
-        if ci:
-            tgt_var = f"{dyn_name}_op/{list(ci.keys())[0]}"
-        else:
-            tgt_var = src_var
-
-        # Add edges using matrix
+        """Join the nodes of *circuit* as the weight matrix of *network* states, each edge on the channel of the models at its two ends (`network_operator`), with the delays `_get_delays` reads."""
         weights = dense_matrix(network, "weight")
-        if weights is not None and weights.size > 0:
-            delays = self._get_delays(network)
-            edge_attr = {"delay": delays} if delays is not None else None
-
-            circuit.add_edges_from_matrix(
-                source_var=src_var,
-                target_var=tgt_var,
-                source_nodes=node_labels,
-                weight=weights,
-                edge_attr=edge_attr,
-                min_weight=1e-12,
-            )
-
-    @staticmethod
-    def _declared_delays_by_matrix(network) -> bool:
-        """Whether *network* declares its delays (`Network.declares_delays`) and lists no edge between two nodes, so its edges are added from the matrices with the delays `_get_delays` reads, however few nodes it has. A network that lists its edges keeps the circuit written from them, which `to_pyrates_yaml_string` refuses for a declared delay."""
-        return network.declares_delays() and not network._placed_edges()
+        if weights is None:
+            return
+        delays = self._get_delays(network)
+        dynamics = self.build_dynamics_dict()
+        nmap = self._pyrates_node_map()
+        channels = {name: network_operator(dynamics[name], network)[1] for name in nmap}
+        for source, sending in nmap.items():
+            for target, receiving in nmap.items():
+                if channels[source][0] is None or channels[target][1] is None:
+                    continue
+                block = np.ix_(receiving["rows"], sending["rows"])
+                circuit.add_edges_from_matrix(
+                    source_var=f"{sending['op']}/{channels[source][0]}",
+                    target_var=f"{receiving['op']}/{channels[target][1]}",
+                    source_nodes=sending["nodes"],
+                    target_nodes=receiving["nodes"],
+                    weight=weights[block],
+                    edge_attr=None if delays is None else {"delay": delays[block]},
+                    min_weight=0.0,
+                )
 
     def _get_delays(self, network):
-        """The network's delays as this experiment integrates them (`SimulationExperiment.network_delays`), or ``None`` for a network that states no delay and has no tract of positive length."""
-        if not network.states_delays():
-            lengths = getattr(network, "lengths_matrix", None)
-            if lengths is None or not np.any(lengths > 0):
-                return None
-        return self.experiment.network_delays()
+        """The network's delays as this experiment integrates them (`SimulationExperiment.network_delays`), or ``None`` where no coupling it declares is delayed and for a network that states no delay and has no tract of positive length. A connection that states no delay beside others that do has none."""
+        if not connections_delayed(network):
+            return None
+        if not network.states_delays() and not _holds_tract(getattr(network, "lengths_matrix", None)):
+            return None
+        return np.nan_to_num(self.experiment.network_delays())
 
     def _build_outputs(self) -> dict:
         """Build PyRates outputs dict from dynamics state variables.
@@ -791,7 +836,7 @@ class PyRatesAdapter(BaseAdapter):
         if network is not None and hasattr(network, "nodes") and network.nodes:
             for node in network.nodes:
                 node_label = getattr(node, "label", None) or f"node_{node.id}"
-                safe_label = str(node_label).replace(" ", "_").replace("-", "_")
+                safe_label = circuit_label(node_label)
                 node_map[safe_label] = node
                 node_map[node.id] = node
 
@@ -803,7 +848,7 @@ class PyRatesAdapter(BaseAdapter):
         if network is not None and hasattr(network, "nodes") and network.nodes:
             for node in network.nodes:
                 node_label = getattr(node, "label", None) or f"node_{node.id}"
-                safe_label = str(node_label).replace(" ", "_").replace("-", "_")
+                safe_label = circuit_label(node_label)
                 prefix = f"{safe_label}_"
 
                 dyn_name = node_dynamics_name(node, None)
@@ -836,8 +881,8 @@ class PyRatesAdapter(BaseAdapter):
 
             src_label = getattr(src_node, "label", None) or f"node_{src_id}"
             tgt_label = getattr(tgt_node, "label", None) or f"node_{tgt_id}"
-            src_safe = str(src_label).replace(" ", "_").replace("-", "_")
-            tgt_safe = str(tgt_label).replace(" ", "_").replace("-", "_")
+            src_safe = circuit_label(src_label)
+            tgt_safe = circuit_label(tgt_label)
 
             src_var = getattr(edge, "source_var", None) or getattr(edge, "source_variable", None) or "r"
             tgt_var = getattr(edge, "target_var", None) or getattr(edge, "target_variable", None) or "r_in"
@@ -970,7 +1015,7 @@ class PyRatesAdapter(BaseAdapter):
 
                 node = nodes[region_idx]
                 node_label = getattr(node, "label", None) or f"node_{node.id}"
-                safe_label = str(node_label).replace(" ", "_").replace("-", "_")
+                safe_label = circuit_label(node_label)
 
                 inline = None if isinstance(node.dynamics, str) else node.dynamics
                 dyn_name = node_dynamics_name(node, None)
@@ -1019,7 +1064,7 @@ class PyRatesAdapter(BaseAdapter):
         if network is not None and hasattr(network, "nodes") and network.nodes:
             for node in network.nodes:
                 node_label = getattr(node, "label", None) or f"node_{node.id}"
-                safe_label = str(node_label).replace(" ", "_").replace("-", "_")
+                safe_label = circuit_label(node_label)
                 known_node_labels.append(safe_label)
 
         # Parse columns
@@ -1055,7 +1100,7 @@ class PyRatesAdapter(BaseAdapter):
         n_nodes = len(node_names)
         n_svs = len(sv_names)
 
-        data = np.zeros((n_time, n_svs, n_nodes), dtype=np.float32)
+        data = np.zeros((n_time, n_svs, n_nodes), dtype=np.float64)
 
         for col_idx, (node_name, sv_name) in enumerate(node_sv_pairs):
             node_idx = node_names.index(node_name)

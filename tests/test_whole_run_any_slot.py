@@ -189,6 +189,15 @@ def test_a_network_size_axis_runs_each_cell_on_a_network_of_its_size(tmp_path):
 
 
 @pytest.mark.backend_tvboptim
+@pytest.mark.parametrize("pins", [(), (("integration", "fine"),)])
+def test_a_duration_an_axis_over_the_integration_would_replace_is_refused(tmp_path, pins):
+    axis = _axis("integration", {**_HEUN, "step_size": 1.0}, {**_HEUN, "step_size": 0.5}, explored_labels=["coarse", "fine"])
+    options = study_run.RunOptions(duration=3.0, pins=pins)
+    with pytest.raises(study_run.StudyRunError, match="--duration does not apply .* pin or whole-run axis 'integration'"):
+        study_run.run_experiment(_experiment(axis), "x.yaml", tmp_path, options=options)
+    assert not list(tmp_path.rglob("*_result.h5"))
+
+
 def test_an_axis_over_whole_integration_records_runs_each_cell_at_its_own_step(tmp_path):
     pytest.importorskip("tvboptim")
     coarse, fine = ({"method": "Heun", "step_size": step, "duration": 5.0} for step in (0.5, 0.25))
@@ -2084,10 +2093,10 @@ def test_a_null_set_in_an_entry_that_keeps_its_curated_record_empties_the_slot(s
     assert all(getattr(entry, other) == getattr(before, other) for other in kept)
 
 
-@pytest.mark.parametrize("fmt", ["yaml", "report"])
-def test_a_format_that_states_the_experiment_holds_a_whole_run_exploration_which_a_backend_refuses(fmt):
+@pytest.mark.parametrize(("fmt", "stated"), [("yaml", "2.0"), ("report", "{1, 2}")])
+def test_a_format_that_states_the_experiment_holds_a_whole_run_exploration_which_a_backend_refuses(fmt, stated):
     experiment = _experiment(_axis("a", 1.0, 2.0))
-    assert "2.0" in experiment.render(fmt)
+    assert stated in experiment.render(fmt)
     with pytest.raises(ValueError, match="'bench' runs each cell as a run of its own"):
         experiment.render("tvboptim")
 

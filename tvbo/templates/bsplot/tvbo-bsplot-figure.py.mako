@@ -6,6 +6,7 @@ Self-contained: opens the result containers, draws each panel, saves the figure.
 from __future__ import annotations
 
 import functools
+from decimal import Decimal
 
 import numpy as np
 import matplotlib
@@ -24,7 +25,7 @@ from tvbo.adapters.bsplot import (TRANSFORMS as _TF, CUSTOM_PANELS as _CP,
                                   atlas_strip as _atlas_strip, triangle as _triangle, spanned_values as _spanned_values,
                                   refuse_colliding_blocks as _refuse_colliding_blocks, saved_kwargs as _saved_kwargs,
                                   spanned_limits as _spanned_limits, averaged_image as _averaged_image,
-                                  placed_by_index as _placed_by_index)
+                                  placed_by_index as _placed_by_index, draw_key as _draw_key)
 from tvbo.data.dataref import HOLDS as _HOLDS, match_output as _match_output, output_array as _output_array, refuse_padding as _refuse_padding, resolve_dim as _resolve_dim, select_labeled as _select
 from tvbo.plot import axis_rule as _axis_rule, field as _field, palette as _palette
 from tvbo.plot.capture import capture as _capture
@@ -95,7 +96,7 @@ def _true_ticks(fig):
 
     A label misstates its tick in two ways. Two neighbouring ticks can print the same number ("0.00113, 0.00113"): two marks, one number, no scale. Or a label can round its tick by a visible share of the spacing: a format pass that picks its decimals from evenly spaced values and then places ticks rounded to a step labels a tick at 2.2 as "2", so every value read off the axis is wrong. The axis then carries the fewest decimals that keep its labels distinct and place each tick within 2 % of the tick spacing.
 
-    It judges the DRAWN labels, which is why it is a pass over the finished figure rather than one more directive in ``_apply_axopts``: a tick formatter carries state a draw establishes, so asking one for a string before then answers for every axis alike and would re-round the axes that were already fine. It runs whatever the theme's rule says, because a custom drawer or a style sheet can install a formatter no rule placed. A colourbar is left alone, since its own pass has already written the precision the spec asked for, and so is an axis whose labels are not numbers, or whose distinct labels sit half a spacing or more from their ticks: those are on another scale (an offset or a mantissa beside an exponent), which is not a rounding error.
+    It judges the DRAWN labels, which is why it is a pass over the finished figure rather than one more directive in ``_apply_axopts``: a tick formatter carries state a draw establishes, so asking one for a string before then answers for every axis alike and would re-round the axes that were already fine. It runs whatever the theme's rule says, because a custom drawer or a style sheet can install a formatter no rule placed. A colourbar is left alone, since its own pass has already written the precision the spec asked for, and so is an axis whose labels are not numbers or are on another scale, which is not a rounding error: distinct labels half a spacing or more from their ticks (an offset, a mantissa beside an exponent, a number naming a bin), or repeated labels a whole unit or more of their last printed place away (two blocks that each count from 0).
     """
     from matplotlib.ticker import FormatStrFormatter
 
@@ -117,8 +118,11 @@ def _true_ticks(fig):
             vals = [v for v, _ in shown]
             spacing = min(b - a for a, b in zip(vals, vals[1:]))
             errors = [abs(_number(s) - v) for v, s in shown]
-            distinct = len({s for _, s in shown}) == len(shown)
-            if spacing <= 0 or (distinct and not 0.02 * spacing < max(errors) < 0.5 * spacing):
+            if len({s for _, s in shown}) == len(shown):
+                misstated = 0.02 * spacing < max(errors) < 0.5 * spacing
+            else:
+                misstated = all(error < _last_place(s) for error, (_, s) in zip(errors, shown))
+            if spacing <= 0 or not misstated:
                 continue
             for d in range(0, 12):
                 labels = [f"%.{d}f" % v for v in vals]
@@ -132,13 +136,17 @@ def _number(text):
     return float(text.replace("\N{MINUS SIGN}", "-"))
 
 
+def _last_place(text):
+    """One unit of the last place a drawn tick label prints: 0.1 for "0.5", 1 for "2", 10 for "1.23e+03"."""
+    return 10.0 ** Decimal(text.replace("\N{MINUS SIGN}", "-")).as_tuple().exponent
+
+
 def _numeric_text(text):
     """True when a drawn tick label is a number, minus signs and all."""
     try:
-        _number(text)
+        return bool(np.isfinite(_number(text)))
     except ValueError:
         return False
-    return True
 
 
 def _ticks_in_scale(cb, ticks):
@@ -153,7 +161,7 @@ def _format_colorbar(cb, decimals, declared=None):
 
     Without ``colorbar_ends`` the backend's round ticks inside the bar stand, and only what the panel declared is applied: its ``colorbar_ticks`` were set when the bar was made, and its ``colorbar_decimals`` become the precision every number is written to.
 
-    Under ``colorbar_ends`` the bar is ticked at each end of its range and at its centre, each number written in full, to *decimals* where the spec declares them and with ``%g`` otherwise. A slim bar has nowhere to put a shared exponent: factored out, a field spanning 3e4 reads "3, 1, 0" and one spanning 1e-4 reads "3, 0, -1". When the data barely crosses the centre value two ticks land on the same pixel and print over each other, so the middle one goes. A panel that declared its own ``colorbar_ticks`` gets them back after the ends are placed and keeps every one of them, since dropping one because it crowds a neighbour would be the renderer overruling the spec; a declared tick outside the bar's colour range is dropped rather than set, because ``set_ticks`` would stretch the bar's axis to reach it and print a number beside empty paper.
+    Under ``colorbar_ends`` the bar is ticked at each end of its range and at its centre, each number written in full, to *decimals* where the panel declares them, to at most the theme's ``colorbar_decimals`` where only that is stated (:func:`_at_most`), and with ``%g`` otherwise. A slim bar has nowhere to put a shared exponent: factored out, a field spanning 3e4 reads "3, 1, 0" and one spanning 1e-4 reads "3, 0, -1". When the data barely crosses the centre value two ticks land on the same pixel and print over each other, so the middle one goes. A panel that declared its own ``colorbar_ticks`` gets them back after the ends are placed and keeps every one of them, since dropping one because it crowds a neighbour would be the renderer overruling the spec; a declared tick outside the bar's colour range is dropped rather than set, because ``set_ticks`` would stretch the bar's axis to reach it and print a number beside empty paper.
     """
     ax = cb.ax
     vertical = str(getattr(cb, "orientation", "vertical")) != "horizontal"   # the bar's declared orientation, not its slot's shape
@@ -173,7 +181,13 @@ def _format_colorbar(cb, decimals, declared=None):
                 or min(abs(t - ticks[0]), abs(t - ticks[-1])) / span > 0.12]
         if len(keep) != len(ticks):
             axis.set_ticks(keep)
-        _fmt = axis.get_major_formatter() if decimals is not None else (lambda v, pos: _tick_text(v))
+        _most = _RULE.get("colorbar_decimals") if declared is None else None
+        if decimals is not None:
+            _fmt = axis.get_major_formatter()
+        elif _most is not None:
+            _fmt = _axis_rule.at_most(_most, keep)
+        else:
+            _fmt = lambda v, pos: _tick_text(v)
         axis.set_major_formatter(lambda v, pos: _zeroless(_fmt(v, pos)))
     elif decimals is not None:
         from matplotlib.ticker import FormatStrFormatter
@@ -190,6 +204,10 @@ def _format_stray_colorbars(fig, known):
     for ax in fig.axes:
         if ax.get_label() == "<colorbar>" and id(ax) not in known:
             bsplot.style.format_colorbar(ax)
+            if _RULE.get("colorbar_decimals") is not None:
+                _box = ax.get_position()
+                axis = ax.yaxis if _box.width < _box.height else ax.xaxis
+                axis.set_major_formatter(_axis_rule.at_most(_RULE["colorbar_decimals"], axis.get_ticklocs()))
 
 
 def _tick_text(v):
@@ -614,17 +632,19 @@ def _apply_axopts(ax, o):
 
 
 def _key_entries(handles, labels, o):
-    """A key's handles and labels as the panel declares them, each entry named by its label as written.
+    """A key's handles and labels as the panel declares them, each entry named by the label it prints.
 
-    The labels `legend_order` names come first, in its order, and the rest follow as drawn; a label it names that the key does not hold is refused. A label in `key_markers` is keyed by its marker alone, and one in `key_texts` is printed with the numbers its result holds (:func:`tvbo.adapters.bsplot.format_fields`).
+    The labels `legend_order` names come first, in its order, and the rest follow as drawn; a label it names that the key does not hold is refused. A label in `key_markers` is keyed by its marker alone.
     """
     _order = list(o.get("legend_order") or [])
     _stray = [_l for _l in _order if _l not in labels]
     if _stray:
         raise ValueError(f"legend `order` names {_stray}, which the key does not hold; it holds {labels}.")
-    _first = [labels.index(_l) for _l in _order]
+    _first = []
+    for _l in _order:   # two marks may print one label, so each mention takes the next of them
+        _first += [_i for _i, _held in enumerate(labels) if _held == _l and _i not in _first][:1]
     _picked = _first + [_i for _i in range(len(labels)) if _i not in _first]
-    _markers, _texts = o.get("key_markers") or [], o.get("key_texts") or {}
+    _markers = o.get("key_markers") or []
     _handles = []
     for _i in _picked:
         _h = handles[_i]
@@ -633,7 +653,7 @@ def _key_entries(handles, labels, o):
             _h.update_from(handles[_i])
             _h.set_linestyle("None")
         _handles.append(_h)
-    return _handles, [_format_fields(labels[_i], _texts[labels[_i]]) if labels[_i] in _texts else labels[_i] for _i in _picked]
+    return _handles, [labels[_i] for _i in _picked]
 
 
 def _scatter_points(ds, da, x, y):
@@ -676,6 +696,11 @@ def _channel(ds, da, name, axis=0):
     return _coord(da, name, axis)
 
 
+def _without_single(da, keep):
+    """*da* without its length-1 axes, those in *keep* excepted."""
+    return da.squeeze([d for d in da.dims if da.sizes[d] == 1 and d not in keep])
+
+
 def _along(da, dim):
     """*da*'s values with the axis *dim* first, other length-1 axes dropped by name and *dim* kept whatever its length, so a one-sample trail still plots against its one abscissa; *dim* may be the declared or the stored spelling of the axis, as in :func:`_coord`.
 
@@ -686,7 +711,13 @@ def _along(da, dim):
     if dim not in getattr(da, "dims", ()) and coord is not None and sum(da.sizes[d] > 1 for d in coord.dims) > 1:
         raise ValueError(f"line abscissa {dim!r} varies along {tuple(coord.dims)}; select or colour the line by all but one of them, so each line takes its own abscissa.")
     keep = (dim,) if dim in getattr(da, "dims", ()) else ()
-    return np.asarray(da.squeeze([d for d in da.dims if da.sizes[d] == 1 and d not in keep]).transpose(*keep, ...).values)
+    return np.asarray(_without_single(da, keep).transpose(*keep, ...).values)
+
+
+def _plane(da, *named):
+    """*da* as the matrix a heatmap paints: an array of more than two axes without its length-1 axes no channel in *named* names, dropped as :func:`_along` drops them for a line, so a map swept on a single node needs no selection of that node."""
+    keep = {_resolve_dim(da, str(dim)) for dim in named if dim}
+    return da if da.ndim <= 2 else _without_single(da, keep)
 
 
 def _parts(da, detail, output):
@@ -812,16 +843,17 @@ def _clear_offset_text(ax, letter):
         ax.transAxes + _mt.ScaledTranslation(shift, 0.0, fig.dpi_scale_trans), _mt.IdentityTransform()))
 
 
+def _with_twins(ax):
+    """A panel's axes and any twin sharing its subplot cell."""
+    sp = ax.get_subplotspec()
+    return [ax] + ([] if sp is None else [a for a in ax.figure.axes if a is not ax and a.get_subplotspec() is sp])
+
+
 def _cell_axes(ax):
     """A panel's own axes: the primary, any twin sharing its subplot cell, and every INSET a composite drawer opened inside it (recursively, twins of those included).
 
     A composite panel draws its cells as inset axes, which carry no subplotspec, so they are reached through `child_axes` rather than through the figure."""
-    axes = [ax]
-    sp = ax.get_subplotspec()
-    if sp is not None:
-        for a in ax.figure.axes:
-            if a is not ax and a.get_subplotspec() is sp:
-                axes.append(a)
+    axes = _with_twins(ax)
     for a in list(axes):
         for child in getattr(a, "child_axes", ()) or ():
             if child not in axes:
@@ -1007,6 +1039,7 @@ ${load_layer(L)}\
     (ax.axvline if ${repr(bool(L['x']))} else ax.axhline)(
         _frame_coord(_ds, _da, ${repr(animation['over'])}, 0 if _pos is None else _pos), **${repr(L['style'])})
 % elif L['mark'] == 'heatmap':
+    _da = _plane(_da, ${repr(L['x'])}, ${repr(L['y'])})
     _C = np.asarray(_da.values)
     _x = _channel(_ds, _da, ${repr(L['x'])}, 0)
     _y = _channel(_ds, _da, ${repr(L['y'])}, 1)
@@ -1220,6 +1253,31 @@ def _draw_panels(fig, axd, _pos=None):
 % for p in panels:
 ${guarded(p, 'axd[' + repr(p['key']) + ']', '_panel_' + str(p['key']))}\
 % endfor
+% for k in keys:
+<% _call = f"_shared_key(axd[{k['key']!r}], [{', '.join(f'(axd[{s!r}], {m!r})' for s, m in k['sources'])}], {k['opts']!r})" %>\
+% if k['partial']:
+    try:                                            # a keyed panel may stand as its placeholder, with no marks to key
+        ${_call}
+    except Exception as _e:
+        print("panel ${k['key']}: no key ({}: {})".format(type(_e).__name__, _e))
+% else:
+    ${_call}
+% endif
+% endfor
+
+
+def _shared_key(ax, sources, opts):
+    """Key the marks other panels draw in the slot *ax*, each label once, from *sources*: every keyed axes, its twin's marks included, beside the labels its layers key by their marker alone."""
+    entries = {}
+    for _source, _markers in sources:
+        _held = [_a.get_legend_handles_labels() for _a in _with_twins(_source)]
+        _handles, _labels = (sum(_part, []) for _part in zip(*_held, strict=True))
+        for _h, _l in zip(*_key_entries(_handles, _labels, {"key_markers": _markers}), strict=True):
+            entries.setdefault(_l, _h)
+    if not entries:
+        raise ValueError("a `kind: legend` panel keys panels that label no mark.")
+    _handles, _labels = _key_entries(list(entries.values()), list(entries), {"legend_order": opts.get("order")})
+    _draw_key(ax, _handles, _labels, opts)
 
 
 def _extents(axd):
@@ -1277,6 +1335,7 @@ def _compose(fig, axd, _pos=None, _pinned=None, _settled=None):
     _bars = {id(_cb.ax) for _cb, _, _ in _COLORBAR_POST} | {id(_a) for _a in _SCALE_AXES.values()}
     _exempt = _bars | {id(_a) for _a in _PLACEHOLDER_AXES}    # a bar has its own rule and a placeholder slot has no scale
     _axis_rule.mend_gridspecs(fig)
+    _axis_rule.powers_in_math_font(fig)
     _axis_rule.place(fig, _RULE, skip=_exempt, names={id(_a): _k for _k, _a in axd.items()},
                      shared={_n: [[axd[_k] for _k in _g if _k in axd] for _g in _gs] for _n, _gs in ${repr(shared_scales)}.items()})
     for _iax, _iopts in _INSET_POST:                        # an inset's declared frame, same rule as a panel's
@@ -1339,6 +1398,9 @@ def _compose(fig, axd, _pos=None, _pinned=None, _settled=None):
 
 
 def main():
+% if not style:
+    plt.rcdefaults()   # the theme alone decides the look: nothing an import or an earlier figure set stays in force
+% endif
 % for s in style:
 % if s['kind'] == 'named':
     bsplot.style.use(${repr(s['value'])})

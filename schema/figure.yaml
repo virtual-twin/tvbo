@@ -377,6 +377,10 @@ classes:
       reference_image:
         range: string
         description: "The published figure this one reproduces, as a path relative to the study root (e.g. original_study/img/fig_04.png). Names the A/B target for `tvbo figure compare`, which measures panel geometry against it; it is never a data source, and never rendered into a panel."
+      published_item:
+        range: PublishedItem
+        inlined: true
+        description: "The display item of a publication this figure follows. Its caption opens by naming it (`After Fig. 3a of @Paper.`), and the number in the figure's name is that item's number. Unset on a figure with no published counterpart, whose caption then has no opener."
       label:
         range: string
         description: "The heading this figure carries in a report. Unset, a report reads the paper's own number out of the name (Fig4, EDF10). A replication that answers a question the paper left open produces figures with no published counterpart, and those need a title of their own rather than a number that would read as the paper's."
@@ -431,6 +435,20 @@ classes:
       layout_engine:
         range: LayoutEngine
         description: "Which layout engine positions the panels. Unset lets the backend pick; name one to stop a dense mosaic being laid out by whatever the engine falls back to when its solver gives up, and 'none' to keep the gridspec's own positions when panels place their content at absolute geometry."
+      margins:
+        range: Margins
+        inlined: true
+        description: "Space kept free between this figure's panels and the page's edges. Holds where the layout engine is `none`. Unset takes the theme's `margins`."
+      wspace:
+        range: float
+        description: "Gap between the mosaic's columns, as a fraction of a panel's mean width. Holds where the layout engine is `none`. Unset takes the theme's `wspace`."
+      hspace:
+        range: float
+        description: "Gap between the mosaic's rows, as a fraction of a panel's mean height. Holds where the layout engine is `none`. Unset takes the theme's `hspace`."
+      panel_pad:
+        range: float
+        multivalued: true
+        description: "[width, height] clearance, in inches, that the `constrained` and `compressed` engines keep around every panel with its labels. Unset takes the theme's `panel_pad`."
       spine_offset:
         range: float
         description: "How far the left and bottom spines of this figure sit outside the data area, in axes fractions. 0 makes them meet at the origin. Unset takes the theme's `spine_offset`."
@@ -476,6 +494,18 @@ classes:
         inlined: true
         description: "Panels keyed by their mosaic label."
 
+  PublishedItem:
+    description: "One display item of a publication: the publication by its citation key, the item by the label it carries there."
+    attributes:
+      reference:
+        range: string
+        required: true
+        description: "Citation key of the publication in the study's `references.bib`."
+      item:
+        range: string
+        required: true
+        description: "The item's own label in that publication, as printed there: `Fig. 3a`, `Supplementary Fig. 4`, `S1 Fig`."
+
   Panel:
     description: "One cell of the figure. kind selects grammar (cartesian/heatmap) vs escape-hatch (image/custom); every kind shares the label, placeholder, legend and annotation machinery. Reuses label (human title)."
     slots:
@@ -491,7 +521,7 @@ classes:
       - ytick_size
     slot_usage:
       description:
-        description: "The authored interpretive clause for this panel — the one part of its caption a human writes. The caption composer merges it with the structural descriptor it derives from the panel's layers (axis quantities/units, model/experiment, transform), so the sentence a reader sees is authored intent over computed fact and cannot drift when panels move or layers change."
+        description: "The authored interpretive clause for this panel — the one part of its caption a human writes. The caption composer writes it as the panel's clause. Where no cell of a panel's letter has one, the clause states instead what the panel's layers draw and from which run or analysis, so a caption never says one thing twice."
       source:
         description: "For an `image` panel, the producing artifact its committed `path` is rendered FROM: a committed HTML/SVG file, a producing script, or a URL. `path` stays the placed output; `source` is what regenerates it deterministically, so a schematic or a live-platform view is provenance-tracked rather than an opaque binary pasted into the repo. A URL or a local page (.html, .htm, .xhtml, .svg) is captured with a headless browser as `capture:` says. Any other local file is a script, run in its own directory with the absolute `path` to write as its one argument when the figure is drawn and `path` is missing or older than it: a .py file under the Python drawing the figure, .R under Rscript, .jl under julia, .sh under bash, and any other executable file on its own, so a panel can be drawn by code in any language the study ships."
     attributes:
@@ -585,7 +615,12 @@ classes:
         description: "The depth axis label of a 3-D panel. Ignored by every flat kind."
       title:
         range: string
-        description: "A heading above the panel, in the panel's own words. A panel LETTER is not a title — that is `number`, which the layout places and sizes to the journal's convention."
+        description: "A heading above the panel, in the panel's own words. A panel LETTER is not a title — that is `number`, which the layout places and sizes to the journal's convention. With `title_used` it is a format string whose named fields are read from that result (`'Hard problem (Q#{question:.0f})'`), so a heading cannot name another entry than the one the panel draws."
+      title_used:
+        range: DataRef
+        inlined: true
+        slot_uri: prov:used
+        description: "The result the named fields of `title` print, read as a layer's `label_used` is. Refused without a `title`."
       xlabel_pad:
         range: float
         description: "Gap in points between the x axis label and its tick numbers, for where the default lets the two touch. Unset takes the theme's `label_pad`."
@@ -825,7 +860,12 @@ classes:
         description: "The depth axis label of a 3-D panel. Ignored by every flat kind."
       title:
         range: string
-        description: "A heading above the panel, in the panel's own words. A panel LETTER is not a title — that is `number`, which the layout places and sizes to the journal's convention."
+        description: "A heading above the panel, in the panel's own words. A panel LETTER is not a title — that is `number`, which the layout places and sizes to the journal's convention. With `title_used` it is a format string whose named fields are read from that result (`'Hard problem (Q#{question:.0f})'`), so a heading cannot name another entry than the one the panel draws."
+      title_used:
+        range: DataRef
+        inlined: true
+        slot_uri: prov:used
+        description: "The result the named fields of `title` print, read as a layer's `label_used` is. Refused without a `title`."
       xlabel_pad:
         range: float
         description: "Gap in points between the x axis label and its tick numbers, for where the default lets the two touch. Unset takes the theme's `label_pad`."
@@ -989,7 +1029,7 @@ classes:
         description: "Cartesian mark; omitted for heatmap panels (implied by the panel kind)."
       label:
         range: string
-        description: "Legend entry for this layer. Needed whenever a panel's legend distinguishes layers rather than entries along a `color` dim, which supplies its own labels. Without it a layer is drawn but unnamed. With `label_used` it is a format string whose named fields are outputs of that container (`'$r_S = {spearman:.2f}$'`), so a number the key prints is read from the run."
+        description: "Legend entry for this layer. Needed whenever a panel's legend distinguishes layers rather than entries along a `color` dim, which supplies its own labels. Without it a layer is drawn but unnamed. With `label_used` it is a format string whose named fields are outputs of that container (`'$r_S = {spearman:.2f}$'`), so a number the key prints is read from the run. A field naming a dimension the reference selects on prints the label selected there, text or number (`'{variant}'` under `sel: {variant: E-tuning}`)."
       label_used:
         range: DataRef
         inlined: true
@@ -1039,7 +1079,7 @@ classes:
         description: "The channels whose numbers are shown at a factor of the stored values, keyed by channel: `{y: {factor: 1000}}` prints a coupling at the 1000 times its simulated value a paper prints, `{x: {factor: 0.001}}` a time stored in ms in seconds, under a label the panel declares. A channel converts the coordinate it names, or, where the layer's array has no such coordinate, the layer's own values on the channel that draws them (y of a line, x of a vertical rule or a horizontal bar, the colour of a heatmap or a brain map), so a colour bar keying them prints the converted numbers. The conversion runs when the figure is drawn, after the layer's `sel`, which therefore selects in the stored values, as `Animation.window` does; every number the panel declares about the converted axis (`xlim`, `xticks`, `rules`, `regions`, an annotation in data coordinates, a colour bar's limits and ticks) is in the displayed values, the ones the reader reads, and the theme's tick rule places its ticks on the displayed values. Nothing is written back to the result container. Two layers drawn on one axis each declare the conversion, and a coordinate two channels of one layer name is declared on one of them."
 
   DisplayScale:
-    description: "How one channel's numbers are shown: at a `factor` of the stored values. A channel other than `x`, `y`, `z` or `color` and a factor that is not positive are refused when the figure's script is generated."
+    description: "How one channel's numbers are shown: in another `unit` or at a `factor` of the stored values, counted from an `origin`. At least one of the three is stated, and `unit` and `factor` not together. A channel other than `x`, `y`, `z` or `color`, a factor that is not positive and a unit the stored values cannot be converted to are refused when the figure's script is generated."
     attributes:
       channel:
         key: true
@@ -1047,9 +1087,16 @@ classes:
         annotations:
           collection_key: true
         description: "The channel converted: `x`, `y`, `z` or `color`."
+      unit:
+        any_of:
+          - range: UnitEnum
+          - range: string
+        description: "The unit the channel is read in: `{x: {unit: s}}` shows a time stored in ms in seconds. The factor is the ratio of the two units, the stored one being the one the study declares for the quantity, so it is never typed; a quantity with no declared unit is dimensionless, so a share converts to `percent` and to nothing else, and a unit of another dimension is refused."
+      origin:
+        range: string
+        description: "The stored value shown as zero: a number, or the parameter of the run that holds it, by name, e.g. `stim.onset` for the onset of the event `stim`, read from the recipe frozen beside the result."
       factor:
         range: float
-        required: true
         description: "The positive number the stored values are multiplied by for display. It states no unit: a panel that declares no label prints it before the quantity's name (`1000 × KuramotoCoupling.a`), and a unit the axis reads in is named by the declared `xlabel` or `ylabel`. An axis runs the other way through `invert_x` or `invert_y`, never through a sign."
 
   Animation:
@@ -1206,6 +1253,22 @@ classes:
         inlined: true
         description: "The continuous scales, by key, so both kinds of colour move together and no figure names a colormap of its own. Written `{key: value}`: `sequential: viridis`, `meg: plasma`, `bold: ['#000000', '#ffffff']`."
 
+  Margins:
+    description: "Space kept free along the four edges of a page, each side as a fraction of the page's width or height. A side left unset keeps the backend's own margin."
+    attributes:
+      left:
+        range: float
+        description: "Free strip at the left edge, as a fraction of the page's width."
+      right:
+        range: float
+        description: "Free strip at the right edge, as a fraction of the page's width."
+      top:
+        range: float
+        description: "Free strip at the top edge, as a fraction of the page's height."
+      bottom:
+        range: float
+        description: "Free strip at the bottom edge, as a fraction of the page's height."
+
   Theme:
     description: "A project's whole look in one declarable object: its colours (inherited from `Palette`), the geometry a style sheet used to own — tick shape, axis weight, line weights, legend, grid, type — and the rule its axes follow: who places the ticks, where an axis ends, which spines are drawn and whether they meet. Declared on a study (`SimulationStudy.theme`) it is the one rule every figure of that study is drawn by; declared on a figure it states only that figure's differences. Either way it beats every layer in `Figure.style`, so a look a spec states cannot be quietly overridden by a sheet underneath it. It is the reason a study need not ship a `.mplstyle`: a sheet is a backend's vocabulary written outside the spec, where nothing validates it and no other backend can read it. TVB-O's own is curated at `tvbo:themes/default`; a project names that in `iri` and states only what it changes, exactly as an `Observation` or a `Coupling` reuses a curated one. A slot left unset is not a value — the layer underneath keeps it, so a theme states the look it means to fix and nothing else."
     is_a: Palette
@@ -1314,6 +1377,9 @@ classes:
       tick_format:
         range: TickFormat
         description: "How tick numbers are written on every axis that states no `xtick_format` or `ytick_format` of its own."
+      unit_format:
+        range: string
+        description: "How the unit of a quantity follows its name on an axis or a colour bar, a Python format string whose `{}` is the unit's symbol: `' [{}]'` prints a label `Time` as `Time [s]`. The unit is the one the study declares for the quantity the channel draws (a parameter's, a state's, an observation's or the clock's `unit`, an analysis's `units`), or the one `encoding.display` converts it to, never one the figure states, so a label says the quantity and the specification says the unit. A dimensionless quantity, one without a declared unit, one a `transform` derived and an empty label stay as written; `encoding.display` states the unit a transformed layer keeps. Unset prints every label as written."
       ticks:
         range: TickPlacement
         description: "Who places the ticks of an axis nobody placed ticks on. Unset is `native`: nothing moves. A panel's own `xticks`/`yticks`, its `nbins`, and the ticks a custom drawer fixed always stand, whatever this says."
@@ -1351,6 +1417,10 @@ classes:
       colorbar_ends:
         range: boolean
         description: "Put a colour bar's ticks at the two ends of its range and at its centre (at zero where the range crosses it), each written in full, instead of on the round values inside it. A bar whose panel declares `colorbar_ticks` keeps those."
+      colorbar_decimals:
+        range: integer
+        minimum_value: 0
+        description: "The most decimal places the numbers `colorbar_ends` puts on a colour bar are written to, all three to the same places: 2 writes a range of 0.0074 to 0.4345 as 0.01 to 0.43 and one of -1 to 1 as -1 to 1. A bar gets more where its largest number would keep less than two significant digits or two of its numbers would read alike, so -0.00049 to 0.00386 is written as -0.0005 to 0.0039. A panel's own `colorbar: decimals` wins over it, and ticks a panel declares are written as declared."
       colorbar_outline:
         range: boolean
         description: "Draw the frame around a colour bar."
@@ -1388,6 +1458,9 @@ classes:
       line_cap:
         range: LineCap
         description: "How a drawn line ends."
+      dash_cap:
+        range: LineCap
+        description: "How each dash and dot of a broken line ends. Round ends lengthen every dash by the line's weight, which draws a dotted line as short dashes. Unset takes `line_cap`."
       errorbar_cap_size:
         range: float
         description: "Length of the caps on an error bar, in points. 0 draws none."
@@ -1430,9 +1503,26 @@ classes:
       editable_text:
         range: boolean
         description: "Keep text as text in vector output (embedded TrueType in PDF and PostScript, live text in SVG), so a typesetter can edit a label instead of receiving outlines."
+      text_hinting:
+        range: boolean
+        description: "Snap letter shapes to the pixel grid of a raster file. `false` keeps the letter shapes and spacing of the typeface, which is what a figure rendered at print resolution wants."
       layout_engine:
         range: LayoutEngine
         description: "Which layout engine positions the panels. The default for a figure's own `layout_engine`."
+      margins:
+        range: Margins
+        inlined: true
+        description: "Space kept free between the panels and the page's edges. The default for a figure's own `margins`. Holds where `layout_engine` is `none`; an engine solves the margins from the labels instead."
+      wspace:
+        range: float
+        description: "Gap between the mosaic's columns, as a fraction of a panel's mean width, the measure a `Grid` uses between its cells. The default for a figure's own `wspace`. Holds where `layout_engine` is `none`."
+      hspace:
+        range: float
+        description: "Gap between the mosaic's rows, as a fraction of a panel's mean height. The default for a figure's own `hspace`. Holds where `layout_engine` is `none`."
+      panel_pad:
+        range: float
+        multivalued: true
+        description: "[width, height] clearance, in inches, that the `constrained` and `compressed` engines keep around every panel with its labels. The default for a figure's own `panel_pad`."
       style:
         range: string
         multivalued: true
@@ -1731,10 +1821,10 @@ classes:
         description: "How voxels collapse along the view axis (`absmax` by default)."
       outline_color:
         range: string
-        description: "Colour of the drawn brain outline, as a palette role, a hue or any colour the backend reads. Unset keeps the backend's own."
+        description: "One colour for every stroke of the brain outline, as a palette role, a hue or any colour the backend reads. Unset keeps the backend's own: black for the rim and the sulci, grey for the minor gyri."
       outline_width:
         range: float
-        description: "Line weight of every stroke of the brain outline, in points. Unset keeps the backend's own weights, heavier for the rim than for the sulci."
+        description: "Line weight of the outline's heaviest stroke, the rim, in points; every finer stroke keeps its proportion to it. Unset keeps the backend's own weights."
       under_color:
         range: string
         description: "The colour of a region whose value lies below `vmin`, the lower end of the scale, so regions a map sets apart on purpose, such as the seeds a distance is measured from, read apart from the rest. Unset draws them in the scale's lowest colour."
@@ -2063,6 +2153,10 @@ classes:
       title:
         range: string
         description: "A heading above the entries, for the case where the labels alone do not say what varies between them."
+      panels:
+        range: string
+        multivalued: true
+        description: "The panels whose marks a STANDALONE `kind: legend` panel keys: each entry takes its label and its look from the mark it names, so a key cannot say another colour or label than the panel draws. Entries follow the panels in the order written and repeat no label; `order` rearranges them. In place of `labels` and the lists that style them, and refused beside any of those."
       labels:
         range: string
         multivalued: true
@@ -2089,7 +2183,7 @@ classes:
       order:
         range: string
         multivalued: true
-        description: "The labels of a panel's key in the order it lists them, ahead of the entries left out of the list, which keep the order they were drawn in: a reference line's entry first, before the data drawn ahead of it. Each must be an entry's label; one the key does not hold is refused, and so is `order` on a `kind: legend` panel, whose `labels` are listed in the order written."
+        description: "The labels of a panel's key in the order it lists them, ahead of the entries left out of the list, which keep the order they were drawn in: a reference line's entry first, before the data drawn ahead of it. Each must be an entry's label; one the key does not hold is refused, and so is `order` on a `kind: legend` panel that lists its own `labels`, which are drawn in the order written."
 
   Region:
     description: "A rectangle drawn over a panel to ring the window a paper calls out — the parameter band a regime lives in, the interval a statistic was taken over. Declared rather than drawn by a custom callable, so the window a figure highlights is part of the spec that can be read back."

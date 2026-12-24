@@ -136,15 +136,15 @@ def test_a_noise_rendered_without_its_model_refuses_a_target():
         Noise(parameters={"sigma": {"value": SIGMA}}, targets=["y4"]).render_code("tvb")
 
 
-@pytest.mark.parametrize("backend", ["modelingtoolkit", "neuroml", "lems", "pyrates"])
+@pytest.mark.parametrize("backend", ["modelingtoolkit", "neuroml", "lems", "pyrates", "python"])
 @TARGETS
 def test_a_backend_that_draws_no_noise_refuses_it_by_name(backend, targets):
-    """ModelingToolkit.jl, NeuroML and PyRates draw no noise, so each refuses one, naming the state variables it drives and the backends that draw it (`ExportFormat.noise`), rather than integrate the model without it; a run-only backend refuses on the run path."""
+    """ModelingToolkit.jl, NeuroML, PyRates and the plain Python runner draw no noise, so each refuses one, naming the state variables it drives and the backends that draw it (`ExportFormat.noise`), rather than integrate the model without it; a run-only backend refuses on the run path."""
     driven = ", ".join(name for name in STATES if targets is None or name in targets)
     message = rf"the {backend} backend draws no noise, so the noise this experiment declares on {driven} would be dropped\. Run it on a backend that draws noise \(jax, julia, networkdynamics, rateml-cuda, tvb, tvboptim\)"
     experiment = _column(targets)
     with pytest.raises(NotImplementedError, match=message):
-        experiment.run(backend) if backend == "pyrates" else experiment.render_code(backend)
+        experiment.run(backend) if backend in ("pyrates", "python") else experiment.render_code(backend)
 
 
 def test_the_report_states_the_targets():

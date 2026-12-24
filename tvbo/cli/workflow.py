@@ -73,7 +73,7 @@ def _load_spec(spec: str):
     kind, obj = _common.resolve_spec(spec)
     if kind not in ("study", "experiment"):
         _common.die(f"`tvbo workflow` requires a Study or Experiment SPEC; got kind={kind!r}.")
-    named = Path(str(spec))
+    named = Path(_common.followed_document(spec, obj))
     return (obj if kind == "study" else None), obj, getattr(obj, "key", None) or (named.stem if named.is_file() else kind)
 
 
@@ -115,8 +115,11 @@ def _study_experiments(spec: str, experiment: str | None):
 
 
 def _plan_for(study, exp, parsed: dict, *, spec: str, study_key, backend: str | None, engine: str, selector: str | None):
-    """Plan *exp* under the study's workflow block, refined by the experiment's own block and then by the parsed ``--set`` overrides."""
+    """Plan *exp* under the study's workflow block, refined by the experiment's own block and then by the parsed ``--set`` overrides. An experiment an openMINDS graph names comes without its *study*, and is selected by its id from the study document the graph names."""
     from tvbo.utils import deep_merge
+
+    if study is None and getattr(exp, "_study_id", None):
+        selector = str(exp.id)
 
     return _wf.plan(
         study_key=str(study_key),
@@ -134,6 +137,7 @@ def _plan_for(study, exp, parsed: dict, *, spec: str, study_key, backend: str | 
 def _build_plan(spec: str, *, engine: str, backend: str, experiment: str | None, overrides: list[str]):
     """Return ``(plan, experiment_obj)`` for the one experiment a single-kit engine emits."""
     study, exp, study_key = _resolve_study_and_experiment(spec, experiment)
+    spec = _common.followed_document(spec, study or exp)
     parsed = _parse_overrides(overrides)
     return _plan_for(
         study, exp, parsed, spec=spec, study_key=study_key, backend=backend, engine=engine, selector=experiment
@@ -146,6 +150,7 @@ def _build_plans(spec: str, *, engine: str, backend: str, experiment: str | None
     A study SPEC with no ``--experiment`` plans EVERY experiment (the whole study) — mirroring how the snakemake kit emits one rule per experiment, never silently collapsing to the first. An explicit ``--experiment`` (comma list) subsets; a bare experiment SPEC yields a single plan.
     """
     study, experiments, study_key = _study_experiments(spec, experiment)
+    spec = _common.followed_document(spec, study or experiments[0])
     parsed = _parse_overrides(overrides)
     return study, [
         (
@@ -999,9 +1004,9 @@ def _stage_reference_containers(
     return staged
 
 
-def _read_from_the_study(plan, spec: str) -> None:
+def _read_from_the_study(plan) -> None:
     """Point *plan*'s launched runs at the authoring study's results directory for what they read and do not write: an artefact printed to stdout has no kit whose results tree could hold it."""
-    plan.reference_root = str(_study_run.results_root(spec, None))
+    plan.reference_root = str(_study_run.results_root(plan.source_spec, None))
 
 
 def _emit_slurm_kit(*, plan, experiment, out_dir: Path, bundle_select: dict | None = None) -> Path:
@@ -1549,6 +1554,7 @@ def _study_kit(
     Fan-out note: an experiment that fans a ``parameters`` axis over the workflow (one ``--pin`` per cell, e.g. a per-cell host observation) is emitted spec-mode ONLY, with NO frozen script. A frozen script bakes the model/coupling/network parameters at a single point and hardcodes the whole grid, so the per-cell ``--pin`` can never reach them — pins collapse the exploration on the experiment OBJECT, which only a spec-mode re-render reads. Skipping the (invalid) frozen script also means a run forcing ``--code-source frozen`` still falls back to spec for these rules. Subject / seed / IC fans keep their frozen script: their per-cell value reaches the frozen run at call time (``--subject``, seed / initial-condition kwargs).
     """
     study, experiments, study_key = _study_experiments(spec, experiment)
+    spec = _common.followed_document(spec, study or experiments[0])
     out_dir = output or _kits_root(spec) / str(study_key) / engine
     if not stdout:
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -1578,7 +1584,7 @@ def _study_kit(
         block = block or (plan.engine_block or {})
         plans.append(plan)
         if stdout:
-            _read_from_the_study(plan, spec)
+            _read_from_the_study(plan)
         # A fanned `parameters` sweep can't be frozen (see the docstring's fan-out note), nor whole-run cells, each of which renders its own run, nor an argument bound to the result of a rule of this kit or to a value per subject.
         _whole_run = any(ax.whole_run for ax in plan.workflow_axes)
         _fanned_parameter = _whole_run or any(ax.kind == "parameters" for ax in plan.workflow_axes)
@@ -2114,14 +2120,23 @@ def _kits_root(spec: str) -> Path:
     return study_path("kits", root=_study_run.spec_base(spec))
 
 
-def _finalize_kit(out_dir: Path, *, pack: bool, source_dir: Path | None = None) -> Path:
-    """Warn on portability hazards, optionally pack, and return the artifact path.
+def _write_plan_revision(out_dir: Path, source: Path | None) -> None:
+    """Write the revision of *source* into the kit at *out_dir* for its runs to record (:func:`tvbo.data.provenance.plan_revision`), empty where *source* has none, so that a kit inside a repository does not take that repository's."""
+    from tvbo.data.provenance import REVISION_FILE
+
+    revision = _study_run.followed_revision(source, _study_run.provenance_root(str(source), None)) if source else None
+    (out_dir / REVISION_FILE).write_text(f"{revision or ''}\n", encoding="utf-8")
+
+
+def _finalize_kit(out_dir: Path, *, pack: bool, source: Path | None = None) -> Path:
+    """State the revision of *source*, the document the kit was written from, warn on portability hazards, optionally pack, and return the artifact path.
 
     Returns the ``<kit>.tar.gz`` when *pack* (the loose dir is removed), else the kit directory — so the caller always gets a path that exists.
     """
     _warn_machine_specific_bids_root(out_dir)
     _warn_unsatisfiable_figure_inputs(out_dir)
-    external = _write_external_inputs_manifest(out_dir, source_dir)
+    _write_plan_revision(out_dir, source)
+    external = _write_external_inputs_manifest(out_dir, source.parent if source is not None else None)
     if external:
         _common.info(
             f"wrote external_inputs.tsv: {external} file(s) this kit names but does not "
@@ -2155,10 +2170,12 @@ def _emit(
             bundle_select=bundle_select,
             code_source=code_source,
         )
-        return _finalize_kit(out_dir, pack=pack, source_dir=_study_run.spec_dir(spec)) if out_dir is not None else None
+        if out_dir is None:
+            return None
+        return _finalize_kit(out_dir, pack=pack, source=_study_run.spec_file(_common.followed_document(spec)))
     plan, exp = _build_plan(spec, engine=engine, backend=backend, experiment=experiment, overrides=override)
     if stdout:
-        _read_from_the_study(plan, spec)
+        _read_from_the_study(plan)
         text = _render_template("slurm/run.sbatch.mako", plan=plan, block=plan.engine_block, script_relpath=None)
         typer.echo(text)
         return None
@@ -2167,9 +2184,9 @@ def _emit(
     else:
         # A standalone experiment has study_key == experiment_key (same fallback), so collapse the redundant level: <kits>/<experiment>/<engine> not …/x/x/….
         parts = [plan.experiment_key] if plan.study_key == plan.experiment_key else [plan.study_key, plan.experiment_key]
-        out_dir = _kits_root(spec).joinpath(*parts, engine)
+        out_dir = _kits_root(plan.source_spec).joinpath(*parts, engine)
     _emit_slurm_kit(plan=plan, experiment=exp, out_dir=out_dir, bundle_select=bundle_select)
-    return _finalize_kit(out_dir, pack=pack, source_dir=_study_run.spec_dir(spec))
+    return _finalize_kit(out_dir, pack=pack, source=_study_run.spec_file(plan.source_spec))
 
 
 _LAUNCHER = {"slurm": "sbatch", "snakemake": "snakemake", "nextflow": "nextflow"}
@@ -2202,7 +2219,7 @@ def _experiment_targets(kit_dir: Path, experiment: str) -> list:
     snakefile = kit_dir / _ARTEFACT_NAME["snakemake"]
     if not snakefile.is_file():
         _common.die(f"--experiment needs the kit's {snakefile.name} to validate against, and {kit_dir} has none.")
-    # Rules emit as `exp_<key>` (standalone kit) or `<study>_exp_<key>` (study pack); match a selector to the rule whose name ends with `exp_<key>` either way.
+    # Rules emit as `exp_<key>` (standalone kit) or `<study>_exp_<key>` (study pack); a fanned experiment's rule carries the fan's wildcards, so its `_gather` rule is the target.
     rules = set(re.findall(r"^rule\s+([A-Za-z0-9_]+)\s*:", snakefile.read_text(), re.M))
     rules.discard("all")
     targets, missing = [], []
@@ -2210,7 +2227,8 @@ def _experiment_targets(kit_dir: Path, experiment: str) -> list:
         key = _rule_key(tok)
         match = [r for r in rules if r == "exp_" + key or r.endswith("_exp_" + key)]
         if match:
-            targets.append(match[0])
+            gather = match[0] + "_gather"
+            targets.append(gather if gather in rules else match[0])
         else:
             missing.append(key)
     if missing:
@@ -2535,7 +2553,7 @@ def finalize(
 
     Shards (``tvbo run --shard``) are concatenated by parameter value into the full grid a local run produces; pinned cells (``tvbo run --pin``) are stacked onto the axes they were pinned on, whose values the exploration of *spec* declares (the experiment *experiment* of it when it is a study). The result is written as ``<stem>.h5`` (keyed groups) plus the experiment's recipe as ``<stem>.yaml`` and its frozen network as ``<stem>`` with ``_network`` for ``_result``, written as a run of the whole sweep writes them. No manual post-processing is needed; emitted kits run this as the gather job that follows the parts.
     """
-    from tvbo.data.types import reassemble_experiment_results, write_dataset_description
+    from tvbo.data.types import part_files, reassemble_experiment_results, write_dataset_description
     from tvbo.run.cells import axis_names
 
     sidecar = spec
@@ -2551,14 +2569,18 @@ def finalize(
         raise typer.BadParameter("names no spec whose recipe the module would serve; give --spec.", param_hint="--code-module")
 
     @functools.cache
-    def _declared():
-        experiments = _study_experiments(str(sidecar), experiment)[1]
+    def _loaded():
+        study, experiments, _ = _study_experiments(str(sidecar), experiment)
         _study_run.import_code_modules(code_module)  # after the load, which puts the spec's own code/ on the path
         if len(experiments) != 1:
             raise typer.BadParameter(
                 f"{sidecar} holds {len(experiments)} experiments; name the one whose cells these are with --experiment."
             )
-        return experiments[0]
+        ctx = _study_run.provenance_ctx(str(sidecar), study or experiments[0], output, experiment=experiments[0])
+        return experiments[0], ctx
+
+    def _declared():
+        return _loaded()[0]
 
     @functools.cache
     def _gathered() -> tuple[dict[str, tuple], frozenset[str]]:
@@ -2576,8 +2598,9 @@ def finalize(
     has_spec = sidecar is not None
     listed = _common.listed_parts(parts_from)
     try:
+        paths = part_files([*(parts or []), *listed] if parts or parts_from else "results", output / f"{stem}.h5")
         written = reassemble_experiment_results(
-            [*(parts or []), *listed] if parts or parts_from else "results",
+            paths,
             str(output),
             stem=stem,
             recipe=_recipe if has_spec else None,
@@ -2588,6 +2611,7 @@ def finalize(
         )
         if has_spec:
             written += write_dataset_description(str(output), _declared())
+            _study_run.record_gathered(_loaded()[1], _declared(), paths, written[0])
     except (FileNotFoundError, ValueError) as exc:  # the gather's refusals, each naming the part it refuses
         _common.die(str(exc))
     for w in written:
@@ -2649,7 +2673,7 @@ def run_workflow(
     _exp_ids = [e.strip() for e in str(experiment).split(",") if e.strip()] if experiment else []
     if len(_exp_ids) > 1:
         for _eid in _exp_ids:
-            _out_i = (output / f"exp{_eid}") if output else _kits_root(spec) / f"exp{_eid}"
+            _out_i = (output / f"exp{_eid}") if output else _kits_root(_common.followed_document(spec)) / f"exp{_eid}"
             _common.info(f"── experiment {_eid} → {_out_i}")
             run_workflow(engine, spec, backend, _eid, _out_i, override, array, array_throttle, profile, cores, code_source)
         return

@@ -1049,7 +1049,7 @@ def _warm_ring(settle, skip, s_var, ds, rows, n):
 from tvbo.classes.network import Network as _TvboNetwork
 
 _bids_network = _TvboNetwork.from_bids(
-    '${bids_dir}',
+    ${repr(str(bids_dir))},
 % if structural_measures:
     structural_measures=${structural_measures},
 % endif
@@ -1120,6 +1120,8 @@ from ${module} import ${class_name} as _Ext${class_name}
     # Bound at run_experiment time by _bind_network_observations, so this template emits no monitor for it.
     is_dataset_target = obs_source and str(obs_source).startswith('dataset.subject.')
 
+    obs_title = ' '.join(str(obs['label'] or obs_name).splitlines())  # one line, since it stands in a comment
+
     # A monitor's `voi`: the one source column, or every source column in the listed order.
     source_cols = resolve_source_columns(obs['sources'], obs_name)
     state_idx = source_cols[0]
@@ -1133,20 +1135,20 @@ ${render_reduction(obs['reduction'], obs_name, state_idx, dt, obs['tail_steps'])
 % endif
 % if is_dataset_target:
 ## Bound at run_experiment time by _bind_network_observations, so no monitor is emitted here.
-# ${obs['label'] or obs_name} <- dataset.subject.${str(obs_source).split('.')[-1]} (runtime-bound)
+# ${obs_title} <- dataset.subject.${str(obs_source).split('.')[-1]} (runtime-bound)
 
 % elif is_network_edge and network_edge_label in network_edge_arrays:
 ## =============================================================================
 ## Static Network Edge Data (embedded connectome matrix — shared constant)
 ## =============================================================================
-# ${obs['label'] or obs_name} - edge data from network
+# ${obs_title} - edge data from network
 ${obs_name} = ${_edge_const(network_edge_label)}
 
 % elif is_network_observation and bids_dir:
 ## =============================================================================
 ## Static Network Observation (data from BIDS - module-level constant)
 ## =============================================================================
-# ${obs['label'] or obs_name} - static data loaded from BIDS
+# ${obs_title} - static data loaded from BIDS
 ${obs_name} = jnp.asarray(_bids_network.observations['${network_obs_key}'])
 
 % elif class_ref:

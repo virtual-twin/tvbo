@@ -8,71 +8,71 @@ from tvb.simulator.models.base import Model
 class EpileptorCodim3(Model):
 
     mu1_start = NArray(
-        label=r":math:`mu1_start`",
+        label=":math:`mu1_start`",
         default=np.array([-0.02285]),
         domain=Range(lo=-1.0, hi=1.0, step=1.0),
         doc="""The bifurcation parameter mu1 at the offset point for the given class, default for class c2s (Saddle-Node at onset and Saddle-Homoclinic at offset).""",
     )
     mu2_start = NArray(
-        label=r":math:`mu2_start`",
+        label=":math:`mu2_start`",
         default=np.array([0.3448]),
         domain=Range(lo=-1.0, hi=1.0, step=1.0),
         doc="""The bifurcation parameter mu2 at the offset point for the given class, default for class c2s (Saddle-Node at onset and Saddle-Homoclinic at offset).""",
     )
     nu_start = NArray(
-        label=r":math:`nu_start`",
+        label=":math:`nu_start`",
         default=np.array([0.2014]),
         domain=Range(lo=-1.0, hi=1.0, step=1.0),
         doc="""The bifurcation parameter nu at the offset point for the given class, default for class c2s (Saddle-Node at onset and Saddle-Homoclinic at offset).""",
     )
     mu1_stop = NArray(
-        label=r":math:`mu1_stop`",
+        label=":math:`mu1_stop`",
         default=np.array([-0.07465]),
         domain=Range(lo=-1.0, hi=1.0, step=1.0),
         doc="""The bifurcation parameter mu1 at the onset point for the given class, default for class c2s (Saddle-Node at onset and Saddle-Homoclinic at offset).""",
     )
     mu2_stop = NArray(
-        label=r":math:`mu2_stop`",
+        label=":math:`mu2_stop`",
         default=np.array([0.3351]),
         domain=Range(lo=-1.0, hi=1.0, step=1.0),
         doc="""The bifurcation parameter mu2 at the onset point for the given class, default for class c2s (Saddle-Node at onset and Saddle-Homoclinic at offset).""",
     )
     nu_stop = NArray(
-        label=r":math:`nu_stop`",
+        label=":math:`nu_stop`",
         default=np.array([0.2053]),
         domain=Range(lo=-1.0, hi=1.0, step=1.0),
         doc="""The bifurcation parameter nu at the onset point for the given class, default for class c2s (Saddle-Node at onset and Saddle-Homoclinic at offset).""",
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([1.0]),
         doc="""Unfolding type of the degenerate Takens-Bogdanov bifurcation, default is a focus type.""",
     )
     R = NArray(
-        label=r":math:`R`",
+        label=":math:`R`",
         default=np.array([0.4]),
         domain=Range(lo=0.0, hi=2.5, step=1.0),
         doc="""Radius in the unfolding sphere on which the great arc connecting onset and offset points lies.""",
     )
     c = NArray(
-        label=r":math:`c`",
+        label=":math:`c`",
         default=np.array([0.001]),
         domain=Range(lo=0.0, hi=0.01, step=1.0),
         doc="""Speed of the slow variable z.""",
     )
     dstar = NArray(
-        label=r":math:`dstar`",
+        label=":math:`dstar`",
         default=np.array([0.3]),
         domain=Range(lo=-0.1, hi=0.5, step=1.0),
         doc="""Threshold for the inversion of the slow variable z.""",
     )
     Ks = NArray(
-        label=r":math:`Ks`",
+        label=":math:`Ks`",
         default=np.array([0.0]),
         doc="""Slow permittivity coupling strength, the default of zero is no coupling.""",
     )
     modification = NArray(
-        label=r":math:`modification`",
+        label=":math:`modification`",
         default=np.array([1.0]),
         doc="""Toggle the +0.1*(z-0.5)^7 stabilising term in z_dot: >0 (True, default) includes it, 0 (False) omits it.""",
     )

@@ -66,6 +66,8 @@ show("composition", root)
 
 When several panels share one colour scale or one legend, the key is a panel of its own: `kind: colorbar` or `kind: legend`, placed by the mosaic like any other cell. A colour bar attached to one of the panels would take width from that panel alone and suggest the scale belongs to it. [Brain maps](BrainMaps.qmd) gives five brain panels one shared bar this way.
 
+A legend in its own cell names the panels it keys, `legend: {panels: [a, c]}`, and takes each entry's label and colour from their marks. The marks can take their labels from the result in turn: `label: "{variant}"` with `label_used:` on the same reference prints the variant that reference selects, and `title: "Hard problem (Q#{question:.0f})"` with `title_used:` prints a number the result holds. None of these can then name another entry than the one drawn.
+
 ## Next
 
 [Brain maps](BrainMaps.qmd) draws the per-region results on the connectome, the cortex and the volume.

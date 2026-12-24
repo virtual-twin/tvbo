@@ -8,121 +8,121 @@ from tvb.simulator.models.base import Model
 class CakanObermayer(Model):
 
     C = NArray(
-        label=r":math:`C`",
+        label=":math:`C`",
         default=np.array([200.0]),
         domain=Range(lo=50.0, hi=500.0, step=1.0),
         doc="""Membrane capacitance of a single AdEx neuron.""",
     )
     E_L = NArray(
-        label=r":math:`E_L`",
+        label=":math:`E_L`",
         default=np.array([-65.0]),
         domain=Range(lo=-90.0, hi=-50.0, step=1.0),
         doc="""Leak reversal potential of a single AdEx neuron.""",
     )
     E_A = NArray(
-        label=r":math:`E_A`",
+        label=":math:`E_A`",
         default=np.array([-80.0]),
         domain=Range(lo=-100.0, hi=-50.0, step=1.0),
         doc="""Reversal potential of the adaptation current.""",
     )
     I_A = NArray(
-        label=r":math:`I_A`",
+        label=":math:`I_A`",
         default=np.array([0.0]),
         domain=Range(lo=0.0, hi=50.0, step=0.1),
         doc="""Subthreshold adaptation conductance amplitude (a in AdEx).""",
     )
     J_EE = NArray(
-        label=r":math:`J_EE`",
+        label=":math:`J_EE`",
         default=np.array([2.43]),
         domain=Range(lo=0.0, hi=10.0, step=0.01),
         doc="""Maximum excitatory-to-excitatory PSC amplitude (Jee_max in neurolib).""",
     )
     J_EI = NArray(
-        label=r":math:`J_EI`",
+        label=":math:`J_EI`",
         default=np.array([-3.3]),
         domain=Range(lo=-10.0, hi=0.0, step=0.01),
         doc="""Maximum inhibitory-to-excitatory PSC amplitude (Jei_max in neurolib, signed negative).""",
     )
     J_IE = NArray(
-        label=r":math:`J_IE`",
+        label=":math:`J_IE`",
         default=np.array([2.6]),
         domain=Range(lo=0.0, hi=10.0, step=0.01),
         doc="""Maximum excitatory-to-inhibitory PSC amplitude (Jie_max in neurolib).""",
     )
     J_II = NArray(
-        label=r":math:`J_II`",
+        label=":math:`J_II`",
         default=np.array([-1.64]),
         domain=Range(lo=-10.0, hi=0.0, step=0.01),
         doc="""Maximum inhibitory-to-inhibitory PSC amplitude (Jii_max in neurolib, signed negative).""",
     )
     mu_E = NArray(
-        label=r":math:`mu_E`",
+        label=":math:`mu_E`",
         default=np.array([0.4]),
         domain=Range(lo=-2.0, hi=5.0, step=0.01),
         doc="""Mean external input current to the excitatory population (mue_ext_mean).""",
     )
     mu_I = NArray(
-        label=r":math:`mu_I`",
+        label=":math:`mu_I`",
         default=np.array([0.3]),
         domain=Range(lo=-2.0, hi=5.0, step=0.01),
         doc="""Mean external input current to the inhibitory population (mui_ext_mean).""",
     )
     s_EE = NArray(
-        label=r":math:`s_EE`",
+        label=":math:`s_EE`",
         default=np.array([1.5]),
         domain=Range(lo=0.1, hi=5.0, step=0.1),
         doc="""Standard deviation of the random-coupling-driven membrane-potential fluctuations entering the E->E channel (sigmae_ext component).""",
     )
     s_EI = NArray(
-        label=r":math:`s_EI`",
+        label=":math:`s_EI`",
         default=np.array([1.5]),
         domain=Range(lo=0.1, hi=5.0, step=0.1),
         doc="""Standard deviation of the random-coupling-driven membrane-potential fluctuations entering the I->E channel.""",
     )
     s_IE = NArray(
-        label=r":math:`s_IE`",
+        label=":math:`s_IE`",
         default=np.array([1.5]),
         domain=Range(lo=0.1, hi=5.0, step=0.1),
         doc="""Standard deviation of the random-coupling-driven membrane-potential fluctuations entering the E->I channel.""",
     )
     s_II = NArray(
-        label=r":math:`s_II`",
+        label=":math:`s_II`",
         default=np.array([1.5]),
         domain=Range(lo=0.1, hi=5.0, step=0.1),
         doc="""Standard deviation of the random-coupling-driven membrane-potential fluctuations entering the I->I channel.""",
     )
     tau_se = NArray(
-        label=r":math:`tau_se`",
+        label=":math:`tau_se`",
         default=np.array([2.0]),
         domain=Range(lo=0.1, hi=20.0, step=0.1),
         doc="""Synaptic time constant of excitatory PSCs (E->E and E->I).""",
     )
     tau_si = NArray(
-        label=r":math:`tau_si`",
+        label=":math:`tau_si`",
         default=np.array([5.0]),
         domain=Range(lo=0.1, hi=20.0, step=0.1),
         doc="""Synaptic time constant of inhibitory PSCs (I->E and I->I).""",
     )
     tau_A = NArray(
-        label=r":math:`tau_A`",
+        label=":math:`tau_A`",
         default=np.array([200.0]),
         domain=Range(lo=10.0, hi=1000.0, step=1.0),
         doc="""Time constant of the adaptation current.""",
     )
     r_max = NArray(
-        label=r":math:`r_max`",
+        label=":math:`r_max`",
         default=np.array([0.2]),
         domain=Range(lo=0.001, hi=1.0, step=0.001),
         doc="""Asymptotic firing rate used in the sigmoid surrogate for the aLN transfer function (sigmoid stand-in for the precomputed lookup table).""",
     )
     mu_th = NArray(
-        label=r":math:`mu_th`",
+        label=":math:`mu_th`",
         default=np.array([1.0]),
         domain=Range(lo=-5.0, hi=5.0, step=0.01),
         doc="""Half-maximum input of the sigmoid transfer-function surrogate.""",
     )
     k_phi = NArray(
-        label=r":math:`k_phi`",
+        label=":math:`k_phi`",
         default=np.array([1.0]),
         domain=Range(lo=0.01, hi=10.0, step=0.01),
         doc="""Steepness of the sigmoid transfer-function surrogate.""",

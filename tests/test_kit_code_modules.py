@@ -262,11 +262,13 @@ def test_finalize_imports_a_code_module_from_the_code_dir_of_the_spec_it_gathers
     (tmp_path / "code").mkdir()
     (tmp_path / "code" / "_kit_finalize_marker.py").write_text(f"open({str(marker)!r}, 'w').close()\n", encoding="utf-8")
     (tmp_path / "KitModules.yaml").write_text(STUDY, encoding="utf-8")
+    (tmp_path / "parts").mkdir()
+    (tmp_path / "parts" / "exp-3_result.h5").touch()
     monkeypatch.setattr(sys, "path", list(sys.path))
 
     def gather(*_, axes, **__):
         axes()  # the gather reads the declared axes, which loads the spec
-        return []
+        return [str(tmp_path / "out" / "result.h5")]
 
     monkeypatch.setattr(types, "reassemble_experiment_results", gather)
     monkeypatch.setattr(types, "write_dataset_description", lambda *a, **k: [])

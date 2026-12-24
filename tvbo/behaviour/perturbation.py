@@ -74,7 +74,9 @@ class StimulusBehaviour(YamlDocument):
         """
         from tvbo import templates
         from tvbo.codegen import templater
+        from tvbo.export import refuse_code_in_record
 
+        refuse_code_in_record(self, format)
         fmt = format.lower()
         name = {
             "tvb": "tvbo-tvb-stimulus_equation.py.mako",

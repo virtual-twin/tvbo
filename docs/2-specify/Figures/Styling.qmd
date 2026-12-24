@@ -84,6 +84,7 @@ These are fields of the `Figure`. The ones marked as overrides are also slots of
 | `spines`, `spine_offset` | `box` (all four, closed) or `open` (left and bottom), and how far the two scale-bearing ones stand off the plot. Override the theme's. |
 | `panel_numbers`, `panel_number_format`, `panel_number_loc`, `panel_number_offset`, `panel_number_size` | Panel lettering: whether, how spelled, which corner, how far in, how large. All but the size override the theme's; the size in points beats the theme's `panel_number_scale`. |
 | `trim_margins`, `pad` | Whether the save re-crops to the drawn content, and how much whitespace is left when it does. Override the theme's. |
+| `layout_engine`, `margins`, `wspace`, `hspace`, `panel_pad` | Where the panels stand on the page. Override the theme's. |
 | `share_x`, `share_y` | Panel groups that end on one scale. |
 | `auto_format` | Whether this figure's axes follow a theme's axis rule. `false` leaves them as drawn, `true` asks for the house rule where no theme states one, unset follows the theme. |
 
@@ -106,7 +107,7 @@ Set `width` and `font_size` together. Type size is in points and independent of 
 
 ## The theme
 
-A theme is one object carrying a project's whole look. Start from a curated one and state only what you change, the same `iri` + merge that an `Observation` or a `Coupling` uses. TVB-O's colours are always the base, so `iri` is only needed to bring in another curated theme, such as the house axis rule:
+A theme is one object carrying a project's whole look. Start from a curated one and state only what you change, the same `iri` + merge that an `Observation` or a `Coupling` uses. TVB-O's colours are always the base, so `iri` is only needed to bring in another curated theme, such as bsplot's house look:
 
 ```{python}
 #| echo: false
@@ -223,13 +224,13 @@ How an axis is drawn is four statements, and a theme that makes none of them lea
 | `spine_offset` | How far the left and bottom spines stand off the plot, in axes fractions. 0 makes them meet at the origin. |
 | `spine_trim` | End each of those two spines on its outermost ticks instead of running it the length of the axis. |
 | `align_labels` | Put the axis labels of neighbouring panels on one line. |
-| `colorbar_ends`, `colorbar_outline` | Tick a colour bar at the ends and the centre of its range, each number written in full, instead of on the round values inside it; and whether the bar is framed. |
+| `colorbar_ends`, `colorbar_decimals`, `colorbar_outline` | Tick a colour bar at the ends and the centre of its range, instead of on the round values inside it; the most decimal places those numbers are written to; and whether the bar is framed. |
 
 `axis_ends` exists because an axis cannot always have round ticks, a tick at each end and no empty space at once. Data running from 0.2 to 0.91 gets round ticks at 0.2, 0.4, 0.6, 0.8. Ending the axis on a tick at both sides means 0 and 1, and the data then fills 71 % of its panel. Which of the three gives way is a decision about the figure, so the rule states it: `data` gives up the end ticks, `ticks` gives up the space, and `near` takes an end tick only where it is cheap.
 
 What a panel declares always stands. Its `xticks`, `yticks`, `nbins`, limits, a logarithmic scale, the extent of an image and the ticks a custom drawer fixed are never re-placed, whatever the rule says. Panels on a shared scale (`share_x`, `share_y`) are placed from their common extent, so they stay on one scale. A boxed frame ignores `spine_offset` and `spine_trim`, since moving two sides of a closed box opens it.
 
-The rule TVB-O's own figures use is curated as `tvbo:themes/bsplot`: round ticks, `near` ends, spines stood off by 0.02 and trimmed, labels aligned, colour bars ticked at their ends. `tvbo.plot.axis_rule.place(fig, rule)` and `frame(fig, rule)` apply a rule to any matplotlib figure, for plotting code outside a spec.
+The rule TVB-O's own figures use is curated as `tvbo:themes/bsplot`: round ticks, `near` ends, spines stood off by 0.02 and trimmed, labels aligned, colour bars ticked at their ends. The same theme states the type, lines and ticks of bsplot's `tvbo` style sheet, so a study that names it needs no sheet. A theme that states `spine_offset` or `spine_trim` and no `spines` draws an open frame. `tvbo.plot.axis_rule.place(fig, rule)` and `frame(fig, rule)` apply a rule to any matplotlib figure, for plotting code outside a spec.
 
 ### The geometry a sheet used to own
 
@@ -247,14 +248,18 @@ The rule TVB-O's own figures use is curated as `tvbo:themes/bsplot`: round ticks
 | `label_scale`, `tick_label_scale`, `title_scale`, `legend_scale` | The size of axis labels, tick numbers, panel titles and legend text, each as a multiple of the body size. Unset draws it at the body size. |
 | `label_weight`, `title_weight`, `title_loc` | Weight of axis labels and panel titles, and where a title sits along the top of its axes. |
 | `math_font`, `unicode_minus` | The typeface of mathematical text, and whether a negative number carries a true minus sign. |
+| `unit_format` | How a quantity's unit follows its name on an axis or a colour bar: `' [{}]'` prints `Time` as `Time [s]`. The unit is the one the study declares, never one the figure types ([Binding](Binding.qmd)). |
 | `tick_format`, `exponent_as_power` | `sci` or `plain` numbers on every axis that states no format of its own, and whether a shared exponent reads x10^-3 typeset or 1e-3. |
 | `mirror_ticks` | Tick marks on the top and right of a boxed frame as well. |
-| `marker_edge_width`, `bar_edge_width`, `line_cap`, `errorbar_cap_size` | Outline weight of markers and of bars, how a line ends, and the caps of an error bar. |
+| `marker_edge_width`, `bar_edge_width`, `line_cap`, `dash_cap`, `errorbar_cap_size` | Outline weight of markers and of bars, how a line and the dashes of a broken line end, and the caps of an error bar. |
 | `legend_loc`, `legend_label_spacing`, `legend_handle_text_pad`, `legend_marker_scale` | Where a legend sits when its panel names no place, and the spacing inside it. |
 | `grid_width`, `grid_style`, `grid_below` | Weight and dash of the grid, and whether it runs beneath the data. |
 | `panel_numbers`, `panel_number_format`, `panel_number_case`, `panel_number_loc`, `panel_number_offset`, `panel_number_scale`, `panel_number_weight` | Panel letters: whether, how spelled, which case, which corner, how far in, how large against the body size, how heavy. The caption letters each panel in the same case. |
 | `dpi`, `format`, `trim_margins`, `pad`, `transparent`, `editable_text` | What is saved: resolution, format, whether the page is cropped to its content or left transparent, and whether text stays text in vector output so a typesetter can edit it. |
-| `layout_engine`, `style` | The layout engine that positions the panels, and the style layers underneath the theme. |
+| `text_hinting` | Whether letter shapes snap to the pixels of a raster file. `false` keeps the typeface's own shapes and spacing at print resolution. |
+| `layout_engine`, `panel_pad` | The layout engine that positions the panels, and the clearance `constrained` and `compressed` keep around each one: `panel_pad: [0.012, 0.012]`, in inches. |
+| `margins`, `wspace`, `hspace` | Under `layout_engine: none`, the strips kept free along the page's edges, `margins: {left: 0.015, right: 0.005, top: 0.025, bottom: 0.005}`, and the gaps between columns and rows. |
+| `style` | Style layers underneath the theme. |
 | `opts` | Any backend setting no slot names, applied after every slot: `opts: {hatch.linewidth: 0.5}`. |
 
 Every slot is read by the renderer, and a test pins that, so a theme cannot state something that is accepted and then ignored.

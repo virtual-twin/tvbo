@@ -17,9 +17,6 @@ tvbo save FORMAT SPEC --output, -o PATH
 ```bash
 # Bundle YAML + binary network data
 tvbo save yaml experiment:JR_MEG -o ./bundle.yaml
-
-# Same, but openMINDS JSON-LD
-tvbo save openminds experiment:JR_MEG -o ./bundle.jsonld
 ```
 
 Only formats whose registry entry says `with_data: yes` (visible in `tvbo formats`) actually pack data; for others, the output is identical to `tvbo export`.

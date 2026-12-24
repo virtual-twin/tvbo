@@ -125,3 +125,31 @@ def test_an_override_of_a_generated_size_runs_the_new_size(tmp_path, monkeypatch
     options = study_run.RunOptions(overrides=[("network.number_of_nodes", 7)])
     study_run.run_experiment(experiment, str(path), tmp_path / "results", options=options)
     assert seen == {"nodes": 7, "side": (7, 7)}
+
+
+def test_a_key_of_a_keyed_collection_may_hold_dots():
+    """An exploration axis is keyed by the path of its parameter, `Model.g`, so splitting an override at every dot never reaches it."""
+
+    class _Domain:
+        def __init__(self):
+            self.n = 101
+
+    class _Axis:
+        def __init__(self):
+            self.domain = _Domain()
+
+    class _Exploration:
+        def __init__(self):
+            self.space = {"Model.g": _Axis(), "execution.random_seed": _Axis()}
+
+    class _Exp:
+        def __init__(self):
+            self.explorations = {"sweep": _Exploration()}
+
+    exp = _Exp()
+    apply_overrides(
+        exp,
+        [("explorations.sweep.space.Model.g.domain.n", 11), ("explorations.sweep.space.execution.random_seed.domain.n", 2)],
+    )
+    space = exp.explorations["sweep"].space
+    assert (space["Model.g"].domain.n, space["execution.random_seed"].domain.n) == (11, 2)

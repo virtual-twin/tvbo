@@ -8,17 +8,15 @@ from tvb.simulator.models.base import Model
 class SprottDissipativeConservative(Model):
 
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([2.0]),
         doc="""Nonlinear mixed term coefficient a.""",
     )
     b = NArray(
-        label=r":math:`b`",
-        default=np.array([1.0]),
-        doc="""yz coupling coefficient b.""",
+        label=":math:`b`", default=np.array([1.0]), doc="""yz coupling coefficient b."""
     )
     c = NArray(
-        label=r":math:`c`",
+        label=":math:`c`",
         default=np.array([1.0]),
         doc="""Linear term coefficient c in z equation.""",
     )

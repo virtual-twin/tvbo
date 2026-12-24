@@ -152,6 +152,24 @@ def test_a_declared_reference_image_must_exist(toy):
     assert checks.missing_reference_images(study, recipe) == []
 
 
+@pytest.mark.parametrize(
+    ("item", "problem"),
+    [
+        ("Fig. 1a", None),
+        ("Figure 1, figure supplement 2", None),
+        ("Fig. 2", "figure fig-1_desc-toy: published_item names 'Fig. 2', and the figure's name reads as Figure 1"),
+        ("S1 Fig", "figure fig-1_desc-toy: published_item names 'S1 Fig', and the figure's name reads as Figure 1"),
+    ],
+)
+def test_a_published_item_agrees_with_the_number_in_the_figures_name(toy, item, problem):
+    from tvbo.datamodel import PublishedItem
+
+    study = _load(toy)
+    assert checks.published_item_problems(study) == []
+    study.figures[0].published_item = PublishedItem(reference="Toy2000", item=item)
+    assert checks.published_item_problems(study) == ([problem] if problem else [])
+
+
 def test_a_typed_display_equation_is_reported_and_a_rendered_one_is_not(tmp_path):
     report = tmp_path / "report.qmd"
     report.write_text(
@@ -420,13 +438,13 @@ def _toy_with(toy: Path, analyses: str, datasets: str = ""):
         ),
         (
             "arguments: {a: {used: {analysis: source, output: present, reconcile: by_label}}}",
-            "analysis 'refused', argument 'a': `reconcile: by_label` lays an analysis's arguments out on one node order",
+            "analysis 'refused', argument 'a': `reconcile: by_label` matches nodes by label, and it carries no axis labelled with names",
         ),
     ],
-    ids=["skipped-axis-no-argument-carries", "join-to-no-argument", "by-label-alone"],
+    ids=["skipped-axis-no-argument-carries", "join-to-no-argument", "by-label-without-names"],
 )
 def test_what_the_run_refuses_once_every_argument_is_read_is_listed_for_the_analysis(toy, declared, refusal):
-    """`skips_padding_along` naming an axis no argument carries, a `join` to no other argument and a `reconcile: by_label` on one argument alone are refused by the run once every argument is read, each argument readable alone: the analysis is listed, with the run's error."""
+    """`skips_padding_along` naming an axis no argument carries, a `join` to no other argument and a `reconcile: by_label` on an argument without names are refused by the run once every argument is read, each argument readable alone: the analysis is listed, with the run's error."""
     problems, read, waiting, study = _toy_with(
         toy, "- name: refused\n  callable: {module: numpy, name: mean}\n" + textwrap.indent(declared, "  ") + "\n"
     )

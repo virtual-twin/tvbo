@@ -3,23 +3,28 @@
 The LinkML datamodel already carries every piece of metadata a RateML template needs, so all this module adds is the printers that turn a sympy right-hand side into target-language source.
 
     <%
-    from tvbo.templates.rateml.utils import cuda_code, python_code
+    from tvbo.templates.rateml.utils import cuda_code, right_sides
     %>
-    ${cuda_code(sv.equation.rhs)}
+    ${cuda_code(right_sides(model)[sv.name])}
 """
 
-import re
-from typing import Any
-
 import sympy.printing.c as spc
+from sympy import Derivative, Expr
 from sympy.printing.pycode import PythonCodePrinter
 
-from tvbo.classes.equation import sympify as tvbo_sympify
+from tvbo.codegen.code import _CKeywordsMixin, inline_functions
+from tvbo.parse.expression import function_bodies
+
+KERNEL_NAMES = frozenset(
+    "i_step n_node nh n_step n_work_items dt weights lengths params_pwi state_pwi tavg_pwi id size params state tavg rec_speed_dt crndst sqrt_dt "
+    "dij_i dij wij i_node t i_n j_node global_speed global_coupling PI PI_2 INF NH WARP_SIZE".split()
+)
+"""The names the CUDA kernel defines itself (`tvbo-rateml-cuda.c.mako`), beside which a model declares no variable of its own; it also defines the slope `d<state>` of each state variable."""
 
 # CUDA Code Printer
 
 
-class CUDACodePrinter(spc.C99CodePrinter):
+class CUDACodePrinter(_CKeywordsMixin, spc.C99CodePrinter):
     """CUDA code printer extending SymPy's C99 printer.
 
     Handles:
@@ -83,6 +88,13 @@ class CUDACodePrinter(spc.C99CodePrinter):
         """Keep integers as floats for consistency in CUDA."""
         return f"{int(expr)}.0f"
 
+    def _print_Rational(self, expr):
+        """A ratio of single-precision constants, since a division of C integers would drop the fraction."""
+        return f"({int(expr.p)}.0f / {int(expr.q)}.0f)"
+
+    def _print_Pi(self, expr):
+        return "PI"
+
     def _print_Symbol(self, expr):
         """Handle special symbols."""
         name = super()._print_Symbol(expr)
@@ -143,81 +155,30 @@ class NumbaPrinter(PythonCodePrinter):
 # Convenience Functions for Templates
 
 _cuda_printer = CUDACodePrinter()
-_numba_printer = NumbaPrinter()
+_numba_printer = NumbaPrinter({"fully_qualified_modules": False, "user_functions": {"abs": "abs"}})
 
 
-def cuda_code(expr: Any, local_dict: dict[str, Any] | None = None) -> str:
-    """Convert expression to CUDA code string.
+def right_sides(model) -> dict[str, Expr]:
+    """The right-hand side of every derived parameter, derived variable and state variable of *model* by name, parsed against the names the model declares, so its input `I` is a symbol and not the imaginary unit, with each call of one of its functions replaced by the function's body, since a RateML model defines none."""
+    bodies = function_bodies(model)
+    equations = model.get_equations(format="dict")
+    return {
+        str(equation.lhs.args[0] if isinstance(equation.lhs, Derivative) else equation.lhs): inline_functions(
+            equation.rhs, bodies
+        )
+        for kind in ("derived-parameters", "derived-variables", "state-equations")
+        for equation in equations.get(kind, [])
+    }
 
-    Args:
-        expr: SymPy expression, Equation object, or string
-        local_dict: Optional dict of symbols for parsing strings
 
-    Returns:
-        CUDA code string
-    """
-    if expr is None:
-        return ""
-
-    # Handle Equation objects
-    if hasattr(expr, "rhs"):
-        expr = expr.rhs
-
-    # Parse string expressions
-    if isinstance(expr, str):
-        try:
-            expr = tvbo_sympify(expr, local_dict=local_dict)
-        except Exception:
-            # Fallback: just do basic string replacements
-            return _string_to_cuda(expr)
-
+def cuda_code(expr: Expr) -> str:
+    """*expr* as single-precision CUDA C."""
     return _cuda_printer.doprint(expr)
 
 
-def python_code(expr: Any, local_dict: dict[str, Any] | None = None) -> str:
-    """Convert expression to Python/Numba code string.
-
-    Args:
-        expr: SymPy expression, Equation object, or string
-        local_dict: Optional dict of symbols for parsing strings
-
-    Returns:
-        Python code string
-    """
-    if expr is None:
-        return ""
-
-    # Handle Equation objects
-    if hasattr(expr, "rhs"):
-        expr = expr.rhs
-
-    # Parse string expressions
-    if isinstance(expr, str):
-        try:
-            expr = tvbo_sympify(expr, local_dict=local_dict)
-        except Exception:
-            return expr  # Return as-is if parsing fails
-
+def python_code(expr: Expr) -> str:
+    """*expr* as Python that Numba compiles, its functions the ones `from numpy import *` brings."""
     return _numba_printer.doprint(expr)
-
-
-def _string_to_cuda(expr_str: str) -> str:
-    """Simple string-based conversion to CUDA for expressions that fail parsing."""
-    result = str(expr_str)
-
-    power_pattern = r"(\w+|\([^)]+\))\s*\*\*\s*(\w+|\([^)]+\))"
-    while re.search(power_pattern, result):
-        result = re.sub(power_pattern, r"powf(\1, \2)", result)
-
-    # pi -> PI, inf -> INF
-    result = re.sub(r"\bpi\b", "PI", result)
-    result = re.sub(r"\binf\b", "INF", result)
-
-    # Common functions to float versions
-    for fn in ["exp", "log", "sin", "cos", "tan", "sqrt", "tanh"]:
-        result = re.sub(rf"\b{fn}\s*\(", f"{fn}f(", result)
-
-    return result
 
 
 # Template Helpers (direct attribute access, minimal processing)

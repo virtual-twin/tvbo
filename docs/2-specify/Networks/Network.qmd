@@ -929,19 +929,17 @@ for ax, view in zip(axes, ["front", "top"]):
 plt.show()
 ```
 
-Optionally, overlay a translucent **head surface** from MNE's fsaverage BEM model using `extra_surfaces`:
+Optionally, overlay a translucent **head surface**, the fsaverage head that MNE ships in its package, using `extra_surfaces`:
 
 ```{python}
 #| code-fold: true
-# | code-summary: "Load MNE fsaverage head surface and render with network"
+#| code-summary: "Load MNE's fsaverage head surface and render with network"
 import mne
 import nibabel as nib
 from pathlib import Path
 
-fs_dir = Path(mne.datasets.fetch_fsaverage(verbose=False))
-head_surfs = mne.read_bem_surfaces(
-    str(fs_dir / "bem" / "fsaverage-head.fif"), verbose=False
-)
+head_file = Path(mne.__file__).parent / "data" / "fsaverage" / "fsaverage-head.fif"
+head_surfs = mne.read_bem_surfaces(head_file, verbose=False)
 head_verts = head_surfs[0]["rr"] * 1000  # m → mm
 head_tris = head_surfs[0]["tris"]
 

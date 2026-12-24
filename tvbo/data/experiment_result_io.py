@@ -274,12 +274,15 @@ def container_name(name) -> str:
     return re.sub(r"_+", "_", "".join(c if (c.isalnum() or c in "._-") else "_" for c in str(name)))
 
 
-def write_container(ds, path, compress: bool = True) -> None:
-    """Write *ds* as a result container at *path*: HDF5 through h5netcdf, every variable deflated at level 4 unless *compress* is off.
+def write_container(ds, path, compress: bool = True, units: Mapping[str, str | None] | None = None) -> None:
+    """Write *ds* as a result container at *path*: HDF5 through h5netcdf, every variable deflated at level 4 unless *compress* is off, each array and coordinate *units* gives a unit for carrying it as its ``units`` attribute (:func:`tvbo.data.result_units.with_units`).
 
     Grids of trajectories and observations compress well (repeated structure, smooth fields), and level 4 is deflate's speed/size sweet spot; ``compress=False`` trades size for write speed. One self-describing format, so a write failure raises rather than falling back to a lossy one.
     """
+    from tvbo.data.result_units import with_units
+
     encoding = {name: {"zlib": True, "complevel": 4} for name in ds.data_vars} if compress else None
+    ds = with_units(ds, units or {})
     ds.to_netcdf(path, engine="h5netcdf", encoding=encoding)
 
 

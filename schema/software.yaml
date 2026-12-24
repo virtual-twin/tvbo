@@ -15,6 +15,7 @@ prefixes:
     schema: http://schema.org/
     doap: http://usefulinc.com/ns/doap#
     prov: http://www.w3.org/ns/prov#
+    om: https://openminds.om-i.org/types/
     sio: http://semanticscience.org/resource/
     nidm: http://purl.org/nidash/nidm#
     biotools: https://bio.tools/ontology/
@@ -523,6 +524,8 @@ classes:
                     values. Absent where the tool writes the value bare.
 
     SoftwareRequirement:
+        close_mappings:
+            - om:SoftwareVersion
         description: >-
             An individual software requirement binding a package to a version constraint and a role within an environment.
         slots:
@@ -570,6 +573,8 @@ classes:
             - "Use 'version_spec' instead of 'version' for semantic clarity."
 
     SoftwareEnvironment:
+        close_mappings:
+            - om:Environment
         description: >-
             A reproducible software environment aggregating one or more SoftwareRequirement entries: what a study, an analysis, an experiment or a continuation declares its code needs (the shared ``environment`` slot), and what a provenance record says a run actually loaded.
         slots:
@@ -590,6 +595,12 @@ classes:
             platform:
                 range: string
                 description: "OS / architecture (e.g., linux-64, macos-arm64)."
+            cpu_model:
+                range: string
+                description: "The model name of the CPU a run ran on, in a provenance record. Together with the versions it says where the last digits of a result can come from."
+            gpu_model:
+                range: string
+                description: "The model name of each accelerator a run saw, in a provenance record. Empty where it saw none."
             environment_type:
                 range: EnvironmentType
                 description: "Category: conda, venv, docker, etc."

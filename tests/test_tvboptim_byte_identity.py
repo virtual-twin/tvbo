@@ -265,8 +265,8 @@ explorations:
     name: sweep
     mode: product
     space:
-      - parameter: conduction_speed
-        explored_values: [2.0, 4.0]
+      - parameter: omega
+        explored_values: [0.05, 0.08]
 """
 """A small, self-contained experiment with a connectome and a sweep: a 2-node Kuramoto network, deterministic (RK4, no noise), no empirical observations."""
 
@@ -369,7 +369,7 @@ explorations:
       - parameter: network.conduction_speed
         explored_values: [2.0, 4.0]
 """
-"""A 2-node delayed Kuramoto network with a ``network.conduction_speed`` exploration axis. Unlike ``_MINI_EXPERIMENT`` (zero tract lengths, hence inert), the edges carry a distance, so delay = distance / conduction_speed is non-zero and the swept speed genuinely changes the dynamics. Exercises the DenseLengthGraph and live ``graph.speed`` codegen path for a network-scope axis."""
+"""A 2-node delayed Kuramoto network with a ``network.conduction_speed`` exploration axis. Unlike in ``_MINI_EXPERIMENT``, the edges carry a distance, so delay = distance / conduction_speed is non-zero and the swept speed genuinely changes the dynamics. Exercises the DenseLengthGraph and live ``graph.speed`` codegen path for a network-scope axis."""
 
 
 def test_network_conduction_speed_axis_sweeps(tmp_path):

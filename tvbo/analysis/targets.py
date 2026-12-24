@@ -625,31 +625,32 @@ def pairs(study, results_root, source_dir=None) -> tuple[list[dict], list[str], 
 
 
 def declaration_digest(study) -> str:
-    """The digest of the ``targets:`` declaration, recorded in each target container's sidecar and compared by :func:`stale`."""
+    """The digest of the ``targets:`` declaration, recorded in each target container's sidecar and compared by :func:`container_problems`."""
     from tvbo.data.study_manifest import _analysis_fingerprint
 
     return _analysis_fingerprint(as_list(study.targets))
 
 
-def stale(study, results_root, *, missing: bool = True) -> list[str]:
-    """The target containers written from another ``targets:`` declaration than the study holds now, by the digest each sidecar records, and with *missing* those not written; nothing for a study that declares no targets."""
+def container_problems(study, results_root, *, missing: bool = True) -> dict[str, str | None]:
+    """The target containers by name, each with what is wrong with it or ``None``: that it was written from another ``targets:`` declaration than the study holds now, by the digest its sidecar records, or, with *missing*, that it was not written; empty for a study that declares no targets."""
     import yaml
 
     from tvbo.data.dataref import analysis_container_path, sidecar_path
 
     if not as_list(getattr(study, "targets", None)):
-        return []
-    digest, problems = declaration_digest(study), []
+        return {}
+    digest = declaration_digest(study)
+    problems: dict[str, str | None] = dict.fromkeys(CONTAINERS)
     for name in CONTAINERS:
         path = analysis_container_path(results_root, name)
         if not path.exists():
             if missing:
-                problems.append(f"{name}: target container missing (not scored, or its last scoring failed): {path}")
+                problems[name] = f"target container missing (not scored, or its last scoring failed): {path}"
             continue
         sidecar = sidecar_path(path)
         recorded = (yaml.safe_load(sidecar.read_text()) or {}).get("declaration_digest") if sidecar.is_file() else None
         if recorded and recorded != digest:
-            problems.append(f"{name}: `targets:` changed since its container was written (edited but not re-scored)")
+            problems[name] = "`targets:` changed since its container was written (edited but not re-scored)"
     return problems
 
 

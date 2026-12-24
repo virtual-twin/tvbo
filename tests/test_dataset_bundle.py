@@ -40,6 +40,7 @@ def _stub(dataset, observations, source_file=None):
         "_dataset_subjects",
         "_reference_datasets",
         "_reference_context",
+        "_node_order",
         "declared_references",
         "_loss_references",
         "held_references",

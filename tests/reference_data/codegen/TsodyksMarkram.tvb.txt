@@ -8,43 +8,43 @@ from tvb.simulator.models.base import Model
 class TsodyksMarkram(Model):
 
     J = NArray(
-        label=r":math:`J`",
+        label=":math:`J`",
         default=np.array([3.07]),
         domain=Range(lo=0.0, hi=10.0, step=1.0),
         doc="""Synaptic coupling strength""",
     )
     alpha = NArray(
-        label=r":math:`alpha`",
+        label=":math:`alpha`",
         default=np.array([1.5]),
         domain=Range(lo=0.1, hi=5.0, step=1.0),
         doc="""Softplus nonlinearity steepness (smoothed threshold gain)""",
     )
     E0 = NArray(
-        label=r":math:`E0`",
+        label=":math:`E0`",
         default=np.array([-2.0]),
         domain=Range(lo=-10.0, hi=2.0, step=1.0),
         doc="""External input (baseline excitability)""",
     )
     tau = NArray(
-        label=r":math:`tau`",
+        label=":math:`tau`",
         default=np.array([0.013]),
         domain=Range(lo=0.001, hi=0.1, step=1.0),
         doc="""Membrane time constant (firing rate relaxation)""",
     )
     tauD = NArray(
-        label=r":math:`tauD`",
+        label=":math:`tauD`",
         default=np.array([0.2]),
         domain=Range(lo=0.01, hi=1.0, step=1.0),
         doc="""Synaptic depression recovery time constant""",
     )
     tauF = NArray(
-        label=r":math:`tauF`",
+        label=":math:`tauF`",
         default=np.array([1.5]),
         domain=Range(lo=0.1, hi=5.0, step=1.0),
         doc="""Synaptic facilitation decay time constant""",
     )
     U0 = NArray(
-        label=r":math:`U0`",
+        label=":math:`U0`",
         default=np.array([0.3]),
         domain=Range(lo=0.0, hi=1.0, step=1.0),
         doc="""Baseline release probability""",

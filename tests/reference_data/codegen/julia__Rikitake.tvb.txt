@@ -8,10 +8,10 @@ from tvb.simulator.models.base import Model
 class Rikitake(Model):
 
     mu = NArray(
-        label=r":math:`mu`", default=np.array([1.0]), doc="""Dissipation parameter μ."""
+        label=":math:`mu`", default=np.array([1.0]), doc="""Dissipation parameter μ."""
     )
     alpha = NArray(
-        label=r":math:`alpha`",
+        label=":math:`alpha`",
         default=np.array([1.0]),
         doc="""Axial asymmetry parameter α.""",
     )

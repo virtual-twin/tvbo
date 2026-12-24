@@ -1,18 +1,20 @@
 ---
 id: https://w3id.org/tvbo
 name: tvb-datamodel
-version: "0.10.0"
+version: "0.11.0"
 description: Metadata schema for simulation studies using The Virtual Brain neuroinformatics platform or other dynamic network models of large-scale brain activity.
 title: The Virtual Brain Ontology
 license: https://creativecommons.org/licenses/by/4.0/
 created_on: '2024-01-01T00:00:00Z'
-last_updated_on: '2026-12-11T00:00:00Z'
+last_updated_on: '2026-12-24T00:00:00Z'
 prefixes:
     tvbo: https://w3id.org/tvbo/
     rdf: http://www.w3.org/1999/02/22-rdf-syntax-ns#
     linkml: https://w3id.org/linkml/
     rdfs: http://www.w3.org/2000/01/rdf-schema#
     prov: http://www.w3.org/ns/prov#
+    om: https://openminds.om-i.org/types/
+    omi: https://openminds.om-i.org/instances/
     qudt: http://qudt.org/vocab/unit/
     UO: http://purl.obolibrary.org/obo/UO_
     sio: http://semanticscience.org/resource/
@@ -338,24 +340,34 @@ enums:
             Coarse classification of a Dynamics model by its mathematical/biological origin. Used for filtering and display in list_db().
         permissible_values:
             mean_field:
+                close_mappings:
+                    - omi:modelAbstractionLevel/populationModelling-neuralMass
                 description: >-
                     Mathematically derived mean-field models obtained by exact reduction of spiking networks (Ott-Antonsen ansatz, Lorentzian heterogeneity, etc.). Examples: MontbrioPazoRoxin, CoombesByrne, ReducedWongWang, ZerlautAdaptationFirstOrder.
             neural_mass:
+                exact_mappings:
+                    - omi:modelAbstractionLevel/populationModelling-neuralMass
                 description: >-
                     Phenomenological population-rate / neural-mass models that describe synaptic and firing-rate dynamics without an explicit derivation from single-neuron statistics. Examples: JansenRit, WilsonCowan, LarterBreakspear, TsodyksMarkram.
             phase_oscillator:
                 description: >-
                     Phase-reduced or Kuramoto-type oscillator models. Examples: Kuramoto, SupHopf.
             phenomenological:
+                close_mappings:
+                    - omi:modelAbstractionLevel/populationModelling
                 description: >-
                     Empirical / phenomenological models that capture macroscopic dynamics without direct biophysical derivation. Examples: Epileptor2D, Epileptor5D.
             spiking:
+                exact_mappings:
+                    - omi:modelAbstractionLevel/spikingNeurons
                 description: >-
                     Single-neuron or conductance-based spiking models (HH, AdEx, LIF, Izhikevich, etc.). These can be used as nodes in a network alongside mean-field models.
             generic:
                 description: >-
                     Generic / normal-form dynamical systems not specific to neural modelling (e.g. Generic2dOscillator, GenericLinear).
             field:
+                exact_mappings:
+                    - omi:modelAbstractionLevel/populationModelling-neuralField
                 description: >-
                     Spatially distributed neural-field models described by integro- differential or PDE formulations.
 
@@ -529,10 +541,10 @@ enums:
 
     DeclaredTargetStatus:
         description: >-
-            An outcome declared for a replication target before or instead of scoring it. A declared outcome replaces the scored one, and its reason is stated.
+            An outcome declared for a replication target instead of scoring it. A declared outcome replaces the scored one, and its reason is stated. A target that is in scope and has no run yet declares nothing: it scores as not attempted until its containers exist.
         permissible_values:
-            out: { description: "Not attempted: judged to test nothing another target does not, or in scope and not done yet; the reason says which." }
-            blocked: { description: "An input the target needs cannot be obtained." }
+            out: { description: "Out of scope: excluded by a decision the reason states, such as a target that tests nothing another target does not." }
+            blocked: { description: "In scope, and waits for something outside the study that the reason names: access to data, an answer from the authors, a framework capability another party owns." }
 
     EventType:
         description: "Type of event triggering mechanism."
@@ -1000,6 +1012,8 @@ classes:
     Parcellation:
         description: "A division of the brain into regions, taken from a version of a brain atlas, to which the nodes of a network or the vertices of a mesh are assigned."
         class_uri: tvbo:Parcellation
+        close_mappings:
+            - om:ParcellationTerminologyVersion
         slots:
             - label
             - iri
@@ -1123,10 +1137,14 @@ classes:
                 close_mappings:
                     - prov:wasAttributedTo
                 description: "Software/agent identifier: the prov:Agent this artifact is attributed to."
+            root:
+                range: string
+                description: >-
+                    The directory every file this record names is relative to, the study dataset a run belongs to, as a path from the directory of the sidecar the record is in, so the record holds wherever the two are moved together.
             experiment_yaml_hash:
                 range: string
                 description: >-
-                    SHA-256 hex digest of the normalised experiment YAML that produced this artifact. Used by the cross-experiment cache (see :class:`SimulationStudy.from_file`) to detect when a cached upstream result has gone stale because the experiment's spec was edited. Computed as ``hashlib.sha256(yaml.safe_dump(normalized_yaml).encode()).hexdigest()`` over the fully resolved (post-``!include``) experiment block.
+                    SHA-256 hex digest of the experiment that produced this artifact, as it ran: over its normalised dump with every ``!include`` resolved and every override applied (:func:`tvbo.data.provenance.experiment_digest`). A run records it beside each container, so whether the document the run followed still declares that experiment is told by digesting the experiment it declares now.
             digest:
                 multivalued: true
                 range: Digest
@@ -1184,6 +1202,9 @@ classes:
 
     Activity:
         class_uri: prov:Activity
+        close_mappings:
+            - om:Simulation
+            - om:DataAnalysis
         description: >-
             One thing that was done: a solve, a fit, an analysis, a render. The PROV complement of ``Provenance``, which describes an artifact — an artifact is ``prov:wasGeneratedBy`` an Activity, and an Activity ``prov:used`` the artifacts and environment it consumed. Slot names follow BEP028's activity record (``Id``, ``Label``, ``Command``, ``AssociatedWith``, ``Used``, ``StartedAtTime``, ``EndedAtTime``) so a record in that vocabulary serializes to it without a translation table.
         slots:
@@ -1209,6 +1230,16 @@ classes:
                     - prov:used
                 description: >-
                     IRIs of the inputs, outputs and environment the activity consumed (BEP028 ``Used``).
+            plan:
+                range: uriorcurie
+                close_mappings:
+                    - prov:hadPlan
+                description: >-
+                    The TVB-O document the activity followed, the study or experiment file it ran, named as ``used`` names a file. Empty for a run of something not read from a file, such as a curated experiment named by its key.
+            plan_revision:
+                range: string
+                description: >-
+                    The version of the ``plan`` that ran: the git commit its repository was at when the run started, followed by ``-dirty`` where the plan, a file it names or the code of its study held changes that no commit has. A run from a workflow kit states the commit the kit was written from. Empty where the plan is in no repository.
             started_at:
                 range: string
                 exact_mappings:
@@ -1228,6 +1259,8 @@ classes:
 
     Digest:
         class_uri: tvbo:Digest
+        exact_mappings:
+            - om:Hash
         description: >-
             One checksum of an artifact, keyed by the function that produced it. Collected on ``Provenance.digest``, whose collection KEY is the function name — BEP028 takes the names ``MD5``, ``SHA1``, ``SHA-256`` and the rest of that list, and allows an arbitrary label otherwise. Keyed rather than a bare string so an artifact can carry several digests and a reader knows which function to check with.
         attributes:
@@ -1795,6 +1828,8 @@ classes:
 
     File:
         class_uri: tvbo:File
+        close_mappings:
+            - om:LocalFile
         description: A file a record points to by path, with what a reader needs that the path does not state.
         slots:
             - description
@@ -1928,7 +1963,7 @@ classes:
                 inlined: true
                 slot_uri: prov:used
                 description: >-
-                    WHERE + WHICH + SLICE for a template edge whose whole matrix is read rather than stored or computed: another network's layer, an analysis result, or a cohort member's own connectome (``used: {cohort: <id>, query: {...}, output: weight, reconcile: by_label}``). Inside a per-subject run a cohort reference resolves to that run's subject, which is what binds a model network to each subject's own connectivity. ``reconcile: by_label`` aligns the read matrix to this network's node order through its atlas aliases. Resolved lazily and never inlined, and it wins over a same-named layer in the companion file. Mutually exclusive with ``producer:``.
+                    WHERE + WHICH + SLICE for a template edge whose whole matrix is read rather than stored or computed: another network's layer, an analysis result, or a cohort member's own connectome (``used: {cohort: <id>, query: {...}, output: weight}``). Inside a per-subject run a cohort reference resolves to that run's subject, which is what binds a model network to each subject's own connectivity. The read matrix is laid out on this network's nodes by name, through its atlas aliases, unless the reference declares ``reconcile: none``. Resolved lazily and never inlined, and it wins over a same-named layer in the companion file. Mutually exclusive with ``producer:``.
             source:
                 range: integer
                 required: false
@@ -2284,6 +2319,12 @@ classes:
                 inlined: true
                 description: >-
                     The labels of an axis of this analysis's output that its inputs do not label, keyed by the axis's name, each an `equation` over the analysis's arguments and literals, evaluated once, e.g. ``{frequency: {equation: {rhs: "rfftfreq(nperseg, 1 / rate)"}}}``. A coordinate of another length than the axis, on an axis no output carries or that its inputs label already, is refused.
+            units:
+                range: ResultUnit
+                multivalued: true
+                inlined: true
+                description: >-
+                    The unit of each output of this analysis and of each coordinate its inputs give none, by name, e.g. ``{peak: Hz, lag: ms}``. An analysis computes its outputs, so their units follow from no input and are stated here; a coordinate carried over from an input keeps that input's. They are written on the container's arrays as their ``units`` attribute, and a figure prints them on its axes (``Theme.unit_format``). They change no number, so stating one marks no result stale.
             type:
                 range: string
                 description: >-
@@ -2409,6 +2450,8 @@ classes:
         title: DynamicalSystem
         description: "A dynamical system: state variables whose evolution in time is given by equations in those variables, in parameters and in inputs, such as a neural mass model, a spiking neuron model or a phase oscillator. A network runs one at each of its nodes."
         class_uri: tvbo:Dynamics
+        close_mappings:
+            - om:Model
         slots:
             - has_reference
             - name
@@ -2776,6 +2819,24 @@ classes:
                 range: string
                 description: >-
                     The labelled axis of the result a coordinate that is no dimension lies along. The `equation` reads an argument labelled along that axis, whose labels give the value's, and the value is joined to the result's labels, a label of the result the value lacks refused.
+
+    ResultUnit:
+        class_uri: tvbo:ResultUnit
+        description: >-
+            What one output or coordinate of an analysis is counted in, keyed by its name and written as the unit alone, e.g. ``{lag: ms, power: dB}``.
+        slots:
+            - name
+        attributes:
+            unit:
+                slot_uri: qudt:unit
+                any_of:
+                    - range: UnitEnum
+                    - range: string
+                required: true
+                annotations:
+                    simple_dict_value: true
+                description: >-
+                    The unit, from the curated vocabulary or, as on every ``unit`` slot, any other spelling recorded as written.
 
     StepArgument:
         class_uri: tvbo:StepArgument
@@ -3502,7 +3563,7 @@ classes:
                 annotations:
                     default: auto
                 description: >-
-                    How many fits are vectorised at once, the rest following in sequence; resolved as `Exploration.n_parallel` is: `auto` (the default) against the cell-count cap and the working-memory budget, an integer as given (1 = one fit at a time).
+                    How many fits are held at once over all devices, the rest following in sequence. The fits are shared among the devices, each vectorising its share: `auto` (the default) takes every usable device and what the working-memory budget holds, an integer is taken as given (1 = one fit at a time).
 
     # =============================================================================
     # Parameter Exploration
@@ -4211,7 +4272,7 @@ classes:
             source_point:
                 range: string
                 description: >-
-                    The special points of the parent continuation the branch starts from, written '<kind>:<n>' for one point and '<kind>:all', or the bare '<kind>', for every point of that kind. <kind> is hopf, fold or bp; <n> is a nonzero integer counting from 1 for the first point, and negative counting back from -1 for the last. Anything else is refused. A periodic-orbit branch starts from Hopf points only, and unset starts from every one ('hopf:all'). A two-parameter branch must declare it: its kind decides whether a fold curve or a Hopf curve is continued, so an unset one is refused by name.
+                    The special points of the parent continuation the branch starts from, written '<kind>:<n>' for one point and '<kind>:all', or the bare '<kind>', for every point of that kind. <kind> is hopf, fold or bp; <n> is a nonzero integer counting from 1 for the first point, and negative counting back from -1 for the last. Anything else is refused. A periodic-orbit branch starts from Hopf points only, and unset starts from every one ('hopf:all'). A two-parameter branch must declare it: its kind decides whether a fold curve or a Hopf curve is continued, so an unset one is refused by name. A branch declared in the nested continuation of a periodic-orbit branch starts from that branch: from its folds ('fold:<n>', 'fold:all'), which continues the fold of limit cycles in both parameters, or 'at:<value>', from every limit cycle at which the parent continuation's free parameter takes that value, which continues the cycle in the second parameter with the first held there.
 
             # --- Branching perturbation ---
             delta_p:
@@ -4859,6 +4920,8 @@ classes:
     SimulationExperiment:
         description: "A declarative specification of one simulation: the dynamics and the network they run on, the integration, stimulation and events, the observations taken, and the sweeps, fits and continuations run over it. TVB-O generates and runs code from it for any supported backend."
         tree_root: true
+        close_mappings:
+            - om:WorkflowRecipeVersion
         slots:
             - provenance
             - model
@@ -4996,6 +5059,8 @@ classes:
     SimulationStudy:
         description: "A study carried out by simulation: its simulation experiments, the datasets and analyses that use their results, the figures and the report drawn from them, and, for a replication, the published claims that it tests."
         class_uri: tvbo:SimulationStudy
+        related_mappings:
+            - om:DatasetVersion
         is_a: Study
         # tree_root: true
         slots:

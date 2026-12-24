@@ -45,7 +45,7 @@ All three are still drafts. Everything below is generated from the layout record
     .quarto/                    quarto's own cache for this project, rewritten on every render
     figures/                    render target for the declarative figures, each named `fig-<id>_desc-<descriptor>` -- the identifier the document prints and a camelCase descriptor -- so a figure's record, the script that draws it, its image and its caption all carry one name
       scripts/                  the plotting script each figure generates, kept beside what it renders
-    analysis/                   what the study commits to and how it is checked, written down before the run rather than read off it: a preregistration for a study proposing something of its own, and for a reproduction the figure inventory and the backend comparison the two files below carry, its targets and the values the paper publishes being declared in the recipe's `targets:`
+    analysis/                   what the study commits to and how it is checked, written down before the run rather than read off it: a preregistration for a study proposing something of its own, and for a reproduction the figure inventory, the divergence register and the backend comparison the files below carry, its targets and the values the paper publishes being declared in the recipe's `targets:`
     notes/                      the gap register and open threads, kept local so a note can be blunt
   derivatives/                  nested derivative datasets
     tvbo/                       one flat derivative dataset holding every container this study computes: `exp-<id>_model-<name>_result.h5` for a run, `ana-<name>_result.h5` for an analysis, each beside one `.yaml` sidecar: the frozen, re-runnable spec that produced it
@@ -229,6 +229,28 @@ BEP028 spreads the same content over four files per container — `prov-<label>_
 Every field is either a pointer or read off the artifact when it is written; nothing restates a value the frozen spec already carries. That is the rule that keeps this from becoming a second, drifting copy of the recipe.
 
 The record is written on every run, with no flag to set: the sidecar is a product of the run and never tracked, so a study cannot end up with results whose origin it did not record. It is untracked for the same reason it is truthful — it describes one machine at one moment, and committing it would assert a fact the next person's run contradicts.
+
+### The study as one PROV graph
+
+`tvbo study prov` reads every result's `provenance:` block back as one W3C PROV graph [@Moreau2013], the model NIDM [@Keator2013; @Maumet2016] and BEP028 both build on, and prints it as Turtle, or as JSON-LD with `--format json-ld`. Nothing is written to the study: the sidecars stay the one record, and the graph is derived from them when asked for.
+
+```bash
+tvbo study prov . > prov.ttl
+```
+
+```turtle
+<bids::derivatives/tvbo/exp-3_model-Kuramoto_result.h5> a prov:Entity ;
+    prov:wasGeneratedBy <bids::prov#activity-exp3> .
+
+<bids::prov#activity-exp3> a prov:Activity ;
+    prov:used <bids::derivatives/tvbo/exp-1_model-Kuramoto_result.h5> ;
+    prov:wasAssociatedWith <bids::prov#agent-tvbo@0.9.2> ;
+    prov:qualifiedAssociation [ a prov:Association ;
+        prov:agent <bids::prov#agent-tvbo@0.9.2> ;
+        prov:hadPlan <https://w3id.org/tvbo/exp/Demo/exp-3> ] .
+```
+
+Files are named by BIDS URI, as BEP028 names them, so the graph holds wherever the dataset moves. A run that used another run's result is linked to it through `prov:used`, so a chain of runs reads as one derivation. Each package is one agent at the version that ran, so runs made under different releases are not credited to one. The qualified association names the plan each run followed: the IRI of the experiment or analysis, whose frozen spec is the sidecar its record came from.
 
 ## Checking a study
 

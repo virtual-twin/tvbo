@@ -1,4 +1,4 @@
-# The axis rule of bsplot's house look, the one every TVB-O figure was drawn by before a study could state its own. A figure takes it with `auto_format: true`, a study with `theme: {iri: tvbo:themes/bsplot}`, and either then states only what it changes. It is all rule and no colour: round ticks, an end moved to a tick only where one is near, the two scale-bearing spines stood off the plot and ended on their outer ticks, and a colour bar ticked at its ends.
+# bsplot's house look: its axis rule, and the type, lines and ticks its `tvbo` style sheet draws with. A figure takes the rule alone with `auto_format: true`, a study the whole look with `theme: {iri: tvbo:themes/bsplot}`, and either then states only what it changes. The rule is round ticks, an end moved to a tick only where one is near, the two scale-bearing spines stood off the plot and ended on their outer ticks, and a colour bar ticked at its ends. The colours are those of `tvbo:themes/default`.
 tvbo_class: tvbo:Theme
 
 ticks: round
@@ -9,3 +9,27 @@ spine_offset: 0.02
 spine_trim: true
 align_labels: true
 colorbar_ends: true
+
+spines: open
+axis_width: 1.5
+label_pad: 4.0
+title_pad: 6.0
+
+font_family: [Arial, Helvetica, DejaVu Sans]
+font_size: 9.0
+tick_label_scale: 0.889
+title_scale: 1.111
+legend_scale: 0.889
+panel_number_scale: 1.2
+
+tick_direction: out
+tick_length: 6.0
+tick_width: 1.5
+
+line_width: 1.5
+marker_size: 4.0
+grid_width: 0.5
+
+dpi: 300
+pad: 0.05
+opts: {grid.color: grey, grid.alpha: 0.3, figure.figsize: {value: [7.2, 5.0]}}

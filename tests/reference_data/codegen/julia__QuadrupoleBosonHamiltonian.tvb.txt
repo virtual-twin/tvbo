@@ -8,17 +8,17 @@ from tvb.simulator.models.base import Model
 class QuadrupoleBosonHamiltonian(Model):
 
     A = NArray(
-        label=r":math:`A`",
+        label=":math:`A`",
         default=np.array([1.0]),
         doc="""Harmonic scaling parameter A.""",
     )
     B = NArray(
-        label=r":math:`B`",
+        label=":math:`B`",
         default=np.array([0.55]),
         doc="""Cubic interaction coefficient B.""",
     )
     D = NArray(
-        label=r":math:`D`",
+        label=":math:`D`",
         default=np.array([0.4]),
         doc="""Quartic interaction coefficient D.""",
     )

@@ -246,6 +246,7 @@ def run(
         return
 
     kind, obj = _common.resolve_spec(spec)
+    spec = _common.followed_document(spec, obj)
 
     # Flags that select or reshape SIMULATION work.
     _sim_flags = [

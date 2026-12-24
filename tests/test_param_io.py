@@ -298,9 +298,10 @@ def test_a_producer_argument_may_read_an_analysis(producer_module, tmp_path):
     np.testing.assert_array_equal(got, _mesh()["vertices"])
 
 
-def test_a_producer_argument_read_by_label_takes_the_networks_node_order(producer_module, tmp_path):
-    """`reconcile: by_label` lays a per-node array out on the network's nodes, as it does for a network layer."""
-    used = {"analysis": "strength", "output": "strength", "reconcile": "by_label"}
+@pytest.mark.parametrize("stated", [{}, {"reconcile": "by_label"}], ids=["unset", "by_label"])
+def test_a_producer_argument_takes_the_networks_node_order_by_name(producer_module, tmp_path, stated):
+    """A per-node array is laid out on the network's nodes, as it is for a network layer."""
+    used = {"analysis": "strength", "output": "strength", **stated}
     p = Parameter(name="ops", producer=_used_producer(used))
 
     got = param_io.resolve(p, context=_network(3).bind_references(results_root=_ran(tmp_path, "strength")))
@@ -308,9 +309,9 @@ def test_a_producer_argument_read_by_label_takes_the_networks_node_order(produce
     np.testing.assert_array_equal(got, [10.0, 20.0, 30.0])
 
 
-def test_a_producer_argument_keeps_the_labels_its_analysis_stored(producer_module, tmp_path):
-    """Without `reconcile`, the labelled array arrives as the analysis stored it, labels and order kept, so the producer pairs its entries with nodes by label."""
-    used = {"analysis": "strength", "output": "strength"}
+def test_a_producer_argument_read_in_its_stored_order_keeps_its_labels(producer_module, tmp_path):
+    """Under `reconcile: none`, the labelled array arrives as the analysis stored it, labels and order kept, so the producer pairs its entries with nodes by label."""
+    used = {"analysis": "strength", "output": "strength", "reconcile": "none"}
     p = Parameter(name="ops", producer=_used_producer(used, name="_echo_labelled"))
 
     got = param_io.resolve(p, context=_network(3).bind_references(results_root=_ran(tmp_path, "strength")))

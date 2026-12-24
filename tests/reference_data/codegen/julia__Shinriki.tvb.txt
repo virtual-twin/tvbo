@@ -8,7 +8,7 @@ from tvb.simulator.models.base import Model
 class Shinriki(Model):
 
     R1 = NArray(
-        label=r":math:`R1`",
+        label=":math:`R1`",
         default=np.array([22.0]),
         doc="""Variable resistor R1 controlling nonlinearity.""",
     )

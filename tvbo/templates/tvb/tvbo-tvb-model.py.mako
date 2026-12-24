@@ -50,7 +50,7 @@ class ${get_func_name(model)}(Model):
     ${p.name} = np.array(${list(p.value)})
     % else:
     ${p.name} = NArray(
-        label=r":math:`${p.symbol or p.name}`",
+        label=${repr(f":math:`{p.symbol or p.name}`")},
         default=np.array([${p.value}]),
         % if p.domain:
         domain=Range(lo=${p.domain.lo}, hi=${p.domain.hi}, step=${p.domain.step if p.domain.step is not None else 1.0}),

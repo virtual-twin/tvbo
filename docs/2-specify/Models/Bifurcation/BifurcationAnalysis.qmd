@@ -143,6 +143,36 @@ eq_I_with_codim2_jl.plot_3d(VOI="V")
 The tube surface shows the actual orbit shape at each parameter value, so the cross-section is the V-W phase portrait projected along the parameter axis. Individual orbit loops are drawn for clarity.
 
 
+### Branches of a periodic-orbit branch
+
+A periodic-orbit branch can declare branches of its own, in its nested `continuation`. Each frees a second parameter, and its `source_point` says what is continued. From `fold:<n>` or `fold:all` it is the fold of limit cycles, followed in both parameters: the curve on which a stable and an unstable cycle meet, which can end in a generalized Hopf point of the Hopf curve. From `at:<value>` it is the limit cycle found where the continuation's own parameter takes that value, followed in the second parameter with the first held there. That gives a diagram of the cycles along a parameter in which the equilibrium has no Hopf point to start them from.
+
+```yaml
+branches:
+    cycles:
+        source_point: "hopf:all"
+        continuation:
+            name: cycles
+            branches:
+                cycle_folds:
+                    source_point: "fold:1"
+                    bothside: true
+                    continuation:
+                        name: cycle_folds
+                        free_parameters:
+                            - name: b
+                              domain: {lo: -20, hi: 0}
+                cycles_along_b:
+                    source_point: "at:2.5"
+                    continuation:
+                        name: cycles_along_b
+                        free_parameters:
+                            - name: b
+                              domain: {lo: -20, hi: 0}
+```
+
+AUTO-07p (`auto-07p`) runs both; the other backends refuse them by name. A fold curve is stored with the two-parameter curves of the continuation, as `continuation__<name>__<orbit branch>_HB<k>_<branch>__<variable>` for the orbit from the `k`-th Hopf point, and the cycles along the second parameter under the orbit they start from, as `continuation__<name>__po<i>__<branch>_<n>__<variable>`, `po<i>` the name that orbit is stored under and `<n>` counting the cycles found at the value. Both carry the waveform of every cycle as `__profile`.
+
 ## Jansen-Rit Model
 
 ```{python}

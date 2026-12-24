@@ -23,7 +23,7 @@ import re
 import tokenize
 import types
 
-from sympy import Function, IndexedBase, Piecewise, Product, Sum, Symbol, parse_expr, sqrt, true
+from sympy import Function, IndexedBase, Piecewise, Product, Sum, Symbol, sqrt, true
 from sympy.core.basic import Basic
 from sympy.logic.boolalg import Boolean
 from sympy.parsing.sympy_parser import (
@@ -46,6 +46,7 @@ _implicit_mul_app_no_split = (
 from sympy.parsing.latex import parse_latex
 
 from tvbo.datamodel import Equation
+from tvbo.parse.text import parse_expr
 
 _MATHEMATICAL_CONSTANTS = frozenset({"pi", "E", "I", "oo", "zoo", "nan", "true", "false"})
 """The bare names that mean a number rather than a model quantity."""
@@ -395,7 +396,7 @@ class _ArraySyntax(ast.NodeTransformer):
 def array_syntax(expression: str) -> str:
     """*expression* as the SymPy parser can read it (:class:`_ArraySyntax`), or unchanged when it holds nothing to rewrite or is not Python syntax (implicit multiplication, ``2x``, which only the SymPy parser reads), unless it is not Python because it reads a Python keyword as a name, which is refused by that name (:func:`_refuse_keyword_names`).
 
-    Every reader of a declared expression calls it: :func:`parse_eq`, and the readers that parse against their own vocabularies with ``sympy.sympify`` (an observer's equations and function bodies, an analysis ``equation:``, a streaming reducer's recipe, a field equation, a Brian2 synapse, a stimulus waveform, the schematic, the Python backend's integration scheme and the ontology's model equations), so the one equation reads alike wherever it is declared.
+    Every reader of a declared expression calls it: :func:`parse_eq`, and the readers that parse against their own vocabularies with :func:`tvbo.parse.text.sympify` (an observer's equations and function bodies, an analysis ``equation:``, a streaming reducer's recipe, a field equation, a Brian2 synapse, a stimulus waveform, the schematic, the Python backend's integration scheme and the ontology's model equations), so the one equation reads alike wherever it is declared.
     """
     try:
         tree = ast.parse(expression, mode="eval")

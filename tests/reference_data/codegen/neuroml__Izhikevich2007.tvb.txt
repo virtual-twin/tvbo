@@ -7,34 +7,30 @@ from tvb.simulator.models.base import Model
 
 class Izhikevich2007(Model):
 
-    C = NArray(
-        label=r":math:`C`", default=np.array([100.0]), doc="""Capacitance (pF)"""
-    )
-    k = NArray(label=r":math:`k`", default=np.array([0.7]), doc="""nS/mV""")
+    C = NArray(label=":math:`C`", default=np.array([100.0]), doc="""Capacitance (pF)""")
+    k = NArray(label=":math:`k`", default=np.array([0.7]), doc="""nS/mV""")
     vr = NArray(
-        label=r":math:`vr`", default=np.array([-60.0]), doc="""Resting potential (mV)"""
+        label=":math:`vr`", default=np.array([-60.0]), doc="""Resting potential (mV)"""
     )
     vt = NArray(
-        label=r":math:`vt`",
+        label=":math:`vt`",
         default=np.array([-40.0]),
         doc="""Instantaneous threshold (mV)""",
     )
     vpeak = NArray(
-        label=r":math:`vpeak`", default=np.array([35.0]), doc="""Spike cutoff (mV)"""
+        label=":math:`vpeak`", default=np.array([35.0]), doc="""Spike cutoff (mV)"""
     )
     a = NArray(
-        label=r":math:`a`", default=np.array([0.03]), doc="""Recovery rate (1/ms)"""
+        label=":math:`a`", default=np.array([0.03]), doc="""Recovery rate (1/ms)"""
     )
     b = NArray(
-        label=r":math:`b`",
-        default=np.array([-2.0]),
-        doc="""Recovery sensitivity (nS)""",
+        label=":math:`b`", default=np.array([-2.0]), doc="""Recovery sensitivity (nS)"""
     )
     c = NArray(
-        label=r":math:`c`", default=np.array([-50.0]), doc="""Reset potential (mV)"""
+        label=":math:`c`", default=np.array([-50.0]), doc="""Reset potential (mV)"""
     )
     d = NArray(
-        label=r":math:`d`", default=np.array([100.0]), doc="""Recovery reset (pA)"""
+        label=":math:`d`", default=np.array([100.0]), doc="""Recovery reset (pA)"""
     )
 
     _nvar = 2

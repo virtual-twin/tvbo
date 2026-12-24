@@ -14,7 +14,7 @@ import json
 import math
 import re
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import quote, unquote, urlparse
 from urllib.request import url2pathname
 
 from bids.layout.writing import build_path
@@ -57,8 +57,16 @@ def entity_label(key: str, value) -> str:
     return entity_value(str(value).removeprefix(f"{key}-"))
 
 
+OWN_DATASET = "bids::"
+"""The prefix of a BIDS URI that addresses a file of the same dataset by its path from the dataset root."""
+
 BIDS_URI = re.compile(r"bids:(?P<dataset>[0-9A-Za-z]*):(?P<path>\S+)")
 """A whole string that is a BIDS URI: `bids::<path>` for a file of the dataset that states it, `bids:<dataset>:<path>` for one of a linked dataset."""
+
+
+def bids_uri(path: str | Path) -> str:
+    """The BIDS URI of the file at `path` from the root of the dataset that states it, a character no URI may hold percent-encoded; `bids_uri_path` reads it back."""
+    return OWN_DATASET + quote(Path(path).as_posix())
 
 
 def bids_uri_path(uri: str, start: str | Path) -> Path:
@@ -72,7 +80,7 @@ def bids_uri_path(uri: str, start: str | Path) -> Path:
     parsed = BIDS_URI.fullmatch(uri)
     if parsed is None:
         raise ValueError(f"{uri!r} is no BIDS URI (`bids:[<dataset>]:<path>`).")
-    name, path = parsed["dataset"], parsed["path"]
+    name, path = parsed["dataset"], unquote(parsed["path"])
     try:
         root = study_root(start)
     except FileNotFoundError:

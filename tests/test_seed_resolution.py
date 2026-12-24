@@ -75,14 +75,14 @@ def test_distribution_seed_overrides_execution_random_seed(unwrapped):
 def test_ic_sampler_inherits_execution_random_seed_when_distribution_unseeded():
     """No distribution.seed => the ensemble inherits the experiment-global execution.random_seed."""
     code = SimulationExperiment(**_spec(dist_seed=None, exec_seed=99)).render_code("tvboptim")
-    assert "jax.random.key(99)" in code
+    assert "99 if seed is None else seed" in code
 
 
 def test_ic_sampler_defaults_to_zero_when_no_seed_anywhere():
     """No distribution.seed and no execution block => the single global default, 0 (not 42)."""
     code = SimulationExperiment(**_spec(dist_seed=None, exec_seed=None)).render_code("tvboptim")
-    assert "jax.random.key(0)" in code
-    assert "jax.random.key(42)" not in code
+    assert "0 if seed is None else seed" in code
+    assert "42" not in code
 
 
 def test_each_distributed_variable_uses_its_own_seed():

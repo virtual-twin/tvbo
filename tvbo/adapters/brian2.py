@@ -36,6 +36,7 @@ from tvbo.adapters.smallscale.lowering import (
     shift_onset,
 )
 from tvbo.codegen.code import render_expression
+from tvbo.parse.text import sympify
 from tvbo.utils import edge_param, initial_value, keyed_items, noise_sigma, normalize_params
 from tvbo.utils.units import time_unit_factor
 
@@ -225,11 +226,9 @@ def _delivered_membrane(syn, pop):
 
 def _parse(rhs, syms):
     """A declared right-hand side as a SymPy expression, its names bound to *syms* rather than to SymPy built-ins."""
-    import sympy as sp
-
     from tvbo.parse.expression import array_syntax
 
-    return sp.sympify(array_syntax(str(rhs)), locals=syms)
+    return sympify(array_syntax(str(rhs)), locals=syms)
 
 
 def _inline_derived(dvs, syms):

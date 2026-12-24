@@ -24,7 +24,7 @@ using OrdinaryDiffEqTsit5
 # Initial conditions (flat state vector; multi-mode SVs are length-n_modes blocks)
 u0 = [
         0.1,
-        0.1,
+        3.5,
     ]
 
 # Define time span

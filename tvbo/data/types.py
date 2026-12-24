@@ -28,6 +28,7 @@ import tvbo.jax.xarray_pytrees  # noqa: F401 – registers xr types as JAX pytre
 from tvbo.classes.network import Network
 from tvbo.codegen.dims import NODE, NODE_AXES, pair_dims
 from tvbo.data.experiment_result_io import RESULT_SECTIONS, container_name, write_container
+from tvbo.data.result_units import experiment_units
 from tvbo.utils import Bunch, as_list, format_pytree_as_string, keyed_items
 from tvbo.utils.pytree import Pytree
 
@@ -470,9 +471,10 @@ def stimulus_waveforms(experiment) -> dict:
 
     The candidates are the events the run integrates as time-domain inputs (:func:`~tvbo.templates.tvboptim.utils.active_stimulus_events`), so the target of a ``fisher`` analysis, which is never integrated, is not among them. Of those, a condition-triggered (``continuous``/``discrete``) event fires on the state and a data-driven one (``dataLocation``) is already a file, so both are left out. Each remaining equation has its scalar parameters substituted, and one that still keeps a symbol other than ``t`` (an unset or per-node parameter) has no single signal in ``t`` and is left out too. The waveform is the event's shape before its per-node ``weights``. :func:`stimulus_signals` writes exactly these, and the experiment report shows the same set as display equations.
     """
-    from sympy import Symbol, sympify
+    from sympy import Symbol
 
     from tvbo.parse.expression import array_syntax
+    from tvbo.parse.text import sympify
     from tvbo.templates.tvboptim.utils import active_stimulus_events, is_data_driven_event
 
     t = Symbol("t")
@@ -594,14 +596,33 @@ def point_grid(cells, grid_dims, grid_coords, what: str):
     return grid.transpose(*grid_dims, ...)
 
 
-def _pivot_points(combined, point_dim):
+def _one_value_per_point(values, declared=()):
+    """*values* with those that differ by no more than rounding, 16 times the precision of their type, set to one of them: jobs on different processors can compute one swept value to a different last bit, which would split its row of the grid in two.
+
+    A value within that precision of its nearest *declared* one, relative to the largest declared, takes the declared value, since a point near zero of an axis that crosses it carries the rounding of the axis's ends. Any others that agree to that precision relative to themselves take the smallest of them.
+    """
+    values, declared = np.asarray(values), np.asarray(declared)
+    if values.dtype.kind != "f":
+        return values
+    if declared.size and declared.dtype.kind in "iuf":
+        nearest = declared[_nearest_index(values, declared)]
+        largest = np.abs(declared[np.isfinite(declared)]).max(initial=0)
+        near = np.isclose(values, nearest, rtol=0.0, atol=16 * np.finfo(values.dtype).eps * largest)
+        values = np.where(near, nearest, values)
+    distinct, position = np.unique(values, return_inverse=True)
+    starts = np.r_[True, ~np.isclose(distinct[1:], distinct[:-1], rtol=16 * np.finfo(values.dtype).eps, atol=0.0)]
+    return distinct[starts][np.cumsum(starts) - 1][position]
+
+
+def _pivot_points(combined, point_dim, axes=()):
     """Shard cells concatenated along *point_dim*, addressed by the coordinates they carry along it.
 
-    Several coordinates pivot the flat dim into one dim per parameter, the full rectangular grid addressed by value, so shard order is irrelevant. A single coordinate (a one-parameter sweep, or a branch restart's ``branch_point`` index) is a flat, ordered sequence rather than a grid: it is sorted by that coordinate and made the dimension, since ``unstack`` needs a multi-index. With none, the cells stay flat.
+    Several coordinates pivot the flat dim into one leading dim per parameter in the order of *axes*, as a run of the whole sweep writes them: the full rectangular grid addressed by value, so shard order does not move a value. A single coordinate (a one-parameter sweep, or a branch restart's ``branch_point`` index) is a flat, ordered sequence rather than a grid: it is sorted by that coordinate and made the dimension, since ``unstack`` needs a multi-index. With none, the cells stay flat.
     """
     coord_names = [c for c in combined.coords if point_dim in combined[c].dims and c != point_dim]
     if len(coord_names) >= 2:
-        return combined.set_index({point_dim: coord_names}).unstack(point_dim)
+        order = [*(c for c in axes if c in coord_names), *(c for c in coord_names if c not in axes)]
+        return combined.set_index({point_dim: order}).unstack(point_dim).transpose(*order, ...)
     if len(coord_names) == 1:
         return combined.sortby(coord_names[0]).swap_dims({point_dim: coord_names[0]})
     return combined
@@ -617,11 +638,13 @@ def _recorded_pins(container: str) -> dict[str, float]:
 
     import yaml
 
+    from tvbo.utils.yaml_loader import read_recorded
+
     sidecar = Path(container).with_suffix(".yaml")
     if not sidecar.exists():
         return {}
     try:
-        recorded = yaml.load(sidecar.read_text(encoding="utf-8"), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+        recorded = read_recorded(sidecar)
         activities = ((recorded or {}).get("provenance") or {}).get("activities") or []
         words = [w for activity in activities for w in shlex.split(str(activity.get("command") or ""))]
         assignments = [w.removeprefix("--pin=") for w in words if w.startswith("--pin=")]
@@ -1030,8 +1053,8 @@ def _timed_on_one_machine(paths: list[str], datasets: list) -> None:
     )
 
 
-def _gather_shards(paths: list[str], point_dim: str):
-    """The shards at *paths* concatenated along their flat *point_dim* and pivoted by parameter value into the grid (:func:`_pivot_points`), with the sweep-wide ``axis_points__*`` tables carried past the concatenation.
+def _gather_shards(paths: list[str], point_dim: str, axes: dict[str, tuple]):
+    """The shards at *paths* concatenated along their flat *point_dim* and pivoted by parameter value into the grid of *axes*, the declared values of each swept parameter in the order the exploration declares them (:func:`_one_value_per_point`, :func:`_pivot_points`), with the sweep-wide ``axis_points__*`` tables carried past the concatenation.
 
     Raises:
         ValueError: Shards disagree on an axis table, or two of them hold the same point.
@@ -1041,13 +1064,16 @@ def _gather_shards(paths: list[str], point_dim: str):
     # Only what varies by point is concatenated; the first shard's base run is kept, as a run of the whole sweep keeps one, since shards on other nodes can differ from it in the last bit.
     combined = xr.concat(datasets, dim=point_dim, data_vars="minimal", coords="minimal", compat="override")
     coord_names = [c for c in combined.coords if point_dim in combined[c].dims and c != point_dim]
+    combined = combined.assign_coords(
+        {c: combined[c].copy(data=_one_value_per_point(combined[c].values, axes.get(c, ()))) for c in coord_names}
+    )
     points = list(zip(*(combined[c].values.tolist() for c in coord_names), strict=True))
     repeated = sorted(point for point, held in Counter(points).items() if held > 1)
     if repeated:
         raise ValueError(
             f"{len(repeated)} point(s) of the sweep are held by more than one shard under {os.path.dirname(paths[0])!r}, the first at {dict(zip(coord_names, repeated[0], strict=True))}; the shards are not one run's."
         )
-    return _pivot_points(combined, point_dim).assign(tables)
+    return _pivot_points(combined, point_dim, axes).assign(tables)
 
 
 def write_dataset_description(out_dir, experiment) -> list:
@@ -1068,6 +1094,32 @@ def write_dataset_description(out_dir, experiment) -> list:
     with open(dd, "w", encoding="utf-8") as fh:
         fh.write(desc.to_json())
     return [dd]
+
+
+def part_files(shards_root, gathered, pattern: str = "**/*_result.h5") -> list[str]:
+    """The containers of the parts named by *shards_root*, a directory scanned recursively for *pattern* or a list of files and directories, sorted, without *gathered*, the container they are gathered into.
+
+    Raises:
+        FileNotFoundError: No part matches *pattern*, or a part named does not exist.
+    """
+    import glob
+
+    roots = [os.fspath(shards_root)] if isinstance(shards_root, (str, os.PathLike)) else [os.fspath(p) for p in shards_root]
+    missing = [root for root in roots if not os.path.exists(root)]
+    if missing:
+        raise FileNotFoundError(f"{len(missing)} part(s) named do not exist, the first {missing[0]!r}.")
+    # A set, since a directory and a part inside it may both be named.
+    found = {
+        os.path.abspath(p)
+        for root in roots
+        for p in (glob.glob(os.path.join(root, pattern), recursive=True) if os.path.isdir(root) else [root])
+    }
+    regather = os.path.exists(gathered)
+    paths = sorted(p for p in found if not (regather and os.path.samefile(p, gathered)))
+    if not paths:
+        src = os.path.commonpath([os.path.abspath(root) for root in roots]) if roots else ""
+        raise FileNotFoundError(f"no part matched {pattern!r} under {src!r}")
+    return paths
 
 
 def reassemble_experiment_results(
@@ -1097,7 +1149,7 @@ def reassemble_experiment_results(
         stem: basename of the result artifact (default ``result``).
         recipe: given *out_dir*, writes whatever the recipe references there and returns the recipe's YAML, which is written as ``<stem>.yaml``. It is called before the container is written, so a recipe that fails leaves no container claiming the parts; :func:`tvbo.cli.workflow.finalize` passes the experiment's own ``freeze_yaml``, so the recipe and its frozen network are those a run of the whole sweep writes. Omit to skip the sidecar.
         compress: whether the reassembled artifact is written compressed. A gathered sweep is the archival copy of a run that will not be repeated, so it is worth the write time by default.
-        axes: gives each exploration axis's declared values by parameter, which pinned cells are placed on; called only for pinned cells, since shards carry their own points.
+        axes: gives each exploration axis's declared values by parameter, which pinned cells are placed on, shards' points are matched to, and whose order the dimensions of a gathered grid take.
         whole_run: the parameters of the axes of an exploration whose every cell is a whole run; pinned cells on exactly those axes are padded where their runs differ in length (:func:`_pad_whole_runs`).
         names: the name each whole-run axis states for its dimension and coordinate (:func:`tvbo.run.cells.axis_names`), by parameter; the gathered grid names it so from the start, where the cells name it by the parameter they were pinned on.
 
@@ -1108,23 +1160,11 @@ def reassemble_experiment_results(
         FileNotFoundError: No part matches *pattern*, or a part named does not exist.
         ValueError: The parts mix shards with other runs, pinned cells come without *axes*, or the parts are not one whole sweep (a missing, repeated or foreign part, named).
     """
-    import glob
+    import yaml
 
-    roots = [os.fspath(shards_root)] if isinstance(shards_root, (str, os.PathLike)) else [os.fspath(p) for p in shards_root]
-    src = os.path.commonpath([os.path.abspath(root) for root in roots]) if roots else ""
     h5_path = os.path.join(out_dir, f"{stem}.h5")
-    missing = [root for root in roots if not os.path.exists(root)]
-    if missing:
-        raise FileNotFoundError(f"{len(missing)} part(s) named do not exist, the first {missing[0]!r}.")
-    # A set, since a directory and a part inside it may both be named.
-    found = {
-        os.path.abspath(p)
-        for root in roots
-        for p in (glob.glob(os.path.join(root, pattern), recursive=True) if os.path.isdir(root) else [root])
-    }
-    paths = sorted(p for p in found if not os.path.exists(h5_path) or not os.path.samefile(p, h5_path))
-    if not paths:
-        raise FileNotFoundError(f"no part matched {pattern!r} under {src!r}")
+    paths = part_files(shards_root, h5_path, pattern)
+    src = os.path.commonpath([os.path.dirname(p) for p in paths])
 
     sharded = [_is_shard(p) for p in paths]
     if any(sharded) and not all(sharded):
@@ -1135,7 +1175,11 @@ def reassemble_experiment_results(
         raise ValueError(
             f"the parts under {src!r} are pinned cells, which are placed on the exploration's axes; name the frozen spec that declares them."
         )
-    grid = _gather_shards(paths, point_dim) if all(sharded) else _stack_pinned_cells(paths, axes(), whole_run, names)
+    grid = (
+        _gather_shards(paths, point_dim, axes() if axes else {})
+        if all(sharded)
+        else _stack_pinned_cells(paths, axes(), whole_run, names)
+    )
     grid.attrs.pop("is_shard", None)
     grid.attrs["tvbo_class"] = "tvbo:ExperimentResult"
     grid.attrs["gathered_parts"] = len(paths)  # marks the containers below as its inputs
@@ -1143,7 +1187,7 @@ def reassemble_experiment_results(
     recorded = None if recipe is None else recipe(out_dir)
     if recorded is not None:
         grid.attrs["sidecar_file"] = f"{stem}.yaml"
-    write_container(grid, h5_path, compress)
+    write_container(grid, h5_path, compress, experiment_units(yaml.safe_load(recorded or "{}")))
     written = [h5_path]
 
     if recorded is not None:
@@ -2290,7 +2334,7 @@ class ExplorationResult(Bunch):
         self.axes = [ax for ax in self.axes if not self._axis_reduce(ax)]
 
     def best_cells(self, criterion: str, mode: str = "min", count: int | None = None, fraction: float | None = None) -> dict:
-        """The swept values of the best cells by *criterion*, best first, as ``{axis name: (k,) array}``.
+        """The swept values of the best cells by *criterion*, best first, as ``{axis name: (k,) array}``, an axis whose points are arrays giving its ``(k, ...)`` points and not their indices.
 
         *criterion* names the exploration's observable or one of its recorded observations, one number per cell; under *mode* ``min`` the smallest value ranks first and under ``max`` the largest, ties in cell order. *count* cells are taken, or with *fraction* the floor of that share of all cells, at least one. A cell whose value is not a number is never chosen. The values are read off the labelled grid, so each belongs to the cell it was computed in whatever the axis order.
 
@@ -2329,7 +2373,9 @@ class ExplorationResult(Bunch):
                 f"exploration {self.name!r}: {count} best cells by {criterion!r} were asked for, and only {len(order)} cells have a value."
             )
         chosen = cells.isel(_cell=order[:count])
-        return {axis: np.asarray(chosen[axis].values) for axis in axes}
+        best = {axis: np.asarray(chosen[axis].values) for axis in axes}
+        arrays = {axis: points.values for axis, points in self.axis_points.items() if points.ndim > 1}
+        return {axis: arrays[axis][value] if axis in arrays else value for axis, value in best.items()}
 
     def as_grid(self):
         """Reshape the flat results into a grid **labeled by parameter name**.
@@ -3319,6 +3365,36 @@ class ExperimentResult:
                     variables[f"{prefix}__{_san(vname)}"] = stored
             return bds.sizes[step], variables
 
+        def _orbit_profile_vars(prefix, branch, n_steps):
+            """The orbit waveforms of a *branch* of periodic solutions stored under *prefix*, as ``{"<prefix>__profile": [step, phase, var]}``; empty where the branch carries none for its *n_steps*.
+
+            A backend that reconstructs the orbits attaches them as ``orbit_profiles``, resampled over one period, so the waveform of every state variable at every step is in the container.
+            """
+            profiles = getattr(branch, "orbit_profiles", None)
+            if profiles is None:
+                return {}
+            profiles = np.asarray(profiles, dtype=float)
+            if profiles.ndim != 3 or profiles.shape[0] != n_steps:
+                return {}
+            names = list(getattr(getattr(branch, "model", None), "state_variables", None) or ())
+            names = (names + [f"v{j}" for j in range(len(names), profiles.shape[2])])[: profiles.shape[2]]
+            phase, var = f"{prefix}__phase", f"{prefix}__var"
+            return {
+                f"{prefix}__profile": xr.DataArray(
+                    profiles,
+                    dims=[f"{prefix}__step", phase, var],
+                    coords={phase: np.linspace(0.0, 1.0, profiles.shape[1]), var: names},
+                )
+            }
+
+        def _cycle_vars(prefix, branch):
+            """The variables of *branch* stored under *prefix* (`_branch_vars`), with its orbit waveforms where it carries them; empty for a branch without a stepped dataset."""
+            stepped = _branch_vars(prefix, branch)
+            if stepped is None:
+                return {}
+            n_steps, variables = stepped
+            return {**variables, **_orbit_profile_vars(prefix, branch, n_steps)}
+
         # Continuation branches (bifurcation results) persist through the SAME native Dataset — no per-figure array dump.
         for cont_name, bifres in (self.continuations or {}).items():
             cont_prefix = f"continuation__{_san(cont_name)}"
@@ -3328,42 +3404,16 @@ class ExperimentResult:
             _, branch_vars = branch
             data_vars.update(branch_vars)
 
-            # Child periodic-orbit branches (from a Hopf point) hang off the equilibrium branch in ``periodic_orbits``; each is stored under a nested ``__<po>__`` name, so a PO branch's amplitude envelope (max/min per state var) and period reach the ``.h5`` and the full bifurcation diagram is reproducible from ``tvbo run`` alone.
+            # Periodic-orbit branches hang off the equilibrium branch in ``periodic_orbits`` and are stored under ``__<po>__``, the cycles continued from one of them under ``__<po>__<name>__``.
             for i, po in enumerate(getattr(bifres, "periodic_orbits", None) or []):
                 po_prefix = f"{cont_prefix}__{_san(getattr(po, 'name', None) or f'po{i}')}"
-                po_branch = _branch_vars(po_prefix, po)
-                if po_branch is None:
-                    continue
-                n_po, po_vars = po_branch
-                data_vars.update(po_vars)
-
-                # Orbit waveforms: the adapter attaches ``orbit_profiles`` ([n_steps, n_phase, n_vars], phase-resampled over one period) when the engine reconstructs them. Serialize as one 3-D var so every orbit's actual E(t)/x(t)/u(t) profile (Fig-3B morphologies, Fig-3C orbit) is reproducible.
-                prof = getattr(po, "orbit_profiles", None)
-                if prof is not None:
-                    prof = np.asarray(prof, dtype=float)
-                    if prof.ndim == 3 and prof.shape[0] == n_po:
-                        _mdl = getattr(po, "model", None)
-                        _svs = getattr(_mdl, "state_variables", None)
-                        if hasattr(_svs, "keys"):
-                            _vn = list(_svs.keys())
-                        elif _svs is not None:
-                            _vn = [getattr(s, "name", f"v{j}") for j, s in enumerate(_svs)]
-                        else:
-                            _vn = []
-                        _vn = (_vn + [f"v{j}" for j in range(len(_vn), prof.shape[2])])[: prof.shape[2]]
-                        _pdim = f"{po_prefix}__phase"
-                        _vdim = f"{po_prefix}__var"
-                        data_vars[f"{po_prefix}__profile"] = xr.DataArray(
-                            prof,
-                            dims=[f"{po_prefix}__step", _pdim, _vdim],
-                            coords={_pdim: np.linspace(0.0, 1.0, prof.shape[1]), _vdim: _vn},
-                        )
+                data_vars.update(_cycle_vars(po_prefix, po))
+                for below in getattr(po, "periodic_orbits", None) or []:
+                    data_vars.update(_cycle_vars(f"{po_prefix}__{_san(below.name)}", below))
 
             # Codim-2 curves (fold, Hopf curves from a special point) hang off the equilibrium branch in ``codim2_curves``; each is stored under ``__<curve>__``, the name its backend gives it after its declared branch (`ContinuationAdapter.codim2_curve_name`), with both parameters under their own names.
             for curve in getattr(bifres, "codim2_curves", None) or []:
-                c2_branch = _branch_vars(f"{cont_prefix}__{_san(curve.name)}", curve)
-                if c2_branch is not None:
-                    data_vars.update(c2_branch[1])
+                data_vars.update(_cycle_vars(f"{cont_prefix}__{_san(curve.name)}", curve))
 
         # Spiking backends (Brian2) carry a raster in ``_extras["spikes"]`` — persist it so a spiking run reproduces from the container: per-population spike times + neuron indices as flat 1D variables (each population its own length), plus the population firing rates and sizes on a shared ``population`` axis, and the run window in the Dataset attrs. General to any spiking run; guarded on the presence of spikes.
         _spk = self._extras.get("spikes")
@@ -3508,7 +3558,7 @@ class ExperimentResult:
                 }
             )
             h5 = os.path.join(out_dir, f"{stem}.h5")
-            write_container(ds, h5, compress)
+            write_container(ds, h5, compress, experiment_units(self.source))
             written.append(h5)
 
         if not is_shard and written and self.source is not None and hasattr(self.source, "freeze_yaml"):

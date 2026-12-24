@@ -560,7 +560,7 @@ def test_the_report_scores_the_declared_targets_from_the_containers_on_disk(toy)
 
     study, results = toy
     card = Scorecard.from_study(study, results)
-    assert [r["Status"] for r in card.rows] == ["met", "met", "met", "out", "blocked"]
+    assert [r["Status"] for r in card.rows] == ["met", "met", "met", "not attempted", "blocked"]
     assert card.count("met") == 3
     assert card.reason(card.rows[0]) == "Met: max abs difference of the weights = 2e-16 (lt 1e-09: holds)."
     assert card.reason(card.rows[4]) == "Blocked: the beta-band data are not released."
@@ -717,7 +717,7 @@ def test_a_failed_scoring_leaves_no_target_container_to_read_as_current(tmp_path
     spec = tmp_path / "run.yaml"
     spec.write_text(RUN.replace("BOUND", "1"), encoding="utf-8")
     study, results = tvbo.SimulationStudy.from_file(str(spec)), study_path("results", root=tmp_path)
-    assert run_study(study, str(spec), figures=False) and T.stale(study, results) == []
+    assert run_study(study, str(spec), figures=False) and not any(T.container_problems(study, results).values())
 
     def broken(readings):
         raise OSError("disk full")
@@ -727,6 +727,6 @@ def test_a_failed_scoring_leaves_no_target_container_to_read_as_current(tmp_path
         assert not run_study(study, str(spec), figures=False)
     assert "--targets" in caplog.text and "disk full" in caplog.text
     assert not T_path(results, T.SCORECARD_NAME).exists() and not T_path(results, ANALYSIS_NAME).exists()
-    assert len(T.stale(study, results)) == 2
+    assert all(T.container_problems(study, results).values())
     assert len([s for s in stale_or_missing_analyses(study, results, spec) if "last scoring failed" in s]) == 2
     assert T_path(results, "halve").exists()

@@ -3,16 +3,19 @@
 A sample size belongs to the reader's account of a panel, not to the panel itself. Declared with ``placement: caption``, the same ``text`` + ``used:`` binding a drawn annotation uses is formatted into the composed caption at render time, so the caption states a computed number rather than a typed one. Where the containers are absent, as in a build, a committed caption is still checked against its spec with the number free.
 """
 
+import json
 from pathlib import Path
 
 import numpy as np
 import pytest
 import xarray as xr
+from typer.testing import CliRunner
 
 import tvbo
 from tvbo.adapters import bsplot
-from tvbo.data import study_manifest
+from tvbo.cli import app
 from tvbo.data.dataref import analysis_container_path
+from tvbo.utils.report import figure_caption
 from tvbo.utils.study_layout import study_path
 
 _SPEC = """title: Caption test
@@ -53,9 +56,7 @@ def test_the_caption_states_the_number_its_annotation_reads_and_the_panel_draws_
     figure = _figure(tmp_path)
     _write_groups(tmp_path, 663.0)
     caption = bsplot.compose_caption(figure, tmp_path)
-    assert caption.endswith(
-        "**(a)** Accuracy. scatter of mean vs group from analysis groups. one point per group. N = 663 subjects."
-    )
+    assert caption.endswith("**(a)** Accuracy. one point per group. N = 663 subjects.")
     panel = dict(bsplot._items(figure.panels))["a"]
     assert [a["text"] for a in bsplot._annotations(panel, tmp_path)] == ["r = {:.2f}"]
 
@@ -66,30 +67,29 @@ def test_a_placeholder_panel_states_no_number_and_a_panel_without_one_refuses_a_
         bsplot.compose_caption(_figure(tmp_path), tmp_path)
 
 
-def test_a_committed_caption_is_checked_with_the_number_free_and_the_prose_fixed(tmp_path):
+def test_a_caption_opens_with_the_published_item_the_figure_follows(tmp_path):
+    figure = _figure(tmp_path, placeholder=True)
+    assert not bsplot.compose_caption(figure, tmp_path, titled=False).startswith("After")
+    figure.published_item = tvbo.datamodel.PublishedItem(reference="Toy2000", item="Fig. 1a")
+    assert bsplot.compose_caption(figure, tmp_path, titled=False).startswith("After Fig. 1a of @Toy2000. Group means.")
+
+
+def test_the_command_prints_the_caption_of_every_figure_and_writes_nothing(tmp_path):
     figure = _figure(tmp_path)
     _write_groups(tmp_path, 663.0)
-    path = bsplot.write_caption(figure, tmp_path / "captions", base_dir=tmp_path)
-    assert bsplot.caption_matches(figure, path.read_text())
-    assert bsplot.caption_matches(figure, path.read_text().replace("663", "1065"))
-    assert not bsplot.caption_matches(figure, path.read_text().replace("one point per group", "one point per subject"))
+    before = set(tmp_path.rglob("*"))
+    result = CliRunner().invoke(app, ["figure", "caption", str(tmp_path / "study.yaml")])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {figure.name: bsplot.compose_caption(figure, tmp_path)}
+    assert set(tmp_path.rglob("*")) == before
+
+
+def test_a_report_reads_the_composed_caption_without_its_bold_title(tmp_path):
+    figure = _figure(tmp_path)
+    _write_groups(tmp_path, 663.0)
     study = tvbo.SimulationStudy.from_file(str(tmp_path / "study.yaml"))
-    assert study_manifest._stale_captions(study, tmp_path / "captions") == []
-
-
-def test_a_placeholder_panels_caption_is_current_with_or_without_its_number(tmp_path):
-    """A caption written before the container exists leaves the sentence out, and is no staler for it than one written after."""
-    pending, done = tmp_path / "pending", tmp_path / "done"
-    pending.mkdir()
-    done.mkdir()
-    figure = _figure(pending, placeholder=True)
-    _figure(done, placeholder=True)
-    _write_groups(done, 663.0)
-    before = bsplot.write_caption(figure, pending / "captions", base_dir=pending).read_text()
-    after = bsplot.write_caption(figure, done / "captions", base_dir=done).read_text()
-    assert "N =" not in before and "N = 663 subjects." in after
-    assert bsplot.caption_matches(figure, before) and bsplot.caption_matches(figure, after)
-    assert not bsplot.caption_matches(figure, after.replace("one point per group. N", "one point per group.  N"))
+    assert figure_caption(figure.name, study) == bsplot.compose_caption(figure, tmp_path, titled=False)
+    assert "N = 663 subjects." in figure_caption(figure.name, study)
 
 
 def test_a_study_result_keeps_a_figure_whose_caption_number_has_no_container(tmp_path):
@@ -161,13 +161,12 @@ def _siblings(tmp_path, left="n_left", right="n_right"):
 
 
 @pytest.mark.parametrize(("n_left", "n_right"), [(5.0, 6.0), (5.0, 5.0)])
-def test_sibling_panels_reading_different_outputs_each_state_theirs_and_the_caption_is_current(tmp_path, n_left, n_right):
-    """Two cells of one lettered panel that read two outputs make two statements, whether or not the numbers coincide, and the caption written from the containers checks out against the spec without them."""
+def test_sibling_panels_reading_different_outputs_each_state_theirs(tmp_path, n_left, n_right):
+    """Two cells of one lettered panel that read two outputs make two statements, whether or not the numbers coincide."""
     figure = _siblings(tmp_path)
     _write_groups(tmp_path, 0.0, n_left=n_left, n_right=n_right)
     caption = bsplot.compose_caption(figure, tmp_path)
     assert caption.count(f"N = {n_left:.0f}.") + caption.count(f"N = {n_right:.0f}.") == 2 * (1 + (n_left == n_right))
-    assert bsplot.caption_matches(figure, caption)
 
 
 def test_sibling_panels_reading_one_output_state_it_once(tmp_path):
@@ -175,7 +174,6 @@ def test_sibling_panels_reading_one_output_state_it_once(tmp_path):
     _write_groups(tmp_path, 0.0, n_left=5.0)
     caption = bsplot.compose_caption(figure, tmp_path)
     assert caption.count("N = 5.") == 1
-    assert bsplot.caption_matches(figure, caption)
 
 
 def test_a_caption_number_bound_to_several_values_is_refused(tmp_path):

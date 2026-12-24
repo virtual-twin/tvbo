@@ -23,9 +23,8 @@ results = exp.run("tvboptim")
 ## Results
 
 ```{python}
-# | label: fig-rww-results
-
-# | fig-cap: "**RWW BOLD FC Optimization.** (A) Neural activity. (B) BOLD signal. (C) Parameter landscape with trajectory. (D-F) FC matrices: target, global, regional. (G-H) FC scatter plots. (I-J) Fitted regional parameters."
+#| label: fig-rww-results
+#| fig-cap: "**RWW BOLD FC Optimization.** (A) Neural activity. (B) BOLD signal. (C) Parameter landscape with trajectory. (D-F) FC matrices: target, global, regional. (G-H) FC scatter plots. (I-J) Fitted regional parameters."
 
 import bsplot
 from matplotlib.colors import Normalize

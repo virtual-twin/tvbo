@@ -8,49 +8,49 @@ from tvb.simulator.models.base import Model
 class ReducedWongWangFunc(Model):
 
     I_o = NArray(
-        label=r":math:`I_o`",
+        label=":math:`I_o`",
         default=np.array([0.33]),
         domain=Range(lo=0.0, hi=1.0, step=0.01),
         doc="""External input current to the neurons population""",
     )
     J_N = NArray(
-        label=r":math:`J_N`",
+        label=":math:`J_N`",
         default=np.array([0.2609]),
         domain=Range(lo=0.2609, hi=0.5, step=0.001),
         doc="""Excitatory recurrence""",
     )
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([0.27]),
         domain=Range(lo=0.0, hi=0.27, step=0.01),
         doc="""Slope (or gain) parameter of the sigmoid input-output function H_RWW (Deco et al""",
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([0.108]),
         domain=Range(lo=0.0, hi=1.0, step=0.01),
         doc="""Shift parameter of the sigmoid input-output function H_RWW (Deco et al""",
     )
     d = NArray(
-        label=r":math:`d`",
+        label=":math:`d`",
         default=np.array([154.0]),
         domain=Range(lo=0.0, hi=200.0, step=0.01),
         doc="""Scaling parameter of the sigmoid input-output function H_RWW (Deco et al""",
     )
     gamma = NArray(
-        label=r":math:`gamma`",
+        label=":math:`gamma`",
         default=np.array([0.641]),
         domain=Range(lo=0.0, hi=1.0, step=0.01),
         doc="""Kinetic parameter""",
     )
     tau_s = NArray(
-        label=r":math:`tau_s`",
+        label=":math:`tau_s`",
         default=np.array([100.0]),
         domain=Range(lo=50.0, hi=150.0, step=1.0),
         doc="""Kinetic parameter""",
     )
     w = NArray(
-        label=r":math:`w`",
+        label=":math:`w`",
         default=np.array([0.6]),
         domain=Range(lo=0.0, hi=1.0, step=0.01),
         doc="""Excitatory recurrence""",

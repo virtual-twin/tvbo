@@ -34,7 +34,7 @@ _SELF_HISTORY = [re.compile(rf"\b{pattern}\b", re.IGNORECASE) for pattern in SEL
 
 def _composed_nodes(path: Path):
     """Every node of the YAML file at *path*, its ``!include`` directives included as tagged scalars, composed without constructing anything."""
-    root = yaml.compose(path.read_text(encoding="utf-8"), Loader=yaml.SafeLoader)
+    root = yaml.compose(path.read_text(encoding="utf-8"), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
     stack, seen = [root], set()
     while stack:
         node = stack.pop()
@@ -54,6 +54,11 @@ def _is_file(path: Path) -> bool:
         return path.is_file()
     except (OSError, ValueError):
         return False
+
+
+def is_authored(path: Path, folder: Path) -> bool:
+    """Whether *path*, a file beneath the code directory *folder*, is a study's own: neither hidden there nor in an interpreter's cache."""
+    return not any(part == "__pycache__" or part.startswith(".") for part in path.relative_to(folder).parts)
 
 
 def referenced_files(recipe: Path, root: Path) -> set[Path]:
@@ -258,6 +263,17 @@ def missing_reference_images(study, recipe: Path) -> list[str]:
     ]
 
 
+def published_item_problems(study) -> list[str]:
+    """Every figure whose ``published_item`` and name disagree on the item's kind (main, supplementary, extended data) or its number; both are read as a report reads them (:func:`tvbo.utils.report.figure_label`, :func:`tvbo.utils.report.item_label`)."""
+    from tvbo.utils.report import figure_label, figure_title, item_label
+
+    return [
+        f"figure {figure.name}: published_item names {figure.published_item.item!r}, and the figure's name reads as {figure_title(figure)}"
+        for figure in as_list(study.figures)
+        if figure.published_item is not None and figure_label(figure) != item_label(str(figure.published_item.item))
+    ]
+
+
 def reader_documents(root: Path, recipe: Path) -> list[Path]:
     """The documents a reader of the study is handed: the recipe, its fragments, the READMEs, and the report sources under ``docs/``, except the study's own notes and the generated figures and captions."""
     skipped = [study_path(role, root) for role in ("notes", "figures")]
@@ -455,7 +471,6 @@ def non_native(study, root: Path) -> list[str]:
     files = [
         f"{path.relative_to(root)}: a file in the study's code directory"
         for path in sorted(code_dir.rglob("*"))
-        if path.is_file()
-        and not any(part == "__pycache__" or part.startswith(".") for part in path.relative_to(code_dir).parts)
+        if path.is_file() and is_authored(path, code_dir)
     ]
     return declared + files + [f"{finding}: {n} use(s), first at {first[finding]}" for finding, n in sorted(counts.items())]

@@ -1,8 +1,41 @@
+tick_length: 6.0
+tick_width: 1.5
+tick_direction: out
+axis_width: 1.5
+label_pad: 4.0
+title_pad: 6.0
+line_width: 1.5
+marker_size: 4.0
+font_family:
+- Arial
+- Helvetica
+- DejaVu Sans
+font_size: 9.0
+tick_label_scale: 0.889
+title_scale: 1.111
+legend_scale: 0.889
 ticks: round
 max_ticks: 4
 axis_ends: near
 end_tick_reach: 0.2
+spines: open
 spine_offset: 0.02
 spine_trim: true
 align_labels: true
 colorbar_ends: true
+panel_number_scale: 1.2
+grid_width: 0.5
+dpi: 300
+pad: 0.05
+opts:
+  grid.color:
+    name: grid.color
+    value: grey
+  grid.alpha:
+    name: grid.alpha
+    value: 0.3
+  figure.figsize:
+    name: figure.figsize
+    value:
+    - 7.2
+    - 5.0

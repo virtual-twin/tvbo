@@ -74,11 +74,9 @@ enums:
         permissible_values:
             by_label:
                 description: >-
-                    Restrict to the shared node labels by name (keyed ``.sel``),
-                    preserving the consuming network's order, on every node axis (a
-                    vector on its node axis, a matrix on both). Never positional.
+                    Lay the array out on the consuming network's nodes by name (keyed ``.sel``), in the network's order, on every node axis (a vector on its node axis, a matrix on both), and refuse a reader that has no nodes to lay it out on and an analysis argument nothing can be matched with.
             none:
-                description: "No reconciliation; the node sets are assumed identical."
+                description: "Read the array in its stored order, whatever its nodes are named; the node sets are taken to be identical."
 
 classes:
     Document:
@@ -155,9 +153,10 @@ classes:
                     ``sel`` or an upstream observation when one suffices.
             reconcile:
                 range: NodeReconciliation
-                ifabsent: "none"
                 description: >-
-                    Whether the sourced array's nodes are matched by label (``by_label``) or taken in its stored order (``none``, the default — a sibling experiment usually already shares the node order). Where a network consumes the reference (its layers and transform arguments; a parameter's, producer's or exploration builder's argument, a warm-start included) ``by_label`` lays the array out on the network's node order through its region aliases. On a study analysis's arguments it matches the analysis's ``by_label`` arguments to each other, labels compared as written: they are laid out on the node order they all carry, else on their labels sorted. A lone ``by_label`` argument is refused, as is one with an axis that carries no coordinate and, once they move, any other argument with an axis of the order's length. A report's result binding and a stimulus recording have no node order to lay out on and refuse ``by_label``. A figure binding (a layer's, an annotation's or a surface mesh's ``used``) draws what it reads in its container's order and refuses ``by_label``; a ``surface``, ``volume`` or ``network`` panel places a per-node layer by label without it.
+                    How the sourced array's nodes are matched to its reader's: by name unless ``none`` asks for the stored order. Where a network or an experiment reads the reference (a network's layers and transform arguments; a parameter's, producer's, loss's, pipeline step's or exploration builder's argument; a warm start; a stimulus recording that declares no ``channel``), an axis that shares names with the network's nodes is laid out on them in the network's order, through its region aliases. An axis without labels, or sharing no name with the nodes, is read as stored, and one that carries some of the names and lacks others is refused, since positions would be a guess. The labelled arguments of a study analysis are matched to each other, through the region aliases of the networks they are read from: axes of several arguments that name the same nodes, in other spellings or in different orders, are laid out on one set of names, sorted where the orders differ. Arguments that still share only some of their names are read as stored. Once they move, an argument with an axis of that length that carries no labels, or only some of the names, is refused unless it declares ``none``.
+
+                    ``by_label`` asks for the same and refuses what cannot be matched: a reader with no nodes to lay the array out on (a report's result binding, a figure binding, a target reading, a stimulus recording whose ``channel`` picks its columns, an analysis argument whose nodes no other argument names) and, on an analysis, an argument with an axis that carries no coordinate or lacks a label another ``by_label`` argument carries. A ``surface``, ``volume`` or ``network`` panel places a per-node layer by label without it.
             coordinate:
                 range: string
                 description: >-

@@ -8,17 +8,17 @@ from tvb.simulator.models.base import Model
 class Lorenz63(Model):
 
     sigma = NArray(
-        label=r":math:`sigma`",
+        label=":math:`sigma`",
         default=np.array([10.0]),
         doc="""Prandtl number (σ) controlling rate of convection.""",
     )
     rho = NArray(
-        label=r":math:`rho`",
+        label=":math:`rho`",
         default=np.array([28.0]),
         doc="""Rayleigh number (ρ) scaled parameter driving convection.""",
     )
     beta = NArray(
-        label=r":math:`beta`",
+        label=":math:`beta`",
         default=np.array([2.6666666666666665]),
         doc="""Geometric factor (β = 8/3) related to aspect ratio.""",
     )

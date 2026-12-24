@@ -15,6 +15,7 @@ import numpy as np
 from sympy import Eq, Symbol
 
 from tvbo.behaviour._runtime import Catalogued, Copyable, _dm
+from tvbo.parse.text import mathematical_values
 
 if TYPE_CHECKING:
     import owlready2
@@ -809,9 +810,10 @@ class DynamicsRuntime(Catalogued, Copyable):
         # Set all coupling inputs to 0 for fixed-point analysis
         for ci in self.coupling_inputs.keys():
             sub[ci] = 0
+        sub = mathematical_values(sub)
         return [eq.subs(sub) for eq in self.get_equations().values()]
 
-    def get_dependency_tree(self, ontomapping=False, include_state_equations=False):
+    def get_dependency_tree(self, ontomapping=False, include_state_equations=False, through_functions=False):
         """Build the equation dependency graph for this model.
 
         Nodes are the model's symbols; each edge points from a dependency to the quantity whose equation uses it (dependencies → dependents). State equations are excluded by default to avoid cycles in discrete systems.
@@ -819,6 +821,7 @@ class DynamicsRuntime(Catalogued, Copyable):
         Args:
             ontomapping: If `True`, also build an ontology-class version of the graph and the symbol↔ontology-class mappings.
             include_state_equations: If `True`, include state equations in the graph.
+            through_functions: If `True`, each function of the model is one node between what its calls are given and the equations that call it; otherwise a call counts as the symbols of its arguments.
 
         Returns:
             The dependency graph, or — when `ontomapping` is `True` — the tuple `(graph, ontology_graph, symbol_to_onto, onto_to_symbol)`.
@@ -833,7 +836,7 @@ class DynamicsRuntime(Catalogued, Copyable):
         if include_state_equations:
             eq_list.extend(eqs.get("state-equations", []))
 
-        G = _equation_mod.dependency_tree(eq_list)
+        G = _equation_mod.dependency_tree(eq_list, through_functions=through_functions)
 
         if not ontomapping:
             return G
@@ -876,6 +879,7 @@ class DynamicsRuntime(Catalogued, Copyable):
         color_nodes_by=None,
         pos="graphviz",
         edgekwargs=None,
+        style="tree",
         **kwargs,
     ):
         """Plot the model's equation dependency graph.
@@ -887,14 +891,25 @@ class DynamicsRuntime(Catalogued, Copyable):
             pos: Node layout, `"graphviz"` (hierarchical) or otherwise a
                 Kamada–Kawai layout.
             edgekwargs: Extra keyword arguments for edge drawing.
-            **kwargs: Forwarded to the node-drawing helper.
+            style: `"tree"` puts every symbol above the derivatives it enters. `"graph"` merges each derivative with its state, draws the variables in boxes with an arrow per dependency, which shows the feedback between them, and sets the parameters and inputs small beside what they enter; the arguments above except `ax` belong to the tree and do not apply.
+            **kwargs: Forwarded to the node-drawing helper, or for `"graph"` to [`plot_equation_graph`](../plot/equation_graph.qmd#plot_equation_graph) (`places`, `colors`, `names`, `filled`), with `coupling`, a network's coupling functions by the input they fill, to draw what such an input is made of.
 
         Returns:
             The created figure when `ax` was not supplied, otherwise `None`.
+
+        Raises:
+            ValueError: If `style` is neither, or if the axes given are too small for the graph.
         """
         import sympy
 
         from tvbo.plot import ontology as ontology_plot
+
+        if style == "graph":
+            from tvbo.plot.equation_graph import plot_equation_graph
+
+            return plot_equation_graph(self, ax=ax, **kwargs)
+        if style != "tree":
+            raise ValueError(f"style must be 'tree' or 'graph', not {style!r}")
 
         if not ax:
             fig, ax = plt.subplots(figsize=(12, 2))
@@ -902,13 +917,13 @@ class DynamicsRuntime(Catalogued, Copyable):
         else:
             return_fig = False
 
-        G = self.get_dependency_tree(include_state_equations=True)
+        G = self.get_dependency_tree(include_state_equations=True, through_functions=True)
         if isinstance(G, tuple):
             G = G[0]
 
         if color_nodes_by is not None:
             G, G_onto, symbol_onto_mapping, onto_symbol_mapping = self.get_dependency_tree(
-                ontomapping=True, include_state_equations=True
+                ontomapping=True, include_state_equations=True, through_functions=True
             )
             edgecolor = None
             cat_dict, categories = ontology_plot.get_node_color_mapping(G_onto, color_nodes_by, return_categories=True)
@@ -981,6 +996,9 @@ class DynamicsRuntime(Catalogued, Copyable):
         Raises:
             ValueError: If `format` is not a supported backend, or is one that emits a right-hand side per state variable and this model declares no state variable, or this model declares a name its output language reserves (`refuse_reserved_names`).
         """
+        from tvbo.export import refuse_code_in_record
+
+        refuse_code_in_record(self, format)
         codegen.refuse_reserved_names([self], templater.source_language(format))
         spec = templater.code_format(format)
         if spec is not None and spec.template:
@@ -1116,7 +1134,7 @@ class DynamicsRuntime(Catalogued, Copyable):
             except Exception as e:
                 raise RuntimeError("sympy2c is not installed. Install it to use format='c' or 'sympy2c'.") from e
 
-            params = self.keyed_parameters
+            params = mathematical_values(self.keyed_parameters)
             params.update({Symbol(str(ci)): 0.0 for ci in self.coupling_inputs})
             params.update({Symbol("local_coupling"): 0.0})
 
@@ -1496,7 +1514,7 @@ class DynamicsRuntime(Catalogued, Copyable):
                     rhs_exprs = [expr.subs(dv_subs).subs(dp_subs) for expr in rhs_exprs]
 
                 # Parameter substitutions
-                param_subs = {Symbol(p.name): p.value for p in self.parameters.values()}
+                param_subs = mathematical_values({Symbol(p.name): p.value for p in self.parameters.values()})
 
                 data = np.zeros((steps, len(state_order)), dtype=float)
                 data[0, :] = np.asarray(u_0, dtype=float).reshape(-1)

@@ -194,7 +194,14 @@ def test_pyrates_refuses_an_axis_whose_points_a_reference_holds():
         SimulationExperiment.from_string(spec).run("pyrates")
 
 
-def test_the_report_names_the_reference_an_axis_reads(tmp_path):
-    """The methods sentence gives a referenced axis's extent as the reference it reads, also one that names no `output`."""
-    assert "experiment '7'" in report._axis_range(ExplorationAxis(parameter="k", values={"experiment": 7, "output": "fit"}))
-    assert "None" not in report._axis_range(ExplorationAxis(parameter="k", values={"iri": "fits.h5"}))
+@pytest.mark.parametrize(
+    ("reference", "extent"),
+    [
+        ({"experiment": 7, "output": "fit"}, "output `fit` of exp 7"),
+        ({"cohort": "young", "output": "fit"}, "output `fit` of cohort young"),
+        ({"iri": "fits.h5"}, "the values of fits.h5"),
+    ],
+)
+def test_the_report_names_the_reference_an_axis_reads(reference, extent):
+    """The methods sentence gives a referenced axis's extent as the output it reads and where that is stored, also for a reference that names no `output`."""
+    assert report._axis_range(ExplorationAxis(parameter="k", values=reference)) == extent

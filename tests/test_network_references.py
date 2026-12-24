@@ -73,7 +73,7 @@ def test_a_reference_reads_a_layer_of_a_network_file_by_its_edge_name(root, laye
 def test_a_layer_read_from_a_network_is_reconciled_by_node_label_like_any_other(root):
     """The member stored with its nodes permuted comes back on the consumer's order when the reference asks for ``by_label``."""
     ref = DataRef(iri=str(_member_file(root, SHUFFLED)), output="weight", reconcile="by_label")
-    da = dataref.resolve_dataref(ref, alias_map={lbl: lbl for lbl in LABELS}, model_labels=LABELS)
+    da = dataref.resolve_dataref(ref, node_order=lambda: (LABELS, {}))
     np.testing.assert_array_equal(np.asarray(da), _raw(SHUFFLED)[0])
 
 

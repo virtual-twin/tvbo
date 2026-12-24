@@ -8,47 +8,47 @@ from tvb.simulator.models.base import Model
 class AdaptiveExponentialIF(Model):
 
     C = NArray(
-        label=r":math:`C`",
+        label=":math:`C`",
         default=np.array([281.0]),
     )
     gL = NArray(
-        label=r":math:`gL`",
+        label=":math:`gL`",
         default=np.array([30.0]),
     )
     EL = NArray(
-        label=r":math:`EL`",
+        label=":math:`EL`",
         default=np.array([-70.6]),
     )
     VT = NArray(
-        label=r":math:`VT`",
+        label=":math:`VT`",
         default=np.array([-50.4]),
     )
     thresh = NArray(
-        label=r":math:`thresh`",
+        label=":math:`thresh`",
         default=np.array([-40.4]),
     )
     reset = NArray(
-        label=r":math:`reset`",
+        label=":math:`reset`",
         default=np.array([-48.5]),
     )
     delT = NArray(
-        label=r":math:`delT`",
+        label=":math:`delT`",
         default=np.array([2.0]),
     )
     tauw = NArray(
-        label=r":math:`tauw`",
+        label=":math:`tauw`",
         default=np.array([40.0]),
     )
     a = NArray(
-        label=r":math:`a`",
+        label=":math:`a`",
         default=np.array([4.0]),
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([0.08]),
     )
     I_ext = NArray(
-        label=r":math:`I_ext`",
+        label=":math:`I_ext`",
         default=np.array([0.8]),
     )
 

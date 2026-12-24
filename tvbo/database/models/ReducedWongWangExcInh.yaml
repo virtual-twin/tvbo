@@ -18,6 +18,7 @@ parameters:
       hi: 1.0
       step: 0.001
     description: External stimulation parameter for evoked potential simulated activity applied to the excitatory population firing rate IE (Deco et al
+    unit: nA
     grounding:
     - GO:0060079
     - GO:0099605
@@ -41,6 +42,7 @@ parameters:
       hi: 0.5
       step: 0.001
     description: Excitatory synaptic coupling parameter (Deco et al
+    unit: nA
     grounding:
     - GO:0060079
   J_i:
@@ -51,6 +53,7 @@ parameters:
       hi: 2.0
       step: 0.001
     description: Local feedback inhibitory synaptic coupling to the excitatory population firing rate IE (Deco et al
+    unit: nA
     grounding:
     - GO:0060080
     - GO:0099605

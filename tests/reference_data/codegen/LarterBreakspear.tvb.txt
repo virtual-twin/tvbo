@@ -8,193 +8,193 @@ from tvb.simulator.models.base import Model
 class LarterBreakspear(Model):
 
     C = NArray(
-        label=r":math:`C`",
+        label=":math:`C`",
         default=np.array([0.1]),
         domain=Range(lo=0.0, hi=1.0, step=0.01),
         doc="""Coupling scaling factor""",
     )
     I_ext = NArray(
-        label=r":math:`I_ext`",
+        label=":math:`I_ext`",
         default=np.array([0.3]),
         domain=Range(lo=0.165, hi=0.3, step=0.005),
         doc="""Subcortical input current""",
     )
     Q_Vmax = NArray(
-        label=r":math:`Q_Vmax`",
+        label=":math:`Q_Vmax`",
         default=np.array([1.0]),
         domain=Range(lo=0.1, hi=1.0, step=0.001),
         doc="""Maximal firing rate for excitatory populations""",
     )
     Q_Zmax = NArray(
-        label=r":math:`Q_Zmax`",
+        label=":math:`Q_Zmax`",
         default=np.array([1.0]),
         domain=Range(lo=0.1, hi=1.0, step=0.001),
         doc="""Maximal firing rate for inhibitory population""",
     )
     T_Ca = NArray(
-        label=r":math:`T_Ca`",
+        label=":math:`T_Ca`",
         default=np.array([-0.01]),
         domain=Range(lo=-0.02, hi=-0.01, step=0.0025),
         doc="""Threshold value for Ca channels""",
     )
     T_K = NArray(
-        label=r":math:`T_K`",
+        label=":math:`T_K`",
         default=np.array([0.0]),
         domain=Range(lo=0.0, hi=0.0001, step=1e-05),
         doc="""Threshold value for K channels""",
     )
     T_Na = NArray(
-        label=r":math:`T_Na`",
+        label=":math:`T_Na`",
         default=np.array([0.3]),
         domain=Range(lo=0.25, hi=0.3, step=0.025),
         doc="""Threshold value for sodium channels""",
     )
     V_Ca = NArray(
-        label=r":math:`V_Ca`",
+        label=":math:`V_Ca`",
         default=np.array([1.0]),
         domain=Range(lo=0.9, hi=1.1, step=0.05),
         doc="""Calcium Nernst potential""",
     )
     V_K = NArray(
-        label=r":math:`V_K`",
+        label=":math:`V_K`",
         default=np.array([-0.7]),
         domain=Range(lo=-0.8, hi=1.0, step=0.1),
         doc="""K Nernst potential""",
     )
     V_L = NArray(
-        label=r":math:`V_L`",
+        label=":math:`V_L`",
         default=np.array([-0.5]),
         domain=Range(lo=-0.7, hi=-0.4, step=0.1),
         doc="""Nernst potential leak channels""",
     )
     V_Na = NArray(
-        label=r":math:`V_Na`",
+        label=":math:`V_Na`",
         default=np.array([0.53]),
         domain=Range(lo=0.51, hi=0.55, step=0.01),
         doc="""Na Nernst potential""",
     )
     V_T = NArray(
-        label=r":math:`V_T`",
+        label=":math:`V_T`",
         default=np.array([0.0]),
         domain=Range(lo=0.0, hi=0.7, step=0.01),
         doc="""Threshold potential for excitatory neurons""",
     )
     Z_T = NArray(
-        label=r":math:`Z_T`",
+        label=":math:`Z_T`",
         default=np.array([0.0]),
         domain=Range(lo=0.0, hi=0.1, step=0.005),
         doc="""Threshold potential (mean) for inihibtory neurons""",
     )
     a_ee = NArray(
-        label=r":math:`a_ee`",
+        label=":math:`a_ee`",
         default=np.array([0.4]),
         domain=Range(lo=0.0, hi=0.6, step=0.05),
         doc="""Excitatory-to-excitatory synaptic strength""",
     )
     a_ei = NArray(
-        label=r":math:`a_ei`",
+        label=":math:`a_ei`",
         default=np.array([2.0]),
         domain=Range(lo=0.1, hi=2.0, step=0.1),
         doc="""Excitatory-to-inhibitory synaptic strength""",
     )
     a_ie = NArray(
-        label=r":math:`a_ie`",
+        label=":math:`a_ie`",
         default=np.array([2.0]),
         domain=Range(lo=0.5, hi=2.0, step=0.1),
         doc="""Inhibitory-to-excitatory synaptic strength""",
     )
     a_ne = NArray(
-        label=r":math:`a_ne`",
+        label=":math:`a_ne`",
         default=np.array([1.0]),
         domain=Range(lo=0.4, hi=1.0, step=0.05),
         doc="""Non-specific-to-excitatory synaptic strength""",
     )
     a_ni = NArray(
-        label=r":math:`a_ni`",
+        label=":math:`a_ni`",
         default=np.array([0.4]),
         domain=Range(lo=0.3, hi=0.5, step=0.05),
         doc="""Non-specific-to-inhibitory synaptic strength""",
     )
     b = NArray(
-        label=r":math:`b`",
+        label=":math:`b`",
         default=np.array([0.1]),
         domain=Range(lo=0.0001, hi=1.0, step=0.0001),
         doc="""Time constant scaling factor""",
     )
     delta_Ca = NArray(
-        label=r":math:`delta_Ca`",
+        label=":math:`delta_Ca`",
         default=np.array([0.15]),
         domain=Range(lo=0.1, hi=0.2, step=0.05),
         doc="""Variance of Calcium channel threshold""",
     )
     delta_K = NArray(
-        label=r":math:`delta_K`",
+        label=":math:`delta_K`",
         default=np.array([0.3]),
         domain=Range(lo=0.1, hi=0.4, step=0.1),
         doc="""Variance of Potassium channel threshold""",
     )
     delta_Na = NArray(
-        label=r":math:`delta_Na`",
+        label=":math:`delta_Na`",
         default=np.array([0.15]),
         domain=Range(lo=0.1, hi=0.2, step=0.05),
         doc="""Variance of sodium channel threshold""",
     )
     delta_V = NArray(
-        label=r":math:`delta_V`",
+        label=":math:`delta_V`",
         default=np.array([0.65]),
         domain=Range(lo=0.49, hi=0.7, step=0.01),
         doc="""Variance of excitatory threshold""",
     )
     delta_Z = NArray(
-        label=r":math:`delta_Z`",
+        label=":math:`delta_Z`",
         default=np.array([0.7]),
         domain=Range(lo=0.001, hi=0.75, step=0.05),
         doc="""Variance of inhibitory threshold""",
     )
     g_Ca = NArray(
-        label=r":math:`g_Ca`",
+        label=":math:`g_Ca`",
         default=np.array([1.1]),
         domain=Range(lo=0.9, hi=1.5, step=0.1),
         doc="""Conductance of population of calcium (Ca++) channels""",
     )
     g_K = NArray(
-        label=r":math:`g_K`",
+        label=":math:`g_K`",
         default=np.array([2.0]),
         domain=Range(lo=1.95, hi=2.05, step=0.025),
         doc="""Conductance of population of potassium (K) channels""",
     )
     g_L = NArray(
-        label=r":math:`g_L`",
+        label=":math:`g_L`",
         default=np.array([0.5]),
         domain=Range(lo=0.45, hi=0.55, step=0.05),
         doc="""Conductance of population of leak channels""",
     )
     g_Na = NArray(
-        label=r":math:`g_Na`",
+        label=":math:`g_Na`",
         default=np.array([6.7]),
         domain=Range(lo=0.0, hi=10.0, step=0.1),
         doc="""Conductance of population of Na channels""",
     )
     phi = NArray(
-        label=r":math:`phi`",
+        label=":math:`phi`",
         default=np.array([0.7]),
         domain=Range(lo=0.3, hi=0.9, step=0.1),
         doc="""Temperature scaling factor""",
     )
     r_NMDA = NArray(
-        label=r":math:`r_NMDA`",
+        label=":math:`r_NMDA`",
         default=np.array([0.25]),
         domain=Range(lo=0.2, hi=0.3, step=0.05),
         doc="""Ratio of NMDA to AMPA receptors""",
     )
     t_scale = NArray(
-        label=r":math:`t_scale`",
+        label=":math:`t_scale`",
         default=np.array([1.0]),
         domain=Range(lo=0.1, hi=1.0, step=0.001),
         doc="""Time scale factor""",
     )
     tau_K = NArray(
-        label=r":math:`tau_K`",
+        label=":math:`tau_K`",
         default=np.array([1.0]),
         domain=Range(lo=1.0, hi=10.0, step=1.0),
         doc="""Time constant for K relaxation time (ms)""",

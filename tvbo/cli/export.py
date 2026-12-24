@@ -25,6 +25,11 @@ def export(
         "--metadata-only/--with-data",
         help="Bundle binary network/data alongside the metadata file.",
     ),
+    results: Path = typer.Option(
+        None,
+        "--results",
+        help="openminds: the directory the runs wrote into when `tvbo run -o` redirected them.",
+    ),
 ) -> None:
     """Render *spec* into *format* without executing it.
 
@@ -33,26 +38,34 @@ def export(
     kind, obj = _common.resolve_spec(spec)
 
     fmt = _export.resolve(format)
+    options = {} if results is None else {"results": results}
+    for name in options.keys() - set(fmt.options):
+        readers = ", ".join(f"`{f.key}`" for f in _export.list_formats() if name in f.options)
+        _common.die(f"the {fmt.key!r} format reads no --{name}; {readers} does.")
 
+    try:
+        _write(obj, fmt, output, metadata_only, options)
+    except (ValueError, FileNotFoundError, ImportError) as e:
+        _common.die(f"could not export {spec} as {fmt.key!r}: {e}")
+
+
+def _write(obj, fmt, output: Path | None, metadata_only: bool, options: dict) -> None:
+    """Render *obj* in *fmt* with the renderer *options* to *output*, or to stdout when *output* is ``None``."""
     if output is None:
-        if hasattr(obj, "render"):
-            text = obj.render(format=fmt.key)
-        else:
-            text = _export.render(obj, fmt.key)
-        typer.echo(text)
+        typer.echo(
+            obj.render(format=fmt.key, **options) if hasattr(obj, "render") else _export.render(obj, fmt.key, **options)
+        )
         return
 
     if hasattr(obj, "save"):
-        out_path = obj.save(str(output), format=fmt.key, metadata_only=metadata_only)
+        out_path = obj.save(str(output), format=fmt.key, metadata_only=metadata_only, **options)
         _common.info(f"wrote {out_path}")
         return
 
-    # Fallback: render + write
-    text = _export.render(obj, fmt.key)
     output = Path(output)
     if output.is_dir() or not output.suffix:
         output.mkdir(parents=True, exist_ok=True)
         output = output / f"{getattr(obj, 'name', 'tvbo')}{fmt.extension}"
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(text, encoding="utf-8")
+    _export.write(obj, fmt.key, output, **options)
     _common.info(f"wrote {output}")

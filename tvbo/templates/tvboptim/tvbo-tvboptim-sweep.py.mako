@@ -50,7 +50,7 @@ from tvbo.templates.tvboptim.utils import axis_keypath
     _adia_p = jnp.asarray(_adia_res.p)
     return ExplorationResult(
         name='${expl['name']}',
-        axes=[Bunch(name='${label}', explored_values=_adia_p, n=int(_adia_p.shape[0]), is_coupling=${bool(axis.get('is_coupling'))}, coupling_key=${repr(axis.get('coupling_key'))})],
+        axes=[Bunch(name=${repr(str(label))}, explored_values=_adia_p, n=int(_adia_p.shape[0]), is_coupling=${bool(axis.get('is_coupling'))}, coupling_key=${repr(axis.get('coupling_key'))})],
         observations={'env_lo': jnp.asarray(_adia_res.stats['lo']), 'env_hi': jnp.asarray(_adia_res.stats['hi']), 'env_mean': jnp.asarray(_adia_res.stats['mean'])},
         observable='adiabatic', dt=${dt}, n_up=int(_adia_res.n_up), strategy='adiabatic_scan',
     )
@@ -92,7 +92,7 @@ ${lyapunov_map(a, path, dt, solver_kwargs, '_ws_p', '_ws_seed_states')}\
 % endif
     return ExplorationResult(
         name='${expl['name']}',
-        axes=[Bunch(name='${label}', explored_values=_ws_p, n=int(_ws_p.shape[0]), is_coupling=${bool(axis.get('is_coupling'))}, coupling_key=${repr(axis.get('coupling_key'))})],
+        axes=[Bunch(name=${repr(str(label))}, explored_values=_ws_p, n=int(_ws_p.shape[0]), is_coupling=${bool(axis.get('is_coupling'))}, coupling_key=${repr(axis.get('coupling_key'))})],
         observations={${', '.join(obs_pairs)}},
         observable='warmstart', dt=${dt}, n_up=int(_ws_res.n_up), strategy='warmstart',
     )

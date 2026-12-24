@@ -20,6 +20,7 @@ Usage in templates:
 """
 
 import ast
+import difflib
 import inspect
 import math
 import re
@@ -39,6 +40,7 @@ from tvbo.codegen.dims import (
 )
 from tvbo.codegen.templater import canonical_observation_ref, model_names
 from tvbo.export.registry import StartKind
+from tvbo.parse.text import mathematical_values, sympify
 from tvbo.templates.base.utils import (  # noqa: F401  re-exported for the mako templates
     array_literal,
     distribution_family,
@@ -349,6 +351,12 @@ def draw_expression(
     raise ValueError(f"no draw is implemented for the distribution family {family!r}")
 
 
+def initial_state_key(info: Mapping[str, Any]) -> str:
+    """JAX source of the key one state variable's initial condition is drawn with, from *info*, its `initial_state_distribution`: the distribution's own seed, else the run's, which the emitted local ``seed`` stands in for where it is not ``None``."""
+    seed = info["seed"] if info["own_seed"] else f"jnp.asarray({info['seed']} if seed is None else seed, dtype=jnp.uint32)"
+    return f"jax.random.key({seed})"
+
+
 def initial_condition_draw(info: Mapping[str, Any], key: str, shape: str) -> str:
     """JAX source drawing one state variable's initial condition from *info*, its `initial_state_distribution`."""
     if info["family"] == "normal":
@@ -603,6 +611,22 @@ def refuse_axis_on_parameter_start(
                 )
 
 
+def refuse_unknown_axis_parameter(axis: str, owner: str, name: str, declared: Iterable[str]) -> None:
+    """Raise where an exploration axis sweeps a parameter its *owner* does not declare.
+
+    The swept value would bind on a state leaf nothing reads, so every cell of the grid would run the declared values and return the same result.
+    """
+    known = sorted({str(n) for n in declared})
+    if name in known:
+        return
+    close = difflib.get_close_matches(name, known, n=3)
+    raise ValueError(
+        f"exploration axis '{axis}': {owner} declares no parameter '{name}'"
+        + (f"; did you mean {' or '.join(repr(n) for n in close)}?" if close else ".")
+        + f" Declared: {', '.join(known) or 'none'}."
+    )
+
+
 def free_parameter_ref(free: dict[str, Any]) -> str:
     """The dotted reference a parsed free parameter (`parse_free_param`) was declared under, its scope joined back to its name, which `parameter_keypath` resolves to the keypath the optimizer binds."""
     scope = free.get("coupling_key") or free.get("dynamics_key")
@@ -616,7 +640,7 @@ def resolve_optimization_starts(
 
     *stage* is its one parsed stage (`parse_free_param` entries under ``free_parameters``), *explorations* the parsed explorations by name, *keypath* the experiment's `parameter_keypath`. The result holds the optimization's ``name``, the start ``source`` (``exploration``: the best cells of the grid exploration ``exploration``, by ``criterion``, ``mode`` and ``count`` or ``fraction``, with ``ranks_observable`` true where the criterion is the exploration's observable, which its result holds under its own label; ``uniform``: ``count`` draws over every free parameter's bounds; ``declared``: one start at the declared values), ``repetitions``, ``n_parallel`` and the ``free_parameters``, each with its ``path``, ``name``, bounds (``lo``, ``hi``) and for an exploration the ``axis`` whose cell values start it, or None where it keeps its declared start.
 
-    Refused: an exploration axis that is no scalar sweep of one of the free parameters, a draw for a free parameter without finite bounds, and repetitions on an experiment without noise, where every repetition would integrate the same trajectory.
+    Refused: an exploration axis that does not sweep one of the free parameters whole, a draw for a free parameter without finite bounds, and repetitions on an experiment without noise, where every repetition would integrate the same trajectory.
     """
     from tvbo.classes.optimization import seed_name
 
@@ -650,14 +674,11 @@ def resolve_optimization_starts(
     if exploration is not None:
         for axis in exploration["axes"]:
             label = axis.get("label", axis["name"])
-            scalar = (
-                not any(axis.get(flag) for flag in ("builder_expr", "is_seed", "is_ic", "is_branch"))
-                and axis.get("element_idx") is None
-            )
-            path = axis_keypath(axis) if scalar else None
+            whole = not any(axis.get(flag) for flag in ("is_seed", "is_ic", "is_branch")) and axis.get("element_idx") is None
+            path = axis_keypath(axis) if whole else None
             if path not in by_path:
                 raise ValueError(
-                    f"optimization {name!r} starts from the cells of exploration {seed!r}, and its axis {label!r} is not a free parameter of the fit swept one value per cell; sweep only free parameters, or fit the axis's parameter too."
+                    f"optimization {name!r} starts from the cells of exploration {seed!r}, and its axis {label!r} does not sweep a whole free parameter of the fit; sweep only free parameters, or fit the axis's parameter too."
                 )
             by_path[path]["axis"] = label
         return {
@@ -2135,7 +2156,7 @@ def kernel_time_range(
         if isinstance(value, (int, float)):
             return float(value)
         try:
-            out = sympy.sympify(str(expr), locals=symbols).subs({symbols[k]: v for k, v in known.items()})
+            out = sympify(str(expr), locals=symbols).subs({symbols[k]: v for k, v in known.items()})
             return float(out) if getattr(out, "is_number", False) else default
         except (sympy.SympifyError, TypeError, ValueError, AttributeError):
             return default
@@ -2228,7 +2249,15 @@ def kernel_sample_count(
     if isinstance(n, str) and not n.strip().isdigit():
         from tvbo.codegen.code import render_verbatim
 
-        code = render_verbatim(n, format="python", bindings=kernel_arguments(fn_def, step_arguments, scalars))
+        arguments = kernel_arguments(fn_def, step_arguments, scalars)
+        texts = sorted(
+            name for name, value in arguments.items() if isinstance(value, str) and re.search(rf"\b{re.escape(name)}\b", n)
+        )
+        if texts:  # a bound text would be printed into the code evaluated below
+            raise ValueError(
+                f"kernel generator {step_name!r}: time_range.n {n!r} reads {', '.join(texts)}, which holds text and not a number."
+            )
+        code = render_verbatim(n, format="python", bindings=arguments)
         if code is None:
             raise ValueError(f"kernel generator {step_name!r}: time_range.n {n!r} is not an expression over its arguments.")
         return int(eval(code, {"math": math}))
@@ -2339,7 +2368,7 @@ def _resolve_stat_stream(obs: Any) -> dict[str, Any]:
     loc = {n: sp.Symbol(n) for n in allowed}
 
     def _parse(rhs: str) -> Any:
-        expr = sp.sympify(rhs, locals=loc)
+        expr = sympify(rhs, locals=loc)
         unknown = {str(s) for s in expr.free_symbols} - allowed
         if unknown:
             raise ValueError(
@@ -2752,7 +2781,7 @@ def _followed_calls(expr, functions: Mapping[str, Any], seen: frozenset = frozen
 
     The call's arguments bind as the printed signature binds them (:func:`_signature`), each it does not pass taking the value it declares. A call to any other function stays a call, with the axes its function declares (:func:`_call_axes`), and so does one that passes more arguments than its function declares, one that leaves out an argument whose declared value is not a number, and one met again inside its own body.
     """
-    from sympy import Symbol, sympify
+    from sympy import Symbol
     from sympy.core.function import AppliedUndef
 
     from tvbo.parse.expression import parse_eq
@@ -3355,14 +3384,14 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
         frhs = get_attr(feq, "rhs") if feq is not None else None
         loc[str(fname)] = sp.Function(str(fname))
         fexpr = (
-            sp.sympify(array_syntax(str(frhs)), locals={**{a: sp.Symbol(a) for a in fargs}, "pi": sp.pi})
+            sympify(array_syntax(str(frhs)), locals={**{a: sp.Symbol(a) for a in fargs}, "pi": sp.pi})
             if frhs is not None
             else None
         )
         functions[str(fname)] = {"args": fargs, "expr": fexpr}
 
     def _parse(rhs_str: str, where: str):
-        expr = sp.sympify(array_syntax(rhs_str), locals=loc)
+        expr = sympify(array_syntax(rhs_str), locals=loc)
         unknown = {str(s) for s in expr.free_symbols} - allowed
         if unknown:
             raise ValueError(
@@ -4875,8 +4904,8 @@ def resolve_step_expression(
             if arg.is_number:
                 return sp.Integer(tvb_iround(float(arg)))
 
-    scope = {str(k): v for k, v in (scope or {}).items() if v is not None}
-    literals, derived = dict(literals or {}), dict(derived or {})
+    scope = mathematical_values({str(k): v for k, v in (scope or {}).items() if v is not None})
+    literals, derived = mathematical_values(dict(literals or {})), dict(derived or {})
 
     subs = {}
     for pname, pexpr in derived.items():

@@ -17,7 +17,7 @@ Output:
 <%
 from tvbo.templates.base.utils import docstring_text, get_coupling_terms, get_func_name
 from tvbo.templates.rateml.utils import (
-    python_code, has_boundaries,
+    python_code, right_sides, has_boundaries,
     get_domain_str, get_boundary_str, get_range_str
 )
 
@@ -38,6 +38,8 @@ derived_vars = list(model.in_dependency_order('derived_variables').items()) if m
 _all_ct, _global_ct, _local_ct = get_coupling_terms(model)
 coupling_terms = _global_ct or (_all_ct or ['c_glob'])
 extra_local_terms = [ct for ct in _local_ct if ct != 'local_coupling']
+
+right_side = right_sides(model)
 
 # Check for state variable boundaries
 svboundaries = has_boundaries(model)
@@ -147,11 +149,11 @@ local_coupling, dx):
     % if derived_vars:
     # Derived variables
     % for dv_name, dv in derived_vars:
-    ${dv_name} = ${python_code(dv.equation)}
+    ${dv_name} = ${python_code(right_side[dv_name])}
     % endfor
     % endif
 
     # Time derivatives
     % for i, (sv_name, sv) in enumerate(state_vars):
-    dx[${i}] = ${python_code(sv.equation)}
+    dx[${i}] = ${python_code(right_side[sv_name])}
     % endfor

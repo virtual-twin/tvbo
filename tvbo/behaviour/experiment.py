@@ -906,6 +906,8 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             from tvbo.classes.dynamics import Dynamics as DynamicsClass
             from tvbo.codegen.pyrates import to_pyrates_yaml_string
 
+            _resolve_coupling(self)
+
             # Get network
             network = getattr(self, "network", None)
 
@@ -1190,7 +1192,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def _resolve_from_experiment_seed(self, results_root=None):
         """Load the operating point for ``initial_state.method == from_experiment``.
 
-        The source experiment exposes its settled per-node state as observations named ``<state_variable>_final`` (e.g. ``theta_final``). This locates that experiment's saved result in ``results_root`` (:meth:`_locate_source_result`) and reads one ``<sv>_final`` per state variable of *this* experiment. Everything is keyed by name/dim, never positional: the result is a ``{state_variable_name: (n_nodes,)}`` dict that the generated code places into its own canonical rows. For a swept source (an adiabatic ramp) the operating point is the last recorded point (``source_point``; default ``'endpoint'``).
+        The source experiment exposes its settled per-node state as observations named ``<state_variable>_final`` (e.g. ``theta_final``). This locates that experiment's saved result in ``results_root`` (:meth:`_locate_source_result`) and reads one ``<sv>_final`` per state variable of *this* experiment. Everything is keyed by name/dim, never positional, the source's nodes laid out on this network's by name (:func:`tvbo.data.dataref.on_node_order`): the result is a ``{state_variable_name: (n_nodes,)}`` dict that the generated code places into its own canonical rows. For a swept source (an adiabatic ramp) the operating point is the last recorded point (``source_point``; default ``'endpoint'``).
 
         Returns the name-keyed IC dict, or ``None`` when this experiment does not use ``from_experiment``. For ``source_point == 'branch'`` this returns ``None`` — the whole recorded branch is a per-cell seed, resolved by :meth:`_resolve_from_experiment_branch`.
         """
@@ -1257,6 +1259,10 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                     f"observation named '{sv}_final' for each state variable."
                 ) from None
 
+        def _final(ds, sv):
+            what = f"initial_state.from_experiment: '{sv}_final' of source experiment {source_id}"
+            return _dref.on_node_order(ds[_final_key(ds, sv)], None, self._node_order, what)
+
         ds = xr.open_dataset(src_h5, engine="h5netcdf")
         try:
             _dref.refuse_whole_run_source(ds, source_id)
@@ -1264,7 +1270,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                 seed = {}
                 sel = -1 if (point in ("", "endpoint")) else int(point)
                 for sv in sv_names:
-                    da = ds[_final_key(ds, sv)]
+                    da = _final(ds, sv)
                     for d in [d for d in da.dims if d != _node_dim(da)]:
                         da = da.isel({d: sel})
                     seed[sv] = jnp.asarray(da.values).ravel()
@@ -1272,7 +1278,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
             seeds, axis_values, axis_name, n_cells = {}, None, None, None
             for sv in sv_names:
-                da = ds[_final_key(ds, sv)]
+                da = _final(ds, sv)
                 nd = _node_dim(da)
                 sweep = [d for d in da.dims if d != nd]
                 if len(sweep) != 1:
@@ -1317,7 +1323,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         * ``used: {experiment, output, sel, reconcile}`` — the explicit cross-container reference: any experiment's recorded observation, a tuned free parameter it persisted as ``estimate__<name>`` (warm-start / prior location, e.g. ``wLRE``), optionally one swept point (``sel``) and label ``reconcile``. Self-contained, so it resolves with or without ``initial_state.from_experiment``.
         * ``measure: <name>`` in a ``method=from_experiment`` experiment — the no-``sel`` shorthand whose WHERE is the enclosing ``source_experiment`` and whose value is the settled operating point (``source_point``).
 
-        Per-node **vectors and per-edge matrices** are both handled; a source array with node-label coordinates is reconciled to THIS experiment's network **by label** (alias-aware, on every node axis). An unlabelled source array is taken in model order. Returns ``{param_name: ndarray}``, or ``None`` when nothing sources a value.
+        Per-node **vectors and per-edge matrices** are both handled; a source array with node-label coordinates is reconciled to THIS experiment's network **by label** (alias-aware, on every node axis), unless its ``used:`` declares ``reconcile: none``. An unlabelled source array is taken in model order. Returns ``{param_name: ndarray}``, or ``None`` when nothing sources a value.
 
         A *local* ``used:`` — one carrying neither ``experiment`` nor ``iri`` — names one of this experiment's own outputs and is resolved by the in-run machinery instead, so it is skipped here rather than reaching ``locate_container``, which raises on a reference with no WHERE.
         """
@@ -1362,14 +1368,6 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         # 'branch' has no single point for a parameter value; settle to the endpoint.
         settle = -1 if point in ("", "endpoint", "branch") else int(point)
 
-        _recon: dict = {}  # network-invariant alias map + model labels, computed lazily
-
-        def _recon_ctx():
-            if not _recon:
-                _recon["amap"] = self.network.region_alias_map()
-                _recon["labels"] = self._resolve_model_node_labels()
-            return _recon["amap"], _recon["labels"]
-
         def _fit_declared_shape(arr, shape_decl, pname, spec, n_nodes):
             """The sourced array in the shape the parameter declares, or a refusal naming both.
 
@@ -1407,13 +1405,10 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         for pname, (kind, spec) in wanted.items():
             if kind != "used":
                 continue
-            amap, labels = _recon_ctx() if _dref.reconcile_mode(spec) == "by_label" else (None, None)
             da = _dref.resolve_dataref(
                 spec,
                 results_root=results_root,
                 fallback_experiment=fallback,
-                alias_map=amap,
-                model_labels=labels,
                 **self._reference_context(),
             )
             out[pname] = jnp.asarray(
@@ -1435,7 +1430,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                         da = da.isel({d: settle})  # settle swept dims to the operating point
                     da = da.load()
                     if any(d in da.coords for d in node_dims):
-                        amap, labels = _recon_ctx()
+                        labels, amap = self._node_order()
                         da = _dref.reconcile_by_label(da, amap, labels, node_dims=node_dims)
                     out[pname] = jnp.asarray(da.values)
             finally:
@@ -1452,7 +1447,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         net = getattr(self, "network", None)
         if not isinstance(net, _dm().Network) or not (net.declares_references() or producer_references(self)):
             return
-        net.bind_references(results_root=results_root, **self._reference_context())
+        context = self._reference_context()
+        del context["node_order"]  # the network lays what it reads out on its own nodes
+        net.bind_references(results_root=results_root, **context)
 
     def _refuse_per_subject_reads_on_device(self, results_root=None) -> None:
         """Raise before an on-device cohort run reads something one subject at a time (:func:`tvbo.run.workflow.refuse_per_subject_reads_on_device`): a cohort through a reference that follows the run, or an experiment whose saved result under the run's results directory is one shard per subject."""
@@ -1466,14 +1463,21 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         _wf.refuse_per_subject_reads_on_device(self, per_subject)
 
     def _reference_context(self) -> dict:
-        """What a ``used:`` reference of this run resolves against besides its results directory: the run's subject and the session of that subject it runs, the datasets a ``cohort`` is declared in (:meth:`_reference_datasets`) and the directory a relative ``bids_root`` is read from, as keyword arguments of :func:`tvbo.data.dataref.resolve_dataref`."""
+        """What a ``used:`` reference of this run resolves against besides its results directory: the nodes its array is laid out on (:meth:`_node_order`), the run's subject and the session of that subject it runs, the datasets a ``cohort`` is declared in (:meth:`_reference_datasets`) and the directory a relative ``bids_root`` is read from, as keyword arguments of :func:`tvbo.data.dataref.resolve_dataref`."""
         source_file = getattr(self, "_source_file", None)
         return {
+            "node_order": self._node_order,
             "subject": getattr(self, "_active_subject", None),
             "session": getattr(self, "_active_session", None),
             "datasets": self._reference_datasets(),
             "source_dir": Path(source_file).parent if source_file else None,
         }
+
+    def _node_order(self) -> tuple[list, dict]:
+        """The model network's nodes as :meth:`tvbo.behaviour.network.Network.node_order` gives them, under the labels a network loaded lazily resolves to (:meth:`_resolve_model_node_labels`), or none without a network."""
+        if self.network is None:
+            return [], {}
+        return self._resolve_model_node_labels(), self.network.region_alias_map()
 
     def _reference_datasets(self) -> list:
         """The datasets a ``cohort`` reference of this experiment is looked up in: its own, then those of the study it belongs to."""
@@ -1624,6 +1628,8 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         A stimulus event whose ``data`` parameter carries a ``used:`` DataRef plays another run's recorded output instead of a file (``dataLocation``). The reference is resolved here, on the Python side where ``results_root`` and the active subject are known, so a per-subject run plays its own subject's recording, and handed to the generated run as ``stimulus_data`` rather than inlined into the code, which is what lets one rendered script serve every subject.
 
+        A stimulus that declares no ``channel`` plays the recording's columns at the nodes themselves, so they are laid out on the network's nodes by name (:func:`tvbo.data.dataref.on_node_order`); a declared ``channel`` picks columns by their stored position, which the recording then keeps.
+
         The recording is laid out ``(trial, sample, channel)``: size-one axes are dropped and the remaining ones kept in the order the source stored them, a leading trial axis first when there are three. A one- or two-axis recording is a single trial. Returns ``None`` when no stimulus sources its samples.
         """
         from tvbo.data import dataref as _dref
@@ -1634,7 +1640,10 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             ref = getattr(params.get("data"), "used", None)
             if ref is None:
                 continue
-            da = _dref.resolve_dataref(ref, results_root=results_root, **self._reference_context())
+            context = self._reference_context()
+            if "channel" in params:
+                context["node_order"] = None
+            da = _dref.resolve_dataref(ref, results_root=results_root, **context)
             arr = np.asarray(da.values, dtype=float)
             arr = arr.reshape([n for n in arr.shape if n != 1])
             if arr.ndim > 3:
@@ -1674,7 +1683,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         """
         values, arguments = _axis_references(getattr(self, "explorations", None))
         out = {key: np.asarray(self._resolve_ref(ref, results_root).values) for key, ref in arguments}
-        out |= {key: _axis_points(key, self._resolve_ref(ref, results_root)) for key, ref in values}
+        out |= {key: _axis_points(key, self._resolve_axis_values(ref, results_root)) for key, ref in values}
         return out or None
 
     def _loss_references(self) -> list[tuple[str, Any]]:
@@ -1708,16 +1717,23 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         return {name: np.asarray(self._resolve_ref(ref, results_root).values) for name, ref in refs.items()} or None
 
     def _resolve_ref(self, ref, results_root=None):
-        """Resolve one ``used:`` DataRef to its labelled array, mapping node labels onto the model's when the reference reconciles ``by_label``."""
+        """Resolve one ``used:`` DataRef to its labelled array, laid out on the model's nodes by name (:meth:`_reference_context`)."""
         from tvbo.data import dataref as _dref
 
-        amap = labels = None
-        if _dref.reconcile_mode(ref) == "by_label":
-            amap = self.network.region_alias_map()
-            labels = self._resolve_model_node_labels()
-        return _dref.resolve_dataref(
-            ref, results_root=results_root, alias_map=amap, model_labels=labels, **self._reference_context()
-        )
+        return _dref.resolve_dataref(ref, results_root=results_root, **self._reference_context())
+
+    def _resolve_axis_values(self, ref, results_root=None):
+        """Resolve the ``values`` reference of an exploration axis to its labelled array, each point's nodes laid out on the model's by name (:func:`tvbo.data.dataref.on_node_order`).
+
+        The leading axis gives the points (:func:`_axis_points`), so an array with no other axis keeps its stored order, also where its points are named like nodes, unless the reference asks for ``by_label``: a zipped axis pairs its points with these by position.
+        """
+        from tvbo.data import dataref as _dref
+
+        da = _dref.resolve_dataref(ref, results_root=results_root, reconcile=False, **self._reference_context())
+        mode = _dref.reconcile_mode(ref)
+        if mode is None and da.ndim < 2:
+            return da
+        return _dref.on_node_order(da, mode, self._node_order, _dref.reference_text(ref))
 
     def run(self, format=None, initial_conditions=None, results_root=None, rendered_code=None, **kwargs):
         """Configure, build, and run the experiment on a backend.
@@ -1817,6 +1833,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         _export.refuse_unhonoured_timing(self, format)
         _export.refuse_undrawn_noise(self, format)
         refuse_unexpanded_run_cells(self)
+        _export.refuse_code_in_record(self, format)
 
         if format.lower() == "tvb":
             declared = [str(name) for name, _ in keyed_items(self.explorations, "explorations")]
@@ -2429,10 +2446,12 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         """Build a BIDS-style filename prefix for this experiment.
 
         Returns:
-            A string of the form `ses-<id>_desc-<label>`, where the description falls back to the dynamics label, name, or `"simulation"`.
+            A string of the form `ses-<id>_desc-<label>`, where the description is the dynamics label, else its name, else `"simulation"`, each value reduced to its alphanumeric characters as a BIDS entity value must be (`tvbo.adapters.bids.entity_value`).
         """
+        from tvbo.adapters.bids import entity_value
+
         desc = self.dynamics.label or self.dynamics.name or "simulation"
-        return f"ses-{self.id}_desc-{desc}"
+        return f"ses-{entity_value(self.id)}_desc-{entity_value(desc)}"
 
     def freeze_yaml(self, out_dir, network_stem="network"):
         """Render a self-contained spec YAML with the connectome frozen alongside.
@@ -3417,7 +3436,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         path : str or Path
             Output file path **or** directory.  When a directory is given the filename is derived from :meth:`get_experiment_file_prefix` and the correct extension for *format* (BIDS-style).
         format : str, optional
-            Export format key (e.g. ``'yaml'``, ``'tvb'``, ``'neuroml'``). When omitted, inferred from *path* suffix.
+            Export format key (e.g. ``'yaml'``, ``'tvb'``, ``'neuroml'``). When omitted, inferred from *path* suffix; a file suffix no format claims is refused rather than written as YAML.
         metadata_only : bool
             When ``True`` (default) only the textual/metadata artefact is written.  When ``False`` and the experiment has a network, the network arrays are also saved as an HDF5 sidecar file next to *path*.
         """
@@ -3425,21 +3444,11 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         path = Path(path)
 
-        # Infer format from suffix if not provided
         if format is None:
-            suffix_to_key = {
-                ".yaml": "yaml",
-                ".yml": "yaml",
-                ".jsonld": "openminds",
-                ".json": "openminds",
-                ".nml": "neuroml",
-                ".xml": "lems",
-                ".py": "tvb",
-                ".jl": "julia",
-                ".md": "markdown",
-                ".pdf": "pdf",
-            }
-            format = suffix_to_key.get(path.suffix.lower(), "yaml")
+            suffix = path.suffix.lower()
+            # The format a suffix several formats claim, or none does, stands for; the registry names every other.
+            preferred = {"": "yaml", ".yaml": "yaml", ".yml": "yaml", ".py": "tvb", ".jl": "julia"}
+            format = preferred.get(suffix) or ("yaml" if path.is_dir() else _export.resolve_by_extension(suffix).key)
 
         fmt = _export.resolve(format)
 
@@ -3450,13 +3459,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
 
-        if fmt.key == "pdf":
-            fmt.renderer(self, outputfile=str(path), **kwargs)
-        else:
-            # Through render(), not fmt.renderer: the file must carry the same formatting render_code() returns.
-            rendered = _export.render(self, fmt.key, **kwargs)
-            with path.open("w", encoding="utf-8") as f:
-                f.write(rendered)
+        _export.write(
+            self, fmt.key, path, **kwargs
+        )  # through render(), so the file carries the formatting render_code() returns
 
         if not metadata_only and self.network is not None:
             self.network.save(path.with_stem(path.stem + "_network").with_suffix(".yaml"), binary_format="h5")
@@ -3583,71 +3588,29 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         )
 
     # ---- OpenMINDS JSON-LD conversion ----
-    def to_openminds(
-        self,
-        filepath: str | None = None,
-        base_id: str | None = None,
-        include_context: bool = True,
-    ) -> dict:
-        """Export experiment to openMINDS JSON-LD format.
+    def to_openminds(self, filepath: str | Path | None = None, results: str | Path | None = None) -> dict:
+        """The openMINDS v5.0 graph of this experiment's recorded runs, as JSON-LD, also written to *filepath* when given.
 
-        Parameters
-        ----------
-        filepath : str, optional
-            If provided, write JSON-LD to this file path.
-        base_id : str, optional
-            Base URI for generating @id values (e.g., "https://example.org/simulations").
-        include_context : bool
-            Whether to include the @context in the output. Default True.
+        Each run `tvbo run` recorded beside its result is a ``Simulation`` with its environment, the file it ran and the container and frozen spec it wrote (`tvbo.adapters.openminds.to_openminds`); loaded from such a frozen spec, the experiment's graph is that run's. *results* is the directory the runs wrote into when they were redirected (``tvbo run -o``). Paths are relative to where the graph is written, so it reads back from there. Needs the ``openminds`` extra.
 
-        Returns:
-        -------
-        dict
-            OpenMINDS-compatible JSON-LD dictionary.
-
-        Example:
-        -------
-        >>> exp = SimulationExperiment(...)
-        >>> jsonld = exp.to_openminds()
-        >>> exp.to_openminds("output.jsonld", base_id="https://example.org")
+        Raises:
+            ValueError: The experiment was not loaded from a file or has no recorded run, or the graph does not validate against openMINDS.
         """
-        from tvbo.adapters.openminds import experiment_to_openminds, save_openminds
+        from tvbo.adapters.openminds import to_openminds
 
-        result = experiment_to_openminds(self, base_id=base_id, include_context=include_context)
-
-        if filepath:
-            save_openminds(self, filepath, base_id=base_id)
-
-        return result
+        return to_openminds(self, filepath, results)
 
     @classmethod
-    def from_openminds(cls, source: str | dict) -> SimulationExperiment:
-        """Create a SimulationExperiment from openMINDS JSON-LD.
+    def from_openminds(
+        cls, source: str | Path | dict, root: str | Path | None = None, run: str | None = None
+    ) -> SimulationExperiment:
+        """The experiment an openMINDS graph's simulations ran, as the document they read declares it (`tvbo.adapters.openminds.experiment_from_openminds`).
 
-        Parameters
-        ----------
-        source : str or dict
-            Either a file path to a JSON-LD file, or a dict containing
-            JSON-LD data.
-
-        Returns:
-        -------
-        SimulationExperiment
-            New instance constructed from the openMINDS data.
-
-        Example:
-        -------
-        >>> exp = SimulationExperiment.from_openminds("experiment.jsonld")
-        >>> exp = SimulationExperiment.from_openminds({"@type": "tvbo:SimulationExperiment", ...})
+        Args:
+            source: The graph, as a file path or as JSON-LD.
+            root: The directory the graph's paths are relative to; by default the directory of the graph file.
+            run: A simulation's lookup label, needed when the graph holds simulations of several experiments.
         """
-        from tvbo.adapters.openminds import experiment_from_openminds, load_openminds
+        from tvbo.adapters.openminds import experiment_from_openminds
 
-        if isinstance(source, str):
-            # It's a file path
-            data = load_openminds(source)
-        elif isinstance(source, dict):
-            data = experiment_from_openminds(source)
-        else:
-            raise TypeError(f"Expected str or dict, got {type(source)}")
-
-        return cls(**data)
+        return experiment_from_openminds(source, root=root, run=run)

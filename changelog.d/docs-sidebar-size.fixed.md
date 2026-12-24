@@ -1,0 +1,1 @@
+- The documentation site is under the 1 GB GitHub Pages publishes again: the sidebar, which every page carries, links to the table of the data model's slots instead of listing each of the thousand slots. The site of 0.10.0 was never published for its size.

@@ -8,115 +8,115 @@ from tvb.simulator.models.base import Model
 class ReducedWongWangExcInh(Model):
 
     G = NArray(
-        label=r":math:`G`",
+        label=":math:`G`",
         default=np.array([2.0]),
         domain=Range(lo=0.0, hi=10.0, step=0.01),
         doc="""Global coupling scaling""",
     )
     I_ext = NArray(
-        label=r":math:`I_ext`",
+        label=":math:`I_ext`",
         default=np.array([0.0]),
         domain=Range(lo=0.0, hi=1.0, step=0.001),
         doc="""External stimulation parameter for evoked potential simulated activity applied to the excitatory population firing rate IE (Deco et al""",
     )
     I_o = NArray(
-        label=r":math:`I_o`",
+        label=":math:`I_o`",
         default=np.array([0.382]),
         domain=Range(lo=0.0, hi=1.0, step=0.001),
         doc="""Effective external input parameter to the excitatory E and inhibitory I population (Deco et al""",
     )
     J_N = NArray(
-        label=r":math:`J_N`",
+        label=":math:`J_N`",
         default=np.array([0.15]),
         domain=Range(lo=0.001, hi=0.5, step=0.001),
         doc="""Excitatory synaptic coupling parameter (Deco et al""",
     )
     J_i = NArray(
-        label=r":math:`J_i`",
+        label=":math:`J_i`",
         default=np.array([1.0]),
         domain=Range(lo=0.001, hi=2.0, step=0.001),
         doc="""Local feedback inhibitory synaptic coupling to the excitatory population firing rate IE (Deco et al""",
     )
     W_e = NArray(
-        label=r":math:`W_e`",
+        label=":math:`W_e`",
         default=np.array([1.0]),
         domain=Range(lo=0.0, hi=2.0, step=0.01),
         doc="""Excitatory population external input scaling weight""",
     )
     W_i = NArray(
-        label=r":math:`W_i`",
+        label=":math:`W_i`",
         default=np.array([0.7]),
         domain=Range(lo=0.0, hi=1.0, step=0.01),
         doc="""Inhibitory population external input scaling weight""",
     )
     a_e = NArray(
-        label=r":math:`a_e`",
+        label=":math:`a_e`",
         default=np.array([310.0]),
         domain=Range(lo=0.0, hi=500.0, step=1.0),
         doc="""Slope (or gain) parameter of the sigmoid function HE_RWW_EI (Deco et al""",
     )
     a_i = NArray(
-        label=r":math:`a_i`",
+        label=":math:`a_i`",
         default=np.array([615.0]),
         domain=Range(lo=0.0, hi=1000.0, step=1.0),
         doc="""Slope (or gain) parameter of the sigmoid function HI_RWW_EI of the inhibitory population (Deco et al""",
     )
     b_e = NArray(
-        label=r":math:`b_e`",
+        label=":math:`b_e`",
         default=np.array([125.0]),
         domain=Range(lo=0.0, hi=200.0, step=1.0),
         doc="""Shift parameter of the sigmoid function HE_RWW_EI of the excitatory population (Deco et al""",
     )
     b_i = NArray(
-        label=r":math:`b_i`",
+        label=":math:`b_i`",
         default=np.array([177.0]),
         domain=Range(lo=0.0, hi=200.0, step=1.0),
         doc="""Shift parameter of the sigmoid function HI_RWW_EI of the inhibitory population (Deco et al""",
     )
     d_e = NArray(
-        label=r":math:`d_e`",
+        label=":math:`d_e`",
         default=np.array([0.16]),
         domain=Range(lo=0.0, hi=0.2, step=0.001),
         doc="""Scaling parameter of the sigmoid function HE_RWW_EI of the excitatory population (Deco et al""",
     )
     d_i = NArray(
-        label=r":math:`d_i`",
+        label=":math:`d_i`",
         default=np.array([0.087]),
         domain=Range(lo=0.0, hi=0.2, step=0.001),
         doc="""Scaling parameter of the sigmoid function HI_RWW_EI of the inhibitory population (Deco et al""",
     )
     gamma_e = NArray(
-        label=r":math:`gamma_e`",
+        label=":math:`gamma_e`",
         default=np.array([0.000641]),
         domain=Range(lo=0.0, hi=0.001, step=1e-05),
         doc="""Excitatory population kinetic parameter""",
     )
     gamma_i = NArray(
-        label=r":math:`gamma_i`",
+        label=":math:`gamma_i`",
         default=np.array([0.001]),
         domain=Range(lo=0.0, hi=0.002, step=1e-05),
         doc="""Inhibitory population kinetic parameter""",
     )
     lamda = NArray(
-        label=r":math:`lamda`",
+        label=":math:`lamda`",
         default=np.array([0.0]),
         domain=Range(lo=0.0, hi=1.0, step=0.01),
         doc="""Inhibitory global coupling scaling""",
     )
     tau_e = NArray(
-        label=r":math:`tau_e`",
+        label=":math:`tau_e`",
         default=np.array([100.0]),
         domain=Range(lo=50.0, hi=150.0, step=1.0),
         doc="""Kinetic parameter  that represents the decay times for NMDA synapses (Deco et al""",
     )
     tau_i = NArray(
-        label=r":math:`tau_i`",
+        label=":math:`tau_i`",
         default=np.array([10.0]),
         domain=Range(lo=5.0, hi=100.0, step=1.0),
         doc="""Kinetic parameter that represents the decay times for inhibitory GABA synapses (Deco et al""",
     )
     w_p = NArray(
-        label=r":math:`w_p`",
+        label=":math:`w_p`",
         default=np.array([1.4]),
         domain=Range(lo=0.0, hi=2.0, step=0.01),
         doc="""Excitatory population recurrence weight""",
