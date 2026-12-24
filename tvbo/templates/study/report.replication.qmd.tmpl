@@ -21,7 +21,7 @@ from tvbo.cli.figures import reference_image_for
 from tvbo.utils.report import (
     Scorecard, analysis_scalar, crossref_div, embed_path, figure_caption, figure_title,
     figures_in_paper_order, fmt, is_internal, md_table, open_result, recipe_param,
-    published_values_table, report_figure, result_sidecar, sci, sidecar_value,
+    published_values_table, report_figure, require_attempted, result_sidecar, sci, sidecar_value,
 )
 from tvbo.classes.study import SimulationStudy
 
@@ -43,6 +43,7 @@ STUDY = SimulationStudy.from_file("../<Study>.yaml")
 EXP = STUDY.get_experiment(1)      # e.g. the uncontrolled/base variant
 # CTRL = STUDY.get_experiment(<ctrl_exp_id>)   # e.g. a controlled variant, if any
 SC = Scorecard.from_study(STUDY, RESULTS, ROOT)   # the recipe's `targets:`, scored now from the run's containers
+require_attempted(SC)   # the public build stops here while a target has no run; the internal build renders
 
 
 def param(exp_id, name):
@@ -131,7 +132,7 @@ Markdown(hdr + "\n".join("| " + " | ".join(map(str, r)) + " |" for r in rows))
 <!-- ONE loop over the recipe's own `figures:` block, never a hand-written list of stems and captions, which drifts from the recipe the moment a figure is added or renamed. Each caption is the figure's own `description:`, which is public-facing prose describing OUR reproduction: never the paper's caption, never the A/B framing. `output: asis` prints raw markdown, so the bold lead renders and the description may use LaTeX ($I_0$) — keep it LaTeX and ASCII, never Unicode. The A/B composition, the copyright gate and the staging all live in tvbo's `report_figure`; no report writes its own. -->
 ```{python}
 #| output: asis
-# The per-figure verdict comes from `SC.figure_callout`, which owns the four outcomes (met, short, out, blocked) and the colour each earns. A report that rewrites it here keeps a private vocabulary, and a target that was attempted and MISSED then falls into no bucket and disappears from the callout.
+# The per-figure verdict comes from `SC.figure_callout`, which owns the five outcomes (met, short, not attempted, out, blocked) and the colour each earns. A report that rewrites it here keeps a private vocabulary, and a target that was attempted and MISSED then falls into no bucket and disappears from the callout.
 for n, fig in enumerate(figures_in_paper_order(STUDY.figures), 1):
     print(f"### {figure_title(fig)}\n")
     theirs, credit = original(fig)
@@ -153,16 +154,17 @@ for n, fig in enumerate(figures_in_paper_order(STUDY.figures), 1):
 
 ## Replication scorecard {#sec-scorecard}
 
-<!-- The whole scorecard is SCORED from the recipe's `targets:`, where every criterion was written before the first run: the tally, the per-target table, the shortfall prose and each figure's status callout all come from that one reading. Nothing here is typed. `Scorecard` owns the vocabulary: TIER (core or extended — how central the target is) is independent of OUTCOME (met, short, out, blocked). Never reuse an outcome word as a tier, or the same targets appear in a tier row AND an outcome column and the tally crosses itself. Tables are wrapped in `crossref_div` so a COMPUTED caption gets a real "Table N" number, because the `tbl-cap` cell option only takes a literal string. -->
+<!-- The whole scorecard is SCORED from the recipe's `targets:`, where every criterion was written before the first run: the tally, the per-target table, the shortfall prose and each figure's status callout all come from that one reading. Nothing here is typed. `Scorecard` owns the vocabulary: TIER (core or extended — how central the target is) is independent of OUTCOME (met, short, not attempted, out, blocked). Never reuse an outcome word as a tier, or the same targets appear in a tier row AND an outcome column and the tally crosses itself. Tables are wrapped in `crossref_div` so a COMPUTED caption gets a real "Table N" number, because the `tbl-cap` cell option only takes a literal string. -->
 ```{python}
 #| label: scorecard
 #| output: asis
 print(crossref_div("tbl-tally", SC.tally_table(),
     "Replication targets by **tier** and **outcome**, each counted once. *Tier*: **core** "
-    "carries one of the paper's headline claims, **extended** a supporting one. The three ways "
-    "of falling short are not interchangeable -- **short of criterion** is attempted and missed "
-    "(the only failure of this replication), **out of scope** is declared unattempted, **input "
-    "unobtainable** is a data gap. The **register** row counts the source conflicts settled by "
+    "carries one of the paper's headline claims, **extended** a supporting one. The four kinds "
+    "of target that is not met are not interchangeable -- **short of criterion** is attempted and missed "
+    "(the only failure of this replication), **not attempted** is in scope and has no run yet, "
+    "**out of scope** is excluded by a stated decision, **input unobtainable** waits for something "
+    "outside the study. The **register** row counts the source conflicts settled by "
     "twin sets, apart from the paper's claims. Scored from the recipe's `targets:`."))
 
 print(crossref_div("tbl-targets", SC.target_table(),

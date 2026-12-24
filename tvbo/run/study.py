@@ -408,6 +408,7 @@ def _emit_provenance(ctx: dict | None, container: Path, produced_by: str, output
             experiment_yaml_hash=ctx.get("experiment_yaml_hash"),
             started_at=ctx.get("started_at"),
             declared=ctx.get("declared", ()),
+            environment=ctx.get("environment"),
         )
     except Exception as e:  # noqa: BLE001 — the result stands; only its record is missing
         logger.warning(f"provenance for {Path(container).name} not written ({type(e).__name__}: {e})")
@@ -472,6 +473,23 @@ def _record_run(ctx: dict | None, experiment, saved) -> None:
         _emit_provenance(
             ctx, container, experiment_iri(ctx["study"], experiment), _container_vars(container), ctx.get("used", ())
         )
+
+
+def record_gathered(ctx: dict, experiment, parts, container) -> None:
+    """Describe the *container* a sweep of *experiment* was gathered into, by what the records of its *parts* say of the run (:func:`tvbo.data.provenance.run_of_parts`); parts that hold no record leave it without one, with a warning, and so do records that cannot be combined, since bookkeeping never fails a gather."""
+    from tvbo.data.provenance import run_of_parts
+
+    try:
+        run = run_of_parts(parts, ctx["study_root"])
+    except Exception as e:  # noqa: BLE001 — the gathered container stands; only its record is missing
+        logger.warning(
+            f"{Path(container).name} holds no record of a run, since those of its parts cannot be combined ({type(e).__name__}: {e})"
+        )
+        return
+    if not run:
+        logger.warning(f"{Path(container).name} holds no record of a run, since none of its {len(parts)} parts holds one")
+        return
+    _record_run({**ctx, **run}, experiment, container)
 
 
 # One experiment

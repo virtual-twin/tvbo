@@ -1250,7 +1250,7 @@ def volume_panel(fig, ax, ctx):
 
     Values are placed BY LABEL through the atlas crosswalk, never by array position — a per-region array ordered differently from the atlas would otherwise paint every region with its neighbour's number and still look like a brain.
 
-    A spec declares all of this as ``volume:`` — the `Volume` class names and documents every attribute. What is only true here: ``symmetric`` defaults to FALSE, because unlike a surface map of signed deviations a volume panel is as often a positive quantity such as a frequency; ``percentile`` defaults to 100 and ``intensity_projection`` to ``absmax``. ``outline_color`` and ``outline_width`` draw every stroke of the brain outline and ``under_color`` paints the regions below ``vmin``; unset, each keeps bsplot's own.
+    A spec declares all of this as ``volume:`` — the `Volume` class names and documents every attribute. What is only true here: ``symmetric`` defaults to FALSE, because unlike a surface map of signed deviations a volume panel is as often a positive quantity such as a frequency; ``percentile`` defaults to 100 and ``intensity_projection`` to ``absmax``. ``outline_color`` draws every stroke of the brain outline in one colour, ``outline_width`` sets the weight of its rim with the finer strokes in proportion, and ``under_color`` paints the regions below ``vmin``; unset, each keeps bsplot's own. The outline is not clipped to the axes, whose limits run through the middle of the rim.
     """
     import bsplot
     import matplotlib
@@ -1301,7 +1301,6 @@ def volume_panel(fig, ax, ctx):
     cmap = _resolve_cmap(resolve_colormap(opts.get("cmap")))
     if opts.get("under_color") is not None:
         cmap = (matplotlib.colormaps[cmap] if isinstance(cmap, str) else cmap).with_extremes(under=opts["under_color"])
-    outline = {"edgecolor": opts.get("outline_color"), "abs_linewidth": opts.get("outline_width")}
     bsplot.glass_brain(
         nib.Nifti1Image(painted, img.affine),
         ax=ax,
@@ -1310,8 +1309,13 @@ def volume_panel(fig, ax, ctx):
         intensity_projection=str(opts.get("intensity_projection", "absmax")),
         vmin=vmin,
         vmax=vmax,
-        **{k: v for k, v in outline.items() if v is not None},
+        edgecolor=opts.get("outline_color"),
+        clip_on=False,
     )
+    if opts.get("outline_width") is not None:
+        rim = max(stroke.get_linewidth() for stroke in ax.patches)
+        for stroke in ax.patches:
+            stroke.set_linewidth(stroke.get_linewidth() * opts["outline_width"] / rim)
     ax.set_aspect("equal")  # a projection's frame is anatomy, not a coordinate system
     ax.axis("off")
     if opts.get("title"):
@@ -5379,7 +5383,7 @@ def _sentence(text: str) -> str:
 
 
 def compose_caption(figure, base_dir=None, *, titled: bool = True) -> str:
-    """Compose a figure's caption from its spec — the authored lead plus one clause per panel.
+    """Compose a figure's caption from its spec — the published item it follows, the authored lead, and one clause per panel.
 
     Each panel contributes ``(letter) label <Panel.description> <caption annotations>`` in the order of the letters, the caption annotations' numbers read from the containers under *base_dir* (:func:`_caption_annotations`), the letter taken from the same identity the panel draws (:func:`_letter_identity`) so caption and figure cannot disagree. Cells sharing a paper letter share its clause, each adding only what the clause does not already say, so a grid does not repeat one descriptor per cell and a sibling's authored prose is not dropped with its letter. A sibling that authors no prose and derives no descriptor contributes nothing at all: its drawn title is a label on the figure, not a sentence in the caption. A lettered panel no part of which says anything gets no clause, so its letter does not stand alone. Only where no cell of a letter has a description does the clause state what the panel's layers draw instead (:func:`_panel_descriptor`), so a caption never says one thing twice. Where the figure has a description and none of its panels has one, that description is the whole account of the panels and only their caption annotations join it. The authored ``Figure.description`` (lead) and ``Panel.description`` (per-panel interpretation) are the only parts a human writes. *titled* opens the caption with the bold ``Figure.label``; a float that a document numbers itself leaves it out.
     """
@@ -5389,6 +5393,9 @@ def compose_caption(figure, base_dir=None, *, titled: bool = True) -> str:
     label = getattr(figure, "label", None)
     if label and titled:
         lead.append(f"**{str(label).strip()}.**")  # journal convention: a bold figure title
+    published = getattr(figure, "published_item", None)
+    if published is not None:
+        lead.append(f"After {published.item} of @{published.reference}.")
     lead.append(_sentence(getattr(figure, "description", None) or ""))
     clauses: list[list] = []  # [rank of the letter, text]
     seen: set[str] = set()

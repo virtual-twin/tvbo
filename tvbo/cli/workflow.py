@@ -2415,7 +2415,7 @@ def finalize(
 
     Shards (``tvbo run --shard``) are concatenated by parameter value into the full grid a local run produces; pinned cells (``tvbo run --pin``) are stacked onto the axes they were pinned on, whose values the exploration of *spec* declares (the experiment *experiment* of it when it is a study). The result is written as ``<stem>.h5`` (keyed groups) plus the experiment's recipe as ``<stem>.yaml`` and its frozen network as ``<stem>`` with ``_network`` for ``_result``, written as a run of the whole sweep writes them. No manual post-processing is needed; emitted kits run this as the gather job that follows the parts.
     """
-    from tvbo.data.types import reassemble_experiment_results, write_dataset_description
+    from tvbo.data.types import part_files, reassemble_experiment_results, write_dataset_description
     from tvbo.run.cells import axis_names
 
     sidecar = spec
@@ -2431,14 +2431,18 @@ def finalize(
         raise typer.BadParameter("names no spec whose recipe the module would serve; give --spec.", param_hint="--code-module")
 
     @functools.cache
-    def _declared():
-        experiments = _study_experiments(str(sidecar), experiment)[1]
+    def _loaded():
+        study, experiments, _ = _study_experiments(str(sidecar), experiment)
         _study_run.import_code_modules(code_module)  # after the load, which puts the spec's own code/ on the path
         if len(experiments) != 1:
             raise typer.BadParameter(
                 f"{sidecar} holds {len(experiments)} experiments; name the one whose cells these are with --experiment."
             )
-        return experiments[0]
+        ctx = _study_run.provenance_ctx(str(sidecar), study or experiments[0], output, experiment=experiments[0])
+        return experiments[0], ctx
+
+    def _declared():
+        return _loaded()[0]
 
     @functools.cache
     def _gathered() -> tuple[dict[str, tuple], frozenset[str]]:
@@ -2456,8 +2460,9 @@ def finalize(
     has_spec = sidecar is not None
     listed = _common.listed_parts(parts_from)
     try:
+        paths = part_files([*(parts or []), *listed] if parts or parts_from else "results", output / f"{stem}.h5")
         written = reassemble_experiment_results(
-            [*(parts or []), *listed] if parts or parts_from else "results",
+            paths,
             str(output),
             stem=stem,
             recipe=_recipe if has_spec else None,
@@ -2468,6 +2473,7 @@ def finalize(
         )
         if has_spec:
             written += write_dataset_description(str(output), _declared())
+            _study_run.record_gathered(_loaded()[1], _declared(), paths, written[0])
     except (FileNotFoundError, ValueError) as exc:  # the gather's refusals, each naming the part it refuses
         _common.die(str(exc))
     for w in written:

@@ -1,0 +1,2 @@
+- A figure names the display item of a publication it follows in `published_item` (`reference`, the citation key, and `item`, the item's own label there). The composed caption opens with it ("After Fig. 3a of @Paper."), and `tvbo validate study` reports a figure whose name and `published_item` disagree on the item's kind or number.
+- `tvbo.utils.report.require_attempted(scorecard)` stops a public report build while a target is not attempted and names each such target; the internal build gets the rows back. The seeded replication report calls it in its setup cell.

@@ -152,6 +152,24 @@ def test_a_declared_reference_image_must_exist(toy):
     assert checks.missing_reference_images(study, recipe) == []
 
 
+@pytest.mark.parametrize(
+    ("item", "problem"),
+    [
+        ("Fig. 1a", None),
+        ("Figure 1, figure supplement 2", None),
+        ("Fig. 2", "figure fig-1_desc-toy: published_item names 'Fig. 2', and the figure's name reads as Figure 1"),
+        ("S1 Fig", "figure fig-1_desc-toy: published_item names 'S1 Fig', and the figure's name reads as Figure 1"),
+    ],
+)
+def test_a_published_item_agrees_with_the_number_in_the_figures_name(toy, item, problem):
+    from tvbo.datamodel import PublishedItem
+
+    study = _load(toy)
+    assert checks.published_item_problems(study) == []
+    study.figures[0].published_item = PublishedItem(reference="Toy2000", item=item)
+    assert checks.published_item_problems(study) == ([problem] if problem else [])
+
+
 def test_a_typed_display_equation_is_reported_and_a_rendered_one_is_not(tmp_path):
     report = tmp_path / "report.qmd"
     report.write_text(

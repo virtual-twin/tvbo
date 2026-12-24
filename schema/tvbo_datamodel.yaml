@@ -541,10 +541,10 @@ enums:
 
     DeclaredTargetStatus:
         description: >-
-            An outcome declared for a replication target before or instead of scoring it. A declared outcome replaces the scored one, and its reason is stated.
+            An outcome declared for a replication target instead of scoring it. A declared outcome replaces the scored one, and its reason is stated. A target that is in scope and has no run yet declares nothing: it scores as not attempted until its containers exist.
         permissible_values:
-            out: { description: "Not attempted: judged to test nothing another target does not, or in scope and not done yet; the reason says which." }
-            blocked: { description: "An input the target needs cannot be obtained." }
+            out: { description: "Out of scope: excluded by a decision the reason states, such as a target that tests nothing another target does not." }
+            blocked: { description: "In scope, and waits for something outside the study that the reason names: access to data, an answer from the authors, a framework capability another party owns." }
 
     EventType:
         description: "Type of event triggering mechanism."
