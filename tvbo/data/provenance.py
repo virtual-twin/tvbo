@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import os
 import platform
+import re
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -74,16 +75,17 @@ def experiment_digest(experiment) -> str:
 def _requirements(declared=()) -> list[datamodel.SoftwareRequirement]:
     """The versions this run actually imported, read from the interpreter rather than from a lockfile.
 
-    A pinned requirement is what was asked for; what ran is what ``importlib.metadata`` reports, which is the claim a provenance record has to be able to make. The packages the study declares (its ``environment`` and those of its analyses and experiments) are recorded alongside the framework's, so every package the study declared it needs can be compared against the one that was installed.
+    A pinned requirement is what was asked for; what ran is the version the loaded module states, and what ``importlib.metadata`` reports for a package that is not loaded or states none, since the metadata of an editable install keeps the version it was installed at. That is the claim a provenance record has to be able to make. The packages the study declares (its ``environment`` and those of its analyses and experiments) are recorded alongside the framework's, so every package the study declared it needs can be compared against the one that was installed.
     """
     from importlib.metadata import PackageNotFoundError, version
 
     found = []
     for name in dict.fromkeys(("tvbo", "tvboptim", "jax", "numpy", "xarray", *declared)):
         try:
-            found.append(datamodel.SoftwareRequirement(name=name, version=version(name)))
+            stated = getattr(sys.modules.get(name), "__version__", None) or version(name)
         except PackageNotFoundError:
             continue
+        found.append(datamodel.SoftwareRequirement(name=name, version=str(stated)))
     return found
 
 
@@ -113,6 +115,7 @@ def build_provenance(
     ended_at: str | None = None,
     command: str | None = None,
     declared=(),
+    environment: datamodel.SoftwareEnvironment | None = None,
 ) -> datamodel.Provenance:
     """One container's run, as the ``Provenance`` its sidecar carries.
 
@@ -122,7 +125,7 @@ def build_provenance(
     """
     label = prov_label(produced_by)
     ended = ended_at or now()
-    environment = _environment(label, declared)
+    environment = environment or _environment(label, declared)
     activity = datamodel.Activity(
         name=label,
         iri=produced_by,
@@ -195,6 +198,7 @@ def emit(
     ended_at: str | None = None,
     command: str | None = None,
     declared=(),
+    environment: datamodel.SoftwareEnvironment | None = None,
 ) -> Path:
     """Record this run under ``provenance:`` in the container's own sidecar, returning the file written.
 
@@ -216,6 +220,7 @@ def emit(
         ended_at=ended_at,
         command=command,
         declared=declared,
+        environment=environment,
     )
     path = sidecar_path(container)
     document = {}
@@ -228,6 +233,74 @@ def emit(
     document["provenance"] = {**kept, **_as_mapping(record)}
     path.write_text(yaml.safe_dump(document, sort_keys=False, allow_unicode=True), encoding="utf-8")
     return path
+
+
+_ALTERED_RUN = re.compile(r"--(?:limit|max-iterations|smoke|rendered|set|duration)\b")
+"""The options of ``tvbo run`` under which the parts of a sweep are together no run of the experiment as its spec declares it: those that run less of it or other code (:attr:`tvbo.run.study.RunOptions.as_declared`), and those that change it."""
+
+_SHARD = re.compile(r"--(?:shard|slurm-chunk)[= ](\d+)/(\d+)")
+"""The share ``i/N`` of a sweep a recorded ``tvbo run`` command took."""
+
+
+def _whole_as_declared(commands: list[str]) -> bool:
+    """Whether the runs *commands* started are together a run of the experiment as its spec declares it: none altered it (``_ALTERED_RUN``), and every share ``i/N`` of a sharded sweep is among them. A share past the last cell of a sweep writes no container, so a sweep of fewer cells than shares counts as not whole: nothing recorded tells it from one that lost a share."""
+    shares = {tuple(map(int, found.groups())) for found in map(_SHARD.search, commands) if found}
+    return not any(map(_ALTERED_RUN.search, commands)) and all(
+        (i, count) in shares for count in {count for _, count in shares} for i in range(count)
+    )
+
+
+def run_of_parts(containers: list, root: Path) -> dict:
+    """What the records in the sidecars of *containers*, the parts a sweep ran in, say of the run they are together, as arguments of :func:`emit`; empty when none holds a record.
+
+    The run started when its first part did and used every container a part read, named relative to *root*. Its ``environment`` is the one the parts ran in, never that of the process that gathers them; where parts ran on different machines or versions, a field lists each distinct value once. ``experiment_yaml_hash`` is ``None`` when the parts are not together the experiment as declared (:func:`_whole_as_declared`) or one holds no record to tell, and absent otherwise.
+    """
+    import yaml
+
+    from tvbo.data.dataref import sidecar_path
+    from tvbo.utils.yaml_loader import read_recorded
+
+    activities, environments, used = [], [], {}
+    for sidecar in map(sidecar_path, containers):
+        try:
+            document = read_recorded(sidecar)
+        except (OSError, yaml.YAMLError):
+            continue
+        record = document.get("provenance") if isinstance(document, dict) else None
+        if not isinstance(record, dict) or not record.get("activities") or not record.get("environment"):
+            continue
+        activity = record["activities"][0]
+        activities.append(activity)
+        environments.append(record["environment"])
+        if activity.get("used"):
+            base = recorded_root(sidecar, record["root"]) if record.get("root") else Path(root)
+            used.update(dict.fromkeys(base / name for name in activity["used"]))
+    if not activities:
+        return {}
+
+    def each(values) -> str | None:
+        return ", ".join(dict.fromkeys(str(value) for value in values if value is not None)) or None
+
+    versions: dict[str, list] = {}
+    for environment in environments:
+        for requirement in environment.get("requirements") or ():
+            versions.setdefault(requirement["name"], []).append(requirement.get("version"))
+    run = {
+        "environment": datamodel.SoftwareEnvironment(
+            **{
+                **environments[0],
+                **{field: each(e.get(field) for e in environments) for field in ("platform", "version", "description")},
+                "requirements": [
+                    datamodel.SoftwareRequirement(name=name, version=each(found)) for name, found in versions.items()
+                ],
+            }
+        ),
+        "started_at": min((str(a["started_at"]) for a in activities if a.get("started_at")), default=None),
+        "used": list(dict.fromkeys(entity_name(path, root) for path in used)),
+    }
+    if len(activities) < len(containers) or not _whole_as_declared([str(a.get("command") or "") for a in activities]):
+        run["experiment_yaml_hash"] = None
+    return run
 
 
 def input_containers(refs, *, results_root, study_root, subject=None, session=None) -> list[str]:
