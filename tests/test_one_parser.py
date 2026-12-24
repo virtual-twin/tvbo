@@ -28,6 +28,7 @@ PARSED_ELSEWHERE = {
     "tvbo/data/analysis_io.py": 1,
     "tvbo/data/types.py": 1,
     "tvbo/graph_generators/procedural.py": 1,
+    "tvbo/ontology/owl.py": 1,
     "tvbo/plot/dynamics.py": 4,
     "tvbo/plot/phase.py": 2,
     "tvbo/plot/schematic.py": 1,
