@@ -202,3 +202,12 @@ def test_two_couplings_are_the_same_where_they_compute_the_same_function(require
         warnings.simplefilter("always")
         experiment.elaborate()
     assert any(issubclass(w.category, DeviatingCouplingWarning) for w in raised) is not same
+
+
+def test_a_model_in_latex_is_read_against_its_own_names():
+    """An observation named like a product of the model's parameters, or like Euler's number, changes nothing the model states."""
+    states = {"x": {"equation": {"rhs": r"-ab \cdot x + e^{x}"}}}
+    model = {"name": "m", "parameters": {"a": {"value": 1.0}, "b": {"value": 2.0}}, "state_variables": states}
+    observations = {name: {"source": ["x"], "aggregation": "mean"} for name in ("ab", "e")}
+    written = SimulationExperiment(dynamics=model, observations=observations).elaborate().dynamics.state_variables["x"]
+    assert written.equation.rhs == "(-a)*b*x + E**(x)"

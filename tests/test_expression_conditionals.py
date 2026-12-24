@@ -33,6 +33,11 @@ CHOICES = {
     "maximum(v, w) - minimum(v, 0)": np.maximum(V, W) - np.minimum(V, 0),
     "heaviside(v, 1)": np.heaviside(V, 1),
     "heaviside(v)": np.heaviside(V, 0.5),
+    "where((v > 0) & (w > 0), 1, 0)": np.where((V > 0) & (W > 0), 1, 0),
+    "where(~(v > 0), v, w)": np.where(~(V > 0), V, W),
+    "where(v > 0, 2v, 0)": np.where(V > 0, 2 * V, 0),
+    "where(2v, 1, 0)": np.where(2 * V, 1, 0),
+    "v +  # the first\n    w": V + W,
 }
 
 
@@ -40,6 +45,26 @@ CHOICES = {
 def test_a_choice_means_what_numpy_computes(expression):
     evaluate = sp.lambdify(sp.symbols("v w"), parse_eq(expression), "numpy")
     np.testing.assert_allclose(np.broadcast_to(evaluate(V, W), V.shape), CHOICES[expression])
+
+
+@pytest.mark.parametrize(
+    ("expression", "chosen"),
+    [("where(a & b, 1, 2)", "a & b"), ("where(a | b, 1, 2)", "a | b"), ("1 if ~a else 2", "~a"), ("where(a, 1, 2)", "a")],
+)
+def test_a_choice_by_masks_keeps_its_condition(expression, chosen):
+    """A mask is a name of truth values, which combine without being compared with a number."""
+    assert parse_eq(expression) == sp.Piecewise((1, sp.sympify(chosen)), (2, True))
+
+
+def test_a_choice_as_the_default_leaves_the_branches_beside_it():
+    equation = Equation(rhs="where(v > 1, 5, 0)", conditionals=[{"condition": "v < 0", "expression": "-1"}])
+    assert sp.piecewise_fold(parse_eq(equation)) == parse_eq("Piecewise((-1, v < 0), (5, v > 1), (0, True))")
+
+
+@pytest.mark.parametrize("text", ["(a", "a +", "a b c)"])
+def test_text_that_is_no_expression_is_a_value_error(text):
+    with pytest.raises(ValueError, match="Sympify of expression"):
+        parse_eq(text)
 
 
 @pytest.mark.parametrize("call", ["heaviside(v)", "where(v, w, 1)"])
@@ -86,6 +111,11 @@ FORMULAS = {
     r"-\frac12 x + \sqrt[3]{x} + \pi": "-x/2 + x**(1/3) + pi",
     r"\left| v \right| + \max(v, 0)": "Abs(v) + Max(v, 0)",
     r"\sum_{j=1}^{n} w_{ij} x_j + v": "Sum(w[i, j]*x[j], (j, 1, n)) + v",
+    r"\sum_{j=1}^{n} g_{ion} x_{j+1}": "Sum(g_ion*x[j + 1], (j, 1, n))",
+    r"v_\mathrm{th} + \tau_\mathrm{m}": "v_th + tau_m",
+    r"\sin 2\pi x v + \cos x \sin v": "sin(2*pi*x*v) + cos(x)*sin(v)",
+    r"\sin^{-1} x + \tanh^{-1}(v)": "asin(x) + atanh(v)",
+    r"\mathrm{e}^{-v} + \operatorname{min}(x, 0) + \mathrm{max}(v)": "exp(-v) + Min(x, 0) + max(v)",
     r"\begin{cases} v & v > V_{th} \\ 0 & \text{otherwise} \end{cases}": "Piecewise((v, v > V_th), (0, True))",
     r"1 + \begin{cases} v, & \text{if } 0 < v < 1 \\ w & v \geq 1 \land w \ne 0 \\ 0 \end{cases}": "1 + Piecewise((v, 0 < v < 1), (w, v >= 1 and w != 0), (0, True))",
 }
@@ -108,7 +138,12 @@ def test_the_branches_of_a_latex_equation_are_read_as_latex():
 
 @pytest.mark.parametrize(
     ("formula", "found"),
-    [(r"\dot{x}", r"'\\\\dot'"), (r"\frac{a}{", "its end"), (r"\begin{matrix} a \end{matrix}", "`cases`")],
+    [
+        (r"\dot{x}", r"'\\\\dot'"),
+        (r"\frac{a}{", "its end"),
+        (r"\begin{matrix} a \end{matrix}", "`cases`"),
+        (r"\log^{-1} x", "'x'"),
+    ],
 )
 def test_a_formula_that_cannot_be_read_is_refused_by_what_stops_it(formula, found):
     with pytest.raises(ValueError, match=found):

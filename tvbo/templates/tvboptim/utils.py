@@ -27,7 +27,6 @@ import re
 from collections import ChainMap
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
-from tokenize import TokenError
 from typing import Any, NamedTuple
 
 from tvbo.codegen.dims import (
@@ -2107,7 +2106,7 @@ def kernel_time_range(
         try:
             out = parse_eq(str(expr), local_dict=symbols).subs({symbols[k]: v for k, v in known.items()})
             return float(out) if getattr(out, "is_number", False) else default
-        except (TokenError, SyntaxError, TypeError, ValueError, AttributeError):
+        except (TypeError, ValueError, AttributeError):
             return default
 
     lo, hi = _resolved(get_attr(time_range, "lo"), 0.0), _resolved(get_attr(time_range, "hi"))
