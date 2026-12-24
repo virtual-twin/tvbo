@@ -1250,7 +1250,7 @@ def volume_panel(fig, ax, ctx):
 
     Values are placed BY LABEL through the atlas crosswalk, never by array position — a per-region array ordered differently from the atlas would otherwise paint every region with its neighbour's number and still look like a brain.
 
-    A spec declares all of this as ``volume:`` — the `Volume` class names and documents every attribute. What is only true here: ``symmetric`` defaults to FALSE, because unlike a surface map of signed deviations a volume panel is as often a positive quantity such as a frequency; ``percentile`` defaults to 100 and ``intensity_projection`` to ``absmax``. ``outline_color`` draws every stroke of the brain outline in one colour, ``outline_width`` sets the weight of its rim with the finer strokes in proportion, and ``under_color`` paints the regions below ``vmin``; unset, each keeps bsplot's own. The outline is not clipped to the axes, whose limits run through the middle of the rim.
+    A spec declares all of this as ``volume:`` — the `Volume` class names and documents every attribute. What is only true here: ``symmetric`` defaults to FALSE, because unlike a surface map of signed deviations a volume panel is as often a positive quantity such as a frequency; ``percentile`` defaults to 100 and ``intensity_projection`` to ``absmax``. ``outline_color`` draws every stroke of the brain outline in one colour, ``outline_width`` sets the weight of its rim with the finer strokes in proportion, and ``under_color`` paints the regions below ``vmin``, in front of every other region; unset, each keeps bsplot's own. The outline is not clipped to the axes, whose limits run through the middle of the rim.
     """
     import bsplot
     import matplotlib
@@ -1299,8 +1299,6 @@ def volume_panel(fig, ax, ctx):
     if view not in ("sagittal", "coronal", "horizontal"):
         raise ValueError(f"volume panel: view {view!r} is not one of sagittal, coronal, horizontal.")
     cmap = _resolve_cmap(resolve_colormap(opts.get("cmap")))
-    if opts.get("under_color") is not None:
-        cmap = (matplotlib.colormaps[cmap] if isinstance(cmap, str) else cmap).with_extremes(under=opts["under_color"])
     bsplot.glass_brain(
         nib.Nifti1Image(painted, img.affine),
         ax=ax,
@@ -1312,6 +1310,18 @@ def volume_panel(fig, ax, ctx):
         edgecolor=opts.get("outline_color"),
         clip_on=False,
     )
+    if opts.get("under_color") is not None and vmin is not None and (low := painted < vmin).any():
+        # bsplot fits an image to the voxels it holds, so the layer on top spans the whole brain and is transparent outside the low regions.
+        bsplot.volume.plot_slice(
+            nib.Nifti1Image(_np.where(_np.isnan(painted), _np.nan, 1.0 + low), img.affine),
+            ax=ax,
+            view=view,
+            cmap=matplotlib.colors.ListedColormap(["none", opts["under_color"]]),
+            vmin=1.0,
+            vmax=2.0,
+            intensity_projection="max",
+            set_axis_extent=False,
+        )
     if opts.get("outline_width") is not None:
         rim = max(stroke.get_linewidth() for stroke in ax.patches)
         for stroke in ax.patches:
