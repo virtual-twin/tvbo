@@ -1103,8 +1103,17 @@ class _JuliaKeywordsMixin(_ReservedWordsMixin):
     )
 
 
+class _CKeywordsMixin(_ReservedWordsMixin):
+    """C's keywords, and those C++ adds, which CUDA code is compiled as, as the reserved words of a printer of C code; SymPy's C printer writes a symbol named like a keyword under another name than the code around it declares."""
+
+    reserved_language = "C"
+    reserved_words = frozenset(
+        "alignas alignof and and_eq asm auto bitand bitor bool break case catch char class compl const const_cast constexpr continue decltype default delete do double dynamic_cast else enum explicit export extern false float for friend goto if inline int long mutable namespace new noexcept not not_eq nullptr operator or or_eq private protected public register reinterpret_cast restrict return short signed sizeof static static_assert static_cast struct switch template this thread_local throw true try typedef typeid typename union unsigned using virtual void volatile wchar_t while xor xor_eq".split()
+    )
+
+
 _RESERVED_WORDS = {mixin.reserved_language.lower(): mixin for mixin in (_PythonKeywordsMixin, _JuliaKeywordsMixin)}
-"""The printer of each output language (:func:`tvbo.codegen.templater.source_language`) that reserves words, by that language."""
+"""The printer of each output language (:func:`tvbo.codegen.templater.source_language`) that reserves words and declares every name of a record, by that language. The one C format, the CUDA kernel, writes functions and couplings in place and checks the variables it declares itself."""
 
 _DECLARING_SLOTS = (
     "parameters",
@@ -1118,9 +1127,9 @@ _DECLARING_SLOTS = (
 """The slots of a model, a coupling, an experiment or a function whose entries the code generated from it declares by name: an experiment's own `functions` among them, a coupling's `parameters`."""
 
 
-def _declared_names(model):
-    """Every name *model* declares, a model, a coupling, an experiment or a function: each entry of :data:`_DECLARING_SLOTS` and each argument of a function among them."""
-    for slot in _DECLARING_SLOTS:
+def _declared_names(model, slots=_DECLARING_SLOTS):
+    """Every name *model* declares, a model, a coupling, an experiment or a function: each entry of its *slots* and each argument of a function among them."""
+    for slot in slots:
         for name, item in keyed_items(getattr(model, slot, None), slot):
             yield name
             yield from (argument for argument, _ in keyed_items(getattr(item, "arguments", None), "arguments"))
@@ -1129,13 +1138,17 @@ def _declared_names(model):
 def refuse_reserved_names(models, language: str) -> None:
     """Refuse a model, a coupling, an experiment or a function among *models* that declares a name *language* reserves (:data:`_RESERVED_WORDS`), naming the word and the record, by its name or else its label: the code generated from it in that language writes every name it declares as it is written, whether or not an expression reads it. A language that reserves none of them here, the XML of NeuroML and LEMS or YAML, takes every name; the NeuroML adapter is the one generator that writes the names of a model's nested `components`."""
     printer = _RESERVED_WORDS.get(language)
-    if printer is None:
-        return
+    if printer is not None:
+        refuse_declared_names(models, printer.reserved_words, f"a reserved word of {printer.reserved_language}")
+
+
+def refuse_declared_names(models, taken, meaning: str, slots=_DECLARING_SLOTS) -> None:
+    """Refuse a model, a coupling, an experiment or a function among *models* that declares one of the names *taken* in one of its *slots*, naming the name, what it is in the generated code (*meaning*) and the record."""
     for model in models:
-        reserved = sorted(set(_declared_names(model)) & printer.reserved_words)
-        if reserved:
+        declared = sorted(set(_declared_names(model, slots)) & taken)
+        if declared:
             raise ValueError(
-                f"{getattr(model, 'name', None) or getattr(model, 'label', None)!r} declares {reserved[0]!r}, a reserved word of {printer.reserved_language}, which the code generated from it would write as a name; name it otherwise."
+                f"{getattr(model, 'name', None) or getattr(model, 'label', None)!r} declares {declared[0]!r}, {meaning}, which the code generated from it would write as a name; name it otherwise."
             )
 
 

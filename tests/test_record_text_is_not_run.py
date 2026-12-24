@@ -10,10 +10,10 @@ import pytest
 import yaml
 from pydantic import BaseModel
 
-from tvbo import Dynamics, Function, Network, SimulationExperiment, SimulationStudy
+from tvbo import Dynamics, Function, LossFunction, Network, SimulationExperiment, SimulationStudy
 from tvbo.export import registry
 from tvbo.ontology import owl
-from tvbo.parse.text import require_inert, require_writable
+from tvbo.parse.text import NotMathematicsError, require_inert, require_writable
 from tvbo.templates.tvboptim.utils import kernel_sample_count, resolve_step_expression
 
 
@@ -444,6 +444,23 @@ def test_an_equation_a_parser_reads_hands_a_function_only_what_is_declared():
             require_inert(applied, {"x"}, {"mean"}, as_written=False)
 
 
+def test_an_equation_a_parser_reads_computes_with_a_variable_named_like_a_command_and_never_hands_it_on():
+    """NeuroML names the open fraction of a channel `fopen`, which is a number where the model declares it and a command of C where nothing does."""
+    require_inert("conductance * fopen", {"conductance", "fopen"}, as_written=False)
+    with pytest.raises(NotMathematicsError, match="nothing declares"):
+        require_inert("conductance * fopen", {"conductance"}, as_written=False)
+    for handed in ("mean(eval, x)", "f(x, key=eval)"):
+        with pytest.raises(NotMathematicsError, match="hands on 'eval'"):
+            require_inert(handed, {"eval", "x"}, {"f", "mean"}, as_written=False)
+
+
+@pytest.mark.parametrize("observation", ["level", "max"])
+def test_the_keyword_of_an_argument_may_be_named_like_a_function(observation):
+    step = {"name": "bounded", "equation": {"rhs": "clip(data, max=1)"}}
+    planted = _experiment(observations={observation: {"source": ["trace"], "pipeline": [step]}})
+    registry.refuse_code_in_record(planted, "tvboptim")
+
+
 def test_a_models_equation_hands_a_function_the_models_variables_and_no_other_of_the_record():
     """The model's code defines `a`; `gain`, a parameter of the coupling, it does not."""
     planted = _experiment()
@@ -453,6 +470,16 @@ def test_a_models_equation_hands_a_function_the_models_variables_and_no_other_of
     planted.dynamics.state_variables["x"].equation.rhs = "-a*x + c + mean(gain, x)"
     with pytest.raises(ValueError, match="dynamics/state_variables/x/equation/rhs: .*it hands 'gain' to a function"):
         registry.refuse_code_in_record(planted, "julia")
+
+
+def test_only_a_variable_of_the_model_itself_may_be_named_like_a_command():
+    planted = _experiment()
+    planted.dynamics.state_variables["x"].equation.rhs = "-a*x + c * fopen"
+    planted.network.coupling["c"].parameters["fopen"] = {"value": 1.0}
+    with pytest.raises(ValueError, match="dynamics/state_variables/x/equation/rhs: .*it names 'fopen'"):
+        registry.refuse_code_in_record(planted, "julia")
+    planted.dynamics.parameters["fopen"] = {"value": 1.0}
+    registry.refuse_code_in_record(planted, "julia")
 
 
 def test_an_observations_step_hands_a_function_what_the_observation_reads():
@@ -595,6 +622,25 @@ def test_an_equation_beside_authored_python_is_checked_where_the_code_is_not_pyt
     stepped.integration.update_expression.equation.pycode = "dX0 * dt"
     with pytest.raises(ValueError, match="integration/update_expression/equation/rhs: .*it names 'key'"):
         registry.refuse_code_in_record(stepped, format)
+
+
+@pytest.mark.parametrize("format", ["tvb", "tvboptim", "julia"])
+def test_the_left_side_of_an_equation_is_notation_and_stands_in_no_code(format):
+    noted = _experiment()
+    noted.dynamics.state_variables["x"].equation.lhs = r"\dot{x}"
+    assert registry.render(noted, format) == registry.render(_experiment(), format)
+
+
+def test_a_loss_calls_the_functions_its_caller_names_and_no_other():
+    loss = LossFunction.from_string("{name: loss, equation: {rhs: '1 - fit(x, y)'}}")
+    code = loss.render_code(inner_func_names=["fit"])
+    assert "def loss(x, y):" in code and "1 - fit(x, y)" in code, "a loss that declares no argument takes the names it reads"
+    greek = LossFunction.from_string("{name: loss, equation: {rhs: 'fit(σ, x)'}}")
+    assert "def loss(x, σ):" in greek.render_code(inner_func_names=["fit"])
+    with pytest.raises(ValueError, match="calls 'fit'"):
+        loss.render_code()
+    with pytest.raises(ValueError, match="has no equation.rhs"):
+        LossFunction.from_string("{name: loss}").render_code()
 
 
 def test_the_type_an_array_is_stored_as_is_not_checked():

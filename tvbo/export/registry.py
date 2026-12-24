@@ -263,13 +263,13 @@ def refuse_undrawn_noise(experiment, key: str) -> None:
 
 _QUOTED = frozenset(
     "label description definition comment acronym alternateName author reference references how_to_acknowledge symbol unit units output_variable_name region color diagnosis "
-    "source_code pycode "
+    "source_code pycode lhs "
     "path bids_dir bids_root data_file dataLocation data_source mesh_file members_file subjects_file phenotype_file iri grounding url source_url doi dtype".split()
 )
-"""The slots whose text may hold any character: prose, source code, paths and addresses, and the type an array is stored as (`|S15`). A template that writes one quotes it."""
+"""The slots whose text may hold any character: prose, source code, paths and addresses, the type an array is stored as (`|S15`), and the left side of an equation, which is notation (`\\dot{V}`, `d(x)/dt`) and stands in no code. A template that writes one quotes it."""
 
-_EQUATIONS = frozenset({"lhs", "rhs", "condition", "expression"})
-"""The slots that state an equation, or a condition or a case of one."""
+_EQUATIONS = frozenset({"rhs", "condition", "expression"})
+"""The slots that state what an equation computes, or a condition or a case of one."""
 
 
 @cache
@@ -345,24 +345,24 @@ def _mentions(node) -> set[str]:
     return names
 
 
-def refuse_code_in_record(record, key: str, functions: Iterable[str] = ()) -> None:
+def refuse_code_in_record(record, key: str, functions: Iterable[str] = (), names: Iterable[str] = ()) -> None:
     """Raise where text of *record*, an experiment or a part of one that writes code of its own, could act in the code the backend *key* generates (:func:`tvbo.parse.text.require_writable`): a name, a value or a reference that holds a quote, a call or a line break. Every slot is checked but those a template quotes (``_QUOTED``). An equation (``_EQUATIONS``) may hold more, since a backend writes some as they stand, and call the functions the record declares, the *functions* its caller defines beside it, the arguments of the function it is the body of and the array vocabulary (:func:`tvbo.parse.text.require_inert`). An equation a parser would read is not checked where Python code is written and the record gives its own `pycode` in its place.
 
-    A name the code around an equation does not define would be whatever the language defines under it, such as a function. So an equation written as it stands names, and any other equation hands to a function that could apply it, only what the records around it declare and what their code gives, the time `t` everywhere. In a model, a coupling or an integrator, whose equations become functions of their own, that is the variables (``_VARIABLES``) of the records from there down, beside ``_EDGE_NAMES`` in a coupling and ``_STEP_NAMES`` and the stages in an integration step. Elsewhere it is also what those records mention (:func:`_mentions`). An event adds ``_EVENT_NAMES``, and an equation a parser reads ``_GIVEN`` and the variables of the experiment's model, which a coupling may read by name. The condition and the effect of an event of the experiment are Julia's own where the code is Julia: they read every value by name from `u` and `p`, and name nothing of the record.
+    A name the code around an equation does not define would be whatever the language defines under it, such as a function. So an equation written as it stands names, and any other equation hands to a function that could apply it, only what the records around it declare and what their code gives, the time `t` everywhere. In a model, a coupling or an integrator, whose equations become functions of their own, that is the variables (``_VARIABLES``) of the records from there down, beside ``_EDGE_NAMES`` in a coupling and ``_STEP_NAMES`` and the stages in an integration step. Elsewhere it is also what those records mention (:func:`_mentions`) and the *names* its caller binds beside it. An event adds ``_EVENT_NAMES``, and an equation a parser reads ``_GIVEN`` and the variables of the experiment's model, which a coupling may read by name. The condition and the effect of an event of the experiment are Julia's own where the code is Julia: they read every value by name from `u` and `p`, and name nothing of the record.
 
     The one check `render`, the run path and the code a part writes on its own share. A parameter of a node or an edge may be a mere property of the region, such as its colour, so it is checked where a model or a coupling declares one of its name, whose value it then replaces. A format whose ``parameter_starts`` is None writes a declaration, not code, and is not checked.
     """
     from pydantic import BaseModel
 
     from tvbo import datamodel as dm
-    from tvbo.parse.text import NotMathematicsError, require_inert, require_writable
+    from tvbo.parse.text import RESERVED_NAMES, NotMathematicsError, require_inert, require_writable
 
     fmt = _REGISTRY.get(key.lower())
     if fmt is not None and fmt.parameter_starts is None:
         return
     calls, owners, places = (dm.Function, dm.FunctionCall), (dm.Dynamics, dm.Coupling, dm.Integrator), (dm.Node, dm.Edge)
     records, sequences = (BaseModel, dict), (str, list, tuple)
-    declared, placed, equations, texts, functions = set(), [], [], set(), set(functions)
+    declared, placed, equations, texts, functions, bound_by_caller = set(), [], [], set(), set(functions), set(names)
 
     def refuse(rule, text: str, path: tuple, *known, hint: str = "") -> None:
         try:
@@ -378,7 +378,7 @@ def refuse_code_in_record(record, key: str, functions: Iterable[str] = ()) -> No
         return as_it_stands and language == "julia" and in_event and not isinstance(around[0], owners)
 
     def defined(around: tuple, as_it_stands: bool) -> frozenset[str]:
-        """The names the code around an equation defines, given the records `around` it from its model, coupling or integrator, or else from *record*, down."""
+        """The names the code around an equation defines, given the records `around` it from its model, coupling or integrator, or else from *record*, down. An equation a parser reads may name a variable like a command or a builtin only in one of those three, whose own code binds it."""
         first, event = around[0], any(isinstance(node, dm.Event) for node in around)
         if reads_by_name(around, as_it_stands):
             return _EVENT_NAMES
@@ -387,7 +387,10 @@ def refuse_code_in_record(record, key: str, functions: Iterable[str] = ()) -> No
         names |= (_EDGE_NAMES if isinstance(first, dm.Coupling) else set()) | (_EVENT_NAMES if event else set())
         for node in around:
             names |= _variables(node) if isinstance(first, owners) else _variables(node) | _mentions(node)
-        return frozenset(names if as_it_stands else names | _GIVEN | _variables(record))
+        if as_it_stands:
+            return frozenset(names)
+        bound = names if isinstance(first, owners) else set()
+        return frozenset(bound | (names | bound_by_caller | _GIVEN | _variables(record)) - RESERVED_NAMES)
 
     def check(node, path: tuple, own: frozenset | None = None, around: tuple = (), as_written: bool = False) -> None:
         if isinstance(node, str):

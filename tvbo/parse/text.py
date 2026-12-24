@@ -161,6 +161,9 @@ _COMMANDS = frozenset(
 )
 """The functions of Julia and C that act or make text, which a record's own function may not be mistaken for where a backend does not define it."""
 
+RESERVED_NAMES = _COMMANDS | vars(builtins).keys()
+"""The names Python or Julia defines, which stand for a record's own variable only where the code around an equation binds it."""
+
 
 def _calls_mathematics(name: str) -> bool:
     """Whether `name` is a function SymPy or Python defines as mathematics. Of Python's classes only the numbers are, since `map` calls what it is given."""
@@ -195,23 +198,23 @@ def require_inert(
 ) -> None:
     """Raises [`NotMathematicsError`](#NotMathematicsError) when `equation` could act in generated code. It may hold what a backend's own equations hold and SymPy cannot read, such as the assignments of an event (`v = reset; w = w + b`), several lines or an index by name (`u[:P]`).
 
-    A function stands directly before its arguments and nowhere else, and is one of mathematics or of `functions`; a name the equation assigns is never called. A statement assigns one name or one entry of it. `names` are the names the code around the equation defines; any other would be whatever the language defines under it, such as a function. An equation written into the code as it stands (`as_written`) holds no other word but a name an earlier statement assigned, a constant or the name of an index (`:P`); it assigns nothing inside brackets, and a name Python or Julia defines (`_COMMANDS`, Python's builtins) stands only where it is computed with, never as a whole argument. One a parser reads first may compute with any name that is none of those and may give a quoted word as a whole argument, as in `get_window('hann', 16)`; where a function could apply an argument, as the first of several (`mean(f, x)` in Julia) or the value of a keyword (`key=f`), it is given only one of `names`. Without `names` no name is asked for.
+    A function stands directly before its arguments and nowhere else, and is one of mathematics or of `functions`; a name the equation assigns is never called. The keyword of an argument may be named like a function (`clip(x, max=1)`), since it gives the name no other meaning. A statement assigns one name or one entry of it. `names` are the names the code around the equation defines; any other would be whatever the language defines under it, such as a function. An equation written into the code as it stands (`as_written`) holds no other word but a name an earlier statement assigned, a constant or the name of an index (`:P`); it assigns nothing inside brackets, and one of `RESERVED_NAMES` stands only where it is computed with, never as a whole argument. One a parser reads first may also compute with an undeclared name that is none of those and may give a quoted word as a whole argument, as in `get_window('hann', 16)`; where a function could apply an argument, as the first of several (`mean(f, x)` in Julia) or the value of a keyword (`key=f`), it is given only one of `names`. Without `names` no name is asked for.
     """
 
     def refuse(reason: str):
         raise _refusal(equation, reason)
 
     def is_function(name: str) -> bool:
-        return _calls_mathematics(name) or (name in functions and name not in reserved)
+        return _calls_mathematics(name) or (name in functions and name not in RESERVED_NAMES)
 
     def is_defined(name: str) -> bool:
-        return name in _CONSTANTS or name in names or name in assigned
+        return name in _CONSTANTS or name in (names or ()) or name in assigned
 
     def assignments(texts: list[str]) -> list[int]:
         return [at for at, text in enumerate(texts) if text == "=" and not {texts[at - 1], texts[at + 1]} & set("=<>!")]
 
     written = as_written and names is not None
-    reserved, assigned = {*_COMMANDS, *vars(builtins)}, set()
+    assigned = set()
     statements = [
         (statement, ["", "", *(text for _, text, _ in statement), "", ""])
         for statement in _statements(unicodedata.normalize("NFKC", equation))
@@ -234,19 +237,22 @@ def require_inert(
                 if not is_function(text) or text in bound:
                     refuse(f"it calls {text!r}, which is no known function")
             elif kind == "name" and at + 1 in assigns:
-                if is_function(text) and text not in (names or ()):
+                if not depth and is_function(text) and text not in (names or ()):
                     refuse(f"it gives the function {text!r} another meaning")
             elif kind == "name" and kinds[at + 1] == "name" and not {text, after} & _CONSTANTS:
                 refuse(f"it puts the words {text!r} and {after!r} in a row")
             elif kind == "name" and before == ":" and texts[at - 2] in ("[", ","):
                 continue
-            elif kind == "name" and (
-                before == "." or not (is_defined(text) if written else text in _CONSTANTS or text not in reserved)
-            ):
+            elif kind == "name" and (before == "." or not (is_defined(text) or not written and text not in RESERVED_NAMES)):
                 refuse(f"it names {text!r}, which nothing declares")
             elif kind == "name" and names is not None and handed and not is_defined(text):
                 refuse(f"it hands {text!r} to a function that could apply it, and nothing declares it")
-            elif kind == "name" and written and whole and text not in _CONSTANTS and (text in reserved or text[:2] == "__"):
+            elif (
+                kind == "name"
+                and (whole or handed)
+                and text not in _CONSTANTS
+                and (text in RESERVED_NAMES or written and text[:2] == "__")
+            ):
                 refuse(f"it hands on {text!r}, which Python or Julia defines")
             elif kind == "word" and not (not written and before in ("(", ",", "=") and after in (")", ",")):
                 refuse(f"it holds {text}")
