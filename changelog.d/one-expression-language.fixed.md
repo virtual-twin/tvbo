@@ -1,0 +1,3 @@
+- `maximum(v, w)` was read as `v` and `heaviside(v)` as the product `heaviside*v` where the target's printer did not declare them.
+- A call of a name nobody declares is a function, `S(v)`, on every reader. Some read it as the product `S*v`; a declared parameter before a bracket still multiplies.
+- The generated TVB equation of an equality evaluates: it is written `v == 0`, where `Eq(v, 0)` named a function TVB does not have.

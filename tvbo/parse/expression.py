@@ -22,9 +22,12 @@ import keyword
 import re
 import tokenize
 import types
+from collections.abc import Collection
 
+import sympy
 from sympy import Function, IndexedBase, Piecewise, Product, Sum, Symbol, sqrt, true
 from sympy.core.basic import Basic
+from sympy.core.function import FunctionClass
 from sympy.logic.boolalg import Boolean
 from sympy.parsing.sympy_parser import (
     convert_xor,
@@ -43,10 +46,12 @@ _implicit_mul_app_no_split = (
     implicit_application,
     function_exponentiation,
 )
-from sympy.parsing.latex import parse_latex
-
 from tvbo.datamodel import Equation
+from tvbo.parse.latex import from_latex
 from tvbo.parse.text import parse_expr
+
+_DEFINED_BY_SYMPY = frozenset(sympy.__all__) | frozenset(dir(builtins))
+"""The names the SymPy parser binds itself."""
 
 _MATHEMATICAL_CONSTANTS = frozenset({"pi", "E", "I", "oo", "zoo", "nan", "true", "false"})
 """The bare names that mean a number rather than a model quantity."""
@@ -269,6 +274,10 @@ def states_an_expression(equation) -> bool:
     return bool(equation.rhs or equation.conditionals)
 
 
+_STATES_A_CHOICE = re.compile(r"\bPiecewise\b|\b(?:where|ifelse)\s*\(|\bif\b|\\begin\b")
+"""Text that states a choice itself, in any spelling :func:`parse_eq` reads one in."""
+
+
 def _has_unfolded_conditionals(equation: Equation) -> bool:
     """Whether `equation`'s branches still need folding into its right-hand side.
 
@@ -279,7 +288,7 @@ def _has_unfolded_conditionals(equation: Equation) -> bool:
     conditionals = getattr(equation, "conditionals", None)
     if not conditionals:
         return False
-    return "Piecewise" not in str(equation.rhs or "")
+    return not _STATES_A_CHOICE.search(str(equation.rhs or ""))
 
 
 def _piecewise_from_conditionals(equation: Equation, local_dict):
@@ -287,14 +296,12 @@ def _piecewise_from_conditionals(equation: Equation, local_dict):
 
     Parsed unevaluated so the authored term order reaches the printers intact. The final branch is the equation's own `rhs` — the value when no condition holds — or zero when it has none; it is unreachable whenever the last conditional is itself unconditional, and SymPy drops it then.
     """
-    branches = [
-        (
-            parse_eq(conditional.expression, local_dict=local_dict, evaluate=False),
-            parse_eq(conditional.condition, local_dict=local_dict, evaluate=False),
-        )
-        for conditional in equation.conditionals
-    ]
-    default = parse_eq(equation.rhs, local_dict=local_dict, evaluate=False) if equation.rhs else 0
+
+    def read(text):
+        return parse_eq(text, local_dict=local_dict, latex=equation.latex, evaluate=False)
+
+    branches = [(read(conditional.expression), read(conditional.condition)) for conditional in equation.conditionals]
+    default = read(equation.rhs) if equation.rhs else 0
     return Piecewise(*branches, (default, true))
 
 
@@ -339,18 +346,84 @@ def _refuse_keyword_names(expression: str) -> None:
             )
 
 
+_RENAMED = {"maximum": "Max", "minimum": "Min", "heaviside": "Heaviside"}
+"""The array libraries' element-wise names of functions SymPy names itself."""
+
+_CHOICES = frozenset({"where", "ifelse"})
+"""The functions that choose between two values by a condition, NumPy's and JAX's ``where`` and Julia's ``ifelse``: each is a ``Piecewise`` of two branches."""
+
+_ARRAY_MODULES = frozenset({"np", "jnp", "numpy"})
+"""The module names an array function may be written under, as in ``jnp.where``."""
+
+_CONDITIONAL = re.compile(rf"\b(?:if|and|or|not|{'|'.join(sorted(_CHOICES | _RENAMED.keys()))})\b")
+"""A word of :class:`_ArraySyntax`'s conditionals."""
+
+_CONNECTIVES = {ast.And: "And", ast.Or: "Or"}
+"""The SymPy function each boolean operator names. Python evaluates ``and``, ``or``, ``not`` and a chained ``a < b < c`` by the truth of their operands, which a SymPy relation of symbols has none of."""
+
+_TRUTHS = frozenset({"And", "Or", "Not", "Xor", "Eq", "Ne", "Lt", "Le", "Gt", "Ge"}) | {
+    name for name, function in ARRAY_FUNCTIONS.items() if issubclass(function, Boolean)
+}
+"""The functions whose value is a truth value."""
+
+
+def _is_truth(node) -> bool:
+    """Whether *node* states a truth value: a comparison, a boolean combination of truth values, or a call of :data:`_TRUTHS`."""
+    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.BitAnd, ast.BitOr)):
+        return _is_truth(node.left) or _is_truth(node.right)
+    if isinstance(node, ast.UnaryOp):
+        return isinstance(node.op, ast.Not) or (isinstance(node.op, ast.Invert) and _is_truth(node.operand))
+    if isinstance(node, ast.Call):
+        return getattr(node.func, "id", None) in _TRUTHS
+    return isinstance(node, (ast.Compare, ast.BoolOp)) or (isinstance(node, ast.Constant) and isinstance(node.value, bool))
+
+
+def _call(name: str, *args) -> ast.Call:
+    return ast.Call(func=ast.Name(name, ast.Load()), args=list(args), keywords=[])
+
+
+def _choice(condition, value, otherwise) -> ast.Call:
+    """``Piecewise((value, condition), (otherwise, True))``; a *condition* that is a number, as an array library lets a mask be, holds where it is not zero."""
+    if not (_is_truth(condition) or isinstance(condition, ast.Name)):
+        condition = ast.Compare(condition, [ast.NotEq()], [ast.Constant(0)])
+    branches = ((value, condition), (otherwise, ast.Constant(True)))
+    return _call("Piecewise", *(ast.Tuple(list(branch), ast.Load()) for branch in branches))
+
+
 class _ArraySyntax(ast.NodeTransformer):
-    """Writes the array syntax a SymPy expression cannot hold in terms it can, and records in ``changed`` whether it wrote anything.
+    """Writes the array syntax and the conditionals a SymPy expression cannot hold in terms it can, and records in ``changed`` whether it wrote anything; a call of a name in *defined*, a function of the caller's own, is left as it is.
+
+    Every spelling of a choice is one ``Piecewise``: ``a if c else b``, ``where(c, a, b)`` and ``ifelse(c, a, b)`` (:data:`_CHOICES`), also under the name of an array module (``jnp.where``). ``and``, ``or``, ``not`` and a chained comparison become ``And``, ``Or`` and ``Not``, and ``maximum``, ``minimum`` and ``heaviside`` the SymPy functions of that meaning (:data:`_RENAMED`).
 
     ``a @ b`` becomes ``matmul(a, b)``, the array product the vocabulary names, since a SymPy symbol has no ``@``. A comparison that arithmetic applies to, the ``p <= alpha`` of ``(p <= alpha) * mask``, becomes ``Piecewise((1, p <= alpha), (0, True))``, 1 where it holds and 0 where not, since a SymPy relational is a truth value and takes no arithmetic. A comparison anywhere else (a ``Piecewise`` condition, an index, an argument of ``any``) stays a comparison. Wherever it stands, ``==`` becomes ``Eq`` and ``!=`` becomes ``Ne`` (:data:`_EQUALITIES`). A name in an axis or a name position (:data:`tvbo.codegen.dims.AXIS_ARGUMENTS`, :data:`tvbo.codegen.dims.NAME_ARGUMENTS`) that a Python builtin function holds becomes ``Symbol("<name>")``, so ``sum(x, bin)`` reads the axis ``bin`` rather than the builtin (:data:`_BUILTIN_FUNCTIONS`).
     """
 
-    changed = False
+    def __init__(self, defined: Collection[str] = ()):
+        self.changed = False
+        self.defined = defined
+
+    def visit_IfExp(self, node):
+        self.changed = True
+        return self.visit(_choice(node.test, node.body, node.orelse))
+
+    def visit_BoolOp(self, node):
+        self.generic_visit(node)
+        self.changed = True
+        return _call(_CONNECTIVES[type(node.op)], *node.values)
 
     def visit_Call(self, node):
         from tvbo.codegen.dims import AXIS_ARGUMENTS, NAME_ARGUMENTS
 
-        name = getattr(node.func, "id", None)
+        func = node.func
+        qualified = isinstance(func, ast.Attribute) and getattr(func.value, "id", None) in _ARRAY_MODULES
+        name = func.attr if qualified else getattr(func, "id", None)
+        if name not in self.defined:
+            if name in _CHOICES and len(node.args) == 3 and not node.keywords:
+                self.changed = True
+                return self.visit(_choice(*node.args))
+            if name in _RENAMED:
+                self.changed = True
+                node.func = ast.Name(_RENAMED[name], ast.Load())
         at = AXIS_ARGUMENTS.get(name, NAME_ARGUMENTS.get(name))
         if at is not None and len(node.args) > at and getattr(node.args[at], "id", None) in _BUILTIN_FUNCTIONS:
             self.changed = True
@@ -371,41 +444,47 @@ class _ArraySyntax(ast.NodeTransformer):
         if isinstance(node.op, (ast.UAdd, ast.USub)):
             node.operand = self._indicator(node.operand)
         self.generic_visit(node)
+        if isinstance(node.op, ast.Not):
+            self.changed = True
+            return _call("Not", node.operand)
         return node
 
     def visit_Compare(self, node):
+        if len(node.ops) > 1:
+            self.changed = True
+            operands = [node.left, *node.comparators]
+            links = (ast.Compare(a, [op], [b]) for a, op, b in zip(operands, node.ops, operands[1:], strict=False))
+            return self.visit(_call("And", *links))
         self.generic_visit(node)
-        relation = _EQUALITIES.get(type(node.ops[0])) if len(node.ops) == 1 else None
+        relation = _EQUALITIES.get(type(node.ops[0]))
         if relation is None:
             return node
         self.changed = True
-        return ast.Call(func=ast.Name(relation, ast.Load()), args=[node.left, node.comparators[0]], keywords=[])
+        return _call(relation, node.left, node.comparators[0])
 
     def _indicator(self, node):
-        """*node* as the 0/1 ``Piecewise`` of the comparison it is, or as it is when it is no comparison."""
-        if not isinstance(node, ast.Compare):
+        """*node* as the 0/1 ``Piecewise`` of the truth value it is, or as it is when it is none."""
+        if not _is_truth(node) or isinstance(node, ast.Constant):
             return node
         self.changed = True
-        branches = [
-            ast.Tuple([ast.Constant(1), node], ast.Load()),
-            ast.Tuple([ast.Constant(0), ast.Constant(True)], ast.Load()),
-        ]
-        return ast.Call(func=ast.Name("Piecewise", ast.Load()), args=branches, keywords=[])
+        return _choice(node, ast.Constant(1), ast.Constant(0))
 
 
-def array_syntax(expression: str) -> str:
-    """*expression* as the SymPy parser can read it (:class:`_ArraySyntax`), or unchanged when it holds nothing to rewrite or is not Python syntax (implicit multiplication, ``2x``, which only the SymPy parser reads), unless it is not Python because it reads a Python keyword as a name, which is refused by that name (:func:`_refuse_keyword_names`).
+def array_syntax(expression: str, defined: Collection[str] = ()) -> str:
+    """*expression* as the SymPy parser can read it (:class:`_ArraySyntax`), or unchanged when it holds nothing to rewrite or is not Python syntax (implicit multiplication, ``2x``, which only the SymPy parser reads), unless it is not Python because it reads a Python keyword as a name, which is refused by that name (:func:`_refuse_keyword_names`). A function of the caller's own whose name is one the rewriting reads, a model's ``heaviside``, is named in *defined* and kept.
 
-    Every reader of a declared expression calls it: :func:`parse_eq`, and the readers that parse against their own vocabularies with :func:`tvbo.parse.text.sympify` (an observer's equations and function bodies, an analysis ``equation:``, a streaming reducer's recipe, a field equation, a Brian2 synapse, a stimulus waveform, the schematic, the Python backend's integration scheme and the ontology's model equations), so the one equation reads alike wherever it is declared.
+    :func:`parse_eq` applies it to every expression, so an equation reads alike wherever it is declared.
     """
     try:
         tree = ast.parse(expression, mode="eval")
     except SyntaxError:
         _refuse_keyword_names(expression)
         return expression
-    if not any(mark in expression for mark in "@<>=") and not _UNCALLED_BUILTIN.search(expression):
+    if not any(mark in expression for mark in "@<>=") and not (
+        _UNCALLED_BUILTIN.search(expression) or _CONDITIONAL.search(expression)
+    ):
         return expression
-    rewriter = _ArraySyntax()
+    rewriter = _ArraySyntax(defined)
     tree = rewriter.visit(tree)
     return ast.unparse(tree) if rewriter.changed else expression
 
@@ -428,12 +507,12 @@ def parse_eq(
 
     Extends parsing with the ability to pass parameters, functions, symbols, and arbitrary SymPy objects commonly used in nonlinear systems dynamics.
 
-    A user-defined parameter always overrides a SymPy built-in of the same name, so a model free to call something `gamma` or `beta` gets its own symbol rather than the special function. A Python keyword is no name, so an expression reading one as a name, `lambda` included, is refused by that name (:func:`_refuse_keyword_names`). A name given both as a parameter and as a function is the function where the expression calls it (:func:`called_names`) and the parameter where it only reads it, so a function's argument named like another function of its scope is the value it is passed. Indexed variables are detected in the source text and bound as `IndexedBase`, which likewise overrides any `Symbol` of that name — `x[i]` cannot be parsed against a plain `Symbol`. Index variables are picked out of `Sum` and `Product` limits and bound as plain `Symbol`s where they are not already defined.
+    A user-defined parameter always overrides a SymPy built-in of the same name, so a model free to call something `gamma` or `beta` gets its own symbol rather than the special function. A Python keyword is no name, so an expression reading one as a name, `lambda` included, is refused by that name (:func:`_refuse_keyword_names`). A name the expression only calls and nobody declares is a function of that name, never a factor of a product. A name given both as a parameter and as a function is the function where the expression calls it (:func:`called_names`) and the parameter where it only reads it, so a function's argument named like another function of its scope is the value it is passed. Indexed variables are detected in the source text and bound as `IndexedBase`, which likewise overrides any `Symbol` of that name — `x[i]` cannot be parsed against a plain `Symbol`. Index variables are picked out of `Sum` and `Product` limits and bound as plain `Symbol`s where they are not already defined.
 
     Parameters
     ----------
     equation : Equation | str
-        An Equation from tvbo's datamodel or a raw expression string. If an `Equation` with `latex=True` is provided, LaTeX parsing is used.
+        An Equation from tvbo's datamodel or a raw expression string. An `Equation` with `latex=True`, and any text that holds a LaTeX command, is read as LaTeX against the names given here ([`from_latex`](latex.qmd#from_latex)).
     parameters : Iterable[str] | Mapping[str, object] | None
         Names or a mapping of parameter names to SymPy objects or numbers. If an iterable of strings is provided, they are created as SymPy Symbols and injected into the parsing context. If a mapping is provided, the values are injected as-is (Symbols, Functions, Expressions, numbers, etc.).
 
@@ -451,6 +530,8 @@ def parse_eq(
         Extra SymPy parser transformations to augment the defaults.
     transformations : Iterable[callable]
         Full control over the transformation pipeline (overrides defaults if provided).
+    latex : bool
+        Whether a raw string is LaTeX although it holds no LaTeX command, as an `Equation` states by its own `latex`.
 
     Returns:
     -------
@@ -535,18 +616,19 @@ def parse_eq(
     if not isinstance(expression, str):
         return expression
 
-    # LaTeX path
-    if isinstance(equation, Equation) and getattr(equation, "latex", False):
-        # parse_latex doesn't accept local_dict; it returns a SymPy Expr directly
-        return parse_latex(expression, backend="lark")
+    applied = {n for n, v in local_dict.items() if isinstance(v, FunctionClass)}
+    if kwargs.pop("latex", False) or getattr(equation, "latex", False) or "\\" in expression:
+        expression = from_latex(expression, local_dict.keys() - applied, applied)
 
-    expression = array_syntax(expression)
+    expression = array_syntax(expression, defined=applied)
     if displaced:
         calls = called_names(expression)
         local_dict.update({n: v for n, v in displaced.items() if local_dict[n] is named[n] and n not in calls})
 
     for name in _quantity_names(expression):
         local_dict.setdefault(name, Symbol(name))
+    for name in called_names(expression) - local_dict.keys() - _DEFINED_BY_SYMPY:
+        local_dict[name] = Function(name)
 
     indexed_pattern = re.compile(r"\b([a-zA-Z_][a-zA-Z0-9_]*)\s*\[")
     for match in indexed_pattern.finditer(expression):

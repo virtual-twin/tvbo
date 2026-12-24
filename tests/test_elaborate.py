@@ -160,3 +160,13 @@ def test_the_required_function_written_out_does_not_deviate_and_a_changed_one_do
     changed.rhs = changed.rhs.replace("exp(", "2 * exp(")
     with pytest.warns(DeviatingCouplingWarning):
         experiment.elaborate()
+
+
+def test_a_formula_in_latex_is_elaborated_to_the_expression_it_states():
+    written = FLAGGED.replace('"a * x + c"', r"'a \cdot x + c'").replace('"x_j"', r"'\frac{x_j}{2}'")
+    experiment = SimulationExperiment.from_string(written)
+    elaborated = experiment.elaborate()
+    plain = SimulationExperiment.from_string(FLAGGED.replace('"x_j"', '"x_j / 2"')).elaborate()
+    assert elaborated.render("jax") == plain.render("jax")
+    assert "\\" not in elaborated.network.coupling["c"].pre_expression.rhs
+    assert experiment.network.coupling["c"].pre_expression.rhs == r"\frac{x_j}{2}"

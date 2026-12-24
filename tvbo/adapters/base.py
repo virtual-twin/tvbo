@@ -19,7 +19,6 @@ if TYPE_CHECKING:
 
 from tvbo.adapters.smallscale.lowering import node_dynamics_name
 from tvbo.export.registry import StartKind
-from tvbo.parse.text import sympify
 from tvbo.semantics.coupling import sent_states, transmitted_states
 from tvbo.templates.base.utils import (
     collect_param_distributions,
@@ -312,20 +311,22 @@ class ModelReset(NamedTuple):
 
 def unapplied_event_reason(event, assignments, states, readable, kinds: str) -> str | None:
     """Why a backend cannot apply *event*, or None where it can: the backend tests a comparison as its condition, has no down-crossing for an ``affect_negative``, assigns only *states*, and evaluates only the names in *readable*, the *kinds* of variable its message names."""
-    import sympy as sp
+    from sympy.core.relational import Relational
+
+    from tvbo.parse.expression import parse_eq
 
     condition = getattr(getattr(event, "condition", None), "rhs", None)
     if not condition:
         return "it declares no condition"
-    parsed = sympify(str(condition), locals=readable)
-    if not isinstance(parsed, sp.core.relational.Relational):
+    parsed = parse_eq(event.condition, local_dict=readable)
+    if not isinstance(parsed, Relational):
         return f"its condition {condition} is not a comparison"
     if getattr(getattr(event, "affect_negative", None), "rhs", None):
         return "it declares an affect_negative, a down-crossing a step has no point for"
     unassignable = [lhs for lhs, _ in assignments if lhs not in states]
     if unassignable:
         return f"it assigns {', '.join(unassignable)}, which is not a state variable"
-    read = parsed.free_symbols.union(*(sympify(rhs, locals=readable).free_symbols for _, rhs in assignments))
+    read = parsed.free_symbols.union(*(parse_eq(rhs, local_dict=readable).free_symbols for _, rhs in assignments))
     unread = sorted({s.name for s in read} - set(readable))
     if unread:
         return f"it reads {', '.join(unread)}, which is not {kinds}"

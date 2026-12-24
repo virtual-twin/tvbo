@@ -18,14 +18,15 @@ class DeviatingCouplingWarning(UserWarning):
 def elaborate(experiment):
     """A new experiment with *experiment*'s observations, couplings, integrator, events and delay flags resolved, as every render and run reads them; *experiment* is left as it was.
 
-    An observation naming a curated model by ``iri`` takes that model's pipeline, parameters and class reference where it states none of its own, and the helper functions the model ships join the experiment's. A model whose coupling inputs need a coupling gets the one it requires, else `Linear`, and one coupled through another function than it requires is reported (`DeviatingCouplingWarning`), each coupling is filled from the function it names, and each takes the default post-expression and reads the states the model flags where it declares none (`_resolve_coupling`). The integrator is populated from the ontology. Declarative stimulus events are lowered, turning `target_variable` into a name and `target_regions` into node indices, the fields code generation reads. A network observation an observation reads, an optimization's ``trajectory_observations``, its loss and its fit controls are checked, so one the record gets wrong is refused before any backend renders it. The delay flags are switched off where the network has no delays (`_resolve_delay_flags`). Elaborating an elaborated experiment changes nothing.
+    An equation stated in LaTeX is written as the expression it states. An observation naming a curated model by ``iri`` takes that model's pipeline, parameters and class reference where it states none of its own, and the helper functions the model ships join the experiment's. A model whose coupling inputs need a coupling gets the one it requires, else `Linear`, and one coupled through another function than it requires is reported (`DeviatingCouplingWarning`), each coupling is filled from the function it names, and each takes the default post-expression and reads the states the model flags where it declares none (`_resolve_coupling`). The integrator is populated from the ontology. Declarative stimulus events are lowered, turning `target_variable` into a name and `target_regions` into node indices, the fields code generation reads. A network observation an observation reads, an optimization's ``trajectory_observations``, its loss and its fit controls are checked, so one the record gets wrong is refused before any backend renders it. The delay flags are switched off where the network has no delays (`_resolve_delay_flags`). Elaborating an elaborated experiment changes nothing.
 
     Raises:
-        ValueError: A transform is aimed at a layer the network does not have, a declared stimulus, network observation or optimization does not resolve, an observation declares a coordinate that cannot be evaluated, or the delays of a network that declares them cannot be read.
+        ValueError: A LaTeX formula cannot be read, a transform is aimed at a layer the network does not have, a declared stimulus, network observation or optimization does not resolve, an observation declares a coordinate that cannot be evaluated, or the delays of a network that declares them cannot be read.
     """
     from tvbo.data.types import declared_observation_coords
 
     elaborated = shared_copy(experiment)
+    _spell_out_latex(elaborated)
     elaborated._fill_curated_observations()
     _resolve_coupling(elaborated)
     elaborated.integration.enrich()
@@ -163,9 +164,13 @@ def network_writers(experiment, attributes: tuple[str, ...], sweeps=lambda explo
 
 def shared_copy(record):
     """A deep copy of *record* that holds the same arrays as *record*: a NumPy array, a JAX array or an xarray object it reaches through records, mappings and sequences is the copy's as well, everything else is copied."""
+    return copy.deepcopy(record, {id(value): value for value in _reached(record) if _is_array(value)})
+
+
+def _reached(record):
+    """Every value *record* reaches through records, mappings and sequences, itself included, once each."""
     from pydantic import BaseModel
 
-    memo: dict[int, object] = {}
     seen: set[int] = set()
     pending = [record]
     while pending:
@@ -173,16 +178,48 @@ def shared_copy(record):
         if id(value) in seen:
             continue
         seen.add(id(value))
-        if _is_array(value):
-            memo[id(value)] = value
-        elif isinstance(value, dict):
+        yield value
+        if isinstance(value, dict):
             pending.extend(value.values())
         elif isinstance(value, (list, tuple, set, frozenset)):
             pending.extend(value)
         elif isinstance(value, BaseModel):
             pending.extend(vars(value).values())
             pending.extend((value.__pydantic_private__ or {}).values())
-    return copy.deepcopy(record, memo)
+
+
+def _spell_out_latex(experiment) -> None:
+    """Write every equation of *experiment* that is stated in LaTeX as the expression it states (`from_latex`), read against every name the experiment declares, so what reads an equation's text after this reads one language."""
+    from tvbo.datamodel import Equation, Function, StateVariable
+    from tvbo.parse.latex import from_latex
+    from tvbo.semantics.coupling import PLACEHOLDERS
+
+    reached = list(_reached(experiment))
+    formulas = [
+        value
+        for value in reached
+        if isinstance(value, Equation) and (value.latex or any("\\" in text for *_, text in _texts(value)))
+    ]
+    if not formulas:
+        return
+    functions = {str(value.name) for value in reached if isinstance(value, Function)}
+    states = {str(value.name) for value in reached if isinstance(value, StateVariable)}
+    names = {key for value in reached if isinstance(value, dict) for key in value if isinstance(key, str)} - functions
+    names |= {f"{state}{end}" for state in states for end in ("_i", "_j")} | {*PLACEHOLDERS, "gx", "t"}
+    for equation in formulas:
+        for part, slot, text in _texts(equation):
+            setattr(part, slot, from_latex(text, names, functions))
+        equation.latex = False
+
+
+def _texts(equation) -> list[tuple]:
+    """The texts *equation* states, its right-hand side and those of its conditionals, each as the record that holds it, the slot and the text."""
+    return [
+        (part, slot, text)
+        for part in (equation, *(equation.conditionals or []))
+        for slot in ("rhs", "expression", "condition")
+        if (text := getattr(part, slot, None))
+    ]
 
 
 def _is_array(value) -> bool:

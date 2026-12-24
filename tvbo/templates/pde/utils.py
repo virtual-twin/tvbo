@@ -13,10 +13,11 @@ Recognised operators inside an RHS: ``laplacian(v)``, ``div(c*grad(v))`` and bar
 
 from __future__ import annotations
 
+from tokenize import TokenError
+
 import sympy as sp
 
-from tvbo.parse.expression import array_syntax
-from tvbo.parse.text import sympify
+from tvbo.parse.expression import parse_eq
 from tvbo.utils import as_list
 
 _OPERATOR_NAMES = ("laplacian", "div", "grad", "lap")
@@ -148,8 +149,8 @@ def _sympify(text: str, variables, parameters):
     local.update({v: sp.Symbol(v) for v in variables})
     local.update({p: sp.Symbol(p) for p in parameters})
     try:
-        return sympify(array_syntax(text), locals=local)
-    except (sp.SympifyError, SyntaxError, TypeError) as exc:
+        return parse_eq(text, local_dict=local)
+    except (TokenError, SyntaxError, TypeError, ValueError) as exc:
         raise FieldPlanError(f"cannot parse field equation {text!r}: {exc}") from exc
 
 

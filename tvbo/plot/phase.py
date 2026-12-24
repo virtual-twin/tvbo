@@ -147,10 +147,10 @@ def plot_vector_field(
         sym_dict[pname] = symbols(pname)
 
     # Parse RHS expressions
-    from tvbo.parse.text import parse_expr
+    from tvbo.parse.expression import parse_eq
 
-    rhs_x = parse_expr(str(all_svs[xlabel].equation.rhs), local_dict=sym_dict)
-    rhs_y = parse_expr(str(all_svs[ylabel].equation.rhs), local_dict=sym_dict)
+    rhs_x = parse_eq(all_svs[xlabel].equation, local_dict=sym_dict)
+    rhs_y = parse_eq(all_svs[ylabel].equation, local_dict=sym_dict)
 
     # Parameter values
     from tvbo.utils import initial_value, is_array_valued

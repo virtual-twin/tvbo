@@ -101,8 +101,7 @@ def sympify_value(v, acronym="", evaluate=False):
         The parsed SymPy expression.
 
     Raises:
-        ValueError: If the equation string cannot be parsed, or states a branch as a
-            `where(...)` call. A conditional belongs in the equation's `conditionals`, the one spelling TVBO builds a `Piecewise` from; a hand-written `where` would reach the printers as an opaque function application and silently lose its branch semantics.
+        ValueError: If the equation string cannot be parsed.
     """
     eq_parameters = v.has_function + v.has_parameter + v.has_state_variable
 
@@ -121,12 +120,6 @@ def sympify_value(v, acronym="", evaluate=False):
     # An indexed x_j carries a time dimension the expression does not model
     if "x_j" in eq and "[:" in eq:
         eq = eq.replace("[:,", "[")
-
-    if "where(" in v:
-        raise ValueError(
-            f"Ontology equation {v!r} states a branch as a `where(...)` call. Write it as "
-            "conditionals instead — that is the one spelling TVBO lowers to a Piecewise."
-        )
 
     try:
         eq = scope.parse(eq, evaluate=False)

@@ -71,39 +71,18 @@ function ${model.name}_f!(dx, ${arg_x}, esum, p, t)
 <%
     _fargs = fdef.arguments or {}
     fargs = [str(getattr(arg, "name", arg)) for arg in (_fargs.values() if hasattr(_fargs, "values") else _fargs)]
-    fbody = juliacode(fdef.equation.rhs)
+    fbody = juliacode(fdef.equation)
 %>
     ${fname}(${", ".join(fargs)}) = ${fbody}
     % endfor
     % for dp in model.in_dependency_order('derived_parameters').values():
-    ${dp.name} = ${juliacode(dp.equation.rhs)}
+    ${dp.name} = ${juliacode(dp.equation)}
     % endfor
     % for dv in model.in_dependency_order('derived_variables').values():
-    % if getattr(dv.equation, 'conditionals', None):
-<%
-    parts = []
-    for case in dv.equation.conditionals:
-        cond_str = str(case.condition).strip()
-        eq_rhs = juliacode(case.expression)
-        if cond_str.lower() == 'true':
-            parts.append(eq_rhs)
-        else:
-            parts.append((cond_str, eq_rhs))
-    # Build nested ifelse chain
-    def build_ifelse(parts):
-        if len(parts) == 1:
-            return parts[0] if isinstance(parts[0], str) else parts[0][1]
-        cond, val = parts[0]
-        return f"ifelse({cond}, {val}, {build_ifelse(parts[1:])})"
-    ifelse_expr = build_ifelse(parts)
-%>
-    ${dv.name} = ${ifelse_expr}
-    % else:
-    ${dv.name} = ${juliacode(dv.equation.rhs)}
-    % endif
+    ${dv.name} = ${juliacode(dv.equation)}
     % endfor
     % for i, sv in enumerate(model.state_variables.values()):
-    dx[${i + 1}] = ${juliacode(sv.equation.rhs)}
+    dx[${i + 1}] = ${juliacode(sv.equation)}
     % endfor
     nothing
 end

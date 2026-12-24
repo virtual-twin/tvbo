@@ -54,10 +54,13 @@ def test_an_analysis_equation_reading_a_python_keyword_is_refused_by_name():
         analysis_io._render(analysis, {"time": xr.DataArray([1.0, 2.0], dims=["evaluation"])})
 
 
-def test_the_keywords_a_python_expression_holds_parse_as_before():
+def test_the_keywords_a_python_expression_holds_are_read_as_syntax():
     x = sp.Symbol("x")
     assert parse_eq("Piecewise((1, x > 0), (0, True))") == sp.Piecewise((1, x > 0), (0, True))
-    assert array_syntax("x == 1 if y is not None and not z or w else 0") == "Eq(x, 1) if y is not None and (not z) or w else 0"
+    assert (
+        array_syntax("x == 1 if y is not None and not z or w else 0")
+        == "Piecewise((Eq(x, 1), Or(And(y is not None, Not(z)), w)), (0, True))"
+    )
     assert array_syntax("sum(x[i] for i in range(3)) @ y") == "matmul(sum((x[i] for i in range(3))), y)"
 
 

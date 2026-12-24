@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import sympy as sp
 
-from tvbo.parse.text import parse_expr
+from tvbo.parse.expression import parse_eq
 
 # Symbolic helpers
 
@@ -22,7 +22,7 @@ def _scope(dynamics):
 
 def _latex_label(dim, dynamics):
     """Render an arbitrary expression / name as a LaTeX axis label."""
-    expr = parse_expr(str(dim), local_dict=_scope(dynamics))
+    expr = parse_eq(str(dim), local_dict=_scope(dynamics))
     return f"${sp.latex(expr)}$"
 
 
@@ -33,10 +33,10 @@ def _resolve(dim, dynamics):
     """
     scope = _scope(dynamics)
     state_names = list(dynamics.state_variables)
-    expr = parse_expr(str(dim), local_dict=scope)
+    expr = parse_eq(str(dim), local_dict=scope)
 
     derived_subs = {
-        sp.Symbol(name): parse_expr(str(dv.equation.rhs), local_dict=scope)
+        sp.Symbol(name): parse_eq(dv.equation, local_dict=scope)
         for name, dv in (getattr(dynamics, "derived_variables", {}) or {}).items()
         if getattr(dv, "equation", None) is not None
     }
@@ -55,7 +55,7 @@ def _resolve(dim, dynamics):
     }
     for name, dp in (getattr(dynamics, "derived_parameters", {}) or {}).items():
         if getattr(dp, "equation", None) is not None:
-            param_subs[sp.Symbol(name)] = parse_expr(str(dp.equation.rhs), local_dict=scope).xreplace(param_subs)
+            param_subs[sp.Symbol(name)] = parse_eq(dp.equation, local_dict=scope).xreplace(param_subs)
     expr = expr.xreplace(param_subs)
 
     extras = expr.free_symbols - {sp.Symbol(n) for n in state_names} - {sp.Symbol("t")}
