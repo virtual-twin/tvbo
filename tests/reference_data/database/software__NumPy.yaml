@@ -23,6 +23,9 @@ backends:
     supports:
     - NumPyExecution
     - ExperimentEvents
+    - NetworkSimulation
+    - DelayedCoupling
+    - DeclaredDelays
   gillespie:
     key: gillespie
     label: Gillespie

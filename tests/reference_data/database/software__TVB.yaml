@@ -71,6 +71,11 @@ backends:
     - StochasticSolver
     - ExperimentEvents
     - RunTiming
+    - Noise
+    - NoisePerState
+    - Observations
+    - NetworkSimulation
+    - DelayedCoupling
   rateml:
     key: rateml
     label: RateML (Python)
@@ -80,6 +85,11 @@ backends:
     - ODEIntegration
     supports:
     - CodeGeneration
+    - Noise
+    - NoisePerState
+    - Observations
+    - NetworkSimulation
+    - DelayedCoupling
   rateml-cuda:
     key: rateml-cuda
     label: RateML (CUDA)
@@ -91,6 +101,10 @@ backends:
     supports:
     - CodeGeneration
     - GPUSupport
+    - Noise
+    - NoisePerState
+    - NetworkSimulation
+    - DelayedCoupling
   rateml-driver:
     key: rateml-driver
     label: RateML (CUDA driver)
@@ -100,6 +114,10 @@ backends:
     supports:
     - CodeGeneration
     - GPUSupport
+    - Noise
+    - NoisePerState
+    - NetworkSimulation
+    - DelayedCoupling
 modules:
 - tvb
 interfaces:

@@ -28,6 +28,11 @@ backends:
     - CodeGeneration
     - ExperimentEvents
     - ModelEvents
+    - Noise
+    - NoisePerState
+    - Observations
+    - NetworkSimulation
+    - DelayedCoupling
     vectorizes:
     - parameters
     - initial_conditions

@@ -50,6 +50,8 @@ backends:
     - CodeGeneration
     - ExperimentEvents
     - ModelEvents
+    - NetworkSimulation
+    - DelayedCoupling
   lems:
     key: lems
     label: LEMS
@@ -60,6 +62,8 @@ backends:
     - CodeGeneration
     - ExperimentEvents
     - ModelEvents
+    - NetworkSimulation
+    - DelayedCoupling
 units:
   s:
     unit: s

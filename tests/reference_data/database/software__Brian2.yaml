@@ -66,5 +66,9 @@ backends:
     - CodeGeneration
     - ExperimentEvents
     - ModelEvents
+    - Noise
+    - Observations
+    - NetworkSimulation
+    - DelayedCoupling
 modules:
 - brian2
