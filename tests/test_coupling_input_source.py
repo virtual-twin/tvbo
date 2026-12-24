@@ -159,9 +159,10 @@ def test_dynamics_passed_in_take_the_one_coupling_of_the_network_at_their_one_in
     ("inputs", "coupling"),
     [
         ({"c_y": {}, "c_x": {}}, {"post_expression": {"rhs": "gx_0 + 2*gx_1"}}),
+        ({"c_y": {}, "c_x": {}}, {"local_states": ["x"], "post_expression": {"rhs": "gx_0 + gx_1 - x_i"}}),
         ({"c_y": {"state": "b"}, "c_x": {"state": "a"}}, {"outsym": ["a", "b"], "post_expression": {"rhs": "[gx_0, 2*gx_1]"}}),
     ],
-    ids=["combined into one row", "one named row each"],
+    ids=["combined into one row", "combined with the target's state", "one named row each"],
 )
 @pytest.mark.parametrize("backend", ["jax", "tvboptim"])
 def test_a_list_coupling_feeds_each_input_as_the_python_backend_does(backend, inputs, coupling):
@@ -188,3 +189,18 @@ def test_a_list_coupling_feeds_each_input_as_the_python_backend_does(backend, in
         return np.asarray(experiment.run(on).integration.data)[-1].squeeze()
 
     np.testing.assert_allclose(final(backend), final("python"), rtol=1e-5)
+
+
+@pytest.mark.parametrize("backend", ["jax", "tvb", "rateml"])
+def test_an_input_the_one_coupling_does_not_feed_reads_zero_whatever_the_coupling_is_named(backend):
+    pull = {"name": "Pull", "pre_expression": {"rhs": "x_j"}, "post_expression": {"rhs": "gx"}, "incoming_states": ["x"]}
+    code = SimulationExperiment(
+        dynamics={
+            "name": "Two",
+            "state_variables": {"x": {"equation": {"rhs": "-x + c_x"}}, "y": {"equation": {"rhs": "-y + c_y"}}},
+            "coupling_inputs": {"c_x": {"source": "k"}, "c_y": {}},
+        },
+        network={"number_of_nodes": 2, "coupling": {"k": pull}},
+    ).render_code(backend)
+    fed, unfed = (re.search(rf"^ *{name} = (.+)$", code, re.MULTILINE)[1] for name in ("c_x", "c_y"))
+    assert "[0" in fed and float(unfed) == 0

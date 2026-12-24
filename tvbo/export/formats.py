@@ -71,7 +71,8 @@ def _codegen_context(exp, backend: str, **kw) -> dict:
 
     adapter = BaseAdapter(exp)
     kw.setdefault("model", exp.dynamics)
-    kw.setdefault("coupling", adapter.get_single_coupling(backend))
+    kw["couplings"] = adapter.get_single_coupling(backend)
+    kw["coupling"] = next(iter(kw["couplings"].values()), None)
     # The settle plan, resolved once: which window to integrate and which leading part of it is not measurement. A template computing `transient_time + duration` for itself is a second answer to a question the adapter already answers, and that is how TVB and tvboptim came to disagree about what `duration` means.
     kw.setdefault("settle", adapter.get_integration_info())
     return kw
@@ -231,8 +232,8 @@ def _render_rateml_python(exp, **kw):
     from tvbo.classes.experiment import templates
 
     template = templates.lookup.get_template("rateml/tvbo-rateml-python.py.mako")
-    kw.setdefault("coupling", BaseAdapter(exp).get_single_coupling("rateml"))
-    return template.render(model=exp.dynamics, experiment=exp, **kw)
+    couplings = BaseAdapter(exp).get_single_coupling("rateml")
+    return template.render(model=exp.dynamics, experiment=exp, couplings=couplings, **kw)
 
 
 def _render_rateml_cuda(exp, **kw):

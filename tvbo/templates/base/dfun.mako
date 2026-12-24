@@ -44,7 +44,7 @@ ${dp.name} = ${render(dp)}
 
 <%def name="coupling(model, var='cX')">
 <%
-rows = coupling_array_rows(model, context.get('coupling'))
+rows = coupling_array_rows(model, context.get('couplings'))
 %>\
 % if model.coupling_inputs:
 # Coupling

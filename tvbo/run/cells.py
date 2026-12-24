@@ -164,7 +164,9 @@ def slot_step(holder, segment: str):
     """
     from tvbo.datamodel import Coupling
 
-    if hasattr(holder, segment) and not (isinstance(holder, dict) and segment in holder):
+    if isinstance(holder, dict) and segment in holder:
+        held = holder[segment]
+    elif hasattr(holder, segment):
         held = getattr(holder, segment)
     else:
         try:

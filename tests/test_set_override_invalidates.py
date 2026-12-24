@@ -175,3 +175,11 @@ def test_an_override_inside_a_coupling_keeps_the_rest_of_the_function_its_key_na
     changed = value["pre_expression"]["rhs"] if slot == "" else getattr(value, "get", lambda _: value)("rhs")
     assert changed in (coupling.pre_expression.rhs, coupling.post_expression.rhs)
     assert "a" in coupling.post_expression.rhs and "x_j" in coupling.pre_expression.rhs
+
+
+def test_an_override_inside_a_coupling_an_earlier_one_added_keeps_the_function_it_names():
+    experiment = SimulationExperiment(network={"number_of_nodes": 2})
+    added = [("network.coupling.Linear", {}), ("network.coupling.Linear.pre_expression.rhs", "x_j - x_i")]
+    apply_overrides(experiment, added)
+    coupling = experiment.elaborate().network.coupling["Linear"]
+    assert (coupling.pre_expression.rhs, set(coupling.parameters)) == ("x_j - x_i", {"a", "b"})

@@ -37,7 +37,8 @@ derived_vars = list(model.in_dependency_order('derived_variables').items()) if m
 # Only the global inputs read the coupling array; a local one is bound to 0, as elsewhere.
 _all_ct, _global_ct, _local_ct = get_coupling_terms(model)
 coupling_terms = _global_ct or (_all_ct or ['c_glob'])
-coupling_rows = coupling_array_rows(model, context.get('coupling'))
+couplings = context.get('couplings')
+coupling_rows = coupling_array_rows(model, couplings)
 extra_local_terms = [ct for ct in _local_ct if ct != 'local_coupling']
 
 right_side = right_sides(model)
@@ -107,7 +108,7 @@ class ${model_name}(ModelNumbaDfun):
     state_variables = [${', '.join(f"'{name}'" for name, _ in state_vars)}]
 
     _nvar = ${n_states}
-    cvar = numpy.array(${gathered_state_indices(model, context.get('coupling'))}, dtype=numpy.int32)
+    cvar = numpy.array(${gathered_state_indices(model, next(iter((couplings or {}).values()), None))}, dtype=numpy.int32)
 
     def dfun(self, vw, c, local_coupling=0.0):
         vw_ = vw.reshape(vw.shape[:-1]).T

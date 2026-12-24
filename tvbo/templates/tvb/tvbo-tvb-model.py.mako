@@ -22,7 +22,7 @@ render_cse = (lambda obj: model.render_equation_cse(obj, format='numpy')) if get
 global_coupling_inputs = {k: v for k, v in model.coupling_inputs.items() if not is_local_coupling(k, v)}
 local_coupling_inputs = {k: v for k, v in model.coupling_inputs.items() if k not in global_coupling_inputs}
 has_local_coupling = bool(local_coupling_inputs)
-coupling_rows = coupling_array_rows(model, context.get("coupling"))
+coupling_rows = coupling_array_rows(model, context.get("couplings"))
 
 # TVB's dfun takes no time argument, so a `t` term would emit an unbound name.
 _time_dependent = time_dependent_equations(model)

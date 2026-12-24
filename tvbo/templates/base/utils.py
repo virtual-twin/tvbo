@@ -86,8 +86,8 @@ def gathered_state_indices(model, coupling=None):
     return [order.index(name) for name in transmitted_states(model, coupling)]
 
 
-def coupling_array_rows(model, coupling=None) -> dict[str, int]:
-    """The row of the coupling array each network input of *model* reads, the array holding one row per row of *coupling*'s output (`tvbo.semantics.coupling.wiring`).
+def coupling_array_rows(model, couplings=None) -> dict[str, int]:
+    """The row of the coupling array each network input of *model* reads, the array holding one row per row of the output of the one coupling in *couplings*, keyed as its network declares it (`tvbo.semantics.coupling.wiring`).
 
     A model rendered without its coupling reads the array a coupling of one row per transmitted state fills (`tvbo.semantics.coupling.transmitted_states`), as every coupling of TVB does: the row of the state the input names, and the first row where it names none. An input missing from the result reads no row: no coupling feeds it, or the model transmits no state, so the array has none.
 
@@ -96,8 +96,8 @@ def coupling_array_rows(model, coupling=None) -> dict[str, int]:
     """
     from tvbo.semantics.coupling import transmitted_states, wiring
 
-    if coupling is not None:
-        return {name: feed.index for name, feed in wiring(model, {str(coupling.name): coupling}).items()}
+    if couplings is not None:
+        return {name: feed.index for name, feed in wiring(model, couplings).items()}
     states = transmitted_states(model)
     if not states:
         return {}

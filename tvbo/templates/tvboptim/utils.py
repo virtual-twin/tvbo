@@ -1316,7 +1316,7 @@ def coupling_input_wiring(model: Any, couplings: Any) -> tuple[dict, Any]:
     for name, feed in feeds.items():
         fed.setdefault(feed.coupling, []).append(name)
     state_keys = {key: names[0] for key, names in fed.items() if len(names) == 1}
-    return feeds, lambda key: state_keys.get(key, key) if key else None
+    return feeds, lambda key: state_keys.get(key, key)
 
 
 def coupling_input_reads(model, all_couplings) -> dict[str, tuple[str, int]]:
@@ -1343,12 +1343,13 @@ def coupling_input_channels(model, all_couplings) -> dict[str, int]:
     feeds, state_key = coupling_input_wiring(model, all_couplings)
     channels: dict[str, int] = {}
     for name in getattr(model, "coupling_inputs", None) or {}:
-        key = feeds[name].coupling if name in feeds else None
-        held = state_key(key) or name
-        if held not in channels:
-            channels[held] = (
-                resolve_coupling_spec(all_couplings[key], key, model, n_modes, rows_read[key])["n_output_states"] if key else 1
-            )
+        if name not in feeds:
+            channels[name] = 1
+            continue
+        key = feeds[name].coupling
+        if state_key(key) not in channels:
+            spec = resolve_coupling_spec(all_couplings[key], key, model, n_modes, rows_read[key])
+            channels[state_key(key)] = spec["n_output_states"]
     return channels
 
 

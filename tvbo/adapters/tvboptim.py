@@ -305,12 +305,10 @@ def to_tvboptim(
         couplings = network_couplings(network)
         coup_dict = {key: coup_obj.execute("tvboptim") for key, coup_obj in couplings.items()}
         inputs = getattr(dynamics, "COUPLING_INPUTS", None) or {}
-        if dyn_obj is not None:
-            coupling = {name: coup_dict[feed.coupling] for name, feed in wiring(dyn_obj, couplings).items()} or coup_dict
-        elif len(inputs) == len(coup_dict) == 1:
-            coupling = dict(zip(inputs, coup_dict.values(), strict=True))
-        else:
-            coupling = coup_dict
+        fed = {name: feed.coupling for name, feed in wiring(dyn_obj, couplings).items()}
+        if dyn_obj is None and len(inputs) == len(couplings) == 1:
+            fed = dict(zip(inputs, couplings, strict=True))
+        coupling = {name: coup_dict[key] for name, key in fed.items()} or coup_dict
 
     if dynamics is None or coupling is None:
         raise ValueError(

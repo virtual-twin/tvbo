@@ -108,9 +108,9 @@ def cfun(weights, history, current_state, p, delay_indices, t):
 post_code = jaxcode(post_rhs, parameters=['gx'] + coupling_param_names)
 # One row per entry of a list, and one row where the terms of a list pre-expression are combined.
 if is_list_expression(post_rhs):
-    post_code = f'jnp.stack({post_code}, axis=0)'
+    post_code = f'jnp.vstack({post_code})'
 elif referenced([f'gx_{k}' for k in gx_indices], post_rhs):
-    post_code = f'({post_code})[None, :]'
+    post_code = f'jnp.atleast_2d({post_code})'
 %>\
     return ${post_code}
 % endif

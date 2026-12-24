@@ -334,10 +334,12 @@ def coupled_model(model, coupling, reads):
         tuple: the coupled copy of *model*, and the variables it sends and those it receives on, by the place of the state they carry (`joined`).
 
     Raises:
-        NotImplementedError: an expression reads something the edge does not carry, such as the target's own state (``x_i``), a parameter holds one value per node, or the model declares a name the coupling's own variables take.
+        NotImplementedError: an expression reads something the edge does not carry, such as the target's own state (``x_i``), or a parameter holds one value per node.
+        ValueError: *model* declares a name one of these variables has (`tvbo.codegen.code.refuse_declared_names`).
     """
     from tvbo import datamodel as dm
     from tvbo.classes.equation import sympify
+    from tvbo.codegen.code import refuse_declared_names
     from tvbo.semantics.coupling import sent_states
     from tvbo.utils import is_array_valued, parameter_number
 
@@ -389,11 +391,7 @@ def coupled_model(model, coupling, reads):
     for name, place in places.items():
         lowered[name] = f"{written(str(post.rhs), {'gx': received[place]})} + {driven_input(name)}"
     fed = [*received.values(), *map(driven_input, reads)]
-    taken = sorted({*sent.values(), *fed} & {*map(str, model.get_symbolic_elements())})
-    if taken:
-        raise NotImplementedError(
-            f"{model.name} declares {', '.join(taken)}, a name the pyrates backend gives a variable that carries the coupling {coupling.name}. Rename it in the model."
-        )
+    refuse_declared_names([model], {*sent.values(), *fed}, f"a variable of the PyRates circuit that carries {coupling.name}")
     coupled = model.model_copy(deep=True)
     coupled.derived_variables = {
         **{name: dm.DerivedVariable(name=name, equation=dm.Equation(rhs=rhs)) for name, rhs in lowered.items()},

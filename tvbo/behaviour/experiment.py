@@ -72,15 +72,15 @@ def _stated_seed(experiment) -> int | None:
     return _slot(_slot(experiment, "execution"), "random_seed")
 
 
-def _hoist_coupling_parameters(parameters) -> None:
+def _hoist_coupling_parameters(parameters, declared: int) -> None:
     """Address a coupling's parameters as ``coupling.*``, whatever holds the coupling.
 
-    The parameter collection is the flat namespace generated code addresses — the JAX backend emits ``state.parameters.coupling`` — so it is a view for codegen, not the record's shape. A coupling is declared on the network, and this is what keeps that from being something every backend has to know: one coupling flattens to ``coupling.<param>``, several stay keyed by role as ``coupling.<role>.<param>``.
+    The parameter collection is the flat namespace generated code addresses — the JAX backend emits ``state.parameters.coupling`` — so it is a view for codegen, not the record's shape. A coupling is declared on the network, and this is what keeps that from being something every backend has to know: the coupling of a network of one flattens to ``coupling.<param>``, and those of a network that declares several (*declared*, their number) stay keyed by role as ``coupling.<role>.<param>``, also where only one of them has parameters.
     """
     network = parameters.get("network")
     couplings = network.pop("coupling", None) if isinstance(network, dict) else None
     if couplings:
-        parameters["coupling"] = next(iter(couplings.values())) if len(couplings) == 1 else couplings
+        parameters["coupling"] = next(iter(couplings.values())) if declared == 1 else couplings
 
 
 NAMED_COLLECTIONS = {"events": "event", "observations": "observation", "functions": "function"}
@@ -2801,7 +2801,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             callback_kwargs={"parameters": parameters},
             keys_to_exclude=keys_to_exclude,
         )
-        _hoist_coupling_parameters(parameters)
+        _hoist_coupling_parameters(parameters, len(network_couplings(self.network)))
         return parameters
 
     @property
