@@ -283,6 +283,7 @@ backends:
     - rateml-python
     performs:
     - ODEIntegration
+    # TVB's simulator runs the model class RateML generates, so what it reads off the experiment is supported here too.
     supports:
     - CodeGeneration
     - Noise

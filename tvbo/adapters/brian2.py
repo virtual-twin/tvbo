@@ -523,7 +523,7 @@ class Brian2Adapter(BaseAdapter):
             )
         if codegen_target:
             brian2.prefs.codegen.target = codegen_target
-        model = self.prepare_context()
+        model = self.render_context()
         # An explicit seed argument wins; otherwise fall back to the seed the build description resolved from execution.random_seed — the SAME value the rendered script emits, so run() and render() build seed-identical random connectivity from the recipe alone.
         if seed is None:
             seed = model.get("seed")

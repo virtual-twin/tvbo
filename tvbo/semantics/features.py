@@ -46,7 +46,7 @@ def features(experiment) -> dict[str, list[str]]:
 
 
 RUN_NEEDS = frozenset({"Noise", "NoisePerState", "Observations", "NetworkSimulation", "DelayedCoupling", "DeclaredDelays"})
-"""What an experiment needs of a backend only because it is integrated in time: a backend whose record names no integration, a continuation or the text of one model, reads the model alone and is not held to these, and neither is a format without a record."""
+"""What an experiment needs of a backend only because it is integrated in time: a backend whose record names no integration task (a continuation, the text of one model, the stochastic simulation of one population) reads the model alone and is not held to these, and neither is a format without a record."""
 
 
 def _run_needs(experiment, need) -> None:
@@ -60,11 +60,7 @@ def _run_needs(experiment, need) -> None:
         if not driven:
             continue
         need("Noise", f"the noise on {', '.join(driven)}")
-        mixed = any(
-            str(getattr(getattr(model.state_variables[name], "noise", None), "correlated_over", None)) == "state"
-            for name in driven
-        )
-        if len(set(driven.values())) > 1 and not mixed:
+        if len(set(driven.values())) > 1 and not _mixed_across_states(model):
             need("NoisePerState", "the noise " + ", ".join(f"{sigma:g} on {name}" for name, sigma in driven.items()))
     for name, _ in keyed_items(getattr(experiment, "observations", None), "observations"):
         need("Observations", f"observation {str(name)!r}")
@@ -79,10 +75,17 @@ def _run_needs(experiment, need) -> None:
         need("DeclaredDelays", f"the delays the network declares, by {declared}")
 
 
+def _mixed_across_states(model) -> bool:
+    """Whether *model* declares a covariance over its states, into which the amplitudes are folded, so that the noise is driven at one amplitude."""
+    from tvbo.templates.tvboptim.utils import get_noise_covariance
+
+    return (get_noise_covariance(model) or {}).get("axis") == "state"
+
+
 def refuse_unsupported(experiment, backend: str, supports: Collection[str] | None = None) -> None:
     """Raise where *experiment* needs a capability the backend *backend* does not list, naming each one, what needs it and the backends that list it: the one check a render and a run share.
 
-    A name no curated tool declares as a backend supports nothing, and is not asked for `RUN_NEEDS`. *supports* replaces the backend's own list, for an engine that provides less than the backend it belongs to. A timing record declared on the `execution` of one part of the experiment is refused on every backend, because the record is the run's.
+    A name no curated tool declares as a backend supports nothing, and is not asked for `RUN_NEEDS`. *supports* replaces the backend's own list, for an engine that provides less than the backend it belongs to, and holds a name without a record to `RUN_NEEDS` too. A timing record declared on the `execution` of one part of the experiment is refused on every backend, because the record is the run's.
 
     Raises:
         NotImplementedError: The experiment needs a capability the backend lacks, or times one of its parts.
