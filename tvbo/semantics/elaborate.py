@@ -62,9 +62,9 @@ def _resolve_coupling(experiment) -> None:
         network.coupling[default.name] = default.enrich()
     for coupling in network_couplings(network).values():
         coupling.post_expression = coupling.fill_post_expression().post_expression
+    _report_deviating_couplings(experiment)
     if not dynamics:
         return
-    _report_deviating_coupling(dynamics, network)
     for key, coupling in network_couplings(network).items():
         if getattr(coupling, "incoming_states", None) or getattr(coupling, "local_states", None):
             continue
@@ -78,25 +78,30 @@ def _resolve_coupling(experiment) -> None:
         coupling.incoming_states = states
 
 
-def _report_deviating_coupling(dynamics, network) -> None:
-    """Warn where a network of several nodes couples *dynamics* only through other functions than the one it requires."""
-    from tvbo.adapters.base import declared_node_count
-    from tvbo.semantics.coupling import source_function
+def _report_deviating_couplings(experiment) -> None:
+    """Warn for each model of *experiment*, its nodes' own ones included, that a network of several nodes couples only through other functions than the one the model requires."""
+    from tvbo.adapters.base import declared_node_count, dynamics_library
+    from tvbo.semantics.coupling import coupling_function
     from tvbo.utils import network_couplings
 
-    required = dynamics.requires_coupling
-    if required is None or declared_node_count(network) < 2:
+    declared = network_couplings(experiment.network)
+    if not declared or declared_node_count(experiment.network) < 2:
         return
-    declared = network_couplings(network)
-    function = source_function(dynamics, required)
-    if not declared or any(source_function(dynamics, coupling) == function for coupling in declared.values()):
-        return
-    warnings.warn(
-        f"{dynamics.name!r} is coupled through {', '.join(repr(str(coupling.iri or key)) for key, coupling in declared.items())}, and its equations are defined against {required.name!r} ({', '.join(dynamics.references)}). "
-        "The run uses the declared coupling; filter `tvbo.semantics.DeviatingCouplingWarning` where that is the point of the experiment.",
-        DeviatingCouplingWarning,
-        stacklevel=2,
-    )
+    for model in dynamics_library(experiment).values():
+        if model.requires_coupling is None:
+            continue
+        required = copy.deepcopy(model.requires_coupling).fill_function()
+        function = coupling_function(model, required)
+        if any(coupling_function(model, coupling) == function for coupling in declared.values()):
+            continue
+        through = ", ".join(repr(str(coupling.iri or key)) for key, coupling in declared.items())
+        studies = f" ({', '.join(model.references)})" if model.references else ""
+        warnings.warn(
+            f"{model.name!r} is coupled through {through}, and its equations are defined against {required.name!r}{studies}. "
+            "The run uses the declared coupling; filter `tvbo.semantics.DeviatingCouplingWarning` where that is the point of the experiment.",
+            DeviatingCouplingWarning,
+            stacklevel=2,
+        )
 
 
 def _resolve_delay_flags(experiment) -> None:
