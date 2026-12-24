@@ -497,7 +497,7 @@ def test_a_container_git_annex_holds_keeps_its_name_in_the_dataset(tmp_path):
 
 
 def test_a_container_without_a_record_is_named_as_left_out_of_the_graph(tmp_path, caplog):
-    """The gather of a workflow kit records no run in the container it writes, so a study's graph cannot hold it and says which it is."""
+    """A container gathered from parts that hold no record has none either, so a study's graph cannot hold it and says which it is."""
     _needs_runs()
     spec = _write_tree(tmp_path)
     _cli("run", spec)

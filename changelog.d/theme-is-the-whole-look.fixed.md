@@ -1,1 +1,0 @@
-- **Tick labels that start again keep their text.** An axis of two stacked blocks that each count from 0 to 1 no longer has its labels rewritten as one scale from 0 to 2, and neighbouring ticks that print one number in exponent notation are told apart.

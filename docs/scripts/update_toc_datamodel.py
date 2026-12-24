@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Auto-generate the 'Data Model' section of _toc.yml from the datamodel/ directory.
 
-Scans datamodel/{schemas,classes,slots,enums}/ for .qmd files and rewrites the block between the # BEGIN:datamodel-autogen … # END:datamodel-autogen markers in _toc.yml.
+Scans datamodel/{schemas,classes,enums}/ for .qmd files and rewrites the block between the # BEGIN:datamodel-autogen … # END:datamodel-autogen markers in _toc.yml. The slots are one row that opens their table in the overview: every page of the site carries the whole sidebar, so a row for each of a thousand slots takes the site past the 1 GB that GitHub Pages publishes.
 
 Run automatically as a Quarto pre-render step (after generate_datamodel_docs.py).
 """
@@ -61,7 +61,7 @@ SCHEMA_LABELS: dict[str, str] = {
 def qmd_title(path: Path) -> str:
     """Return a human-readable title from a .qmd filename stem.
 
-    For schema files we look up an explicit label first. For class/slot/enum files we split camel-case on the lower→upper boundary, then upgrade any acronym-style tokens (``Bids`` → ``BIDS`` …).
+    For schema files we look up an explicit label first. For class/enum files we split camel-case on the lower→upper boundary, then upgrade any acronym-style tokens (``Bids`` → ``BIDS`` …).
     """
     stem = path.stem
     if path.parent.name == "schemas":
@@ -88,7 +88,6 @@ def generate_block() -> str:
     subdirs = [
         ("schemas", "Schemas"),
         ("classes", "Classes"),
-        ("slots", "Slots"),
         ("enums", "Enumerations"),
     ]
 
@@ -105,6 +104,7 @@ def generate_block() -> str:
         pages = sorted(d.glob("*.qmd"), key=lambda p: p.stem.lower())
         if pages:
             lines += build_section(pages, subdir, title)
+    lines += [f'{L2}- text: "Slots"', f"{L2}  href: datamodel/index.qmd#slots"]
 
     lines.append(f"{END_MARKER}")
     return "\n".join(lines)

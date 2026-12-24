@@ -12,6 +12,8 @@ from __future__ import annotations
 import hashlib
 import os
 import platform
+import re
+import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -74,30 +76,88 @@ def experiment_digest(experiment) -> str:
 def _requirements(declared=()) -> list[datamodel.SoftwareRequirement]:
     """The versions this run actually imported, read from the interpreter rather than from a lockfile.
 
-    A pinned requirement is what was asked for; what ran is what ``importlib.metadata`` reports, which is the claim a provenance record has to be able to make. The packages the study declares (its ``environment`` and those of its analyses and experiments) are recorded alongside the framework's, so every package the study declared it needs can be compared against the one that was installed.
+    A pinned requirement is what was asked for; what ran is the version the loaded module states, and what ``importlib.metadata`` reports for a package that is not loaded or states none, since the metadata of an editable install keeps the version it was installed at. That is the claim a provenance record has to be able to make. The packages the study declares (its ``environment`` and those of its analyses and experiments) are recorded alongside the framework's, so every package the study declared it needs can be compared against the one that was installed.
     """
     from importlib.metadata import PackageNotFoundError, version
 
     found = []
     for name in dict.fromkeys(("tvbo", "tvboptim", "jax", "numpy", "xarray", *declared)):
         try:
-            found.append(datamodel.SoftwareRequirement(name=name, version=version(name)))
+            stated = getattr(sys.modules.get(name), "__version__", None) or version(name)
         except PackageNotFoundError:
             continue
+        found.append(datamodel.SoftwareRequirement(name=name, version=str(stated)))
     return found
 
 
 def _environment(label: str, declared=()) -> datamodel.SoftwareEnvironment:
     """The machine, the interpreter and the package set the run actually loaded."""
+    from tvbo.utils.machine import cpu_model, gpu_model
+
     accelerator = os.environ.get("JAX_PLATFORMS") or None
     return datamodel.SoftwareEnvironment(
         name=f"{label}-env",
         platform=platform.platform(),
+        cpu_model=cpu_model(),
+        gpu_model=gpu_model(),
         version=platform.python_version(),
         environment_type="singularity" if os.environ.get("TVBO_IN_CONTAINER") == "1" else "venv",
         description=f"accelerator: {accelerator}" if accelerator else None,
         requirements=_requirements(declared),
     )
+
+
+REVISION_FILE = "plan_revision.txt"
+"""The file at the root of a workflow kit that states the revision of the plan it was written from, since a kit is run where that plan's repository is not."""
+
+
+def _git(folder: Path, *arguments: str) -> str | None:
+    """What a git command that only reads prints in *folder*, or ``None`` where it fails, as it does outside a repository or without git."""
+    command = ["git", "--no-optional-locks", "-C", str(folder), *arguments]
+    try:
+        return subprocess.run(command, check=True, capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _code_directories(plan: Path, root: Path) -> set[Path]:
+    """The directories the code of the study at *root* that *plan* declares is in: the study's own, the one beside *plan*, and the local one a ``code_source`` names. A ``code_source`` in git states its own version."""
+    from tvbo.utils import _resolve_code_source
+    from tvbo.utils.study_layout import study_path
+    from tvbo.utils.yaml_loader import load_as_dict
+
+    directories = {study_path("code_source", base).resolve() for base in (root, plan.parent)}
+    declared = load_as_dict(plan).get("code_source") or {}
+    return directories | ({_resolve_code_source(declared, plan)} if declared.get("path") else set())
+
+
+def plan_revision(plan: Path, root: Path) -> str | None:
+    """The version of the document *plan* a run of the study at *root* follows, as ``Activity.plan_revision`` states it: what the kit it is in says (:data:`REVISION_FILE`), else the commit its repository is at, with ``-dirty`` where git reports a change in the plan, in a file it names (:func:`tvbo.utils.study_checks.referenced_files`) or in the study's code (:func:`_code_directories`), caches and hidden files aside. ``None`` for a plan git does not hold, one it ignores included."""
+    from tvbo.utils.study_checks import is_authored, referenced_files
+
+    plan, root = Path(plan).resolve(), Path(root).resolve()
+    stated = next((folder / REVISION_FILE for folder in plan.parents if (folder / REVISION_FILE).is_file()), None)
+    if stated is not None:
+        return stated.read_text(encoding="utf-8").strip() or None
+    found = _git(plan.parent, "rev-parse", "--show-toplevel", "HEAD")
+    if found is None:
+        return None
+    top, commit = found.splitlines()
+    status = _git(top, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames")
+    if status is None:
+        return None
+    changed = {Path(top, entry[3:]) for entry in status.split("\0") if entry}
+    if plan not in changed and not _git(top, "ls-files", "--", str(plan)):
+        return None
+    if not changed:
+        return commit
+    changed |= {path.resolve() for path in changed}
+    in_code = any(
+        path.is_relative_to(directory) and is_authored(path, directory)
+        for directory in _code_directories(plan, root)
+        for path in changed
+    )
+    return f"{commit}-dirty" if in_code or changed & referenced_files(plan, root) else commit
 
 
 def build_provenance(
@@ -108,21 +168,23 @@ def build_provenance(
     used=(),
     root: Path | None = None,
     plan: str | None = None,
+    plan_revision: str | None = None,
     experiment_yaml_hash: str | None = None,
     started_at: str | None = None,
     ended_at: str | None = None,
     command: str | None = None,
     declared=(),
+    environment: datamodel.SoftwareEnvironment | None = None,
 ) -> datamodel.Provenance:
     """One container's run, as the ``Provenance`` its sidecar carries.
 
-    Every field is a pointer or read off the artifact: the digest and the output names come from the container itself, the versions from the interpreter, the command from the invocation; *root* is the directory *used* and *plan* are named relative to (:func:`entity_name`), *plan* names the document the run followed and *experiment_yaml_hash* digests the experiment as it ran (:func:`experiment_digest`), so whether that document still declares it can be told later. Nothing restates a value the frozen spec around it already carries — which is why the container path is not here either, the sidecar being the container's own.
+    Every field is a pointer or read off the artifact: the digest and the output names come from the container itself, the versions from the interpreter, the command from the invocation; *root* is the directory *used* and *plan* are named relative to (:func:`entity_name`), *plan* names the document the run followed, *plan_revision* its version (:func:`plan_revision`) and *experiment_yaml_hash* digests the experiment as it ran (:func:`experiment_digest`), so whether that document still declares it can be told later. Nothing restates a value the frozen spec around it already carries — which is why the container path is not here either, the sidecar being the container's own.
 
     BEP028's four records collapse into this one object: its ``activities`` entry is the ``act`` record, ``environment`` carries ``env`` and ``soft`` together as the machine plus one requirement per package, and ``digest`` with ``outputs`` is what ``ent`` said that the spec does not.
     """
     label = prov_label(produced_by)
     ended = ended_at or now()
-    environment = _environment(label, declared)
+    environment = environment or _environment(label, declared)
     activity = datamodel.Activity(
         name=label,
         iri=produced_by,
@@ -130,6 +192,7 @@ def build_provenance(
         associated_with=list(dict.fromkeys(["tvbo", *(r.name for r in environment.requirements or [])])),
         used=[str(u) for u in used],
         plan=plan,
+        plan_revision=plan_revision,
         started_at=started_at,
         ended_at=ended,
     )
@@ -190,11 +253,13 @@ def emit(
     used=(),
     root: Path | None = None,
     plan: str | None = None,
+    plan_revision: str | None = None,
     experiment_yaml_hash: str | None = None,
     started_at: str | None = None,
     ended_at: str | None = None,
     command: str | None = None,
     declared=(),
+    environment: datamodel.SoftwareEnvironment | None = None,
 ) -> Path:
     """Record this run under ``provenance:`` in the container's own sidecar, returning the file written.
 
@@ -211,11 +276,13 @@ def emit(
         used=used,
         root=root,
         plan=plan,
+        plan_revision=plan_revision,
         experiment_yaml_hash=experiment_yaml_hash,
         started_at=started_at,
         ended_at=ended_at,
         command=command,
         declared=declared,
+        environment=environment,
     )
     path = sidecar_path(container)
     document = {}
@@ -228,6 +295,100 @@ def emit(
     document["provenance"] = {**kept, **_as_mapping(record)}
     path.write_text(yaml.safe_dump(document, sort_keys=False, allow_unicode=True), encoding="utf-8")
     return path
+
+
+_ALTERED_RUN = re.compile(r"--(?:limit|max-iterations|smoke|rendered|set|duration)\b")
+"""The options of ``tvbo run`` under which the parts of a sweep are together no run of the experiment as its spec declares it: those that run less of it or other code (:attr:`tvbo.run.study.RunOptions.as_declared`), and those that change it."""
+
+_SHARD = re.compile(r"--(?:shard|slurm-chunk)[= ](\d+)/(\d+)")
+"""The share ``i/N`` of a sweep a recorded ``tvbo run`` command took."""
+
+
+def _whole_as_declared(commands: list[str]) -> bool:
+    """Whether the runs *commands* started are together a run of the experiment as its spec declares it: none altered it (``_ALTERED_RUN``), and every share ``i/N`` of a sharded sweep is among them. A share past the last cell of a sweep writes no container, so a sweep of fewer cells than shares counts as not whole: nothing recorded tells it from one that lost a share."""
+    shares = {tuple(map(int, found.groups())) for found in map(_SHARD.search, commands) if found}
+    return not any(map(_ALTERED_RUN.search, commands)) and all(
+        (i, count) in shares for count in {count for _, count in shares} for i in range(count)
+    )
+
+
+VARIED = "…"
+"""What stands in the command of a gathered run for a value its parts do not share."""
+
+
+def _shared_command(commands: list[str]) -> str:
+    """The *commands* that ran the parts of one run as a single line: those that take the same options are stated once, a value they do not share as :data:`VARIED`, and the rest follow one another."""
+
+    def option(word: str) -> str:
+        """The name an option gives its value (``--pin=M.g=``), empty for a word that is a value itself, such as a path."""
+        return (word[: word.rfind("=") + 1] or word) if word.startswith("-") else ""
+
+    forms: dict[tuple, list] = {}
+    for words in map(str.split, commands):
+        forms.setdefault(tuple(map(option, words)), []).append(words)
+    return " && ".join(
+        " ".join(w[0] if len(set(w)) == 1 else f"{option(w[0])}{VARIED}" for w in zip(*form, strict=True))
+        for form in forms.values()
+    )
+
+
+def run_of_parts(containers: list, root: Path) -> dict:
+    """What the records in the sidecars of *containers*, the parts a sweep ran in, say of the run they are together, as arguments of :func:`emit`; empty when none holds a record.
+
+    The run started when its first part did and used every container a part read, named relative to *root*. Its ``environment`` and ``plan_revision`` are those the parts ran with, never those of the process that gathers them; where parts ran on different machines or versions, a field lists each distinct value once. Its ``command`` is theirs (:func:`_shared_command`), then the one that gathers them. ``experiment_yaml_hash`` is ``None`` when the parts are not together the experiment as declared (:func:`_whole_as_declared`) or one holds no record to tell, and absent otherwise.
+    """
+    import yaml
+
+    from tvbo.data.dataref import sidecar_path
+    from tvbo.utils.yaml_loader import read_recorded
+
+    activities, environments, used = [], [], {}
+    for sidecar in map(sidecar_path, containers):
+        try:
+            document = read_recorded(sidecar)
+        except (OSError, yaml.YAMLError):
+            continue
+        record = document.get("provenance") if isinstance(document, dict) else None
+        if not isinstance(record, dict) or not record.get("activities") or not record.get("environment"):
+            continue
+        activity = record["activities"][0]
+        activities.append(activity)
+        environments.append(record["environment"])
+        if activity.get("used"):
+            base = recorded_root(sidecar, record["root"]) if record.get("root") else Path(root)
+            used.update(dict.fromkeys(base / name for name in activity["used"]))
+    if not activities:
+        return {}
+
+    def each(values) -> str | None:
+        return ", ".join(dict.fromkeys(str(value) for value in values if value is not None)) or None
+
+    versions: dict[str, list] = {}
+    for environment in environments:
+        for requirement in environment.get("requirements") or ():
+            versions.setdefault(requirement["name"], []).append(requirement.get("version"))
+    commands = [str(a["command"]) for a in activities if a.get("command")]
+    run = {
+        "command": " && ".join(filter(None, [_shared_command(commands), _invocation()])),
+        "environment": datamodel.SoftwareEnvironment(
+            **{
+                **environments[0],
+                **{
+                    field: each(e.get(field) for e in environments)
+                    for field in ("platform", "cpu_model", "gpu_model", "version", "description")
+                },
+                "requirements": [
+                    datamodel.SoftwareRequirement(name=name, version=each(found)) for name, found in versions.items()
+                ],
+            }
+        ),
+        "plan_revision": each(a.get("plan_revision") for a in activities),
+        "started_at": min((str(a["started_at"]) for a in activities if a.get("started_at")), default=None),
+        "used": list(dict.fromkeys(entity_name(path, root) for path in used)),
+    }
+    if len(activities) < len(containers) or not _whole_as_declared(commands):
+        run["experiment_yaml_hash"] = None
+    return run
 
 
 def input_containers(refs, *, results_root, study_root, subject=None, session=None) -> list[str]:
