@@ -1821,10 +1821,10 @@ classes:
         description: "How voxels collapse along the view axis (`absmax` by default)."
       outline_color:
         range: string
-        description: "Colour of the drawn brain outline, as a palette role, a hue or any colour the backend reads. Unset keeps the backend's own."
+        description: "One colour for every stroke of the brain outline, as a palette role, a hue or any colour the backend reads. Unset keeps the backend's own: black for the rim and the sulci, grey for the minor gyri."
       outline_width:
         range: float
-        description: "Line weight of every stroke of the brain outline, in points. Unset keeps the backend's own weights, heavier for the rim than for the sulci."
+        description: "Line weight of the outline's heaviest stroke, the rim, in points; every finer stroke keeps its proportion to it. Unset keeps the backend's own weights."
       under_color:
         range: string
         description: "The colour of a region whose value lies below `vmin`, the lower end of the scale, so regions a map sets apart on purpose, such as the seeds a distance is measured from, read apart from the rest. Unset draws them in the scale's lowest colour."

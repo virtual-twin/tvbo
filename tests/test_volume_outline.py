@@ -56,17 +56,32 @@ def _outline(ax):
     return [p for p in ax.patches if isinstance(p, PathPatch)]
 
 
-def test_the_outline_takes_its_declared_ink_and_weight(study):
-    """Every stroke of the brain outline is drawn in the declared colour at the declared weight."""
-    strokes = _outline(_axes(study, outline_color="#000000", outline_width=0.4))
-    assert strokes
-    assert {to_rgba(p.get_edgecolor()) for p in strokes} == {to_rgba("#000000")}
-    assert [p.get_linewidth() for p in strokes] == pytest.approx([0.4] * len(strokes))
+def test_a_declared_ink_colours_every_stroke(study):
+    """Every stroke of the brain outline is drawn in the declared colour."""
+    assert {to_rgba(p.get_edgecolor()) for p in _outline(_axes(study, outline_color="#123456"))} == {to_rgba("#123456")}
 
 
-def test_an_undeclared_outline_keeps_the_backend_weights(study):
-    """Unset, the rim and the sulci keep their own weights."""
-    assert len({p.get_linewidth() for p in _outline(_axes(study))}) > 1
+def test_a_declared_weight_is_the_rim_and_the_finer_strokes_follow(study):
+    """The heaviest stroke takes the declared weight, and every stroke keeps its colour and its proportion to the heaviest."""
+    own, scaled = _outline(_axes(study)), _outline(_axes(study, outline_width=0.4))
+    rim = max(p.get_linewidth() for p in own)
+    assert [p.get_linewidth() for p in scaled] == pytest.approx([p.get_linewidth() * 0.4 / rim for p in own])
+    assert [p.get_edgecolor() for p in scaled] == [p.get_edgecolor() for p in own]
+
+
+def test_an_undeclared_outline_sets_the_main_lines_apart_from_the_minor_gyri(study):
+    """Unset, the rim is black and heaviest, the sulci are black and fine, and the minor gyri are grey."""
+    weights = {}
+    for p in _outline(_axes(study)):
+        weights.setdefault(to_rgba(p.get_edgecolor()), set()).add(round(p.get_linewidth(), 2))
+    black, grey = weights.pop(to_rgba("black")), weights.pop(to_rgba("#a6a6a6"))
+    assert not weights
+    assert min(black) < max(grey) < max(black)
+
+
+def test_the_rim_is_not_cut_at_the_edge_of_the_axes(study):
+    """The axes end at the middle of the rim, so a clipped rim would lose its outer half there."""
+    assert not any(p.get_clip_on() for p in _outline(_axes(study)))
 
 
 def test_a_region_below_the_scale_takes_the_under_colour(study):
