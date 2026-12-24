@@ -775,7 +775,9 @@ class BaseAdapter:
         dt = float(self.declared_integration(integration, "step_size"))
         duration = float(self.declared_integration(integration, "duration"))
         n_transient = tvb_iround(float(self.declared_integration(integration, "transient_time")) / dt) if dt else 0
-        transient = round(n_transient * dt, 12)  # the decimal a settle of whole steps is declared as, without the product's last bits
+        transient = round(
+            n_transient * dt, 12
+        )  # the decimal a settle of whole steps is declared as, without the product's last bits
         return {
             "dt": dt,
             "duration": duration,
