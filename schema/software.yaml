@@ -239,8 +239,14 @@ enums:
                 description: "Dense coupling matrices."
             PerStageCouplingEvaluation:
                 description: "Coupling re-evaluated at every stage of a multi-stage integrator."
+            Stimuli:
+                description: "a stimulus the experiment declares, integrated as an input beside the model"
+            Stimulation:
+                description: "the experiment's `stimulation`, the one input of a run as The Virtual Brain describes it"
             ExperimentEvents:
-                description: "an event the experiment declares, such as a stimulus"
+                description: "an event the experiment declares that a condition triggers"
+            PresetTimeEvents:
+                description: "an event the experiment declares that happens at listed times"
             ModelEvents:
                 description: "the affect of an event a model declares, such as a spike's reset"
             Noise:

@@ -68,7 +68,6 @@ backends:
     - CodeGeneration
     - NetworkXTopology
     - DelayHistoryBuffer
-    - ExperimentEvents
     - NetworkSimulation
     - NodeValues
     - DelayedCoupling

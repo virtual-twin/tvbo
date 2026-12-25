@@ -1,6 +1,7 @@
 <%!
     import numpy as np
 
+    from tvbo.codegen.templater import time_dependent_equations
     from tvbo.utils import integration_method
 %>
 <%
@@ -41,6 +42,12 @@ else:
     noise_expr = "0"
     noise_gfun_expr = "1"
 
+# A model that reads the time is handed the time of each stage, counted from `self.t`, which the simulator sets at the start of every step.
+clocked = 'experiment' in context.keys() and bool(time_dependent_equations(context['experiment'].dynamics))
+if clocked and scipy_ode_base:
+    raise ValueError(f"{context['experiment'].dynamics.name!r} reads the time, and TVB's SciPy integrators hand its model none. Declare a fixed-step method (Euler, Heun, RungeKutta4thOrder).")
+stage_times = integration.stage_times() if clocked else {}
+
 # Set the number of integration steps
 n_dx = len(integration.intermediate_expressions) + 1
 %>
@@ -68,7 +75,7 @@ class ${integration.method + ('Stochastic' if stochastic else '')}(${base_class}
         noise_gfun = ${noise_gfun_expr}
         noise *= noise_gfun
 
-        dX0 = dfun(X, coupling, local_coupling)
+        dX0 = dfun(X, coupling, local_coupling${', t=self.t' if clocked else ''})
 
         % for k, step in integration.intermediate_expressions.items():
         # Calculate intermediate step ${k}
@@ -76,7 +83,7 @@ class ${integration.method + ('Stochastic' if stochastic else '')}(${base_class}
         self.integration_bound_and_clamp(${k})
 
         # Calculate derivative ${k}
-        d${k} = dfun(${k}, coupling, local_coupling)
+        d${k} = dfun(${k}, coupling, local_coupling${f', t=self.t + {stage_times[k]!r} * dt' if clocked else ''})
 
         % endfor
         # Calculate the state change dX

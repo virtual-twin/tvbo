@@ -48,7 +48,6 @@ References:
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -133,38 +132,49 @@ def _unrename_expr(expr_str: str) -> str:
     return expr_str
 
 
-def _extract_sign_arg(cond):
-    """Argument of ``sign`` for a relational, plus whether the sign must be flipped.
+def _holds(condition):
+    """*condition*, a comparison or a logical combination of comparisons, as an expression in functions PyRates has that is one where it holds and zero elsewhere, at equality too.
 
-    Returns ``(arg, negate)`` such that ``sign(arg)`` is positive exactly when *cond* holds, or ``(None, False)`` when *cond* is not a form this can express.
+    A side that is a sum stands inside a function of its own, ``maxi(side, side)``, so that it is summed before the sides are compared, as the condition states it.
+
+    Raises:
+        NotImplementedError: *condition* holds something else.
     """
     import sympy
 
-    if isinstance(cond, (sympy.StrictGreaterThan, sympy.GreaterThan)):
-        return cond.lhs - cond.rhs, False
-    if isinstance(cond, (sympy.StrictLessThan, sympy.LessThan)):
-        return cond.lhs - cond.rhs, True
-    return None, False
+    sign, maxi = sympy.Function("sign"), sympy.Function("maxi")
+
+    def compared(left, right):
+        left, right = (maxi(side, side) if side.is_Add else side for side in (left, right))
+        return sign(left - right)
+
+    def reaches(left, right, at_equality):
+        return 0.5 + 0.5 * sign(compared(left, right) + (0.5 if at_equality else -0.5))
+
+    if condition in (sympy.true, sympy.false):
+        return sympy.Integer(condition == sympy.true)
+    if isinstance(condition, sympy.And):
+        return sympy.Mul(*map(_holds, condition.args))
+    if isinstance(condition, sympy.Or):
+        return 1 - sympy.Mul(*(1 - _holds(part) for part in condition.args))
+    if isinstance(condition, sympy.Not):
+        return 1 - _holds(condition.args[0])
+    if isinstance(condition, (sympy.Ge, sympy.Gt)):
+        return reaches(condition.lhs, condition.rhs, isinstance(condition, sympy.Ge))
+    if isinstance(condition, (sympy.Le, sympy.Lt)):
+        return reaches(condition.rhs, condition.lhs, isinstance(condition, sympy.Le))
+    if isinstance(condition, (sympy.Eq, sympy.Ne)):
+        equal = 1 - compared(condition.lhs, condition.rhs) ** 2
+        return equal if isinstance(condition, sympy.Eq) else 1 - equal
+    raise NotImplementedError(f"the pyrates backend evaluates no condition of the form `{condition}`.")
 
 
 def _convert_piecewise(pw):
-    """Rewrite a ``Piecewise`` as sign arithmetic, which PyRates can evaluate.
-
-    ``Piecewise((a, x > c), (b, True))`` becomes ``(a + b)/2 + (a - b)/2 * sign(x - c)``; a ``<`` comparison flips the sign term.
-    Extra branches nest from the last backwards. A branch whose condition is not a simple relational cannot be expressed this way, and the original is returned untouched so the failure surfaces in PyRates rather than as a silent misread.
-    """
-    import sympy
-
-    pieces = list(pw.args)
-    result = pieces[-1][0]
-    for val, cond in reversed(pieces[:-1]):
-        sign_arg, negate = _extract_sign_arg(cond)
-        if sign_arg is None:
-            return pw
-        s = sympy.Function("sign")(sign_arg)
-        if negate:
-            s = -s
-        result = (val + result) / 2 + (val - result) / 2 * s
+    """*pw*, a ``Piecewise``, as the arithmetic PyRates evaluates: each branch times whether its condition holds (`_holds`), plus the rest times whether it does not, from the last branch backwards."""
+    *branches, (result, _) = pw.args
+    for value, condition in reversed(branches):
+        holds = _holds(condition)
+        result = holds * value + (1 - holds) * result
     return result
 
 
@@ -172,12 +182,10 @@ def _pyrates_compatible(expr):
     """Rewrite the constructs PyRates cannot evaluate: ``Piecewise``, ``Abs``, ``Mod``."""
     import sympy
 
-    if expr.args:
-        new_args = [_pyrates_compatible(a) for a in expr.args]
-        if new_args != list(expr.args):
-            expr = expr.func(*new_args)
     if isinstance(expr, sympy.Piecewise):
         expr = _convert_piecewise(expr)
+    if expr.args and (converted := [_pyrates_compatible(part) for part in expr.args]) != list(expr.args):
+        expr = expr.func(*converted)
     expr = expr.replace(
         lambda e: isinstance(e, sympy.Abs),
         lambda e: sympy.Function("sign")(e.args[0]) * e.args[0],
@@ -214,7 +222,6 @@ def operator_template(
     op_name: str | None = None,
     fortran: bool = False,
     seed: int | None = 0,
-    stimulated: Sequence[str] = (),
     instances: int = 1,
 ) -> dict:
     """Resolve a Dynamics model into the fields of a PyRates ``OperatorTemplate``.
@@ -228,7 +235,6 @@ def operator_template(
         op_name: Operator name; defaults to ``<model name>_op``.
         fortran: Whether the operator is compiled by PyRates's Fortran backend, which renames the symbols that differ only in case (`pyrates_names`).
         seed: The run's seed (`run_seed`): each state variable opens at the draw tvb and jax open on (`baked_opening`), and a distribution on an operator more than one node runs is refused. None for a continuation, whose start is each variable's initial value.
-        stimulated: The variables the experiment's stimuli drive. A stimulus on a state variable adds to its derivative, through its `driven_input`; one on a name the model reads and does not declare is that input.
         instances: How many nodes run the operator.
 
     Returns:
@@ -238,7 +244,6 @@ def operator_template(
     from tvbo.classes.equation import sympify as tvbo_sympify
     from tvbo.codegen.code import refuse_declared_names
     from tvbo.codegen.templater import time_dependent_equations
-    from tvbo.templates.base.utils import referenced
     from tvbo.utils import initial_value, parameter_number
 
     repl = pyrates_names(model, fortran)
@@ -272,8 +277,7 @@ def operator_template(
 
     for key, sv in (model.state_variables or {}).items():
         display = repl.get(key, key)
-        added = f" + {driven_input(key)}" if key in stimulated else ""
-        equations.append(f"{display}' = {compat(render(sv))}{added}")
+        equations.append(f"{display}' = {compat(render(sv))}")
         variables[display] = f"variable({opening[key]})"
 
     if "t" in repl:
@@ -290,12 +294,6 @@ def operator_template(
 
     for key in getattr(model, "coupling_inputs", None) or {}:
         variables[repl.get(key, key)] = "input"
-    for key in stimulated:
-        if key in model.state_variables:
-            refuse_declared_names([model], {driven_input(key)}, f"the input of the stimulus on {key}")
-            variables[driven_input(key)] = "input"
-        elif referenced([repl.get(key, key)], *equations):
-            variables.setdefault(repl.get(key, key), "input")
 
     described = " ".join((model.description or f"TVBO model: {name}").split())
     description = "".join(filter(str.isprintable, described)).replace("\\", "\\\\").replace('"', "'")
@@ -555,7 +553,6 @@ def to_pyrates_yaml_string(
     filepath: str | None = None,
     fortran: bool = False,
     seed: int | None = 0,
-    stimulated: Sequence[str] = (),
     edges: bool = True,
     time_unit: str | None = None,
 ) -> str:
@@ -575,8 +572,6 @@ def to_pyrates_yaml_string(
         Whether the YAML is compiled by PyRates's Fortran backend, which the AUTO-07p continuation uses; its operators then rename the symbols that differ only in case (`pyrates_names`).
     seed : int or None, optional
         The run's seed, on which each operator opens at the draw tvb and jax open on (`operator_template`); None for a continuation, which starts from each variable's initial value.
-    stimulated : sequence of str, optional
-        The variables the experiment's stimuli drive, which the operators take as inputs (`operator_template`).
     edges : bool, optional
         Whether the circuit is run with the edges written here. Under a delayed coupling, or none declared, each carries the delay the network gives it (`Network.calculate_delays`), and a network that declares its delays (`Network.declares_delays`) is refused; a caller that replaces the edges passes False.
     time_unit : str, optional
@@ -612,7 +607,6 @@ def to_pyrates_yaml_string(
             dynamics=dynamics if heterogeneous else {},
             fortran=fortran,
             seed=seed,
-            stimulated=stimulated,
             edges=edges,
             weights=weights,
             delays=delays,

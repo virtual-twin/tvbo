@@ -65,7 +65,6 @@ backends:
     - SpikingSimulation
     - NumPyExecution
     - CodeGeneration
-    - ExperimentEvents
     - ModelEvents
     - Noise
     - Observations

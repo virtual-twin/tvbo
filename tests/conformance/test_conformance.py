@@ -40,12 +40,10 @@ NETWORK_FIXTURES = (
 
 REFUSES = {
     *(("observations", backend) for backend in ("python", "tvb", "pyrates", "networkdynamics", "modelingtoolkit", "julia")),
-    *(("stimulus", backend) for backend in ("networkdynamics", "modelingtoolkit", "julia")),
     *((fixture, backend) for fixture in NETWORK_FIXTURES for backend in ("modelingtoolkit", "julia")),
     ("delay", "networkdynamics"),
     *(("two_inputs", backend) for backend in ("jax", "tvb", "networkdynamics")),
     ("coupling_local_state", "tvb"),
-    ("time_dependent", "tvb"),
     ("noise_per_variable", "python"),
     ("noise_integration", "python"),
     *(
@@ -60,29 +58,11 @@ REFUSES = {
     ),
 }
 
-DEFECTS = {
-    ("stimulus", "python"): "integrates without the stimulus and returns the undriven trajectory",
-    ("stimulus", "jax"): "fails with a NameError on a stimulus event",
-    ("stimulus", "tvb"): "fails with a NameError on a stimulus event",
-}
-
-RAISES = {
-    ("stimulus", "jax"): NameError,
-    ("stimulus", "tvb"): NameError,
-}
-"""The exception a listed defect raises, where it returns no numbers to compare: any other one, a refusal included, fails the test, so an entry cannot outlive what it describes."""
-
 
 def _cases():
     for fixture in sorted(reference.EXPECTED):
         for backend, (mark, module) in BACKENDS.items():
             marks = [mark, pytest.mark.julia] if module == "juliacall" else [mark]
-            if (fixture, backend) in DEFECTS:
-                marks.append(
-                    pytest.mark.xfail(
-                        strict=True, raises=RAISES.get((fixture, backend), AssertionError), reason=DEFECTS[fixture, backend]
-                    )
-                )
             yield pytest.param(fixture, backend, marks=marks, id=f"{fixture}-{backend}")
 
 

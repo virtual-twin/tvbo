@@ -658,10 +658,11 @@ def run_heterogeneous_tvboptim(experiment, *, dynamics_lib=None, seed=None, **kw
     from tvbo.data.types import ExperimentResult, SimulationResult
     from tvbo.export.registry import StartKind
     from tvbo.semantics import refuse_unsupported
+    from tvbo.semantics.stimuli import write_out_stimuli
 
-    refuse_unsupported(
-        experiment, "heterogeneous tvboptim", supports=set(Backend.of("tvboptim").supports) - {*StartKind, "Observations"}
-    )
+    experiment = write_out_stimuli(experiment)
+    unavailable = {*StartKind, "Observations", "Stimuli", "ExperimentEvents"}
+    refuse_unsupported(experiment, "heterogeneous tvboptim", supports=set(Backend.of("tvboptim").supports) - unavailable)
     adapter = TvboptimAdapter(experiment)
     network = experiment.network
     lib = dynamics_lib if dynamics_lib is not None else adapter.build_dynamics_dict()

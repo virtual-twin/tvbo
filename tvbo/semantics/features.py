@@ -35,8 +35,12 @@ def features(experiment) -> dict[str, list[str]]:
     if realised_per_trial(getattr(experiment, "network", None)):
         need(StartKind.TRIAL, "`network.realisation: trial`")
     if hasattr(experiment, "dynamics"):
-        for name, _ in keyed_items(getattr(experiment, "events", None), "events"):
-            need("ExperimentEvents", f"event {str(name)!r}")
+        for name, event in keyed_items(getattr(experiment, "events", None), "events"):
+            kind = str(event.event_type or "stimulus").lower()
+            capability = "Stimuli" if "stimul" in kind else "PresetTimeEvents" if kind == "preset_time" else "ExperimentEvents"
+            need(capability, f"event {str(name)!r}")
+        if getattr(experiment, "stimulation", None):
+            need("Stimulation", "`stimulation`, which an event of type `stimulus` states for every backend")
     for model in dynamics_library(experiment).values():
         for name, event in keyed_items(getattr(model, "events", None), "events"):
             if getattr(getattr(event, "affect", None), "rhs", None):
