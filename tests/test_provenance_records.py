@@ -176,7 +176,7 @@ def versioned(tmp_path):
 
 def test_auto_07p_is_recorded_by_the_commit_of_its_tree(versioned, monkeypatch):
     """AUTO-07p is a source tree and states no version, so its commit is what tells two runs of a continuation apart."""
-    tree, git, _ = versioned
+    tree, git, _commit = versioned
     monkeypatch.setenv("AUTO_DIR", str(tree))
     assert provenance.auto_revision() == git("rev-parse", "HEAD")
     (tree / "notes.md").write_text("changed\n")

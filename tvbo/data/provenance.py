@@ -136,31 +136,21 @@ def _git(folder: Path, *arguments: str) -> str | None:
         return None
 
 
-def _repository(folder: Path) -> tuple[Path, str] | None:
-    """The root of the repository *folder* is in and the commit it is at, or ``None`` where git reports none."""
-    if (found := _git(folder, "rev-parse", "--show-toplevel", "HEAD")) is None:
-        return None
-    top, commit = found.splitlines()
-    return Path(top), commit
-
-
 AUTO_REVISION_FILE = "REVISION"
 """The file at the root of an AUTO-07p tree that states its commit, which an image build writes before it drops the tree's repository."""
 
 
 def auto_revision() -> str | None:
     """The commit of the AUTO-07p tree at ``AUTO_DIR``: what the tree says (:data:`AUTO_REVISION_FILE`), else the commit of the repository the tree is the root of, with ``-dirty`` where git reports a change in a file it tracks. ``None`` where ``AUTO_DIR`` is unset or neither can be read."""
-    if not os.environ.get("AUTO_DIR"):
+    tree = os.environ.get("AUTO_DIR")
+    if not tree:
         return None
-    tree = Path(os.environ["AUTO_DIR"]).resolve()
-    if (tree / AUTO_REVISION_FILE).is_file():
-        return (tree / AUTO_REVISION_FILE).read_text(encoding="utf-8").strip() or None
-    repository = _repository(tree)
-    changed = _git(tree, "status", "--porcelain", "--untracked-files=no")
-    if repository is None or changed is None or repository[0].resolve() != tree:
+    stated = Path(tree, AUTO_REVISION_FILE)
+    if stated.is_file():
+        return stated.read_text(encoding="utf-8").strip() or None
+    if not Path(tree, ".git").exists():
         return None
-    commit = repository[1]
-    return f"{commit}-dirty" if changed.strip() else commit
+    return (_git(Path(tree), "describe", "--always", "--dirty", "--abbrev=40", "--exclude=*") or "").strip() or None
 
 
 def _code_directories(plan: Path, root: Path) -> set[Path]:
@@ -181,9 +171,10 @@ def plan_revision(plan: Path, root: Path) -> str | None:
     plan, root = Path(plan).resolve(), Path(root).resolve()
     if (kit := kit_of(plan)) is not None:
         return (kit / REVISION_FILE).read_text(encoding="utf-8").strip() or None
-    if (repository := _repository(plan.parent)) is None:
+    found = _git(plan.parent, "rev-parse", "--show-toplevel", "HEAD")
+    if found is None:
         return None
-    top, commit = repository
+    top, commit = found.splitlines()
     status = _git(top, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames")
     if status is None:
         return None
