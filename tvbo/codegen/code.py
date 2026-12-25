@@ -1637,9 +1637,13 @@ class MTKPrinter(JuliaPrinter):
         # Plain +/-, bypassing JuliaPrinter's element-wise .+/.- override.
         return spj.JuliaCodePrinter._print_Add(self, expr, order=order)
 
-    def _print_Pow(self, expr):
-        # Symbolics.jl cannot trace NaNMath.* calls, so the plain symbolic `^` stays.
-        return spj.JuliaCodePrinter._print_Pow(self, expr)
+    def _print_And(self, expr):
+        """Conditions joined by ``&``: a symbolic condition has no truth value for ``&&`` to branch on."""
+        return " & ".join(f"({self._print(condition)})" for condition in expr.args)
+
+    def _print_Or(self, expr):
+        """Conditions joined by ``|``, as `_print_And` joins them by ``&``."""
+        return " | ".join(f"({self._print(condition)})" for condition in expr.args)
 
     def _print_Mul(self, expr):
         from sympy import Mul, Pow, Rational, S
@@ -1712,7 +1716,7 @@ class MTKPrinter(JuliaPrinter):
                 return f"1 / sqrt({self._print(expr.base)})"
             if equal_valued(expr.exp, -1):
                 return f"1 / {self.parenthesize(expr.base, PREC)}"
-        # Always scalar: use ^ (never .^)
+        # Symbolics.jl traces neither `.^` nor a NaNMath call.
         return f"{self.parenthesize(expr.base, PREC)} ^ {self.parenthesize(expr.exp, PREC)}"
 
 

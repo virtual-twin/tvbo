@@ -2,7 +2,7 @@
 
 A fixture is a recipe of one to three nodes (256 for the stochastic ones) that exercises one concern of the specification, and `conformance_reference` states what it must produce. The backends are those that integrate a rate model on this machine's CPU; Brian2, NeuroML, RateML and the PDE and continuation backends integrate other things. A backend passes a fixture in one of two ways: its result equals the reference, or it refuses the recipe with a `NotImplementedError` or a `ValueError`. Returning other numbers, and failing with any other exception, are defects.
 
-`REFUSES` lists the fixtures a backend is known to refuse. `DEFECTS` lists the known defects, each a strict expected failure, so that the entry has to be removed in the commit that repairs it.
+`REFUSES` lists the fixtures a backend is known to refuse.
 """
 
 from __future__ import annotations
