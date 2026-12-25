@@ -3097,14 +3097,11 @@ def run_optimization(
 
 <%def name="map_trials(mode, batch, arrays)">\
         # Exploration.parallel_mode maps the trials: vmap batches them all, pmap shards them over devices, and lax_map or auto runs them in sequence, parallel_batch_size at a time (default 1).
-% if mode == 'vmap':
-        trial_results = jax.vmap(_run_trial)(${', '.join(arrays)})
-% elif mode == 'pmap':
-        trial_results = jax.pmap(_run_trial)(${', '.join(arrays)})
-% elif len(arrays) == 1:
-        trial_results = jax.lax.map(_run_trial, ${arrays[0]}, batch_size=${batch if batch else 1})
+        _of_cell = lambda *_trial: _run_trial(s, *_trial)
+% if mode in ('vmap', 'pmap'):
+        trial_results = jax.${mode}(_of_cell)(${', '.join(arrays)})
 % else:
-        trial_results = jax.lax.map(lambda args: _run_trial(*args), (${', '.join(arrays)}), batch_size=${batch if batch else 1})
+        trial_results = jax.lax.map(lambda _trial: _of_cell(*_trial), (${', '.join(arrays)},), batch_size=${batch if batch else 1})
 % endif
 </%def>\
 <%def name="folded_cells(names, block_size)">\
@@ -3701,15 +3698,19 @@ ${folded_cells(_base_stream_names, _base_bs)}
 % if _trial_cell_starts and not _on_seed_axis:
     _run_seed = ${random_seed} if kwargs.get('random_seed') is None else kwargs['random_seed']
 % endif
-% if expl.get('n_trials', 1) > 1 and stochastic_param_info:
+% if expl.get('n_trials', 1) > 1 and (stochastic_param_info or sv_distribution_info):
 <%
     _sp_names = list(stochastic_param_info.keys())
     _n_sp = len(_sp_names)
-    _trial_noises = _trial_indices + [f'_trial_noises_{sp}' for sp in _sp_names]
+    # What tells one trial of the ensemble from the next: the name a trial reads it by, and the array that holds it per trial.
+    _trial_names = _trial_index + [f'_tn_{sp}' for sp in _sp_names] + (['ic'] if sv_distribution_info else [])
+    _trial_arrays = _trial_indices + [f'_trial_noises_{sp}' for sp in _sp_names] + (['_trial_ics'] if sv_distribution_info else [])
+    _pmode = str(expl.get('parallel_mode') or 'auto').lower()
+    _pbatch = expl.get('parallel_batch_size')
 %>\
-    # === Trial parallelization: ${expl['n_trials']} trials via jax.vmap ===
-    # One noise realization per trial, vmapped over trials on the same device.
     _n_trials = ${expl['n_trials']}
+% if stochastic_param_info:
+    # One realization of every random input per trial.
     # Sized over the whole integrated window, settle included, which is what `test_the_draw_spans_the_settle_and_the_window` pins: the dynamics index the draw from the settle's start, so a trial's settle reads the leading rows and its measured window the rows after them.
     _n_steps_stoch = int(${settle['total_duration']} / ${dt}) + 2
     _trial_keys = jax.random.split(jax.random.key(${stochastic_param_info[_sp_names[0]]['seed']}), _n_trials)
@@ -3729,57 +3730,9 @@ ${folded_cells(_base_stream_names, _base_bs)}
 %>\
     _trial_noises_${_sp_name} = jax.vmap(lambda k: ${_noise_gen})(_trial_keys)
     % endfor
-
-    _base_trial_observable = observable_fn
-
-<%
-    _pmode_s = str(expl.get('parallel_mode') or 'auto').lower()
-    _pbatch_s = expl.get('parallel_batch_size')
-%>\
-% if has_host_pipeline_obs or _rec_host:
-    # A host pipeline callable cannot trace under jit, so trials run in a host loop with each solve still jitted.
-    def observable_fn(s):
-        def _run_trial(${', '.join(_trial_index + [f'_tn_{sp}' for sp in _sp_names])}):
-    % if _trial_cell_starts:
-            ${_trial_starts}
-    % endif
-    % if _trial_cell_network:
-            _on_trial_network(s, _ti)
-    % endif
-    % for _sp_name in _sp_names:
-            s.dynamics._stoch_${_sp_name} = _tn_${_sp_name}
-    % endfor
-            return _base_trial_observable(s)
-        _trial_outs = [_run_trial(${', '.join(_trial_index + [f'_trial_noises_{sp}[_ti]' for sp in _sp_names])}) for _ti in range(_n_trials)]
-        trial_results = jax.tree.map(lambda *_xs: jnp.stack([jnp.asarray(_x) for _x in _xs]), *_trial_outs)
-% else:
-    @jax.jit
-    def observable_fn(s):
-        def _run_trial(${', '.join(_trial_index + [f'_tn_{sp}' for sp in _sp_names])}):
-    % if _trial_cell_starts:
-            ${_trial_starts}
-    % endif
-    % if _trial_cell_network:
-            _on_trial_network(s, _ti)
-    % endif
-    % for _sp_name in _sp_names:
-            s.dynamics._stoch_${_sp_name} = _tn_${_sp_name}
-    % endfor
-            return _base_trial_observable(s)
-${map_trials(_pmode_s, _pbatch_s, _trial_noises)}\
 % endif
-    % if expl.get('average') == 'trials':
-        return jax.tree.map(lambda _l: jnp.mean(_l, axis=0), trial_results)  # per-leaf so a Bunch of streamed observables averages over trials (jnp.mean fails on a Bunch)
-    % else:
-        return trial_results
-    % endif
-% endif
-
-% if expl.get('n_trials', 1) > 1 and sv_distribution_info:
-    # === IC-based trial parallelization: ${expl['n_trials']} trials ===
+% if sv_distribution_info:
     # Keyed fold_in(fold_in(key(seed), sv_index), i): the variable index first decorrelates variables sharing a seed, the trial index keeps each IC independent of n_trials.
-    _n_trials = ${expl['n_trials']}
-
     def _sample_ics(i, seed=None):
         ic = _expl_state.initial_state.dynamics  # (n_states, n_nodes)
     % for _si, (_sv_name, _sv_info) in enumerate(sv_distribution_info.items()):
@@ -3795,52 +3748,47 @@ ${map_trials(_pmode_s, _pbatch_s, _trial_noises)}\
 % else:
     _trial_ics = jax.vmap(_sample_ics)(jnp.arange(_n_trials))  # (n_trials, n_states, n_nodes)
 % endif
+% endif
 
-    _base_ic_observable = observable_fn
+    _base_trial_observable = observable_fn
 
-<%
-    _pmode = str(expl.get('parallel_mode') or 'auto').lower()
-    _pbatch = expl.get('parallel_batch_size')
-%>\
+    def _run_trial(s, ${', '.join(_trial_names)}):
+% if _trial_cell_starts:
+        ${_trial_starts}
+% endif
+% if _trial_cell_network:
+        _on_trial_network(s, _ti)
+% endif
+% for _sp_name in _sp_names:
+        s.dynamics._stoch_${_sp_name} = _tn_${_sp_name}
+% endfor
+% if sv_distribution_info:
+        s.initial_state.dynamics = ic
+        s = _refill_history(s)
+% endif
+        return _base_trial_observable(s)
+
 % if has_host_pipeline_obs or _rec_host:
     # A host pipeline callable cannot trace under jit, so trials run in a host loop with each solve still jitted.
     def observable_fn(s):
-    % if _seed_opens:
+% if sv_distribution_info and _seed_opens:
         _trial_ics = _cell_trial_ics(s)
-    % endif
-        def _run_trial(${', '.join(_trial_index + ['ic'])}):
-    % if _trial_cell_starts:
-            ${_trial_starts}
-    % endif
-    % if _trial_cell_network:
-            _on_trial_network(s, _ti)
-    % endif
-            s.initial_state.dynamics = ic
-            return _base_ic_observable(_refill_history(s))
-        _trial_outs = [_run_trial(${', '.join(_trial_index + ['_trial_ics[_ti]'])}) for _ti in range(_n_trials)]
+% endif
+        _trial_outs = [_run_trial(s, *_trial) for _trial in zip(${', '.join(_trial_arrays)})]
         trial_results = jax.tree.map(lambda *_xs: jnp.stack([jnp.asarray(_x) for _x in _xs]), *_trial_outs)
 % else:
     @jax.jit
     def observable_fn(s):
-    % if _seed_opens:
+% if sv_distribution_info and _seed_opens:
         _trial_ics = _cell_trial_ics(s)
-    % endif
-        def _run_trial(${', '.join(_trial_index + ['ic'])}):
-    % if _trial_cell_starts:
-            ${_trial_starts}
-    % endif
-    % if _trial_cell_network:
-            _on_trial_network(s, _ti)
-    % endif
-            s.initial_state.dynamics = ic
-            return _base_ic_observable(_refill_history(s))
-${map_trials(_pmode, _pbatch, _trial_indices + ['_trial_ics'])}\
 % endif
-    % if expl.get('average') == 'trials':
+${map_trials(_pmode, _pbatch, _trial_arrays)}\
+% endif
+% if expl.get('average') == 'trials':
         return jax.tree.map(lambda _l: jnp.mean(_l, axis=0), trial_results)  # per-leaf so a Bunch of streamed observables averages over trials (jnp.mean fails on a Bunch)
-    % else:
+% else:
         return trial_results
-    % endif
+% endif
 % endif
 
 <%
