@@ -22,7 +22,6 @@ backends:
     - SDEIntegration
     supports:
     - NumPyExecution
-    - ExperimentEvents
     - NetworkSimulation
     - NodeValues
     - DelayedCoupling
