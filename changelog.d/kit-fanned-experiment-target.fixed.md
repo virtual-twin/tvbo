@@ -1,1 +1,0 @@
-- **`tvbo workflow submit --experiment` runs a fanned experiment.** It named the experiment's per-cell rule as the Snakemake target, which carries the fan's wildcards and is refused ("Target rules may not contain wildcards"); it names the experiment's gather rule instead.
