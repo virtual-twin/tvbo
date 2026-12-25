@@ -139,14 +139,13 @@ def _sources(owner, spec: Path, results, study: bool) -> list[tuple[Path, Path]]
 
 def _recorded_as(experiment):
     """Whether a run IRI names *experiment*, as a predicate on the IRI: the experiment's own IRI (:func:`tvbo.run.study.experiment_iri`) for one taken from a study, and for one in a file of its own that IRI under any study name, since a workflow kit written anew may state another name than the runs it already holds are recorded under."""
-    from tvbo.data.dataref import iri_scope
     from tvbo.run.study import experiment_iri
 
     if study := getattr(experiment, "_study_id", None):
         own = experiment_iri(study, experiment)
         return lambda iri: iri == own
-    own = iri_scope(experiment_iri("_", experiment))[::2]
-    return lambda iri: iri_scope(iri)[::2] == own
+    before, after = experiment_iri("\0", experiment).split("\0")
+    return lambda iri: iri is not None and iri.startswith(before) and iri.endswith(after)
 
 
 def _own_run(experiment, spec: Path) -> Path | None:

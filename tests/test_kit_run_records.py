@@ -90,7 +90,7 @@ def test_a_kit_moved_after_its_runs_round_trips_through_openminds(ran, tmp_path,
     assert SimulationExperiment.from_openminds(graph).model_dump() == declared.model_dump()
 
 
-@pytest.mark.parametrize("stated", [None, "Sweep2025"], ids=["no-name", "former-name"])
+@pytest.mark.parametrize("stated", [None, "Sweep2025", "Sweep:2025/a#3"], ids=["no-name", "former-name", "separators"])
 def test_the_runs_a_kit_holds_are_exported_once_it_is_written_anew_under_another_name(tmp_path, monkeypatch, stated):
     pytest.importorskip("openminds")
     kit = _emitted(tmp_path, "snakemake", STUDY.replace("Sweep2026", stated or "Sweep2026"))
