@@ -59,6 +59,7 @@ from tvbo.utils import (  # noqa: F401  re-exported for the mako templates
     _NETWORK_EDGE_ALIASES,
     NOISE_SCOPE,
     as_list,
+    correlated_noises,
     edge_label,
     is_array_valued,
     keyed_items,
@@ -4421,7 +4422,7 @@ def materialise_lazy_params(parameters: Any, experiment: Any = None) -> dict[str
 
 
 def get_noise_covariance(model: Any, experiment: Any = None) -> dict[str, Any] | None:
-    """The noise covariance a model declares, ready for the solver template to emit.
+    """The covariance declared for the noise on a model (`tvbo.utils.correlated_noises`), ready for the solver template to emit.
 
     Mirrors the provenance rule every other array-valued quantity follows: a literal binds inline, while a sourced or produced matrix (the usual case — a projection operator, a connectome-derived structure) is materialised codegen-time to a content-addressed artifact and emitted as a lazy ``(file, key)`` the generated module reads at run time, so a large operator never enters the generated source.
 
@@ -4440,19 +4441,12 @@ def get_noise_covariance(model: Any, experiment: Any = None) -> dict[str, Any] |
 
     from tvbo.data import param_io
 
-    svs = getattr(model, "state_variables", None) if model else None
-    if not svs:
-        return None
-
     src_file = getattr(experiment, "_source_file", None) if experiment is not None else None
     src_dir = Path(src_file).parent if src_file else None
 
     found = None
-    for sv_name, sv in svs.items():
-        noise = getattr(sv, "noise", None)
-        cov = getattr(noise, "covariance", None) if noise is not None else None
-        if cov is None:
-            continue
+    for sv_name, noise in correlated_noises(model, getattr(getattr(experiment, "integration", None), "noise", None)).items():
+        cov = noise.covariance
         axis = getattr(noise, "correlated_over", None)
         if axis is None:
             raise ValueError(

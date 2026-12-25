@@ -260,7 +260,7 @@ accelerator = str(exec_config.accelerator) if exec_config and exec_config.accele
 from tvbo.templates.tvboptim.utils import jax_platform as _jax_platform_of
 jax_platform = _jax_platform_of(accelerator)
 enable_x64 = precision == 'float64'
-settle_seed = getattr(getattr(integration, 'noise', None), 'settle_seed', None)
+settle_seed = getattr(experiment.run_noise, 'settle_seed', None)
 # execution.timing: a timed part is evaluated through the run's record (`tvbo.run.timing.RunTiming`), warmup + repeats times; unset, its call is emitted as it is.
 timing = getattr(exec_config, 'timing', None)
 def timed(part, call, read=''):
@@ -379,7 +379,7 @@ start_seed_arg = "random_seed=kwargs.get('random_seed'), " if parameter_start_gr
 if has_noise or any(_g['run_key'] for _g in parameter_start_groups):
     refuse_seed_outside_key_range(random_seed, 'execution.random_seed')
 if has_noise and settle_seed is not None:
-    refuse_seed_outside_key_range(settle_seed, 'integration.noise.settle_seed')
+    refuse_seed_outside_key_range(settle_seed, 'the settle_seed of the noise')
 
 # === Events metadata (stimuli and other time-dependent inputs) ===
 # Each active stimulus/continuous event becomes an AbstractExternalInput in the dfun; the shared resolver drops fisher-analysis target events, which are linear-response metadata and never integrated.

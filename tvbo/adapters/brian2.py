@@ -36,7 +36,7 @@ from tvbo.adapters.smallscale.lowering import (
     shift_onset,
 )
 from tvbo.codegen.code import render_expression
-from tvbo.utils import edge_param, initial_value, keyed_items, noise_sigma, normalize_params
+from tvbo.utils import edge_param, initial_value, keyed_items, noise_processes, noise_sigma, normalize_params
 from tvbo.utils.units import time_unit_factor
 
 # ── Brian2 role vocabulary ────────────────────────────────────────────
@@ -128,13 +128,12 @@ def _params(dyn):
     return out
 
 
-def _membrane_noise_sigma(sv):
-    """The Gaussian white-noise amplitude on a cell's state variable, as ``(value, unit)``.
+def _membrane_noise_sigma(nz):
+    """The Gaussian white-noise amplitude of the noise *nz* that drives a cell's state variable, as ``(value, unit)``.
 
     The standard-deviation scale σ of an additive Gaussian white-noise current (the Mongillo ``σ_ext·η(t)`` external drive), with the unit its declaration carries.
-    Returns None when the variable declares no noise.
+    Returns None when it declares no positive amplitude.
     """
-    nz = getattr(sv, "noise", None)
     sigma = noise_sigma(nz)
     if not sigma:
         return None
@@ -416,7 +415,7 @@ def _sparse_form(syn, sparams, edge_idx):
     }
 
 
-def _cell(dyn_name, dyn, ts_factor):
+def _cell(dyn_name, dyn, ts_factor, noise=None):
     """The Brian2 form of a cell population's own dynamics, read from its declaration under whatever names it uses.
 
     Every state variable's equation annotated with its unit, and held through the refractory period where the spike event resets it without reading it (`pure_resets`); the derived variables; the threshold and reset of its one event with a condition; the opening each state variable declares; the one noisy state variable; and the drive, named by its one coupling input. A cell that declares no unit on any state variable is unitless: its equations are per declared time unit, *ts_factor* ms.
@@ -458,7 +457,7 @@ def _cell(dyn_name, dyn, ts_factor):
         )
     assignments = affect_assignments(event)
     held = pure_resets(assignments)
-    noisy = {name: sigma for name, sv in svs.items() if (sigma := _membrane_noise_sigma(sv))}
+    noisy = {name: sigma for name, nz in noise_processes(dyn, noise).items() if (sigma := _membrane_noise_sigma(nz))}
     if len(noisy) > 1:
         raise NotImplementedError(
             f"Cell {dyn_name!r} declares noise on {sorted(noisy)}; the brian2 backend draws one white-noise term per cell."
@@ -680,7 +679,7 @@ class Brian2Adapter(BaseAdapter):
                     pulse_of_node[getattr(node, "id", 0)] = (dyn_name, dyn_obj)
                 continue
             # A cell population — ONE per node, so same-dynamics nodes in different areas stay separate (a two-area network keeps its two E pools distinct and its long-range projection connects only the right pair). The clean dynamics name is kept when a single node uses that dynamics; when several do, the node id disambiguates (ExcitatoryCell_2 / ExcitatoryCell_6) so the single-column output keys are unchanged.
-            cell = _cell(dyn_name, dyn_obj, ts_factor)
+            cell = _cell(dyn_name, dyn_obj, ts_factor, getattr(integration, "noise", None))
             base = safe_id(dyn_name)
             for node in gnodes:
                 node_id = getattr(node, "id", 0)

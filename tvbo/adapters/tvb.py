@@ -194,7 +194,16 @@ def _extract_noise(sim, model_metadata) -> tvbo_datamodel.Noise | None:
     if noise_obj is None:
         return None
 
-    params = {}
+    from tvb.simulator.noise import Additive
+
+    # Per-state-variable noises repeat what the process is, since an amplitude of their own makes them noises of their own.
+    process = {"additive": isinstance(noise_obj, Additive)}
+    correlation = {}
+    if ntau := float(_to_scalar(noise_obj.ntau)):
+        process["noise_type"] = "ou"
+        correlation["ntau"] = tvbo_datamodel.Parameter(name="ntau", value=ntau)
+
+    params = dict(correlation)
     nsig = getattr(noise_obj, "nsig", None)
     nsig_arr = None
     if nsig is not None:
@@ -216,15 +225,11 @@ def _extract_noise(sim, model_metadata) -> tvbo_datamodel.Noise | None:
                             "sigma": tvbo_datamodel.Parameter(
                                 name="sigma",
                                 value=sigma,
-                            )
-                        }
+                            ),
+                            **correlation,
+                        },
+                        **process,
                     )
-
-    # ntau / tau
-    for key in ("tau", "ntau"):
-        tv = getattr(noise_obj, key, None)
-        if tv is not None:
-            params[key] = tvbo_datamodel.Parameter(name=key, value=_to_scalar(tv))
 
     # noise seed
     nseed = getattr(noise_obj, "noise_seed", None)
@@ -234,17 +239,7 @@ def _extract_noise(sim, model_metadata) -> tvbo_datamodel.Noise | None:
     if nseed is not None:
         params["noise_seed"] = tvbo_datamodel.Parameter(name="noise_seed", value=int(nseed))
 
-    # Additive vs multiplicative
-    additive = False
-    try:
-        from tvb.simulator.noise import Additive as _Add
-
-        additive = isinstance(noise_obj, _Add)
-    except ImportError:
-        info = dict(getattr(noise_obj, "summary_info", lambda: {})())
-        additive = info.get("Type") == "Additive"
-
-    return tvbo_datamodel.Noise(parameters=params, additive=additive)
+    return tvbo_datamodel.Noise(parameters=params, **process)
 
 
 def _extract_integration(sim, model_metadata) -> tvbo_datamodel.Integrator:

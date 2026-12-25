@@ -22,7 +22,7 @@ from tvbo.adapters.base import (
 )
 from tvbo.adapters.smallscale.lowering import node_dynamics_name
 from tvbo.semantics.coupling import wiring
-from tvbo.utils import keyed_items, network_couplings, noise_sigmas, normalize_params
+from tvbo.utils import correlated_noises, keyed_items, network_couplings, noise_sigmas, normalize_params
 
 if TYPE_CHECKING:
     from tvbo.classes.network import Network
@@ -213,19 +213,17 @@ def _build_graph(
 def _extract_noise(dynamics, noise=None):
     """The tvboptim noise on the state variables of *dynamics* that `tvbo.utils.noise_sigmas` gives a positive amplitude under the integration-level *noise*, or ``None`` where it drives none.
 
-    One sigma drives them all (`one_noise_sigma`, which refuses different amplitudes, as the codegen templates do), applied to every state variable or to those driven alone; the noise is ``MultiplicativeNoise`` where a driven state variable's noise, its own else *noise*, declares ``additive: false``, else ``AdditiveNoise``.
+    One sigma drives them all (`one_noise_sigma`, which refuses different amplitudes, as the codegen templates do), applied to every state variable or to those driven alone.
     """
     driven = {name: sigma for name, sigma in noise_sigmas(dynamics, noise).items() if sigma > 0}
     if not driven:
         return None
-    from tvboptim.experimental.network_dynamics.noise import AdditiveNoise, MultiplicativeNoise
+    from tvboptim.experimental.network_dynamics.noise import AdditiveNoise
 
     from tvbo.templates.tvboptim.utils import one_noise_sigma
 
-    states = dynamics.state_variables
-    apply_to = list(driven) if len(driven) < len(states) else None
-    additive = all(getattr(getattr(states[name], "noise", None) or noise, "additive", True) is not False for name in driven)
-    return (AdditiveNoise if additive else MultiplicativeNoise)(apply_to=apply_to, sigma=one_noise_sigma(driven))
+    apply_to = list(driven) if len(driven) < len(dynamics.state_variables) else None
+    return AdditiveNoise(apply_to=apply_to, sigma=one_noise_sigma(driven))
 
 
 def to_tvboptim(
@@ -567,18 +565,14 @@ def _heterogeneous_solution_to_dataarray(sol, het, network):
 
 
 def _declared_covariance(dyn_obj, context=None):
-    """The one ``(covariance, axis)`` a dynamics declares, or ``(None, None)``.
+    """The one ``(covariance, axis)`` declared for the noise on a dynamics (`tvbo.utils.correlated_noises`), or ``(None, None)``.
 
     Resolved through ``param_io`` so the matrix carries the same provenance a parameter does — a literal, a file, or (the usual case) a ``producer:``. Every noisy state variable must agree on the structure: tvboptim draws one Wiener block per step for all of them, so two different covariances cannot both be imposed on it, and silently honouring one would change the science on the other.
     """
     from tvbo.data import param_io
 
     found = None
-    for sv_name, sv in (dyn_obj.state_variables).items():
-        noise = getattr(sv, "noise", None)
-        cov = getattr(noise, "covariance", None) if noise is not None else None
-        if cov is None:
-            continue
+    for sv_name, noise in correlated_noises(dyn_obj, getattr(getattr(context, "integration", None), "noise", None)).items():
         axis = getattr(noise, "correlated_over", None)
         if axis is None:
             raise ValueError(
@@ -587,7 +581,7 @@ def _declared_covariance(dyn_obj, context=None):
                 f"does not identify a process; set it to `node` (or `state`/`mode`)."
             )
         axis = str(axis)
-        matrix = np.asarray(param_io.resolve(cov, context=context), dtype=float)
+        matrix = np.asarray(param_io.resolve(noise.covariance, context=context), dtype=float)
         if found is None:
             found = (matrix, axis, sv_name)
         elif found[1] != axis or not np.array_equal(found[0], matrix):

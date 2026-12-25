@@ -247,6 +247,14 @@ enums:
                 description: "a noise that drives a state variable"
             NoisePerState:
                 description: "independent noise of a different amplitude on each state variable"
+            MultiplicativeNoise:
+                description: "a noise whose amplitude grows with the state it drives (`additive: false`)"
+            ColouredNoise:
+                description: "an Ornstein-Uhlenbeck noise, correlated over a time"
+            CorrelatedNoise:
+                description: "a noise with a covariance across nodes or state variables"
+            DefinedNoise:
+                description: "a noise the experiment defines itself, by a distribution, an equation, a function or code"
             Observations:
                 description: "an observation the experiment declares"
             NetworkSimulation:

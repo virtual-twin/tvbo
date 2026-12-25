@@ -440,19 +440,40 @@ def noise_targets(noise, state_names) -> list[str]:
     return [name for name in state_names if name in named] if named else state_names
 
 
+def noise_processes(dynamics, noise) -> dict:
+    """The ``Noise`` that drives each state variable of *dynamics*, keyed by name in model order: its own where that declares an amplitude (an explicit ``0`` included), else *noise*, an integration-level ``Noise``, where it targets the state variable (`noise_targets`). A state variable that neither reaches is left out.
+
+    The one reader of which declaration drives what, so everything a noise declares, its amplitude, its kind and its correlation time, is read off the same record on every backend.
+
+    Raises:
+        ValueError: *noise* targets a name that is not a state variable of *dynamics*.
+    """
+    states = getattr(dynamics, "state_variables", None) or {}
+    targeted = noise_targets(noise, states) if noise else ()
+    own = {name: getattr(sv, "noise", None) for name, sv in states.items()}
+    chosen = {name: declared if noise_sigma(declared) is not None else noise for name, declared in own.items()}
+    return {name: process for name, process in chosen.items() if process is not noise or name in targeted}
+
+
+def correlated_noises(dynamics, noise) -> dict:
+    """The ``Noise`` that declares a covariance for each state variable of *dynamics*, keyed by name: its own, also where the amplitude is *noise*'s, else the one that drives it (`noise_processes`)."""
+    states = getattr(dynamics, "state_variables", None) or {}
+    declared = noise_processes(dynamics, noise) | {
+        name: sv.noise for name, sv in states.items() if getattr(getattr(sv, "noise", None), "covariance", None) is not None
+    }
+    return {name: process for name, process in declared.items() if getattr(process, "covariance", None) is not None}
+
+
 def noise_sigmas(dynamics, noise) -> dict[str, float]:
-    """Each state variable of *dynamics*'s noise amplitude, keyed by name in model order: its own declared amplitude (an explicit ``0`` included), else that of *noise*, an integration-level ``Noise``, where it targets the state variable (`noise_targets`: every one when it names none), else ``0.0``.
+    """Each state variable of *dynamics*'s noise amplitude, keyed by name in model order: that of the ``Noise`` that drives it (`noise_processes`), ``0.0`` where none does.
 
     The one reader of per-state amplitudes, each read by `noise_sigma`, so ``sigma`` and ``nsig`` mean here what they mean on every backend. A dynamics with no state variables drives none. A read only: nothing is written back into either record.
 
     Raises:
         ValueError: *noise* targets a name that is not a state variable of *dynamics*.
     """
-    states = getattr(dynamics, "state_variables", None) or {}
-    shared = noise_sigma(noise) or 0.0
-    targeted = noise_targets(noise, states)
-    own = ((name, noise_sigma(getattr(sv, "noise", None))) for name, sv in states.items())
-    return {name: (shared if name in targeted else 0.0) if sigma is None else sigma for name, sigma in own}
+    processes = noise_processes(dynamics, noise)
+    return {name: noise_sigma(processes.get(name)) or 0.0 for name in getattr(dynamics, "state_variables", None) or {}}
 
 
 INTEGRATION_METHODS = {
