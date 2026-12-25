@@ -14,6 +14,7 @@ from tvbo import Dynamics, Function, LossFunction, Network, SimulationExperiment
 from tvbo.export import registry
 from tvbo.ontology import owl
 from tvbo.parse.text import NotMathematicsError, require_inert, require_writable
+from tvbo.run.study import apply_axis_pins
 from tvbo.templates.tvboptim.utils import kernel_sample_count, resolve_step_expression
 
 
@@ -294,7 +295,8 @@ def _experiment(**planted):
     network = {"number_of_nodes": 2, "coupling": {"c": coupling}}
     integration = {"method": planted.get("method", "Heun"), "step_size": 0.1, "duration": 1.0}
     declared = {"dynamics": dynamics, "network": network, "integration": integration}
-    return SimulationExperiment.from_dict({"label": "p", **declared, "observations": planted.get("observations", {})})
+    collections = {slot: planted.get(slot, {}) for slot in ("observations", "algorithms", "explorations")}
+    return SimulationExperiment.from_dict({"label": "p", **declared, **collections})
 
 
 CODE_FORMATS = [f.key for f in registry.list_formats() if f.renderer and f.parameter_starts is not None]
@@ -452,6 +454,56 @@ def test_an_equation_a_parser_reads_computes_with_a_variable_named_like_a_comman
     for handed in ("mean(eval, x)", "f(x, key=eval)"):
         with pytest.raises(NotMathematicsError, match="hands on 'eval'"):
             require_inert(handed, {"eval", "x"}, {"f", "mean"}, as_written=False)
+
+
+def test_every_function_of_the_array_vocabulary_can_be_called():
+    """One named like a Python builtin, such as `any`, is refused unless `MATHEMATICAL_FUNCTIONS` lists it."""
+    for name in registry._equation_functions():
+        require_inert(f"{name}(x)", {"x"}, registry._equation_functions())
+
+
+@pytest.mark.parametrize("comparison", ["<=", ">=", "==", "!="])
+def test_a_comparison_hands_its_right_side_to_no_function(comparison):
+    """Only a lone `=` gives a keyword its value; the one of a comparison does not, whichever side the name is on."""
+    require_inert(f"Piecewise((0, Abs(x) {comparison} free), (1, True))", {"x"}, as_written=False)
+    require_inert(f"Piecewise((0, free {comparison} Abs(x)), (1, True))", {"x"}, as_written=False)
+
+
+def test_a_sweep_of_whole_runs_is_refused_as_one_before_its_values_are_read():
+    """A value such a sweep sets is a plain mapping, whose prose is told from code once a cell holds it as a record."""
+    integration = {"method": "Heun", "step_size": 0.1, "duration": 1.0, "description": "half the step (Fig. 2c)"}
+    axis = {"explored_values": [integration], "explored_labels": ["half"]}
+    sweep = {"cells": {"each_cell": "run", "space": {"integration": axis}}}
+    experiment = _experiment(explorations=sweep)
+    with pytest.raises(ValueError, match="runs each cell as a run of its own"):
+        registry.render(experiment, "tvboptim")
+    apply_axis_pins(experiment, [("integration", "half")])
+    registry.refuse_code_in_record(experiment, "tvboptim")
+
+
+def test_an_algorithms_equation_hands_a_function_its_hyperparameters():
+    rule = {"name": "step", "equation": {"rhs": "Max(floor_step, a)"}, "target_parameter": {"name": "a"}}
+    algorithm = {"name": "tune", "update_rules": [rule], "hyperparameters": [{"name": "floor_step", "value": 0.1}]}
+    registry.refuse_code_in_record(_experiment(algorithms={"tune": algorithm}), "tvboptim")
+    with pytest.raises(ValueError, match="it hands 'floor_step' to a function"):
+        registry.refuse_code_in_record(_experiment(algorithms={"tune": {**algorithm, "hyperparameters": []}}), "tvboptim")
+
+
+def test_an_observers_equation_hands_a_function_an_output_of_its_producer():
+    """The mesh operators bind `poisson` among the names of the observer's code."""
+    mesh = {"producer": {"iri": "tvbo:functions/MeshOperators", "arguments": {"vertices": {"value": "network.positions"}}}}
+
+    def observed(**parameters):
+        observer = {
+            "name": "potential",
+            "parameters": parameters,
+            "derived_variables": {"phi": {"equation": {"rhs": "matmul(poisson, trace)"}}},
+        }
+        return _experiment(observations={"o": {"source": ["trace"], "dynamics": observer}})
+
+    registry.refuse_code_in_record(observed(mesh=mesh), "tvboptim")
+    with pytest.raises(ValueError, match="it hands 'poisson' to a function"):
+        registry.refuse_code_in_record(observed(), "tvboptim")
 
 
 @pytest.mark.parametrize("observation", ["level", "max"])

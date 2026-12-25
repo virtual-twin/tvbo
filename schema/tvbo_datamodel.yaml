@@ -1236,6 +1236,10 @@ classes:
                     - prov:hadPlan
                 description: >-
                     The TVB-O document the activity followed, the study or experiment file it ran, named as ``used`` names a file. Empty for a run of something not read from a file, such as a curated experiment named by its key.
+            plan_revision:
+                range: string
+                description: >-
+                    The version of the ``plan`` that ran: the git commit its repository was at when the run started, followed by ``-dirty`` where the plan, a file it names or the code of its study held changes that no commit has. A run from a workflow kit states the commit the kit was written from. Empty where the plan is in no repository.
             started_at:
                 range: string
                 exact_mappings:

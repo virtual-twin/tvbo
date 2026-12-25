@@ -1348,6 +1348,8 @@ def test_workflow_nextflow_emits_kit(tmp_path: Path):
     assert r.exit_code == 0, r.stdout
     nf = (out / "main.nf").read_text()
     assert "nextflow.enable.dsl = 2" in nf
+    assert (out / "plan_revision.txt").is_file()
+    assert "'plan_revision.txt'" in nf  # staged with the spec, for a task whose work directory holds copies
     assert "process tvbo_run" in nf
 
 
