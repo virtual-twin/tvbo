@@ -824,10 +824,14 @@ def is_unset(value) -> bool:
     return value is None or (isinstance(value, (list, tuple, dict)) and not value)
 
 
-def record_dict(model) -> dict:
+INHERITING_SLOTS = {("Optimization", "integration")}
+"""The ``(class, slot)`` pairs whose record takes what it does not state from another record, a fit's integration from its experiment's, so that only the slots it states are written."""
+
+
+def record_dict(model, stated_only: bool = False) -> dict:
     """A generated Pydantic model as the mapping a record states it by.
 
-    The identifier first, then the schema's own slot order, which is the order the generated class declares its fields in. A slot holding ``None`` or an empty collection is omitted: a record states what it says, and a slot nobody wrote is not part of it. A slot the record states as null, which its recipe wrote as null over the value the curated record its ``iri`` names gives it or an override set to none over a value, is written as ``null`` while it holds none (:func:`tvbo.datamodel.dialect.stated_nulls`), so the record read back under that ``iri`` does not take the value again. Nested models recurse, a date becomes its ISO form, and every other value is passed through — an ``inf`` bound stays ``inf`` rather than becoming the ``null`` a JSON round-trip makes of it.
+    The identifier first, then the schema's own slot order, which is the order the generated class declares its fields in. A slot holding ``None`` or an empty collection is omitted: a record states what it says, and a slot nobody wrote is not part of it. A slot the record states as null, which its recipe wrote as null over the value the curated record its ``iri`` names gives it or an override set to none over a value, is written as ``null`` while it holds none (:func:`tvbo.datamodel.dialect.stated_nulls`), so the record read back under that ``iri`` does not take the value again. With *stated_only*, a default nobody wrote is omitted too, as it is for the records of `INHERITING_SLOTS`. Nested models recurse, a date becomes its ISO form, and every other value is passed through — an ``inf`` bound stays ``inf`` rather than becoming the ``null`` a JSON round-trip makes of it.
 
     The one place the Pydantic form of a record is turned into data, so `to_yaml` and any other consumer cannot disagree about what the record says.
     """
@@ -857,9 +861,14 @@ def record_dict(model) -> dict:
     identifier = identifier_field(type(model))
     names = ([identifier] if identifier in fields else []) + [n for n in fields if n != identifier]
     nulls = stated_nulls(model)
+    classes = {cls.__name__ for cls in type(model).__mro__}
     record = {}
     for name in names:
-        stated = value_of(getattr(model, name, None))
+        if stated_only and name not in model.model_fields_set:
+            continue
+        held = getattr(model, name, None)
+        inherits = isinstance(held, BaseModel) and any((cls, name) in INHERITING_SLOTS for cls in classes)
+        stated = record_dict(held, stated_only=True) if inherits else value_of(held)
         if (stated is None and name not in nulls) or (isinstance(stated, (list, dict)) and not stated):
             continue
         record[fields[name].alias or name] = stated

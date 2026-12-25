@@ -222,7 +222,7 @@ refined = exp.run("jax")
 assert abs(my_metric(refined) - my_metric(base)) < a_tolerance_you_can_defend
 ```
 
-`exp.integration` is an `Integrator`; `method`, `step_size`, `rel_tol`, `abs_tol` and `duration` are plain assignable fields on it. Which knob bites depends on the method — tolerances do nothing for a fixed-step `Heun`, `step_size` does nothing for an adaptive one.
+`exp.integration` is an `Integrator`; `method`, `step_size`, `rel_tol`, `abs_tol` and `duration` are plain assignable fields on it. Which knob bites depends on the method — tolerances do nothing for a fixed-step `Heun`, and `step_size` does nothing for an adaptive one that chooses its steps over the whole run. On `tvboptim` an adaptive method (`Dopri5`, `Tsit5`) chooses its substeps within each `step_size`, and under the default `coupling_evaluation: per_step` the network coupling is held over that step, so the error stays first order in `step_size` however tight the tolerances: refine `step_size` too, or declare `per_stage`.
 
 Four habits for choosing and checking the step:
 

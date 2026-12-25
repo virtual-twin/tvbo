@@ -379,6 +379,7 @@ _BUILTINS = [
         language="python",
         events="integrated",
         model_events=True,
+        noise="own",
     ),
     # code: julia
     ExportFormat(

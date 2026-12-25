@@ -930,17 +930,8 @@ optimizations:
     max_iterations: 66
     integration:
       method: heun
-      abs_tol: 1.0e-10
-      rel_tol: 1.0e-10
       step_size: 4.0
       duration: 300000.0
-      transient_time: 0.0
-      block_size: 1000
-      noise_draw: fused
-      scipy_ode_base: false
-      number_of_stages: 1
-      delayed: true
-      coupling_evaluation: per_step
     loss:
       function: combined_loss
       arguments:

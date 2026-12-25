@@ -25,7 +25,7 @@ from matplotlib.figure import Figure
 from pydantic import model_validator
 
 from tvbo import _configure_jax_backend as _cfg_jax
-from tvbo.behaviour._runtime import YamlDocument, _dm
+from tvbo.behaviour._runtime import YamlDocument, _dm, fill_unstated
 from tvbo.data.matrix_io import csv_link_slots, declared_arrays, file_slots, is_csv, named_entries
 from tvbo.data.registry import (
     carries,
@@ -214,24 +214,6 @@ def _read_or_listed(source: str, listed: list) -> str:
 def _two_sources(first: str, second: str) -> str:
     """The refusal of a network that names both *first* and *second* as the source of its connectivity."""
     return f"This network names {first} and {second} as the source of its connectivity. A network is read from one source: drop one of the two."
-
-
-def _fill_unstated(mine, theirs) -> None:
-    """Give the layer entry *mine* every slot it does not state from *theirs*, the source's entry of the same layer; a keyed collection (``parameters``, ``events``) gains the keys it lacks.
-
-    The entry states the slots in its ``model_fields_set``, so a slot written at its default still wins. A slot filled here is left out of that set, as nobody wrote it, so the next source a rebuild loads fills it again.
-    """
-    for name in type(mine).model_fields:
-        own, other = getattr(mine, name), getattr(theirs, name)
-        if name == "label":
-            continue
-        if isinstance(own, dict) and isinstance(other, dict):
-            for key, value in other.items():
-                own.setdefault(key, value)
-            continue
-        if name not in mine.model_fields_set:
-            setattr(mine, name, other)
-            mine.__pydantic_fields_set__.discard(name)
 
 
 _LENGTH_TARGETS = ("length", "lengths")
@@ -1162,7 +1144,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
     def _keep_authored_edges(self, authored: list) -> None:
         """Put the edges this network *wrote* back over what its source loaded.
 
-        A source that replaces the edge list (a companion, a generator returning a network) would otherwise erase every entry beside it. Each entry is read by its kind. A layer entry that states where its matrix comes from (``used:`` / ``producer:``) is the network's layer of that name under every spelling (:meth:`_declares_layer`), so the source's entry of it is dropped, and so is the array the source made resident for it, which every lookup would otherwise serve first. A layer entry that only names its layer takes the place of the source's entry of that layer (:meth:`_answers_to`), keeping the slots it states and taking the others from it (:func:`_fill_unstated`); the matrix is the source's. A route is kept as written. The source keeps every other layer. An entry the source has no counterpart for keeps its place in ``edges``, or follows the source's edges where the source replaced the list.
+        A source that replaces the edge list (a companion, a generator returning a network) would otherwise erase every entry beside it. Each entry is read by its kind. A layer entry that states where its matrix comes from (``used:`` / ``producer:``) is the network's layer of that name under every spelling (:meth:`_declares_layer`), so the source's entry of it is dropped, and so is the array the source made resident for it, which every lookup would otherwise serve first. A layer entry that only names its layer takes the place of the source's entry of that layer (:meth:`_answers_to`), keeping the slots it states and taking the others from it (:func:`~tvbo.behaviour._runtime.fill_unstated`); the matrix is the source's. A route is kept as written. The source keeps every other layer. An entry the source has no counterpart for keeps its place in ``edges``, or follows the source's edges where the source replaced the list.
         """
         if not authored:
             return
@@ -1178,7 +1160,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
             elif (owner := next((own for own in named if self._answers_to(own, edge)), None)) is None:
                 edges.append(edge)
             elif id(owner) not in placed:
-                _fill_unstated(owner, edge)
+                fill_unstated(owner, edge, [slot for slot in type(owner).model_fields if slot != "label"])
                 edges.append(owner)
                 placed.add(id(owner))
         held = {id(edge) for edge in edges}

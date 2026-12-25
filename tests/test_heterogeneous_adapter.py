@@ -165,6 +165,34 @@ def test_heterogeneous_run_cuts_the_declared_settle():
     np.testing.assert_allclose(sim.full.values, reference.values, rtol=1e-6, equal_nan=True)
 
 
+@pytest.mark.parametrize("method", ["Dopri5", "Tsit5"])
+def test_heterogeneous_run_integrates_by_an_adaptive_method(method):
+    """A network of several models integrates by an adaptive method as by a fourth-order one, group by group, on the declared step grid."""
+
+    def states(method):
+        experiment = _hetero_experiment()
+        experiment.integration.method, experiment.integration.duration, experiment.integration.step_size = method, 20.0, 0.02
+        return experiment.run("tvboptim").integration.data.values
+
+    np.testing.assert_allclose(states(method), states("RungeKutta4thOrder"), atol=1e-5, equal_nan=True)
+
+
+@pytest.mark.parametrize("method", ["Heun", "Dopri5"])
+def test_heterogeneous_run_honours_the_coupling_evaluation(method):
+    """The coupling re-evaluated at every stage converges on the solution faster than the one held over the step."""
+
+    def states(method, step, evaluation):
+        experiment = _hetero_experiment()
+        integration = experiment.integration
+        integration.method, integration.duration, integration.step_size = method, 20.0, step
+        integration.coupling_evaluation = evaluation
+        return experiment.run("tvboptim").integration.data.values[round(1.0 / step) - 1 :: round(1.0 / step)]
+
+    exact = states("RungeKutta4thOrder", 0.02, "per_stage")
+    held, staged = (np.nanmax(np.abs(states(method, 0.05, evaluation) - exact)) for evaluation in ("per_step", "per_stage"))
+    assert staged < 0.5 * held
+
+
 def _two_groups(sigmas=None, noise=None):
     """Two nodes on two models that share the state variables ``x`` and ``y``, coupled through ``x`` alone, so a noise on ``y`` never reaches ``x``; *sigmas* sets each state variable's own amplitude on the first model, *noise* the integration's."""
     from tvbo.classes.noise import Noise
