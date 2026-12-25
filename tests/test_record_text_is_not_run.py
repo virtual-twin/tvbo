@@ -456,6 +456,12 @@ def test_an_equation_a_parser_reads_computes_with_a_variable_named_like_a_comman
             require_inert(handed, {"eval", "x"}, {"f", "mean"}, as_written=False)
 
 
+def test_every_function_of_the_array_vocabulary_can_be_called():
+    """One named like a Python builtin, such as `any`, is refused unless `MATHEMATICAL_FUNCTIONS` lists it."""
+    for name in registry._equation_functions():
+        require_inert(f"{name}(x)", {"x"}, registry._equation_functions())
+
+
 @pytest.mark.parametrize("comparison", ["<=", ">=", "==", "!="])
 def test_a_comparison_hands_its_right_side_to_no_function(comparison):
     """Only a lone `=` gives a keyword its value; the one of a comparison does not, whichever side the name is on."""

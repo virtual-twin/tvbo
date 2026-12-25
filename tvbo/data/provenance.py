@@ -143,10 +143,20 @@ def auto_revision() -> str | None:
     return f"{commit}-dirty" if changed.strip() else commit
 
 
-def plan_revision(plan: Path, root: Path) -> str | None:
-    """The version of the document *plan* a run of the study at *root* follows, as ``Activity.plan_revision`` states it: what the kit it is in says (:data:`REVISION_FILE`), else the commit its repository is at, with ``-dirty`` where git reports a change in the plan, in a file it names (:func:`tvbo.utils.study_checks.referenced_files`) or in the study's code. ``None`` for a plan git does not hold, one it ignores included."""
-    from tvbo.utils.study_checks import referenced_files
+def _code_directories(plan: Path, root: Path) -> set[Path]:
+    """The directories the code of the study at *root* that *plan* declares is in: the study's own, the one beside *plan*, and the local one a ``code_source`` names. A ``code_source`` in git states its own version."""
+    from tvbo.utils import _resolve_code_source
     from tvbo.utils.study_layout import study_path
+    from tvbo.utils.yaml_loader import load_as_dict
+
+    directories = {study_path("code_source", base).resolve() for base in (root, plan.parent)}
+    declared = load_as_dict(plan).get("code_source") or {}
+    return directories | ({_resolve_code_source(declared, plan)} if declared.get("path") else set())
+
+
+def plan_revision(plan: Path, root: Path) -> str | None:
+    """The version of the document *plan* a run of the study at *root* follows, as ``Activity.plan_revision`` states it: what the kit it is in says (:data:`REVISION_FILE`), else the commit its repository is at, with ``-dirty`` where git reports a change in the plan, in a file it names (:func:`tvbo.utils.study_checks.referenced_files`) or in the study's code (:func:`_code_directories`), caches and hidden files aside. ``None`` for a plan git does not hold, one it ignores included."""
+    from tvbo.utils.study_checks import is_authored, referenced_files
 
     plan, root = Path(plan).resolve(), Path(root).resolve()
     stated = next((folder / REVISION_FILE for folder in plan.parents if (folder / REVISION_FILE).is_file()), None)
@@ -162,9 +172,15 @@ def plan_revision(plan: Path, root: Path) -> str | None:
     changed = {Path(top, entry[3:]) for entry in status.split("\0") if entry}
     if plan not in changed and not _git(top, "ls-files", "--", str(plan)):
         return None
-    code = study_path("code_source", root).resolve()
-    dirty = any(path.is_relative_to(code) for path in changed) or bool(changed and changed & referenced_files(plan, root))
-    return f"{commit}-dirty" if dirty else commit
+    if not changed:
+        return commit
+    changed |= {path.resolve() for path in changed}
+    in_code = any(
+        path.is_relative_to(directory) and is_authored(path, directory)
+        for directory in _code_directories(plan, root)
+        for path in changed
+    )
+    return f"{commit}-dirty" if in_code or changed & referenced_files(plan, root) else commit
 
 
 def build_provenance(
@@ -319,10 +335,30 @@ def _whole_as_declared(commands: list[str]) -> bool:
     )
 
 
+VARIED = "…"
+"""What stands in the command of a gathered run for a value its parts do not share."""
+
+
+def _shared_command(commands: list[str]) -> str:
+    """The *commands* that ran the parts of one run as a single line: those that take the same options are stated once, a value they do not share as :data:`VARIED`, and the rest follow one another."""
+
+    def option(word: str) -> str:
+        """The name an option gives its value (``--pin=M.g=``), empty for a word that is a value itself, such as a path."""
+        return (word[: word.rfind("=") + 1] or word) if word.startswith("-") else ""
+
+    forms: dict[tuple, list] = {}
+    for words in map(str.split, commands):
+        forms.setdefault(tuple(map(option, words)), []).append(words)
+    return " && ".join(
+        " ".join(w[0] if len(set(w)) == 1 else f"{option(w[0])}{VARIED}" for w in zip(*form, strict=True))
+        for form in forms.values()
+    )
+
+
 def run_of_parts(containers: list, root: Path) -> dict:
     """What the records in the sidecars of *containers*, the parts a sweep ran in, say of the run they are together, as arguments of :func:`emit`; empty when none holds a record.
 
-    The run started when its first part did and used every container a part read, named relative to *root*. Its ``environment`` and ``plan_revision`` are those the parts ran with, never those of the process that gathers them; where parts ran on different machines or versions, a field lists each distinct value once. ``experiment_yaml_hash`` is ``None`` when the parts are not together the experiment as declared (:func:`_whole_as_declared`) or one holds no record to tell, and absent otherwise.
+    The run started when its first part did and used every container a part read, named relative to *root*. Its ``environment`` and ``plan_revision`` are those the parts ran with, never those of the process that gathers them; where parts ran on different machines or versions, a field lists each distinct value once. Its ``command`` is theirs (:func:`_shared_command`), then the one that gathers them. ``experiment_yaml_hash`` is ``None`` when the parts are not together the experiment as declared (:func:`_whole_as_declared`) or one holds no record to tell, and absent otherwise.
     """
     import yaml
 
@@ -354,7 +390,9 @@ def run_of_parts(containers: list, root: Path) -> dict:
     for environment in environments:
         for requirement in environment.get("requirements") or ():
             versions.setdefault(requirement["name"], []).append(requirement.get("version"))
+    commands = [str(a["command"]) for a in activities if a.get("command")]
     run = {
+        "command": " && ".join(filter(None, [_shared_command(commands), _invocation()])),
         "environment": datamodel.SoftwareEnvironment(
             **{
                 **environments[0],
@@ -371,7 +409,7 @@ def run_of_parts(containers: list, root: Path) -> dict:
         "started_at": min((str(a["started_at"]) for a in activities if a.get("started_at")), default=None),
         "used": list(dict.fromkeys(entity_name(path, root) for path in used)),
     }
-    if len(activities) < len(containers) or not _whole_as_declared([str(a.get("command") or "") for a in activities]):
+    if len(activities) < len(containers) or not _whole_as_declared(commands):
         run["experiment_yaml_hash"] = None
     return run
 

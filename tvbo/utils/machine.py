@@ -24,7 +24,10 @@ def cpu_model() -> str:
 
 
 def gpu_model() -> str | None:
-    """The model of each accelerator JAX sees, comma-separated; ``None`` where it sees none, and in a process that never imported JAX, which used none through it."""
+    """The model of each accelerator JAX sees, comma-separated; ``None`` where it sees none, in a process that never imported JAX, which used none through it, and where JAX cannot start the platform it is told to use, on which nothing ran."""
     jax = sys.modules.get("jax")
-    devices = jax.local_devices() if jax is not None else ()
+    try:
+        devices = jax.local_devices() if jax is not None else ()
+    except (RuntimeError, AssertionError):
+        return None
     return ", ".join(sorted({device.device_kind for device in devices if device.platform != "cpu"})) or None
