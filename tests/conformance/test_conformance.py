@@ -62,7 +62,6 @@ REFUSES = {
 
 DEFECTS = {
     ("stimulus", "python"): "integrates without the stimulus and returns the undriven trajectory",
-    ("delay", "jax"): "integrates a delayed coupling to other values than tvboptim and tvb",
     ("stimulus", "jax"): "fails with a NameError on a stimulus event",
     ("stimulus", "tvb"): "fails with a NameError on a stimulus event",
     ("solver_rk4", "pyrates"): "integrates rk4 by its adaptive solver",

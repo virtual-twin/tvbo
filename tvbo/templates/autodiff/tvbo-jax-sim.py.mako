@@ -155,11 +155,8 @@ def kernel(state):
     # problem dimensions
     n_nodes = ${getattr(experiment.network, 'number_of_nodes', None) or experiment.network.number_of_regions}
     n_svar = ${len(experiment.dynamics.state_variables)}
-## n_cvar sizes the delay-history pad and nh slices it and the returned ICs, so emitting either outside the branch that reads it leaves a binding nothing consumes.
-% if is_delayed and small_dt:
-    n_cvar = ${len(cvar) if len(cvar) > 0 else len(experiment.dynamics.state_variables)}
-% endif
     n_modes = ${experiment.dynamics.number_of_modes}
+## nh slices the delay history and the returned ICs; emitted elsewhere it would be a binding nothing reads.
 % if is_delayed or return_new_ics:
     nh = ${experiment.horizon}
 % endif
@@ -170,9 +167,6 @@ def kernel(state):
     %else:
     ## When no coupling variables are defined, use all state variables for history
     current_state, history = (state.initial_conditions.data[-1], state.initial_conditions.data[-nh:, :].transpose(1, 0, 2, 3))
-    %endif
-    % if small_dt:
-        history = jnp.concatenate([jnp.empty((n_cvar, state.nt${settling}, n_nodes, n_modes)), history], axis = 1)
     %endif
     %else:
     current_state, history = (state.initial_conditions.data[-1], None) ## history = current_state
@@ -225,19 +219,6 @@ def kernel(state):
     % if return_new_ics:
     ## valid if nt > nh - does not error
     new_ics = TimeSeries(time = jnp.linspace(nt-nh+1, nt, nh) * dt, data = trace[-nh:, :, :, :], title = "New initial conditions")
-    ## ics = namedtuple("initial_conditions", ["current_state", "history"])
-    ## % if not small_dt:
-    ## new_ics = ics(latest_carry[1], latest_carry[0])
-    ## % else:
-    ## new_current_state = trace[-1, :, :, :]
-    ## % if is_delayed:
-    ## cvar = ${utils.array_input(np.array(cvar))}
-    ## new_history = jnp.transpose(trace[-nh:, cvar, :, :], (1, 0, 2, 3))
-    ## % else:
-    ## new_history = trace[-1, :, :, :]
-    ## % endif
-    ## new_ics = ics(new_current_state, new_history)
-    ## % endif
     % endif
 
     ## Apply output transformations - output is the declarative specification

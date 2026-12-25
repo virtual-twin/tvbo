@@ -1,0 +1,1 @@
+- jax gives each connection its own delay. It read the tract lengths transposed, so a connection from A to B was delayed by the length from B to A; a network whose lengths are the same in both directions is not affected.
