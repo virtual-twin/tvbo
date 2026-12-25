@@ -311,12 +311,12 @@ def sent_openings(model, opening: dict[str, float]) -> dict[str, float]:
     """What each variable *model* sends down its edges (`COUPLING_SENT`) is worth in the state *opening*, by its name: the value a delayed edge brings until its delay has passed."""
     from sympy import Symbol
 
-    from tvbo.classes.equation import sympify
+    from tvbo.parse.expression import parse_eq
 
     scope = model.get_symbolic_elements()
     state = {Symbol(name): value for name, value in opening.items()}
     return {
-        name: float(sympify(variable.equation.rhs, locals=scope).subs(state))
+        name: float(parse_eq(variable.equation, local_dict=scope).subs(state))
         for name, variable in model.derived_variables.items()
         if name.startswith(COUPLING_SENT)
     }
