@@ -966,13 +966,6 @@ class BaseAdapter:
         # Coupling observables
         coupling_observed = self.get_coupling_observed(all_couplings)
 
-        # Vertex derived-variable names (union across all dynamics)
-        vertex_dv_names = []
-        for dyn in dynamics_dict.values():
-            for dv_name in dyn.in_dependency_order("derived_variables"):
-                if str(dv_name) not in vertex_dv_names:
-                    vertex_dv_names.append(str(dv_name))
-
         # Auto-extract tstops from conditional derived-variable breakpoints
         tstops = set()
         for dyn in dynamics_dict.values():
@@ -1038,8 +1031,6 @@ class BaseAdapter:
             "has_events": has_events,
             # Coupling observables
             "coupling_observed": coupling_observed,
-            # Vertex observables
-            "vertex_dv_names": vertex_dv_names,
             # Discontinuity times (from conditional derived variables)
             "tstops": tstops,
             # Execution

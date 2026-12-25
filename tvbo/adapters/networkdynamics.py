@@ -119,32 +119,6 @@ def _extract_edge_observables(
     return edge_data
 
 
-def _extract_vertex_observables(
-    vertex_dv_names: list[str],
-    n_nodes: int,
-) -> dict[str, np.ndarray]:
-    """Extract vertex derived-variable observables from Julia solution.
-
-    For each symbol in vertex_dv_names, extracts per-node time series using ``vidxs(sol, i, :sym)``.
-
-    Returns a dict mapping symbol names to arrays of shape ``(n_t, n_nodes)``.
-    """
-    from tvbo.run.julia import run_julia_code
-
-    vertex_data = {}
-    if not vertex_dv_names:
-        return vertex_data
-
-    for sym in vertex_dv_names:
-        try:
-            raw = run_julia_code(f"hcat([getindex.(sol(sol.t; idxs=vidxs(sol, i, :{sym})).u, 1) for i in 1:{n_nodes}]...)")
-            vertex_data[sym] = np.array(raw, dtype=float)
-        except Exception:
-            pass  # Symbol not available for all nodes — skip
-
-    return vertex_data
-
-
 def _graph_edges(i: int, j: int, edge) -> list[tuple[int, int]]:
     """The `SimpleDiGraph` edges a listed edge ``i → j`` adds: both directions of an undirected edge, as `Network.matrix` mirrors it."""
     if not edge.directed and i != j:
@@ -802,7 +776,7 @@ class NetworkDynamicsAdapter(BaseAdapter):
         -------
         ExperimentResult
             Simulation results with named dimensions and coordinates.
-            Extra attributes: ``sol``, ``graph``, and ``edge_data`` and ``vertex_data``, the measured course of each output of the edges and of each algebraic variable of the nodes, by name.
+            Extra attributes: ``sol``, ``graph``, and ``edge_data``, the measured course of each output of the edges, by name.
         """
         ctx = self.render_context(**kwargs)
 
@@ -896,12 +870,6 @@ class NetworkDynamicsAdapter(BaseAdapter):
             ctx.get("coupling_observed", {}),
         )
 
-        # 7b. Extract vertex derived-variable observables
-        vertex_data = _extract_vertex_observables(
-            ctx.get("vertex_dv_names", []),
-            n_nodes,
-        )
-
         # 8. Extract graph data from Julia
         graph_data = _extract_graph_data(n_nodes)
 
@@ -913,12 +881,11 @@ class NetworkDynamicsAdapter(BaseAdapter):
         sim = SimulationResult(data=da, graph=graph_data, n_transient=n_settle)
 
         # Collect extra metadata
-        extras = dict(sol=sol, graph=graph_data)
-        for key, axis, recorded in (("edge_data", "edge", edge_data), ("vertex_data", "node", vertex_data)):
-            extras[key] = {
-                name: xr.DataArray(values[n_settle:], dims=("time", axis), coords={"time": da.time[n_settle:]}, name=name)
-                for name, values in recorded.items()
-            }
+        edge_data = {
+            name: xr.DataArray(values[n_settle:], dims=("time", "edge"), coords={"time": da.time[n_settle:]}, name=name)
+            for name, values in edge_data.items()
+        }
+        extras = dict(sol=sol, graph=graph_data, edge_data=edge_data)
         if is_hetero and transmitted_states(ctx["model"], ctx["coupling"]):
             extras["node_positions"] = self.build_node_positions(sim, ctx)
             extras["initial_positions"] = self.get_initial_positions()
