@@ -2103,8 +2103,6 @@ def _realign_state_auxiliaries(sol, params):
                     and set(_raw_obs) == set(_base_stream_names)
                     and set(derived_observation_names) <= set(_base_plan['deliverables']))
     _base_bs = _base_plan['period_in_steps'] or streaming_block_size([])
-    # `_stream_axes` exists whenever one observation streams, and stamps whichever of them reach the result as bare arrays, whether or not the whole base run streamed.
-    _stream_stamps = any(_r is not None for _r in _reductions.values())
     # Axis names for EVERY observation, declared or followed through what it computes, and the axes each pipeline step reads, independent of which reducers stream, so a materialised observer is labelled too; the included observation module reads the same.
     _obs_axes = observation_axes(experiment, _reductions)
     _obs_dims = dict(_obs_axes.dims)
@@ -4051,15 +4049,9 @@ ${map_trials(_pmode, _pbatch, _trial_arrays)}\
     for _obs_key, _obs_val in _stacked.items():
         if _obs_val is None or str(_obs_key).startswith('_'):
             continue
-        _dims, _times = _dims_of.get(str(_obs_key)) or (), None
-% if _stream_stamps:
-        if "time" in _dims and not hasattr(_obs_val, "ts"):
-            # A streamed observation is the reducer's bare value, stamped by the period it folded on.
-            _times = _stream_times(str(_obs_key), _obs_val.shape[list(_dims).index("time") - len(_dims)], ${dt})
-% endif
         _observations_xr[_obs_key] = cells_to_grid(label_cells(
             _obs_val, _axes_info, _cell_coords, name=str(_obs_key),
-            dims=_dims, times=_times, nodes=_node_labels, n_trials=${_ensemble},
+            dims=_dims_of.get(str(_obs_key)) or (), nodes=_node_labels, n_trials=${_ensemble},
         ), _axes_info)
 % if trial_reduced_dict:
 <%
@@ -4366,10 +4358,10 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
         return _res[:, _record_idx]
     # Rejoined for reporting only: `.data` stays the measured window, `.transient` the settle, `.full` both — the same three views, now cut at the seam between two scans rather than inside one.
     _main_sel, _n_settle = _join_settle(_select_channels(result_transient), _select_channels(result))
-    main_result = SimulationResult(result=_main_sel, observations=observations, state_names=${_output_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS, ${'observation_times=_stream_axes(observations), ' if _stream_stamps else ''}n_transient=_n_settle) if (_main_sel is not None or observations is not None) else None
+    main_result = SimulationResult(result=_main_sel, observations=observations, state_names=${_output_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS, n_transient=_n_settle) if (_main_sel is not None or observations is not None) else None
     % else:
     _main_sel, _n_settle = _join_settle(result_transient, result)
-    main_result = SimulationResult(result=_main_sel, observations=observations, state_names=${result_var_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS, ${'observation_times=_stream_axes(observations), ' if _stream_stamps else ''}n_transient=_n_settle) if (_main_sel is not None or observations is not None) else None
+    main_result = SimulationResult(result=_main_sel, observations=observations, state_names=${result_var_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS, n_transient=_n_settle) if (_main_sel is not None or observations is not None) else None
     % endif
 
     results = Bunch(

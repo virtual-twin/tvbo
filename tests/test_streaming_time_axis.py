@@ -95,4 +95,4 @@ def test_stamping_did_not_disturb_the_values():
     da = _streamed(duration=50.0, period=10.0)
     # x ramps at k=1 and the observer sums it after each step, so the sample at the end of step n is 1+..+n.
     steps = (np.arange(5) + 1) * 10
-    assert np.allclose(np.asarray(da)[:, 0], steps * (steps + 1) / 2.0)
+    assert np.allclose(da.sel(variable="x", node="A"), steps * (steps + 1) / 2.0)

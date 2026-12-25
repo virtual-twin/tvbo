@@ -1,4 +1,4 @@
-"""A monitor observer that declares its output's time stamps reports one layout, ``[time, variable, node]``, wherever it is computed.
+"""A monitor observer reports one layout, ``[time, variable, node]``, wherever it is computed.
 
 The materialised monitor wraps its samples as a solution, whose readout is its one variable; a swept cell folds the same reducer in-carry. Both must hand over the same axes, so that one `dims:` declaration, or none, describes the base run and every cell. The curated ``balloon_windkessel_bold`` is such an observer; ``subsample`` and the BOLD_Balloon observer, which declare no time stamps, keep ``[time, node]``.
 """
@@ -50,15 +50,12 @@ class _Exp:
         self._source_file = None
 
 
-@pytest.mark.parametrize(
-    ("model", "dims"),
-    [("balloon_windkessel_bold", ("time", "variable", "node")), ("BOLD_Balloon", ("time", "node"))],
-)
-def test_a_monitor_names_a_variable_axis_exactly_when_it_declares_time_stamps(model, dims):
+@pytest.mark.parametrize("model", ["balloon_windkessel_bold", "BOLD_Balloon"])
+def test_a_monitor_keeps_the_variable_axis_with_or_without_declared_time_stamps(model):
     obs = CuratedObservation.from_db(model)
     obs.source = ["S_e"]
     obs.period = 2000.0
-    assert reduction_dims(resolve_reduction(obs, _Exp())) == dims
+    assert reduction_dims(resolve_reduction(obs, _Exp())) == ("time", "variable", "node")
 
 
 def _labelled(value):

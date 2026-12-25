@@ -1906,7 +1906,7 @@ def _streamed_step_code(step: Any, obs: Any, name: str, fns: dict[str, Any], dt:
 
     A step naming a declared Function is that function's call, as the materialised pipeline calls it; any other is its own equation in the authored operation order (:func:`equation_step_code`). Either way the streamed value is the materialised one bit for bit. An argument the reducer cannot supply, anything but the step's input or a literal, raises rather than being guessed.
 
-    The step is followed on the axes the reducer computes the convolution on, :data:`_REDUCTION_DIMS` of a convolution, as the materialised step is followed on its own input (:func:`_step_axes`), and an equation whose operands that lays by name is laid on them, as the materialised monitor lays its own. A function whose equation would be laid there is refused: its laid copies are the materialised monitor's, made for that monitor's input, whose axes are not the convolution's.
+    The step is followed on the axes the reducer computes the convolution on, the one variable's ``(time, node)``, as the materialised step is followed on its own input (:func:`_step_axes`), and an equation whose operands that lays by name is laid on them, as the materialised monitor lays its own. A function whose equation would be laid there is refused: its laid copies are the materialised monitor's, made for that monitor's input, whose axes are not the convolution's.
     """
     position = next(i for i, st in enumerate(pipeline) if st is step)
     step_name = pipeline_step_name(step, position)
@@ -1919,7 +1919,7 @@ def _streamed_step_code(step: Any, obs: Any, name: str, fns: dict[str, Any], dt:
     ):
         if fed:
             feeds.add(str(fed))
-    dims = _REDUCTION_DIMS["convolution"]
+    dims = ("time", "node")
     try:
         laid = _step_axes(
             step,
@@ -2520,12 +2520,16 @@ def _resolve_subsample_stream(obs: Any, experiment: Any = None) -> dict[str, Any
 # The canonical symbol an observer's expressions use for the signal it observes, bound to whatever the observation's `source` names. It is what lets an observation model be curated once and pointed at any model's state variable, the same role `x_j` plays in a curated coupling's pre_expression.
 OBSERVER_INPUT = "x"
 
+TRAJECTORY_DIMS = ("time", "variable", "node")
+"""The axes of the trajectory window a monitor reads, ``data[:, voi, :]``: a mode-coupled model's modes are folded into the variable axis, so the rank is three whatever the model."""
+
+
 _REDUCTION_DIMS = {
-    "convolution": ("time", "node"),  # HRF-Volterra BOLD: one kept sample per TR, per node
-    "stride": ("time", "node"),  # decimation: every k-th sample, per node
+    "convolution": TRAJECTORY_DIMS,  # HRF-Volterra BOLD: one kept sample per TR
+    "stride": TRAJECTORY_DIMS,  # decimation: every k-th sample
     "comoment": EDGE_DIMS,  # cumulative co-moment FC: a node-by-node matrix
-    "recurrence": ("node",),  # a folded statistic: one value per node
-    "monitor": ("time", "node"),  # a co-integrated observer emitting at its period
+    "recurrence": TRAJECTORY_DIMS[1:],  # a folded statistic: one value per node
+    "monitor": TRAJECTORY_DIMS,  # a co-integrated observer emitting at its period
     "wave": ("group", "metric"),  # grouped wave detector: per-group scalar metrics
 }
 
@@ -2575,41 +2579,20 @@ def streaming_block_size(reductions: Any, declared: Any = None, default: int = 1
 def emission_time_period(red: dict[str, Any] | None) -> int | None:
     """Integration steps between two consecutive samples of a reduction's ``time`` axis, or ``None`` for a reduction whose output has no time axis.
 
-    Having a period is not the same as reporting one sample per period: a ``wave`` detector decimates on a period and then folds those samples away, so the time axis is asked of :data:`_REDUCTION_DIMS` and only then the period of :func:`emission_period_steps`. Every stamp a streamed value receives, at codegen or in the generated module, goes through this one gate.
+    Having a period is not the same as reporting one sample per period: a ``wave`` detector decimates on a period and then folds those samples away, so the time axis is asked of :data:`_REDUCTION_DIMS` and only then the period of :func:`emission_period_steps`. The generated module stamps a streamed value by this period.
     """
     if "time" not in reduction_dims(red):
         return None
     return emission_period_steps(red)
 
 
-def emission_times(red: dict[str, Any] | None, n_samples: int, dt: float) -> list[float] | None:
-    """The measurement-clock timestamp of each of ``n_samples`` output samples, or ``None`` for a reduction with no time axis.
-
-    A sample covers the period that ENDS at its timestamp -- sample m spans ``(m*period, (m+1)*period]`` and is stamped at the last step of it, established by perturbation on the pipeline monitor (a delta at measured step 250 is the last that moves sample 0; step 251 is the first that moves sample 1). Anchored to measurement, so the first sample lands one whole period after t = 0 whatever settle preceded the window. The period is :func:`emission_time_period`'s.
-    """
-    period = emission_time_period(red)
-    if period is None:
-        return None
-    return [(m + 1) * period * float(dt) for m in range(int(n_samples))]
-
-
-def streaming_time_periods(obs_list: list[dict[str, Any]]) -> dict[str, int | None]:
-    """Each streamed observation's :func:`emission_time_period`, keyed by name in declaration order.
-
-    *obs_list* is the observation template's resolved list; an entry streams when it carries a ``reduction``. The generated module stamps its streamed values from this table and nothing else, so a reduction without a time axis is never handed a time coordinate.
-    """
-    return {o["name"]: emission_time_period(o["reduction"]) for o in obs_list if o.get("reduction") is not None}
-
-
 def reduction_dims(red: dict[str, Any] | None) -> tuple:
     """The axis names a reduction's output carries.
 
-    A reduction's output shape is fixed by its kind, so its axes are named here — where the reducer is chosen — and travel with it to the result container. Naming them at the point of production is what keeps a reduced observation keyed like every other tvbo array without anyone re-deriving the axes from shape afterwards, which cannot distinguish (say) a frequency-by-node spectrum from a node-by-node matrix. A monitor that stamps its samples reports a solution, so its readout keeps the variable axis of :data:`TRAJECTORY_DIMS`, in the materialised monitor and in a streamed fold alike.
+    A reduction's output shape is fixed by its kind, so its axes are named here — where the reducer is chosen — and travel with it to the result container. Naming them at the point of production is what keeps a reduced observation keyed like every other tvbo array without anyone re-deriving the axes from shape afterwards, which cannot distinguish (say) a frequency-by-node spectrum from a node-by-node matrix. A reduction of a model variable keeps the variable axis of :data:`TRAJECTORY_DIMS`, streamed or materialised.
     """
     if not red:
         return ()
-    if red.get("kind") == "monitor" and red.get("variable_axis"):
-        return TRAJECTORY_DIMS
     return _REDUCTION_DIMS.get(str(red.get("kind")), ())
 
 
@@ -2623,10 +2606,6 @@ Keyed to a KIND rather than to axis names, so a step and the streaming reducer t
 
 A step carrying only an ``equation`` has the axes :func:`equation_dims` follows by name through its expression, unless its identity has a kind here, as the curated ``FCMatrix`` has. A named step (``callable``/``function``, or a bare ``name``) is an opaque operation of the same rank or another: ``compute_fc`` turns a ``(time, node)`` trajectory into a node-by-node matrix, so propagating the source's axes through it would hang the node labels on the column axis and call the row axis ``time``. A named step absent from this table has the axes its function declares in ``output_dims`` (:func:`tvbo.codegen.dims.declared_output_dims`), and one that declares none leaves the observation unlabelled rather than guessed.
 """
-
-
-TRAJECTORY_DIMS = ("time", "variable", "node")
-"""The axes of the trajectory window a monitor reads, ``data[:, voi, :]``: a mode-coupled model's modes are folded into the variable axis, so the rank is three whatever the model."""
 
 
 def _source_names(obs: Any) -> list[str]:
@@ -3012,7 +2991,7 @@ _COLLAPSING_AGGREGATIONS = frozenset({"mean", "variance", "std", "first_passage"
 def _aggregation_dims(obs: Any, obs_by_name: dict[str, Any]) -> tuple:
     """The axes a post-scan aggregation over a model variable leaves: a length-one variable axis, one column per node.
 
-    The materialised path reads the trajectory as ``data[:, voi:voi + 1, :]``, the source's own column kept as an axis, and collapses time, so the value is ``(variable, node)``; its ``reduce: streaming`` twin drops the variable axis and is named by :func:`reduction_dims` instead. A pipeline, an observer, an external ``class_reference`` monitor (which returns its own series and ignores ``aggregation``), a streamed observation and a source that is itself an observation or a network constant each have a shape of their own and are not named here.
+    The materialised path reads the trajectory as ``data[:, voi:voi + 1, :]``, the source's own column kept as an axis, and collapses time, so the value is ``(variable, node)``, as its ``reduce: streaming`` twin's is (:func:`reduction_dims`). A pipeline, an observer, an external ``class_reference`` monitor (which returns its own series and ignores ``aggregation``), a streamed observation and a source that is itself an observation or a network constant each have a shape of their own and are not named here.
     """
     agg = get_attr(obs, "aggregation", None)
     agg = str(getattr(agg, "value", agg) or "").lower()
@@ -3108,12 +3087,24 @@ def observation_dims(experiment: Any, reductions: dict[str, Any] | None = None) 
 
 
 def observable_dims(exploration: Mapping[str, Any], experiment: Any, dims: Mapping[str, tuple]) -> tuple | None:
-    """The axes of the ``observable:`` of *exploration*, as the template parses it, or None where nothing declares them: those *dims* gives the observation it names, else those the function it calls declares in ``output_dims`` on the observations passed to it."""
-    if exploration.get("observable"):
-        return dims.get(exploration["observable"])
-    declared = get_attr(functions_by_name(experiment).get(str(exploration.get("observable_func"))), "output_dims")
-    passed = {a["name"]: dims.get(a.get("obs")) for a in exploration.get("observable_args", ())}
-    return None if declared is None else declared_output_dims(declared, passed)
+    """The axes of the ``observable:`` of *exploration*, as the template parses it: those *dims* gives the observation it names, None where it gives none, else those the scoring function it calls leaves on the observations passed to it, followed through its equation or declared in its ``output_dims``.
+
+    Raises:
+        ValueError: Nothing states the axes of the scoring function's output.
+    """
+    from sympy import Function, Symbol
+
+    if not exploration.get("observable_func"):
+        return dims.get(exploration.get("observable"))
+    name, functions = str(exploration["observable_func"]), functions_by_name(experiment)
+    env = {a["name"]: () if "literal" in a else dims.get(a["obs"]) for a in exploration["observable_args"]}
+    call = Function(name)(*map(Symbol, env))
+    axes = expression_dims(_followed_calls(call, functions), env, _call_axes(functions))
+    if axes is None:
+        raise ValueError(
+            f"exploration {exploration['name']!r} scores its cells by {name!r}, and neither its equation nor `output_dims` states the axes of what it returns. Declare them on the function, `output_dims: {{}}` for one number."
+        )
+    return axes
 
 
 def _partition_group_count(pdef: dict[str, Any], gather: str) -> int:
@@ -3611,8 +3602,6 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
         # 'monitor' emits every period_steps into a time series; 'recurrence' folds the whole run into one value per node. Both render from the same observer context.
         "kind": "monitor" if period_steps else "recurrence",
         "period_steps": period_steps,
-        # A monitor that stamps its samples reports a solution, its readout the one variable of [time, variable, node].
-        "variable_axis": bool(period_steps and get_attr(get_attr(obs, "time_stamps"), "rhs")),
         "observer_step": observer_step,  # the step the observer advances on and reads as `dt`, or None for the integration step
         "substeps": substeps,  # observer steps inside each integration step (its input repeated)
         "stride": stride,  # integration steps per observer step (every stride-th input taken)

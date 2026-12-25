@@ -13,7 +13,7 @@ from tvbo.templates.tvboptim.utils import (
     node_label as _node_label, node_const as _node_const, collect_network_node_arrays,
     used_const as _used_const, collect_used_argument_arrays,
     functions_by_name as _functions_by_name, reduction_has_memory, pipeline_step_name, kernel_support_steps as _kernel_support_steps, kernel_sample_count as _kernel_sample_count,
-    _assert_transient_on_sample_grid, assert_measured_window_is_stable, streaming_time_periods,
+    _assert_transient_on_sample_grid, assert_measured_window_is_stable, emission_time_period,
     monitor_class_name, kernel_arguments, render_jax_default, obs_sources, obs_equation, called_name, observations_read,
 )
 
@@ -794,11 +794,7 @@ ${render_observer_states(red['states'], _vc, ' ' * 8)}\
             _st = jax.lax.scan(_step, _st, block[_n_full * _period:])[0]
         return (*_st, _out, _count + _n_full)
     def _finalize(acc):
-% if red.get('variable_axis'):
-        return acc[-2][skip // _every:][:, None, :]   # the samples past the transient
-% else:
         return acc[-2][skip // _every:]   # the sample buffer, past the transient
-% endif
     return (_init, _update, _finalize)
 % else:
 <% _counters = "jnp.array(0), jnp.array(0)" + (", jnp.maximum(jnp.array(n_steps) - %d, 0)" % tail if tail else "") %>\
@@ -1097,7 +1093,37 @@ from ${module} import ${class_name} as _Ext${class_name}
 % endfor
 
 <% _all_obs_dims, _all_step_dims, _all_step_laid = axes if axes is not None else _observation_axes(experiment, reductions) %>\
-<% _kernel_reach = [] %>\
+<%
+    _kernel_reach = []
+    _folded = {
+        o['name']: (
+            o['output_variable_name'].format(name=o['sources'][0]) if 'variable' in (_all_obs_dims.get(o['name']) or ()) else None,
+            emission_time_period(o['reduction']),
+        )
+        for o in obs_list if o.get('reduction') is not None
+    }
+%>\
+% if _folded:
+_FOLDED = ${repr(_folded)}
+"""What each reduced observation reports beside its values: the name of the variable it observes, ``None`` where its axes hold no variable, and the integration steps between two of its samples, ``None`` where it folds time away."""
+
+
+def _folded_observation(name, value, dt):
+    """The observation *name* as every path reports it, from the *value* its reducer finalized: with its variable axis before the node axis, the variable's name and its sample times.
+
+    Sample m covers the period ``(m*period, (m+1)*period]`` of the measured window and is stamped at its end. A value with neither a variable nor a time axis, such as a node-by-node matrix, is returned as it is.
+    """
+    _variable, _period = _FOLDED[name]
+    if _variable is None and _period is None:
+        return value
+    return ObservationResult(
+        ys=value if _variable is None else value[..., None, :],
+        ts=None if _period is None else (jnp.arange(value.shape[0]) + 1) * _period * dt,
+        variable_names=None if _variable is None else (_variable,),
+    )
+
+
+% endif
 <% memory_monitors = set() if memory_monitors is None else memory_monitors %>\
 % for obs in obs_list:
 <%
@@ -1320,17 +1346,16 @@ class ${class_name}(AbstractMonitor):
 % endif
         _acc = _init(_data[0], _data.shape[0])
         _acc = _update(_acc, _data)
+        _observed = _folded_observation(${repr(obs_name)}, _finalize(_acc), self.dt)
 <% _ts_code = time_stamps_code(obs, obs_name) %>\
 % if _ts_code:
-        # A declared time axis makes the readout a solution laid out [time, variable, node], the readout its one variable.
-        _final = _finalize(_acc)${'' if _red.get('variable_axis') else '[:, None, :]'}
+        _final = _observed.ys
         _time = result.time[_skip:] if getattr(result, "time", None) is not None else None
         _n_out = _final.shape[0]
         _ts = ${_ts_code}
-        _names = _kept_variable_names(result, slice(${state_idx}, ${state_idx} + 1), ${repr(obs['output_variable_name'])})
-        return NativeSolution(ts=_ts, ys=_final, dt=${observation_scalars(obs)['period']}, variable_names=_names)
+        return NativeSolution(ts=_ts, ys=_final, dt=${observation_scalars(obs)['period']}, variable_names=_observed.variable_names)
 % else:
-        return _finalize(_acc)
+        return _observed
 % endif
 % if _carries:
 
@@ -1974,49 +1999,8 @@ class ${class_name}(AbstractMonitor):
                   for o in obs_list if o.get('reduction') is not None]
     _warmed_streams = [o['name'] for o in obs_list
                        if (o.get('reduction') or {}).get('kind') == 'convolution']
-    _stream_periods = streaming_time_periods(obs_list)
 %>
 % if _streaming:
-
-
-_STREAMING_PERIODS = {
-% for _sname, _speriod in _stream_periods.items():
-    ${repr(_sname)}: ${repr(_speriod)},
-% endfor
-}
-"""Integration steps between consecutive samples of each streamed observable, or ``None`` where it folds time away.
-
-What a caller stamps its values with. A streamed reducer returns bare arrays -- it has no `ts` the way a materialised `ObservationResult` does -- so the grid has to come from the reduction that produced them, and deriving it a second time at the packing site is how a reported timestamp comes to disagree with the sample it labels.
-"""
-
-
-def _stream_times(name, n_samples, dt):
-    """The measurement-clock timestamp of each of a streamed observable's samples, or ``None`` where it has no time axis.
-
-    A sample covers the period that ENDS at its timestamp: sample m spans ``(m*period, (m+1)*period]``, so the first lands one whole period after t = 0 whatever settle preceded the window. Same rule the pipeline monitor's own axis follows, which is what lets a streamed observable and a materialised one be compared sample for sample.
-    """
-    _period = _STREAMING_PERIODS.get(name)
-    if _period is None:
-        return None
-    return (jnp.arange(int(n_samples)) + 1) * _period * dt
-
-
-def _stream_axes(values, dt=${repr(float(dt))}):
-    """The measurement-clock grid for each streamed observable that reports on one, keyed by name.
-
-    *values* is whatever holds the observables -- the reducer's own dict, or the ``Bunch`` the result carries -- and anything already stamped (a materialised ``ObservationResult``) is left alone rather than given a second answer.
-
-    What the result container labels a streamed observable's ``time`` axis with. A materialised observation arrives as an ``ObservationResult`` carrying its own ``ts``; a streamed one is the reducer's bare value, so the container gives it a ``time`` DIMENSION from the reduction's declared axes and then has nothing to put on it -- an axis that announces itself and cannot say what any of its values are. Built from `_STREAMING_PERIODS`, the period the reducer actually folded on, so the stamp cannot drift from the sample it names. A reduction that folds time away contributes nothing.
-    """
-    _axes = {}
-    for _name, _period in _STREAMING_PERIODS.items():
-        _v = values.get(_name) if hasattr(values, "get") else getattr(values, _name, None)
-        if _period is None or _v is None or getattr(_v, "ndim", 0) == 0 or hasattr(_v, "ts"):
-            continue
-        _ts = _stream_times(_name, len(_v), dt)
-        if _ts is not None:
-            _axes[_name] = _ts
-    return _axes
 
 
 _STREAMING_WARMUP_STEPS = max([${", ".join("_warmup_%s" % _n for _n in _warmed_streams) or "0"}])
@@ -2060,10 +2044,11 @@ def _stream_reduction(names, dt, skip=0, settle=None, progress=False):
 
     Every site that streams -- a base run's measured window, an exploration cell, a bundle of trajectory-free observables, the fold after tuning -- differs only in which names it folds, where its settle rows come from, and whether it reports progress; each one composing the triples itself is how the four came to pass `skip` and `settle` in three different combinations. *names* are folded in the order given, which is the order `_compose_reducers` returns their values in, so a caller may zip its own name list against the result. Each factory takes `skip`, `settle` and `progress` whether or not it has any use for them, so no site has to know which kind of reducer a name resolves to.
     """
-    return _compose_reducers(*[
+    _init, _update, _finalize = _compose_reducers(*[
         _STREAMING_REDUCERS[_n][0](_STREAMING_REDUCERS[_n][1], dt, skip=skip, settle=settle, progress=progress)
         for _n in names
     ])
+    return _init, _update, lambda accs: tuple(_folded_observation(_n, _v, dt) for _n, _v in zip(names, _finalize(accs)))
 % endif
 
 

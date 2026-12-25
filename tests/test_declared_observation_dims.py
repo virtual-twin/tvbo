@@ -38,15 +38,21 @@ def test_an_observation_that_declares_nothing_stays_absent():
 
 def test_a_declared_axis_reaches_the_array_through_its_wrapper():
     """A pipeline observation arrives wrapped, and labelling only bare arrays left exactly those unlabelled."""
-    wrapped = ObservationResult(ys=np.arange(4, dtype=float))
+    wrapped = SimpleNamespace(ys=np.arange(4, dtype=float))
     res = SimulationResult(
         observations={"peak_frequencies": wrapped},
         nodes=LABELS,
         observation_dims={"peak_frequencies": ("node",)},
     )
-    got = res.observations["peak_frequencies"].data
+    got = res.observations["peak_frequencies"].ys
     assert got.dims == ("node",)
     assert list(got.coords["node"].values) == LABELS
+
+
+def test_an_observation_that_carries_only_its_array_is_that_array():
+    observed = ObservationResult(ys=np.arange(4, dtype=float), ts=None, variable_names=None)
+    res = SimulationResult(observations={"rate": observed}, nodes=LABELS, observation_dims={"rate": ("node",)})
+    assert res.observations["rate"].dims == ("node",)
 
 
 def test_the_wrapper_keeps_its_other_outputs():
