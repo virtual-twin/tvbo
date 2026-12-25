@@ -76,7 +76,7 @@ def experiment_digest(experiment) -> str:
 def _requirements(declared=()) -> list[datamodel.SoftwareRequirement]:
     """The versions this run actually imported, read from the interpreter rather than from a lockfile.
 
-    A pinned requirement is what was asked for; what ran is the version the loaded module states, and what ``importlib.metadata`` reports for a package that is not loaded or states none, since the metadata of an editable install keeps the version it was installed at. That is the claim a provenance record has to be able to make. The packages the study declares (its ``environment`` and those of its analyses and experiments) are recorded alongside the framework's, so every package the study declared it needs can be compared against the one that was installed.
+    A pinned requirement is what was asked for; what ran is the version the loaded module states, and what ``importlib.metadata`` reports for a package that is not loaded or states none, since the metadata of an editable install keeps the version it was installed at. That is the claim a provenance record has to be able to make. The packages the study declares (its ``environment`` and those of its analyses and experiments) are recorded alongside the framework's, so every package the study declared it needs can be compared against the one that was installed. AUTO-07p is a source tree and no Python distribution, so a run that loaded it records the commit of that tree (:func:`auto_revision`).
     """
     from importlib.metadata import PackageNotFoundError, version
 
@@ -87,6 +87,8 @@ def _requirements(declared=()) -> list[datamodel.SoftwareRequirement]:
         except PackageNotFoundError:
             continue
         found.append(datamodel.SoftwareRequirement(name=name, version=str(stated)))
+    if "auto" in sys.modules and (revision := auto_revision()):
+        found.append(datamodel.SoftwareRequirement(name="AUTO-07p", version=revision))
     return found
 
 
@@ -134,6 +136,33 @@ def _git(folder: Path, *arguments: str) -> str | None:
         return None
 
 
+def _repository(folder: Path) -> tuple[Path, str] | None:
+    """The root of the repository *folder* is in and the commit it is at, or ``None`` where git reports none."""
+    if (found := _git(folder, "rev-parse", "--show-toplevel", "HEAD")) is None:
+        return None
+    top, commit = found.splitlines()
+    return Path(top), commit
+
+
+AUTO_REVISION_FILE = "REVISION"
+"""The file at the root of an AUTO-07p tree that states its commit, which an image build writes before it drops the tree's repository."""
+
+
+def auto_revision() -> str | None:
+    """The commit of the AUTO-07p tree at ``AUTO_DIR``: what the tree says (:data:`AUTO_REVISION_FILE`), else the commit of the repository the tree is the root of, with ``-dirty`` where git reports a change in a file it tracks. ``None`` where ``AUTO_DIR`` is unset or neither can be read."""
+    if not os.environ.get("AUTO_DIR"):
+        return None
+    tree = Path(os.environ["AUTO_DIR"]).resolve()
+    if (tree / AUTO_REVISION_FILE).is_file():
+        return (tree / AUTO_REVISION_FILE).read_text(encoding="utf-8").strip() or None
+    repository = _repository(tree)
+    changed = _git(tree, "status", "--porcelain", "--untracked-files=no")
+    if repository is None or changed is None or repository[0].resolve() != tree:
+        return None
+    commit = repository[1]
+    return f"{commit}-dirty" if changed.strip() else commit
+
+
 def _code_directories(plan: Path, root: Path) -> set[Path]:
     """The directories the code of the study at *root* that *plan* declares is in: the study's own, the one beside *plan*, and the local one a ``code_source`` names. A ``code_source`` in git states its own version."""
     from tvbo.utils import _resolve_code_source
@@ -152,10 +181,9 @@ def plan_revision(plan: Path, root: Path) -> str | None:
     plan, root = Path(plan).resolve(), Path(root).resolve()
     if (kit := kit_of(plan)) is not None:
         return (kit / REVISION_FILE).read_text(encoding="utf-8").strip() or None
-    found = _git(plan.parent, "rev-parse", "--show-toplevel", "HEAD")
-    if found is None:
+    if (repository := _repository(plan.parent)) is None:
         return None
-    top, commit = found.splitlines()
+    top, commit = repository
     status = _git(top, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames")
     if status is None:
         return None
