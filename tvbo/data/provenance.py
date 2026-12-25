@@ -128,19 +128,15 @@ AUTO_REVISION_FILE = "REVISION"
 
 def auto_revision() -> str | None:
     """The commit of the AUTO-07p tree at ``AUTO_DIR``: what the tree says (:data:`AUTO_REVISION_FILE`), else the commit of the repository the tree is the root of, with ``-dirty`` where git reports a change in a file it tracks. ``None`` where ``AUTO_DIR`` is unset or neither can be read."""
-    if not os.environ.get("AUTO_DIR"):
+    tree = os.environ.get("AUTO_DIR")
+    if not tree:
         return None
-    tree = Path(os.environ["AUTO_DIR"]).resolve()
-    if (tree / AUTO_REVISION_FILE).is_file():
-        return (tree / AUTO_REVISION_FILE).read_text(encoding="utf-8").strip() or None
-    found = _git(tree, "rev-parse", "--show-toplevel", "HEAD")
-    changed = _git(tree, "status", "--porcelain", "--untracked-files=no")
-    if found is None or changed is None:
+    stated = Path(tree, AUTO_REVISION_FILE)
+    if stated.is_file():
+        return stated.read_text(encoding="utf-8").strip() or None
+    if not Path(tree, ".git").exists():
         return None
-    top, commit = found.splitlines()
-    if Path(top).resolve() != tree:
-        return None
-    return f"{commit}-dirty" if changed.strip() else commit
+    return (_git(Path(tree), "describe", "--always", "--dirty", "--abbrev=40", "--exclude=*") or "").strip() or None
 
 
 def _code_directories(plan: Path, root: Path) -> set[Path]:
