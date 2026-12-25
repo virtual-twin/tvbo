@@ -92,7 +92,7 @@ def _fill_parameters_only_nodes_state(experiment) -> None:
         stated = [BaseAdapter.parse_node_parameters(node) for node in nodes]
         for key, parameter in models[name].parameters.items() if name in models else ():
             values = [own.get(key) for own in stated]
-            if parameter.value is None and None not in values:
+            if None not in values and parameter.value is None:
                 parameter.value = values[0]
 
 
