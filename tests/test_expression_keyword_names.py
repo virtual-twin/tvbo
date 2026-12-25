@@ -179,7 +179,7 @@ def test_an_experiment_s_code_generation_refuses_its_model_declaring_a_reserved_
 )
 def test_the_cuda_kernel_refuses_a_model_declaring_a_name_it_cannot_declare_too(word, meaning):
     experiment = _experiment()
-    experiment.dynamics.parameters[word] = {"value": 3.0}
+    experiment.dynamics.add_parameter(word, value=3.0)
     with pytest.raises(ValueError, match=f"'Decay' declares '{word}', {meaning}"):
         experiment.render_code("rateml-cuda")
 
