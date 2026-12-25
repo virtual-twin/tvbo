@@ -11,6 +11,8 @@ import pytest
 
 from tvbo.adapters.bifurcationkit import BifurcationKitAdapter
 
+from .test_continuation_and_base_fixes import AutoSolution
+
 
 def _branch(source_point, name="po"):
     """A minimal periodic-orbit BranchSwitch stand-in: only what `_prepare_branch` reads."""
@@ -163,22 +165,12 @@ def test_pyrates_counts_a_hopf_index_from_one():
     from tvbo.adapters.pyrates_bifurcation import PyRatesBifurcationAdapter
 
     started = []
-    ode = SimpleNamespace(run=lambda **kw: started.append(kw["starting_point"]) or (None, None))
-    adapter = PyRatesBifurcationAdapter(SimpleNamespace())
-    adapter._find_special_points = lambda ode, cont, kind: [f"{kind}{k}" for k in (1, 2, 3)]
-    cont = SimpleNamespace(
-        bothside=False,
-        ds=None,
-        ds_min=None,
-        ds_max=None,
-        max_steps=None,
-        tol_stability=None,
-        newton_tol=None,
-        newton_max_iterations=None,
-    )
+    ode = SimpleNamespace(run=lambda **kw: started.append(kw["starting_point"]) or (None, "R"))
+    run = [SimpleNamespace(labels=SimpleNamespace(by_label={"HB": dict.fromkeys((4, 7, 9))}))]
     for source, expected in (("hopf:1", ["HB1"]), ("hopf:-1", ["HB3"]), ("hopf:all", ["HB1", "HB2", "HB3"])):
         started.clear()
-        adapter._run_branch(ode, "param", _branch(source), cont, "p", 0.0, 1.0)
+        adapter = PyRatesBifurcationAdapter(SimpleNamespace())
+        adapter._run_branch(ode, run, _branch(source), SimpleNamespace(bothside=False), ("p", 0.0, 1.0))
         assert started == expected, source
 
 
@@ -187,24 +179,13 @@ def test_auto_restarts_codim2_from_the_parsed_points():
 
     class Bundle(list):
         def __call__(self, label):
-            return label
+            return AutoSolution(label)
 
     bundle = Bundle([SimpleNamespace(labels=SimpleNamespace(by_label={"LP": {5: None, 9: None}, "HB": {7: None}}))])
     restarted = []
     auto = SimpleNamespace(run=lambda **kw: restarted.append(kw["data"]) or "R", sv=lambda *a: None, merge=lambda r: r)
     fps = [SimpleNamespace(name=n, domain=SimpleNamespace(lo=0.0, hi=1.0)) for n in ("p", "C")]
-    kwargs_eq = {
-        "EPSL": 1e-7,
-        "EPSU": 1e-7,
-        "ITNW": 5,
-        "ITMX": 9,
-        "EPSS": 1e-5,
-        "RL0": 0.0,
-        "RL1": 1.0,
-        "DSMAX": 0.1,
-        "DSMIN": 1e-6,
-        "IADS": 1,
-    }
+    kwargs_eq = {"RL0": 0.0, "RL1": 1.0}
     model = SimpleNamespace(parameters={})
     for source, expected in (("fold:all", ["LP1", "LP2"]), ("fold:-1", ["LP2"]), ("hopf:1", ["HB1"])):
         restarted.clear()

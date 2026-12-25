@@ -91,7 +91,7 @@ Left unset, a periodic-orbit branch starts from every Hopf point (`"hopf:all"`) 
 | Backend | Language | Strengths | Caveats |
 |---------|----------|-----------|---------|
 | **AUTO-07p** | Fortran | mature, robust, periodic-orbit continuation, two-parameter | requires Fortran toolchain; clunky scripting |
-| **PyCoBi / PyRates** | Python wrapper around AUTO-07p | declarative model spec | requires `NDIM >= 2` |
+| **PyCoBi / PyRates** | Python wrapper around AUTO-07p | declarative model spec | requires Fortran toolchain |
 | **BifurcationKit.jl** | Julia | modern, GPU-friendly, large-scale, BifurcationKit's Newton-Krylov solvers | needs Julia + juliacall |
 | **MatCont** | MATLAB | normal-form coefficients, codim-2 detection | not free, not auto-callable from TVBO |
 

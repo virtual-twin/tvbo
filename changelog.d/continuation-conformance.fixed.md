@@ -1,0 +1,5 @@
+- `pyrates-bifurcation` reads the stability of every step from AUTO-07p. It took a step as stable unless a labelled point next to it said otherwise, so unstable stretches were drawn as stable.
+- `pyrates-bifurcation` returns every cycle of a branch of periodic orbits, with its period and its waveform, and the branches of a system of one state variable. It returned every tenth cycle without a period and refused such a system.
+- The script `render_code("pyrates-bifurcation")` returns runs. It deleted AUTO-07p's constants before it used them.
+- `auto-07p` returns every state variable. It lost those beyond the sixth, and a parameter or a state whose name is longer than 13 characters.
+- The minimum of a cycle is that of the same cycle on `auto-07p`. It was that of the cycle nearest in the parameter, which past a fold of cycles is another one, or the negative of the maximum.

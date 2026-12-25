@@ -1,0 +1,3 @@
+- `auto-07p` and `pyrates-bifurcation` run a continuation with the same constants where it declares none: a first step of 0.01, steps between 1e-6 and 0.05, 1000 steps, and the mesh of the branch's `discretization`, which both ignored.
+- The period of a cycle is `period` on every continuation backend. `auto-07p` called it `PERIOD`.
+- `BifurcationResult.from_pycobi` is gone; `from_auto` reads the run of either AUTO backend.

@@ -128,17 +128,6 @@ def _param_values(model) -> dict[str, float]:
     return out
 
 
-def _free_parameter(cont, model):
-    """``(name, p_min, p_max)`` of *cont*'s free parameter, bounded as `ContinuationAdapter.parameter_bounds` resolves it."""
-    from tvbo.utils import as_list
-
-    first = as_list(cont.free_parameters)[0]
-    return (
-        str(first.name),
-        *ContinuationAdapter.parameter_bounds(first, model, f"continuation {getattr(cont, 'name', None)!r}"),
-    )
-
-
 def _state_jacobian(model, continuation) -> dict | None:
     """The nonzero entries of the Jacobian ``DFDU`` of *model*'s single node, keyed by 0-based ``(equation, state variable)``, where *continuation* declares a two-parameter branch; else ``None``.
 
@@ -160,47 +149,6 @@ def _state_jacobian(model, continuation) -> dict | None:
     return entries
 
 
-_NEWTON_CONSTANTS = ContinuationAdapter.AUTO_NEWTON_CONSTANTS
-
-_SCHEMA_CONSTANTS = {
-    "NMX": "max_steps",
-    "DS": "ds",
-    "DSMAX": "ds_max",
-    "DSMIN": "ds_min",
-    **{key: slot for key, (slot, _, _) in _NEWTON_CONSTANTS.items()},
-}
-"""The continuation slot each AUTO constant a continuation can declare is read from; every other constant is this backend's own."""
-
-
-def _cont_par(cont, key, default=None):
-    """The AUTO constant *key* as *cont* declares it through its slot (`_SCHEMA_CONSTANTS`), else *default*."""
-    declared = getattr(cont, _SCHEMA_CONSTANTS[key], None) if cont is not None else None
-    return default if declared is None else declared
-
-
-def _branch_par(cont, nested, key, default):
-    """One AUTO constant for a branch run of *cont*: its *nested* continuation's declaration, else *cont*'s (`ContinuationAdapter.setting`), else *default*, this backend's own for that kind of run."""
-    value = ContinuationAdapter.setting(key, nested, cont, read=_cont_par)
-    return default if value is None else value
-
-
-def _branch_run_constants(cont, nested, ds_max: float) -> dict:
-    """The AUTO constants every run of a branch of *cont* is given: its step sizes and Newton settings as the *nested* continuation or *cont* declares them (`_branch_par`), *ds_max* the largest step where neither does, and a solution saved at every step."""
-    return dict(
-        EPSS=1e-5,
-        ISP=2,
-        NMX=int(_branch_par(cont, nested, "NMX", 400)),
-        NPR=1,
-        DS=float(_branch_par(cont, nested, "DS", 0.01)),
-        DSMAX=float(_branch_par(cont, nested, "DSMAX", ds_max)),
-        DSMIN=float(_branch_par(cont, nested, "DSMIN", 1e-6)),
-        IADS=1,
-        MXBF=50,
-        IID=0,
-        **{key: cast(_branch_par(cont, nested, key, default)) for key, (_, cast, default) in _NEWTON_CONSTANTS.items()},
-    )
-
-
 def _po_branches(cont) -> dict:
     """*cont*'s periodic-orbit branches keyed by name: every branch `ContinuationAdapter.is_codim2` does not read as two-parameter."""
     return {
@@ -220,6 +168,12 @@ def _fresh_start() -> dict:
     return {"c": parseC.parseC(), "s": None}
 
 
+def start_solution(solution):
+    """The AUTO *solution*, renumbered so that the run started from it counts anew: AUTO counts branches and labels on through every run started from another, and its files hold no branch number above 9999."""
+    solution["BR"] = solution["LAB"] = 1
+    return solution
+
+
 def _run_both_ways(auto, kwargs, bothside):
     """``auto.run(**kwargs)``, merged with the same run at ``-DS`` where *bothside*."""
     result = auto.run(**kwargs)
@@ -233,46 +187,6 @@ def _warn_skipped(branch, point: str, error: Exception) -> None:
     import warnings
 
     warnings.warn(f"Continuation of branch {str(branch)!r} from {point} failed: {type(error).__name__}: {error}", stacklevel=3)
-
-
-def _n_labelled(bundle, label: str) -> int:
-    """How many special points labelled *label* the AUTO *bundle* carries across all its branches, which is the range AUTO's 1-based ordinals (``HB2``) address."""
-    return sum(len(branch.labels.by_label.get(label, {}) or {}) for branch in bundle)
-
-
-def _orbit_profiles(solutions, sv_names, n_phase=101):
-    """Every periodic solution resampled onto one shared phase grid, as ``[n_steps, n_phase, n_vars]``.
-
-    AUTO meshes each orbit adaptively, so the raw profiles have different lengths and cannot be stacked; interpolating each onto the same normalised phase makes them one array the result container can store.
-    """
-    import numpy as np
-
-    grid = np.linspace(0.0, 1.0, n_phase)
-    profiles = []
-    for solution in solutions:
-        values = np.asarray(solution.coordarray, dtype=float)
-        names = list(solution.coordnames)
-        if values.ndim != 2 or not all(sv in names for sv in sv_names):
-            return None
-        phase = np.asarray(solution.indepvararray, dtype=float)
-        if phase.size == 0 or phase.size != values.shape[1]:
-            return None
-        span = phase[-1] - phase[0]
-        phase = (phase - phase[0]) / span if span else np.linspace(0.0, 1.0, phase.size)
-        profiles.append(np.column_stack([np.interp(grid, phase, values[names.index(sv)]) for sv in sv_names]))
-    return np.asarray(profiles) if profiles else None
-
-
-def _carry_profiles(branch, run, model) -> None:
-    """Give *branch*, a branch of periodic solutions, the profiles of its AUTO *run* as ``orbit_profiles``, with *model* naming their variables.
-
-    AUTO returns each periodic solution as a full profile over one period and its branch table keeps only per-variable extrema, so the profiles go with the branch for any observable of the orbit.
-    """
-    profiles = _orbit_profiles(run(), list(model.state_variables))
-    if profiles is not None and len(profiles) == branch.n_steps:
-        branch.orbit_profiles = profiles
-        if getattr(branch, "model", None) is None:
-            branch.model = model
 
 
 class NumContAdapter(ContinuationAdapter):
@@ -341,7 +255,7 @@ class NumContAdapter(ContinuationAdapter):
         npar = max(_auto_par_index(len(model.parameters) - 1), 12) if model.parameters else 12
         par_vals = _param_values(model)
         u0 = _initial_state_dict(model, cont)
-        fp_name, p_min, p_max = _free_parameter(cont, model)
+        fp_name, p_min, p_max = self.free_parameter(cont, model)
 
         # AUTO needs the source file path WITHOUT the .f90 extension
         source_stub = os.path.join(workdir, "model")
@@ -358,22 +272,12 @@ class NumContAdapter(ContinuationAdapter):
             U=u0,
             ICP=[fp_name],
             IPS=1,
-            ISP=2,
             ISW=1,
             ILP=1,
-            IADS=1,
-            IAD=1,
             IID=0,
-            EPSS=1e-5,
-            **{key: cast(_cont_par(cont, key, default)) for key, (_, cast, default) in _NEWTON_CONSTANTS.items()},
             RL0=p_min,
             RL1=p_max,
-            NMX=int(_cont_par(cont, "NMX", 1000)),
-            NPR=10,
-            DS=float(_cont_par(cont, "DS", 0.005)),
-            DSMAX=float(_cont_par(cont, "DSMAX", 0.05)),
-            DSMIN=float(_cont_par(cont, "DSMIN", 1e-6)),
-            MXBF=50,
+            **self.auto_constants(cont),
             # Every run restarted from this one inherits JAC: -1 where the source carries DFDU, else AUTO differences FUNC.
             JAC=-1 if context["jacobian"] else 0,
         )
@@ -389,31 +293,33 @@ class NumContAdapter(ContinuationAdapter):
             cycle_folds = []
             cycles_below = []
             for po_name, po_branch in _po_branches(cont).items():
-                po_cont = getattr(po_branch, "continuation", None)
                 hopf_index = self.periodic_orbit_source(po_branch)
                 below = self.cycle_branches(po_branch, cont)
                 starts = {value for value in map(self.source_value, below.values()) if value is not None}
-                for ordinal in self.select_points(range(1, _n_labelled(R_eq, "HB") + 1), hopf_index):
+                for point in self.auto_points(R_eq, "HB", hopf_index):
                     kwargs_po = dict(
-                        data=R_eq(f"HB{ordinal}"),
+                        data=start_solution(R_eq(point)),
                         IPS=2,
                         ISW=1,
                         ICP=[fp_name, "PERIOD"],
                         RL0=p_min,
                         RL1=p_max,
                         UZR={fp_name: sorted(starts)} if starts else {},
-                        **_branch_run_constants(cont, po_cont, 0.1),
+                        **self.auto_constants(po_branch.continuation, cont),
+                        **self.auto_mesh(po_branch),
                     )
                     R_po = _run_both_ways(auto, kwargs_po, self.bothside(po_branch))
-                    run_name = f"{po_name}_HB{ordinal}"
+                    run_name = f"{po_name}_{point}"
                     auto.sv(R_po, run_name)
-                    po_results.append((run_name, R_po))
+                    po_results.append(R_po)
                     cycles = []
                     for branch in below.values():
                         if self.source_value(branch) is None:
-                            cycle_folds += self._run_cycle_folds(auto, R_po, branch, cont, kwargs_po, model, run_name)
+                            cycle_folds += self._run_cycle_folds(
+                                auto, R_po, branch, po_branch, cont, kwargs_po, model, run_name
+                            )
                         else:
-                            cycles += self._run_cycles_from(auto, R_po, branch, cont, kwargs_po, model, starts)
+                            cycles += self._run_cycles_from(auto, R_po, branch, po_branch, cont, kwargs_po, model, starts)
                     cycles_below.append(cycles)
 
             # 5. Codim-2 fold (and Hopf, BP) continuation from BranchSwitch specs
@@ -430,25 +336,17 @@ class NumContAdapter(ContinuationAdapter):
 
         result = BifurcationResult.from_auto(
             R_eq,
-            cont_name=cont_name,
             model=model,
-            continuation=cont,
             ICS=fp_name,
-            periodic_orbits_raw=po_results,
-            codim2_raw=[*codim2_results, *cycle_folds],
+            periodic_orbits=po_results,
+            codim2_curves=[*codim2_results, *cycle_folds],
+            continuation=cont,
             workdir=workdir,
         )
-
-        for orbit, (_, run), below in zip(result.periodic_orbits, po_results, cycles_below, strict=False):
-            _carry_profiles(orbit, run, model)
-            for name, free, below_run in below:
-                cycles = BifurcationResult.from_auto(
-                    below_run, cont_name=name, name=name, model=model, continuation=cont, ICS=free, workdir=workdir
-                )
-                _carry_profiles(cycles, below_run, model)
-                orbit.periodic_orbits.append(cycles)
-        for curve, (*_, run) in zip(result.codim2_curves[len(codim2_results) :], cycle_folds, strict=False):
-            _carry_profiles(curve, run, model)
+        for orbit, below in zip(result.periodic_orbits, cycles_below, strict=True):
+            orbit.periodic_orbits = [
+                BifurcationResult.from_auto(run, name=name, model=model, ICS=free) for name, free, run in below
+            ]
         return result
 
     # ── Codim-2 continuation ──────────────────────────────────────────────
@@ -456,9 +354,9 @@ class NumContAdapter(ContinuationAdapter):
     def _run_codim2_branches(self, *, auto, R_eq, cont, fp_name, kwargs_eq, model):
         """Run codim-2 fold/Hopf/BP continuations declared via ``cont.branches``.
 
-        Each :class:`~tvbo.classes.continuation.BranchSwitch` that `ContinuationAdapter.is_codim2` reads as a two-parameter continuation triggers a separate AUTO restart, with ``ISW=2`` (fold/Hopf continuation) and ``ICP`` the primary *fp_name* and the branch's second parameter (`ContinuationAdapter.codim2_parameter`), from every special point its ``source_point`` selects — ``'fold:1'``, ``'hopf:all'``, ``'bp:-1'``, read by `ContinuationAdapter.codim2_source` — and in both directions where `ContinuationAdapter.bothside` reads the branch so. AUTO bounds the principal parameter by ``RL0``/``RL1``, so the primary keeps the equilibrium continuation's bounds (*kwargs_eq*) and the second parameter's bounds on *model* (`ContinuationAdapter.parameter_bounds`) stop the curve through ``UZSTOP``. Every AUTO constant is the nested continuation's where it declares one, else the equilibrium continuation's, else this backend's default for a two-parameter run (`_branch_par`).
+        Each :class:`~tvbo.classes.continuation.BranchSwitch` that `ContinuationAdapter.is_codim2` reads as a two-parameter continuation triggers a separate AUTO restart, with ``ISW=2`` (fold/Hopf continuation) and ``ICP`` the primary *fp_name* and the branch's second parameter (`ContinuationAdapter.codim2_parameter`), from every special point its ``source_point`` selects — ``'fold:1'``, ``'hopf:all'``, ``'bp:-1'``, read by `ContinuationAdapter.codim2_source` — and in both directions where `ContinuationAdapter.bothside` reads the branch so. AUTO bounds the principal parameter by ``RL0``/``RL1``, so the primary keeps the equilibrium continuation's bounds (*kwargs_eq*) and the second parameter's bounds on *model* (`ContinuationAdapter.parameter_bounds`) stop the curve through ``UZSTOP``. Every AUTO constant is the nested continuation's where it declares one, else the equilibrium continuation's (`ContinuationAdapter.auto_constants`).
 
-        Returns a list of ``(name, source_type, fp1_name, fp2_name, R_c2)`` tuples consumed by :meth:`BifurcationResult.from_auto`.
+        Returns a list of ``(name, source_type, fp2_name, R_c2)`` tuples consumed by :meth:`BifurcationResult.from_auto`.
         """
         out = []
         for bname, bswitch in self.branches_of(cont).items():
@@ -467,38 +365,31 @@ class NumContAdapter(ContinuationAdapter):
                 continue
             # AUTO labels a special point by its canonical code (LP, HB, BP) and restarts from it with ISW=2.
             kind, index = self.codim2_source(bswitch)
-            label_prefix = kind
-            source_type = self.SOURCE_KINDS[kind]
-            sub_cont = bswitch.continuation
-            fp1_name = fp_name
             fp2_name = str(fp2.name)
             fp2_lo, fp2_hi = self.parameter_bounds(fp2, model, f"branch {bname!r}")
-            ordinals = self.select_points(range(1, _n_labelled(R_eq, label_prefix) + 1), index)
-
-            for ordinal in ordinals:
-                lab = ordinal  # AUTO ordinal label
+            for point in self.auto_points(R_eq, kind, index):
                 try:
                     kwargs_c2 = dict(
-                        data=R_eq(f"{label_prefix}{lab}"),
+                        data=start_solution(R_eq(point)),
                         IPS=1,
                         ISW=2,
                         ILP=0,
-                        ICP=[fp1_name, fp2_name],
+                        ICP=[fp_name, fp2_name],
                         RL0=kwargs_eq["RL0"],
                         RL1=kwargs_eq["RL1"],
                         UZSTOP={fp2_name: [fp2_lo, fp2_hi]},
-                        **_branch_run_constants(cont, sub_cont, 0.05),
+                        **self.auto_constants(bswitch.continuation, cont),
                     )
                     R_c2 = _run_both_ways(auto, kwargs_c2, self.bothside(bswitch))
-                    c2_name = self.codim2_curve_name(bswitch, f"{label_prefix}{lab}")
+                    c2_name = self.codim2_curve_name(bswitch, point)
                     auto.sv(R_c2, c2_name)
-                    out.append((c2_name, source_type, fp1_name, fp2_name, R_c2))
+                    out.append((c2_name, self.SOURCE_KINDS[kind], fp2_name, R_c2))
                 except Exception as error:
-                    _warn_skipped(bname, f"{label_prefix}{lab}", error)
+                    _warn_skipped(bname, point, error)
         return out
 
-    def _run_cycle_folds(self, auto, R_po, fold, cont, kwargs_po, model, name):
-        """Continue in two parameters the folds of the periodic-orbit run *R_po* that the branch *fold* selects, as ``(name, source_type, fp1_name, fp2_name, R_fold)`` tuples, each named *name* and then as `codim2_curve_name` names the curve.
+    def _run_cycle_folds(self, auto, R_po, fold, po_branch, cont, kwargs_po, model, name):
+        """Continue in two parameters the folds of the periodic-orbit run *R_po* that the branch *fold* selects, as ``(name, source_type, fp2_name, R_fold)`` tuples, each named *name* and then as `codim2_curve_name` names the curve.
 
         AUTO continues a fold of limit cycles as a periodic boundary-value problem (``IPS=2``, ``ISW=2``) in the primary parameter, the branch's second and the period. Its first run from the fold only builds the starting data of that extended system, so the curve is the run restarted from it. An orbit with fewer folds than the branch's ordinal, and a fold AUTO cannot continue, are warned about and skipped.
         """
@@ -514,26 +405,27 @@ class NumContAdapter(ContinuationAdapter):
             RL1=kwargs_po["RL1"],
             UZR={},
             UZSTOP={fp2_name: list(self.parameter_bounds(fp2, model, f"branch {fold.name!r}"))},
-            **_branch_run_constants(cont, fold.continuation, 0.05),
+            **self.auto_constants(fold.continuation, cont),
+            **self.auto_mesh(fold, po_branch),
         )
         try:
-            ordinals = self.select_points(range(1, _n_labelled(R_po, "LP") + 1), index)
+            points = self.auto_points(R_po, "LP", index)
         except ValueError as error:
             _warn_skipped(fold.name, name, error)
             return []
         out = []
-        for ordinal in ordinals:
+        for point in points:
             try:
-                start = auto.run(data=R_po(f"LP{ordinal}"), **constants)
+                start = auto.run(data=start_solution(R_po(point)), **constants)
                 R_fold = _run_both_ways(auto, dict(constants, data=start), self.bothside(fold))
-                curve_name = f"{name}_{self.codim2_curve_name(fold, f'LP{ordinal}')}"
+                curve_name = f"{name}_{self.codim2_curve_name(fold, point)}"
                 auto.sv(R_fold, curve_name)
-                out.append((curve_name, self.CYCLE_FOLD, fp1_name, fp2_name, R_fold))
+                out.append((curve_name, self.CYCLE_FOLD, fp2_name, R_fold))
             except Exception as error:
-                _warn_skipped(fold.name, f"LP{ordinal} of {name}", error)
+                _warn_skipped(fold.name, f"{point} of {name}", error)
         return out
 
-    def _run_cycles_from(self, auto, R_po, branch, cont, kwargs_po, model, starts):
+    def _run_cycles_from(self, auto, R_po, branch, po_branch, cont, kwargs_po, model, starts):
         """Continue in its second parameter the limit cycles of the periodic-orbit run *R_po* that *branch* starts from, as ``(name, free parameter, run)`` tuples named ``<branch>_<n>``, *n* counting the cycles along the run from 1.
 
         *R_po* labels a cycle wherever its free parameter takes one of *starts*, the values the branches of the periodic-orbit branch start at; those at this branch's own value are continued, the first parameter held there. A cycle AUTO cannot continue is warned about and skipped.
@@ -542,14 +434,14 @@ class NumContAdapter(ContinuationAdapter):
         fp2_name = str(fp2.name)
         lo, hi = self.parameter_bounds(fp2, model, f"branch {branch.name!r}")
         at = self.source_value(branch)
-        labelled = (R_po(f"UZ{ordinal}") for ordinal in range(1, _n_labelled(R_po, "UZ") + 1))
+        labelled = map(R_po, self.auto_points(R_po, "UZ"))
         cycles = [
             cycle for cycle in labelled if min(starts, key=lambda value: abs(value - cycle.PAR[kwargs_po["ICP"][0]])) == at
         ]
         out = []
         for n, cycle in enumerate(cycles, start=1):
             constants = dict(
-                data=cycle,
+                data=start_solution(cycle),
                 IPS=2,
                 ISW=1,
                 ICP=[fp2_name, "PERIOD"],
@@ -557,7 +449,8 @@ class NumContAdapter(ContinuationAdapter):
                 RL1=hi,
                 UZR={},
                 UZSTOP={fp2_name: [lo, hi]},
-                **_branch_run_constants(cont, branch.continuation, 0.1),
+                **self.auto_constants(branch.continuation, cont),
+                **self.auto_mesh(branch, po_branch),
             )
             name = f"{branch.name}_{n}"
             try:

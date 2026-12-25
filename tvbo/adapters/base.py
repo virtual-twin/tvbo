@@ -1202,31 +1202,65 @@ class ContinuationAdapter(BaseAdapter):
         return own + [below for branch in own for below in cls.branches_of(getattr(branch, "continuation", None)).values()]
 
     @staticmethod
-    def setting(slot: str, continuation, parent=None, read=None):
+    def setting(slot: str, continuation, parent=None):
         """*slot* of *continuation*, or of *parent* where *continuation* leaves it unset: how a branch's nested continuation inherits every setting it leaves unset from its parent on every backend (`BranchSwitch.continuation`).
 
-        *read* reads a slot off one continuation, `getattr` by default; an AUTO-07p backend passes its constant reader, which reads an AUTO constant through the slot it corresponds to. ``None`` where neither declares it, so the caller names its backend's default for the run.
+        ``None`` where neither declares it, so the caller names its backend's default for the run.
         """
-        read = read or (lambda declaring, name: getattr(declaring, name, None))
-        value = read(continuation, slot) if continuation is not None else None
-        return read(parent, slot) if value is None and parent is not None else value
+        value = getattr(continuation, slot, None)
+        return getattr(parent, slot, None) if value is None else value
 
-    AUTO_NEWTON_CONSTANTS = {
+    AUTO_CONSTANTS = {
+        "NMX": ("max_steps", int, 1000),
+        "DS": ("ds", float, 0.01),
+        "DSMIN": ("ds_min", float, 1e-6),
+        "DSMAX": ("ds_max", float, 0.05),
         "EPSL": ("newton_tol", float, 1e-7),
         "EPSU": ("newton_tol", float, 1e-7),
         "ITNW": ("newton_max_iterations", int, 5),
         "ITMX": ("newton_max_iterations", int, 9),
     }
-    """The AUTO-07p constants the Newton settings set on both AUTO-07p backends, each with the slot it is read from, its type and AUTO-07p's own default. AUTO tests the Newton correction rather than the residual, so ``newton_tol`` sets both of its relative criteria, EPSL on the parameter and EPSU on the state."""
+    """The AUTO-07p constants a continuation declares, each with its slot, its type and its value where the slot is unset. AUTO tests the Newton correction rather than the residual, so ``newton_tol`` sets both of its relative criteria, EPSL on the parameter and EPSU on the state."""
+
+    AUTO_FIXED_CONSTANTS = {"EPSS": 1e-6, "NWTN": 3, "IADS": 1, "IAD": 3, "ISP": 2, "MXBF": 50, "NPR": 1}
+    """The AUTO-07p constants of every run on both AUTO backends: how precisely it locates a special point, how it adapts, and a solution saved at every step, from which a result is read."""
 
     @classmethod
-    def auto_newton_constants(cls, continuation, parent=None) -> dict:
-        """The `AUTO_NEWTON_CONSTANTS` of *continuation*, each slot it leaves unset taken from *parent* (`setting`), else AUTO-07p's default."""
-        constants = {}
-        for key, (slot, cast, default) in cls.AUTO_NEWTON_CONSTANTS.items():
+    def auto_constants(cls, continuation, parent=None) -> dict:
+        """The constants of a run of *continuation* on both AUTO backends: `AUTO_FIXED_CONSTANTS`, and those it declares (`AUTO_CONSTANTS`), each slot it leaves unset taken from *parent* (`setting`)."""
+        constants = dict(cls.AUTO_FIXED_CONSTANTS)
+        for key, (slot, cast, default) in cls.AUTO_CONSTANTS.items():
             value = cls.setting(slot, continuation, parent)
             constants[key] = cast(default if value is None else value)
         return constants
+
+    @classmethod
+    def auto_mesh(cls, branch, parent=None) -> dict:
+        """The mesh AUTO-07p solves the cycles of *branch* on: the ``mesh_intervals`` and ``degree`` of its discretization, else of the one of *parent*, the branch of cycles it starts from, else of the schema's default one."""
+        from tvbo.datamodel import Discretization
+
+        discretization = cls.setting("discretization", branch, parent) or Discretization()
+        return {"NTST": cls.mesh_setting(discretization, "mesh_intervals"), "NCOL": cls.mesh_setting(discretization, "degree")}
+
+    @staticmethod
+    def mesh_setting(discretization, name: str) -> int:
+        """The integer *name* (``mesh_intervals`` or ``degree``) of *discretization*: its parameter of that name where declared, the slot ``mesh_adaptation`` also uses, else its attribute, which carries the schema's default."""
+        declared = getattr((discretization.parameters or {}).get(name), "value", None)
+        return int(getattr(discretization, name) if declared is None else declared)
+
+    @classmethod
+    def auto_points(cls, run, kind: str, index: int | None = None) -> list[str]:
+        """AUTO's labels, ``HB1`` the first, of the special points of the code *kind* on the branches of *run* that *index* selects (`select_points`)."""
+        found = sum(len(branch.labels.by_label.get(kind) or {}) for branch in run)
+        return cls.select_points([f"{kind}{ordinal}" for ordinal in range(1, found + 1)], index)
+
+    @classmethod
+    def free_parameter(cls, cont, model) -> tuple[str, float, float]:
+        """The name of the primary free parameter of *cont* and its bounds, as `parameter_bounds` resolves them."""
+        from tvbo.utils import as_list
+
+        first = as_list(cont.free_parameters)[0]
+        return (str(first.name), *cls.parameter_bounds(first, model, f"continuation {getattr(cont, 'name', None)!r}"))
 
     @staticmethod
     def parameter_bounds(free_parameter, model, owner: str) -> tuple[float, float]:

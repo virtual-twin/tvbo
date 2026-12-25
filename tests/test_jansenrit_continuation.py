@@ -18,9 +18,11 @@ from tvbo import SimulationExperiment
 from tvbo.adapters.base import ContinuationAdapter
 from tvbo.adapters.bifurcationkit import BifurcationKitAdapter
 from tvbo.adapters.numcont import NumContAdapter
-from tvbo.adapters.pyrates_bifurcation import PyRatesBifurcationAdapter, _pyrates_param_name
+from tvbo.adapters.pyrates_bifurcation import PyRatesBifurcationAdapter
 from tvbo.analysis.bifurcation import _label_tokens
 from tvbo.codegen.pyrates import PYRATES_REPL, operator_template, pyrates_names, to_pyrates_yaml_string
+
+from .test_continuation_and_base_fixes import AutoSolution
 
 SPEC = Path(tvbo.__file__).parent / "database" / "experiments" / "bifurcation" / "JansenRit-bifurcation.yaml"
 BACKENDS = (BifurcationKitAdapter, NumContAdapter, PyRatesBifurcationAdapter)
@@ -154,7 +156,7 @@ def _auto_runs(monkeypatch, experiment) -> list[dict]:
         """An AUTO result: its labelled special points, a label lookup returning the label, and no periodic solutions."""
 
         def __call__(self, label=None):
-            return [] if label is None else label
+            return [] if label is None else AutoSolution(label)
 
     bundle = Bundle(
         [SimpleNamespace(labels=SimpleNamespace(by_label={"HB": dict.fromkeys((1, 2, 3)), "LP": dict.fromkeys((4, 5))}))]
@@ -170,7 +172,13 @@ def _auto_runs(monkeypatch, experiment) -> list[dict]:
     monkeypatch.setattr("tvbo.utils.auto.check_auto_dir", lambda: None)
     monkeypatch.setattr(numcont, "_initial_state_dict", lambda model, cont: {1: 0.0})
     monkeypatch.setattr(
-        BifurcationResult, "from_auto", classmethod(lambda cls, *a, **k: SimpleNamespace(periodic_orbits=[], codim2_curves=[]))
+        BifurcationResult,
+        "from_auto",
+        classmethod(
+            lambda cls, *a, periodic_orbits=(), **k: SimpleNamespace(
+                periodic_orbits=[SimpleNamespace() for _ in periodic_orbits]
+            )
+        ),
     )
     NumContAdapter(experiment).run()
     return calls
@@ -202,7 +210,7 @@ def test_every_backend_hands_a_branch_its_own_newton_tol_else_its_parents(tmp_pa
     for branch, tol in ((orbit, 1e-7), (fold, 1e-9), (hopf, 1e-8)):
         kwargs = pyrates._cont_to_auto_kwargs(branch.continuation, "p", 0, 1, parent=cont, bothside=False)
         assert (kwargs["EPSL"], kwargs["EPSU"]) == (tol, tol)
-        assert ContinuationAdapter.auto_newton_constants(branch.continuation, cont)["EPSL"] == tol
+        assert ContinuationAdapter.auto_constants(branch.continuation, cont)["EPSL"] == tol
 
 
 BRANCH_STEPS = {
@@ -314,8 +322,8 @@ def test_pyrates_renames_the_case_twins_on_the_fortran_path_only(experiment):
 def test_numcont_and_pyrates_rename_through_the_one_helper(experiment):
     model, cont = experiment.dynamics, experiment.continuations["eq_in_p"]
     replace = NumContAdapter._prepare_context(model, cont)["replace"]
-    assert replace["a"] == pyrates_names(model, fortran=True)["a"] == _pyrates_param_name(model, "a") == "alow"
-    assert _pyrates_param_name(model, "p") == "p"
+    assert replace["a"] == pyrates_names(model, fortran=True)["a"] == "alow"
+    assert pyrates_names(model, fortran=True)["p"] == "p"
 
 
 def test_the_numcont_template_declares_the_renamed_symbols(experiment):
@@ -460,12 +468,12 @@ def test_a_cycle_fold_auto_cannot_continue_leaves_the_rest_standing(source_point
             raise RuntimeError("no convergence")
         return data
 
-    auto, bundle = _fake_auto(run, {"LP": {1: None, 2: None}}, lambda label: label)
+    auto, bundle = _fake_auto(run, {"LP": {1: None, 2: None}}, AutoSolution)
     fold, cont = _branch_in_C("folds", source_point)
     kwargs = {"ICP": ["p", "PERIOD"], "RL0": 0.0, "RL1": 1.0}
     with pytest.warns(UserWarning, match="Continuation of branch 'folds' from .* failed"):
         curves = NumContAdapter(SimpleNamespace())._run_cycle_folds(
-            auto, bundle, fold, cont, kwargs, SimpleNamespace(parameters={}), "po_HB1"
+            auto, bundle, fold, None, cont, kwargs, SimpleNamespace(parameters={}), "po_HB1"
         )
     assert [name for name, *_ in curves] == ([] if source_point == "fold:3" else ["po_HB1_folds_LP2"])
 
@@ -478,18 +486,24 @@ def test_auto_marks_the_orbits_at_the_value_a_branch_below_them_starts_from(tmp_
 
 def test_auto_continues_a_cycle_in_its_second_parameter_from_each_cycle_at_the_declared_value():
     values = {"UZ1": 120.0, "UZ2": 200.0, "UZ3": 120.0000001}
+
+    def cycle(label):
+        solution = AutoSolution(label)
+        solution.PAR = {"p": values[label]}
+        return solution
+
     started = []
     auto, bundle = _fake_auto(
         lambda **kw: started.append(kw) or "R",
         {"UZ": dict.fromkeys(values)},
-        lambda label: SimpleNamespace(PAR={"p": values[label]}, label=label),
+        cycle,
     )
     branch, cont = _branch_in_C("along_C", "at:120")
     runs = NumContAdapter(SimpleNamespace())._run_cycles_from(
-        auto, bundle, branch, cont, {"ICP": ["p", "PERIOD"]}, SimpleNamespace(parameters={}), {120.0, 200.0}
+        auto, bundle, branch, None, cont, {"ICP": ["p", "PERIOD"]}, SimpleNamespace(parameters={}), {120.0, 200.0}
     )
     assert [(name, free) for name, free, _ in runs] == [("along_C_1", "C"), ("along_C_2", "C")]
-    assert [kw["data"].label for kw in started] == ["UZ1", "UZ3"]
+    assert [kw["data"] for kw in started] == ["UZ1", "UZ3"]
     assert all((kw["IPS"], kw["ISW"], kw["ICP"], kw["UZSTOP"]) == (2, 1, ["C", "PERIOD"], {"C": [0.0, 1.0]}) for kw in started)
 
 
@@ -514,8 +528,7 @@ def test_a_bound_is_the_free_parameters_else_the_dynamics_and_zero_is_one(lo, hi
     fp = SimpleNamespace(name="p", domain=SimpleNamespace(lo=lo, hi=hi))
     assert ContinuationAdapter.parameter_bounds(fp, _dynamics_bounding_p(*own), "c") == bounds
     cont = SimpleNamespace(name="c", free_parameters=[fp])
-    found = PyRatesBifurcationAdapter(SimpleNamespace())._get_free_parameter(cont, _dynamics_bounding_p(*own))
-    assert (found["p_min"], found["p_max"]) == bounds
+    assert ContinuationAdapter.free_parameter(cont, _dynamics_bounding_p(*own)) == ("p", *bounds)
 
 
 def test_a_bound_neither_declares_is_refused_by_name():

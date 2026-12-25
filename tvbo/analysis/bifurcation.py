@@ -120,28 +120,6 @@ def _second_parameter(curve) -> str | None:
     return fp2 if fp2 and _has(curve.branch, fp2) else None
 
 
-def _rows_to_columns(rows: list[dict]) -> dict:
-    """*rows*, one dict per step, as one column per key; a key a row lacks reads NaN, or ``""`` for a label variable."""
-    names = list(dict.fromkeys(k for row in rows for k in row))
-    return {name: [row.get(name, "" if name in LABEL_VARS else np.nan) for row in rows] for name in names}
-
-
-def _concat_columns(parts: list[dict]) -> dict:
-    """The column dicts *parts* stacked along the step axis, a variable missing from a part filled with NaN (``""`` for a label variable)."""
-    names = list(dict.fromkeys(k for part in parts for k in part))
-    out = {}
-    for name in names:
-        pieces = []
-        for part in parts:
-            n = len(next(iter(part.values())))
-            if name in part:
-                pieces.append(np.asarray(part[name]) if name not in LABEL_VARS else _labels(part[name]))
-            else:
-                pieces.append(np.full(n, "", dtype=str) if name in LABEL_VARS else np.full(n, np.nan))
-        out[name] = np.concatenate(pieces)
-    return out
-
-
 def _segments(stable: np.ndarray, branch_id: np.ndarray | None = None) -> list[np.ndarray]:
     """The index runs of *stable* over which stability (and *branch_id*, when given) do not change, in step order."""
     n = len(stable)
@@ -578,10 +556,8 @@ class BifurcationResult:
 
     * ``BifurcationResult.from_bifkit(br, ...)`` — BifurcationKit.jl
       ``ContResult`` (juliacall).
-    * ``BifurcationResult.from_pycobi(ode, cont_name, ...)`` —
-      PyRates / PyCoBi ``ODESystem`` continuations.
-    * ``BifurcationResult.from_auto(bd, ...)`` — in-tree AUTO-07p
-      ``bifDiag`` (numcont backend).
+    * ``BifurcationResult.from_auto(run, ...)`` — AUTO-07p's
+      ``bifDiag``, run by either AUTO backend.
 
     All visual differences between backends are encoded in the unified :data:`BIF_STYLES` registry, not in subclasses.
     """
@@ -776,136 +752,41 @@ class BifurcationResult:
         return cls(br=br, **kwargs)
 
     @classmethod
-    def from_pycobi(
-        cls,
-        ode,
-        cont_name,
-        *,
-        model=None,
-        state_var_names=None,
-        icp=1,
-        icp2=None,
-        fp_name="param",
-        periodic_orbit_results=None,
-        codim2_results=None,
-        **kwargs,
-    ):
-        """Wrap a PyRates / PyCoBi continuation by name.
+    def from_auto(cls, run, *, model, ICS, second=None, names=None, periodic_orbits=(), codim2_curves=(), **kwargs):
+        """The branch an AUTO-07p *run* continued, with the branches started from it.
 
-        All visualisation/export logic lives on this class -- the adapter just hands the extracted branch straight to ``__init__``. A codim-2 continuation names the ``PAR`` index of its second parameter as *icp2*, which it carries in ``param2``.
+        Args:
+            run: AUTO's ``bifDiag``, each step of it saved (``NPR = 1``).
+            model: The `Dynamics` continued.
+            ICS: The primary free parameter.
+            second: The second free parameter of a codim-2 curve.
+            names: What the AUTO source calls each symbol of *model*, where that is not its own name.
+            periodic_orbits: The run of each branch of cycles.
+            codim2_curves: The ``(name, source type, second parameter, run)`` of each curve continued in two parameters.
+            **kwargs: Set as attributes on the result.
         """
-        sv_names = list(state_var_names or [])
-        branch = _extract_pycobi_branch(ode, cont_name, sv_names, icp, icp2=icp2)
+        names = names or {}
 
-        # Recursively wrap nested PO continuations
-        periodic_orbits = []
-        for po_name, _po_cont in periodic_orbit_results or []:
-            periodic_orbits.append(
-                cls.from_pycobi(
-                    ode,
-                    po_name,
-                    model=model,
-                    state_var_names=sv_names,
-                    icp=icp,
-                    fp_name=fp_name,
-                )
-            )
+        def named(symbols):
+            return {symbol: names.get(symbol, symbol) for symbol in symbols}
 
-        codim2_curves = list(codim2_results or [])
-        ICS2 = None
-        if codim2_results:
-            ICS2 = getattr(codim2_results[0], "_fp2_name", "param2")
-
+        shared = {"model": model, "ICS": ICS, "names": names}
+        branch, profiles = _extract_auto_run(run, named(model.state_variables), named([ICS, second] if second else [ICS]))
         result = cls(
-            br=None,
-            branch=branch,
-            model=model,
-            ICS=fp_name,
-            ode=ode,
-            state_var_index={n: i for i, n in enumerate(sv_names)},
-            periodic_orbits=periodic_orbits,
-            codim2_curves=codim2_curves,
-            **kwargs,
-        )
-        if ICS2 is not None:
-            result._ICS2 = ICS2
-        return result
-
-    @classmethod
-    def from_auto(
-        cls,
-        bd,
-        *,
-        cont_name=None,
-        model=None,
-        continuation=None,
-        ICS=None,
-        periodic_orbits_raw=None,
-        codim2_raw=None,
-        workdir=None,
-        **kwargs,
-    ):
-        """Wrap an AUTO-07p ``bifDiag`` (numcont backend).
-
-        Parameters
-        ----------
-        bd : auto.bifDiag
-            The codim-1 equilibrium continuation result.
-        codim2_raw : list, optional
-            ``[(name, source_type, fp1_name, fp2_name, R_c2), …]`` — codim-2 fold/Hopf/BP curves produced by ``NumContAdapter._run_codim2_branches``. Each entry is wrapped as a child ``BifurcationResult`` and attached to ``self.codim2_curves`` with metadata (``_source_type``, ``_fp2_name``) that ``_plot_codim2`` consumes.
-        """
-        sv_names = list(model.state_variables.keys()) if model else []
-        branch = _extract_auto_branch(bd, sv_names, ICS)
-
-        periodic_orbits = []
-        for po_name, po_bd in periodic_orbits_raw or []:
-            periodic_orbits.append(
-                cls.from_auto(
-                    po_bd,
-                    cont_name=po_name,
-                    model=model,
-                    continuation=continuation,
-                    ICS=ICS,
-                    workdir=workdir,
-                )
-            )
-
-        codim2_curves = []
-        for c2_name, c2_source_type, c2_fp1, c2_fp2, c2_bd in codim2_raw or []:
-            # ICS=fp1 puts fp1 in `param`; `param2` is fp2, already resolved by _auto_branch_columns.
-            c2_branch = _extract_auto_branch(c2_bd, sv_names, c2_fp1)
-            if _has(c2_branch, c2_fp2) and not _has(c2_branch, "param2"):
-                c2_branch = c2_branch.assign(param2=c2_branch[c2_fp2])
-            c2_result = cls(
-                br=c2_bd,
-                branch=c2_branch,
-                model=model,
-                ICS=c2_fp1,
-                state_var_index={n: i for i, n in enumerate(sv_names)},
-                name=c2_name,
-                continuation=continuation,
-                workdir=workdir,
-            )
-            # Metadata consumed by _plot_codim2
-            c2_result._source_type = c2_source_type
-            c2_result._ics_name = c2_fp1
-            c2_result._fp2_name = c2_fp2
-            c2_result._ICS2 = c2_fp2
-            codim2_curves.append(c2_result)
-
-        return cls(
-            br=bd,
+            br=run,
             branch=branch,
             model=model,
             ICS=ICS,
-            state_var_index={n: i for i, n in enumerate(sv_names)},
-            periodic_orbits=periodic_orbits,
-            codim2_curves=codim2_curves,
-            cont_name=cont_name,
-            continuation=continuation,
-            workdir=workdir,
+            periodic_orbits=[cls.from_auto(cycles, **shared) for cycles in periodic_orbits],
+            codim2_curves=[
+                cls.from_auto(curve, name=name, second=fp2, _source_type=kind, _ics_name=ICS, _fp2_name=fp2, **shared)
+                for name, kind, fp2, curve in codim2_curves
+            ],
             **kwargs,
         )
+        if profiles is not None:
+            result.orbit_profiles = profiles
+        return result
 
     def plot_special_points(self, VOI, ax=None, types=None, **kwargs):
         """Mark codim-1 special points (LP/HB/BP/PD/TR/...) on ``ax``.
@@ -1968,8 +1849,8 @@ class BifurcationResult:
 
 # ── Backend extractors ──
 
-# Standard columns expected by all extractors
-_BIF_STANDARD_COLS = ["param", "stable", "step", "specialpoint", "n_unstable", "n_imag"]
+AUTO_PERIOD = 11
+"""The ``PAR`` entry AUTO-07p keeps the period of a cycle in."""
 
 # AUTO label → canonical specialpoint name used by plotting layer
 _AUTO_LABEL_MAP = {
@@ -1988,366 +1869,55 @@ _AUTO_LABEL_MAP = {
 }
 
 
-# ── PyRates / PyCoBi extractor ──────────────────────────────────────────
+# ── AUTO-07p extractor ──────────────────────────────────────────────────
 
 
-def _extract_pycobi_branch(ode, cont_name, state_var_names, icp, icp2=None):
-    """Convert a PyCoBi continuation result into the unified branch Dataset.
+def _on_one_phase(solution, rows, n_phase=101) -> np.ndarray:
+    """The variables at *rows* of the cycle *solution* over one period, as ``[phase, variable]``: AUTO meshes every cycle adaptively, and one grid lets the cycles of a branch stand in one array."""
+    phase = np.asarray(solution.indepvararray, dtype=float)
+    grid = np.linspace(phase[0], phase[-1], n_phase)
+    return np.column_stack([np.interp(grid, phase, solution.coordarray[row]) for row in rows])
 
-    Uses the full raw AUTO branch for equilibria (every continuation step) and falls back to ``get_summary`` -- PyCoBi's own table, which provides min/max envelopes -- for periodic-orbit branches. A codim-2 curve's second parameter, ``PAR(icp2)``, is read from the same raw branch into ``param2``.
 
-    Raises:
-        KeyError: If *icp2* is given and the branch records no column for it.
+def _auto_stability(branch) -> np.ndarray:
+    """Whether each step of the AUTO *branch* is stable, from the last step of each stretch of one stability, which AUTO counts from 1 and signs: negative where the stretch is stable."""
+    ends = np.array(branch.stability(), dtype=int)
+    return np.repeat(ends < 0, np.diff(np.abs(ends), prepend=0))
+
+
+def _extract_auto_run(run, states: dict, parameters: dict):
+    """The branch Dataset of an AUTO-07p *run* and, of a run of cycles, their profiles as ``[step, phase, state]``, else ``None``.
+
+    The values come from the solution AUTO saved at each step. Its own branch table cuts a name after 13 characters, lists six state variables at most and keeps no minimum of a cycle; from it come the special points and the stability of every step (`_auto_stability`).
+
+    Args:
+        run: AUTO's ``bifDiag``, each step of it saved (``NPR = 1``).
+        states: Every state variable by its name in the model, with its name in the source.
+        parameters: The free parameters likewise, the primary first.
     """
-    auto_to_bif = {k: v for k, v in _AUTO_LABEL_MAP.items() if k in {"LP", "HB", "BP", "PD", "TR", "BT", "CP", "GH", "ZH"}}
+    points = [branch._gettypelabel(step) for branch in run for step in range(len(branch))]
+    if not points:
+        return _empty_branch(), None
+    solved = [point["solution"] for _, point in points]
+    rows = [solved[0].coordnames.index(name) for name in states.values()]
+    values = [np.asarray(solution.coordarray, dtype=float)[rows] for solution in solved]
 
-    def _empty():
-        return _branch_from_columns({name: [] for name in list(state_var_names or []) + _BIF_STANDARD_COLS}, n=0)
+    columns = {name: np.array([float(solution.PAR[source]) for solution in solved]) for name, source in parameters.items()}
+    columns.update(zip(("param", "param2"), list(columns.values()), strict=False))
+    highest = np.array([value.max(axis=1) for value in values])
+    columns.update(zip(states, highest.T, strict=True))
+    profiles = None
+    if solved[0]["IPS"] == 2:
+        lowest = np.array([value.min(axis=1) for value in values])
+        columns.update({f"max_{name}": column for name, column in zip(states, highest.T, strict=True)})
+        columns.update({f"min_{name}": column for name, column in zip(states, lowest.T, strict=True)})
+        columns["period"] = np.array([float(solution.PAR(AUTO_PERIOD)) for solution in solved])
+        profiles = np.array([_on_one_phase(solution, rows) for solution in solved])
+    columns["stable"] = np.concatenate([_auto_stability(branch) for branch in run])
+    columns["specialpoint"] = [_AUTO_LABEL_MAP.get(kind, "") for kind, _ in points]
+    columns["branch_id"] = np.repeat(np.arange(len(run)), [len(branch) for branch in run])
+    return _branch_from_columns(columns), profiles
 
-    def _parse_stability(sv):
-        if isinstance(sv, (bool, np.bool_)):
-            return bool(sv)
-        if isinstance(sv, (int, np.integer, float, np.floating)):
-            return sv > 0
-        if isinstance(sv, str):
-            return sv.strip().upper() in ("S", "TRUE", "1")
-        try:
-            return bool(sv.item())
-        except (AttributeError, ValueError):
-            return True
-
-    try:
-        summary = ode.get_summary(cont_name)
-    except (KeyError, IndexError, AttributeError):
-        summary = None
-
-    branch_data = None
-    n_branch = 0
-    try:
-        cont_key = ode._results_map[cont_name]
-        sol = ode.auto_solutions[cont_key]
-        branch = sol.data[0]
-        branch_data = branch.todict()
-        n_branch = len(branch)
-    except (KeyError, IndexError, AttributeError):
-        pass
-
-    is_po = False
-    if summary is not None and len(summary) > 0 and state_var_names:
-        sv0 = state_var_names[0]
-        s_cols = summary.columns
-        is_po = ((sv0, 0) in s_cols and (sv0, 1) in s_cols) or (("U(1)", 0) in s_cols and ("U(1)", 1) in s_cols)
-
-    par_col = f"PAR({icp})"
-
-    def _col(name, cols):
-        if (name, "") in cols:
-            return (name, "")
-        if (name, 0) in cols:
-            return (name, 0)
-        if getattr(cols, "nlevels", 1) > 1:
-            return None
-        if name in cols:
-            return name
-        return None
-
-    # ── Periodic-orbit path: summary-based with min/max ──
-    if is_po or (n_branch == 0 and summary is not None):
-        if summary is None or len(summary) == 0:
-            return _empty()
-        cols = summary.columns
-        s_par_col = None
-        translated = ode._var_map_inv.get(par_col, ode._var_map_inv.get(icp, None))
-        for cand in [translated, par_col]:
-            if cand:
-                resolved = _col(cand, cols)
-                if resolved is not None:
-                    s_par_col = resolved
-                    break
-
-        sv_col_map = {}
-        if state_var_names:
-            for i, sv_name in enumerate(state_var_names):
-                auto_name = f"U({i + 1})"
-                val_col = max_col = None
-                for cand in [sv_name, auto_name]:
-                    if (cand, 0) in cols:
-                        val_col = (cand, 0)
-                        max_col = (cand, 1) if (cand, 1) in cols else None
-                        break
-                    if cand in cols:
-                        val_col = cand
-                        break
-                if val_col is not None:
-                    sv_col_map[sv_name] = {"val": val_col, "max": max_col}
-
-        stab_col = _col("stability", cols)
-        bif_col = _col("bifurcation", cols)
-
-        rows = []
-        for row_idx in range(len(summary)):
-            rd = summary.iloc[row_idx]
-            row = {}
-            for sv_name, ci in sv_col_map.items():
-                v = rd[ci["val"]]
-                if ci["max"] is not None:
-                    mx = rd[ci["max"]]
-                    row[sv_name] = float(np.max(mx))
-                    row[f"max_{sv_name}"] = float(np.max(mx))
-                    row[f"min_{sv_name}"] = float(np.min(v))
-                elif hasattr(v, "__len__") and not isinstance(v, str):
-                    row[sv_name] = float(np.max(v))
-                    row[f"max_{sv_name}"] = float(np.max(v))
-                    row[f"min_{sv_name}"] = float(np.min(v))
-                else:
-                    row[sv_name] = float(v)
-            row["param"] = float(rd[s_par_col]) if s_par_col else np.nan
-            row["stable"] = _parse_stability(rd[stab_col]) if stab_col is not None else True
-            row["step"] = row_idx
-            bif_type = None
-            if bif_col is not None:
-                bif_type = auto_to_bif.get(str(rd[bif_col]).strip())
-            row["specialpoint"] = bif_type or ""
-            row["n_unstable"] = 0
-            row["n_imag"] = 0
-            rows.append(row)
-        if not rows:
-            return _empty()
-        columns = _rows_to_columns(rows)
-        columns["stable"] = np.asarray(columns["stable"], dtype=bool)
-        return _branch_from_columns(columns)
-
-    # ── Equilibrium path: full curve from raw branch data ──
-    if branch_data is None or n_branch == 0:
-        return _empty()
-
-    def _par_key(index):
-        """The raw-branch column of ``PAR(index)``: PyRates keys columns by variable name, hand-written Fortran by ``PAR(i)``."""
-        column = f"PAR({index})"
-        return next((k for k in (ode._var_map_inv.get(column), column) if k and k in branch_data), None)
-
-    par_key = _par_key(icp)
-    par2_key = None
-    if icp2 is not None:
-        par2_key = _par_key(icp2)
-        if par2_key is None:
-            raise KeyError(
-                f"continuation {cont_name!r} records no column for its second parameter PAR({icp2}) "
-                f"({ode._var_map_inv.get(f'PAR({icp2})')!r}); its columns are {sorted(branch_data)}."
-            )
-    sv_keys = {}
-    if state_var_names:
-        for i, sv_name in enumerate(state_var_names):
-            sv_keys[sv_name] = next((k for k in (sv_name, f"U({i + 1})") if k in branch_data), None)
-
-    rows = []
-    for step in range(n_branch):
-        row = {}
-        for sv_name, key in sv_keys.items():
-            if key is not None:
-                row[sv_name] = float(branch_data[key][step])
-        row["param"] = float(branch_data[par_key][step]) if par_key else np.nan
-        if par2_key is not None:
-            row["param2"] = float(branch_data[par2_key][step])
-        row["stable"] = True
-        row["step"] = step
-        row["specialpoint"] = ""
-        row["n_unstable"] = 0
-        row["n_imag"] = 0
-        rows.append(row)
-    if not rows:
-        return _empty()
-    columns = _rows_to_columns(rows)
-    stable = np.asarray(columns["stable"], dtype=bool)
-    labels = list(columns["specialpoint"])
-
-    # Overlay stability + special points from summary
-    if summary is not None and len(summary) > 0:
-        cols = summary.columns
-        s_par_col = None
-        translated = ode._var_map_inv.get(par_col, ode._var_map_inv.get(icp, None))
-        for cand in [translated, par_col]:
-            if cand:
-                resolved = _col(cand, cols)
-                if resolved is not None:
-                    s_par_col = resolved
-                    break
-        stab_col = _col("stability", cols)
-        bif_col = _col("bifurcation", cols)
-        stab_data = []
-        for row_idx in range(len(summary)):
-            rd = summary.iloc[row_idx]
-            p_val = float(rd[s_par_col]) if s_par_col else np.nan
-            stab = _parse_stability(rd[stab_col]) if stab_col is not None else True
-            bif_type = None
-            if bif_col is not None:
-                bif_type = auto_to_bif.get(str(rd[bif_col]).strip())
-            stab_data.append((p_val, stab, bif_type))
-        if stab_data and s_par_col:
-            lp = np.array([s[0] for s in stab_data])
-            ls = np.array([s[1] for s in stab_data])
-            bp = np.asarray(columns["param"], dtype=float)
-            nearest = np.abs(bp[:, None] - lp[None, :]).argmin(axis=1)
-            stable = ls[nearest].astype(bool)
-            for pv, _, bt in stab_data:
-                if bt is None:
-                    continue
-                labels[int(np.abs(bp - pv).argmin())] = bt
-    columns["stable"] = stable
-    columns["specialpoint"] = labels
-    return _branch_from_columns(columns)
-
-
-# ── AUTO-07p (numcont) extractor ────────────────────────────────────────
-
-
-def _auto_branch_columns(branch, sv_names, fp_name) -> dict:
-    """The columns of one AUTO ``branch`` in the unified vocabulary, one array per name; empty for a branch without points."""
-    coordnames = list(branch.coordnames)
-    coordarray = np.asarray(branch.coordarray)
-    if coordarray.size == 0 or coordarray.ndim != 2:
-        return {}
-    n_rows = coordarray.shape[1]
-
-    df = {cn: coordarray[i] for i, cn in enumerate(coordnames)}
-    df["step"] = np.arange(n_rows)
-
-    # Resolve PAR(i) → name via parsed constants header (branch.c)
-    c = getattr(branch, "c", {}) or {}
-    parnames_raw = c.get("parnames", {}) if isinstance(c, dict) else {}
-    pname_by_idx = {}
-    items_iter = (
-        parnames_raw.items()
-        if isinstance(parnames_raw, dict)
-        else parnames_raw
-        if isinstance(parnames_raw, (list, tuple))
-        else []
-    )
-    for k, v in items_iter:
-        try:
-            pname_by_idx[int(k)] = str(v)
-        except (TypeError, ValueError):
-            pass
-
-    for col in list(df):
-        if col.startswith("PAR(") and col.endswith(")"):
-            try:
-                idx = int(col[4:-1])
-            except ValueError:
-                continue
-            pname = pname_by_idx.get(idx)
-            if pname:
-                df[pname] = df[col]
-                if pname == fp_name:
-                    df["param"] = df[col]
-    if "param" not in df:
-        if "PAR(1)" in df:
-            df["param"] = df["PAR(1)"]
-        elif fp_name and fp_name in df:
-            df["param"] = df[fp_name]
-
-    for i, sv in enumerate(sv_names, start=1):
-        ucol = f"U({i})"
-        if ucol in df:
-            df[sv] = df[ucol]
-
-    # AUTO writes `MAX <sv>`/`MIN <sv>`; these become the `max_<sv>`/`min_<sv>` the plot layer wants.
-    for i, sv in enumerate(sv_names, start=1):
-        for prefix, target in (("MAX", "max"), ("MIN", "min")):
-            for src in (f"{prefix} {sv}", f"{prefix} U({i})"):
-                if src in df:
-                    df[f"{target}_{sv}"] = df[src]
-                    if sv not in df:
-                        df[sv] = df[src]
-                    break
-
-    # Stability — branch.stability() returns signed segment endpoints
-    stable = np.ones(n_rows, dtype=bool)
-    try:
-        prev = 0
-        for s in branch.stability():
-            end = abs(int(s))
-            stable[prev:end] = int(s) < 0  # negative => stable segment
-            prev = end
-    except Exception:
-        pass
-    df["stable"] = stable
-
-    # Special points from branch.labels
-    special = [""] * n_rows
-    labels = getattr(branch, "labels", None)
-    if labels is not None:
-        by_label = getattr(labels, "by_label", None)
-        label_iter = by_label.items() if hasattr(by_label, "items") else labels.items() if hasattr(labels, "items") else []
-        for label, points in label_iter:
-            canon = _AUTO_LABEL_MAP.get(str(label).upper())
-            if not canon:
-                continue
-            point_items = points.items() if isinstance(points, dict) else points
-            for idx, _payload in point_items:
-                try:
-                    idx = int(idx)
-                except (TypeError, ValueError):
-                    continue
-                if 0 <= idx < n_rows:
-                    special[idx] = canon if not special[idx] else f"{special[idx]},{canon}"
-    df["specialpoint"] = special
-    return df
-
-
-def _extract_auto_branch(bd, sv_names, fp_name):
-    """Concatenate every branch in an AUTO ``bifDiag`` into one branch Dataset.
-
-    Adds a ``branch_id`` variable so plotting can keep sub-branches distinct. For periodic-orbit branches, fills a missing ``min_<sv>`` by scanning the orbit solutions in ``bd()`` (AUTO does not write MIN to the b-file).
-    """
-    parts = []
-    for bid, br in enumerate(bd):
-        columns = _auto_branch_columns(br, sv_names, fp_name)
-        if columns:
-            columns["branch_id"] = np.full(len(columns["step"]), bid)
-            parts.append(columns)
-    if not parts:
-        return _empty_branch()
-    columns = _concat_columns(parts)
-    n_total = len(columns[STEP])
-    # One step axis over every sub-branch; `branch_id` keeps them apart.
-    columns[STEP] = np.arange(n_total)
-
-    # Fill missing min_<sv> by sampling orbit solutions when this is a PO bd.
-    needs_min = [sv for sv in sv_names if f"max_{sv}" in columns and f"min_{sv}" not in columns]
-    if needs_min:
-        try:
-            sols = bd()
-            n = len(sols)
-            if n:
-                params = np.asarray(columns["param"], dtype=float) if "param" in columns else None
-                for sv in needs_min:
-                    columns[f"min_{sv}"] = np.full(n_total, np.nan)
-                for sidx in range(n):
-                    s = sols[sidx]
-                    arr = np.array(s.coordarray)
-                    try:
-                        p_val = float(s.PAR[fp_name]) if fp_name else float(s.PAR[list(s.PAR.coordnames)[0]])
-                    except Exception:
-                        continue
-                    if params is None or len(params) == 0:
-                        continue
-                    j = int(np.abs(params - p_val).argmin())
-                    for i, sv in enumerate(sv_names):
-                        if i < arr.shape[0] and f"min_{sv}" in columns:
-                            columns[f"min_{sv}"][j] = float(arr[i].min())
-                # Backfill with -max as a last resort for symmetric orbits
-                for sv in needs_min:
-                    mins = columns[f"min_{sv}"]
-                    mask = np.isnan(mins)
-                    if mask.any():
-                        mins[mask] = -np.asarray(columns[f"max_{sv}"], dtype=float)[mask]
-        except Exception:
-            pass
-    return _branch_from_columns(columns)
-
-
-# Stub kept for the deprecated dummy class definition below.
 
 __all__ = [
     "BifurcationResult",
