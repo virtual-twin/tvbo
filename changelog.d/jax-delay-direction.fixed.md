@@ -1,1 +1,3 @@
 - jax gives each connection its own delay. It read the tract lengths transposed, so a connection from A to B was delayed by the length from B to A; a network whose lengths are the same in both directions is not affected.
+- jax integrates a delay stated on an edge (`parameters: {delay: ...}`). It read tract lengths alone and ran such a network without its delays.
+- A coupling expression that reads `t` fails on jax, as on tvboptim, where it was handed the number of the step as the time.
