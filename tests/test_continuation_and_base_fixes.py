@@ -124,7 +124,9 @@ class _Recorder(ContinuationAdapter):
 
 def _dynamics(name):
     """A dynamics stand-in declaring the one parameter ``x`` a `_continuation` frees."""
-    return SimpleNamespace(name=name, parameters={"x": SimpleNamespace(domain=SimpleNamespace(lo=0.0, hi=1.0))})
+    return SimpleNamespace(
+        name=name, state_variables={}, parameters={"x": SimpleNamespace(domain=SimpleNamespace(lo=0.0, hi=1.0))}
+    )
 
 
 def _continuation(dynamics=None):

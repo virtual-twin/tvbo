@@ -13,7 +13,7 @@ hopf_steps / bp_steps : list[int]
 periodic_orbits : list[BifurcationResult | Any]
     If periodic orbits were computed in Julia (`po_results`), each periodic orbit branch is wrapped as a child BifurcationResult when possible; otherwise the raw Julia object is stored.
 
-Backend extractors convert a backend-native object — a PyCoBi ``ODESystem``, an AUTO-07p ``bifDiag`` — into the unified branch Dataset this class consumes, as ``backend_object → _extract_<backend>_branch(...) → BifurcationResult(branch=...)``. They sit at module level rather than nested in subclasses, which makes that flow explicit and lets one set of plotting, legend and export code serve every backend without inheritance.
+Backend extractors convert a backend-native object, such as an AUTO-07p ``bifDiag``, into the unified branch Dataset this class consumes, as ``backend_object → _extract_<backend>_branch(...) → BifurcationResult(branch=...)``. They sit at module level rather than nested in subclasses, which makes that flow explicit and lets one set of plotting, legend and export code serve every backend without inheritance.
 
 Special-point labels are normalised to canonical short codes (``LP``, ``HB``, ``BP``). The authoritative source is the ontology's bifurcation taxonomy in ``ontology/tvb-o-bifurcation.ttl``, merged into ``tvbo.owl``, where each type carries a ``tvbo:canonicalCode`` and a ``skos:altLabel`` for every backend spelling. ``_TY_ALIASES_FALLBACK`` is a built-in fallback used verbatim only when the ontology cannot be read, on a headless or minimal install; the ontology is layered over it so it stays the single source of truth.
 """
@@ -756,7 +756,7 @@ class BifurcationResult:
         """The branch an AUTO-07p *run* continued, with the branches started from it.
 
         Args:
-            run: AUTO's ``bifDiag``, each step of it saved (``NPR = 1``).
+            run: AUTO's ``bifDiag``.
             model: The `Dynamics` continued.
             ICS: The primary free parameter.
             second: The second free parameter of a codim-2 curve.
@@ -1888,17 +1888,18 @@ def _auto_stability(branch) -> np.ndarray:
 def _extract_auto_run(run, states: dict, parameters: dict):
     """The branch Dataset of an AUTO-07p *run* and, of a run of cycles, their profiles as ``[step, phase, state]``, else ``None``.
 
-    The values come from the solution AUTO saved at each step. Its own branch table cuts a name after 13 characters, lists six state variables at most and keeps no minimum of a cycle; from it come the special points and the stability of every step (`_auto_stability`).
+    The values come from the solutions AUTO saved, so a step it saved none of is left out. Its own branch table cuts a name after 13 characters, lists six state variables at most and keeps no minimum of a cycle; from it come the special points and the stability of every step (`_auto_stability`).
 
     Args:
-        run: AUTO's ``bifDiag``, each step of it saved (``NPR = 1``).
+        run: AUTO's ``bifDiag``.
         states: Every state variable by its name in the model, with its name in the source.
         parameters: The free parameters likewise, the primary first.
     """
     points = [branch._gettypelabel(step) for branch in run for step in range(len(branch))]
-    if not points:
+    saved = np.array(["solution" in point for _, point in points], dtype=bool)
+    if not saved.any():
         return _empty_branch(), None
-    solved = [point["solution"] for _, point in points]
+    solved = [point["solution"] for _, point in points if "solution" in point]
     rows = [solved[0].coordnames.index(name) for name in states.values()]
     values = [np.asarray(solution.coordarray, dtype=float)[rows] for solution in solved]
 
@@ -1913,9 +1914,9 @@ def _extract_auto_run(run, states: dict, parameters: dict):
         columns.update({f"min_{name}": column for name, column in zip(states, lowest.T, strict=True)})
         columns["period"] = np.array([float(solution.PAR(AUTO_PERIOD)) for solution in solved])
         profiles = np.array([_on_one_phase(solution, rows) for solution in solved])
-    columns["stable"] = np.concatenate([_auto_stability(branch) for branch in run])
-    columns["specialpoint"] = [_AUTO_LABEL_MAP.get(kind, "") for kind, _ in points]
-    columns["branch_id"] = np.repeat(np.arange(len(run)), [len(branch) for branch in run])
+    columns["stable"] = np.concatenate([_auto_stability(branch) for branch in run])[saved]
+    columns["specialpoint"] = [_AUTO_LABEL_MAP.get(kind, "") for kind, point in points if "solution" in point]
+    columns["branch_id"] = np.repeat(np.arange(len(run)), [len(branch) for branch in run])[saved]
     return _branch_from_columns(columns), profiles
 
 
