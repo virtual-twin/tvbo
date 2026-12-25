@@ -1,6 +1,6 @@
 """A monitor observer reports one layout, ``[time, variable, node]``, wherever it is computed.
 
-The materialised monitor wraps its samples as a solution, whose readout is its one variable; a swept cell folds the same reducer in-carry. Both must hand over the same axes, so that one `dims:` declaration, or none, describes the base run and every cell. The curated ``balloon_windkessel_bold`` is such an observer; ``subsample`` and the BOLD_Balloon observer, which declare no time stamps, keep ``[time, node]``.
+The materialised monitor wraps its samples as a solution, whose readout is its one variable; a swept cell folds the same reducer in-carry. Both must hand over the same axes, so that one `dims:` declaration, or none, describes the base run and every cell. The curated ``balloon_windkessel_bold`` declares its output's time stamps and ``BOLD_Balloon`` does not.
 """
 
 from __future__ import annotations

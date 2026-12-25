@@ -46,14 +46,14 @@ def elaborate(experiment):
 def _resolve_coupling(experiment) -> None:
     """Give a network that needs a coupling one, fill each coupling from the function it names, and tell each what it reads.
 
-    A coupling acts over a connectivity, so ``network.coupling`` is the only place one is declared: a model whose ``coupling_inputs`` declare coupling targets needs a coupling to compute them, and a network that names none gets the one the model requires (``requires_coupling``), else ``Linear``. Each is filled from the function it names (`Coupling.fill_function`), and a curated function's own post-expression is the one its coupling takes. A parameter nothing reads is refused where a backend reads the couplings (`BaseAdapter.resolve_couplings`), so an experiment or result saved with one still loads. Each coupling that declares no post-expression takes the default (`Coupling.fill_post_expression`). Each coupling that declares neither incoming nor local states transmits the states `transmitted_states` names: those the model flags ``coupling_variable``, else the one state of a one-state model. On a single node, which has no connection to transmit through, and over a model without a network coupling input, which reads no coupling, a coupling of a model that names none is left without states.
+    A coupling acts over a connectivity, so ``network.coupling`` is the only place one is declared: a model whose ``coupling_inputs`` declare coupling targets needs a coupling to compute them, and a network that names none gets the one the model requires (``requires_coupling``), else ``Linear``. Each is filled from the function it names (`Coupling.fill_function`), and a curated function's own post-expression is the one its coupling takes. A parameter nothing reads is refused where a backend reads the couplings (`BaseAdapter.resolve_couplings`), so an experiment or result saved with one still loads. Each coupling that declares no post-expression takes the default (`Coupling.fill_post_expression`). Each coupling that declares neither incoming nor local states transmits the states `transmitted_states` names: those the model flags ``coupling_variable``, else the one state of a one-state model. On a single node, which has no connection to transmit through, and over a model without a network coupling input, which reads no coupling, a coupling of a model that names none is left without states. On a single node an input that names no row of the coupling's output reads the first (`_state_rows_read`).
 
     Raises:
         ValueError: A coupling of a network of several nodes declares no states over a model of several states that flags none and has a network coupling input, so which of them it transmits is not stated.
     """
     from tvbo.adapters.base import declared_node_count
     from tvbo.datamodel import Coupling
-    from tvbo.semantics.coupling import bind, transmitted_states
+    from tvbo.semantics.coupling import transmitted_states
     from tvbo.templates.base.utils import get_coupling_terms
     from tvbo.utils import network_couplings
 
@@ -69,10 +69,10 @@ def _resolve_coupling(experiment) -> None:
     _report_deviating_couplings(experiment)
     if not dynamics:
         return
+    isolated = declared_node_count(network) < 2
     for key, coupling in network_couplings(network).items():
         if getattr(coupling, "incoming_states", None) or getattr(coupling, "local_states", None):
             continue
-        isolated = declared_node_count(network) < 2
         states = transmitted_states(dynamics, coupling)
         if not states and (isolated or not get_coupling_terms(dynamics)[1]):
             continue
@@ -80,8 +80,22 @@ def _resolve_coupling(experiment) -> None:
             raise ValueError(
                 f"the coupling {key!r} declares no `incoming_states`, and {dynamics.name!r} flags none of its states {', '.join(dynamics.state_variables)} `coupling_variable`, so which of them the coupling transmits is not stated. Declare `incoming_states` on the coupling or flag the transmitted states `coupling_variable: true`."
             )
-        # One state stands for all on an isolated node, where a coupling applied to each sums nothing over any, so no input has to name the one it reads.
-        coupling.incoming_states = states[:1] if isolated and bind(dynamics, coupling).per_state else states
+        coupling.incoming_states = states
+    if isolated:
+        _state_rows_read(dynamics, network_couplings(network))
+
+
+def _state_rows_read(model, couplings) -> None:
+    """State, as its ``state``, the first row of a network's one coupling for each input of *model* that names none: on an isolated node no row receives anything from another node, so which one an input reads is no question to its author."""
+    from tvbo.semantics.coupling import bind
+    from tvbo.templates.base.utils import is_local_coupling
+
+    if len(couplings) != 1:
+        return
+    rows = bind(model, *couplings.values()).row_names
+    for name, coupling_input in (getattr(model, "coupling_inputs", None) or {}).items():
+        if len(rows) > 1 and name not in rows and not coupling_input.state and not is_local_coupling(name, coupling_input):
+            coupling_input.state = rows[0]
 
 
 def _fill_parameters_only_nodes_state(experiment) -> None:

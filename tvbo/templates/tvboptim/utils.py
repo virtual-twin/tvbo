@@ -2589,11 +2589,12 @@ def emission_time_period(red: dict[str, Any] | None) -> int | None:
 def reduction_dims(red: dict[str, Any] | None) -> tuple:
     """The axis names a reduction's output carries.
 
-    A reduction's output shape is fixed by its kind, so its axes are named here — where the reducer is chosen — and travel with it to the result container. Naming them at the point of production is what keeps a reduced observation keyed like every other tvbo array without anyone re-deriving the axes from shape afterwards, which cannot distinguish (say) a frequency-by-node spectrum from a node-by-node matrix. A reduction of a model variable keeps the variable axis of :data:`TRAJECTORY_DIMS`, streamed or materialised.
+    A reduction's output shape is fixed by its kind, so its axes are named here — where the reducer is chosen — and travel with it to the result container. Naming them at the point of production is what keeps a reduced observation keyed like every other tvbo array without anyone re-deriving the axes from shape afterwards, which cannot distinguish (say) a frequency-by-node spectrum from a node-by-node matrix. A reduction of a model variable keeps the variable axis of :data:`TRAJECTORY_DIMS`, streamed or materialised; an observer whose readout is one number over all nodes keeps only its times.
     """
     if not red:
         return ()
-    return _REDUCTION_DIMS.get(str(red.get("kind")), ())
+    dims = _REDUCTION_DIMS.get(str(red.get("kind")), ())
+    return tuple(d for d in dims if d == "time") if red.get("scalar") else dims
 
 
 _PIPELINE_STEP_KINDS = {
@@ -3097,7 +3098,10 @@ def observable_dims(exploration: Mapping[str, Any], experiment: Any, dims: Mappi
     if not exploration.get("observable_func"):
         return dims.get(exploration.get("observable"))
     name, functions = str(exploration["observable_func"]), functions_by_name(experiment)
-    env = {a["name"]: () if "literal" in a else dims.get(a["obs"]) for a in exploration["observable_args"]}
+    env = {
+        a["name"]: () if "literal" in a else dims.get(a["obs"]) if a["key"] == "data" else None
+        for a in exploration["observable_args"]
+    }
     call = Function(name)(*map(Symbol, env))
     axes = expression_dims(_followed_calls(call, functions), env, _call_axes(functions))
     if axes is None:
@@ -3545,8 +3549,13 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
             f"Observation {get_attr(obs, 'name', None)!r}: its observer declares neither a state variable nor an output, so it has no value to report. "
             "Mark one derived variable `record: true`, or declare a recurrence state."
         )
+    axes: dict[str, Any] = dict.fromkeys([source, *(s["name"] for s in states)], ("node",))
+    axes |= {name: () for name, p in parameters.items() if not get_attr(p, "shape")}
+    for d in derived:
+        axes[d["name"]] = expression_dims(d["expr"], axes) if "expr" in d else ("node",)
     # An observer that declares only its per-step output still has a time mean: the running sum of that output, which a declared accumulator would spell by hand.
     output_only = not states and _period is None and statistic == "mean" and output is not None
+    scalar = output is not None and expression_dims(output, axes) == ()
     if output_only:
         if str(getattr(_aggregation, "value", _aggregation) or "").lower() != "mean":
             raise ValueError(
@@ -3602,6 +3611,7 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
         # 'monitor' emits every period_steps into a time series; 'recurrence' folds the whole run into one value per node. Both render from the same observer context.
         "kind": "monitor" if period_steps else "recurrence",
         "period_steps": period_steps,
+        "scalar": scalar,  # the readout is one number per sample, over all nodes
         "observer_step": observer_step,  # the step the observer advances on and reads as `dt`, or None for the integration step
         "substeps": substeps,  # observer steps inside each integration step (its input repeated)
         "stride": stride,  # integration steps per observer step (every stride-th input taken)

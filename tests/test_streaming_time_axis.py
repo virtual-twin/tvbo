@@ -1,6 +1,6 @@
 """A streamed observable must say when each of its samples was taken.
 
-An observation that declares ``reduce: streaming`` is folded into the integrator carry, so what comes back is the reducer's value rather than a materialised ``ObservationResult`` carrying a ``ts``. The container labels it from the axis names the reduction declares, which gives it a ``time`` DIMENSION — and then nothing puts a coordinate on that dimension, so the array announces a time axis it cannot describe. The values are right, which is what makes the loss silent: moving an observable onto the streaming path for memory reasons should not cost it its clock.
+An observation that declares ``reduce: streaming`` is folded into the integrator carry and has to report the same clock as a materialised one: a time axis without a coordinate announces times it cannot state.
 
 The stamping rule is the one #110 established by perturbation rather than by reading the emitting code: a sample covers the period that ENDS at its timestamp, so sample m sits at ``(m + 1) * period`` from the measured origin, whatever settle preceded the window.
 """

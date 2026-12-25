@@ -3166,7 +3166,7 @@ def run_optimization(
     _stream_bs = streaming_block_size([_reductions.get(r) for r in _rec_stream], declared=expl.get('block_size'))
     # A sweep bundling every declared observation, or scoring a function of them, streams the base run's set whenever the base run does, so each cell's values are the ones the base run reports.
     _bundle_fully_stream = bundles_observations and _base_stream and not stochastic_param_info and not _element_axes_present and not analysis_observation_names
-    # A streamed observation folds to its bare value, so a function reading another of its outputs keeps the materialise path, where the monitor result carries it.
+    # A streamed observation holds one array, so a function reading another of its outputs keeps the materialise path, where the monitor result carries it.
     _call_stream = (obs_type == 'function_call' and _base_stream and _cells_can_stream
                     and not any(a.get('obs') in _base_stream_names and a.get('key') not in (None, 'data') for a in obs_args))
     # prepare() sizes the delay buffer once from the base graph, so every axis that can lengthen a delay is read here, outside jit. A swept weight feeds no delay.
