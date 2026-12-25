@@ -60,11 +60,16 @@ def _exact(delay):
     return x[lag + 10 :: 10]
 
 
-@pytest.mark.parametrize("delay", [0.0, 1.0])
-@pytest.mark.parametrize(("solver", "tolerance"), [("heun", 1e-5), ("euler", 1e-2)])
-def test_a_network_is_integrated_with_its_coupling_function_its_delays_and_their_history(delay, solver, tolerance):
+@pytest.mark.parametrize(
+    ("method", "delay", "tolerance"),
+    [("Heun", 0.0, 1e-5), ("Heun", 1.0, 2e-4), ("RungeKutta4thOrder", 0.0, 1e-7), ("Euler", 0.0, 1e-2), ("Euler", 1.0, 1e-2)],
+)
+def test_a_network_is_integrated_with_its_coupling_function_its_delays_and_their_history(method, delay, tolerance):
+    """A delayed coupling is held for the step, so it is of first order under every method."""
     pytest.importorskip("pyrates")
-    assert np.abs(_run(_experiment(delay), solver) - _exact(delay)).max() < tolerance
+    experiment = _experiment(delay)
+    experiment.integration.coupling_evaluation = "per_stage"
+    assert np.abs(_run(experiment, method) - _exact(delay)).max() < tolerance
 
 
 def test_an_undelayed_coupling_reads_no_tract_length():

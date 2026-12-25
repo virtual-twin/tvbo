@@ -48,6 +48,7 @@ References:
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -58,6 +59,9 @@ if TYPE_CHECKING:
 
 COUPLING_SENT, COUPLING_SUM = "coupling_sent", "summed"
 """The variables a coupling function's edges read at the sending node and add onto at the receiving one (`coupled_model`). The second is shorter than PyRates's own ``target_idx``, also with the place `_placed` adds: PyRates orders its vectorized equations by the shortest name in an indexed left-hand side, so a longer one is read before the edges have written it wherever a node receives no connection."""
+
+CLOCK = "clock"
+"""The input an operator reads the time from: PyRates' own ``t`` counts evaluations under a fixed step (`tvbo.adapters.pyrates.PyRatesAdapter`), so whoever runs the circuit feeds it the time."""
 
 PYRATES_REPL = {
     "I": "I_",
@@ -210,6 +214,7 @@ def operator_template(
     op_name: str | None = None,
     fortran: bool = False,
     seed: int | None = 0,
+    stimulated: Sequence[str] = (),
     instances: int = 1,
 ) -> dict:
     """Resolve a Dynamics model into the fields of a PyRates ``OperatorTemplate``.
@@ -223,18 +228,22 @@ def operator_template(
         op_name: Operator name; defaults to ``<model name>_op``.
         fortran: Whether the operator is compiled by PyRates's Fortran backend, which renames the symbols that differ only in case (`pyrates_names`).
         seed: The run's seed (`run_seed`): each state variable opens at the draw tvb and jax open on (`baked_opening`), and a distribution on an operator more than one node runs is refused. None for a continuation, whose start is each variable's initial value.
+        stimulated: The variables the experiment's stimuli drive. A stimulus on a state variable adds to its derivative, through its `driven_input`; one on a name the model reads and does not declare is that input.
         instances: How many nodes run the operator.
 
     Returns:
         dict: ``op_name``, ``description``, ``equations`` (list of strings) and ``variables`` (name → PyRates spec).
     """
-    import sympy
-
     from tvbo.adapters.base import baked_opening
     from tvbo.classes.equation import sympify as tvbo_sympify
+    from tvbo.codegen.code import refuse_declared_names
+    from tvbo.codegen.templater import time_dependent_equations
+    from tvbo.templates.base.utils import referenced
     from tvbo.utils import initial_value, parameter_number
 
     repl = pyrates_names(model, fortran)
+    if time_dependent_equations(model):
+        repl = {**repl, "t": CLOCK}
     name = model.name or "tvbo_model"
     scope = _renamed_scope(model, repl)
 
@@ -259,19 +268,17 @@ def operator_template(
         display = repl.get(key, key)
         equations.append(f"{display} = {compat(render(dv))}")
         variables[display] = "variable"
-        if key.startswith(COUPLING_SENT):  # a delayed edge sends the value at the opening until its delay has passed
-            opened = tvbo_sympify(dv.equation.rhs, locals=model.get_symbolic_elements()).subs(
-                {sympy.Symbol(state): value for state, value in opening.items()}
-            )
-            variables[display] = f"variable({float(opened)})"
+    variables |= {key: f"variable({value})" for key, value in sent_openings(model, opening).items()}
 
     for key, sv in (model.state_variables or {}).items():
         display = repl.get(key, key)
-        equations.append(f"{display}' = {compat(render(sv))}")
+        added = f" + {driven_input(key)}" if key in stimulated else ""
+        equations.append(f"{display}' = {compat(render(sv))}{added}")
         variables[display] = f"variable({opening[key]})"
 
-    if getattr(model, "autonomous", True) is False:
-        variables["t"] = "variable"
+    if "t" in repl:
+        refuse_declared_names([model], {CLOCK}, "the input PyRates reads the time from")
+        variables[CLOCK] = "input"
 
     for key, param in (model.parameters or {}).items():
         variables[repl.get(key, key)] = parameter_number(param.value)
@@ -283,6 +290,12 @@ def operator_template(
 
     for key in getattr(model, "coupling_inputs", None) or {}:
         variables[repl.get(key, key)] = "input"
+    for key in stimulated:
+        if key in model.state_variables:
+            refuse_declared_names([model], {driven_input(key)}, f"the input of the stimulus on {key}")
+            variables[driven_input(key)] = "input"
+        elif referenced([repl.get(key, key)], *equations):
+            variables.setdefault(repl.get(key, key), "input")
 
     described = " ".join((model.description or f"TVBO model: {name}").split())
     description = "".join(filter(str.isprintable, described)).replace("\\", "\\\\").replace('"', "'")
@@ -291,6 +304,21 @@ def operator_template(
         "description": description,
         "equations": equations,
         "variables": variables,
+    }
+
+
+def sent_openings(model, opening: dict[str, float]) -> dict[str, float]:
+    """What each variable *model* sends down its edges (`COUPLING_SENT`) is worth in the state *opening*, by its name: the value a delayed edge brings until its delay has passed."""
+    from sympy import Symbol
+
+    from tvbo.classes.equation import sympify
+
+    scope = model.get_symbolic_elements()
+    state = {Symbol(name): value for name, value in opening.items()}
+    return {
+        name: float(sympify(variable.equation.rhs, locals=scope).subs(state))
+        for name, variable in model.derived_variables.items()
+        if name.startswith(COUPLING_SENT)
     }
 
 
@@ -428,7 +456,7 @@ def network_operator(model, network) -> tuple[Dynamics, tuple[dict[int, str], di
 
 
 def driven_input(name: str) -> str:
-    """The variable an external signal on the coupling input *name* is fed to once a coupling function writes that input."""
+    """The variable an external signal on *name* is fed to where the model writes *name* itself: a coupling input a coupling function writes, or a state variable, whose derivative the signal adds to."""
     return f"{name}_driven"
 
 
@@ -509,6 +537,7 @@ def to_pyrates_yaml_string(
     filepath: str | None = None,
     fortran: bool = False,
     seed: int | None = 0,
+    stimulated: Sequence[str] = (),
     edges: bool = True,
     time_unit: str | None = None,
 ) -> str:
@@ -528,6 +557,8 @@ def to_pyrates_yaml_string(
         Whether the YAML is compiled by PyRates's Fortran backend, which the AUTO-07p continuation uses; its operators then rename the symbols that differ only in case (`pyrates_names`).
     seed : int or None, optional
         The run's seed, on which each operator opens at the draw tvb and jax open on (`operator_template`); None for a continuation, which starts from each variable's initial value.
+    stimulated : sequence of str, optional
+        The variables the experiment's stimuli drive, which the operators take as inputs (`operator_template`).
     edges : bool, optional
         Whether the circuit is run with the edges written here. Under a delayed coupling, or none declared, each carries the delay its own edge states, else its distance over the conduction speed, so a network that declares its delays (`Network.declares_delays`) is refused; a caller that replaces the edges passes False.
     time_unit : str, optional
@@ -570,6 +601,7 @@ def to_pyrates_yaml_string(
             dynamics=dynamics if heterogeneous else {},
             fortran=fortran,
             seed=seed,
+            stimulated=stimulated,
             edges=edges,
             matrices=matrices,
             **on_clock,

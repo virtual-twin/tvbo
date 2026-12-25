@@ -1,0 +1,7 @@
+- PyRates steps by the declared integration method. `RungeKutta4thOrder` ran on PyRates' adaptive solver; it, Heun and Euler are now the schemes every other backend integrates, delayed networks included.
+- PyRates honours `coupling_evaluation`. It re-evaluated the coupling at every stage whatever was declared, so a network run with Heun or Runge-Kutta changes unless it declares `per_stage`: the default, `per_step`, holds the coupling for the step.
+- PyRates delays a connection by its whole number of steps. A delay of one step was dropped, and a connection without delay came one step late beside delayed ones.
+- PyRates gives each node the parameters and the initial state it declares. It ran every node on the model's.
+- PyRates integrates stimulus events and equations that read the time, in runs and in sweeps. A stimulus event was ignored, a sweep ran without any input, and an equation reading `t` failed.
+- PyRates evaluates an output that reads the network input from the weights of the connections. It took one source node's value without its weight, or zero. Where such a connection is delayed, the run is refused.
+- PyRates returns a model of several states on a single node as one node, not as one node per state.

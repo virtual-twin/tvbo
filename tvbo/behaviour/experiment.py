@@ -832,55 +832,20 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         str YAML string or filepath if written to file.
         """
         if format.lower() == "pyrates":
-            from tvbo.adapters.base import run_seed
-            from tvbo.classes.dynamics import Dynamics as DynamicsClass
+            from tvbo.adapters.base import dynamics_library, run_seed
             from tvbo.codegen.pyrates import to_pyrates_yaml_string
+            from tvbo.templates.tvboptim.utils import active_stimulus_events
 
             experiment = self.elaborate()
-
-            # Get network
-            network = getattr(experiment, "network", None)
-
-            # Build dynamics dict: primary model + any network dynamics
-            dynamics = experiment.dynamics
-
-            # Convert datamodel _dm().Dynamics to full _dm().Dynamics class with methods
-            if dynamics is not None and not hasattr(dynamics, "render_equation"):
-                dynamics = DynamicsClass.from_datamodel(dynamics)
-
-            # For network case, build full dynamics dict
-            if network is not None:
-                dynamics_dict = {}
-                if dynamics:
-                    dynamics_dict[dynamics.name] = dynamics
-
-                # Add any additional dynamics from network.dynamics
-                net_dynamics = getattr(network, "dynamics", None)
-                if isinstance(net_dynamics, dict):
-                    for name, dyn in net_dynamics.items():
-                        if name not in dynamics_dict:
-                            if dyn is not None and not hasattr(dyn, "render_equation"):
-                                dynamics_dict[name] = DynamicsClass.from_datamodel(dyn)
-                            else:
-                                dynamics_dict[name] = dyn
-
-                return to_pyrates_yaml_string(
-                    dynamics=dynamics_dict,
-                    network=network,
-                    filepath=filepath,
-                    seed=run_seed(experiment),
-                    time_unit=experiment._clock(),
-                    edges=edges,
-                )
-            else:
-                return to_pyrates_yaml_string(
-                    dynamics=dynamics,
-                    network=network,
-                    filepath=filepath,
-                    seed=run_seed(experiment),
-                    time_unit=experiment._clock(),
-                    edges=edges,
-                )
+            return to_pyrates_yaml_string(
+                dynamics=experiment.dynamics if experiment.network is None else dynamics_library(experiment),
+                network=experiment.network,
+                filepath=filepath,
+                seed=run_seed(experiment),
+                stimulated=[str(event.name) for event in active_stimulus_events(experiment)],
+                time_unit=experiment._clock(),
+                edges=edges,
+            )
         else:
             from pathlib import Path as _Path
 
