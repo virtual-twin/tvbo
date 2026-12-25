@@ -20,6 +20,21 @@ def _dm():
     return datamodel
 
 
+def fill_unstated(mine, theirs, slots) -> None:
+    """Give the record *mine* each of *slots* it does not state from *theirs*, a record of the same class; a keyed collection (``parameters``, ``events``) gains the keys it lacks.
+
+    A record states the slots in its ``model_fields_set``, so a slot written at its default still wins. A slot filled here is left out of that set, as nobody wrote it, so the next fill sets it again.
+    """
+    for slot in slots:
+        own, other = getattr(mine, slot), getattr(theirs, slot)
+        if isinstance(own, dict) and isinstance(other, dict):
+            for key, value in other.items():
+                own.setdefault(key, value)
+        elif slot not in mine.model_fields_set:
+            setattr(mine, slot, other)
+            mine.__pydantic_fields_set__.discard(slot)
+
+
 class YamlDocument:
     """Construction from YAML — a file or a string — and serialisation back to it.
 

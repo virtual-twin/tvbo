@@ -10,7 +10,20 @@ A mixin *can* hook construction — see :mod:`tvbo.behaviour` on validators and 
 
 from __future__ import annotations
 
+from functools import cache
+
 from tvbo.behaviour._runtime import Catalogued
+
+
+@cache
+def _ontology_schemes() -> frozenset[tuple]:
+    """The scheme (`IntegratorBehaviour._scheme`) the ontology holds for each method tvbo knows, one of no expression for an adaptive solver among them."""
+    from tvbo.codegen.templater import get_integrator_info
+    from tvbo.ontology.owl import get_integrator
+    from tvbo.utils import INTEGRATION_METHODS
+
+    known = [get_integrator_info(found) for found in map(get_integrator, INTEGRATION_METHODS) if found]
+    return frozenset((tuple(info["intermediate_steps"]), info["dX_expr"]) for info in known)
 
 
 class IntegratorBehaviour(Catalogued):
@@ -65,8 +78,19 @@ class IntegratorBehaviour(Catalogued):
         """The current integration step, a stateless default of `0`."""
         return 0
 
+    def _scheme(self) -> tuple:
+        """``(stages, update)``: the right-hand sides of the intermediate expressions, in their order, and of the update expression, ``None`` where there is none."""
+        update = getattr(getattr(self, "update_expression", None), "equation", None)
+        stages = tuple(str(stage.equation.rhs) for stage in (self.intermediate_expressions or {}).values())
+        return stages, None if getattr(update, "rhs", None) is None else str(update.rhs)
+
+    def states_own_scheme(self) -> bool:
+        """Whether this integrator writes out an update expression of its own, and not the scheme `enrich` fills in for a method the ontology knows."""
+        scheme = self._scheme()
+        return scheme[1] is not None and scheme not in _ontology_schemes()
+
     def enrich(self, source: str | None = None):
-        """Fill the ontology-derived fields that are still unset. Idempotent.
+        """Fill the ontology-derived fields that are still unset, and those that hold the scheme of another method the ontology knows, which `method` named when they were filled. Idempotent.
 
         The same verb as :meth:`IriEnrichable.enrich`, and the same gap-filling contract, but its own implementation and no *key*: an integrator names an ontology method rather than a curated entity, so there is nothing for the database to answer and nothing to redirect the lookup at.
         """
@@ -85,6 +109,9 @@ class IntegratorBehaviour(Catalogued):
                 self.scipy_ode_base = onto.SciPyODEBase in oc.is_a
         except Exception:
             pass
+
+        if self._scheme() in _ontology_schemes() - {(tuple(info["intermediate_steps"]), info["dX_expr"])}:
+            self.intermediate_expressions, self.update_expression, self.number_of_stages = {}, None, None
 
         if getattr(self, "intermediate_expressions", None) in (None, {}):
             steps = info.get("intermediate_steps", [])

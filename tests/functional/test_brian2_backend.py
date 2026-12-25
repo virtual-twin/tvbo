@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import ast
 
+import numpy as np
 import pytest
+import yaml
 
 from tvbo.classes.experiment import SimulationExperiment
 
@@ -717,6 +719,72 @@ def test_conductance_cell_with_membrane_noise_is_rejected(tmp_path):
     exp = SimulationExperiment.from_file(str(path))
     with pytest.raises(NotImplementedError, match="tau_m"):
         exp.render("brian2")
+
+
+COUPLED_CELLS_YAML = CONDUCTANCE_NOISE_YAML.replace(
+    "          noise: {parameters: {sigma: {value: 1.0, unit: mV}}}\n", ""
+).replace(
+    "size: 5}\n",
+    "size: 5}\n    - {id: 3, dynamics: NoisyCell, size: 5}\n  coupling:\n    Linear: {iri: 'tvbo:Linear', delayed: true, parameters: {a: {value: 2.0}}}\n",
+)
+
+
+def test_a_coupling_function_is_refused_by_name(tmp_path):
+    """Brian2 connects cells by the synapse each edge names, so a coupling function over the cells is refused by `render` and `run` alike instead of returning unconnected cells."""
+    path = tmp_path / "coupled.yaml"
+    path.write_text(COUPLED_CELLS_YAML)
+    exp = SimulationExperiment.from_file(str(path))
+    for start in (exp.render, exp.run):
+        with pytest.raises(
+            NotImplementedError, match="evaluates no coupling function, so the coupling Linear would be accepted and ignored"
+        ):
+            start("brian2")
+
+
+def _unconnected_cells(tmp_path):
+    """Two populations of the experiment's own model, which reads an input no synapse feeds, on a network that states no coupling and no edge."""
+    recipe = yaml.safe_load(COUPLED_CELLS_YAML)
+    cell = {"name": "NoisyCell", **recipe["network"]["dynamics"].pop("NoisyCell")}
+    recipe["dynamics"], recipe["network"] = cell, {"nodes": recipe["network"]["nodes"]}
+    path = tmp_path / "unconnected.yaml"
+    path.write_text(yaml.safe_dump(recipe))
+    return SimulationExperiment.from_file(str(path))
+
+
+def test_the_default_coupling_of_unconnected_cells_is_passed_over(tmp_path):
+    experiment = _unconnected_cells(tmp_path)
+    before = experiment.render("brian2")
+    experiment.configure()
+    assert experiment.network.coupling and experiment.render("brian2") == before
+    assert SimulationExperiment.from_string(experiment.to_yaml()).render("brian2") == before
+
+
+def test_a_connectivity_no_edge_states_is_refused(tmp_path):
+    """A weight matrix is refused whether it stands alone or holds more connections than the edges state."""
+    alone = _unconnected_cells(tmp_path)
+    alone.network.set_matrix("weight", np.array([[0.0, 1.0], [1.0, 0.0]]))
+    with pytest.raises(NotImplementedError, match="holds as a weight matrix and states on no edge"):
+        alone.render("brian2")
+
+
+def test_a_delay_on_an_edge_is_refused_by_name(tmp_path):
+    """A delay on a synapse edge, which the backend delivers within the step, is refused naming the edge."""
+    path = tmp_path / "delayed.yaml"
+    path.write_text(TWO_PULSE_YAML.replace("weight: {value: 3.0}", "weight: {value: 3.0}, delay: {value: 5.0, unit: ms}"))
+    with pytest.raises(NotImplementedError, match="`delay` on the edge from 5 to 2 would be ignored"):
+        SimulationExperiment.from_file(str(path)).render("brian2")
+
+
+def test_a_cell_declared_as_the_experiment_s_own_model_runs(tmp_path):
+    """A cell with a coupling input, declared as the experiment's model rather than in the network's library, is given a default coupling before a run; edges that name their inputs state the connections, so the network renders and runs."""
+    recipe = yaml.safe_load(TWO_PULSE_YAML)
+    recipe["dynamics"] = {"name": "ExcitatoryCell", **recipe["network"]["dynamics"].pop("ExcitatoryCell")}
+    path = tmp_path / "own_model.yaml"
+    path.write_text(yaml.safe_dump(recipe))
+    experiment = SimulationExperiment.from_file(str(path))
+    before = experiment.render("brian2")
+    assert experiment.run("brian2")._extras["sizes"] == {"ExcitatoryCell": 10}
+    assert experiment.render("brian2") == before
 
 
 # Two pulse edges from the same generator onto the same population: their windows must SUM, each keeping its own weight, not collapse to a single window carrying only the last edge's weight.

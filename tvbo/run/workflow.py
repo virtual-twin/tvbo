@@ -24,7 +24,7 @@ from typing import Any
 
 import numpy as np
 
-from tvbo.run.backends import BackendSpec, axis_kind_of, effective_backend, resolve_backend
+from tvbo.run.backends import BackendSpec, axis_kind_of, effective_backend, refuse_unoffered_method, resolve_backend
 from tvbo.utils import is_unset
 
 logger = logging.getLogger(__name__)
@@ -1319,6 +1319,8 @@ def plan(
     whole_run = [ax for ax in axes if ax.whole_run]
     if whole_run:
         _refuse_whole_run_placement(experiment, whole_run, workflow, engine, set(distribute.get("vectorize") or []), backend)
+    else:
+        refuse_unoffered_method(experiment, bk.name)
 
     unsized = sorted(ax.parameter for ax in workflow if ax.runtime_sized)
     if unsized:
@@ -1339,7 +1341,7 @@ def plan(
     engine_block = engine_resources(spec, engine, experiment)
     if "array_chunk" in engine_block:
         chunk = int(engine_block["array_chunk"])
-    cell_blocks, cell_networks = _read_cells(experiment, spec, engine, whole_run)
+    cell_blocks, cell_networks = _read_cells(experiment, spec, engine, whole_run, backend)
 
     _reqs = required(study if study is not None else experiment, spec)
 
@@ -1389,11 +1391,13 @@ def run_container(spec: dict[str, Any], block: dict[str, Any]) -> str | None:
     return container
 
 
-def _read_cells(experiment, spec: dict[str, Any], engine: str, axes: list[SweepAxis]) -> tuple[tuple | None, list]:
+def _read_cells(
+    experiment, spec: dict[str, Any], engine: str, axes: list[SweepAxis], backend: str | None
+) -> tuple[tuple | None, list]:
     """Build each whole-run cell of *experiment* once (:func:`tvbo.run.cells.built_cells`), so every cell is built before a kit is emitted, and keep of it only what the kit reads, each copy dropped once read: ``(wildcard, {label: block})`` where an axis among *axes* sets the cells' ``execution.accelerator``, the wildcard of the axis that decides it (:func:`tvbo.run.cells.axis_setting`), an axis over the whole ``execution`` record among them, and for each of its labels as a kit spells it (:func:`tvbo.run.cells.label_text`) the block of *engine* under the workflow *spec* (:func:`engine_resources`) the cell built there takes, else ``None``; and, where an axis can change the network (:func:`tvbo.run.cells.reaches_network`), ``(pins, network)`` for each cell, the network it builds (:func:`tvbo.run.cells.built_network`), which the kit compares with the one its frozen spec builds (:func:`tvbo.run.cells.refuse_kit_cells`), after reading the network the experiment builds pinned at no cell (:func:`tvbo.run.cells.unpinned_network`), else none.
 
     Raises:
-        ValueError: A cell cannot be built or read, naming it, or the network an axis can change cannot be read.
+        ValueError: A cell cannot be built or read, or declares a method that *backend*, or without one the backend the cell itself resolves, does not integrate by (:func:`tvbo.run.backends.refuse_unoffered_method`), naming it, or the network an axis can change cannot be read.
     """
     from tvbo.run.cells import axis_setting, built_cells, built_network, label_text, reaches_network, unpinned_network
 
@@ -1404,6 +1408,7 @@ def _read_cells(experiment, spec: dict[str, Any], engine: str, axes: list[SweepA
         unpinned_network(experiment, reaching[0])
 
     def read(run):
+        refuse_unoffered_method(run, effective_backend(run, backend))
         return engine_resources(spec, engine, run) if deciding else None, built_network(run) if reaching else None
 
     blocks, networks = {}, []

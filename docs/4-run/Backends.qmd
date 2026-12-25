@@ -53,13 +53,30 @@ These integrate the model forward. Capabilities for the first block are the work
 
 | `format=` (aliases) | Engine | Best for | Key capabilities |
 |---|---|---|---|
-| **`tvboptim`** *(default)* (`tvb-optim`) | tvboptim (JAX) | fitting, gradient sweeps, per-subject batches | Autodiff · JIT · StochasticSolver · CodeGen |
-| **`jax`** (`autodiff`) | pure JAX kernel | fastest forward integration, grids, GPU | Autodiff · JIT · GPU · VectorizedRNG · CodeGen |
+| **`tvboptim`** *(default)* (`tvb-optim`) | tvboptim (JAX) | fitting, gradient sweeps, per-subject batches | Autodiff · JIT · DelayBuffer · StochasticSolver · CodeGen |
+| **`jax`** (`autodiff`) | pure JAX kernel | fastest forward integration, grids, GPU | Autodiff · JIT · GPU · DelayBuffer · VectorizedRNG · CodeGen |
 | **`tvb`** | The Virtual Brain (NumPy) | reference results, DDE/SDDE, built-in models | NumPy · BuiltinModelLibrary · DelayBuffer · StochasticSolver |
 | **`pyrates`** | PyRates | symbolic/custom models, delays (DDE) | CodeGen · NetworkXTopology · DelayBuffer |
 | **`networkdynamics`** (`nd`) | NetworkDynamics.jl | Julia performance, stiff, SDDE | JuliaJIT · DiffEq · DelayBuffer · StochasticSolver · StiffSolver |
 | **`brian2`** (`brian`) | Brian2 | spiking / event-driven micro-scale | Spiking · EventDriven · CodeGen |
-| **`numpy`** / `python` | built-in NumPy | dependency-light quick runs | NumPy |
+| **`neuroml`** (`nml`, `lems`) | jNeuroML | NeuroML / LEMS export and run | Spiking · EventDriven · CodeGen |
+| **`python`** (`numpy`) | built-in NumPy | dependency-light quick runs | NumPy · DelayBuffer |
+
+### Integration methods
+
+A backend runs an experiment only by a method it offers. Any other, the default Heun included, stops before the run with the backends that offer it.
+
+| Backend | `integration.method` |
+|---|---|
+| `jax`, `tvb`, `python` | Euler, Heun, RungeKutta4thOrder, and any scheme the experiment writes out itself (`intermediate_expressions`, `update_expression`) |
+| `pyrates` | Euler, Heun, and `scipy`, PyRates' own adaptive solver, also as `exp.run("pyrates", solver="scipy")` |
+| `tvboptim` | Euler, Heun, RungeKutta4thOrder, Dopri5, Tsit5 |
+| `networkdynamics` | Euler, Heun, RungeKutta4thOrder, Dopri5, Dopri853, VODE, Identity, Tsit5, and any DifferentialEquations.jl solver by its own name |
+| `brian2`, `neuroml` | Euler |
+
+The ontology states them (`tvbo:integratesBy`), and a backend that gains a solver states it there and in `tvbo.run.backends.BACKENDS`.
+
+### Further targets
 
 Also reachable via `exp.run(format=…)` as forward/export targets (documented under [Interoperability](../Interoperability/index.qmd), not part of the planner capability matrix):
 
@@ -69,7 +86,6 @@ Also reachable via `exp.run(format=…)` as forward/export targets (documented u
 | `julia` (`diffeq`) | DifferentialEquations.jl | Julia solvers directly |
 | `cuda` | generated CUDA (PyCUDA) | GPU C kernels; parallel parameter sweeps, [see below](#the-cuda-backend) |
 | `pde` (`pde-fem`) | FEM PDE solver | surface / field neural PDEs |
-| `neuroml` (`nml`, `lems`) | NeuroML / LEMS | standards-compliant export + run |
 
 ### The `cuda` backend
 
@@ -119,7 +135,7 @@ axis.kind ∈ backend.vectorize_axes  →  vectorized inside one job
 | `networkdynamics` | `parameters` |
 | `bifurcationkit` | `parameters` |
 | `tvb` | *(none; everything fans out)* |
-| `numpy` | *(none)* |
+| `python` | *(none)* |
 
 **Worked example.** A study with two axes, `G` (size 11) and `noise_seed` (size 8):
 
@@ -142,7 +158,7 @@ See [`tvbo workflow plan`](../CLI/workflow.qmd) to preview placement, and [Repro
 
 ## Source of truth
 
-The capability matrix the workflow planner reads lives in **code** (`tvbo.run.backends.BACKENDS`, a fast `dict[str, BackendSpec]` with no RDFLib import); the **ontology** (`ontology/tvb-o-axioms.ttl §4.1`) declares the same vocabulary for reasoners and the platform UI. The table is written by hand, not read from the ontology, and no test compares the two, so they can disagree: the vectorisable axes exist only in code. Run `tvbo workflow backends` for the live table.
+The capability matrix the workflow planner reads lives in **code** (`tvbo.run.backends.BACKENDS`, a fast `dict[str, BackendSpec]` with no RDFLib import); the **ontology** (`ontology/tvb-o-axioms.ttl §4.1`) declares the same vocabulary for reasoners and the platform UI. The table is written by hand, not read from the ontology. A test holds the tasks, capabilities and integration methods of the two equal; the vectorisable axes and an engine's own solvers (`scipy` of PyRates) exist only in code. Run `tvbo workflow backends` for the live table.
 
 ## See also
 
