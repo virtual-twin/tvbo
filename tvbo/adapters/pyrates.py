@@ -419,8 +419,8 @@ class PyRatesAdapter(BaseAdapter):
             with contextlib.nullcontext() if adaptive else _stepped_by(scheme, len(stages), held):
                 if exp.integration:
                     result_df = circuit.run(**simulated, **{"file_name": f"pyrates_run_{pkg_name}_{run_id}", **kwargs})
-                    result_df = _measured(result_df, window["transient_time"], window["dt"]).copy()
-                    result_df = self._compute_outputs(result_df, edges, simulated["inputs"], len(stages))
+                    result_df = self._compute_outputs(result_df.copy(), edges, simulated["inputs"], len(stages))
+                    result_df = _measured(result_df, window["transient_time"], window["dt"])
                     sim_result = self._df_to_simulation_result(result_df)
 
                 # ── Explorations ─────────────────────────────────────
@@ -784,16 +784,16 @@ class PyRatesAdapter(BaseAdapter):
         }
 
     def _compute_outputs(self, result: pd.DataFrame, edges: list, inputs: dict, n_stages: int) -> pd.DataFrame:
-        """*result* with a column for each algebraic output of each node, evaluated from what the run records: the states, and by them what the nodes send each other over the undelayed *edges* of the circuit, each its source, target, weight and delay in steps; the parameters; the time; and the *inputs*, of which each step holds *n_stages* rows.
+        """*result* with a column for each algebraic output of each node, evaluated from what the whole run records, its settle included: the states, and by them what the nodes send each other over the *edges* of the circuit, each its source, target, weight and delay in steps; the parameters; the time; and the *inputs*, of which each step holds *n_stages* rows. A delay that reaches back before the run reads the value the run opened on, as its delay line does.
 
         Raises:
-            NotImplementedError: An output reads what a delayed edge brings, which the measured window does not hold.
+            NotImplementedError: An output reads what a delayed edge brings from between two recorded samples.
         """
         from sympy import lambdify
 
         window = self.get_integration_info()
-        time = result.index.to_numpy()
-        rows = (np.rint(time / window["dt"]).astype(int) + window["n_transient"]) * n_stages
+        steps = np.rint(result.index.to_numpy() / window["dt"]).astype(int)
+        time = (steps - window["n_transient"]) * window["dt"]
         network = getattr(self.experiment, "network", None)
         nodes, arriving = {}, {}
         for model, info in self._node_models():
@@ -820,13 +820,17 @@ class PyRatesAdapter(BaseAdapter):
                 read = sorted(expression.free_symbols, key=str)
                 return lambdify(read, expression, "numpy")(*(value(label, str(symbol)) for symbol in read))
             variable = PYRATES_REPL.get(name, name)
-            summed = sum(series[rows] for path, series in inputs.items() if path.split("/")[::2] == [label, variable])
+            summed = sum(
+                series[steps * n_stages] for path, series in inputs.items() if path.split("/")[::2] == [label, variable]
+            )
             for sender, sent, weight, delay in arriving.get((label, variable), []):
-                if delay:
+                left = np.maximum(steps - int(delay), 0)
+                if not np.isin(left, steps).all():
                     raise NotImplementedError(
-                        f"an output of node {label} reads {name}, which arrives over a delayed connection, and the pyrates backend evaluates outputs from the measured states alone. Observe the states instead, or run it on tvboptim or jax."
+                        f"an output of node {label} reads {name}, which arrives {int(delay)} steps after it was sent, from between two samples of this run. Leave `sampling_step_size` out, or make the delay a multiple of it."
                     )
-                summed = summed + weight * value(sender, _unrename_pyrates(sent))
+                arrived = np.broadcast_to(value(sender, _unrename_pyrates(sent)), len(steps))[np.searchsorted(steps, left)]
+                summed = summed + weight * arrived
             return summed
 
         for label, (operator, _) in nodes.items():

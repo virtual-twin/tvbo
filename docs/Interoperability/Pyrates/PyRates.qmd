@@ -294,8 +294,8 @@ result = synapse_exp.run().integration
 fig, axes = plt.subplots(1, 3, figsize=(14, 4))
 
 time = result.time
-x = result.data.isel(variable=0).values  # synaptic resources
-u = result.data.isel(variable=1).values  # utilization factor
+x = result.data.sel(variable="x").squeeze().values  # synaptic resources
+u = result.data.sel(variable="u").squeeze().values  # utilization factor
 
 axes[0].plot(time, x)
 axes[0].set_xlabel("Time (ms)")

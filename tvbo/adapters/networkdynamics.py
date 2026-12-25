@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import numpy as np
+import xarray as xr
 
 from tvbo.adapters.base import (
     BaseAdapter,
@@ -136,7 +137,7 @@ def _extract_vertex_observables(
 
     for sym in vertex_dv_names:
         try:
-            raw = run_julia_code(f"hcat([sol(sol.t; idxs=vidxs(sol, i, :{sym})).u for i in 1:{n_nodes}]...)'")
+            raw = run_julia_code(f"hcat([getindex.(sol(sol.t; idxs=vidxs(sol, i, :{sym})).u, 1) for i in 1:{n_nodes}]...)")
             vertex_data[sym] = np.array(raw, dtype=float)
         except Exception:
             pass  # Symbol not available for all nodes — skip
@@ -801,7 +802,7 @@ class NetworkDynamicsAdapter(BaseAdapter):
         -------
         ExperimentResult
             Simulation results with named dimensions and coordinates.
-            Extra attributes: ``sol``, ``graph``, ``edge_data``, ``vertex_data``.
+            Extra attributes: ``sol``, ``graph``, and ``edge_data`` and ``vertex_data``, the measured course of each output of the edges and of each algebraic variable of the nodes, by name.
         """
         ctx = self.render_context(**kwargs)
 
@@ -912,7 +913,12 @@ class NetworkDynamicsAdapter(BaseAdapter):
         sim = SimulationResult(data=da, graph=graph_data, n_transient=n_settle)
 
         # Collect extra metadata
-        extras = dict(sol=sol, graph=graph_data, edge_data=edge_data, vertex_data=vertex_data)
+        extras = dict(sol=sol, graph=graph_data)
+        for key, axis, recorded in (("edge_data", "edge", edge_data), ("vertex_data", "node", vertex_data)):
+            extras[key] = {
+                name: xr.DataArray(values[n_settle:], dims=("time", axis), coords={"time": da.time[n_settle:]}, name=name)
+                for name, values in recorded.items()
+            }
         if is_hetero and transmitted_states(ctx["model"], ctx["coupling"]):
             extras["node_positions"] = self.build_node_positions(sim, ctx)
             extras["initial_positions"] = self.get_initial_positions()

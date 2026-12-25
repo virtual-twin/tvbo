@@ -6,3 +6,4 @@
 - An observation by a TVB monitor (`SubSample`, `TemporalAverage`, `GlobalAverage`, ...) has named axes and times on tvboptim, `(time, variable, node)` as on jax and TVB. On TVB it holds the variables its `source` names, where it held every variable of the model.
 - An observation or a model variable a sweep records (`record: [name]`) has the sampling times and variable names it has in a plain run; it had neither.
 - The explorations that run beside a continuation are plain runs at each cell's values, with the experiment's network and its nodes' initial states, where they integrated one isolated node.
+- `edge_data` and `vertex_data` of a NetworkDynamics.jl run are `(time, edge)` and `(time, node)` arrays with the sampling times of the run; they held one sample more, the state the run opens on, and `vertex_data` had its axes swapped.

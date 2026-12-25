@@ -214,14 +214,18 @@ def test_a_sweep(single):
     swept = with_offset(0.0, explorations={"offsets": {"space": space}}).run("pyrates").explorations["offsets"].results
     for cell, value in zip(np.asarray(swept), (0.0, 1.0), strict=True):
         alone = np.asarray(with_offset(value).run("pyrates").integration.data).reshape(STEPS, -1)
-        np.testing.assert_allclose(cell, alone, atol=1e-12)
+        np.testing.assert_allclose(cell.reshape(alone.shape), alone, atol=1e-12)
 
 
-def test_an_output_that_reads_the_network_input():
-    """An output is evaluated from what each node receives, by the weights of its connections and its own parameters."""
+@pytest.mark.parametrize("delays", DELAYS)
+def test_an_output_that_reads_the_network_input(delays):
+    """An output is evaluated from what each node receives, by the weights and delays of its connections and its own parameters."""
     model = {"derived_variables": {"flow": {"equation": {"rhs": "a * c + x"}}}, "output": ["x", "flow"]}
-    data = _experiment(model=model).run("pyrates").integration.data
+    data = _experiment(model=model, steps=DELAYS[delays], transient=0.5).run("pyrates").integration.data
     x, flow = (np.asarray(data.sel(variable=name)).reshape(STEPS, -1) for name in ("x", "flow"))
-    np.testing.assert_allclose(flow, [0.5, 1.0, 2.0] * (0.7 * np.tanh(x) @ WEIGHTS.T) + x, atol=1e-12)
-    with pytest.raises(NotImplementedError, match="delayed connection"):
-        _experiment(model=model, steps=DELAYS["one step"]).run("pyrates")
+    longest = int(DELAYS[delays].max())
+    arrived = np.zeros((STEPS - longest, 3))
+    for i, j in np.argwhere(WEIGHTS):
+        sent = longest - int(DELAYS[delays][i, j])
+        arrived[:, i] += WEIGHTS[i, j] * np.tanh(x[sent : sent + len(arrived), j])
+    np.testing.assert_allclose(flow[longest:], [0.5, 1.0, 2.0] * (0.7 * arrived) + x[longest:], atol=1e-12)

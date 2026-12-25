@@ -2611,23 +2611,20 @@ def _windowed_corr(_reduce, *_args, **_kw):
     return _reduce(*_args, **_kw)
 
 
+% if has_explorations:
 UNRECORDED_OBSERVATIONS = ${repr(sorted(unrecorded_observation_names))}
 
 
 def keep_recorded(obs):
     """Drop the observations declared ``record: false`` from one grid point's bundle.
 
-    They are computed, because what the recipe does keep is derived from them, but they are
-    not stacked over the sweep: an intermediate trajectory is typically an order of magnitude
-    larger than every deliverable together, and the sweep returns one per cell. Filtering
-    here rather than at save time is what keeps it out of the gather. A filter that would
-    empty the bundle is ignored, so a recipe marking everything unrecorded still returns
-    something to package.
+    They are computed, because what the recipe does keep is derived from them, but they are not stacked over the sweep: an intermediate trajectory is typically an order of magnitude larger than every deliverable together, and the sweep returns one per cell. Filtering here rather than at save time is what keeps it out of the gather. A filter that would empty the bundle is ignored, so a recipe marking everything unrecorded still returns something to package.
     """
     kept = {k: v for k, v in obs.items() if k not in UNRECORDED_OBSERVATIONS} or obs
     return Bunch(**{k: sampled(v) for k, v in kept.items()})
 
 
+% endif
 def compute_all_observations(result, state, only=None, network_obs=None, precomputed=None, analysis_names=None, network=None, settle=None):
     # ``only`` restricts computation to the named observations, keeping a non-jittable one out of the trace; ``precomputed`` seeds values folded in-carry elsewhere so derived observations need no trajectory.
     obs = Bunch()
