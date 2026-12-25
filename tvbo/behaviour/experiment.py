@@ -1712,8 +1712,8 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         key = Backend.of(format).key
         lower(experiment)
         refuse_unsupported(experiment, format)
-        refuse_code_in_record(experiment, format)
         refuse_unexpanded_run_cells(experiment)
+        refuse_code_in_record(experiment, format)
         runner = RUNNERS.get(key)
         if runner is None:
             raise ValueError(

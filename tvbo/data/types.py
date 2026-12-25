@@ -595,21 +595,40 @@ def point_grid(cells, grid_dims, grid_coords, what: str):
     return grid.transpose(*grid_dims, ...)
 
 
-def _pivot_points(combined, point_dim):
+def _one_value_per_point(values, declared=()):
+    """*values* with those that differ by no more than rounding, 16 times the precision of their type, set to one of them: jobs on different processors can compute one swept value to a different last bit, which would split its row of the grid in two.
+
+    A value within that precision of its nearest *declared* one, relative to the largest declared, takes the declared value, since a point near zero of an axis that crosses it carries the rounding of the axis's ends. Any others that agree to that precision relative to themselves take the smallest of them.
+    """
+    values, declared = np.asarray(values), np.asarray(declared)
+    if values.dtype.kind != "f":
+        return values
+    if declared.size and declared.dtype.kind in "iuf":
+        nearest = declared[_nearest_index(values, declared)]
+        largest = np.abs(declared[np.isfinite(declared)]).max(initial=0)
+        near = np.isclose(values, nearest, rtol=0.0, atol=16 * np.finfo(values.dtype).eps * largest)
+        values = np.where(near, nearest, values)
+    distinct, position = np.unique(values, return_inverse=True)
+    starts = np.r_[True, ~np.isclose(distinct[1:], distinct[:-1], rtol=16 * np.finfo(values.dtype).eps, atol=0.0)]
+    return distinct[starts][np.cumsum(starts) - 1][position]
+
+
+def _pivot_points(combined, point_dim, axes=()):
     """Shard cells concatenated along *point_dim*, addressed by the coordinates they carry along it.
 
-    Several coordinates pivot the flat dim into one dim per parameter, the full rectangular grid addressed by value, so shard order is irrelevant. A single coordinate (a one-parameter sweep, or a branch restart's ``branch_point`` index) is a flat, ordered sequence rather than a grid: it is sorted by that coordinate and made the dimension, since ``unstack`` needs a multi-index. With none, the cells stay flat.
+    Several coordinates pivot the flat dim into one leading dim per parameter in the order of *axes*, as a run of the whole sweep writes them: the full rectangular grid addressed by value, so shard order does not move a value. A single coordinate (a one-parameter sweep, or a branch restart's ``branch_point`` index) is a flat, ordered sequence rather than a grid: it is sorted by that coordinate and made the dimension, since ``unstack`` needs a multi-index. With none, the cells stay flat.
     """
     coord_names = [c for c in combined.coords if point_dim in combined[c].dims and c != point_dim]
     if len(coord_names) >= 2:
-        return combined.set_index({point_dim: coord_names}).unstack(point_dim)
+        order = [*(c for c in axes if c in coord_names), *(c for c in coord_names if c not in axes)]
+        return combined.set_index({point_dim: order}).unstack(point_dim).transpose(*order, ...)
     if len(coord_names) == 1:
         return combined.sortby(coord_names[0]).swap_dims({point_dim: coord_names[0]})
     return combined
 
 
 def _recorded_pins(container: str) -> dict[str, float]:
-    """Every ``--pin`` assignment in the command the sidecar of *container* records for its run; empty when it records none.
+    """Every ``--pin`` assignment in the command the sidecar of *container* records for its run, but those whose value its own parts do not share (:data:`tvbo.data.provenance.VARIED`), which are axes it holds; empty when it records none.
 
     Raises:
         ValueError: The sidecar cannot be read, does not parse or is not the mapping a run writes, the command it records does not parse, or it pins a parameter at a value that is not a number; it names the container.
@@ -618,6 +637,7 @@ def _recorded_pins(container: str) -> dict[str, float]:
 
     import yaml
 
+    from tvbo.data.provenance import VARIED
     from tvbo.utils.yaml_loader import read_recorded
 
     sidecar = Path(container).with_suffix(".yaml")
@@ -629,7 +649,7 @@ def _recorded_pins(container: str) -> dict[str, float]:
         words = [w for activity in activities for w in shlex.split(str(activity.get("command") or ""))]
         assignments = [w.removeprefix("--pin=") for w in words if w.startswith("--pin=")]
         assignments += [nxt for word, nxt in zip(words, words[1:], strict=False) if word == "--pin"]
-        return {p: float(v) for p, _, v in (a.rpartition("=") for a in assignments)}
+        return {p: float(v) for p, _, v in (a.rpartition("=") for a in assignments) if v != VARIED}
     except (AttributeError, OSError, TypeError, ValueError, yaml.YAMLError) as exc:
         raise ValueError(f"the command {sidecar} records for {container!r} gives no readable --pin: {exc}") from exc
 
@@ -1033,8 +1053,8 @@ def _timed_on_one_machine(paths: list[str], datasets: list) -> None:
     )
 
 
-def _gather_shards(paths: list[str], point_dim: str):
-    """The shards at *paths* concatenated along their flat *point_dim* and pivoted by parameter value into the grid (:func:`_pivot_points`), with the sweep-wide ``axis_points__*`` tables carried past the concatenation.
+def _gather_shards(paths: list[str], point_dim: str, axes: dict[str, tuple]):
+    """The shards at *paths* concatenated along their flat *point_dim* and pivoted by parameter value into the grid of *axes*, the declared values of each swept parameter in the order the exploration declares them (:func:`_one_value_per_point`, :func:`_pivot_points`), with the sweep-wide ``axis_points__*`` tables carried past the concatenation.
 
     Raises:
         ValueError: Shards disagree on an axis table, or two of them hold the same point.
@@ -1044,13 +1064,16 @@ def _gather_shards(paths: list[str], point_dim: str):
     # Only what varies by point is concatenated; the first shard's base run is kept, as a run of the whole sweep keeps one, since shards on other nodes can differ from it in the last bit.
     combined = xr.concat(datasets, dim=point_dim, data_vars="minimal", coords="minimal", compat="override")
     coord_names = [c for c in combined.coords if point_dim in combined[c].dims and c != point_dim]
+    combined = combined.assign_coords(
+        {c: combined[c].copy(data=_one_value_per_point(combined[c].values, axes.get(c, ()))) for c in coord_names}
+    )
     points = list(zip(*(combined[c].values.tolist() for c in coord_names), strict=True))
     repeated = sorted(point for point, held in Counter(points).items() if held > 1)
     if repeated:
         raise ValueError(
             f"{len(repeated)} point(s) of the sweep are held by more than one shard under {os.path.dirname(paths[0])!r}, the first at {dict(zip(coord_names, repeated[0], strict=True))}; the shards are not one run's."
         )
-    return _pivot_points(combined, point_dim).assign(tables)
+    return _pivot_points(combined, point_dim, axes).assign(tables)
 
 
 def write_dataset_description(out_dir, experiment) -> list:
@@ -1071,6 +1094,32 @@ def write_dataset_description(out_dir, experiment) -> list:
     with open(dd, "w", encoding="utf-8") as fh:
         fh.write(desc.to_json())
     return [dd]
+
+
+def part_files(shards_root, gathered, pattern: str = "**/*_result.h5") -> list[str]:
+    """The containers of the parts named by *shards_root*, a directory scanned recursively for *pattern* or a list of files and directories, sorted, without *gathered*, the container they are gathered into.
+
+    Raises:
+        FileNotFoundError: No part matches *pattern*, or a part named does not exist.
+    """
+    import glob
+
+    roots = [os.fspath(shards_root)] if isinstance(shards_root, (str, os.PathLike)) else [os.fspath(p) for p in shards_root]
+    missing = [root for root in roots if not os.path.exists(root)]
+    if missing:
+        raise FileNotFoundError(f"{len(missing)} part(s) named do not exist, the first {missing[0]!r}.")
+    # A set, since a directory and a part inside it may both be named.
+    found = {
+        os.path.abspath(p)
+        for root in roots
+        for p in (glob.glob(os.path.join(root, pattern), recursive=True) if os.path.isdir(root) else [root])
+    }
+    regather = os.path.exists(gathered)
+    paths = sorted(p for p in found if not (regather and os.path.samefile(p, gathered)))
+    if not paths:
+        src = os.path.commonpath([os.path.abspath(root) for root in roots]) if roots else ""
+        raise FileNotFoundError(f"no part matched {pattern!r} under {src!r}")
+    return paths
 
 
 def reassemble_experiment_results(
@@ -1100,7 +1149,7 @@ def reassemble_experiment_results(
         stem: basename of the result artifact (default ``result``).
         recipe: given *out_dir*, writes whatever the recipe references there and returns the recipe's YAML, which is written as ``<stem>.yaml``. It is called before the container is written, so a recipe that fails leaves no container claiming the parts; :func:`tvbo.cli.workflow.finalize` passes the experiment's own ``freeze_yaml``, so the recipe and its frozen network are those a run of the whole sweep writes. Omit to skip the sidecar.
         compress: whether the reassembled artifact is written compressed. A gathered sweep is the archival copy of a run that will not be repeated, so it is worth the write time by default.
-        axes: gives each exploration axis's declared values by parameter, which pinned cells are placed on; called only for pinned cells, since shards carry their own points.
+        axes: gives each exploration axis's declared values by parameter, which pinned cells are placed on, shards' points are matched to, and whose order the dimensions of a gathered grid take.
         whole_run: the parameters of the axes of an exploration whose every cell is a whole run; pinned cells on exactly those axes are padded where their runs differ in length (:func:`_pad_whole_runs`).
         names: the name each whole-run axis states for its dimension and coordinate (:func:`tvbo.run.cells.axis_names`), by parameter; the gathered grid names it so from the start, where the cells name it by the parameter they were pinned on.
 
@@ -1111,25 +1160,11 @@ def reassemble_experiment_results(
         FileNotFoundError: No part matches *pattern*, or a part named does not exist.
         ValueError: The parts mix shards with other runs, pinned cells come without *axes*, or the parts are not one whole sweep (a missing, repeated or foreign part, named).
     """
-    import glob
-
     import yaml
 
-    roots = [os.fspath(shards_root)] if isinstance(shards_root, (str, os.PathLike)) else [os.fspath(p) for p in shards_root]
-    src = os.path.commonpath([os.path.abspath(root) for root in roots]) if roots else ""
     h5_path = os.path.join(out_dir, f"{stem}.h5")
-    missing = [root for root in roots if not os.path.exists(root)]
-    if missing:
-        raise FileNotFoundError(f"{len(missing)} part(s) named do not exist, the first {missing[0]!r}.")
-    # A set, since a directory and a part inside it may both be named.
-    found = {
-        os.path.abspath(p)
-        for root in roots
-        for p in (glob.glob(os.path.join(root, pattern), recursive=True) if os.path.isdir(root) else [root])
-    }
-    paths = sorted(p for p in found if not os.path.exists(h5_path) or not os.path.samefile(p, h5_path))
-    if not paths:
-        raise FileNotFoundError(f"no part matched {pattern!r} under {src!r}")
+    paths = part_files(shards_root, h5_path, pattern)
+    src = os.path.commonpath([os.path.dirname(p) for p in paths])
 
     sharded = [_is_shard(p) for p in paths]
     if any(sharded) and not all(sharded):
@@ -1140,7 +1175,11 @@ def reassemble_experiment_results(
         raise ValueError(
             f"the parts under {src!r} are pinned cells, which are placed on the exploration's axes; name the frozen spec that declares them."
         )
-    grid = _gather_shards(paths, point_dim) if all(sharded) else _stack_pinned_cells(paths, axes(), whole_run, names)
+    grid = (
+        _gather_shards(paths, point_dim, axes() if axes else {})
+        if all(sharded)
+        else _stack_pinned_cells(paths, axes(), whole_run, names)
+    )
     grid.attrs.pop("is_shard", None)
     grid.attrs["tvbo_class"] = "tvbo:ExperimentResult"
     grid.attrs["gathered_parts"] = len(paths)  # marks the containers below as its inputs

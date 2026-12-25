@@ -1,1 +1,0 @@
-- **The Python backend integrates a generated or stored connectome coupled.** A network that lists its nodes and carries its connections in a matrix, as one with a `graph_generator` that returns labels does, was built with no edge and run as separate nodes without a warning. `Network.create_graph` reads the weight matrix where no edge names two nodes.

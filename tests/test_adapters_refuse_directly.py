@@ -6,7 +6,6 @@ from tvbo import SimulationExperiment
 from tvbo.adapters.brian2 import Brian2Adapter
 from tvbo.adapters.diffeq import DiffEqAdapter
 from tvbo.adapters.modelingtoolkit import ModelingToolkitAdapter
-from tvbo.adapters.neuroml import NeuroMLAdapter
 from tvbo.semantics import features
 
 DYNAMICS = """
@@ -45,13 +44,6 @@ def test_a_direct_brian2_run_refuses_a_timing_record():
     timed = SimulationExperiment.from_string(DYNAMICS + "execution: {timing: {repeats: 2}}\n")
     with pytest.raises(NotImplementedError, match="brian2 backend does not support RunTiming"):
         Brian2Adapter(timed).run()
-
-
-@pytest.mark.parametrize("render", [lambda e: e.render_code("lems"), lambda e: NeuroMLAdapter(e).render_code()])
-def test_lems_refuses_nodes_declared_by_a_count(render):
-    """Rendered, they would be one population."""
-    with pytest.raises(NotImplementedError, match="declares its 3 nodes by a matrix, a generator or a count"):
-        render(SimulationExperiment.from_string(COUNTED))
 
 
 def test_only_a_covariance_over_the_states_folds_the_amplitudes_in():

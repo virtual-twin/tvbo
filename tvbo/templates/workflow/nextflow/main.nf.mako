@@ -6,6 +6,7 @@
 <%
 import shlex
 
+from tvbo.data.provenance import REVISION_FILE
 from tvbo.run.workflow import cell_out_relpath, cell_run_flag
 
 axes = plan.workflow_axes
@@ -24,8 +25,8 @@ _ep = {"axes": [{"name": ax.name, "parameter": ax.parameter} for ax in axes], "r
 cell_dir = os.path.dirname(cell_out_relpath(_ep, wildcard=_nf))
 publish_root = ("" if os.path.isabs(plan.out_dir) else _nf("projectDir") + "/") + plan.out_dir + "/" + str(plan.experiment_key)
 reference_root = ("" if os.path.isabs(plan.reference_root) else '"' + _nf("projectDir") + '"/') + _sh(shlex.quote(plan.reference_root))
-# The kit's read-only directories, staged into each task so its working directory mirrors the kit root and a container mounts them.
-staged = ["spec", "data", "code"]
+# What a task reads of the kit, staged so its working directory mirrors the kit root and a container mounts it.
+staged = ["spec", "data", "code", REVISION_FILE]
 if getattr(plan, "needs_container_layer", False):
     staged.append(plan.container_extras_venv.split("/")[0])
 staged = list(dict.fromkeys(staged))
@@ -84,7 +85,7 @@ process tvbo_run {
 }
 
 workflow {
-    kit = channel.value(${staged}.collect { name -> file("${_nf('projectDir')}/${_nf('name')}") }.findAll { dir -> dir.exists() })
+    kit = channel.value(${staged}.collect { name -> file("${_nf('projectDir')}/${_nf('name')}") }.findAll { entry -> entry.exists() })
 % if axes:
     cells = ${".combine(".join("channel.of(%s)" % ", ".join(repr(str(v)) for v in ax.values) + (")" if i else "") for i, ax in enumerate(axes))}
     tvbo_run(cells, kit)

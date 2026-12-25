@@ -298,11 +298,13 @@ backends:
     performs:
     - ODEIntegration
     - ParameterExploration
+    # The kernel integrates the hemodynamic model of a BOLD observation and no other; `require_observations` holds a run to the rest.
     supports:
     - CodeGeneration
     - GPUSupport
     - Noise
     - NoisePerState
+    - Observations
     - NetworkSimulation
     - DelayedCoupling
   rateml-driver:

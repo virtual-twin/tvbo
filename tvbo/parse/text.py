@@ -21,7 +21,7 @@ from sympy.matrices import MatrixBase
 from sympy.parsing import sympy_parser
 
 MATHEMATICAL_FUNCTIONS = frozenset(
-    "N S abs cbrt cse denom diag diff div divmod expand eye factor gcd im integrate lcm len limit max min numer ones permutedims pow product quo re real_root rem root round simplify sqrt sum summation tensorcontraction tensorproduct trace transpose zeros".split()
+    "N S abs all any cbrt cse denom diag diff div divmod expand eye factor gcd im integrate lcm len limit max min numer ones permutedims pow product quo re real_root rem root round simplify sqrt sum summation tensorcontraction tensorproduct trace transpose zeros".split()
 )
 """The names SymPy or Python defines as plain functions that an equation may use. SymPy's own functions such as `exp` are classes and need no listing."""
 
@@ -232,7 +232,7 @@ def require_inert(
         for at, (kind, text, depth) in enumerate(statement, 2):
             before, after = texts[at - 1], texts[at + 1]
             whole = before in ("", "(", ",", "[") and after in ("", ")", ",", "]")
-            handed = depth and ((before == "(" and after == ",") or (before == "=" and after in (")", ",")))
+            handed = depth and ((before == "(" and after == ",") or (at - 1 in assigns and after in (")", ",")))
             if kind == "name" and text not in _CONSTANTS and (after == "(" or (after == "." and texts[at + 2] == "(")):
                 if not is_function(text) or text in bound:
                     refuse(f"it calls {text!r}, which is no known function")

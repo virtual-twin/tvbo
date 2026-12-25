@@ -103,6 +103,7 @@ backends:
     - GPUSupport
     - Noise
     - NoisePerState
+    - Observations
     - NetworkSimulation
     - DelayedCoupling
   rateml-driver:

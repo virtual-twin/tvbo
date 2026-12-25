@@ -1,1 +1,0 @@
-- Two nodes whose labels a PyRates circuit would spell alike, such as `E+` and `E-`, are refused by name. One node took the place of the other, so the circuit ran without it.

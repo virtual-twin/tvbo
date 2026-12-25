@@ -1,1 +1,0 @@
-- A `kind: colorbar` panel or inset follows the theme's `colorbar_outline`, as the bars attached to a heatmap already did: `colorbar_outline: false` drew a frame around every standalone bar.

@@ -1999,14 +1999,23 @@ def _kits_root(spec: str) -> Path:
     return study_path("kits", root=_study_run.spec_base(spec))
 
 
-def _finalize_kit(out_dir: Path, *, pack: bool, source_dir: Path | None = None) -> Path:
-    """Warn on portability hazards, optionally pack, and return the artifact path.
+def _write_plan_revision(out_dir: Path, source: Path | None) -> None:
+    """Write the revision of *source* into the kit at *out_dir* for its runs to record (:func:`tvbo.data.provenance.plan_revision`), empty where *source* has none, so that a kit inside a repository does not take that repository's."""
+    from tvbo.data.provenance import REVISION_FILE
+
+    revision = _study_run.followed_revision(source, _study_run.provenance_root(str(source), None)) if source else None
+    (out_dir / REVISION_FILE).write_text(f"{revision or ''}\n", encoding="utf-8")
+
+
+def _finalize_kit(out_dir: Path, *, pack: bool, source: Path | None = None) -> Path:
+    """State the revision of *source*, the document the kit was written from, warn on portability hazards, optionally pack, and return the artifact path.
 
     Returns the ``<kit>.tar.gz`` when *pack* (the loose dir is removed), else the kit directory — so the caller always gets a path that exists.
     """
     _warn_machine_specific_bids_root(out_dir)
     _warn_unsatisfiable_figure_inputs(out_dir)
-    external = _write_external_inputs_manifest(out_dir, source_dir)
+    _write_plan_revision(out_dir, source)
+    external = _write_external_inputs_manifest(out_dir, source.parent if source is not None else None)
     if external:
         _common.info(
             f"wrote external_inputs.tsv: {external} file(s) this kit names but does not "
@@ -2041,7 +2050,7 @@ def _emit(
         )
         if out_dir is None:
             return None
-        return _finalize_kit(out_dir, pack=pack, source_dir=_study_run.spec_dir(_common.followed_document(spec)))
+        return _finalize_kit(out_dir, pack=pack, source=_study_run.spec_file(_common.followed_document(spec)))
     plan, exp = _build_plan(spec, engine=engine, backend=backend, experiment=experiment, overrides=override)
     if stdout:
         _read_from_the_study(plan)
@@ -2055,7 +2064,7 @@ def _emit(
         parts = [plan.experiment_key] if plan.study_key == plan.experiment_key else [plan.study_key, plan.experiment_key]
         out_dir = _kits_root(plan.source_spec).joinpath(*parts, engine)
     _emit_kit(engine=engine, plan=plan, experiment=exp, out_dir=out_dir, bundle_select=bundle_select)
-    return _finalize_kit(out_dir, pack=pack, source_dir=_study_run.spec_dir(plan.source_spec))
+    return _finalize_kit(out_dir, pack=pack, source=_study_run.spec_file(plan.source_spec))
 
 
 _LAUNCHER = {"slurm": "sbatch", "snakemake": "snakemake", "nextflow": "nextflow"}
@@ -2415,7 +2424,7 @@ def finalize(
 
     Shards (``tvbo run --shard``) are concatenated by parameter value into the full grid a local run produces; pinned cells (``tvbo run --pin``) are stacked onto the axes they were pinned on, whose values the exploration of *spec* declares (the experiment *experiment* of it when it is a study). The result is written as ``<stem>.h5`` (keyed groups) plus the experiment's recipe as ``<stem>.yaml`` and its frozen network as ``<stem>`` with ``_network`` for ``_result``, written as a run of the whole sweep writes them. No manual post-processing is needed; emitted kits run this as the gather job that follows the parts.
     """
-    from tvbo.data.types import reassemble_experiment_results, write_dataset_description
+    from tvbo.data.types import part_files, reassemble_experiment_results, write_dataset_description
     from tvbo.run.cells import axis_names
 
     sidecar = spec
@@ -2431,14 +2440,18 @@ def finalize(
         raise typer.BadParameter("names no spec whose recipe the module would serve; give --spec.", param_hint="--code-module")
 
     @functools.cache
-    def _declared():
-        experiments = _study_experiments(str(sidecar), experiment)[1]
+    def _loaded():
+        study, experiments, _ = _study_experiments(str(sidecar), experiment)
         _study_run.import_code_modules(code_module)  # after the load, which puts the spec's own code/ on the path
         if len(experiments) != 1:
             raise typer.BadParameter(
                 f"{sidecar} holds {len(experiments)} experiments; name the one whose cells these are with --experiment."
             )
-        return experiments[0]
+        ctx = _study_run.provenance_ctx(str(sidecar), study or experiments[0], output, experiment=experiments[0])
+        return experiments[0], ctx
+
+    def _declared():
+        return _loaded()[0]
 
     @functools.cache
     def _gathered() -> tuple[dict[str, tuple], frozenset[str]]:
@@ -2455,8 +2468,9 @@ def finalize(
     has_spec = sidecar is not None
     listed = _common.listed_parts(parts_from)
     try:
+        paths = part_files([*(parts or []), *listed] if parts or parts_from else "results", output / f"{stem}.h5")
         written = reassemble_experiment_results(
-            [*(parts or []), *listed] if parts or parts_from else "results",
+            paths,
             str(output),
             stem=stem,
             recipe=_recipe if has_spec else None,
@@ -2467,6 +2481,7 @@ def finalize(
         )
         if has_spec:
             written += write_dataset_description(str(output), _declared())
+            _study_run.record_gathered(_loaded()[1], _declared(), paths, written[0])
     except (FileNotFoundError, ValueError) as exc:  # the gather's refusals, each naming the part it refuses
         _common.die(str(exc))
     for w in written:

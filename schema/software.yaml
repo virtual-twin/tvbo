@@ -747,6 +747,12 @@ classes:
             platform:
                 range: string
                 description: "OS / architecture (e.g., linux-64, macos-arm64)."
+            cpu_model:
+                range: string
+                description: "The model name of the CPU a run ran on, in a provenance record. Together with the versions it says where the last digits of a result can come from."
+            gpu_model:
+                range: string
+                description: "The model name of each accelerator a run saw, in a provenance record. Empty where it saw none."
             environment_type:
                 range: EnvironmentType
                 description: "Category: conda, venv, docker, etc."
