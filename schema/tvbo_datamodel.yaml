@@ -5303,6 +5303,11 @@ classes:
                 inlined: true
                 description: >-
                     Where this study's number is read.
+            spread:
+                range: TargetReading
+                inlined: true
+                description: >-
+                    The standard deviation of this study's number over repeated runs that differ in their random draws alone, read as the number is (``reduce: std`` over an axis of seeds). A published value within two of them of a random result agrees with it as well as another run of the study's own does.
             join_sound:
                 range: boolean
                 ifabsent: "true"
