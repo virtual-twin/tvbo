@@ -499,7 +499,7 @@ class ${class_name}(AbstractExternalInput):
         % endif
 
         # Evaluate event equation
-        signal = ${stim_jaxcode(eq_rhs, param_names=list(det_params.keys()) + ([_stoch_pname] if is_stochastic else []) + ['t'])}
+        signal = ${stim_jaxcode(event.equation or eq_rhs, param_names=list(det_params.keys()) + ([_stoch_pname] if is_stochastic else []) + ['t'])}
 
         % if is_subset:
         # This trial's pre-sampled random-subset mask (params.trial is a state.external leaf).

@@ -576,7 +576,11 @@ class PyRatesAdapter(BaseAdapter):
                     if param_name in (dyn.parameters or {}):
                         resolved = dyn_name
                         break
-            info = (resolved is not None and nmap.get(resolved)) or next(iter(nmap.values()))
+            if resolved is None:
+                raise NotImplementedError(
+                    f"Exploration '{getattr(expl, 'name', '')}': the axis '{ref}' is no parameter of a model, and the pyrates backend sweeps those alone. Run the exploration on tvboptim."
+                )
+            info = nmap.get(resolved) or next(iter(nmap.values()))
             param_map[grid_key] = {
                 "vars": [f"{info['op']}/{py_name}"],
                 "nodes": info["nodes"],

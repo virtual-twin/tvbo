@@ -104,6 +104,65 @@ def test_two_stimuli_on_one_variable_add_up():
         _experiment(events=halves).run("tvboptim")
 
 
+INPUT = {"parameters": {"a": {"value": 1.0}, "b": {"value": 0.0}}}
+
+
+@pytest.mark.parametrize("backend", ["python", "jax", "tvb", "pyrates"])
+def test_two_stimuli_on_one_parameter_add_up(backend):
+    each = {f"node{k}": {**PULSE, "target_variable": "b", "nodes": [k]} for k in (0, 1)}
+    both = {"both": {**PULSE, "target_variable": "b", "nodes": [0, 1]}}
+    ours = _experiment(rhs="-a*x + c + b", events=each, model=INPUT).run(backend).integration.data
+    whole = _experiment(rhs="-a*x + c + b", events=both, model=INPUT).run("tvboptim").integration.data
+    np.testing.assert_allclose(np.ravel(ours), np.ravel(whole), rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("backend", ["python", "jax", "tvb", "pyrates"])
+@pytest.mark.parametrize(
+    ("rhs", "event", "top"),
+    [
+        ("-a*x + c", {"parameters": {"height": {"value": 2.0}, "onset": {"value": 0.7}, "weight": {"value": 2.0}}}, {}),
+        ("-a*x + c", {"parameters": {"height": {"value": 2.0}, "onset": {"value": 0.7}, "signal": {"value": 2.0}}}, {}),
+        ("-a*x + c", {"equation": {"rhs": "0", "conditionals": [{"condition": "t >= onset", "expression": "height"}]}}, {}),
+        (
+            "-a*x + c",
+            {"equation": {"rhs": "square(t)*height"}, "parameters": {"height": {"value": 2.0}}},
+            {"functions": {"square": {"arguments": {"z": {}}, "equation": {"rhs": "z**2"}}}},
+        ),
+        ("-a*x + c + f(x)", {"target_variable": "b"}, {}),
+    ],
+    ids=["a parameter named weight", "a parameter named signal", "conditionals", "a function it calls", "read in a function"],
+)
+def test_a_stimulus_is_the_one_its_event_states(rhs, event, top, backend):
+    extra = [name for name in event.get("parameters", {}) if name in ("weight", "signal")]
+    stated = {**PULSE, "target_variable": "x", "nodes": [0, 2], "weights": [0.5, 2.0], **event}
+    if extra:
+        stated["equation"] = {"rhs": PULSE["equation"]["rhs"].replace("height", f"height*{extra[0]}")}
+    model = INPUT | {"functions": {"f": {"arguments": {"y": {}}, "equation": {"rhs": "0*y + b"}}}}
+    _agree(_experiment(rhs=rhs, events={"drive": stated}, model=model, **top), backend=backend)
+
+
+def test_a_stimulus_on_a_variable_the_model_computes_is_refused():
+    model = {"parameters": {"a": {"value": 1.0}}, "derived_variables": {"d": {"equation": {"rhs": "0.3*x"}}}}
+    with pytest.raises(ValueError, match="drives a variable 'Leaky' computes by an equation of its own"):
+        _experiment(rhs="-a*x + c + d", events={"drive": {**PULSE, "target_variable": "d"}}, model=model).run("python")
+
+
+@pytest.mark.parametrize("target", ["rateml", "rateml-cuda"])
+def test_rateml_refuses_an_equation_that_reads_the_time(target):
+    model = {"name": "Clocked", "state_variables": {"x": {"equation": {"rhs": "sin(t) - x"}}}}
+    with pytest.raises(NotImplementedError, match="evaluates a model without the time"):
+        SimulationExperiment(dynamics=model).render_code(target)
+
+
+def test_pyrates_refuses_a_sweep_over_a_parameter_no_model_has():
+    axis = {"parameter": "drive.height", "explored_values": [1.0, 2.0]}
+    experiment = _experiment(
+        events={"drive": {**PULSE, "target_variable": "x"}}, explorations={"heights": {"space": {"drive.height": axis}}}
+    )
+    with pytest.raises(NotImplementedError, match="is no parameter of a model"):
+        experiment.run("pyrates")
+
+
 def test_nodes_run_one_by_one_with_and_without_a_delay():
     """A network PyRates does not vectorize gives each edge a line of its own, and one without a delay beside a delayed one reads the variable itself."""
     experiment = _experiment("Euler", steps=DELAYS["zero to five steps"])

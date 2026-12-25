@@ -103,8 +103,9 @@ def _run_needs(experiment, need) -> None:
     nodes = declared_node_count(network)
     if nodes > 1:
         need("NetworkSimulation", f"the network of {nodes} nodes")
-    shared = next(iter(dynamics_library(experiment)), None)
-    other = {node_dynamics_name(node, shared) for node in getattr(network, "nodes", None) or []} - {shared}
+    models = dynamics_library(experiment)
+    shared = next(iter(models), None)
+    other = {node_dynamics_name(node, shared) for node in getattr(network, "nodes", None) or []} & {*models} - {shared}
     if other:
         need("MixedDynamics", f"the nodes that run {', '.join(sorted(other))} beside {shared}")
     delayed = [str(key) for key, coupling in network_couplings(network).items() if getattr(coupling, "delayed", False)]

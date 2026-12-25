@@ -170,7 +170,7 @@ Omitting `nodes` applies the stimulus to every region, by the `weights` where th
 
 ## Backends
 
-A stimulus that is an equation of time runs on every backend that integrates. tvboptim and the PDE solver take it as an input of its own, whose parameters can be swept and fitted. Every other backend integrates the model with the stimulus written into its equations: the event `pulse` becomes the derived variable `pulse_signal`, its parameters become `pulse_<parameter>`, and its weights become the parameter `pulse_weight` of each node.
+A stimulus that is an equation of time runs on every backend that integrates a rate model, RateML excepted, whose equations are given no time. tvboptim and the PDE solver take it as an input of its own, whose parameters can be swept and fitted. Every other backend integrates the model with the stimulus written into its equations: the event `pulse` becomes the derived variable `pulse_signal`, its parameters become `pulse_<parameter>`, and its weights become the parameter `pulse_weight` of each node.
 
 A stimulus that plays a recording, or that draws a parameter at each step or its regions for each trial, runs on tvboptim alone. The other backends refuse it.
 
@@ -180,7 +180,7 @@ A stimulus that plays a recording, or that draws a parameter at each step or its
 
 | `event_type` | Triggers when | Backends |
 |---|---|---|
-| `stimulus` / `stimulation` | always, a continuous signal in `t` | every one that integrates |
+| `stimulus` / `stimulation` | always, a continuous signal in `t` | every one that integrates a rate model |
 | `continuous` | a condition expression crosses zero | tvboptim, and NetworkDynamics.jl on edges |
 | `discrete` | a condition evaluates true at a step | tvboptim, as an alias of `continuous` |
 | `preset_time` | at listed `trigger_times` | NetworkDynamics.jl, on edges |

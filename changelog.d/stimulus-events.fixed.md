@@ -1,4 +1,4 @@
-- A stimulus that is an equation of time runs on every backend that integrates. The Python backend ignored it, and jax, TVB and the Julia backends failed on it or refused it.
+- A stimulus that is an equation of time runs on every backend that integrates a rate model. The Python backend ignored it, and jax, TVB and the Julia backends failed on it or refused it.
 - A stimulus on a coupling input adds to what the network sends. tvboptim put it in its place.
 - A stimulus in a tvboptim network of different dynamics is integrated. It was ignored.
 - TVB integrates a model whose equations read the time, at the time of each stage. It was refused.
@@ -6,3 +6,5 @@
 - A stimulus that names nothing a model has is refused. It ran as if it were not declared.
 - An event at preset times is refused by tvboptim, and a condition-triggered one by every backend but tvboptim and NetworkDynamics.jl. They were ignored.
 - The weights of an event that names no nodes apply to all nodes, and an event with another number of weights than nodes is refused.
+- A stimulus equation with `conditionals` runs on tvboptim, which ignored them.
+- PyRates refuses a sweep over a parameter no model has. It returned the same run at every point.

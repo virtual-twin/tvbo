@@ -98,15 +98,19 @@ class ModelJansen1995(Model):
 
     def update_derived_parameters(self):
 
-        A = self.A
-        B = self.B
-        C = self.C
-        a = self.a
-        b = self.b
-        v0 = self.v0
-        e0 = self.e0
-        r = self.r
-        p = self.p
+        A = self.A.reshape(self.spatial_param_reshape) if self.A.size > 1 else self.A
+        B = self.B.reshape(self.spatial_param_reshape) if self.B.size > 1 else self.B
+        C = self.C.reshape(self.spatial_param_reshape) if self.C.size > 1 else self.C
+        a = self.a.reshape(self.spatial_param_reshape) if self.a.size > 1 else self.a
+        b = self.b.reshape(self.spatial_param_reshape) if self.b.size > 1 else self.b
+        v0 = (
+            self.v0.reshape(self.spatial_param_reshape) if self.v0.size > 1 else self.v0
+        )
+        e0 = (
+            self.e0.reshape(self.spatial_param_reshape) if self.e0.size > 1 else self.e0
+        )
+        r = self.r.reshape(self.spatial_param_reshape) if self.r.size > 1 else self.r
+        p = self.p.reshape(self.spatial_param_reshape) if self.p.size > 1 else self.p
 
         self.C1 = C1 = C
         self.C2 = C2 = 0.8 * C
