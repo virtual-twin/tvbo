@@ -3,3 +3,4 @@
 - A swept observation names its nodes and variables as an unswept one does, and an exploration's `optimal.parameters` are the best cell's own values, whatever order the backend ran the cells in.
 - Saving a sweep no longer leaves its results out without a word when they cannot be laid out as a grid.
 - An ensemble whose trials draw both a random input over time and a random initial state runs one simulation per trial, each with its own of both, where tvboptim ran every combination of the two and returned them under wrong axis names.
+- An observation by a TVB monitor (`SubSample`, `TemporalAverage`, `GlobalAverage`, ...) has named axes and times on tvboptim, `(time, variable, node)` as on jax and TVB. On TVB it holds the variables its `source` names, where it held every variable of the model.

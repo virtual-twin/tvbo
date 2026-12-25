@@ -25,6 +25,15 @@ from tvbo.run.graph import GraphRunner
 from tvbo.utils import Bunch, as_list, keyed_items, network_couplings
 
 
+def _of_its_sources(recorded: SimulationResult, observation) -> SimulationResult:
+    """What a TVB monitor *recorded*, reduced to the variables *observation* names as its ``source``: a monitor records every variable the model offers."""
+    sources = [str(getattr(source, "name", source)) for source in as_list(getattr(observation, "source", None))]
+    window = recorded.full
+    if not sources or not set(sources) <= set(window.coords["variable"].values.tolist()):
+        return recorded
+    return SimulationResult(data=window.sel(variable=sources), n_transient=window.sizes["time"] - recorded.data.sizes["time"])
+
+
 def run_tvb(experiment, initial_conditions, results_root, rendered_code, **kwargs):
     """Run *experiment* on TVB: the simulator `execute` builds, integrated over the declared window, once or timed, its monitors' recordings and the host observations as the result."""
     declared = [str(name) for name, _ in keyed_items(experiment.explorations, "explorations")]
@@ -54,7 +63,7 @@ def run_tvb(experiment, initial_conditions, results_root, rendered_code, **kwarg
 
     observations = {}
     sim_result = None
-    declared = {name for name, _ in keyed_items(experiment.observations, "observations")}
+    declared = dict(keyed_items(experiment.observations, "observations"))
     for m, recorded in monitors:
         name = tvb_observation_name(m)
         if type(m).__name__ == "Raw":
@@ -62,7 +71,7 @@ def run_tvb(experiment, initial_conditions, results_root, rendered_code, **kwarg
             # The raw trajectory is the integration series, and it is also an observation whenever the experiment asked for one. Recorded only under `.data`, a declared raw observation is missing from `observations` entirely, so a caller asking each backend by name whether it emitted what was declared is told this one did not — while the template's own default `Raw()`, which no experiment asked for, stays out of `observations`.
             if name not in declared:
                 continue
-        observations[name] = recorded
+        observations[name] = _of_its_sources(recorded, declared.get(name))
     observations.update(host)
 
     if sim_result is None:

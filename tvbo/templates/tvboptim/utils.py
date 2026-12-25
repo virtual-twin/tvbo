@@ -3029,6 +3029,13 @@ def _aggregation_dims(obs: Any, obs_by_name: dict[str, Any]) -> tuple:
     return ("variable", "node")
 
 
+def _monitor_dims(obs: Any) -> tuple:
+    """The axes a TVB monitor (``class_reference``) records on every backend, those of the trajectory it samples: a monitor that averages the nodes or projects them onto sensors keeps the axis at its own width."""
+    monitor = get_attr(obs, "class_reference")
+    records = str(get_attr(monitor, "module")) == "tvb.simulator.monitors" and not is_streaming(obs)
+    return TRAJECTORY_DIMS if records else ()
+
+
 class ObservationAxes(NamedTuple):
     """What :func:`observation_axes` follows: each observation's axis names, the axes each pipeline step reads as its input, and each step's :class:`LaidEquation`."""
 
@@ -3040,7 +3047,7 @@ class ObservationAxes(NamedTuple):
 def observation_axes(experiment: Any, reductions: dict[str, Any] | None = None) -> ObservationAxes:
     """Every observation's axis names, keyed by observation name, for each whose axes are known and are not a scalar's; for each observation with a pipeline the axes each of its steps reads as its input, ``None`` where unknown; and for each such observation each step's equation where its operands are laid by name (:class:`LaidEquation`), ``None`` for any other step.
 
-    An observation's own ``dims:`` wins wherever it is declared. Otherwise :func:`reduction_dims` names the axes of its reduction, :func:`_aggregation_dims` those of a post-scan aggregation, :func:`_network_dims` those of a matrix bound from the network, and :func:`_analysis_dims` those of each output an analysis writes. Every other observation is followed through the functions it computes (:func:`_followed_axes`): from :data:`TRAJECTORY_DIMS` over the model trajectory, from its sources' axes when it derives from other observations, each argument carrying the axes of what it binds, a recorded model variable its own column of the window, ``(time, node)``. A step nothing here can follow leaves the observation absent, for its author to declare.
+    An observation's own ``dims:`` wins wherever it is declared. Otherwise :func:`reduction_dims` names the axes of its reduction, :func:`_aggregation_dims` those of a post-scan aggregation, :func:`_network_dims` those of a matrix bound from the network, :func:`_monitor_dims` those of a TVB monitor, and :func:`_analysis_dims` those of each output an analysis writes. Every other observation is followed through the functions it computes (:func:`_followed_axes`): from :data:`TRAJECTORY_DIMS` over the model trajectory, from its sources' axes when it derives from other observations, each argument carrying the axes of what it binds, a recorded model variable its own column of the window, ``(time, node)``. A step nothing here can follow leaves the observation absent, for its author to declare.
 
     Every pipeline and equation is followed once, after every observation it reads (:func:`_observations_read`), so another observation can read its named outputs and the code renders each equation step on the axes of what it reads, its operands combined by name as they are followed here (:func:`laid_equation`); one met again along a cycle reads as unknown. Where a declared observation's axes are followed, their rank must be the declaration's: a declaration names the axes, it cannot add or drop one, and one that does is refused here, naming the observation and both, rather than when its value is labelled after the run. A step or an equation the follower refuses raises, naming its observation, whether or not the observation's axes are declared.
 
@@ -3058,6 +3065,7 @@ def observation_axes(experiment: Any, reductions: dict[str, Any] | None = None) 
             reduction_dims(reductions.get(n) if reductions is not None else resolve_reduction(o, experiment))
             or _aggregation_dims(o, obs_by_name)
             or _network_dims(o)
+            or _monitor_dims(o)
         )
         if d:
             known[n] = d
