@@ -22,7 +22,7 @@ from tvbo.adapters.base import (
 )
 from tvbo.adapters.smallscale.lowering import node_dynamics_name
 from tvbo.semantics.coupling import wiring
-from tvbo.utils import correlated_noises, keyed_items, network_couplings, noise_sigmas, normalize_params
+from tvbo.utils import keyed_items, network_couplings, noise_processes, noise_sigmas, normalize_params
 
 if TYPE_CHECKING:
     from tvbo.classes.network import Network
@@ -565,14 +565,16 @@ def _heterogeneous_solution_to_dataarray(sol, het, network):
 
 
 def _declared_covariance(dyn_obj, context=None):
-    """The one ``(covariance, axis)`` declared for the noise on a dynamics (`tvbo.utils.correlated_noises`), or ``(None, None)``.
+    """The one ``(covariance, axis)`` declared for the noise on a dynamics (`tvbo.utils.noise_processes`), or ``(None, None)``.
 
     Resolved through ``param_io`` so the matrix carries the same provenance a parameter does — a literal, a file, or (the usual case) a ``producer:``. Every noisy state variable must agree on the structure: tvboptim draws one Wiener block per step for all of them, so two different covariances cannot both be imposed on it, and silently honouring one would change the science on the other.
     """
     from tvbo.data import param_io
 
     found = None
-    for sv_name, noise in correlated_noises(dyn_obj, getattr(getattr(context, "integration", None), "noise", None)).items():
+    for sv_name, noise in noise_processes(dyn_obj, getattr(getattr(context, "integration", None), "noise", None)).items():
+        if noise.covariance is None:
+            continue
         axis = getattr(noise, "correlated_over", None)
         if axis is None:
             raise ValueError(

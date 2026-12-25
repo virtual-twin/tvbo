@@ -76,8 +76,28 @@ def test_an_ornstein_uhlenbeck_noise_states_its_time():
         _experiment("state", {"noise_type": "ou"}).render_code("tvb")
 
 
+@pytest.mark.parametrize("process", [{"additive": False}, PROCESSES["ColouredNoise"]])
+def test_a_state_variable_overrides_only_what_it_states(process):
+    """An amplitude of its own leaves the integration's process and seeds as they are, also after a round trip through a file, which spells the defaults of the state variable's noise out."""
+    shared = {**process, "settle_seed": 7}
+    experiment = _experiment("integration", shared)
+    expected = experiment.render_code("tvb")
+    for state in experiment.dynamics.state_variables.values():
+        state.noise = {"parameters": {"nsig": {"value": 0.02}}}
+    for read in (experiment, SimulationExperiment.from_string(experiment.to_yaml())):
+        assert read.run_noise.settle_seed == 7
+        assert read.render_code("tvb") == expected
+
+
+def test_a_process_stated_without_an_amplitude_takes_the_integrations():
+    experiment = _experiment("integration")
+    for state in experiment.dynamics.state_variables.values():
+        state.noise = {"additive": False}
+    assert experiment.render_code("tvb") == _experiment("integration", {"additive": False}).render_code("tvb")
+
+
 def test_a_run_draws_one_process():
-    experiment = _experiment("integration", {"additive": False})
-    experiment.dynamics.state_variables["x"].noise = {"parameters": {"sigma": {"value": 0.1}}}
+    experiment = _experiment("integration")
+    experiment.dynamics.state_variables["x"].noise = {"additive": False}
     with pytest.raises(NotImplementedError, match="x, y are driven by noises of different kinds"):
         experiment.render_code("tvb")

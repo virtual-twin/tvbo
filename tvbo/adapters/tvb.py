@@ -196,14 +196,10 @@ def _extract_noise(sim, model_metadata) -> tvbo_datamodel.Noise | None:
 
     from tvb.simulator.noise import Additive
 
-    # Per-state-variable noises repeat what the process is, since an amplitude of their own makes them noises of their own.
-    process = {"additive": isinstance(noise_obj, Additive)}
-    correlation = {}
-    if ntau := float(_to_scalar(noise_obj.ntau)):
-        process["noise_type"] = "ou"
-        correlation["ntau"] = tvbo_datamodel.Parameter(name="ntau", value=ntau)
-
-    params = dict(correlation)
+    params = {}
+    ntau = float(_to_scalar(noise_obj.ntau))
+    if ntau:
+        params["ntau"] = tvbo_datamodel.Parameter(name="ntau", value=ntau)
     nsig = getattr(noise_obj, "nsig", None)
     nsig_arr = None
     if nsig is not None:
@@ -225,10 +221,8 @@ def _extract_noise(sim, model_metadata) -> tvbo_datamodel.Noise | None:
                             "sigma": tvbo_datamodel.Parameter(
                                 name="sigma",
                                 value=sigma,
-                            ),
-                            **correlation,
-                        },
-                        **process,
+                            )
+                        }
                     )
 
     # noise seed
@@ -239,7 +233,9 @@ def _extract_noise(sim, model_metadata) -> tvbo_datamodel.Noise | None:
     if nseed is not None:
         params["noise_seed"] = tvbo_datamodel.Parameter(name="noise_seed", value=int(nseed))
 
-    return tvbo_datamodel.Noise(parameters=params, **process)
+    return tvbo_datamodel.Noise(
+        parameters=params, additive=isinstance(noise_obj, Additive), noise_type="ou" if ntau else "gaussian"
+    )
 
 
 def _extract_integration(sim, model_metadata) -> tvbo_datamodel.Integrator:

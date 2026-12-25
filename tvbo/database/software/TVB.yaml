@@ -290,8 +290,6 @@ backends:
     - CodeGeneration
     - Noise
     - NoisePerState
-    - MultiplicativeNoise
-    - ColouredNoise
     - Observations
     - NetworkSimulation
     - DelayedCoupling

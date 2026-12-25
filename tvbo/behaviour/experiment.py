@@ -792,7 +792,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def run_noise(self):
         """The noise process a run draws from, or ``None`` for a deterministic run.
 
-        The integration's where it drives a state variable or none is driven, else that of the state variables that declare their own (`tvbo.utils.noise_processes`). Their amplitudes may differ; the process is one per run.
+        That on the state variables a noise drives (`tvbo.utils.noise_processes`), whose amplitudes may differ and whose process is one per run, and the integration's as declared where none is driven.
 
         Raises:
             NotImplementedError: The state variables are driven by processes of different kinds or correlation times.
@@ -806,7 +806,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             raise NotImplementedError(
                 f"the state variables {', '.join(self.noise_driven)} are driven by noises of different kinds or correlation times, and a run draws one process. Declare one `additive` and one `ntau` for them."
             )
-        return declared if not driving or any(process is declared for process in driving) else driving[0]
+        return driving[0] if driving else declared
 
     def __str__(self):
         """The label, else ``SimulationExperiment<id>``."""

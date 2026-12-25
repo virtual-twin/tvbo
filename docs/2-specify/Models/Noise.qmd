@@ -55,7 +55,7 @@ plt.show()
 | Multiplicative | `additive: false` | The amplitude is multiplied by the state it drives | tvb |
 | Correlated | `covariance`, `correlated_over` | One covariance across nodes or state variables | tvboptim |
 
-A backend refuses a noise it does not integrate, by name, rather than drawing another one. A noise is declared on the integration, for every state variable it `targets`, or on a state variable, whose own amplitude then wins; both places declare the same things.
+A backend refuses a noise it does not integrate, by name, rather than drawing another one. A noise is declared on the integration, for every state variable it `targets`, or on a state variable, or on both: what the state variable's own noise states then stands in the place of the integration's, and the rest is the integration's.
 
 ### Ornstein-Uhlenbeck
 

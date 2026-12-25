@@ -441,31 +441,37 @@ def noise_targets(noise, state_names) -> list[str]:
 
 
 def noise_processes(dynamics, noise) -> dict:
-    """The ``Noise`` that drives each state variable of *dynamics*, keyed by name in model order: its own where that declares an amplitude (an explicit ``0`` included), else *noise*, an integration-level ``Noise``, where it targets the state variable (`noise_targets`). A state variable that neither reaches is left out.
+    """The ``Noise`` on each state variable of *dynamics*, keyed by name in model order: *noise*, an integration-level ``Noise``, where it targets the state variable (`noise_targets`), with whatever the state variable's own noise states in its place (`_overlaid`). A state variable that neither reaches is left out.
 
-    The one reader of which declaration drives what, so everything a noise declares, its amplitude, its kind and its correlation time, is read off the same record on every backend.
+    The one reader of which declaration drives what, so everything a noise declares, its amplitude, its kind and its correlation time, is read alike on every backend and from both places.
 
     Raises:
         ValueError: *noise* targets a name that is not a state variable of *dynamics*.
     """
     states = getattr(dynamics, "state_variables", None) or {}
     targeted = noise_targets(noise, states) if noise else ()
-    own = {name: getattr(sv, "noise", None) for name, sv in states.items()}
-    chosen = {name: declared if noise_sigma(declared) is not None else noise for name, declared in own.items()}
-    return {name: process for name, process in chosen.items() if process is not noise or name in targeted}
+    processes = {}
+    for name, sv in states.items():
+        own, shared = getattr(sv, "noise", None), noise if name in targeted else None
+        if own or shared:
+            processes[name] = _overlaid(own, shared) if own and shared else own or shared
+    return processes
 
 
-def correlated_noises(dynamics, noise) -> dict:
-    """The ``Noise`` that declares a covariance for each state variable of *dynamics*, keyed by name: its own, also where the amplitude is *noise*'s, else the one that drives it (`noise_processes`)."""
-    states = getattr(dynamics, "state_variables", None) or {}
-    declared = noise_processes(dynamics, noise) | {
-        name: sv.noise for name, sv in states.items() if getattr(getattr(sv, "noise", None), "covariance", None) is not None
+def _overlaid(own, noise):
+    """*noise* with what *own* states in its place. A slot of *own* at its schema default states nothing, since a record written to a file spells its defaults out. Parameters are taken one by one, ``sigma`` and ``nsig`` as the two spellings of one."""
+    slots = type(own).model_fields
+    stated = {
+        name: getattr(own, name) for name in slots if getattr(own, name) != slots[name].get_default(call_default_factory=True)
     }
-    return {name: process for name, process in declared.items() if getattr(process, "covariance", None) is not None}
+    parameters = dict(noise.parameters or {})
+    if noise_sigma(own) is not None:
+        parameters = {name: value for name, value in parameters.items() if name not in ("sigma", "nsig")}
+    return noise.model_copy(update=stated | {"parameters": parameters | dict(own.parameters or {})})
 
 
 def noise_sigmas(dynamics, noise) -> dict[str, float]:
-    """Each state variable of *dynamics*'s noise amplitude, keyed by name in model order: that of the ``Noise`` that drives it (`noise_processes`), ``0.0`` where none does.
+    """Each state variable of *dynamics*'s noise amplitude, keyed by name in model order: that of the ``Noise`` on it (`noise_processes`), ``0.0`` where there is none.
 
     The one reader of per-state amplitudes, each read by `noise_sigma`, so ``sigma`` and ``nsig`` mean here what they mean on every backend. A dynamics with no state variables drives none. A read only: nothing is written back into either record.
 
