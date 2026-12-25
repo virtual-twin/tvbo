@@ -11,13 +11,13 @@ import inspect
 import jax
 import jax.numpy as jnp
 import numpy as np
-import xarray as xr
 
 from tvbo.data.types import (
     ExperimentResult,
     ExplorationResult,
     SimulationResult,
     TimeSeries,
+    trajectory,
     tvb_monitor_results,
     tvb_observation_name,
 )
@@ -347,18 +347,7 @@ def run_pde(experiment, initial_conditions, results_root, rendered_code, **kwarg
     names = list(meta.get("variables") or [str(meta.get("unknown", "u"))])
     data_raw = U if U is not None else np.asarray(u)[np.newaxis, ...]
     data_np = np.asarray(data_raw, dtype=float).reshape(T, n_vars, -1)
-    n_region = data_np.shape[-1]
-
-    da = xr.DataArray(
-        data=data_np,
-        dims=["time", "variable", "node"],
-        coords={
-            "time": t,
-            "variable": names[:n_vars],
-            "node": [str(i) for i in range(n_region)],
-        },
-    )
-    sim = SimulationResult(data=da)
+    sim = SimulationResult(data=trajectory(data_np, t, names[:n_vars], range(data_np.shape[-1])))
     return ExperimentResult(
         integration=sim,
         source=experiment,
@@ -540,7 +529,7 @@ def python_explorations(experiment, **kwargs):
                 dyn.parameters[parameter_name].value = float(value)
             ts = dyn.run(format="python", t=_step_grid(settle, duration, dt), integration=experiment.integration)
             measured = np.asarray(ts.time) > dt / 2  # the measured window, as every backend records it
-            data.append(ts.data[measured][:, output_indices, 0, 0])
+            data.append(ts.data[measured][:, output_indices, :, 0])
 
         results[str(name)] = ExplorationResult(
             name=str(name),
@@ -549,6 +538,7 @@ def python_explorations(experiment, **kwargs):
             observable=", ".join(output_names),
             dt=dt,
             output_names=output_names,
+            dims=("time", "variable", "node"),
         )
 
     return results

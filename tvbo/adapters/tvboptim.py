@@ -542,11 +542,11 @@ def to_heterogeneous_network(
 def _heterogeneous_solution_to_dataarray(sol, het, network):
     """Assemble a ``HeterogeneousSolution`` into ONE labeled xarray ``DataArray``.
 
-    Groups carry different state variables, so the ``variable`` axis is the ordered UNION of every group's variable names and a node holds ``NaN`` for variables its group lacks. Dims and coords are written directly as ``(time, variable, node)``, the layout a forward run has on every backend for models without modes, so the result is keyed at assembly time, with no positional reshaping or ``TimeSeries`` round-trip downstream.
+    Groups carry different state variables, so the ``variable`` axis is the ordered UNION of every group's variable names and a node holds ``NaN`` for variables its group lacks. Its axes are those of every backend's trajectory (`trajectory`).
 
     ``sol.to_graph`` owns the group -> graph-node scatter and its NaN fill, so the ordering contract stays on the tvboptim side. Variables are written into a preallocated container rather than stacked, which would hold a second full copy of the result while it copies.
     """
-    import xarray as xr
+    from tvbo.data.types import trajectory
 
     var_order: list[str] = []
     for g in het.group_names:
@@ -561,13 +561,7 @@ def _heterogeneous_solution_to_dataarray(sol, het, network):
     data[:, 0, :] = first
     for k, v in enumerate(var_order[1:], 1):
         data[:, k, :] = np.asarray(sol.to_graph(v))
-    node_labels = [str(x) for x in (network.node_labels or list(range(n_nodes)))]
-    return xr.DataArray(
-        data=data,
-        dims=["time", "variable", "node"],
-        coords={"time": ts, "variable": var_order, "node": node_labels},
-        name="HeterogeneousSolution",
-    )
+    return trajectory(data, ts, var_order, network.node_labels or range(n_nodes))
 
 
 def _declared_covariance(dyn_obj, context=None):

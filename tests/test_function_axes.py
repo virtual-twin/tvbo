@@ -372,14 +372,11 @@ def test_a_declaration_whose_rank_contradicts_what_is_computed_is_refused():
         _observation_dims(fcd_dims="dims: [window]\n    ")
 
 
-def test_a_single_trial_without_a_grid_keeps_its_declared_axes():
-    """A space-less exploration of one trial stacks one synthetic leading axis, which is not an axis of the cell's value."""
-    from tvbo.data.types import _stacked_to_dataarray
+def test_a_value_without_a_sweep_keeps_its_declared_axes():
+    """Without swept axes the value is one cell's own, whatever length its first axis has."""
+    from tvbo.data.types import label_cells
 
-    da = _stacked_to_dataarray(np.zeros((1, 11, 1, 3)), [], n_trials=1, name="bold", dims=("time", "variable", "node"))
-    assert da.dims == ("time", "variable", "node")
-    kept = _stacked_to_dataarray(np.zeros((1, 3)), [], n_trials=1, name="row", dims=("row", "node"))
-    assert kept.dims == ("row", "node")
+    assert label_cells(np.zeros((1, 3)), name="row", dims=("row", "node")).dims == ("row", "node")
 
 
 def _saved(root, **result):
@@ -470,4 +467,5 @@ def test_a_tvboptim_run_names_every_axis_it_stores(tmp_path, caplog):
         assert ds["observation__weights"]["node_j"].values.tolist() == ["A", "B", "C"]
         assert ds["observation__psd"].dims == ("frequency", "node")
         assert ds["observation__soft_peak"]["node"].values.tolist() == ["A", "B", "C"]
-        assert ds["observation__bold"].dims == ("observation__bold__time", "variable", "node")
+        assert ds["observation__bold"].dims == ("observation__bold__time", "observation__bold__variable", "node")
+        assert ds["observation__bold__variable"].values.tolist() == ["BOLD(x)"]

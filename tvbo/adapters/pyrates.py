@@ -474,6 +474,8 @@ class PyRatesAdapter(BaseAdapter):
         """
         from pyrates.utility import grid_search
 
+        from tvbo.data.types import ExplorationResult
+
         explorations = self.experiment.explorations
         window = self.get_integration_info()
 
@@ -501,8 +503,19 @@ class PyRatesAdapter(BaseAdapter):
                 **gs_kwargs,
             )
 
-            results[expl_name] = self._df_to_exploration_result(
-                _measured(results_df, window["transient_time"], window["dt"]), results_map, axes, expl, expl_name
+            measured = _measured(results_df, window["transient_time"], window["dt"])
+            frames = [measured.xs(cell, axis=1, level=1) for cell in results_map.index]
+            cells = [self._df_to_simulation_result(f.set_axis(f.columns.get_level_values(0), axis=1)).data for f in frames]
+            results[expl_name] = ExplorationResult(
+                name=expl_name,
+                axes=axes,
+                results=np.stack([cell.values for cell in cells]),
+                cell_coords={ax.name: results_map[ax.name].to_numpy(dtype=float) for ax in axes},
+                observable=getattr(getattr(expl, "observable", None), "function", None),
+                dims=cells[0].dims,
+                times=cells[0].time.values,
+                output_names=list(cells[0].coords["variable"].values),
+                nodes=cells[0].node.values,
             )
 
         return results
@@ -562,9 +575,7 @@ class PyRatesAdapter(BaseAdapter):
                 )
             param_grid[grid_key] = list(values)
 
-            # Harmonized axis name = the dotted reference (== Exploration.space key, matching every other backend); `key` carries the PyRates grid key (== results_map column) so consumers never re-derive it from the name.
-            ax = Bunch(name=ref, n=len(values), explored_values=values, key=grid_key)
-            axes.append(ax)
+            axes.append(Bunch(name=ref, n=len(values), explored_values=values))
 
             # Prefer the class the prefix names, so `A.w` and `B.w` reach their own nodes.
             py_name = PYRATES_REPL.get(param_name, param_name)
@@ -587,85 +598,6 @@ class PyRatesAdapter(BaseAdapter):
             }
 
         return param_grid, param_map, axes
-
-    def _df_to_exploration_result(
-        self,
-        results_df: pd.DataFrame,
-        results_map: pd.DataFrame,
-        axes: list,
-        expl,
-        expl_name: str,
-    ):
-        """Build ``ExplorationResult`` from PyRates ``grid_search`` output DataFrames.
-
-        PyRates returns:
-        * ``results_df``: MultiIndex columns ``(output_var, condition_name)``, rows = time points.
-        * ``results_map``: rows indexed by condition_name, columns = param names.
-
-        The resulting ``ExplorationResult`` stores a ``(n_conditions, n_time, n_vars)`` time-series array together with axes metadata.
-        """
-        import pandas as pd
-
-        from tvbo.data.types import ExplorationResult
-
-        exp = self.experiment
-        dt = getattr(exp.integration, "step_size", None) if exp.integration else None
-
-        cols = results_df.columns
-        if isinstance(cols, pd.MultiIndex):
-            output_vars = list(cols.get_level_values(0).unique())
-        else:
-            output_vars = ["output"]
-
-        n_conditions = len(results_map)
-        n_time = len(results_df)
-        n_vars = len(output_vars)
-
-        results_arr = np.zeros((n_conditions, n_time, n_vars), dtype=np.float64)
-
-        for c_idx, cond_name in enumerate(results_map.index):
-            if isinstance(cols, pd.MultiIndex):
-                for v_idx, var_name in enumerate(output_vars):
-                    col_data = results_df[var_name][cond_name]
-                    if hasattr(col_data, "values"):
-                        col_data = col_data.values
-                    results_arr[c_idx, :, v_idx] = np.asarray(col_data).squeeze()
-            else:
-                results_arr[c_idx, :, 0] = results_df[cond_name].values.squeeze()
-
-        # PyRates enumerates grid conditions in its own order (first axis fastest), but every other backend — and ExplorationResult.as_grid() — assumes the canonical C-order (axes[0] slowest … axes[-1] fastest). Reorder here by matching each condition's parameter values back to the axis coordinate indices, so `as_grid()` labels the grid correctly across all backends.
-        _axis_vals = [getattr(ax, "explored_values", None) for ax in axes]
-        grid_shape = tuple(0 if v is None else len(v) for v in _axis_vals)
-        if len(grid_shape) > 1 and 0 not in grid_shape and int(np.prod(grid_shape)) == n_conditions:
-            # Use the grid key carried on the axis (== results_map column); fall back to the trailing name segment only for axes built elsewhere.
-            bare = [getattr(ax, "key", None) or str(getattr(ax, "name", "")).rsplit(".", 1)[-1] for ax in axes]
-            vals = [np.asarray(v, dtype=float) for v in _axis_vals]
-            ordered = np.empty_like(results_arr)
-            filled = np.zeros(n_conditions, dtype=bool)
-            for c_idx, cond_name in enumerate(results_map.index):
-                midx = tuple(
-                    int(np.argmin(np.abs(vals[k] - float(results_map.loc[cond_name, bare[k]])))) for k in range(len(axes))
-                )
-                pos = int(np.ravel_multi_index(midx, grid_shape))
-                ordered[pos] = results_arr[c_idx]
-                filled[pos] = True
-            # Only adopt the reorder when it is a clean permutation (every cell filled exactly once). Degenerate axes with duplicate swept values collide, which would leave uninitialised cells — keep the original order in that case.
-            if filled.all():
-                results_arr = ordered
-
-        observable = None
-        obs = getattr(expl, "observable", None)
-        if obs is not None:
-            observable = getattr(obs, "function", None)
-
-        return ExplorationResult(
-            name=expl_name,
-            axes=axes,
-            results=results_arr,
-            observable=observable,
-            dt=dt,
-            output_names=output_vars,
-        )
 
     def _get_node_count(self, network) -> int:
         """Get number of nodes in network."""
@@ -905,9 +837,7 @@ class PyRatesAdapter(BaseAdapter):
 
     def _df_to_simulation_result(self, result: pd.DataFrame) -> SimulationResult:
         """Convert PyRates pandas DataFrame result to SimulationResult."""
-        import xarray as xr
-
-        from tvbo.data.types import SimulationResult
+        from tvbo.data.types import SimulationResult, trajectory
 
         time = np.array(result.index)
 
@@ -924,9 +854,4 @@ class PyRatesAdapter(BaseAdapter):
         for column, (node, name) in enumerate(places):
             data[:, sv_names.index(name), node_names.index(node)] = result.iloc[:, column]
 
-        da = xr.DataArray(
-            data=data,
-            dims=["time", "variable", "node"],
-            coords={"time": time, "variable": sv_names, "node": node_names},
-        )
-        return SimulationResult(data=da)
+        return SimulationResult(data=trajectory(data, time, sv_names, node_names))

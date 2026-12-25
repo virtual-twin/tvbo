@@ -133,6 +133,7 @@ def test_auto_experiment_panels_overlay_timeseries_exploration():
         ),
         dt=1.0,
         output_names=["x"],
+        dims=("time", "variable"),
     )
     result = ExperimentResult(integration=sim, explorations={"sweep_a": expl}, name="demo")
 
@@ -156,6 +157,7 @@ def test_auto_experiment_panels_put_continuation_before_timeseries_exploration()
         ),
         dt=1.0,
         output_names=["x"],
+        dims=("time", "variable"),
     )
     result = ExperimentResult(continuations={"cont_a": object()}, explorations={"sweep_a": expl})
 

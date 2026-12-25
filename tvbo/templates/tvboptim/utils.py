@@ -951,12 +951,10 @@ def resolve_model_output_indices(model: Any, experiment: Any = None) -> tuple[li
 def format_channel_index(indices: list[int], n_channels: int) -> str:
     """Render axis-1 channel indices as the narrowest correct index expression.
 
-    A single channel yields a scalar index (dropping the variable dimension); a contiguous run yields a slice, so the common all-auxiliaries case emits the same ``n_states:`` slice as before; anything else yields an explicit index list, which preserves the declared output order under advanced indexing. An empty selection yields ``:`` (all channels) rather than raising.
+    A contiguous run yields a slice, a single channel included, so the variable dimension stays, so the common all-auxiliaries case emits the same ``n_states:`` slice as before; anything else yields an explicit index list, which preserves the declared output order under advanced indexing. An empty selection yields ``:`` (all channels) rather than raising.
     """
     if not indices:
         return ":"
-    if len(indices) == 1:
-        return str(indices[0])
     lo, hi = indices[0], indices[-1] + 1
     if indices == list(range(lo, hi)):
         return f"{lo}:" if hi == n_channels else f"{lo}:{hi}"
@@ -3099,6 +3097,15 @@ def observation_axes(experiment: Any, reductions: dict[str, Any] | None = None) 
 def observation_dims(experiment: Any, reductions: dict[str, Any] | None = None) -> dict[str, tuple]:
     """Every observation's axis names, keyed by observation name, for each whose axes are known and are not a scalar's (:func:`observation_axes`)."""
     return observation_axes(experiment, reductions).dims
+
+
+def observable_dims(exploration: Mapping[str, Any], experiment: Any, dims: Mapping[str, tuple]) -> tuple | None:
+    """The axes of the ``observable:`` of *exploration*, as the template parses it, or None where nothing declares them: those *dims* gives the observation it names, else those the function it calls declares in ``output_dims`` on the observations passed to it."""
+    if exploration.get("observable"):
+        return dims.get(exploration["observable"])
+    declared = get_attr(functions_by_name(experiment).get(str(exploration.get("observable_func"))), "output_dims")
+    passed = {a["name"]: dims.get(a.get("obs")) for a in exploration.get("observable_args", ())}
+    return None if declared is None else declared_output_dims(declared, passed)
 
 
 def _partition_group_count(pdef: dict[str, Any], gather: str) -> int:

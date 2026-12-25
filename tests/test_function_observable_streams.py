@@ -5,6 +5,7 @@ An exploration declaring ``observable: {function: ..., arguments: ...}`` built e
 
 import re
 
+import numpy as np
 import pytest
 import xarray as xr
 
@@ -138,4 +139,5 @@ def test_a_literal_argument_reaches_the_function_as_written(folded, alpha):
     def scores(function, extra=""):
         return _experiment("mean", function, folded, extra).run("tvboptim").explorations["sweep"].as_grid()
 
-    xr.testing.assert_allclose(scores("scaled", f"\n        alpha: {{value: {alpha}}}"), 0.5 * scores("same"), rtol=1e-12)
+    scaled = scores("scaled", f"\n        alpha: {{value: {alpha}}}")
+    np.testing.assert_allclose(scaled, 0.5 * scores("same"), rtol=1e-12)

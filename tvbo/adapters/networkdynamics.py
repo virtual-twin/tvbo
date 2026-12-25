@@ -803,11 +803,9 @@ class NetworkDynamicsAdapter(BaseAdapter):
             Simulation results with named dimensions and coordinates.
             Extra attributes: ``sol``, ``graph``, ``edge_data``, ``vertex_data``.
         """
-        import xarray as xr
-
         ctx = self.render_context(**kwargs)
 
-        from tvbo.data.types import ExperimentResult, SimulationResult
+        from tvbo.data.types import ExperimentResult, SimulationResult, trajectory
         from tvbo.run.julia import (
             ensure_packages,
             extract_ode_solution,
@@ -887,15 +885,7 @@ class NetworkDynamicsAdapter(BaseAdapter):
                 for k, nid in enumerate(node_ids):
                     data[:, sv_idx, rows[nid]] = vals[:, k]
 
-            da = xr.DataArray(
-                data=data,
-                dims=["time", "variable", "node"],
-                coords={
-                    "time": np.asarray(t),
-                    "variable": all_sv_names,
-                    "node": self.node_labels(ctx),
-                },
-            )
+            da = trajectory(data, t, all_sv_names, self.node_labels(ctx))
         else:
             da = solution_to_dataarray(t, u, sv_names, n_nodes).assign_coords(node=self.node_labels(ctx))
 

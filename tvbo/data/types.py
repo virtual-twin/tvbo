@@ -35,49 +35,14 @@ from tvbo.utils.pytree import Pytree
 logger = logging.getLogger(__name__)
 
 
-def _to_dataarray(raw_data, raw_time=None, state_names=None, nodes=None):
-    """Convert raw ndarray + metadata to xr.DataArray.
+def trajectory(data, time=None, variables=None, nodes=None, modes: int | None = None) -> xr.DataArray:
+    """*data*, the ``(time, variable, node[, mode])`` window a backend recorded or a leading part of those axes, named and labelled.
 
-    Parameters
-    ----------
-    raw_data : array-like or None
-        Raw simulation data (2D, 3D, or 4D).
-    raw_time : array-like or None
-        Time coordinate values.
-    state_names : list[str] or None
-        State variable names for the 'variable' coordinate.
-
-    Returns:
-    -------
-    xr.DataArray or None
+    Every backend's trajectory has these axes, a model of one variable or a network of one node included, so a value is always selected by name. The mode axis is there only for a model that declares modes (`declared_mode_axis`). An axis takes its labels only where there are as many of them as it is wide, and is numbered otherwise: a monitor may reduce an axis or replace it, such as the regions by one average or by sensors.
     """
-    if raw_data is None:
-        return None
-    if isinstance(raw_data, xr.DataArray):
-        return raw_data
-    data_np = np.asarray(raw_data)
-    all_dims = ["time", "variable", "node", "mode"]
-    dims = all_dims[: data_np.ndim]
-    # node and mode dims only exist when they actually carry information (size > 1). Trailing singleton dims are meaningless — drop them so selection always yields a predictable shape without any downstream squeeze() calls.
-    while len(dims) > 2 and dims[-1] in ("node", "mode") and data_np.shape[len(dims) - 1] == 1:
-        data_np = data_np[..., 0]
-        dims = dims[:-1]
-    coords = {}
-    if raw_time is not None:
-        coords["time"] = np.asarray(raw_time)
-    if state_names:
-        var_axis = dims.index("variable") if "variable" in dims else None
-        if var_axis is not None and len(state_names) == data_np.shape[var_axis]:
-            coords["variable"] = list(state_names)
-    if "mode" in dims:
-        coords["mode"] = list(range(data_np.shape[dims.index("mode")]))
-    if "node" in dims:
-        n_nodes = data_np.shape[dims.index("node")]
-        if nodes and len(nodes) == n_nodes:
-            coords["node"] = [str(n) for n in nodes]
-        else:
-            coords["node"] = list(range(n_nodes))
-    return xr.DataArray(data=data_np, dims=dims, coords=coords)
+    data, dims = declared_mode_axis(np.asarray(data), modes)
+    numbered = {dim: list(range(width)) for dim, width in zip(dims[1:], data.shape[1:], strict=True)}
+    return xr.DataArray(data, dims=dims, coords=numbered | _axis_labels(dims, data.shape, time, variables, nodes))
 
 
 def declared_mode_axis(data: np.ndarray, modes: int | None) -> tuple:
@@ -119,7 +84,7 @@ def _unwrap_observation(obs):
     return obs if isinstance(obs, xr.DataArray) else getattr(obs, "data", obs)
 
 
-def _observation_dataarray(raw_data, dims=None, nodes=None, times=None, name=None):
+def _observation_dataarray(raw_data, dims=None, nodes=None, times=None, variables=None, name=None):
     """*raw_data* with its observation's DECLARED axes bound to its array, in whatever wrapper it arrived in.
 
     The axes are never inferred. An observation's output shape is fixed by the reduction that produced it or stated outright by the recipe's ``dims:``, so codegen emits the names (``_OBSERVATION_DIMS``, from ``utils.observation_dims``) and this only binds them, together with the network's node labels the caller already holds. Inferring from shape instead cannot tell an ``(n_freq, n_node)`` spectrum from an ``(n_node, n_node)`` matrix.
@@ -132,7 +97,8 @@ def _observation_dataarray(raw_data, dims=None, nodes=None, times=None, name=Non
         return raw_data
     if not isinstance(raw_data, xr.DataArray) and hasattr(raw_data, "ys"):
         own_ts = getattr(raw_data, "ts", None)
-        labelled = _observation_dataarray(raw_data.ys, dims, nodes, times if own_ts is None else own_ts, name=name)
+        names = getattr(raw_data, "variable_names", None)
+        labelled = _observation_dataarray(raw_data.ys, dims, nodes, times if own_ts is None else own_ts, names, name=name)
         if isinstance(labelled, xr.DataArray):
             try:
                 raw_data.ys = labelled
@@ -155,10 +121,7 @@ def _observation_dataarray(raw_data, dims=None, nodes=None, times=None, name=Non
         )
 
     dims = [str(d) for d in dims]
-    coords = _node_coords(dims, a.shape, nodes)
-    if times is not None and "time" in dims and len(times) == a.shape[dims.index("time")]:
-        coords["time"] = np.asarray(times)
-    return xr.DataArray(a, dims=dims, coords=coords)
+    return xr.DataArray(a, dims=dims, coords=_axis_labels(dims, a.shape, times, variables, nodes))
 
 
 def _jax_array(value):
@@ -215,15 +178,18 @@ def placeholder_dims(name: str, n: int) -> tuple[str, ...]:
     return tuple(f"{name}_d{i}" for i in range(n))
 
 
-def _node_coords(dims, shape, nodes) -> dict:
-    """Node labels as coordinates on whichever of *dims* are node axes.
-
-    A node axis is only selectable by label if it carries one, and a spatial axis is the one a reader always wants to select on by name (``sel: {node: PFC}``). Size-matched so a label list can never be hung on an axis that is not the node axis, and a no-op without labels — every caller holding both a declared ``node`` dim and the network's labels binds them here rather than reimplementing the pairing. Emptiness is tested by length, because labels arrive as a numpy array as often as a list and an array has no truth value.
-    """
-    if nodes is None or len(nodes) == 0:
-        return {}
-    labels = [str(n) for n in nodes]
-    return {d: labels for i, d in enumerate(dims) if d in NODE_AXES and shape[i] == len(labels)}
+def _axis_labels(dims, shape, times=None, variables=None, nodes=None) -> dict:
+    """The labels of whichever of *dims* are time, variable or node axes, each only where there are as many labels as the axis is wide, so a list is never hung on an axis it does not describe."""
+    given = {
+        "time": times,
+        "variable": variables,
+        **dict.fromkeys(NODE_AXES, None if nodes is None else [str(n) for n in nodes]),
+    }
+    return {
+        dim: np.asarray(given[dim])
+        for dim, width in zip(dims, shape, strict=True)
+        if given.get(dim) is not None and np.shape(given[dim]) == (width,)
+    }
 
 
 def _node_array_dims(shape, node_count=None):
@@ -236,36 +202,6 @@ def _node_array_dims(shape, node_count=None):
         return dims
     n = node_count()
     return dims if n and all(s == n for s in shape) else None
-
-
-def _inner_dims(post_trial_shape, ts_arr, declared=None, name=None):
-    """Axis names for one exploration cell's payload, and the coords they carry.
-
-    A DECLARED shape wins outright, and a payload whose rank contradicts it raises, as :func:`_observation_dataarray` does for an unswept one. An observation's axes are declared or followed through what it computes — a stride keeps ``(time, node)``, a co-moment gives ``(node_i, node_j)``, a recurrence gives ``(node,)`` — and are known at codegen. Falling back to matching lengths against a positional ``(time, variable, node, mode)`` template is how a 1,338-frame time axis ends up named ``node``: silently, with every downstream selection then keyed on the wrong axis. A payload with no axes at all is not a contradiction: the reduction collapsed them.
-
-    A payload that declares nothing (a raw swept trajectory, an observable a backend returns unlabelled) is named by the template only behind a time vector that matches its leading axis, which makes that axis ``time``. Without one its axes are positional, ``<name>_d<i>``, as an unswept observation that declares nothing is written: a length is not evidence of what an axis is.
-    """
-    n = len(post_trial_shape)
-    coords = {}
-    if declared and n and len(declared) != n:
-        raise ValueError(
-            f"observation {name or '<unnamed>'!r} declares {len(declared)} axis/axes {tuple(declared)} but one swept "
-            f"cell's value has {n} with shape {tuple(post_trial_shape)}. Correct the observation's `dims:` to the shape "
-            "its pipeline actually returns, or remove it and let the container fall back to positional names."
-        )
-    if declared and len(declared) == n:
-        dims = [str(d) for d in declared]
-        if ts_arr is not None and "time" in dims and ts_arr.size == post_trial_shape[dims.index("time")]:
-            coords["time"] = ts_arr
-        return dims, coords
-
-    template = ["variable", "node", "mode"]
-    if ts_arr is not None and ts_arr.size > 1 and n > 0 and ts_arr.size == post_trial_shape[0]:
-        dims = ["time"] + [template[i] if i < len(template) else f"dim_{i}" for i in range(n - 1)]
-        coords["time"] = ts_arr
-    else:
-        dims = list(placeholder_dims(name or "dim", n))
-    return dims, coords
 
 
 def _axis_size(ax) -> int | None:
@@ -287,7 +223,7 @@ def _is_partial_shard(expl) -> bool:
 
     The count-based fallback exists for results built before that slot, and asks whether the cells present are fewer than the Cartesian product of the axes. It is genuinely partial — it cannot see a *branch* shard, whose axis ``n`` is taken from the already-sliced index so the slice looks complete — which is exactly why the declared value is preferred rather than merely consulted.
 
-    What it must never do is read ``cell_coords`` as the marker: that field is present on EVERY keyed sweep, sharded or not (see :func:`_stacked_to_dataarray`), and reading it that way silently cost every local sweep its provenance sidecar.
+    What it must never do is read ``cell_coords`` as the marker: that field is present on EVERY keyed sweep, sharded or not (see :func:`label_cells`), and reading it that way silently cost every local sweep its provenance sidecar.
 
     Undecidable cases count as *not* a shard. One redundant sidecar beside a shard is recoverable; dropping the sidecar of a full run breaks the self-describing contract ``save`` advertises, and does so without a word.
     """
@@ -390,80 +326,76 @@ def _host_reduced_to_observations(name, out):
     return {name: xr.DataArray(np.asarray(out), name=name)}
 
 
-def _stacked_to_dataarray(
-    stacked_arr, axes_info, intrinsic_ts=None, n_trials=1, name=None, cell_coords=None, dims=None, nodes=None
+def _axis_field(axis, field: str):
+    """*field* of an exploration axis, a ``Bunch`` or a plain dict, or None."""
+    return axis.get(field) if isinstance(axis, dict) else getattr(axis, field, None)
+
+
+def _spans_grid(n_cells: int, axes) -> bool:
+    """Whether *n_cells* cells are the whole Cartesian product of *axes*."""
+    sizes = [_axis_size(ax) for ax in axes]
+    return bool(sizes) and None not in sizes and n_cells == int(np.prod(sizes))
+
+
+def label_cells(
+    values, axes=(), cell_coords=None, *, name=None, dims=None, times=None, variables=None, nodes=None, n_trials=1
 ):
-    """Build an ``xr.DataArray`` from a parameter-grid-stacked array.
+    """*values*, one entry per cell of a sweep over *axes*, as a ``DataArray`` that states every axis.
 
-    Outer dims correspond to exploration axes (parameter names with their explored values as coords). When ``n_trials > 1`` and the leading inner axis matches, a ``trial`` dim is inserted after the grid dims. Remaining inner dims are the declared ``dims``; undeclared ones follow the simulation convention ``(time, variable, node, mode)`` only when ``intrinsic_ts`` carries a multi-step time vector matching the leading remaining shape, and are otherwise positional (:func:`_inner_dims`).
+    The first axis is ``point``, the cells, with each cell's value on every swept axis as a coordinate. Those values are *cell_coords*, ``{axis: one value per cell}`` in the order the cells ran, each set to the declared value it names (:func:`_axis_positions`). Without them the cells are taken in the axes' own order, the first slowest, and those of one axis are that axis, a value it holds twice included. Without axes or *cell_coords*, *values* is one cell's own.
 
-    ``cell_coords`` (``{axis_name: per_cell_values}``) is each cell's actual parameter values read back from the grid, in the grid's OWN emission order. It keys results by value rather than by position, because a ``Space`` emits cells in pytree-leaf order, which is NOT the ``axes_info`` order whenever the swept axes live on different state sub-objects (dynamics/coupling/graph) — a plain positional reshape would then scramble the surface. Every keyed payload is first built flat, one ``point`` per cell with each axis's value hung on it as a coordinate. A flat subset (one HPC array task's shard) is returned in that form, self-describing, so it reassembles by parameter value across tasks. A full Cartesian product is additionally pivoted into the rectangular grid by ``set_index`` + ``unstack`` — the same idiom shard reassembly uses — after each cell coordinate is snapped onto the declared grid value it names (:func:`_axis_positions`), because a float that round-tripped through a file need not compare equal to the declared one and unstack places by coordinate identity. Cells whose snapped values collide cannot be a grid and raise.
+    *values* may be a solution object: its array is ``ys``, and its ``ts``, the same in every cell, and ``variable_names`` label it.
 
-    ``dims`` are the payload's DECLARED per-cell axis names; supply them whenever the spec knows them (see :func:`_inner_dims`). ``nodes`` are the network's node labels, hung on whichever declared dim is the node axis — a swept observation is selected by label the same way an unswept one is, and without them a sweep's node axis is addressable only by index.
+    Then comes ``trial`` for an ensemble of *n_trials*, and then *dims*, the axes the cell's value is declared to have, labelled by *times*, *variables* and *nodes* as an unswept result is. A value without declared axes gets placeholder ones, ``<name>_d<i>``: a length is no evidence of what an axis is.
+
+    Raises:
+        ValueError: The cells carry no value for a swept axis, the ensemble's axis is missing, or *dims* names another number of axes than the value has.
     """
-    if stacked_arr is None:
-        return None
-    arr = np.asarray(stacked_arr)
-    grid_dims = []
-    grid_coords = {}
-    grid_sizes = []
-    for ax in axes_info:
-        ax_name = ax.get("name") if isinstance(ax, dict) else getattr(ax, "name", None)
-        if not ax_name:
-            continue
-        ax_vals = ax.get("explored_values") if isinstance(ax, dict) else getattr(ax, "explored_values", None)
-        ax_n = _axis_size(ax)
-        grid_dims.append(ax_name)
-        grid_sizes.append(int(ax_n) if ax_n is not None else None)
-        if ax_vals is not None:
-            grid_coords[ax_name] = np.asarray(ax_vals)
+    times = getattr(values, "ts", None) if times is None else times
+    variables = getattr(values, "variable_names", None) if variables is None else variables
+    if np.ndim(times) > 1:
+        times = np.asarray(times).reshape(-1, np.shape(times)[-1])[0]
+    values = getattr(values, "ys", values)
+    values = values if hasattr(values, "ndim") else np.asarray(values)
+    what = f"observation {name or '<unnamed>'!r}"
+    lead, coords, shape = [], {}, values.shape
+    if axes or cell_coords:
+        points = {_axis_field(ax, "name"): _axis_field(ax, "explored_values") for ax in axes}
+        whole = _spans_grid(shape[0], axes) and all(p is not None for p in points.values())
+        lead = ["point"] if cell_coords is not None or not whole or len(points) > 1 else [next(iter(points))]
+        if whole and cell_coords is None:
+            mesh = np.meshgrid(*(np.asarray(p) for p in points.values()), indexing="ij")
+            cell_coords = {axis: at.ravel() for axis, at in zip(points, mesh, strict=True)}
+        elif whole:
+            if missing := [axis for axis in points if axis not in cell_coords]:
+                raise ValueError(
+                    f"{what}: no per-cell values for the swept axes {missing} (cell_coords has {sorted(cell_coords)})."
+                )
+            cell_coords = {
+                axis: np.asarray(p)[_axis_positions(cell_coords[axis], p, axis, name)] for axis, p in points.items()
+            }
+        coords = {k: (lead, np.asarray(v)) for k, v in (cell_coords or {}).items() if np.shape(v) == shape[:1]}
+        shape = shape[1:]
+    if n_trials > 1:
+        if shape[:1] != (n_trials,):
+            raise ValueError(f"{what}: an ensemble of {n_trials} trials, but one cell's value has shape {tuple(shape)}.")
+        lead, shape = [*lead, "trial"], shape[1:]
+        coords["trial"] = np.arange(n_trials)
+    if dims and shape and len(dims) != len(shape):
+        raise ValueError(
+            f"{what} declares {len(dims)} axis/axes {tuple(dims)} but one swept cell's value has {len(shape)} with shape {tuple(shape)}. Correct its `dims:` to the shape it actually has."
+        )
+    inner = [str(d) for d in dims or placeholder_dims(name or "dim", len(shape))] if shape else []
+    coords |= _axis_labels(inner, shape, times, variables, nodes)
+    return xr.DataArray(values, dims=[*lead, *inner], coords=coords, name=name)
 
-    # Keyed payloads are built flat first — one ``point`` per cell, axis values as coordinates. A full Cartesian product is then pivoted into the rectangular grid below; a subset keeps the flat, self-describing form.
-    _full_grid = bool(grid_sizes) and all(s is not None for s in grid_sizes) and arr.shape[0] == int(np.prod(grid_sizes))
-    _to_grid = cell_coords is not None and _full_grid and bool(grid_dims)
-    if _to_grid:
-        _missing = [n for n in grid_dims if n not in cell_coords or n not in grid_coords]
-        if _missing:
-            raise ValueError(
-                f"cell_coords cannot place observation {name!r} into its grid: no per-cell "
-                f"values for axis(es) {_missing} (have {sorted(cell_coords)}). A positional "
-                f"reshape would scramble the surface whenever the Space emission order "
-                f"differs from the declared axis order, so this is an error, not a fallback."
-            )
-        cell_coords = {
-            _n: np.asarray(grid_coords[_n])[_axis_positions(cell_coords[_n], grid_coords[_n], _n, name)] for _n in grid_dims
-        }
-    if cell_coords is not None or (grid_dims and not _full_grid):
-        n_points = arr.shape[0]
-        coords = {}
-        for k, v in (cell_coords or grid_coords).items():
-            vv = np.asarray(v)
-            if vv.ndim == 1 and vv.shape[0] == n_points:
-                coords[k] = ("point", vv)
-        arr, payload_dims, payload_coords = _payload_layout(arr, arr.shape[1:], n_trials, intrinsic_ts, dims, nodes, name)
-        da = xr.DataArray(data=arr, dims=["point", *payload_dims], coords={**coords, **payload_coords}, name=name)
-        return point_grid(da, grid_dims, grid_coords, f"observation {name!r}") if _to_grid else da
 
-    # Multi-axis 'product'-mode explorations come back with a flat leading dim of size prod(grid_sizes). Reshape into per-axis dims so the DataArray gets one named axis per parameter.
-    if (
-        len(grid_dims) > 1
-        and arr.ndim >= 1
-        and all(s is not None for s in grid_sizes)
-        and arr.shape[0] == int(np.prod(grid_sizes))
-    ):
-        arr = arr.reshape(tuple(grid_sizes) + arr.shape[1:])
-
-    n_grid = len(grid_dims)
-    inner_shape = arr.shape[n_grid:]
-
-    # A trials-only exploration stacks one observable_fn call on a synthetic leading axis, collapsed where the trials follow it or, for one trial, where the payload is one axis longer than its declared dims.
-    stacked = inner_shape[1:2] == (n_trials,) if n_trials > 1 else dims is not None and len(inner_shape) == len(dims) + 1
-    if n_grid == 0 and inner_shape[:1] == (1,) and stacked:
-        arr = arr[0]
-        inner_shape = inner_shape[1:]
-
-    arr, payload_dims, payload_coords = _payload_layout(arr, inner_shape, n_trials, intrinsic_ts, dims, nodes, name)
-    return xr.DataArray(data=arr, dims=[*grid_dims, *payload_dims], coords={**grid_coords, **payload_coords}, name=name)
+def cells_to_grid(cells: xr.DataArray, axes) -> xr.DataArray:
+    """*cells* of :func:`label_cells` with one dimension per swept axis, each cell placed by the values it carries. A subset of the grid, such as one array task's share, stays as it is."""
+    if cells.dims[:1] != ("point",) or not _spans_grid(cells.sizes["point"], axes):
+        return cells
+    points = {_axis_field(ax, "name"): _axis_field(ax, "explored_values") for ax in axes}
+    return point_grid(cells.copy(data=np.asarray(cells.data)), list(points), points, f"observation {cells.name!r}")
 
 
 def stimulus_waveforms(experiment) -> dict:
@@ -513,36 +445,6 @@ def stimulus_signals(experiment, time) -> dict:
         )
         for name, expr in stimulus_waveforms(experiment).items()
     }
-
-
-def _payload_layout(arr, inner_shape, n_trials, intrinsic_ts, dims, nodes, name=None):
-    """``(arr, dims, coords)`` for the per-cell payload trailing a stacked exploration array, whatever leads it.
-
-    *inner_shape* is the shape after the leading ``point`` or grid axes. A leading axis of length *n_trials* becomes ``trial``; the rest are named by :func:`_inner_dims` against the time vector *intrinsic_ts* carries (its first row when it is stacked per cell) and the DECLARED *dims*. Trailing singleton inner axes are dropped, so an axis that carries no information (a mode or node of size 1) is not fabricated — but never a declared axis: a single-node observation still has a node axis, because it said so. Node labels ride on whichever inner axis is a node axis (:func:`_node_coords`). Returns *arr* with the dropped axes squeezed out.
-    """
-    coords = {}
-    trial_dims = []
-    if n_trials > 1 and len(inner_shape) > 0 and inner_shape[0] == n_trials:
-        trial_dims = ["trial"]
-        coords["trial"] = np.arange(n_trials)
-        inner_shape = inner_shape[1:]
-    ts_arr = None
-    if intrinsic_ts is not None:
-        ts_arr = np.asarray(intrinsic_ts)
-        while ts_arr.ndim > 1:
-            ts_arr = ts_arr[0]
-    inner_dims, inner_coords = _inner_dims(inner_shape, ts_arr, dims, name)
-    coords.update(inner_coords)
-    while inner_dims and arr.shape[-1] == 1 and inner_dims != list(dims or []):
-        arr = arr[..., 0]
-        inner_dims = inner_dims[:-1]
-    # A recorded trajectory of one state variable arrives with that axis already gone, so the template would hand the node axis the name `variable`; the network's node count tells the two apart, and the axis then carries the node labels like every other node axis.
-    if not dims and nodes is not None and len(nodes) and "node" not in inner_dims and "variable" in inner_dims:
-        i = inner_dims.index("variable")
-        if arr.shape[arr.ndim - len(inner_dims) + i] == len(nodes):
-            inner_dims[i] = "node"
-    coords.update(_node_coords(inner_dims, arr.shape[-len(inner_dims) :] if inner_dims else (), nodes))
-    return arr, trial_dims + inner_dims, coords
 
 
 def reassemble_shards(source, pattern="*__results.nc", to_grid=False, point_dim="point"):
@@ -1241,9 +1143,9 @@ class SimulationResult:
         if result is not None and data is None:
             raw_data = result.data if hasattr(result, "data") else result
             raw_time = result.ts if hasattr(result, "ts") else None
-            data = _to_dataarray(raw_data, raw_time, state_names, nodes)
+            data = raw_data if isinstance(raw_data, xr.DataArray) else trajectory(raw_data, raw_time, state_names, nodes)
         elif data is not None and not isinstance(data, xr.DataArray):
-            data = _to_dataarray(data, None, state_names, nodes)
+            data = trajectory(data, None, state_names, nodes)
 
         # One buffer, cut by the marker: `.data` is the measured window, `.transient` its settling head, `.full` both. The slices are taken on access, so nothing is duplicated to hold them.
         self._n_transient = int(n_transient or 0)
@@ -2045,66 +1947,41 @@ class InferenceResult:
 
 
 class ExplorationResult(Bunch):
-    """Result of parameter exploration (grid search).
-
-    A thin wrapper around tvboptim exploration outputs that provides:
-    - Access to labelled results (flat or grid-shaped)
-    - Axis information for parameter values
-    - Utility methods for finding optimal points and slicing
-    - Time series plotting for parameter sweeps (when observable returns time series)
-
-    Designed to work with tvboptim's Space and ParallelResult directly, while also supporting other exploration backends.
-
-    Supports two result types:
-    - **Scalar results**: Each grid point produces a scalar (e.g., loss function).
-      Stored flat, reshaped via ``as_grid()``, with ``optimal`` point tracking.
-    - **Time series results**: Each grid point produces a time series (e.g., model output). Stored as ``(n_grid, n_time, ...)``, with ``plot()`` support.
+    """What a sweep computed, one entry per cell, every axis named.
 
     Attributes:
-    ----------
-    name : str
-        Exploration name
-    grid : Space
-        Parameter grid specification (tvboptim Space object)
-    results : xr.DataArray
-        Observable values at each grid point (flat for scalars, multi-dim for time series), carrying named dims: the leading run axis (the swept parameter,
-        ``trial``, or ``point``) followed by the intrinsic dims (time, variable, node, mode). The payload stays JAX-native — only the labels are materialised — and the shape is unchanged from what the backend emitted, so it is addressed by key rather than by position. ``as_grid()`` reshapes the flat run axis into one dim per exploration axis.
-    axes : list
-        List of axis info (Bunch with name, lo, hi, n, values)
-    observable : str
-        Name of observable computed
-    optimal : Bunch
-        Best point found (parameters, value, index) — only for scalar results
-    shape : tuple
-        Grid shape derived from axes
-    is_timeseries : bool
-        True if results contain time series per grid point
-    dt : float
-        Time step for time series results (optional)
-    transient_time : float
-        Length of the settle at the head of each cell's recorded trajectory. A sweep records the window it integrated, so ``results`` spans the settle too — the analogue of ``SimulationResult.full`` — and this puts its time axis on the measurement clock, where the settle carries non-positive timestamps. ``results.sel(time=slice(dt, None))`` is the measured window that ``SimulationResult.data`` reports.
-    output_names : list[str]
-        Names of output variables (e.g., ['v_pyr']) for time series results
+        name: The exploration's name.
+        axes: One entry per swept axis: its ``name``, ``explored_values`` and number of points ``n``.
+        results: The observable of each cell, as `label_cells` names it: the cells first, by the swept value where one axis is swept, then a cell's own axes. ``as_grid()`` gives each swept axis a dimension.
+        observable: The observable's name.
+        observations: Each recorded observation, as ``as_grid()`` gives the observable.
+        output_names: The names on ``results``' ``variable`` axis.
+        shape: The number of points on each swept axis.
+        optimal: The cell of the smallest value, its ``value``, ``flat_index`` and swept ``parameters``, where each cell holds one number.
     """
 
     def __init__(
         self,
-        name: str = None,
-        grid=None,
+        name=None,
         results=None,
         axes=None,
-        observable: str = None,
-        dt: float = None,
-        transient_time: float = 0.0,
-        output_names: list = None,
+        observable=None,
+        dt=None,
+        output_names=None,
         observations=None,
         cell_coords=None,
         is_shard=None,
         axis_points=None,
         cell_count=None,
+        dims=None,
+        times=None,
+        nodes=None,
+        n_trials=1,
         **kwargs,
     ):
         """A sweep's results, labelled against the axes that produced them.
+
+        ``dims`` are the axes one cell's ``results`` value is declared to have, ``n_trials`` the length of the ensemble axis before them, if any, ``nodes`` the network's node labels, and ``times`` the samples of its ``time`` axis; without ``times`` they are the measurement clock of step ``dt``, whose first sample stands one step in. A producer that already holds a ``DataArray`` passes it as it is.
 
         ``cell_coords`` (``{axis: (n_cell,) array}``) is each cell's actual parameter values, set for EVERY keyed sweep — a whole grid as much as one array task's slice. It drives placement by value in ``as_grid``: into the rectangular grid for a full product, onto a flat ``point`` dim for a subset. It is NOT a shard marker, and reading it as one cost every local sweep its provenance sidecar.
 
@@ -2116,12 +1993,11 @@ class ExplorationResult(Bunch):
         """
         super().__init__(**kwargs)
         self.name = name
-        self.grid = grid
         self.axes = axes or []
         self.observable = observable
         self.dt = dt
-        self.transient_time = float(transient_time or 0.0)
         self.output_names = output_names or []
+        self.n_trials = n_trials
         self.is_shard = is_shard
         self.cell_count = tuple(int(c) for c in cell_count) if cell_count is not None else None
         self.cell_coords = cell_coords
@@ -2130,167 +2006,35 @@ class ExplorationResult(Bunch):
             for k, v in (axis_points or {}).items()
             if v is not None and np.asarray(v).ndim > 1
         }
-        # Per-grid-point observations as {name: xr.DataArray} with grid axes prepended to each observation's intrinsic dims (time/variable/node/mode). Grid codegen already hands over labelled DataArrays; the warm-start / adiabatic path hands over plain arrays, so label those here (against the swept axes) — the class honours its own contract regardless of producer, and every consumer (plotting, save, reassembly) sees DataArrays.
-        self.observations = {
-            k: (
-                _stacked_to_dataarray(v, self.axes, name=k, cell_coords=self.cell_coords)
-                if v is not None and not hasattr(v, "dims")
-                else v
+        if results is not None and not hasattr(results, "dims"):
+            results = label_cells(
+                results,
+                self.axes,
+                cell_coords,
+                name=observable or None,
+                dims=dims,
+                times=times,
+                variables=output_names or None,
+                nodes=nodes,
+                n_trials=n_trials,
             )
+            if dt and "time" in results.dims and "time" not in results.coords:
+                results = results.assign_coords(time=np.arange(1, results.sizes["time"] + 1) * dt)
+        self.results = cells_to_grid(results, self.axes) if results is not None and len(self.axes) == 1 else results
+        self.observations = {
+            k: v
+            if v is None or hasattr(v, "dims")
+            else cells_to_grid(label_cells(v, self.axes, cell_coords, name=k), self.axes)
             for k, v in (observations or {}).items()
         }
-
-        # Collapse any axis marked ``ExplorationAxis.reduce`` by its statistic. An ensemble axis (e.g. an ``execution.random_seed`` trial ensemble) is reduced in place across every observation carrying its named grid dim, so the reduced observation (mean/sem/…) becomes first-class and the collapsed dim — and its axis metadata — drop out. Keyed by dim name (never positional); observations without the dim are untouched. No reduce axes ⇒ a no-op (behaviour unchanged).
         self._apply_axis_reductions()
-
-        # Compute expected grid shape from axes
-        self._grid_shape = tuple(
-            ax.get("n", getattr(ax, "n", None)) for ax in self.axes if (isinstance(ax, dict) and "n" in ax) or hasattr(ax, "n")
-        )
-
-        # Detect whether results are time series or scalar per grid point
-        if results is not None:
-            # A producer may hand over an already-labelled payload; take the raw array so the shape detection below sees the same thing either way.
-            results_arr = jnp.asarray(self._payload(results))
-            # Grid occupies the leading dim(s); anything after is intrinsic (time/node), so an extra dim ⇒ time series. Grid layout is either a flat cell dim (prod of axes, the runner's) or one dim per axis — resolve from the shape (comparing ndim to len(grid_shape) unconditionally mis-flattened >2-axis timeseries sweeps).
-            n_grid = int(np.prod(self._grid_shape)) if self._grid_shape else None
-            n_axes = len(self._grid_shape) if self._grid_shape else 0
-            shp = tuple(results_arr.shape)
-            if n_grid is not None and shp and shp[0] == n_grid:
-                n_grid_dims = 1  # flat cell product (runner layout)
-            elif n_axes and shp[:n_axes] == tuple(self._grid_shape):
-                n_grid_dims = n_axes  # one dim per axis
-            else:
-                n_grid_dims = n_axes or 1  # fallback (prior behaviour)
-            if results_arr.ndim > n_grid_dims:
-                self.results = results_arr  # time series: preserve structure
-                self.is_timeseries = True
-            else:
-                self.results = results_arr.flatten()  # scalar per grid point
-                self.is_timeseries = False
-
-            # Trials-only explorations (no sweep axes) can be emitted as (1, n_trials, n_time, ...). Collapse the synthetic grid axis so plotting interprets axis 1 as time instead of trials.
-            n_trials = int(getattr(self, "n_trials", 1) or 1)
-            if (
-                self.is_timeseries
-                and not self.axes
-                and n_trials > 1
-                and self.results.ndim >= 3
-                and self.results.shape[0] == 1
-                and self.results.shape[1] == n_trials
-            ):
-                self.results = self.results[0]
-        else:
-            self.results = None
-            self.is_timeseries = False
-
-        # Label the payload so every result carries named dims, whatever the producer handed over. Consumers then select by key instead of by position, which is what keeps a layout change from silently reading the wrong channel.
-        self.results = self._label_payload(self.results)
-
-        # Shape is the expected grid shape from axes
-        self.shape = self._grid_shape
+        self.shape = tuple(_axis_size(ax) for ax in self.axes)
         self._find_optimal()
 
-    @staticmethod
-    def _payload(data):
-        """The raw array behind a labelled payload (JAX-native, no copy)."""
-        return data.data if hasattr(data, "dims") else data
-
-    def _has_trial_axis(self, tail_first) -> bool:
-        """Whether the dim after the run axis is a per-point ``trial`` ensemble.
-
-        True only for a swept exploration carried *with* trials, where the payload keeps a trial axis between the grid axis and time. A trials-only ensemble already spends its leading axis on ``trial`` and is excluded by the caller.
-        """
-        n_trials = int(getattr(self, "n_trials", 0) or 0)
-        return n_trials > 1 and tail_first == n_trials
-
-    def _intrinsic_dims(self, tail_shape, *, trial_first: bool = False):
-        """Names + coords for the intrinsic dims that follow the leading run axis.
-
-        ``tail_shape`` is the payload shape after the run axis (the swept parameter, ``point``, or ``trial``). Returns ``(dims, coords)`` following the TVB convention ``time[, variable][, node][, mode]``, optionally prefixed with a per-point ``trial`` axis. Single home for the labelling rule so :meth:`_label_payload` and :meth:`as_grid` never disagree.
-        """
-        dims: list = []
-        coords: dict = {}
-        tail = list(tail_shape)
-        if trial_first and tail:
-            dims.append("trial")
-            coords["trial"] = np.arange(tail[0])
-            tail = tail[1:]
-        if not tail:
-            return dims, coords
-        dims.append("time")
-        if self.dt:
-            # The measurement clock, the one every other result reports on: samples are post-step, so the first sits one dt in, and a declared settle puts the origin at its end.
-            coords["time"] = (np.arange(tail[0]) + 1) * self.dt - float(getattr(self, "transient_time", 0.0) or 0.0)
-        # tvboptim drops the `variable` dim for a single model output, so only label the leading spatial dim `variable` when it matches the output count; the rest map to (node, mode). Unknown output count → assume `variable` is present.
-        spatial = tail[1:]
-        n_out = len(self.output_names) if self.output_names else None
-        if spatial and (n_out is None or spatial[0] == n_out):
-            dims.append("variable")
-            if self.output_names and len(self.output_names) == spatial[0]:
-                coords["variable"] = list(self.output_names)
-            spatial = spatial[1:]
-        dims += ["node", "mode"][: len(spatial)]
-        return dims, coords
-
-    def _label_payload(self, data):
-        """Name the dims of the results payload **without reshaping it**.
-
-        The leading dim is the flat run axis: the swept parameter when exactly one axis is explored, ``trial`` for a trials-only ensemble, otherwise ``point`` (the flattened grid product, which :meth:`as_grid` reshapes into one dim per axis). Intrinsic dims follow the TVB convention (time, variable, node, mode) and pick up coordinates from ``dt`` and ``output_names``.
-
-        Shapes are left untouched, so positional consumers keep working while keyed access becomes possible.
-        """
-        if data is None or hasattr(data, "dims"):
-            return data
-        ndim = getattr(data, "ndim", 0)
-        if ndim == 0:
-            return xr.DataArray(data, name=self.observable or None)
-
-        names = [self._axis_name(ax) for ax in self.axes]
-        n_trials = int(getattr(self, "n_trials", 0) or 0)
-        coords = {}
-
-        if len(names) == 1 and names[0] and data.shape[0] == (int(self._grid_shape[0]) if self._grid_shape else -1):
-            lead = names[0]
-            vals = self._axis_values(self.axes[0])
-            if vals is not None and len(vals) == data.shape[0]:
-                coords[lead] = np.asarray(vals)
-        elif not self.axes and n_trials and data.shape[0] == n_trials:
-            lead = "trial"
-            coords[lead] = np.arange(data.shape[0])
-        else:
-            lead = "point"
-        dims = [lead]
-
-        if self.is_timeseries and ndim > 1:
-            tail = data.shape[1:]
-            # A trials-only ensemble already spent its leading axis on `trial`; only a swept run carries a separate trial axis in the tail.
-            trial_first = lead != "trial" and self._has_trial_axis(tail[0])
-            intrinsic, intrinsic_coords = self._intrinsic_dims(tail, trial_first=trial_first)
-            dims += intrinsic
-            coords.update(intrinsic_coords)
-
-        # Any dim the layout does not account for still gets a name, so the result is labelled even when the producer emits an unexpected rank.
-        while len(dims) < ndim:
-            dims.append(f"dim_{len(dims)}")
-        try:
-            return xr.DataArray(data, dims=dims[:ndim], coords=coords, name=self.observable or None)
-        except Exception:
-            return xr.DataArray(data, name=self.observable or None)
-
-    @staticmethod
-    def _axis_name(ax):
-        return ax.get("name") if isinstance(ax, dict) else getattr(ax, "name", None)
-
-    @staticmethod
-    def _axis_values(ax):
-        """Swept coordinate values for one axis (``Bunch`` or plain dict)."""
-        return ax.get("explored_values") if isinstance(ax, dict) else getattr(ax, "explored_values", None)
-
-    @staticmethod
-    def _axis_reduce(ax):
-        """Reduction statistic for one axis (``ExplorationAxis.reduce.statistic``), or ``None``."""
-        return ax.get("reduce") if isinstance(ax, dict) else getattr(ax, "reduce", None)
+    @property
+    def is_timeseries(self) -> bool:
+        """Whether each cell's result is a course in time."""
+        return self.results is not None and "time" in self.results.dims
 
     @staticmethod
     def _reduce_dataarray(da, dim, stat):
@@ -2312,26 +2056,13 @@ class ExplorationResult(Bunch):
         raise ValueError(f"unknown ExplorationAxis.reduce statistic {stat!r}; expected one of: mean, sum, std, sem, median")
 
     def _apply_axis_reductions(self):
-        """Collapse every axis marked ``reduce`` across the observations it labels.
-
-        For each axis whose ``reduce`` statistic is set, the matching named grid dimension is reduced across every observation ``DataArray`` that carries it (keyed by dim name), the reduced observations keep their names, and the axis is dropped from ``self.axes`` so the shape metadata stays consistent.
-        Observations without the dim are left untouched. A no-op when no axis sets ``reduce`` (result is byte-identical to a run without the feature).
-        """
-        if not any(self._axis_reduce(ax) for ax in self.axes):
-            return
-        for ax in self.axes:
-            stat = self._axis_reduce(ax)
-            if not stat:
-                continue
-            dim = self._axis_name(ax)
-            if not dim:
-                continue
-            for k, da in list(self.observations.items()):
-                if da is None or not hasattr(da, "dims") or dim not in da.dims:
-                    continue  # skip observations that don't carry this dim
-                self.observations[k] = self._reduce_dataarray(da, dim, stat)
-        # Drop the collapsed axes from the axis metadata so downstream shape computation (``_grid_shape``) and labelling exclude them.
-        self.axes = [ax for ax in self.axes if not self._axis_reduce(ax)]
+        """Collapse every axis marked ``reduce`` by its statistic, by name, in each observation that has it, and drop it from ``axes``; an observation without it is left as it is."""
+        reduced = {_axis_field(ax, "name"): _axis_field(ax, "reduce") for ax in self.axes if _axis_field(ax, "reduce")}
+        for dim, stat in reduced.items():
+            for k, da in self.observations.items():
+                if dim in getattr(da, "dims", ()):
+                    self.observations[k] = self._reduce_dataarray(da, dim, stat)
+        self.axes = [ax for ax in self.axes if _axis_field(ax, "name") not in reduced]
 
     def best_cells(self, criterion: str, mode: str = "min", count: int | None = None, fraction: float | None = None) -> dict:
         """The swept values of the best cells by *criterion*, best first, as ``{axis name: (k,) array}``, an axis whose points are arrays giving its ``(k, ...)`` points and not their indices.
@@ -2351,7 +2082,7 @@ class ExplorationResult(Bunch):
             raise ValueError(
                 f"exploration {self.name!r}: criterion {criterion!r} is neither its observable {self.observable!r} nor one of its recorded observations {sorted(self.observations)}."
             )
-        axes = [self._axis_name(ax) for ax in self.axes]
+        axes = [_axis_field(ax, "name") for ax in self.axes]
         if grid is None or not set(grid.dims) <= {*axes, "point"} or not all(axis in grid.coords for axis in axes):
             raise ValueError(
                 f"exploration {self.name!r}: criterion {criterion!r} is not one number per cell; its axes are {tuple(getattr(grid, 'dims', ()))}."
@@ -2378,114 +2109,21 @@ class ExplorationResult(Bunch):
         return {axis: arrays[axis][value] if axis in arrays else value for axis, value in best.items()}
 
     def as_grid(self):
-        """Reshape the flat results into a grid **labeled by parameter name**.
-
-        Returns an ``xr.DataArray`` with one dimension per exploration axis — named by the swept parameter, coordinates set to the swept values — so grid results are addressed by name (``g.sel(**{"ReducedWongWang.w": 0.5})``) and are **independent of axis order**. The data stays a JAX array (the DataArray is a registered JAX pytree); only the coordinate labels are materialised. A time-series observable keeps its intrinsic dims (time, variable, node, mode) after the grid dims. ``None`` when empty; otherwise always labelled — a payload that cannot be reshaped into the grid is returned with the dim names it already carries (see :meth:`_label_payload`) rather than as a bare array, so no consumer is handed positional data. A set ``cell_coords`` selects the keyed path below, which every sweep takes because every sweep sets it;
-        :func:`_stacked_to_dataarray` then decides the shape from whether the cells fill the Cartesian product. A full product is placed into the rectangular grid BY VALUE, so ``sel`` by parameter works as usual. A subset — an HPC array task's slice, or a branch restart — gets a single ``point`` dim carrying each axis's value, so it reassembles across shards by parameter value.
-
-        Do not read a set ``cell_coords`` as "this is a shard". ``_is_partial_shard`` answers that separate question, for provenance rather than labelling, and prefers the producer's declared ``is_shard``.
-        """
-        if self.results is None:
-            return None
-        if getattr(self, "cell_coords", None):
-            n_trials = int(getattr(self, "n_trials", 1) or 1)
-            intrinsic_ts = None
-            dims, coords = None, {}
-            if self.is_timeseries:
-                tail = self.results.shape[1:]
-                trial_first = self._has_trial_axis(tail[0])
-                intrinsic, coords = self._intrinsic_dims(tail, trial_first=trial_first)
-                if len(intrinsic) == len(tail):
-                    dims = [d for d in intrinsic if d != "trial"]
-                if self.dt and "time" in intrinsic:
-                    intrinsic_ts = np.arange(tail[intrinsic.index("time")]) * self.dt
-            grid = _stacked_to_dataarray(
-                self._payload(self.results),
-                self.axes,
-                intrinsic_ts=intrinsic_ts,
-                n_trials=n_trials,
-                name=self.observable or None,
-                cell_coords=self.cell_coords,
-                dims=dims,
-            )
-            return grid.assign_coords(variable=coords["variable"]) if dims and "variable" in coords else grid
-        labelled = self.results  # already carries named dims
-        data = self._payload(labelled)  # keep JAX-native; never np.asarray the payload
-        names = [self._axis_name(ax) for ax in self.axes]
-        grid_shape = tuple(self._grid_shape or ())
-        n_grid = 1
-        for _s in grid_shape:
-            n_grid *= int(_s)
-        if not all(names) or not grid_shape:
-            # No named grid to lay out (trials-only, or a nameless axis): the payload is already labelled with its own dims, so hand that back.
-            return labelled
-        try:
-            intrinsic_coords = {}
-            if self.is_timeseries:
-                if data.shape[0] != n_grid:
-                    return labelled
-                data = data.reshape(grid_shape + tuple(data.shape[1:]))
-                # Intrinsic (post-grid) dims follow the same rule as the flat payload — resolved once in `_intrinsic_dims` so the two agree.
-                tail = data.shape[len(names) :]
-                trial_first = bool(tail) and self._has_trial_axis(tail[0])
-                intrinsic, intrinsic_coords = self._intrinsic_dims(tail, trial_first=trial_first)
-                dims = names + intrinsic
-            else:
-                if data.size != n_grid:
-                    return labelled
-                data = data.reshape(grid_shape)
-                dims = list(names)
-            sizes = dict(zip(dims, data.shape, strict=True))
-            coords = {}
-            for ax, nm in zip(self.axes, names, strict=True):
-                vals = self._axis_values(ax)
-                if vals is not None and len(vals) == sizes.get(nm):
-                    coords[nm] = np.asarray(vals)  # coordinate labels, like TimeSeries' time
-            coords.update(intrinsic_coords)
-            return xr.DataArray(data, dims=dims, coords=coords, name=self.observable or None)
-        except Exception:
-            # Never degrade to a bare array — the labelled payload is still correct, just not reshaped into the grid.
-            return labelled
+        """The results with one dimension per swept axis, named by its parameter and holding its values, so a cell is found by ``sel`` whatever the axis order: ``g.sel(**{"ReducedWongWang.w": 0.5})``. A share of the sweep, such as one array task's, keeps its flat ``point`` dimension with each cell's swept values on it (:func:`cells_to_grid`). None without results."""
+        return None if self.results is None else cells_to_grid(self.results, self.axes)
 
     def _find_optimal(self):
-        """Find optimal point in the grid (scalar results only)."""
+        """The cell of the smallest value, for results of one number per cell."""
         self.optimal = Bunch()
-        if self.is_timeseries or self.results is None or self.results.size == 0:
+        if self.results is None or self.results.ndim != 1 or self.results.size == 0:
             return
-        # Find argmin in flat results (assumes lower is better for loss functions)
-        flat = self._payload(self.results).flatten()
-        flat_idx = int(jnp.argmin(flat))
-        self.optimal.flat_index = flat_idx
-        self.optimal.value = float(flat[flat_idx])
-
-        # Compute grid index if we have valid grid shape
-        if self._grid_shape and len(self._grid_shape) > 0:
-            expected_size = int(jnp.prod(jnp.array(self._grid_shape)))
-            if flat.size == expected_size:
-                self.optimal.index = tuple(int(i) for i in jnp.unravel_index(flat_idx, self._grid_shape))
-            else:
-                self.optimal.index = (flat_idx,)
-        else:
-            self.optimal.index = (flat_idx,)
-
-        # Extract parameter values at optimal point
-        self.optimal.parameters = Bunch()
-        for i, ax in enumerate(self.axes):
-            ax_name = self._axis_name(ax)
-            ax_values = self._axis_values(ax)
-            if ax_name and ax_values is not None and i < len(self.optimal.index):
-                idx = self.optimal.index[i]
-                if idx < len(ax_values):
-                    self.optimal.parameters[ax_name] = float(ax_values[idx])
-
-    def _get_time_axis(self):
-        """Reconstruct time vector from dt and n_time."""
-        if self.results is None or not self.is_timeseries:
-            return None
-        n_time = self.results.shape[1]  # (n_grid, n_time, ...)
-        if self.dt:
-            return np.arange(n_time) * self.dt
-        return np.arange(n_time)
+        best = int(np.argmin(np.asarray(self.results.data)))
+        cell = self.results[best]
+        self.optimal.update(
+            flat_index=best,
+            value=float(cell),
+            parameters=Bunch({str(k): v.item() for k, v in cell.coords.items()}),
+        )
 
     def plot(self, figsize=None, sharex=True, ax=None, overlay=False, **kwargs):
         """Plot exploration results.
@@ -2498,157 +2136,63 @@ class ExplorationResult(Bunch):
         return self._plot_timeseries(figsize=figsize, sharex=sharex, ax=ax, overlay=overlay, **kwargs)
 
     def _plot_timeseries(self, figsize=None, sharex=True, ax=None, overlay=False, **kwargs):
-        """Plot time series for each parameter value."""
-        if self.results is None:
-            return None
-
-        ax_info = self.axes[0] if self.axes else None
-        n = int(ax_info.n) if ax_info else self.results.shape[0]
-        time = self._get_time_axis()
-        output_label = self.observable or ", ".join(self.output_names) or "output"
-
-        ax_values = np.asarray(ax_info["explored_values"]) if ax_info else None
+        """Every cell's course in time, each on its own axes, or all on one with *overlay*."""
+        cells = self.results
+        lead = cells.dims[0]
+        label = self.observable or ", ".join(self.output_names) or "output"
+        time = cells.coords["time"].values if "time" in cells.coords else np.arange(cells.sizes["time"])
+        values = cells.coords[lead].values if lead in cells.coords else np.arange(cells.sizes[lead])
 
         if overlay:
-            if ax is None:
-                fig, ax = plt.subplots(figsize=figsize or (8, 4))
+            fig, ax = plt.subplots(figsize=figsize or (8, 4)) if ax is None else (ax.figure, ax)
+            axes = [ax] * len(values)
+        else:
+            fig, grid = plt.subplots(len(values), 1, figsize=figsize or (12, 2 * len(values)), sharex=sharex, squeeze=False)
+            axes = grid[:, 0]
+        for cell, (panel, value) in enumerate(zip(axes, values, strict=True)):
+            lines = panel.plot(
+                time,
+                np.asarray(cells.isel({lead: cell}).transpose("time", ...)).reshape(len(time), -1),
+                **{"alpha": 0.7, **kwargs},
+            )
+            if overlay:
+                lines[0].set_label(f"{lead}={value:.4g}")
             else:
-                fig = ax.figure
-
-            for i in range(n):
-                data = np.asarray(self.results[i]).squeeze()
-                label = None
-                if ax_values is not None:
-                    label = f"{ax_info.name}={float(ax_values[i]):.4g}"
-                if data.ndim > 1:
-                    for node_idx in range(data.shape[-1]):
-                        ax.plot(time, data[:, node_idx], alpha=0.7, label=label if node_idx == 0 else None, **kwargs)
-                else:
-                    ax.plot(time, data, label=label, **kwargs)
-
-            ax.set_xlabel("Time" + (f" (dt={self.dt})" if self.dt else " (steps)"))
-            ax.set_ylabel(output_label)
-            ax.set_title(self.name or output_label)
-            if ax_values is not None:
-                ax.legend(frameon=False)
-            fig.tight_layout()
-            plt.close(fig)
-            return fig
-
-        fig, axes = plt.subplots(
-            n,
-            1,
-            figsize=figsize or (12, 2 * n),
-            sharex=sharex,
-        )
-        if n == 1:
-            axes = [axes]
-
-        for i, ax in enumerate(axes):
-            data = np.asarray(self.results[i])  # (n_time, ...) or (n_time,)
-            # Squeeze trailing singleton dimensions (e.g., single node)
-            data = data.squeeze()
-            if data.ndim > 1:
-                # Multi-node: plot each node
-                for node_idx in range(data.shape[-1]):
-                    ax.plot(time, data[:, node_idx], alpha=0.7, **kwargs)
-            else:
-                ax.plot(time, data, **kwargs)
-
-            if ax_values is not None:
-                val = float(ax_values[i])
-                ax.set_ylabel(f"{ax_info.name}={val:.4g}")
-
-        axes[-1].set_xlabel("Time" + (f" (dt={self.dt})" if self.dt else " (steps)"))
-        fig.suptitle(f"{self.name}: {output_label}" if self.name else output_label)
-        plt.tight_layout()
-        plt.close()
+                panel.set_ylabel(f"{lead}={value:.4g}")
+        axes[-1].set_xlabel("Time")
+        if overlay:
+            ax.set_ylabel(label)
+            ax.set_title(self.name or label)
+            ax.legend(frameon=False)
+        else:
+            fig.suptitle(f"{self.name}: {label}" if self.name else label)
+        fig.tight_layout()
+        plt.close(fig)
         return fig
 
     def _plot_scalar(self, figsize=None, ax=None, cmap="viridis", levels=20, colorbar=True, **kwargs):
-        """Plot scalar results as line plot (1D) or filled-contour heatmap (2D)."""
-        if self.results is None:
-            return None
+        """One number per cell, as a line over one swept axis or filled contours over two."""
         grid = self.as_grid()
-        if grid is None:
+        if grid is None or grid.ndim not in (1, 2):
             return None
-
-        def _axis_name(axis_info, default):
-            return axis_info.get("name", default) if isinstance(axis_info, dict) else getattr(axis_info, "name", default)
-
-        def _axis_values(axis_info, default_size):
-            if isinstance(axis_info, dict):
-                explored_values = axis_info.get("explored_values")
-                lo = axis_info.get("lo")
-                hi = axis_info.get("hi")
-                n = axis_info.get("n")
-            else:
-                explored_values = getattr(axis_info, "explored_values", None)
-                lo = getattr(axis_info, "lo", None)
-                hi = getattr(axis_info, "hi", None)
-                n = getattr(axis_info, "n", None)
-
-            if explored_values is not None:
-                values = np.asarray(explored_values)
-                if values.size > 0:
-                    return values
-
-            if lo is not None and hi is not None:
-                n_points = int(n) if n is not None else int(default_size)
-                return np.linspace(float(lo), float(hi), n_points)
-
-            return np.arange(default_size)
-
-        if len(self._grid_shape) == 1:
-            ax_info = self.axes[0]
-            values = _axis_values(ax_info, self._grid_shape[0])
-            if ax is None:
-                fig, ax = plt.subplots(figsize=figsize or (8, 4))
-            else:
-                fig = ax.figure
-            ax.plot(values, np.asarray(grid), "o-", **kwargs)
-            ax.set_xlabel(_axis_name(ax_info, "param"))
+        fig, ax = plt.subplots(figsize=figsize or (8, 4 if grid.ndim == 1 else 6)) if ax is None else (ax.figure, ax)
+        at = [grid.coords[dim].values if dim in grid.coords else np.arange(grid.sizes[dim]) for dim in grid.dims]
+        ax.set_xlabel(grid.dims[0])
+        ax.set_title(self.name or "Exploration")
+        if grid.ndim == 1:
+            ax.plot(*at, np.asarray(grid), "o-", **kwargs)
             ax.set_ylabel(self.observable or "value")
-            ax.set_title(self.name or "Exploration")
             return fig
-        elif len(self._grid_shape) == 2:
-            ax0, ax1 = self.axes[0], self.axes[1]
-            xv = _axis_values(ax0, self._grid_shape[0])
-            yv = _axis_values(ax1, self._grid_shape[1])
-            if ax is None:
-                fig, ax = plt.subplots(figsize=figsize or (8, 6))
-            else:
-                fig = ax.figure
-            cs = ax.contourf(xv, yv, np.asarray(grid).T, levels=levels, cmap=cmap, **kwargs)
-            ax.set_xlabel(_axis_name(ax0, "axis 0"))
-            ax.set_ylabel(_axis_name(ax1, "axis 1"))
-            if self.name:
-                ax.set_title(self.name)
-            if colorbar:
-                fig.colorbar(cs, ax=ax, label=self.observable or "value", shrink=0.7)
-            return fig
-        return None
+        contours = ax.contourf(*at, np.asarray(grid).T, levels=levels, cmap=cmap, **kwargs)
+        ax.set_ylabel(grid.dims[1])
+        if colorbar:
+            fig.colorbar(contours, ax=ax, label=self.observable or "value", shrink=0.7)
+        return fig
 
     def slice(self, **fixed_params):
-        """Get a slice of results with some parameters fixed.
-
-        Example: result.slice(G=0.5) returns 1D slice at G=0.5
-        """
-        grid_results = self.as_grid()
-        if grid_results is None:
-            return None
-
-        # Find indices for fixed parameters
-        indices = [slice(None)] * len(self.axes)
-        for param_name, param_value in fixed_params.items():
-            for i, ax in enumerate(self.axes):
-                ax_name = self._axis_name(ax)
-                ax_values = self._axis_values(ax)
-                if ax_name == param_name and ax_values is not None:
-                    # Find closest index
-                    idx = int(jnp.argmin(jnp.abs(jnp.array(ax_values) - param_value)))
-                    indices[i] = idx
-        return grid_results[tuple(indices)]
+        """The grid at the point nearest each of *fixed_params*, given by axis name: ``result.slice(G=0.5)``."""
+        grid = self.as_grid()
+        return None if grid is None else grid.sel(fixed_params, method="nearest")
 
     def __repr__(self):
         shape_str = "x".join(str(s) for s in self.shape) if self.shape else "empty"
@@ -3004,8 +2548,8 @@ class ExperimentResult:
             return _labels_cache[0]
 
         def _with_node_labels(da):
-            """*da* with the node labels on whichever of its axes is a node axis (:func:`_node_coords`)."""
-            return da.assign_coords(_node_coords([str(d) for d in da.dims], da.shape, _node_labels()))
+            """*da* with the node labels on whichever of its axes is a node axis (:func:`_axis_labels`)."""
+            return da.assign_coords(_axis_labels([str(d) for d in da.dims], da.shape, nodes=_node_labels()))
 
         def _node_count():
             """How many node labels :func:`_node_labels` resolves, for a size-checked :func:`_node_array_dims`."""
@@ -3038,12 +2582,7 @@ class ExperimentResult:
                         da = da.rename({da.dims[0]: f"{da.dims[0]}__point"})
                     by_output[(_san(expl_name), f"axis_points__{_san(ax_label)}")] = da
             if getattr(expl, "results", None) is not None:
-                try:
-                    g = expl.as_grid()
-                except Exception:
-                    g = None
-                if g is not None and hasattr(g, "dims"):
-                    by_output[(_san(expl_name), "results")] = _with_node_labels(g)
+                by_output[(_san(expl_name), "results")] = _with_node_labels(expl.as_grid())
         outputs = [o for _, o in by_output]
         data_vars = _ContainerVariables()
         for (e, o), da in by_output.items():
@@ -3076,7 +2615,7 @@ class ExperimentResult:
                 dims = [str(d) for d in dims]
                 # Labels are asked for only when one of the declared axes is a node axis, so an array with none never pays for resolving them.
                 nodes = _node_labels() if any(d in NODE_AXES for d in dims) else None
-                return xr.DataArray(a, dims=dims, coords=_node_coords(dims, a.shape, nodes))
+                return xr.DataArray(a, dims=dims, coords=_axis_labels(dims, a.shape, nodes=nodes))
             # No declared axes: an honest placeholder. A length matching the node count is not evidence of a node axis — a four-sample trace in a four-node network has the same shape — and a guess that lands wrong paints a brain map with the wrong region's value while looking labelled.
             return xr.DataArray(a, dims=placeholder_dims(name, a.ndim))
 
@@ -3784,12 +3323,7 @@ class ExperimentResult:
                 if isinstance(obs, xr.DataArray):
                     self._write_data(obs, obs_path)
                 elif hasattr(obs, "data"):
-                    obs_da = _to_dataarray(
-                        np.asarray(obs.data),
-                        np.asarray(obs.time) if hasattr(obs, "time") else None,
-                    )
-                    if obs_da is not None:
-                        self._write_data(obs_da, obs_path)
+                    self._write_data(trajectory(obs.data, getattr(obs, "time", None)), obs_path)
 
             # Transient
             if self.integration.transient is not None and self.integration.transient.data is not None:
@@ -3884,25 +3418,14 @@ class ExperimentResult:
         -------
         ExperimentResult
         """
-        data_np, dims = declared_mode_axis(
-            np.asarray(ts.data), getattr(getattr(source, "dynamics", None), "number_of_modes", None)
-        )
-
         ld = ts.labels_dimensions if isinstance(ts.labels_dimensions, dict) else {}
-        state_names = ld.get("State Variable", [])
-        region_labels = list(ts.space_labels) if hasattr(ts, "space_labels") else ld.get("Region", [])
-
-        coords = {}
-        if ts.time is not None:
-            coords["time"] = np.asarray(ts.time)
-        if state_names:
-            coords["variable"] = list(state_names)
-        if region_labels and data_np.ndim >= 3:
-            coords["node"] = [str(r) for r in region_labels]
-        if "mode" in dims:
-            coords["mode"] = list(range(data_np.shape[3]))
-
-        da = xr.DataArray(data=data_np, dims=dims, coords=coords)
+        da = trajectory(
+            ts.data,
+            ts.time,
+            ld.get("State Variable"),
+            list(ts.space_labels) if hasattr(ts, "space_labels") else ld.get("Region"),
+            getattr(getattr(source, "dynamics", None), "number_of_modes", None),
+        )
 
         # Collect observations from derivatives (TVB-style) or extras
         observations = {}
@@ -3981,24 +3504,21 @@ def tvb_monitor_results(simulator, result, settle: float, start_step: int) -> li
 
     TVB stamps a sample by the step that took it, ``k * dt``, and steps from ``current_step + 1``; *start_step* is the ``current_step`` the run started from, so the run opens at ``start_step * dt`` on TVB's axis. Every monitor is moved from there onto the measurement clock and keeps its samples at or before ``t = 0`` on ``.transient`` (`on_the_measurement_clock`), so no sample of a *settle* ms settle stays in ``.data``.
 
-    Each axis takes the simulator's own labels only where the monitor returned that many of them. A monitor is free to reduce an axis or to replace it: `GlobalAverage` collapses the regions to one signal, a projection monitor reports sensors rather than regions, and `AfferentCoupling` reports the coupled variables rather than all of them. An axis whose width does not match is numbered instead of named, which says what it is rather than mislabelling it. TVB's mode axis stays only for a model that declares modes (`declared_mode_axis`).
+    Its axes take the simulator's own labels where the monitor returned that many (`trajectory`): `GlobalAverage` collapses the regions to one signal, a projection monitor reports sensors rather than regions, and `AfferentCoupling` reports the coupled variables rather than all of them.
     """
     from tvbo.adapters.base import on_the_measurement_clock
 
     dt = float(simulator.integrator.dt)
-    modes = int(simulator.model.number_of_modes)
-    labels = {
-        "variable": list(simulator.model.variables_of_interest),
-        "node": [str(r) for r in simulator.connectivity.region_labels],
-    }
     recorded = []
     for monitor, (times, values) in zip(simulator.monitors, result, strict=True):
-        data, dims = declared_mode_axis(np.asarray(values), modes)
-        coords = {"time": np.asarray(times)}
-        for axis, dim in enumerate(dims[1:], start=1):
-            declared, width = labels.get(dim), data.shape[axis]
-            coords[dim] = declared if declared is not None and len(declared) == width else list(range(width))
-        series, n_settle = on_the_measurement_clock(xr.DataArray(data, dims=dims, coords=coords), settle, dt, start_step * dt)
+        window = trajectory(
+            values,
+            times,
+            list(simulator.model.variables_of_interest),
+            simulator.connectivity.region_labels,
+            int(simulator.model.number_of_modes),
+        )
+        series, n_settle = on_the_measurement_clock(window, settle, dt, start_step * dt)
         recorded.append((monitor, SimulationResult(data=series, n_transient=n_settle)))
     return recorded
 
