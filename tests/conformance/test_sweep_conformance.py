@@ -4,12 +4,21 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
+from tvbo.run.runners import python_explorations
 
 RATES = (0.5, 1.0, 2.0)
 WEIGHTS = ((0.0, 0.6, 0.2), (0.1, 0.0, 0.9), (0.4, 0.3, 0.0))
 
 
-def _experiment(n_variables, n_nodes, a=1.0, **explorations):
+OBSERVATIONS = {
+    "subsampled": {"iri": "tvbo:observation_models/SubSample", "source": ["x"], "period": 0.5},
+    "averaged": {"iri": "tvbo:observation_models/temporal_average_tvboptim", "source": ["x"], "period": 0.5},
+    "over_nodes": {"iri": "tvbo:observation_models/GlobalAverage", "source": ["x"], "period": 0.5},
+    "mean": {"source": ["x"], "aggregation": "mean"},
+}
+
+
+def _experiment(n_variables, n_nodes, a=1.0, observations=None, **explorations):
     """*n_nodes* coupled relaxations at rate *a*, each followed by *n_variables* - 1 further states."""
     states = {"x": {"equation": {"rhs": "b - a * x + c"}, "initial_value": 0.5, "coupling_variable": True}}
     states |= {f"y{k}": {"equation": {"rhs": f"x - {k} * y{k}"}, "initial_value": 0.1 * k} for k in range(1, n_variables)}
@@ -33,8 +42,19 @@ def _experiment(n_variables, n_nodes, a=1.0, **explorations):
         network=network,
         integration={"method": "Heun", "step_size": 0.1, "duration": 2.0, "transient_time": 0.5},
         execution={"precision": "float64"},
+        observations=observations or {},
         explorations=explorations,
     )
+
+
+def _assert_same(cell, alone):
+    """*cell* has the axes, the labels and the values of *alone*."""
+    assert cell.dims == alone.dims
+    for axis in alone.dims:
+        assert (axis in cell.coords) == (axis in alone.coords), axis
+        if axis in alone.coords:
+            assert cell.coords[axis].values.tolist() == pytest.approx(alone.coords[axis].values.tolist())
+    np.testing.assert_allclose(cell.values, alone.values, rtol=1e-12, atol=1e-12)
 
 
 def _axis(name, values):
@@ -54,10 +74,8 @@ def test_a_cell_is_the_run_at_its_values(backend, n_variables, n_nodes):
     for a in RATES:
         alone = _experiment(n_variables, n_nodes, a=a).run(backend).integration.data
         cell = grid.sel({"M.a": a})
-        assert cell.dims == alone.dims == ("time", "variable", "node")
-        for axis in alone.dims:
-            assert cell.coords[axis].values.tolist() == pytest.approx(alone.coords[axis].values.tolist())
-        np.testing.assert_allclose(cell.values, alone.values, rtol=1e-12, atol=1e-12)
+        assert alone.dims == ("time", "variable", "node")
+        _assert_same(cell, alone)
 
 
 def test_every_cell_of_a_grid_stands_at_its_values(backend):
@@ -69,3 +87,35 @@ def test_every_cell_of_a_grid_stands_at_its_values(backend):
         for b in (3.0, 4.0):
             end = grid.sel({"M.a": a, "M.b": b, "variable": "x"}).isel(time=-1).item()
             assert end == pytest.approx(b / a - b / a * np.exp(-a * 2.5), abs=5e-3)
+
+
+def test_a_cell_of_a_sweep_beside_a_continuation_is_the_run_at_its_values():
+    """The Python integrator runs the explorations of an experiment whose continuations another program computes."""
+    grid = python_explorations(_experiment(3, 1, sweep={"space": _axis("M.a", RATES)}))["sweep"].as_grid()
+    for a in RATES:
+        alone = _experiment(3, 1, a=a).run("python").integration.data.sel(variable=["x"])
+        _assert_same(grid.sel({"M.a": a}), alone)
+
+
+@pytest.mark.parametrize("name", OBSERVATIONS)
+@pytest.mark.parametrize("asked", ["observable", "record"])
+def test_a_swept_observation_is_the_one_of_the_run(name, asked):
+    """Its sampling times and its variable's name included, whether the exploration is scored by it or records it."""
+    pytest.importorskip("tvboptim")
+    observations = {name: OBSERVATIONS[name]}
+    wanted = {"observable": {"function": name}} if asked == "observable" else {"record": [name]}
+    sweep = _experiment(2, 3, observations=observations, sweep={"space": _axis("M.a", RATES)} | wanted)
+    swept = sweep.run("tvboptim").explorations["sweep"]
+    grid = swept.as_grid() if asked == "observable" else swept.observations[name]
+    for a in RATES:
+        alone = _experiment(2, 3, a=a, observations=observations).run("tvboptim").integration.observations[name]
+        _assert_same(grid.sel({"M.a": a}), getattr(alone, "ys", alone))
+
+
+def test_a_recorded_variable_is_its_column_of_the_run():
+    pytest.importorskip("tvboptim")
+    sweep = {"space": _axis("M.a", RATES), "record": ["y1"]}
+    grid = _experiment(2, 3, sweep=sweep).run("tvboptim").explorations["sweep"].observations["y1"]
+    for a in RATES:
+        alone = _experiment(2, 3, a=a).run("tvboptim").integration.data.sel(variable="y1")
+        _assert_same(grid.sel({"M.a": a}), alone)

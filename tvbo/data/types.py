@@ -337,6 +337,17 @@ def _spans_grid(n_cells: int, axes) -> bool:
     return bool(sizes) and None not in sizes and n_cells == int(np.prod(sizes))
 
 
+def sampled(observation, output: str | None = None):
+    """What a sweep keeps of one cell's *observation*: its array, or the *output* of its pipeline by that name, with its sampling times, and without what else the pipeline computed. The variable names belong to the observation's own array, so another output has none. A bare array stays as it is."""
+    if not hasattr(observation, "ys"):
+        return observation
+    ys = observation.ys
+    if output and output in getattr(observation, "keys", tuple)():
+        ys = observation[output]
+    names = getattr(observation, "variable_names", None) if ys is observation.ys else None
+    return ObservationResult(ys=ys, ts=getattr(observation, "ts", None), variable_names=names)
+
+
 def label_cells(
     values, axes=(), cell_coords=None, *, name=None, dims=None, times=None, variables=None, nodes=None, n_trials=1
 ):
@@ -2082,7 +2093,7 @@ class ExplorationResult(Bunch):
             raise ValueError(
                 f"exploration {self.name!r}: criterion {criterion!r} is neither its observable {self.observable!r} nor one of its recorded observations {sorted(self.observations)}."
             )
-        axes = [_axis_field(ax, "name") for ax in self.axes]
+        axes = self._swept()
         if grid is None or not set(grid.dims) <= {*axes, "point"} or not all(axis in grid.coords for axis in axes):
             raise ValueError(
                 f"exploration {self.name!r}: criterion {criterion!r} is not one number per cell; its axes are {tuple(getattr(grid, 'dims', ()))}."
@@ -2112,13 +2123,19 @@ class ExplorationResult(Bunch):
         """The results with one dimension per swept axis, named by its parameter and holding its values, so a cell is found by ``sel`` whatever the axis order: ``g.sel(**{"ReducedWongWang.w": 0.5})``. A share of the sweep, such as one array task's, keeps its flat ``point`` dimension with each cell's swept values on it (:func:`cells_to_grid`). None without results."""
         return None if self.results is None else cells_to_grid(self.results, self.axes)
 
+    def _swept(self) -> list:
+        """The names of the swept axes."""
+        return [_axis_field(ax, "name") for ax in self.axes]
+
     def _find_optimal(self):
         """The cell of the smallest value, for results of one number per cell."""
         self.optimal = Bunch()
-        if self.results is None or self.results.ndim != 1 or self.results.size == 0:
+        if self.results is None or self.results.size == 0 or self.results.ndim > 1:
+            return
+        if not set(self.results.dims) <= {"point", *self._swept()}:
             return
         best = int(np.argmin(np.asarray(self.results.data)))
-        cell = self.results[best]
+        cell = self.results[best] if self.results.ndim else self.results
         self.optimal.update(
             flat_index=best,
             value=float(cell),
@@ -2137,7 +2154,7 @@ class ExplorationResult(Bunch):
 
     def _plot_timeseries(self, figsize=None, sharex=True, ax=None, overlay=False, **kwargs):
         """Every cell's course in time, each on its own axes, or all on one with *overlay*."""
-        cells = self.results
+        cells = self.results if self.results.dims[0] != "time" else self.results.expand_dims("run")
         lead = cells.dims[0]
         label = self.observable or ", ".join(self.output_names) or "output"
         time = cells.coords["time"].values if "time" in cells.coords else np.arange(cells.sizes["time"])

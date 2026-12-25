@@ -480,7 +480,7 @@ def run_numcont(experiment, initial_conditions, results_root, rendered_code, **k
 
 
 def python_explorations(experiment, **kwargs):
-    """Run declared time-series explorations directly from the dynamics object."""
+    """The declared explorations of *experiment* on the Python integrator: each cell is :func:`run_python` at that cell's values, for *duration* in steps of *dt* where *kwargs* give them."""
     explorations = getattr(experiment, "explorations", None) or {}
     if not explorations:
         return {}
@@ -488,11 +488,7 @@ def python_explorations(experiment, **kwargs):
     from itertools import product
 
     results = {}
-    from tvbo.adapters.base import BaseAdapter
-
-    duration = kwargs.get("duration", getattr(experiment.integration, "duration", 1200))
-    dt = kwargs.get("dt", getattr(experiment.integration, "step_size", 0.1))
-    settle = BaseAdapter(experiment).get_integration_info()["transient_time"]
+    dt = kwargs.get("dt", experiment.integration.step_size)
 
     for name, exploration in explorations.items():
         axes = as_list(getattr(exploration, "space", None))
@@ -526,28 +522,25 @@ def python_explorations(experiment, **kwargs):
         obs = getattr(exploration, "observable", None)
         output_name = getattr(obs, "output", None) or getattr(obs, "function", None) or getattr(obs, "name", None)
         output_names = [str(output_name)] if output_name else [next(iter(experiment.dynamics.state_variables))]
-        state_names = list(experiment.dynamics.state_variables)
-        output_indices = [state_names.index(var) for var in output_names]
-
-        dyn = experiment.dynamics.copy()
-        data = []
+        cell = experiment.copy()
+        cell.integration.duration = kwargs.get("duration", cell.integration.duration)
+        cell.integration.step_size = dt
+        swept = [cell.dynamics.parameters[str(axis.parameter).split(".")[-1]] for axis in axes]
+        courses = []
         for values in product(*axis_values):
-            for axis, value in zip(axes, values, strict=True):
-                parameter = str(axis.parameter)
-                parameter_name = parameter.split(".")[-1]
-                dyn.parameters[parameter_name].value = float(value)
-            ts = dyn.run(format="python", t=_step_grid(settle, duration, dt), integration=experiment.integration)
-            measured = np.asarray(ts.time) > dt / 2  # the measured window, as every backend records it
-            data.append(ts.data[measured][:, output_indices, :, 0])
+            for parameter, value in zip(swept, values, strict=True):
+                parameter.value = float(value)
+            courses.append(run_python(cell, None, None, None).integration.data.sel(variable=output_names))
 
         results[str(name)] = ExplorationResult(
             name=str(name),
             axes=axis_info,
-            results=np.asarray(data),
+            results=np.stack(courses),
             observable=", ".join(output_names),
             dt=dt,
             output_names=output_names,
-            dims=("time", "variable", "node"),
+            dims=courses[0].dims,
+            nodes=courses[0].indexes.get("node"),
         )
 
     return results

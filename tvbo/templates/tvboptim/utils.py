@@ -4272,7 +4272,7 @@ def render_recorded_observable(
 ) -> str:
     """Render the body of an exploration ``observable_fn`` that records a `record:` list.
 
-    Each recorded name resolves to one of three sources: an ``analysis`` diagnostic (Lyapunov, gradients) from ``compute_analysis_observations``; a raw model channel — a state variable or a recorded auxiliary/derived variable in ``recorded_var_names`` — read from ``result.data`` at its channel index; or a declared observation from ``compute_all_observations``. The observable returns a ``Bunch`` of the named values, which the exploration stacks over the grid into one array per name. Kept in the adapter (not the template) so the same routing serves any backend. Returns the function-body string (8-space indented for ``def observable_fn(s):`` inside the exploration function). With ``hands_opening`` the cell runs its own settle and returns the settled state its window opened from as a third value; the analysis diagnostics are then taken on that state with the cell's settle, as the main run takes them on its own. Without it the cell runs no settle, so the state it is given is the one its window opens from.
+    Each recorded name resolves to one of three sources: an ``analysis`` diagnostic (Lyapunov, gradients) from ``compute_analysis_observations``; a raw model channel — a state variable or a recorded auxiliary/derived variable in ``recorded_var_names`` — read from ``result.data`` at its channel index; or a declared observation from ``compute_all_observations``. The observable returns a ``Bunch`` of the named values, each with its samples' times (:func:`tvbo.data.types.sampled`), which the exploration stacks over the grid into one array per name. Kept in the adapter (not the template) so the same routing serves any backend. Returns the function-body string (8-space indented for ``def observable_fn(s):`` inside the exploration function). With ``hands_opening`` the cell runs its own settle and returns the settled state its window opened from as a third value; the analysis diagnostics are then taken on that state with the cell's settle, as the main run takes them on its own. Without it the cell runs no settle, so the state it is given is the one its window opens from.
     """
     analysis_set = set(analysis_names)
     channel = {n: i for i, n in enumerate(recorded_var_names or [])}
@@ -4297,11 +4297,9 @@ def render_recorded_observable(
         if n in analysis_set:
             entries.append(f"{n}=_an_obs.{n}")
         elif n in channel:
-            entries.append(f"{n}=result.data[:, {channel[n]}, ...]")
+            entries.append(f"{n}=ObservationResult(ys=result.data[:, {channel[n]}, ...], ts=result.ts)")
         else:
-            entries.append(
-                f"{n}=getattr(_all_obs, '{n}').data if hasattr(getattr(_all_obs, '{n}', None), 'data') else getattr(_all_obs, '{n}')"
-            )
+            entries.append(f"{n}=sampled(_all_obs.{n})")
     lines.append(f"return Bunch({', '.join(entries)})")
     return "\n".join(f"        {ln}" for ln in lines)
 

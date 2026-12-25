@@ -1393,7 +1393,7 @@ import numpyro
 import numpyro.distributions as dist
 % endif
 % if has_explorations:
-from tvbo.data.types import cells_to_grid, label_cells
+from tvbo.data.types import cells_to_grid, label_cells, sampled
 % endif
 <% _staged_arrays = getattr(experiment, 'staged_arrays', list)() %>\
 % if _staged_arrays:
@@ -2624,10 +2624,8 @@ def keep_recorded(obs):
     empty the bundle is ignored, so a recipe marking everything unrecorded still returns
     something to package.
     """
-    if not UNRECORDED_OBSERVATIONS:
-        return obs
-    kept = {k: v for k, v in obs.items() if k not in UNRECORDED_OBSERVATIONS}
-    return Bunch(**kept) if kept else obs
+    kept = {k: v for k, v in obs.items() if k not in UNRECORDED_OBSERVATIONS} or obs
+    return Bunch(**{k: sampled(v) for k, v in kept.items()})
 
 
 def compute_all_observations(result, state, only=None, network_obs=None, precomputed=None, analysis_names=None, network=None, settle=None):
@@ -3613,12 +3611,7 @@ ${folded_cells(_base_stream_names, _base_bs)}
 % else:
         obs_result = _warmed(${obs_class}(), settle)(result)
 % endif
-% if output_key:
-        value = obs_result['${output_key}'] if isinstance(obs_result, dict) else getattr(obs_result, 'data', obs_result)
-        return Bunch(ys=value, ts=getattr(obs_result, 'ts', None))
-% else:
-        return obs_result
-% endif
+        return sampled(obs_result, ${repr(output_key)})
 % endif
 % endif
 
@@ -4057,12 +4050,20 @@ ${map_trials(_pmode, _pbatch, _trial_arrays)}\
     _node_labels = getattr(getattr(_network, 'graph', None), 'region_labels', None)
     _observations_xr = {}
 % if returns_bunch:
+    _dims_of = dict.fromkeys(${repr([r for r in expl.get('record') or [] if r in _recorded_var_names])}, ("time", "node")) | _OBSERVATION_DIMS
     for _obs_key, _obs_val in _stacked.items():
-        if _obs_val is not None and not str(_obs_key).startswith('_'):
-            _observations_xr[_obs_key] = cells_to_grid(label_cells(
-                _obs_val, _axes_info, _cell_coords, name=str(_obs_key),
-                dims=_OBSERVATION_DIMS.get(str(_obs_key)), nodes=_node_labels, n_trials=${_ensemble},
-            ), _axes_info)
+        if _obs_val is None or str(_obs_key).startswith('_'):
+            continue
+        _dims, _times = _dims_of.get(str(_obs_key)) or (), None
+% if _stream_stamps:
+        if "time" in _dims and not hasattr(_obs_val, "ts"):
+            # A streamed observation is the reducer's bare value, stamped by the period it folded on.
+            _times = _stream_times(str(_obs_key), _obs_val.shape[list(_dims).index("time") - len(_dims)], ${dt})
+% endif
+        _observations_xr[_obs_key] = cells_to_grid(label_cells(
+            _obs_val, _axes_info, _cell_coords, name=str(_obs_key),
+            dims=_dims, times=_times, nodes=_node_labels, n_trials=${_ensemble},
+        ), _axes_info)
 % if trial_reduced_dict:
 <%
     if has_axes:

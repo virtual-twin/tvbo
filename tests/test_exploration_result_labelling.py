@@ -97,6 +97,19 @@ def test_scalar_results_are_labelled():
     assert r.optimal.value == pytest.approx(1.0)
 
 
+def test_only_a_swept_cell_is_optimal():
+    """One number without axes is its own optimum; of an ensemble's trials none is, since they differ by their draws alone."""
+    alone = ExplorationResult(name="s", results=np.asarray(2.5), observable="loss")
+    assert (alone.optimal.flat_index, alone.optimal.value) == (0, 2.5)
+    assert not ExplorationResult(name="s", results=np.asarray([3.0, 1.0]), n_trials=2, dims=()).optimal
+
+
+@pytest.mark.parametrize("overlay", [False, True])
+def test_a_course_without_swept_axes_is_plotted(overlay):
+    alone = ExplorationResult(name="s", results=np.zeros((5, 1, 2)), dims=("time", "variable", "node"), dt=0.1)
+    assert len(alone.plot(overlay=overlay).axes[0].lines) == 2
+
+
 def test_as_grid_never_returns_a_bare_array():
     """A payload that cannot be reshaped into the grid is still labelled.
 
