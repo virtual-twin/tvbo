@@ -20,7 +20,9 @@ PULSE = {
 METHODS = ("Euler", "Heun", "RungeKutta4thOrder")
 
 
-def _experiment(method="Heun", rhs="-a*x + c", steps=DELAYS["none"], events=None, transient=0.0, model=None, **top):
+def _experiment(
+    method="Heun", rhs="-a*x + c", steps=DELAYS["none"], events=None, transient=0.0, model=None, opening="x", **top
+):
     """Three nodes, each with its own rate and opening, coupled through `WEIGHTS` with delays of *steps* integration steps."""
     edges = [
         {
@@ -32,8 +34,8 @@ def _experiment(method="Heun", rhs="-a*x + c", steps=DELAYS["none"], events=None
         for i, j in np.argwhere(WEIGHTS)
     ]
     nodes = [
-        {"id": i, "label": f"n{i}", "state": {"x": {"value": opening}}, "parameters": {"a": {"value": rate}}}
-        for i, (opening, rate) in enumerate([(1.0, 0.5), (2.0, 1.0), (-1.0, 2.0)])
+        {"id": i, "label": f"n{i}", "state": {opening: {"value": value}}, "parameters": {"a": {"value": rate}}}
+        for i, (value, rate) in enumerate([(1.0, 0.5), (2.0, 1.0), (-1.0, 2.0)])
     ]
     integration = {"method": method, "step_size": STEP, "duration": STEPS * STEP, "transient_time": transient}
     coupling = {"pre_expression": {"rhs": "tanh(x_j)"}, "post_expression": {"rhs": "0.7*gx"}, "delayed": bool(steps.any())}
@@ -84,14 +86,49 @@ def test_a_stimulus_after_a_transient(method, rhs, event):
     assert np.abs(driven - _agree(_experiment(method, "-a*x + c", transient=0.5))).max() > 0.1
 
 
+def test_nodes_run_one_by_one_with_and_without_a_delay():
+    """A network PyRates does not vectorize gives each edge a line of its own, and one without a delay beside a delayed one reads the variable itself."""
+    experiment = _experiment("Euler", steps=DELAYS["zero to five steps"])
+    alone, together = (experiment.run("pyrates", vectorize=vectorize).integration.data for vectorize in (False, True))
+    np.testing.assert_allclose(alone, together, atol=1e-12)
+
+
+@pytest.mark.parametrize("state", ["x", "voltage"])
+def test_a_stimulus_reaches_a_state_in_its_own_evaluation_whatever_its_name(state):
+    """PyRates orders what it computes by the length of the names."""
+    equation = {"rhs": f"-a*{state} + c"}
+    model = {"state_variables": {state: {"equation": equation, "initial_value": 0.5, "coupling_variable": True}}}
+    _agree(_experiment(model=model, events={"drive": {**PULSE, "target_variable": state}}, opening=state))
+
+
+def test_an_input_given_in_the_call_names_no_state():
+    with pytest.raises(ValueError, match="only a stimulus event adds to"):
+        _experiment().run("pyrates", inputs={"n0/Leaky_op/x": np.ones(STEPS)})
+
+
+@pytest.mark.parametrize("steps", [13, 20])
+def test_a_coarser_sampling_keeps_every_third_state(steps):
+    integration = {"duration": steps * STEP}
+    fine, coarse = (
+        _experiment(integration=integration).run("pyrates", **sampling).integration.data
+        for sampling in ({}, {"sampling_step_size": 3 * STEP})
+    )
+    np.testing.assert_allclose(coarse.time, 3 * STEP * np.arange(1, steps // 3 + 1))
+    np.testing.assert_allclose(coarse, fine[2::3], atol=1e-12)
+
+
 @pytest.mark.parametrize("method", METHODS)
 def test_an_equation_that_reads_the_time(method):
     _agree(_experiment(method, "-a*x + c + sin(t)", transient=0.5))
 
 
-def test_a_sweep_runs_under_the_stimulus_and_the_clock():
+@pytest.mark.parametrize(
+    "single",
+    [{"rhs": "-a*x + c + b"}, {"rhs": "-a*x + c + b + drive + sin(t)", "events": {"drive": PULSE}, "transient": 0.5}],
+    ids=["alone", "under a stimulus and the clock"],
+)
+def test_a_sweep(single):
     """Each cell of a sweep is the run of the experiment that declares its value."""
-    single = {"rhs": "-a*x + c + b + drive + sin(t)", "events": {"drive": PULSE}, "transient": 0.5}
 
     def with_offset(value, **top):
         return _experiment(model={"parameters": {"a": {"value": 1.0}, "b": {"value": value}}}, **single, **top)

@@ -134,6 +134,28 @@ def _patch_pyrates_reserved_names():
     _pr_op.check_vname = _check_vname_declared_ok
 
 
+def _patch_pyrates_update_order():
+    """Make PyRates evaluate every variable after the ones it is computed from.
+
+    PyRates orders its algebraic updates by what each one writes, and takes that for the last input of the left-hand side. In ``index(name, places) = …``, as it writes the inputs of several nodes, the inputs stand from the longest name to the shortest, so a *name* longer than that of its places is not recognised and what reads it is computed first, from the evaluation before. The variable an index is taken of is listed last here.
+    """
+    from pyrates.backend.computegraph import ComputeGraph
+
+    if hasattr(ComputeGraph._get_inputs, "__wrapped__"):
+        return
+    get_inputs = ComputeGraph._get_inputs
+
+    @functools.wraps(get_inputs)
+    def _indexed_last(self, n):
+        inputs = get_inputs(self, n)
+        arguments = getattr(getattr(self.get_var(n), "expr", None), "args", ())
+        if arguments and (indexed := str(arguments[0])) in inputs:
+            inputs.append(inputs.pop(inputs.index(indexed)))
+        return inputs
+
+    ComputeGraph._get_inputs = _indexed_last
+
+
 def _patch_pyrates_missing_funcs():
     """Register additional math functions in PyRates' base backend.
 
@@ -185,13 +207,17 @@ LINE_MARGIN = 2
 
 
 def _with_opened_line(add_buffer, held: bool):
-    """*add_buffer*, which gives a delayed edge its line, made to fill the line with what the sending variable is worth at the opening, where PyRates fills it with zeros; to name it for that variable, since PyRates names the indices of two variables' lines alike; and to read it `LINE_MARGIN` steps later than the edge states, or one less where it is *held*, since a held line has already taken in the step's own value (`_stepped_by`)."""
+    """*add_buffer*, which gives a delayed edge its line, made to fill the line with what the sending variable is worth at the opening, where PyRates fills it with zeros; to name it for that variable, since PyRates names the indices of two variables' lines alike; and to read it `LINE_MARGIN` steps later than the edge states, or one less where it is *held*, since a held line has already taken in the step's own value (`_stepped_by`). An edge that is left without a delay reads the variable itself."""
     margin = LINE_MARGIN - held
 
     @functools.wraps(add_buffer)
     def add(self, node, op, var, *args, **kwargs):
         if "delays" in kwargs:
             kwargs["delays"] = [delay - margin for delay in kwargs["delays"]]
+            if not any(kwargs["delays"]):
+                for edge, places in zip(kwargs["edges"], kwargs["nodes"], strict=True):
+                    self.edges[edge]["source_idx"] = places
+                return
         else:
             edge, delay, *rest = args
             args = (edge, delay - margin * self.step_size, *rest)
@@ -336,6 +362,7 @@ class PyRatesAdapter(BaseAdapter):
         _patch_pyrates_networkx_backend()
         _patch_pyrates_replace_in_expr()
         _patch_pyrates_missing_funcs()
+        _patch_pyrates_update_order()
         _patch_pyrates_reserved_names()
 
         exp = self.experiment
@@ -381,17 +408,19 @@ class PyRatesAdapter(BaseAdapter):
                 for (source, target, _, attributes), delay in zip(circuit.edges, delays, strict=True)
             ]
 
-            sampling = kwargs.get("sampling_step_size") or window["dt"]
-            n_steps = window["n_transient"] + window["n_measured"] + int(np.rint(sampling / window["dt"]))
+            kept = max(1, round((kwargs.pop("sampling_step_size", None) or window["dt"]) / window["dt"]))
+            n_run = window["n_transient"] + window["n_measured"]
+            n_steps = (n_run // kept + 1) * kept
             times = self._evaluation_times(n_steps, stages, adaptive)
             if inputs is None:
                 signals = self._stimulus_inputs(times)
             else:
-                rows = np.minimum(np.arange(len(times)) // len(stages), window["n_transient"] + window["n_measured"] - 1)
+                rows = np.minimum(np.arange(len(times)) // len(stages), n_run - 1)
                 signals = {path: np.asarray(series)[rows] for path, series in inputs.items()}
             simulated = {
                 "step_size": window["dt"],
-                "simulation_time": window["total_duration"] + sampling,
+                "sampling_step_size": kept * window["dt"],
+                "simulation_time": n_steps * window["dt"],
                 "inputs": {self._reached(path): series for path, series in signals.items()} | self._clock_inputs(times),
                 "outputs": outputs if outputs is not None else self._build_outputs(),
                 "solver": "scipy" if adaptive else "euler",
@@ -417,6 +446,9 @@ class PyRatesAdapter(BaseAdapter):
 
                 # ── Explorations ─────────────────────────────────────
                 if exp.explorations:
+                    circuit.edges[:] = [
+                        edge[:4] for edge in circuit.edges
+                    ]  # a run leaves a fifth entry, which a sweep cannot read
                     expl_results = self._run_explorations(circuit, simulated, pkg_name, **kwargs)
 
         finally:
@@ -434,13 +466,23 @@ class PyRatesAdapter(BaseAdapter):
         )
 
     def _reached(self, path: str) -> str:
-        """The variable the input *path* (``node/operator/variable``) is fed to: `driven_input` where the model writes that variable itself, named as the model or as PyRates names it."""
+        """The variable the input *path* (``node/operator/variable``) is fed to: `driven_input` where the model writes that variable itself, named as the model or as PyRates names it.
+
+        Raises:
+            ValueError: *path* names a state no stimulus event of the experiment drives, whose equation has no place for an input.
+        """
         node, operator, variable = path.split("/")
         model = self.build_dynamics_dict().get(operator.removesuffix("_op"))
         if model is not None:
             written = [*coupling_reads(model, getattr(self.experiment, "network", None)), *model.state_variables]
             spelled = PYRATES_REPL.get(variable, variable)
             name = next((name for name in written if PYRATES_REPL.get(name, name) == spelled), None)
+            if name in model.state_variables and name not in {
+                str(event.name) for event in active_stimulus_events(self.experiment)
+            }:
+                raise ValueError(
+                    f"`inputs` names {path!r}, and {name} is a state of {model.name}, which only a stimulus event adds to. Declare an event with `target_variable: {name}`, or give the input to a coupling input of the model."
+                )
             if name:
                 variable = driven_input(name)
         return f"{node}/{operator}/{variable}"
