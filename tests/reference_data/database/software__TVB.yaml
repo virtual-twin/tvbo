@@ -73,6 +73,8 @@ backends:
     - RunTiming
     - Noise
     - NoisePerState
+    - MultiplicativeNoise
+    - ColouredNoise
     - Observations
     - NetworkSimulation
     - DelayedCoupling
@@ -87,6 +89,8 @@ backends:
     - CodeGeneration
     - Noise
     - NoisePerState
+    - MultiplicativeNoise
+    - ColouredNoise
     - Observations
     - NetworkSimulation
     - DelayedCoupling
