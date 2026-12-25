@@ -26,6 +26,7 @@ from tvbo.adapters.base import (
     affect_assignments,
     baked_opening,
     declared_node_count,
+    nodes_stating_values,
     pure_resets,
     refuse_state_distribution,
     run_seed,
@@ -3345,7 +3346,7 @@ class NeuroMLAdapter(BaseAdapter):
         super().__init__(source)
 
     def refuse_unrenderable(self) -> None:
-        """`BaseAdapter.refuse_unrenderable`, a model with a mode axis, and an input a declared settle cannot be run ahead of.
+        """`BaseAdapter.refuse_unrenderable`, a model with a mode axis, a cell with values of its own, and an input a declared settle cannot be run ahead of.
 
         A LEMS component type holds one scalar per state variable and its expressions have no array operation, so a model of several modes would be emitted as one mode, with `mode_dot` and `mode_sum` written into the document as calls LEMS does not have.
 
@@ -3353,9 +3354,19 @@ class NeuroMLAdapter(BaseAdapter):
 
         Raises:
             ValueError: Where the network lacks an edge attribute this backend reads, or the dynamics have more than one mode.
-            NotImplementedError: If the experiment declares a positive ``transient_time`` and an input `settle_refusal` names.
+            NotImplementedError: If a node that is neither an input nor an event source sets parameters or an initial state for itself, since the cells of one dynamics share one component; or if the experiment declares a positive ``transient_time`` and an input `settle_refusal` names.
         """
         super().refuse_unrenderable()
+        network = getattr(self.experiment, "network", None)
+        stating = nodes_stating_values(self.experiment)
+        groups = group_nodes_by_dynamics(network.nodes, getattr(self.experiment.dynamics, "name", None)) if stating else {}
+        for name, nodes in groups.items():
+            role, _ = classify_node_role(name, (network.dynamics or {}).get(name), _NEUROML_ROLE_VOCAB)
+            cells = [str(node.label or node.id) for node in nodes if str(node.label or node.id) in stating]
+            if cells and role not in ("current_input", "event_source"):
+                raise NotImplementedError(
+                    f"the NeuroML backend writes the cells of one dynamics as one component, and node {', '.join(cells)} sets {', '.join(stating[cells[0]])} apart from {name!r}. Give those nodes a dynamics of their own."
+                )
         dynamics = getattr(self.experiment, "dynamics", None)
         modes = int(getattr(dynamics, "number_of_modes", None) or 1)
         if modes > 1:
@@ -3365,7 +3376,6 @@ class NeuroMLAdapter(BaseAdapter):
         settle = self.get_integration_info()["transient_time"]
         if not settle:
             return
-        network = getattr(self.experiment, "network", None)
         pending = [self.experiment.dynamics, *(getattr(network, "dynamics", None) or {}).values()]
         while pending:
             dynamics = pending.pop()

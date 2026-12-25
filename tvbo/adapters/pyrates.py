@@ -20,12 +20,9 @@ import numpy as np
 
 from tvbo.adapters.base import (
     BaseAdapter,
-    baked_opening,
     coupling_evaluation_in_effect,
     dense_matrix,
-    node_initial_states,
     node_parameter_arrays,
-    run_seed,
 )
 from tvbo.adapters.smallscale.lowering import node_dynamics_name
 from tvbo.behaviour.network import _holds_tract
@@ -375,7 +372,6 @@ class PyRatesAdapter(BaseAdapter):
             if held or any(delays):
                 for (*_, attributes), delay in zip(circuit.edges, delays, strict=True):
                     attributes["delay"] = (delay + LINE_MARGIN) * window["dt"]
-            self._set_node_values(circuit)
             edges = [
                 (source, target, attributes.get("weight", 1.0), delay)
                 for (source, target, _, attributes), delay in zip(circuit.edges, delays, strict=True)
@@ -812,26 +808,6 @@ class PyRatesAdapter(BaseAdapter):
             for label in info["nodes"]
             for name in model.state_variables
         }
-
-    def _set_node_values(self, circuit) -> None:
-        """Give each node of *circuit* the parameters and the initial state its declaration sets for itself (`node_parameter_arrays`, `node_initial_states`), and what it sends down a delayed edge the value of that state."""
-        network = getattr(self.experiment, "network", None)
-        if not getattr(network, "nodes", None):
-            return
-        values = {}
-        for model, info in self._node_models():
-            shared = np.array([*baked_opening(model, run_seed(self.experiment), self.backend, len(info["nodes"])).values()])
-            openings = node_initial_states(network, model, np.tile(shared[:, None], len(network.nodes)))
-            parameters = node_parameter_arrays(network, model)
-            operator, _ = network_operator(model, network)
-            for label, row in zip(info["nodes"], info["rows"], strict=True):
-                own = {parameter: per_node[row] for parameter, per_node in parameters.items()}
-                if (openings[:, row] != shared).any():
-                    opening = dict(zip(model.state_variables, openings[:, row], strict=True))
-                    own |= opening | sent_openings(operator, opening)
-                for variable, value in own.items():
-                    values[f"{label}/{info['op']}/{PYRATES_REPL.get(variable, variable)}"] = float(value)
-        circuit.update_var(node_vars=values)
 
     def _evaluation_times(self, n_steps: int, stages: list[float], adaptive: bool) -> np.ndarray:
         """When each evaluation of the model stands on tvbo's clock, which opens the measured window at zero: those of a method whose *stages* stand that many steps after the start of theirs, or, for the *adaptive* solver, which interpolates between the steps, every step and the end of the last."""

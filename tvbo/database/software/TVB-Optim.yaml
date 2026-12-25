@@ -410,6 +410,7 @@ backends:
     - CorrelatedNoise
     - Observations
     - NetworkSimulation
+    - NodeValues
     - DelayedCoupling
     - DeclaredDelays
     vectorizes:

@@ -278,6 +278,7 @@ backends:
     - ColouredNoise
     - Observations
     - NetworkSimulation
+    - NodeValues
     - DelayedCoupling
   rateml:
     label: RateML (Python)

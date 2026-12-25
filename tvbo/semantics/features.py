@@ -16,7 +16,7 @@ def features(experiment) -> dict[str, list[str]]:
 
     A model rendered on its own carries only its own events, which are part of the model, so the events it names need nothing; an event without an affect, a condition that only marks a spike, changes no trajectory and needs nothing either.
     """
-    from tvbo.adapters.base import dynamics_library, parameter_starts
+    from tvbo.adapters.base import dynamics_library, nodes_stating_values, parameter_starts
     from tvbo.classes.network import realised_per_trial
     from tvbo.export.registry import StartKind
     from tvbo.utils import keyed_items
@@ -30,6 +30,8 @@ def features(experiment) -> dict[str, list[str]]:
         need(start.kind, start.label)
         if start.per_trial:
             need(StartKind.TRIAL, start.label)
+    for label, names in nodes_stating_values(experiment).items():
+        need("NodeValues", f"node {label!r}, which sets {', '.join(names)}")
     if realised_per_trial(getattr(experiment, "network", None)):
         need(StartKind.TRIAL, "`network.realisation: trial`")
     if hasattr(experiment, "dynamics"):

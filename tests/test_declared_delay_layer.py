@@ -927,17 +927,18 @@ def test_a_delay_stated_on_an_edge_reaches_the_pyrates_circuit_and_the_graph_on_
         assert delay == pytest.approx(steps[int(target[1:]), int(source[1:])] * DT / 1000.0)
 
 
-def test_the_pyrates_export_takes_a_network_that_cannot_be_asked_for_a_clock_factor():
-    """A network object without the factor methods is exported with its edges as they are stated."""
-    from types import SimpleNamespace
-
-    from tvbo.codegen.pyrates import to_pyrates_yaml_string
+def test_the_pyrates_export_writes_the_delays_of_tract_lengths_stated_on_edges():
+    """An edge that states its `length` is delayed in the circuit by that length over the conduction speed, as in every run."""
+    import yaml
 
     weights, steps = _connectome()
-    exp = _experiment(weights, edge_delay=steps * DT)
-    network = exp.network
-    plain = SimpleNamespace(nodes=network.nodes, edges=network.edges, conduction_speed=network.conduction_speed, label="plain")
-    assert "delay: 4.0" in to_pyrates_yaml_string(dynamics=exp.dynamics, network=plain)
+    exp = _experiment(weights, edge_delay=np.zeros_like(weights))
+    for edge in exp.network.edges:
+        length = float(steps[edge.target, edge.source] * SPEED * DT)
+        edge.parameters["length"] = type(edge.parameters["delay"])(name="length", value=length)
+    circuit = yaml.safe_load(exp.to_yaml(format="pyrates"))["tvbo_circuit"]
+    for source, target, _, values in circuit["edges"]:
+        assert values["delay"] == pytest.approx(steps[int(target.split("/")[0][1:]), int(source.split("/")[0][1:])] * DT)
 
 
 def test_a_write_to_the_tract_lengths_is_scaled_onto_the_clock_as_the_built_lengths_are():

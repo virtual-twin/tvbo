@@ -259,6 +259,8 @@ enums:
                 description: "an observation the experiment declares"
             NetworkSimulation:
                 description: "a network of more than one node"
+            NodeValues:
+                description: "a parameter or an initial state that a node sets for itself"
             DelayedCoupling:
                 description: "a coupling that reads delayed states"
             DeclaredDelays:

@@ -70,6 +70,7 @@ backends:
     - DelayHistoryBuffer
     - ExperimentEvents
     - NetworkSimulation
+    - NodeValues
     - DelayedCoupling
     - DeclaredDelays
     vectorizes:
@@ -80,6 +81,7 @@ backends:
     - pyrates_yaml
     supports:
     - CodeGeneration
+    - NodeValues
   pyrates-bifurcation:
     label: PyRates continuation
     aliases:

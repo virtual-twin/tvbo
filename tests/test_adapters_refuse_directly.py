@@ -52,3 +52,28 @@ def test_only_a_covariance_over_the_states_folds_the_amplitudes_in():
     assert "NoisePerState" in features(SimulationExperiment.from_string(TWO_AMPLITUDES % (("", ""))))
     assert "NoisePerState" in features(SimulationExperiment.from_string(TWO_AMPLITUDES % ((", correlated_over: state",) * 2)))
     assert "NoisePerState" not in features(SimulationExperiment.from_string(TWO_AMPLITUDES % ((mixed,) * 2)))
+
+
+NODES = (
+    DYNAMICS
+    + """network:
+  nodes:
+    - {id: 0, label: first, parameters: {k: {value: 0.5}}, state: {x: {value: 0.0}}}
+    - {id: 1, label: second, parameters: {k: {value: %s}}, state: {x: {value: %s}}}
+"""
+)
+
+
+@pytest.mark.parametrize("backend", ["rateml", "lems", "neuroml"])
+@pytest.mark.parametrize("values", [("0.7", "0.0"), ("0.5", "2.0")])
+def test_an_export_that_writes_one_model_for_all_nodes_refuses_values_of_a_node(backend, values):
+    """A node that restates its model's values sets nothing for itself."""
+    SimulationExperiment.from_string(NODES % ("0.5", "0.0")).render_code(backend)
+    with pytest.raises(NotImplementedError, match="second"):
+        SimulationExperiment.from_string(NODES % values).render_code(backend)
+
+
+def test_the_pyrates_circuit_states_the_values_of_a_node():
+    circuit = SimulationExperiment.from_string(NODES % ("0.7", "2.0")).to_yaml(format="pyrates")
+    assert "Relax_second:" in circuit and "Relax_op: {k: 0.7, x: 2.0}" in circuit
+    assert "first: Relax\n" in circuit and "second: Relax_second\n" in circuit

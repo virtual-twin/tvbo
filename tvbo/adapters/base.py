@@ -209,6 +209,26 @@ def node_declared_parameters(network) -> set[str]:
     return {name for node in nodes for name, value in BaseAdapter.parse_node_parameters(node).items() if value is not None}
 
 
+def nodes_stating_values(experiment) -> dict[str, list[str]]:
+    """The nodes of *experiment*'s network that set a parameter or an initial state of their dynamics to another value than it has, by label, each with the names it sets."""
+    from tvbo.adapters.smallscale.lowering import node_dynamics_name
+
+    models = dynamics_library(experiment)
+    stating = {}
+    for node in getattr(getattr(experiment, "network", None), "nodes", None) or []:
+        model = models.get(node_dynamics_name(node, next(iter(models), None)))
+        if model is None:
+            continue
+        own = {name: value for name, value in BaseAdapter.parse_node_parameters(node).items() if name in model.parameters}
+        names = [name for name, value in own.items() if value is not None and value != model.parameters[name].value]
+        for name, stated in (getattr(node, "state", None) or {}).items():
+            if name in model.state_variables and stated.value != initial_value(model.state_variables[name]):
+                names.append(name)
+        if names:
+            stating[str(node.label or node.id)] = names
+    return stating
+
+
 def value_elsewhere(parameter: Any, owner_kind: str, name: str, experiment: Any) -> str | None:
     """Where the network takes the value of the parameter *name* of a dynamics or coupling (*owner_kind*) from, other than its declaration, or None.
 

@@ -247,6 +247,35 @@ def edge_expression(text: str, coupling, model, parameters: list[str]) -> tuple[
     return (f"@. {julia}" if elementwise else julia), elementwise
 
 
+def node_expression(text: str, coupling, model) -> tuple[str, list[str]]:
+    """*text*, *coupling*'s post-expression, with every state it reads at the target node (`CouplingBinding.x_i_states`) under one name, ``<state>_i``, and the states it reads.
+
+    Raises:
+        NotImplementedError: ``x_i`` unindexed over several states, which holds one value per state where a vertex sets one input.
+    """
+    import sympy as sp
+
+    from tvbo.parse.expression import parse_eq
+    from tvbo.semantics.coupling import bind
+
+    binding = bind(model, coupling)
+    rows = binding.x_i_states
+    names = [*binding.parameters, "gx", "x_i", *(f"{s}_i" for s in model.state_variables)]
+    expr = parse_eq(text, parameters=names)
+    replace = {
+        read: sp.Symbol(f"{rows[int(read.indices[0])]}_i") for read in expr.atoms(sp.Indexed) if str(read.base.label) == "x_i"
+    }
+    expr = expr.xreplace(replace)
+    if sp.Symbol("x_i") in expr.free_symbols and len(rows) != 1:
+        raise NotImplementedError(
+            f"coupling {coupling.name}'s post_expression {text!r} reads `x_i` unindexed, the states {list(rows)}, and a NetworkDynamics.jl vertex applies it to one input at a time. Index the states, as `x_i[k]`."
+        )
+    if rows:
+        expr = expr.xreplace({sp.Symbol("x_i"): sp.Symbol(f"{rows[0]}_i")})
+    read = [s for s in model.state_variables if sp.Symbol(f"{s}_i") in expr.free_symbols]
+    return (str(expr), read) if read else (text, [])
+
+
 def coupling_split(coupling, model) -> dict:
     """What NetworkDynamics.jl evaluates for *coupling* on an edge between vertices of *model*, and what once per node, on the edges' sum.
 
@@ -278,6 +307,7 @@ def coupling_split(coupling, model) -> dict:
         )
     on_edge = set(referenced(declared, pre, *observed))
     on_node = referenced(declared, post)
+    post, post_states = node_expression(post, coupling, model) if post else (None, [])
     edge_parameters = [(name, value) for name, value in declared.items() if name in on_edge or name not in on_node]
     carried = [name for name, _ in edge_parameters] + [weight]
     declared_outsym = [str(s) for s in (getattr(coupling, "outsym", None) or [])]
@@ -318,6 +348,7 @@ def coupling_split(coupling, model) -> dict:
         "observed": observed_bodies,
         "post": post,
         "post_function": f"{coupling.name}_post",
+        "post_states": post_states,
         "post_parameters": [(name, f"{coupling.name}_{name}", declared[name]) for name in on_node],
     }
 
@@ -478,18 +509,18 @@ class NetworkDynamicsAdapter(BaseAdapter):
     def graph_layout(self, ctx: dict) -> dict:
         """The graph the template builds, a `SimpleDiGraph` in every form, and the weight and parameters of each of its edges in the order ``edges(g)`` visits them.
 
-        The graph is the one the Python `Network` holds (`connectome`), the graph every other backend integrates. ``graph_form`` is ``listed`` for a network listing at most `LISTED_EDGE_LIMIT` edges and no generator, whose ``graph_edges`` the template adds one by one as ``(source, target)`` rows; ``single`` for one node without edges, which the template gives a self-loop sending nothing; and ``matrix`` for every other network, built from the matrix literal ``weight_matrix`` (source-by-target) as ``SimpleDiGraph(SimpleWeightedDiGraph(W))`` over its nonzero entries, so a network without a connection is one without edges. Every form is directed, so the one `Directed` edge model serves every coupling and each node receives only what its incoming edges send: an undirected edge is both directions, as `Network.matrix` mirrors it. The edges are laid out in the order Graphs.jl visits a `SimpleDiGraph`'s edges, by source and then target, whatever order they were declared in.
+        The graph is the one the Python `Network` holds (`connectome`), the graph every other backend integrates. ``graph_form`` is ``listed`` for a network listing at most `LISTED_EDGE_LIMIT` edges and no generator, whose ``graph_edges`` the template adds one by one as ``(source, target)`` rows; ``uncoupled`` where no coupling runs over the edges or one node has none, whose nodes the template gives an edge to themselves that sends zero; and ``matrix`` for every other network, built from the matrix literal ``weight_matrix`` (source-by-target) as ``SimpleDiGraph(SimpleWeightedDiGraph(W))`` over its nonzero entries, so a network without a connection is one without edges. Every form is directed, so the one `Directed` edge model serves every coupling and each node receives only what its incoming edges send: an undirected edge is both directions, as `Network.matrix` mirrors it. The edges are laid out in the order Graphs.jl visits a `SimpleDiGraph`'s edges, by source and then target, whatever order they were declared in.
 
         ``edge_weights`` and ``edge_parameters`` follow that order, so position ``k`` is the ``k``-th edge ``edges(g)`` yields. A weight is read off the connectome at ``[target, source]`` and goes onto the coupling's weight parameter (`coupling_split`). Any other parameter a listed edge declares lands at each position its edge occupies, the last declaration winning as it does in the matrix; one naming a parameter the edge model does not carry, the weight, a parameter only the post-expression reads or one the coupling does not declare, is refused, and so is one on a network whose graph a generator builds. ``event_edges``, ``edge_event_names`` and ``line_partners`` place the events attached to edges (`edge_events`), over the lines of the undirected listed edges or of an undirected generated graph.
         """
         listed = ctx["listed_edges"]
         generated = bool(ctx["has_graph_generator"])
-        if listed and not generated and len(listed) <= LISTED_EDGE_LIMIT:
-            form = "listed"
-        elif ctx["n_nodes"] > 1 or generated:
-            form = "matrix"
-        else:
-            form = "single"
+        form = "uncoupled"
+        if ctx["edge_split"] is not None:
+            if listed and not generated and len(listed) <= LISTED_EDGE_LIMIT:
+                form = "listed"
+            elif ctx["n_nodes"] > 1 or generated:
+                form = "matrix"
         layout = {"graph_form": form, "graph_edges": [], "edge_weights": None, "edge_parameters": [], "weight_matrix": None}
         placed = [
             (
@@ -522,7 +553,7 @@ class NetworkDynamicsAdapter(BaseAdapter):
                 f"so the per-edge {', '.join(declared)} those edges declare has no edge to land on. "
                 "Declare the connectome as listed edges or as a weight matrix."
             )
-        if form == "single":
+        if form == "uncoupled":
             layout.update(self.edge_events(ctx["all_events"], [], [], []))
             return layout
 
@@ -661,6 +692,12 @@ class NetworkDynamicsAdapter(BaseAdapter):
         ctx["node_states"] = {
             node_id: self.node_state(node, dynamics[node_id]) for node_id, node in ((n.id, n) for n in ctx["nodes"])
         }
+        for name, dyn in ctx["dynamics_dict"].items():
+            unknown = [state for state in (split or {}).get("post_states", []) if state not in dyn.state_variables]
+            if unknown and not self.is_static(dyn) and self.edge_inputs(dyn, ctx["all_couplings"]):
+                raise NotImplementedError(
+                    f"the network's post-expression reads {', '.join(unknown)} at the target node, and dynamics {name!r} has no such state variable."
+                )
         ctx["hold_coupling"] = hold = self.holds_coupling()
         ctx["vertex_layouts"] = {
             name: self.vertex_layout(
