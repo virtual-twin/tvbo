@@ -1050,7 +1050,11 @@ prov:Activity a sh:NodeShape ;
     rdfs:comment "One thing that was done: a solve, a fit, an analysis, a render. The PROV complement of ``Provenance``, which describes an artifact — an artifact is ``prov:wasGeneratedBy`` an Activity, and an Activity ``prov:used`` the artifacts and environment it consumed. Slot names follow BEP028's activity record (``Id``, ``Label``, ``Command``, ``AssociatedWith``, ``Used``, ``StartedAtTime``, ``EndedAtTime``) so a record in that vocabulary serializes to it without a translation table." ;
     sh:closed true ;
     sh:ignoredProperties ( rdf:type ) ;
-    sh:property [ sh:description "The TVB-O document the activity followed, the study or experiment file it ran, named as ``used`` names a file. Empty for a run of something not read from a file, such as a curated experiment named by its key." ;
+    sh:property [ sh:description "Controlled-vocabulary terms narrowing what kind of activity this was." ;
+            sh:nodeKind sh:IRI ;
+            sh:order 10 ;
+            sh:path tvbo:type ],
+        [ sh:description "The TVB-O document the activity followed, the study or experiment file it ran, named as ``used`` names a file. Empty for a run of something not read from a file, such as a curated experiment named by its key." ;
             sh:maxCount 1 ;
             sh:nodeKind sh:IRI ;
             sh:order 6 ;
@@ -1060,6 +1064,12 @@ prov:Activity a sh:NodeShape ;
             sh:nodeKind sh:IRI ;
             sh:order 4 ;
             sh:path tvbo:associated_with ],
+        [ sh:datatype xsd:string ;
+            sh:description "ISO 8601 end time." ;
+            sh:maxCount 1 ;
+            sh:nodeKind sh:Literal ;
+            sh:order 9 ;
+            sh:path tvbo:ended_at ],
         [ sh:description "IRIs of the inputs, outputs and environment the activity consumed (BEP028 ``Used``)." ;
             sh:nodeKind sh:IRI ;
             sh:order 5 ;
@@ -1069,6 +1079,18 @@ prov:Activity a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 1 ;
             sh:path dcterms:description ],
+        [ sh:datatype xsd:string ;
+            sh:description "The version of the ``plan`` that ran: the git commit its repository was at when the run started, followed by ``-dirty`` where the plan, a file it names or the code of its study held changes that no commit has. A run from a workflow kit states the commit the kit was written from. Empty where the plan is in no repository." ;
+            sh:maxCount 1 ;
+            sh:nodeKind sh:Literal ;
+            sh:order 7 ;
+            sh:path tvbo:plan_revision ],
+        [ sh:datatype xsd:string ;
+            sh:description "ISO 8601 start time." ;
+            sh:maxCount 1 ;
+            sh:nodeKind sh:Literal ;
+            sh:order 8 ;
+            sh:path tvbo:started_at ],
         [ sh:datatype xsd:string ;
             sh:description "Globally unique identifier for the entity." ;
             sh:maxCount 1 ;
@@ -1085,23 +1107,7 @@ prov:Activity a sh:NodeShape ;
             sh:maxCount 1 ;
             sh:nodeKind sh:IRI ;
             sh:order 2 ;
-            sh:path dcterms:identifier ],
-        [ sh:datatype xsd:string ;
-            sh:description "ISO 8601 start time." ;
-            sh:maxCount 1 ;
-            sh:nodeKind sh:Literal ;
-            sh:order 7 ;
-            sh:path tvbo:started_at ],
-        [ sh:description "Controlled-vocabulary terms narrowing what kind of activity this was." ;
-            sh:nodeKind sh:IRI ;
-            sh:order 9 ;
-            sh:path tvbo:type ],
-        [ sh:datatype xsd:string ;
-            sh:description "ISO 8601 end time." ;
-            sh:maxCount 1 ;
-            sh:nodeKind sh:Literal ;
-            sh:order 8 ;
-            sh:path tvbo:ended_at ] ;
+            sh:path dcterms:identifier ] ;
     sh:targetClass prov:Activity .
 
 tvbo:AlgorithmInclude a sh:NodeShape ;
@@ -8863,7 +8869,13 @@ tvbo:Volume a sh:NodeShape ;
     rdfs:comment "A labelled-volume panel's geometry: the volumetric counterpart of `Surface`, same layer and same colour scale, with the geometry coming from an atlas instead of a mesh. Values are placed BY LABEL through the atlas crosswalk, never by array position." ;
     sh:closed true ;
     sh:ignoredProperties ( rdf:type ) ;
-    sh:property [ sh:datatype xsd:boolean ;
+    sh:property [ sh:datatype xsd:string ;
+            sh:description "The colour of a region whose value lies below `vmin`, the lower end of the scale, so regions a map sets apart on purpose, such as the seeds a distance is measured from, read apart from the rest. Such a region is drawn in front of the others, so its whole outline shows. Unset draws it in the scale's lowest colour, where no other region covers it." ;
+            sh:maxCount 1 ;
+            sh:nodeKind sh:Literal ;
+            sh:order 6 ;
+            sh:path tvbo:under_color ],
+        [ sh:datatype xsd:boolean ;
             sh:description "Centre the limits on zero, so zero is the map's midpoint. What a field of signed deviations needs — read on an off-centre scale it is misleading in a way no axis label catches." ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
@@ -8917,12 +8929,6 @@ tvbo:Volume a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 3 ;
             sh:path tvbo:intensity_projection ],
-        [ sh:datatype xsd:string ;
-            sh:description "The colour of a region whose value lies below `vmin`, the lower end of the scale, so regions a map sets apart on purpose, such as the seeds a distance is measured from, read apart from the rest. Unset draws them in the scale's lowest colour." ;
-            sh:maxCount 1 ;
-            sh:nodeKind sh:Literal ;
-            sh:order 6 ;
-            sh:path tvbo:under_color ],
         [ sh:datatype xsd:float ;
             sh:description "Clip the scale to this percentile of the values (100 = no clipping), so one outlier region cannot wash the whole map out: a centred scale ends at this percentile of the magnitudes, any other at the `100 - percentile` and `percentile` percentiles, an end declared as `vmin` or `vmax` kept. Applies whether or not the scale is centred. Ends that leave no range over values that have one, as a percentile of 50 or below with neither end declared or a declared `vmin` above the clipped top, are refused." ;
             sh:maxCount 1 ;
@@ -12483,17 +12489,23 @@ tvbo_sw:SoftwareEnvironment a sh:NodeShape ;
     rdfs:comment "A reproducible software environment aggregating one or more SoftwareRequirement entries: what a study, an analysis, an experiment or a continuation declares its code needs (the shared ``environment`` slot), and what a provenance record says a run actually loaded." ;
     sh:closed true ;
     sh:ignoredProperties ( rdf:type ) ;
-    sh:property [ sh:description "Category: conda, venv, docker, etc." ;
-            sh:in ( "conda" "venv" "docker" "singularity" ) ;
+    sh:property [ sh:datatype xsd:string ;
+            sh:description "Deterministic hash of the resolved dependency set." ;
             sh:maxCount 1 ;
-            sh:order 6 ;
-            sh:path tvbo_sw:environment_type ],
+            sh:nodeKind sh:Literal ;
+            sh:order 10 ;
+            sh:path tvbo_sw:build_hash ],
         [ sh:datatype xsd:string ;
             sh:description "Globally unique identifier for the entity." ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
             sh:order 0 ;
             sh:path schema1:name ],
+        [ sh:class tvbo_sw:SoftwareRequirement ;
+            sh:description "Constituent software requirements." ;
+            sh:nodeKind sh:IRI ;
+            sh:order 11 ;
+            sh:path tvbo_sw:requirements ],
         [ sh:datatype xsd:string ;
             sh:description "Environment definition version (not a package version)." ;
             sh:maxCount 1 ;
@@ -12501,11 +12513,17 @@ tvbo_sw:SoftwareEnvironment a sh:NodeShape ;
             sh:order 4 ;
             sh:path tvbo_sw:version ],
         [ sh:datatype xsd:string ;
-            sh:description "Container image reference (e.g., ghcr.io/org/img:tag@sha256:...)." ;
+            sh:description "The model name of the CPU a run ran on, in a provenance record. Together with the versions it says where the last digits of a result can come from." ;
+            sh:maxCount 1 ;
+            sh:nodeKind sh:Literal ;
+            sh:order 6 ;
+            sh:path tvbo_sw:cpu_model ],
+        [ sh:datatype xsd:string ;
+            sh:description "The model name of each accelerator a run saw, in a provenance record. Empty where it saw none." ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
             sh:order 7 ;
-            sh:path tvbo_sw:container_image ],
+            sh:path tvbo_sw:gpu_model ],
         [ sh:datatype xsd:string ;
             sh:description "Where the environment is: the prefix of a venv or conda environment, the folder holding its interpreter under `bin/`." ;
             sh:maxCount 1 ;
@@ -12523,22 +12541,22 @@ tvbo_sw:SoftwareEnvironment a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 5 ;
             sh:path tvbo_sw:platform ],
+        [ sh:description "Category: conda, venv, docker, etc." ;
+            sh:in ( "conda" "venv" "docker" "singularity" ) ;
+            sh:maxCount 1 ;
+            sh:order 8 ;
+            sh:path tvbo_sw:environment_type ],
+        [ sh:datatype xsd:string ;
+            sh:description "Container image reference (e.g., ghcr.io/org/img:tag@sha256:...)." ;
+            sh:maxCount 1 ;
+            sh:nodeKind sh:Literal ;
+            sh:order 9 ;
+            sh:path tvbo_sw:container_image ],
         [ sh:datatype xsd:string ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
             sh:order 2 ;
-            sh:path dcterms:description ],
-        [ sh:class tvbo_sw:SoftwareRequirement ;
-            sh:description "Constituent software requirements." ;
-            sh:nodeKind sh:IRI ;
-            sh:order 9 ;
-            sh:path tvbo_sw:requirements ],
-        [ sh:datatype xsd:string ;
-            sh:description "Deterministic hash of the resolved dependency set." ;
-            sh:maxCount 1 ;
-            sh:nodeKind sh:Literal ;
-            sh:order 8 ;
-            sh:path tvbo_sw:build_hash ] ;
+            sh:path dcterms:description ] ;
     sh:targetClass tvbo_sw:SoftwareEnvironment .
 
 tvbo:FunctionCall a sh:NodeShape ;
