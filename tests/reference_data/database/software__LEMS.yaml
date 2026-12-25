@@ -51,6 +51,7 @@ backends:
     - ExperimentEvents
     - ModelEvents
     - NetworkSimulation
+    - MixedDynamics
     - NodeValues
     - DelayedCoupling
   lems:
@@ -64,6 +65,7 @@ backends:
     - ExperimentEvents
     - ModelEvents
     - NetworkSimulation
+    - MixedDynamics
     - NodeValues
     - DelayedCoupling
 units:
