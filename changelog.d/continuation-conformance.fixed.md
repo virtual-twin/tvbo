@@ -3,3 +3,4 @@
 - The script `render_code("pyrates-bifurcation")` returns runs. It deleted AUTO-07p's constants before it used them.
 - `auto-07p` returns every state variable. It lost those beyond the sixth, and a parameter or a state whose name is longer than 13 characters.
 - The minimum of a cycle is that of the same cycle on `auto-07p`. It was that of the cycle nearest in the parameter, which past a fold of cycles is another one, or the negative of the maximum.
+- A `pyrates-bifurcation` run that fails no longer leaves its model behind for the next one, which returned the diagram of the failed model.

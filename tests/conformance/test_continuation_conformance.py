@@ -123,3 +123,27 @@ def test_the_cycles_that_leave_a_hopf_point(backend, tmp_path, monkeypatch):
     np.testing.assert_allclose(orbits.branch["period"], 2 * np.pi, rtol=1e-4)
     assert orbits.branch["stable"].values[m > 1e-2].all() and m.max() == pytest.approx(1, abs=0.05)
     assert orbits.orbit_profiles.shape[0] == orbits.n_steps > 10
+
+
+@pytest.mark.parametrize("backend", BACKENDS[:2])
+def test_a_run_of_more_steps_than_auto_numbers(backend, tmp_path, monkeypatch):
+    """AUTO-07p numbers a saved solution in four digits; ``x = r`` is followed to the end of its domain in more steps than those count."""
+    model = {
+        "name": "Follows",
+        "parameters": {"r": {"value": -1.0}},
+        "state_variables": {"x": {"equation": {"rhs": "r - x"}, "initial_value": -1.0}},
+    }
+    fine = {**STEPS, "ds": 1e-4, "ds_min": 1e-5, "ds_max": 1.5e-4, "max_steps": 12000}
+    monkeypatch.setitem(globals(), "STEPS", fine)
+    branch = _continue(backend, model, _free("r", -1.0, 0.2), {"source_point": "hopf:all"}, tmp_path, monkeypatch).branch
+    np.testing.assert_allclose(branch["x"], branch["param"], atol=1e-6)
+    assert branch["param"].values.max() == pytest.approx(0.2, abs=1e-3)
+    assert branch["stable"].values.all()
+
+
+@pytest.mark.parametrize("name", ["period", "stable"])
+def test_a_state_named_like_a_column_of_the_result_is_refused(name):
+    model = {"name": "M", "parameters": {"r": {"value": 0.0}}, "state_variables": {name: {"equation": {"rhs": f"r - {name}"}}}}
+    continuation = {"free_parameters": [_free("r", -1, 1)], **STEPS}
+    with pytest.raises(ValueError, match=f"'{name}'.*a column of every continuation result"):
+        SimulationExperiment(dynamics=model, continuations={"c": continuation}).run("auto-07p")

@@ -214,9 +214,8 @@ for f in ["tvbo_bif.f90", "c.ivp"]:
                 run, model=model, ICS=fp_name, names=names, periodic_orbits=cycles, codim2_curves=curves, ode=ode
             )
 
-            clear(circuit)
-
         finally:
+            clear(circuit)
             # Cleanup temp package (but not working dir — AUTO needs it during run)
             if tmpdir in sys.path:
                 sys.path.remove(tmpdir)

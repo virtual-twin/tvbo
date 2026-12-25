@@ -1062,6 +1062,9 @@ class ContinuationAdapter(BaseAdapter):
     CONTINUES_FROM_CYCLES = False
     """Whether the backend runs the branches of a periodic-orbit branch (`cycle_branches`): its folds continued in two parameters, and its cycles continued in a second parameter."""
 
+    BRANCH_COLUMNS = frozenset({"step", "param", "param2", "period", "stable", "specialpoint", "branch_id"})
+    """What a result states of each step beside the states and the freed parameters."""
+
     RENDERS_A_CONTINUATION = True
     """Whether the backend's source is a continuation's workflow, which `render_code` refuses to render for an experiment that declares none; `False` where the source is the model alone."""
 
@@ -1112,7 +1115,7 @@ class ContinuationAdapter(BaseAdapter):
         """Refuse a *continuation* of *model* that no continuation backend runs, or runs only by guessing what it asks for, naming it by *name*, else by its own.
 
         Raises:
-            ValueError: If the continuation holds a parameter on a backend that holds none (`HOLDS_PARAMETERS`); if it, or the nested continuation of one of its branches, frees a parameter *model* does not declare; if it starts by an ``initial_state.method`` other than the `START_METHODS`, ``from_branch`` among them; if it frees no parameter, or more than one, since a two-parameter continuation is a branch of a one-parameter one (`is_codim2`); if a parameter it or a branch continues in has a bound neither it nor *model* declares (`parameter_bounds`); if a branch starts from no point a backend can read (`source_point`); if a branch and its nested continuation disagree on `bothside`; or if *model* has more than one mode, an axis no continuation backend lowers into the continued system.
+            ValueError: If the continuation holds a parameter on a backend that holds none (`HOLDS_PARAMETERS`); if it, or the nested continuation of one of its branches, frees a parameter *model* does not declare; if it starts by an ``initial_state.method`` other than the `START_METHODS`, ``from_branch`` among them; if it frees no parameter, or more than one, since a two-parameter continuation is a branch of a one-parameter one (`is_codim2`); if a parameter it or a branch continues in has a bound neither it nor *model* declares (`parameter_bounds`); if a branch starts from no point a backend can read (`source_point`); if a branch and its nested continuation disagree on `bothside`; if a state or a freed parameter is named like a column of the result (`BRANCH_COLUMNS`); or if *model* has more than one mode, an axis no continuation backend lowers into the continued system.
         """
         from tvbo.utils import as_list
 
@@ -1124,6 +1127,11 @@ class ContinuationAdapter(BaseAdapter):
         if continuation is None:
             return
         label = name or getattr(continuation, "name", None) or "?"
+        freed = [str(p.name) for p in as_list(getattr(continuation, "free_parameters", None))]
+        if taken := sorted(cls.BRANCH_COLUMNS & {*map(str, model.state_variables), *freed}):
+            raise ValueError(
+                f"continuation {label!r}: {taken} names a state or a freed parameter of {model.name!r} and a column of every continuation result; rename it in the model."
+            )
         held = [str(h.parameter) for h in as_list(getattr(continuation, "held_parameters", None))]
         if held and not cls.HOLDS_PARAMETERS:
             raise ValueError(
@@ -1214,7 +1222,7 @@ class ContinuationAdapter(BaseAdapter):
         "NMX": ("max_steps", int, 1000),
         "DS": ("ds", float, 0.01),
         "DSMIN": ("ds_min", float, 1e-6),
-        "DSMAX": ("ds_max", float, 0.05),
+        "DSMAX": ("ds_max", float, 0.1),
         "EPSL": ("newton_tol", float, 1e-7),
         "EPSU": ("newton_tol", float, 1e-7),
         "ITNW": ("newton_max_iterations", int, 5),
@@ -1222,16 +1230,20 @@ class ContinuationAdapter(BaseAdapter):
     }
     """The AUTO-07p constants a continuation declares, each with its slot, its type and its value where the slot is unset. AUTO tests the Newton correction rather than the residual, so ``newton_tol`` sets both of its relative criteria, EPSL on the parameter and EPSU on the state."""
 
-    AUTO_FIXED_CONSTANTS = {"EPSS": 1e-6, "NWTN": 3, "IADS": 1, "IAD": 3, "ISP": 2, "MXBF": 50, "NPR": 1}
-    """The AUTO-07p constants of every run on both AUTO backends: how precisely it locates a special point, how it adapts, and a solution saved at every step, from which a result is read."""
+    AUTO_FIXED_CONSTANTS = {"EPSS": 1e-6, "NWTN": 3, "IADS": 1, "IAD": 3, "ISP": 2, "MXBF": 50}
+    """The AUTO-07p constants of every run on both AUTO backends: how precisely it locates a special point and how it adapts."""
+
+    AUTO_LABELS = 9000
+    """How many solutions a run saves at most. AUTO-07p writes a solution's number in four digits, and a run of more than 9999 cannot be read back."""
 
     @classmethod
     def auto_constants(cls, continuation, parent=None) -> dict:
-        """The constants of a run of *continuation* on both AUTO backends: `AUTO_FIXED_CONSTANTS`, and those it declares (`AUTO_CONSTANTS`), each slot it leaves unset taken from *parent* (`setting`)."""
+        """The constants of a run of *continuation* on both AUTO backends: `AUTO_FIXED_CONSTANTS`, and those it declares (`AUTO_CONSTANTS`), each slot it leaves unset taken from *parent* (`setting`). A result is read from the solutions a run saves, so it saves every step, or every n-th where its steps are more than `AUTO_LABELS`."""
         constants = dict(cls.AUTO_FIXED_CONSTANTS)
         for key, (slot, cast, default) in cls.AUTO_CONSTANTS.items():
             value = cls.setting(slot, continuation, parent)
             constants[key] = cast(default if value is None else value)
+        constants["NPR"] = 1 + constants["NMX"] // cls.AUTO_LABELS
         return constants
 
     @classmethod
