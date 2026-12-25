@@ -265,6 +265,8 @@ enums:
                 description: "an observation the experiment declares"
             NetworkSimulation:
                 description: "a network of more than one node"
+            MixedDynamics:
+                description: "a network whose nodes run different dynamics"
             NodeValues:
                 description: "a parameter or an initial state that a node sets for itself"
             DelayedCoupling:

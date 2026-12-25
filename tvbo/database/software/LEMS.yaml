@@ -126,6 +126,7 @@ backends:
     - CodeGeneration
     - ModelEvents
     - NetworkSimulation
+    - MixedDynamics
     - NodeValues
     - DelayedCoupling
   lems:
@@ -137,5 +138,6 @@ backends:
     - CodeGeneration
     - ModelEvents
     - NetworkSimulation
+    - MixedDynamics
     - NodeValues
     - DelayedCoupling

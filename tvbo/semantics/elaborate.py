@@ -31,6 +31,7 @@ def elaborate(experiment):
     elaborated._fill_curated_observations()
     _resolve_coupling(elaborated)
     elaborated.integration.enrich()
+    _fill_parameters_only_nodes_state(elaborated)
     elaborated._resolve_events()
     refuse_unread_stimuli(elaborated)
     elaborated._validate_network_observations()
@@ -79,6 +80,22 @@ def _resolve_coupling(experiment) -> None:
                 f"the coupling {key!r} declares no `incoming_states`, and {dynamics.name!r} flags none of its states {', '.join(dynamics.state_variables)} `coupling_variable`, so which of them the coupling transmits is not stated. Declare `incoming_states` on the coupling or flag the transmitted states `coupling_variable: true`."
             )
         coupling.incoming_states = states
+
+
+def _fill_parameters_only_nodes_state(experiment) -> None:
+    """Give a parameter its model leaves without a value the first node's, where every node running the model sets one: the nodes' values are read as departures from the model's, which a parameter without one has nothing to depart from."""
+    from tvbo.adapters.base import BaseAdapter, dynamics_library
+    from tvbo.adapters.smallscale.lowering import group_nodes_by_dynamics
+
+    models = dynamics_library(experiment)
+    for name, nodes in group_nodes_by_dynamics(
+        getattr(experiment.network, "nodes", None) or [], next(iter(models), None)
+    ).items():
+        stated = [BaseAdapter.parse_node_parameters(node) for node in nodes]
+        for key, parameter in models[name].parameters.items() if name in models else ():
+            values = [own.get(key) for own in stated]
+            if parameter.value is None and None not in values:
+                parameter.value = values[0]
 
 
 def _report_deviating_couplings(experiment) -> None:

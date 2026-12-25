@@ -69,6 +69,7 @@ backends:
     - NetworkXTopology
     - DelayHistoryBuffer
     - NetworkSimulation
+    - MixedDynamics
     - NodeValues
     - DelayedCoupling
     - DeclaredDelays

@@ -15,6 +15,8 @@ from tvbo.adapters.base import (
     BaseAdapter,
     dense_matrix,
     edge_needs,
+    node_initial_states,
+    node_parameter_arrays,
     post_step_resets,
     refuse_model_events,
     require_edge_attributes,
@@ -448,6 +450,7 @@ def to_heterogeneous_network(
     noise : Noise, optional
         The integration-level noise, which drives in each group the state variables it targets (:func:`_extract_noise`).
     """
+    import jax.numpy as jnp
     from tvboptim.experimental.network_dynamics import (
         HeterogeneousNetwork,
         NodeGroup,
@@ -488,10 +491,13 @@ def to_heterogeneous_network(
             raise ValueError(f"dynamics {dname!r} not found; pass dynamics_lib or set network.dynamics[{{dname!r}}]")
         D = dyn_obj.execute("tvboptim")
         optim_dyn[dname] = D
+        D.params.update({name: jnp.asarray(own[idxs]) for name, own in node_parameter_arrays(network, dyn_obj).items()})
+        opening = np.tile(np.reshape(D.INITIAL_STATE, (-1, 1)), len(nodes))
         groups[dname] = NodeGroup(
             dynamics=D,
             nodes=np.asarray(idxs, dtype=int),
             noise=_extract_noise(dyn_obj, noise),
+            initial_state=jnp.asarray(node_initial_states(network, dyn_obj, opening)[:, idxs]),
         )
 
     # --- collapse edges into routes keyed by (coupling name, target_var, delayed)

@@ -61,6 +61,7 @@ RUN_NEEDS = frozenset(
         "DefinedNoise",
         "Observations",
         "NetworkSimulation",
+        "MixedDynamics",
         "DelayedCoupling",
         "DeclaredDelays",
     }
@@ -71,6 +72,7 @@ RUN_NEEDS = frozenset(
 def _run_needs(experiment, need) -> None:
     """Tell *need* each of `RUN_NEEDS` that *experiment* declares."""
     from tvbo.adapters.base import declared_node_count, delay_declaration, dynamics_library
+    from tvbo.adapters.smallscale.lowering import node_dynamics_name
     from tvbo.utils import keyed_items, network_couplings, noise_processes, noise_sigmas
 
     noise = getattr(getattr(experiment, "integration", None), "noise", None)
@@ -99,6 +101,10 @@ def _run_needs(experiment, need) -> None:
     nodes = declared_node_count(network)
     if nodes > 1:
         need("NetworkSimulation", f"the network of {nodes} nodes")
+    shared = next(iter(dynamics_library(experiment)), None)
+    other = {node_dynamics_name(node, shared) for node in getattr(network, "nodes", None) or []} - {shared}
+    if other:
+        need("MixedDynamics", f"the nodes that run {', '.join(sorted(other))} beside {shared}")
     delayed = [str(key) for key, coupling in network_couplings(network).items() if getattr(coupling, "delayed", False)]
     for key in delayed:
         need("DelayedCoupling", f"coupling {key!r}")

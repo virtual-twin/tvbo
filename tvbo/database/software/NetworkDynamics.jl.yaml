@@ -73,6 +73,7 @@ backends:
     - Noise
     - NoisePerState
     - NetworkSimulation
+    - MixedDynamics
     - NodeValues
     vectorizes:
     - parameters
