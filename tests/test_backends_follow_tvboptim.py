@@ -1,4 +1,4 @@
-"""PyRates integrates the network, the stimulus and the clock an experiment declares as tvboptim does, step for step."""
+"""Every backend integrates the network, the stimulus and the clock an experiment declares as tvboptim does, step for step."""
 
 import numpy as np
 import pytest
@@ -55,8 +55,9 @@ def _experiment(
     )
 
 
-def _agree(experiment, atol=1e-12):
-    runs = [experiment.run(backend).integration.data for backend in ("pyrates", "tvboptim")]
+def _agree(experiment, atol=1e-12, backend="pyrates"):
+    pytest.importorskip({"tvb": "tvb.simulator", "python": "numpy"}.get(backend, backend))
+    runs = [experiment.run(name).integration.data for name in (backend, "tvboptim")]
     ours, reference = (np.asarray(run, dtype=float).reshape(STEPS, -1) for run in runs)
     np.testing.assert_allclose(ours, reference, rtol=0, atol=atol)
     np.testing.assert_allclose(runs[0].time, runs[1].time, atol=1e-9)
@@ -70,6 +71,7 @@ def test_a_delayed_network(method, delays, evaluation):
     _agree(_experiment(method, steps=DELAYS[delays], integration={"coupling_evaluation": evaluation}))
 
 
+@pytest.mark.parametrize("backend", ["python", "jax", "tvb", "pyrates"])
 @pytest.mark.parametrize("method", METHODS)
 @pytest.mark.parametrize(
     ("rhs", "event"),
@@ -77,13 +79,29 @@ def test_a_delayed_network(method, delays, evaluation):
         ("-a*x + c + drive", PULSE),
         ("-a*x + c + drive", {**PULSE, "nodes": [2, 0], "weights": [0.5, 2.0]}),
         ("-a*x + c", {**PULSE, "target_variable": "x"}),
+        ("-a*x + c", {**PULSE, "target_variable": "c"}),
+        ("-a*x + c + b", {**PULSE, "target_variable": "b", "nodes": [0, 1, 2], "weights": [3.0, 3.0, 3.0]}),
     ],
-    ids=["at every node", "at two nodes", "on a state"],
+    ids=["at every node", "at two nodes", "on a state", "on a coupling input", "on a parameter"],
 )
-def test_a_stimulus_after_a_transient(method, rhs, event):
-    events = {"drive": event}
-    driven = _agree(_experiment(method, rhs, events=events, transient=0.5))
-    assert np.abs(driven - _agree(_experiment(method, "-a*x + c", transient=0.5))).max() > 0.1
+def test_a_stimulus_after_a_transient(method, rhs, event, backend):
+    """A stimulus adds to a state's derivative and to what the network sends, and is any other name an equation reads."""
+
+    def run(events):
+        model = {"parameters": {"a": {"value": 1.0}, "b": {"value": 0.0}}}
+        return _agree(_experiment(method, rhs, events=events, transient=0.5, model=model), backend=backend)
+
+    driven = run({"pulse": event} if "target_variable" in event else {"drive": event})
+    if "drive" not in rhs:
+        assert np.abs(driven - run({})).max() > 0.1
+
+
+def test_two_stimuli_on_one_variable_add_up():
+    halves = {name: {**PULSE, "target_variable": "x", "weights": [0.5] * 3} for name in ("first", "second")}
+    whole = _experiment(events={"pulse": {**PULSE, "target_variable": "x"}}).run("tvboptim").integration.data
+    np.testing.assert_allclose(_experiment(events=halves).run("python").integration.data, whole, atol=1e-12)
+    with pytest.raises(NotImplementedError, match="several stimuli drive x"):
+        _experiment(events=halves).run("tvboptim")
 
 
 def test_nodes_run_one_by_one_with_and_without_a_delay():
@@ -102,7 +120,7 @@ def test_a_stimulus_reaches_a_state_in_its_own_evaluation_whatever_its_name(stat
 
 
 def test_an_input_given_in_the_call_names_no_state():
-    with pytest.raises(ValueError, match="only a stimulus event adds to"):
+    with pytest.raises(ValueError, match="has no place for an input"):
         _experiment().run("pyrates", inputs={"n0/Leaky_op/x": np.ones(STEPS)})
 
 

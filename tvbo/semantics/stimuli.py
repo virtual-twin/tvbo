@@ -21,11 +21,11 @@ def write_out_stimuli(experiment):
     from tvbo.semantics.elaborate import shared_copy
     from tvbo.templates.tvboptim.utils import active_stimulus_events
 
-    if not any(map(_is_equation_of_time, active_stimulus_events(experiment))):
+    if not any(map(is_equation_of_time, active_stimulus_events(experiment))):
         return experiment
     experiment = shared_copy(experiment)
     models = dynamics_library(experiment)
-    written = {id(event) for event in active_stimulus_events(experiment) if _is_equation_of_time(event)}
+    written = {id(event) for event in active_stimulus_events(experiment) if is_equation_of_time(event)}
     for key, event in [(str(key), event) for key, event in experiment.events.items() if id(event) in written]:
         driven = [model for model in models.values() if drives(event, model)]
         weights = _weights(event, experiment.network)
@@ -62,7 +62,7 @@ def refuse_unread_stimuli(experiment) -> None:
             )
 
 
-def _is_equation_of_time(event) -> bool:
+def is_equation_of_time(event) -> bool:
     """Whether the signal of *event* is one equation of the time, the same in every trial and with no parameter drawn at each step."""
     from tvbo.adapters.base import samples_over_time, stimulus_of_time
 

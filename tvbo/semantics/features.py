@@ -19,6 +19,7 @@ def features(experiment) -> dict[str, list[str]]:
     from tvbo.adapters.base import dynamics_library, nodes_stating_values, parameter_starts
     from tvbo.classes.network import realised_per_trial
     from tvbo.export.registry import StartKind
+    from tvbo.semantics.stimuli import is_equation_of_time
     from tvbo.utils import keyed_items
 
     needed: dict[str, list[str]] = {}
@@ -38,7 +39,8 @@ def features(experiment) -> dict[str, list[str]]:
         for name, event in keyed_items(getattr(experiment, "events", None), "events"):
             kind = str(event.event_type or "stimulus").lower()
             capability = "Stimuli" if "stimul" in kind else "PresetTimeEvents" if kind == "preset_time" else "ExperimentEvents"
-            need(capability, f"event {str(name)!r}")
+            stated = "" if capability != "Stimuli" or is_equation_of_time(event) else ", whose signal is no equation of time"
+            need(capability, f"event {str(name)!r}{stated}")
         if getattr(experiment, "stimulation", None):
             need("Stimulation", "`stimulation`, which an event of type `stimulus` states for every backend")
     for model in dynamics_library(experiment).values():

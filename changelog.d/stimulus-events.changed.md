@@ -1,0 +1,2 @@
+- The capability `ExperimentEvents` is one for events a condition triggers. A stimulus integrated as an input of its own is `Stimuli`, an event at listed times `PresetTimeEvents`, and the `stimulation` of an experiment, which only TVB reads, `Stimulation`. PyRates no longer takes `stimulation`: declare a stimulus event.
+- Two stimuli on one variable are refused by tvboptim, which kept the last. The other backends add them.
