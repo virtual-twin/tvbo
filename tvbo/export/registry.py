@@ -171,15 +171,15 @@ _EQUATIONS = frozenset({"rhs", "condition", "expression"})
 
 @cache
 def _equation_functions() -> frozenset[str]:
-    """The functions any equation may call beside those of mathematics: the array vocabulary, NumPy's element-wise functions and the differential operators of a field equation."""
+    """The functions any equation may call beside those of mathematics: the array vocabulary, the choices by a condition, NumPy's element-wise functions and the differential operators of a field equation."""
     import numpy as np
 
     from tvbo.codegen.code import _MODULE_ARRAY_FUNCTIONS
-    from tvbo.parse.expression import ARRAY_FUNCTIONS
+    from tvbo.parse.expression import _CHOICES, ARRAY_FUNCTIONS
     from tvbo.templates.pde.utils import _OPERATOR_NAMES
 
     elementwise = {name for name, function in vars(np).items() if isinstance(function, np.ufunc)}
-    named = {*ARRAY_FUNCTIONS, *_MODULE_ARRAY_FUNCTIONS, *_OPERATOR_NAMES, *elementwise}
+    named = {*ARRAY_FUNCTIONS, *_CHOICES, *_MODULE_ARRAY_FUNCTIONS, *_OPERATOR_NAMES, *elementwise}
     return frozenset({*named, "iround", "cross", "norm", "bandpass"})
 
 
