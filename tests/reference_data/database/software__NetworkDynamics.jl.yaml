@@ -67,6 +67,7 @@ backends:
     - Noise
     - NoisePerState
     - NetworkSimulation
+    - NodeValues
     vectorizes:
     - parameters
 modules:
