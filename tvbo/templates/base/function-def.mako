@@ -193,13 +193,10 @@ def ${func.name}(${signature}):\
     cse_setup = None
     cse_final = None
     if equation_body:
-        is_slicing = '[' in rhs and ('::' in rhs or ':' in rhs)
-        if render_func_cse is not None and not is_slicing:
+        if render_func_cse is not None:
             cse_setup, cse_final = render_func_cse(func)
         elif render_func is not None:
             body = render_func(func)
-        elif is_slicing:
-            body = rhs  # raw Python slicing - use as-is
         else:
             body = render_expression(rhs, format=format, user_functions=user_functions, parameters=all_param_names, laid_axes=laid_axes)
 %>\
@@ -560,8 +557,6 @@ def ${func.name}(${signature}):
     rhs = get_equation_rhs(func)
     if render_func is not None:
         body = render_func(func)
-    elif rhs and '[' in rhs and ('::' in rhs or ':' in rhs):
-        body = rhs
     elif rhs:
         body = render_expression(rhs, format=format, user_functions=user_functions or {}, parameters=argument_names(func))
     else:
@@ -575,9 +570,7 @@ ${body}\
     """Generate a lambda expression for the function."""
     args = get_func_args(func)
     rhs = get_equation_rhs(func)
-    if rhs and '[' in rhs and ('::' in rhs or ':' in rhs):
-        body = rhs
-    elif rhs:
+    if rhs:
         body = render_expression(rhs, format=format, user_functions=user_functions or {}, parameters=args)
     else:
         body = 'None'

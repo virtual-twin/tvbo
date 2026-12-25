@@ -43,7 +43,7 @@ AXIS_ARGUMENTS: dict[str, int] = {
     "squeeze": 1,
     "diff": 2,
     "positions": 1,
-    **dict.fromkeys(MODULE_REDUCTIONS, 1),
+    **dict.fromkeys((*MODULE_REDUCTIONS, "norm"), 1),
 }
 """For each primitive that takes an axis, the position of that argument. The axis is an integer literal or the name of one of its operand's axes."""
 
@@ -364,9 +364,31 @@ def _value(d, node):
     return value if value.is_Number and value.is_finite else None
 
 
+def counts_from_end(bound) -> bool:
+    """Whether the *bound* of a slice is a negative number, which counts from the end of the axis."""
+    return bool(sympify(bound).is_negative)
+
+
+def may_count_from_end(bound) -> bool:
+    """Whether the sign of the *bound* of a slice depends on the values in it, as that of ``1 - n`` and of ``-n`` does, which is 0 for ``n = 0``: it subtracts something, and from no length of an axis."""
+    terms = sp.Add.make_args(sympify(bound))
+    subtracted = [term.as_coeff_Mul()[0] < 0 for term in terms]
+    from_length = any(
+        getattr(call.func, "__name__", None) == "shape"
+        for term, minus in zip(terms, subtracted, strict=True)
+        if not minus
+        for call in term.atoms(sp.Function)
+    )
+    return any(subtracted) and not from_length
+
+
 def _bound(d, node) -> int | None:
-    """*node* as an integer (:func:`_value`); ``None`` where it is not one."""
+    """*node* as an integer (:func:`_value`); ``None`` where it is not one. A negative one that is not written as one (:func:`counts_from_end`, :func:`may_count_from_end`) is refused, since the code printed for it holds the expression and not its sign."""
     value = _value(d, node)
+    if value is not None and value.is_Integer and value < 0 and not (counts_from_end(node) or may_count_from_end(node)):
+        raise ValueError(
+            f"The bound {node} is {value} here; only a bound written as a negative number counts from the end of an axis."
+        )
     return int(value) if value is not None and value.is_Integer else None
 
 
@@ -376,13 +398,15 @@ def _slicing(signature: str, bounds: list):
 
 
 def _sliced(labels, signature: str, start, stop=None, step=None):
-    """*labels* sliced ``start:stop:step``; ``None`` where they are unknown. Where the axis' size is known, a bound outside ``[0, size]`` and a step below 1 are refused, naming the bound, since the printed gather reads such a bound otherwise than a Python slice does."""
+    """*labels* sliced ``start:stop:step``; ``None`` where they are unknown. Where the axis' size is known, a negative bound counts from the end, and a bound outside the axis and a step below 1 are refused, naming the bound, since the printed gather reads such a bound otherwise than a Python slice does."""
     size = _size(labels)
     if size is None:
         return None
     for name, value in (("start", start), ("stop", stop)):
-        if value is not None and not 0 <= value <= size:
-            raise ValueError(f"{signature}: {name} {value} is outside an axis of {size} entries; a bound lies in [0, {size}].")
+        if value is not None and not -size <= value <= size:
+            raise ValueError(
+                f"{signature}: {name} {value} is outside an axis of {size} entries; a bound lies in [-{size}, {size}]."
+            )
     if step is not None and step < 1:
         raise ValueError(f"{signature}: step {step} must be at least 1.")
     cut = slice(start, stop, step)
@@ -622,13 +646,13 @@ _RULES: dict[str, Callable] = {
     "percentile": _percentile,
     "corrcoef": _corrcoef,
     "positions": _positions,
-    **{name: _module_reduction(name) for name in MODULE_REDUCTIONS},
+    **{name: _module_reduction(name) for name in (*MODULE_REDUCTIONS, "norm")},
     "ravel": _raveled,
     "broadcast_axes": _broadcast_axes,
 }
 """How each array primitive's axes, and the labels along them, follow from its operands'. A reduction drops its axis (``argmax``, ``median``, ``sum``, ``mean`` and the rest with no axis reduce every axis, as numpy's do); ``ravel(x, name)`` lays every entry along one axis of that name; a slice keeps the labels it takes (:func:`_sliced`); ``diff`` keeps the later sample of each difference and ``sort`` leaves its axis :class:`Unlabelled`; a gather, window or contraction keeps its axis with labels unknown (:func:`_relabelled`); ``take(x, idx)``, which the printers emit without an axis, lies on ``idx``'s axes and labels; a window function (``hann``, ``tukey``, ``get_window``) lies on one :data:`SAMPLE` axis. A primitive of the vocabulary with no rule (``upper_triangle``, ``off_diagonal``, ``diag``, ``eigvals``, ``scatter_sum``, the samplers, the graph constructors) has axes no name describes, so its value is unknown here and an observation built on it declares its ``dims:``. ``squeeze`` without an axis is unknown too, since which axes have length 1 is not in their names."""
 
-_ELEMENTWISE = frozenset({"abs", "clip", "round", "isclose", "isfinite", "log10"})
+_ELEMENTWISE = frozenset({"abs", "clip", "round", "isclose", "isfinite", "log10", "where", "take_where"})
 """The array primitives that act entry by entry, so their axes are those of an elementwise combination of their operands."""
 
 MOVING = frozenset(
@@ -799,9 +823,11 @@ def broadcast_by_name(expr, env: Mapping[str, Dims | None], calls: Calls | None 
 
 
 def _truth_operands(node) -> list[bool]:
-    """Which operands of *node* stand as truth values: the conditions of a ``Piecewise``, laid after each value as its arguments are flattened, and every operand of a logical combination."""
+    """Which operands of *node* stand as truth values: the conditions of a ``Piecewise``, laid after each value as its arguments are flattened, the condition of a ``where`` and the mask of a ``take_where``, and every operand of a logical combination."""
     if isinstance(node, sp.Piecewise):
         return [False, True] * len(node.args)
+    if (at := {"where": 0, "take_where": 1}.get(node.func.__name__)) is not None:
+        return [position == at for position in range(len(node.args))]
     return [isinstance(node, sp.logic.boolalg.BooleanFunction)] * len(node.args)
 
 
