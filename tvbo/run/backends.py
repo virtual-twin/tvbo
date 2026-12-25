@@ -2,7 +2,7 @@
 
 `BACKENDS` is the table `tvbo.run.workflow.plan` consults: `BackendSpec.vectorize_axes` decides which sweep axes stay inside one backend invocation (vmap, EnsembleProblem, batched solve) and which a workflow engine fans out as separate tasks, and `tvbo run --shard` slices only the axes a backend vectorises. It is a plain Python table, so importing it pulls in neither ``rdflib`` nor ``owlready2``.
 
-Task and capability names are the ``tvbo:SimulationTask`` and ``tvbo:BackendCapability`` individuals of ``ontology/tvb-o-axioms.ttl`` (section 4.1). The table is written by hand rather than read from that file, and the ontology declares no vectorisable axes, so the ontology is the vocabulary here and not the source of the values.
+Task, capability and method names are the ``tvbo:SimulationTask``, ``tvbo:BackendCapability`` and ``tvbo:Integrator`` individuals of ``ontology/tvb-o-axioms.ttl`` (section 4.1). The table is written by hand rather than read from that file, which declares no vectorisable axes; tasks, capabilities and methods are held to its statements by ``tests/test_backend_methods.py``, so a backend that gains one states it in both.
 """
 
 from __future__ import annotations
@@ -20,7 +20,10 @@ AXIS_KINDS = (
 
 @dataclass(frozen=True)
 class BackendSpec:
-    """Static description of a backend's capabilities."""
+    """Static description of a backend's capabilities.
+
+    *methods* are the integration methods it steps by (``tvbo:integratesBy``) under their canonical names, none for a backend that integrates nothing forward, and *solvers* its engine's own solvers that no tvbo method names, taken by the engine's name.
+    """
 
     name: str  # canonical key, lowercase
     label: str  # human label
@@ -28,6 +31,12 @@ class BackendSpec:
     capabilities: frozenset[str]  # tvbo:BackendCapability member labels
     vectorize_axes: frozenset[str] = frozenset()  # axes the backend can pack inside one job
     aliases: tuple[str, ...] = ()
+    methods: frozenset[str] = frozenset()
+    solvers: frozenset[str] = frozenset()
+
+    def integrates_by(self, method: str) -> bool:
+        """Whether this backend steps by *method*, a canonical name: one of `methods` or `solvers`, any solver where it provides DifferentialEquations.jl's, and any at all where it states none."""
+        return not self.methods or method in self.methods | self.solvers or "DiffEqIntegrators" in self.capabilities
 
     def can_vectorize(self, axis_kind: str) -> bool:
         """Whether a sweep axis of *axis_kind* (one of `AXIS_KINDS`) can stay inside one invocation of this backend."""
@@ -38,21 +47,66 @@ class BackendSpec:
         return task in self.tasks
 
 
-# Task and capability names are ontology/tvb-o-axioms.ttl §4.1 individuals; vectorize_axes are the planner's own.
+FIXED_STEP = frozenset({"Euler", "Heun", "RungeKutta4thOrder"})
+
+# Task, capability and method names are ontology/tvb-o-axioms.ttl §4.1 individuals; vectorize_axes are the planner's own.
 BACKENDS: dict[str, BackendSpec] = {
     "jax": BackendSpec(
         name="jax",
         label="JAX",
-        tasks=frozenset({"ODEIntegration", "SDEIntegration", "ParameterExploration", "GradientBasedOptimization"}),
-        capabilities=frozenset({"Autodiff", "JITCompilation", "GPUSupport", "VectorizedRNG", "CodeGeneration"}),
+        tasks=frozenset(
+            {
+                "ODEIntegration",
+                "DDEIntegration",
+                "SDEIntegration",
+                "SDDEIntegration",
+                "ParameterExploration",
+                "GradientBasedOptimization",
+            }
+        ),
+        capabilities=frozenset(
+            {
+                "Autodiff",
+                "JITCompilation",
+                "GPUSupport",
+                "VectorizedRNG",
+                "DelayHistoryBuffer",
+                "CodeGeneration",
+                "DeclaredScheme",
+            }
+        ),
         vectorize_axes=frozenset({"parameters", "initial_conditions", "noise_seed"}),
+        aliases=("autodiff",),
+        methods=FIXED_STEP,
     ),
     "tvboptim": BackendSpec(
         name="tvboptim",
         label="tvboptim",
-        tasks=frozenset({"ODEIntegration", "SDEIntegration", "GradientBasedOptimization"}),
-        capabilities=frozenset({"Autodiff", "JITCompilation", "StochasticSolver", "CodeGeneration"}),
+        tasks=frozenset(
+            {
+                "ODEIntegration",
+                "DDEIntegration",
+                "SDEIntegration",
+                "SDDEIntegration",
+                "ParameterExploration",
+                "GradientBasedOptimization",
+                "ConductionSpeedInference",
+            }
+        ),
+        capabilities=frozenset(
+            {
+                "Autodiff",
+                "JITCompilation",
+                "StochasticSolver",
+                "DelayHistoryBuffer",
+                "InterpolatedDelays",
+                "StaticDelayBuffer",
+                "CodeGeneration",
+            }
+        ),
         vectorize_axes=frozenset({"parameters", "initial_conditions", "noise_seed", "subjects"}),
+        aliases=("tvb-optim",),
+        methods=FIXED_STEP | {"Dopri5", "Tsit5"},
     ),
     "pyrates": BackendSpec(
         name="pyrates",
@@ -60,13 +114,18 @@ BACKENDS: dict[str, BackendSpec] = {
         tasks=frozenset({"ODEIntegration", "DDEIntegration"}),
         capabilities=frozenset({"CodeGeneration", "NetworkXTopology", "DelayHistoryBuffer"}),
         vectorize_axes=frozenset({"parameters"}),
+        methods=frozenset({"Euler", "Heun"}),
+        solvers=frozenset({"scipy"}),
     ),
     "tvb": BackendSpec(
         name="tvb",
         label="TVB",
         tasks=frozenset({"ODEIntegration", "DDEIntegration", "SDEIntegration", "SDDEIntegration", "ParameterExploration"}),
-        capabilities=frozenset({"NumPyExecution", "BuiltinModelLibrary", "DelayHistoryBuffer", "StochasticSolver"}),
+        capabilities=frozenset(
+            {"NumPyExecution", "BuiltinModelLibrary", "DelayHistoryBuffer", "StochasticSolver", "DeclaredScheme"}
+        ),
         vectorize_axes=frozenset(),  # everything fans out
+        methods=FIXED_STEP,
     ),
     "networkdynamics": BackendSpec(
         name="networkdynamics",
@@ -74,7 +133,8 @@ BACKENDS: dict[str, BackendSpec] = {
         tasks=frozenset({"ODEIntegration", "DDEIntegration", "SDEIntegration", "SDDEIntegration", "ParameterExploration"}),
         capabilities=frozenset({"JuliaJIT", "DiffEqIntegrators", "DelayHistoryBuffer", "StochasticSolver", "StiffSolver"}),
         vectorize_axes=frozenset({"parameters"}),
-        aliases=("nd",),
+        aliases=("nd", "networkdynamics.jl"),
+        methods=FIXED_STEP | {"Dopri5", "Dopri853", "VODE", "Identity", "Tsit5"},
     ),
     "bifurcationkit": BackendSpec(
         name="bifurcationkit",
@@ -83,20 +143,32 @@ BACKENDS: dict[str, BackendSpec] = {
         capabilities=frozenset({"ContinuationSolver", "JuliaJIT"}),
         vectorize_axes=frozenset({"parameters"}),
     ),
-    "numpy": BackendSpec(
-        name="numpy",
-        label="NumPy",
-        tasks=frozenset({"ODEIntegration", "SDEIntegration"}),
-        capabilities=frozenset({"NumPyExecution"}),
+    "python": BackendSpec(
+        name="python",
+        label="Python (NumPy)",
+        tasks=frozenset({"ODEIntegration", "DDEIntegration"}),
+        capabilities=frozenset({"NumPyExecution", "DelayHistoryBuffer", "DeclaredScheme"}),
         vectorize_axes=frozenset(),
+        aliases=("numpy",),
+        methods=FIXED_STEP,
     ),
     "brian2": BackendSpec(
         name="brian2",
         label="Brian2",
-        tasks=frozenset({"ODEIntegration", "EventDrivenIntegration"}),
+        tasks=frozenset({"ODEIntegration", "SDEIntegration", "EventDrivenIntegration"}),
         capabilities=frozenset({"SpikingSimulation", "NumPyExecution", "CodeGeneration"}),
         vectorize_axes=frozenset(),  # a sweep fans out into per-cell runs
         aliases=("brian",),
+        methods=frozenset({"Euler"}),
+    ),
+    "neuroml": BackendSpec(
+        name="neuroml",
+        label="jNeuroML",
+        tasks=frozenset({"ODEIntegration", "EventDrivenIntegration"}),
+        capabilities=frozenset({"SpikingSimulation", "CodeGeneration"}),
+        vectorize_axes=frozenset(),
+        aliases=("nml", "lems"),
+        methods=frozenset({"Euler"}),
     ),
 }
 
@@ -110,6 +182,40 @@ def resolve_backend(name: str) -> BackendSpec:
         if key in spec.aliases:
             return spec
     raise ValueError(f"Unknown backend {name!r}. Known: {', '.join(sorted(BACKENDS))}.")
+
+
+def backend_name(name: str) -> str:
+    """The canonical key of the backend *name* names or is an alias of, or *name* itself where `BACKENDS` does not hold it."""
+    try:
+        return resolve_backend(name).name
+    except ValueError:
+        return name
+
+
+def refuse_unoffered_method(experiment, backend: str, solver: str | None = None) -> None:
+    """Raise where *backend* does not integrate by the method *experiment* declares, or takes by the schema's default (`BackendSpec.integrates_by`), or by the *solver* a run asks for in its place: the one check the planner, `render` and the run path share. An experiment that writes its scheme out (`IntegratorBehaviour.states_own_scheme`) passes on a backend that steps by it, and a backend `BACKENDS` does not hold is not checked."""
+    from tvbo.adapters.base import BaseAdapter
+
+    spec = BACKENDS.get(backend_name(backend))
+    if spec is None:
+        return
+    integration = getattr(experiment, "integration", None)
+    method = BaseAdapter.canonical_integration_method(solver or BaseAdapter.declared_integration(integration, "method"))
+    if spec.integrates_by(method) or (
+        integration and "DeclaredScheme" in spec.capabilities and integration.states_own_scheme()
+    ):
+        return
+    if solver:
+        stated = "the solver this run asks for"
+    elif getattr(integration, "method", None) and "method" in integration.model_fields_set:
+        stated = "the method this experiment declares"
+    else:
+        stated = "the method this experiment takes by default"
+    others = ", ".join(sorted(other.name for other in BACKENDS.values() if method in other.methods))
+    raise NotImplementedError(
+        f"the {spec.name} backend integrates by {', '.join([*sorted(spec.methods), *sorted(spec.solvers)])}, and not by {method}, {stated}. "
+        f"Declare a method it offers under `integration`{f', or run the experiment on a backend that integrates by {method} ({others})' if others else ''}."
+    )
 
 
 def effective_backend(experiment, requested: str | None = None) -> str:

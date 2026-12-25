@@ -107,3 +107,39 @@ def test_a_fit_keeps_the_gradient_window_of_the_experiment():
 def test_a_fit_that_states_what_it_takes_from_the_run_is_refused(slot, value):
     with pytest.raises(NotImplementedError, match=f"optimization 'fit' states its own {slot}"):
         SimulationExperiment(**_spec({slot: value})).render_code("tvboptim")
+
+
+@pytest.mark.parametrize("slot", ["duration", "method", "step_size"])
+def test_a_slot_a_fit_writes_as_null_is_not_stated(slot):
+    stated = {"method": "Heun", "duration": STEP * STEPS, slot: None}
+    experiment = SimulationExperiment(**_spec(stated))
+    integration = experiment.fit_integration(experiment.optimizations["fit"])
+    assert getattr(integration, slot) == getattr(experiment.integration, slot)
+    experiment.render_code("tvboptim")
+
+
+def test_a_step_the_experiment_writes_as_null_is_the_schema_s_default():
+    experiment = SimulationExperiment(**_spec({"method": "Heun"}))
+    experiment.integration.step_size = None
+    default = type(experiment.integration)().step_size
+    assert experiment.fit_integration(experiment.optimizations["fit"]).step_size == default
+
+
+def test_a_clock_stated_as_the_default_the_experiment_leaves_out_is_the_same_clock(recwarn):
+    experiment = SimulationExperiment(**_spec({"method": "Heun", "time_unit": "ms"}))
+    assert experiment.fit_integration(experiment.optimizations["fit"]).time_unit == "ms"
+    assert not [warning for warning in recwarn if "optimization 'fit'" in str(warning.message)]
+
+
+def test_a_record_saved_with_every_slot_names_the_defaults_it_integrates_by():
+    """Euler and the experiment's tolerances would be overridden by the Heun and the 1e-10 a saved fit holds unasked, so they are named."""
+    spelled_out = {"method": "Heun", "abs_tol": 1e-10, "rel_tol": 1e-10, "transient_time": 0.0, "block_size": 1000}
+    experiment = SimulationExperiment(**_spec(spelled_out, abs_tol=1e-6))
+    with pytest.warns(UserWarning, match="integrates by the schema's default for method, abs_tol, which its record holds"):
+        assert experiment.fit_integration(experiment.optimizations["fit"]).method == "Heun"
+
+
+def test_a_default_a_fit_states_by_itself_raises_no_warning(recwarn):
+    experiment = SimulationExperiment(**_spec({"method": "heun"}))
+    experiment.fit_integration(experiment.optimizations["fit"])
+    assert not [warning for warning in recwarn if "optimization 'fit'" in str(warning.message)]

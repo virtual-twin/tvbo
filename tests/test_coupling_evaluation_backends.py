@@ -107,7 +107,7 @@ def test_jax_follows_tvboptim_under_each_coupling_evaluation(method):
 def test_the_graph_runner_refuses_per_stage_and_a_method_with_no_update_expression():
     with pytest.raises(NotImplementedError, match="the Python graph runner computes each node's input once per step"):
         _experiment("Heun", "per_stage", duration=0.2).run(format="python")
-    with pytest.raises(ValueError, match="'Dopri5' has none"):
+    with pytest.raises(NotImplementedError, match="and not by Dopri5"):
         _experiment("Dopri5", duration=0.2).run(format="python")
 
 

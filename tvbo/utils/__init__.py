@@ -469,7 +469,7 @@ INTEGRATION_METHODS = {
 
 The canonical key is the entry in ``tvbo/database/integrators/`` and the label of the ontology class carrying the method's symbolic form; the tuple holds the spellings a recipe may write instead. The key itself and its lowercase form are always accepted, so only genuinely different spellings are listed — ``rk4`` for ``RungeKutta4thOrder``, the ``Deterministic``/``Stochastic`` suffixes a TVB import writes (in tvbo a method is stochastic because noise is declared, not because it is spelled so).
 
-``Tsit5`` has no entry in the database and no ontology class: it is an adaptive solver a backend supplies, with no closed-form update expression to render.
+``Tsit5`` has no entry in the database, and the ontology holds only its name: it is an adaptive solver a backend supplies, with no closed-form update expression to render.
 """
 
 _INTEGRATION_ALIASES = {

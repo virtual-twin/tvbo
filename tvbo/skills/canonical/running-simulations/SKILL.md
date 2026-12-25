@@ -139,7 +139,7 @@ code = exp.render_code("jax")  # render code WITHOUT executing (export)
 | `tvb` | `pip install tvbo[tvb]` | TVB's curated neural-mass models & monitors |
 | `pyrates` | `pip install tvbo[pyrates]` | Rate-coded models + numerical continuation |
 | `julia` | `pip install tvbo[julia]` | DifferentialEquations.jl, ModelingToolkit, NetworkDynamics |
-| `numpy` | in core | Reference / debugging |
+| `python` (alias `numpy`) | in core | Reference / debugging |
 | `neuroml` | `pip install tvbo[neuroml]` | Multi-compartment models via NEURON/LEMS |
 
 Discover installed backends with `from tvbo.run.backends import list_backends`.

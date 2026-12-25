@@ -294,10 +294,10 @@ class TestNeuroMLRun:
 
     @pytest.mark.parametrize("method", ["Heun", "rk4"])
     def test_a_method_other_than_euler_is_refused(self, method):
-        """JNeuroML steps by Euler whatever a LEMS file asks for, so a run by another method is refused by name, while its model still exports."""
+        """A run by another method than jNeuroML's Euler is refused by name, while its model still exports."""
         exp = SimulationExperiment.from_file(_RUN_EXPERIMENT)
         exp.integration.method = method
-        with pytest.raises(NotImplementedError, match="steps by Euler, so the (Heun|RungeKutta4thOrder)"):
+        with pytest.raises(NotImplementedError, match="integrates by Euler, and not by (Heun|RungeKutta4thOrder)"):
             exp.run("neuroml")
         assert "<Simulation " in exp.render("lems")
 

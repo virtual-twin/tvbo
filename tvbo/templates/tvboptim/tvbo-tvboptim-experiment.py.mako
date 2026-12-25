@@ -531,8 +531,7 @@ optimizer_hyperparams = optimization_stages[0]['hyperparameters'] if optimizatio
 
 # The integration of the fit's own solves, None where it runs the experiment's.
 opt_integration = experiment.fit_integration(optim_list[0]) if optim_list else None
-opt_has_custom_integration = opt_integration is not None
-if opt_has_custom_integration:
+if opt_integration is not None:
     opt_dt, opt_t1 = float(opt_integration.step_size), float(opt_integration.duration)
     opt_solver_import, opt_solver_class = solver_source(opt_integration.method, opt_integration)
     opt_solver = f"get_solver(block_size={solver_block}, solver_kwargs=dict({resolve_solver_kwargs(opt_integration, opt_dt)}), solver_class={opt_solver_class})"
@@ -1240,7 +1239,7 @@ for _opt in optim_list:
 has_nsga2 = any(e.get('strategy') == 'nsga2' for e in explorations)
 has_warmstart = any(e.get('sweep_seeding') == 'from_previous' for e in explorations)
 has_refine = len(refine_infos) > 0
-if has_refine and opt_has_custom_integration:
+if has_refine and opt_integration is not None:
     raise NotImplementedError(f"optimization {optim_list[0].name!r} refines the points of an exploration, which runs at the experiment's integration, and states an integration of its own. Leave it out.")
 refine_info = list(refine_infos.values())[0] if refine_infos else None
 if timing:
@@ -1333,7 +1332,7 @@ from tvboptim.experimental.network_dynamics.graph import DenseGraph, SparseGraph
 from jax.experimental.sparse import BCOO
 % endif
 ${solver_import}
-% if opt_has_custom_integration and opt_solver_import != solver_import:
+% if opt_integration is not None and opt_solver_import != solver_import:
 ${opt_solver_import}
 % endif
 % if has_state_bounds:
@@ -4431,7 +4430,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
 % endif
 
 ## Consumed by every algorithm, and by optimization unless it refines or integrates its own.
-<% _needs_initial_state = bool(algorithms_list) or (has_optimization and not has_refine and (opt_depends_on or not opt_has_custom_integration)) %>\
+<% _needs_initial_state = bool(algorithms_list) or (has_optimization and not has_refine and (opt_depends_on or opt_integration is None)) %>\
 % if _needs_initial_state:
     # Starting point for the algorithms and optimization below, before either modifies `state`.
     initial_state = copy.deepcopy(state)
@@ -5064,7 +5063,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
             # Refine reuses the base run's own model_fn — the same window, settle included — so the loss is byte-identical to the one Stage 0 evaluated.
             _opt_model_fn = model_fn
 % else:
-% if opt_has_custom_integration:
+% if opt_integration is not None:
             # Prepare fresh model_fn and state for optimization
             _log(f"  Preparing optimization model (t1=${opt_t1}ms, dt=${opt_dt}ms, solver=${opt_solver_class})")
 % if opt_depends_on:

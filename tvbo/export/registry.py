@@ -72,6 +72,8 @@ class ExportFormat:
     timing: bool = False
     # How this backend draws a noise the experiment declares: "per_state" an amplitude per state variable, "shared" one amplitude for every state variable it drives, "own" only the amplitude a state variable declares itself, "none" no noise at all (`refuse_undrawn_noise`); None leaves it unchecked.
     noise: str | None = None
+    # Whether the file it writes says by which method to integrate (`tvbo.run.backends.refuse_unoffered_method`).
+    states_method: bool = True
 
     def to_public_dict(self) -> dict[str, Any]:
         """Serialisable view (without the renderer callable)."""
@@ -489,6 +491,7 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     """
     from tvbo.adapters.base import dynamics_library
     from tvbo.codegen.code import refuse_reserved_names
+    from tvbo.run.backends import refuse_unoffered_method
     from tvbo.run.cells import refuse_unexpanded_run_cells
     from tvbo.utils import keyed_items
 
@@ -504,6 +507,8 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     refuse_unapplied_model_events(experiment, fmt.key)
     refuse_unhonoured_timing(experiment, fmt.key)
     refuse_undrawn_noise(experiment, fmt.key)
+    if fmt.states_method:
+        refuse_unoffered_method(experiment, fmt.key)
     if fmt.parameter_starts is not None:
         refuse_unexpanded_run_cells(experiment)
     refuse_code_in_record(experiment, fmt.key)

@@ -3596,7 +3596,7 @@ class NeuroMLAdapter(BaseAdapter):
 
         Raises:
             ValueError: If *backend* is not a supported name.
-            NotImplementedError: If the experiment integrates by another method than Euler, the schema's default Heun included: a LEMS file states a step and no method, so the simulator it is handed to steps by its own, jNeuroML by Euler.
+            NotImplementedError: If jNeuroML does not integrate by the experiment's method (`tvbo.run.backends.refuse_unoffered_method`), which the LEMS file tvbo writes does not name.
             RuntimeError: If the downstream simulator fails.
         """
         import tempfile
@@ -3606,16 +3606,12 @@ class NeuroMLAdapter(BaseAdapter):
         import xarray as xr
 
         from tvbo.data.types import ExperimentResult, SimulationResult
+        from tvbo.run.backends import refuse_unoffered_method
 
         backend = backend.lower()
         if backend not in self._BACKENDS:
             raise ValueError(f"Unknown NeuroML backend {backend!r}. Supported: {', '.join(sorted(self._BACKENDS))}")
-        method = self.get_integration_info()["method"]
-        if method != "Euler":
-            raise NotImplementedError(
-                f"a LEMS file names no integration method and jNeuroML, the reference simulator of the format, steps by Euler, so the {method} this experiment integrates by would be ignored. "
-                "Declare `method: euler` under `integration`, or run it on a backend that integrates by the method declared (tvboptim, jax, python, pyrates)."
-            )
+        refuse_unoffered_method(self.experiment, "neuroml")
 
         uses_std = self.experiment and self.experiment.dynamics and _uses_neuroml_types(self.experiment.dynamics)
 

@@ -266,8 +266,9 @@ def _split_names_run(network):
     """A PyRates run over *network* of one model whose state variable ``x_1`` carries an underscore."""
     model = _leaky("x_1", "-{x}", inputs=(), marked=False)
     model["state_variables"]["y"] = {"equation": {"rhs": "x_1 - y"}, "initial_value": 0.0}
-    integration = {"method": "Heun", "step_size": STEP, "duration": STEP * STEPS}
-    return SimulationExperiment(dynamics=model, integration=integration, **network).run("pyrates").integration.data
+    return (
+        SimulationExperiment(dynamics=model, integration=_experiment().integration, **network).run("pyrates").integration.data
+    )
 
 
 def test_a_node_label_opening_another_keeps_both_nodes_apart():
@@ -313,8 +314,8 @@ def test_a_derived_output_of_one_node_is_computed_from_its_states(network):
         output=["rate", "scaled"],
         autonomous=False,
     )
-    integration = {"method": "Heun", "step_size": STEP, "duration": STEP * STEPS}
-    data = SimulationExperiment(dynamics=model, integration=integration, **network).run("pyrates").integration.data
+    experiment = SimulationExperiment(dynamics=model, integration=_experiment().integration, **network)
+    data = experiment.run("pyrates").integration.data
     assert data.sizes["node"] == 1
     np.testing.assert_allclose(data.sel(variable="rate"), 1.5 * data.sel(variable="x"), rtol=1e-12)
     np.testing.assert_allclose(data.sel(variable="scaled"), 1.5 * data.time * data.sel(variable="x"), rtol=1e-9)
@@ -340,3 +341,56 @@ def test_an_output_of_a_value_the_run_does_not_record_is_nan_with_a_warning(dela
         data = _experiment(delay, model=_leaky(**SEEN)).run("pyrates", inputs=inputs).integration.data
     assert np.isnan(data.sel(variable="seen", node="node_0")).all()
     assert np.isfinite(data.sel(variable="x")).all()
+
+
+@pytest.mark.parametrize("directed", [{}, {"directed": True}], ids=["unstated", "directed"])
+def test_an_output_receives_over_the_edges_the_circuit_holds(directed):
+    """What an output reads as received is what the run fed the node, as the slope of its state says, whichever way the edge is stated and with no coupling declared."""
+    pytest.importorskip("pyrates")
+    received = _leaky(derived_variables={"seen": {"equation": {"rhs": "c"}}}, output=["x", "seen"])
+    network = {
+        "nodes": [{"id": i, "dynamics": "Leaky"} for i in range(2)],
+        "edges": [{"source": 0, "target": 1, "parameters": {"weight": 2.0}, **directed}],
+        "dynamics": {"Leaky": received},
+    }
+    data = SimulationExperiment(network=network, integration=_experiment().integration).run("pyrates").integration.data
+    x, seen = (data.sel(variable=name).values for name in ("x", "seen"))
+    slope = (x[2:] - x[:-2]) / (2 * STEP)
+    np.testing.assert_allclose(seen[1:-1], slope + x[1:-1], atol=1e-3)
+    assert seen[:, 1].min() > 0.01
+
+
+def test_an_output_that_reads_a_sent_value_a_signal_drives_is_nan():
+    """Over a network of two models that declares no coupling, a node sends its first output, here ``r = x + I_ext``; once a signal drives ``I_ext``, the value it is declared at is not what was sent."""
+    pytest.importorskip("pyrates")
+    sender = _leaky(
+        inputs=(),
+        rhs="-0.1*{x}",
+        parameters={"I_ext": {"value": 1.0}},
+        derived_variables={"r": {"equation": {"rhs": "x + I_ext"}}},
+        output=["r"],
+    )
+    network = {
+        "nodes": [{"id": 0, "dynamics": "Sender"}, {"id": 1, "dynamics": "Leaky"}],
+        "edges": [{"source": 0, "target": 1, "directed": True, "parameters": {"weight": 1.0}}],
+        "dynamics": {"Sender": {**sender, "name": "Sender"}, "Leaky": _leaky(**SEEN)},
+    }
+    experiment = SimulationExperiment(network=network, integration=_experiment().integration)
+    data = experiment.run("pyrates").integration.data
+    x, sent = data.sel(variable="x", node="node_1"), data.sel(variable="r", node="node_0")
+    np.testing.assert_allclose(data.sel(variable="seen", node="node_1"), x + sent, rtol=1e-12)
+    with pytest.warns(UserWarning, match="output 'seen' of node 'node_1' is NaN: it reads c"):
+        driven = experiment.run("pyrates", inputs={"node_0/Sender_op/I_ext": np.full(STEPS, 5.0)}).integration.data
+    assert np.isnan(driven.sel(variable="seen", node="node_1")).all()
+
+
+@pytest.mark.parametrize("outputs", [{"first": "node_0/Leaky_op/x"}, ["node_0/Leaky_op/x"]], ids=["named", "paths"])
+def test_a_caller_chooses_which_states_are_recorded(outputs):
+    """The declared outputs of a node whose states the caller left out are NaN, and those of a recorded one are computed."""
+    pytest.importorskip("pyrates")
+    own = {"derived_variables": {"seen": {"equation": {"rhs": "2 * x"}}}, "output": ["x", "seen"]}
+    with pytest.warns(UserWarning, match="output 'seen' of node 'node_1' is NaN: it reads x"):
+        data = _experiment(model=_leaky(**own)).run("pyrates", outputs=outputs).integration.data
+    full = _experiment(model=_leaky(**own)).run("pyrates").integration.data
+    np.testing.assert_allclose(data.sel(node="node_0"), full.sel(node="node_0"), rtol=1e-12)
+    assert np.isnan(data.sel(node="node_1")).all()

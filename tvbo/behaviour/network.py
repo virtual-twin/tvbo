@@ -42,7 +42,7 @@ from tvbo.data.registry import (
     told_apart,
 )
 from tvbo.parse.text import mathematical_values
-from tvbo.utils import edge_param, is_unset, keyed_items, normalize_params, to_dict, transform_target
+from tvbo.utils import connections_delayed, edge_param, is_unset, keyed_items, normalize_params, to_dict, transform_target
 from tvbo.utils.pytree import Pytree, static_record, static_spec
 from tvbo.utils.source import constructing_as_written, current_source_dir
 from tvbo.utils.yaml_loader import resolve_edge_var_aliases
@@ -4416,7 +4416,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
         dt : float, optional
             The integration step of the run the graph is built for.
         time_unit : str, optional
-            The clock *dt* is in. Both are passed on to `integrated_delays`, which a network that declares its delays (`declares_delays`) is read through.
+            The clock *dt* is in. Both are passed on to `integrated_delays`, through which every delay is read that no explicit edge states itself. Tract lengths give a delay only where the connections are delayed (`connections_delayed`).
 
         Returns:
         -------
@@ -4461,20 +4461,22 @@ class NetworkBehaviour(YamlDocument, Pytree):
             # Only surviving edges count as declared: a reverse edge dropped for being too weak must not suppress the mirror and leave the pair one-directional.
             kept = [e for e in pair_edges if (edge_param(e, "weight") or 0.0) > weight_threshold]
             declared_pairs = {(e.source, e.target) for e in kept}
-            declared_delays = (
-                np.nan_to_num(np.asarray(self.integrated_delays(dt, time_unit))) if self.declares_delays() else None
+            delay_source = self.delay_source()
+            delays = (
+                np.nan_to_num(np.asarray(self.integrated_delays(dt, time_unit)))
+                if self.declares_delays() or (delay_source == "lengths" and connections_delayed(self))
+                else None
             )
-            states_delay = declared_delays is None and any(edge_param(edge, "delay") for edge in kept)
-            on_clock = self.edge_delay_clock_factor(time_unit) if states_delay else 1.0
+            on_clock = self.edge_delay_clock_factor(time_unit) if delays is None and delay_source == "edges" else 1.0
             index = self.node_index_map()
             for edge in kept:
                 source = edge.source
                 target = edge.target
                 weight = edge_param(edge, "weight") or 0.0
-                if declared_delays is None:
+                if delays is None:
                     delay = (edge_param(edge, "delay") or 0.0) * on_clock
                 else:
-                    delay = float(declared_delays[index.get(target, target), index.get(source, source)])
+                    delay = float(delays[index.get(target, target), index.get(source, source)])
 
                 edge_attrs = {
                     "weight": weight,
@@ -4486,10 +4488,10 @@ class NetworkBehaviour(YamlDocument, Pytree):
                 }
                 G.add_edge(source, target, **edge_attrs)
                 if not edge.directed and source != target and (target, source) not in declared_pairs:
-                    if declared_delays is not None:
+                    if delays is not None:
                         edge_attrs = {
                             **edge_attrs,
-                            "delay": float(declared_delays[index.get(source, source), index.get(target, target)]),
+                            "delay": float(delays[index.get(source, source), index.get(target, target)]),
                         }
                     G.add_edge(target, source, **edge_attrs)
 
@@ -4497,7 +4499,8 @@ class NetworkBehaviour(YamlDocument, Pytree):
 
         # Priority 2: Fall back to weight matrix representation
         W = self._weights_matrix()
-        D = self.integrated_delays(dt, time_unit) if self.lengths_matrix is not None or self.declares_delays() else None
+        tracts = connections_delayed(self) and self.lengths_matrix is not None
+        D = self.integrated_delays(dt, time_unit) if tracts or self.declares_delays() else None
         N_regions = self.number_of_regions
 
         if N_regions is None or W is None:

@@ -725,7 +725,7 @@ COUPLED_CELLS_YAML = CONDUCTANCE_NOISE_YAML.replace(
     "          noise: {parameters: {sigma: {value: 1.0, unit: mV}}}\n", ""
 ).replace(
     "size: 5}\n",
-    "size: 5}\n    - {id: 3, dynamics: NoisyCell, size: 5}\n  coupling:\n    Linear: {iri: 'tvbo:Linear', delayed: true}\n",
+    "size: 5}\n    - {id: 3, dynamics: NoisyCell, size: 5}\n  coupling:\n    Linear: {iri: 'tvbo:Linear', delayed: true, parameters: {a: {value: 2.0}}}\n",
 )
 
 
@@ -756,6 +756,7 @@ def test_the_default_coupling_of_unconnected_cells_is_passed_over(tmp_path):
     before = experiment.render("brian2")
     experiment.configure()
     assert experiment.network.coupling and experiment.render("brian2") == before
+    assert SimulationExperiment.from_string(experiment.to_yaml()).render("brian2") == before
 
 
 def test_a_connectivity_no_edge_states_is_refused(tmp_path):

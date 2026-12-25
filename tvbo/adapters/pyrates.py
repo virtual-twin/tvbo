@@ -12,6 +12,7 @@ import sys
 import tempfile
 import uuid
 import warnings
+from collections import defaultdict
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -40,17 +41,7 @@ if TYPE_CHECKING:
     from tvbo.data.types import ExperimentResult, SimulationResult
 
 
-# PyRates supported solvers and TVBO-to-PyRates mapping
 PYRATES_SOLVERS = {"euler", "heun", "scipy"}
-TVBO_TO_PYRATES_SOLVER = {
-    "EulerDeterministic": "euler",
-    "Euler": "euler",
-    "HeunDeterministic": "heun",
-    "Heun": "heun",
-    "RungeKutta4thOrder": "scipy",
-    "RungeKutta4": "scipy",
-    "RK4": "scipy",
-}
 
 
 def _patch_pyrates_networkx_backend():
@@ -241,6 +232,11 @@ def _spelled(name: str) -> str:
     return PYRATES_REPL.get(name, name)
 
 
+def _path(label: str, operator: str, name: str) -> str:
+    """The PyRates path of the variable the model calls *name*, in *operator* of the node *label*."""
+    return f"{label}/{operator}/{_spelled(name)}"
+
+
 def _scalar_parameters(model) -> dict[str, float]:
     """The parameters of *model* that hold one number, by name."""
     return {
@@ -296,7 +292,7 @@ class PyRatesAdapter(BaseAdapter):
         self,
         solver: str | None = None,
         inputs: dict | None = None,
-        outputs: list[str] | None = None,
+        outputs: dict[str, str] | list[str] | None = None,
         matrix_edge_threshold: int = 100,
         **kwargs,
     ) -> ExperimentResult:
@@ -307,11 +303,11 @@ class PyRatesAdapter(BaseAdapter):
         Parameters
         ----------
         solver : str, optional
-            ODE solver: "euler", "heun", "scipy". Defaults to mapped integration.method.
+            ODE solver: "euler", "heun" or "scipy", PyRates' adaptive one. Defaults to integration.method.
         inputs : dict, optional
             External inputs as {node/op/var: array} or will be auto-generated.
-        outputs : list[str], optional
-            Variables to monitor. If None, monitors all state variables.
+        outputs : dict or list[str], optional
+            Variables to monitor, as {column: node/op/var} or as node/op/var paths. If None, monitors all state variables.
         matrix_edge_threshold : int, optional
             For networks with N > threshold nodes, use add_edges_from_matrix instead of YAML edges for efficiency. Default is 100.
         **kwargs
@@ -360,9 +356,10 @@ class PyRatesAdapter(BaseAdapter):
             # For large networks, add edges via matrix
             if use_matrix_edges:
                 self._add_edges_from_matrix(circuit, network)
-            if solver == "scipy" and any(np.any(attributes.get("delay") or 0.0) for *_, attributes in circuit.edges):
+            connections = self._connections(circuit)
+            if solver == "scipy" and any(np.any(delay) for *_, delay in connections):
                 raise NotImplementedError(
-                    "PyRates's adaptive solver, which RungeKutta4thOrder runs on, does not integrate delayed connections correctly. Run this network with method Heun or Euler, or on another backend."
+                    "PyRates's adaptive solver does not integrate delayed connections correctly. Run this network with method Heun or Euler, or on another backend."
                 )
             if solver == "heun":
                 for *_, attributes in circuit.edges:  # PyRates advances a delay line at each evaluation, twice per Heun step
@@ -371,6 +368,8 @@ class PyRatesAdapter(BaseAdapter):
             # Build outputs/inputs if not provided
             if outputs is None:
                 outputs = self._build_outputs()
+            elif not isinstance(outputs, dict):
+                outputs = {path: path for path in outputs}
             if inputs is None:
                 inputs = self._build_inputs()
             inputs = {self._reached(path): series for path, series in inputs.items()}
@@ -403,8 +402,9 @@ class PyRatesAdapter(BaseAdapter):
                     **int_kwargs,
                 )
 
-                result_df = self._compute_outputs(_after_opening(result_df).copy(), inputs)
-                sim_result = self._df_to_simulation_result(result_df)
+                columns = {path: column for column, path in outputs.items()}
+                result_df = self._compute_outputs(_after_opening(result_df).copy(), connections, columns, inputs)
+                sim_result = self._df_to_simulation_result(result_df, columns)
 
             # ── Explorations ─────────────────────────────────────────
             explorations = getattr(exp, "explorations", None) or {}
@@ -432,8 +432,7 @@ class PyRatesAdapter(BaseAdapter):
         model = self.build_dynamics_dict().get(operator.removesuffix("_op"))
         if model is not None:
             written = coupling_written_inputs(model, getattr(self.experiment, "network", None))
-            spelled = PYRATES_REPL.get(variable, variable)
-            name = next((name for name in written if PYRATES_REPL.get(name, name) == spelled), None)
+            name = next((name for name in written if _spelled(name) == _spelled(variable)), None)
             if name:
                 variable = driven_input(name)
         return f"{node}/{operator}/{variable}"
@@ -565,7 +564,7 @@ class PyRatesAdapter(BaseAdapter):
             axes.append(ax)
 
             # Prefer the class the prefix names, so `A.w` and `B.w` reach their own nodes.
-            py_name = PYRATES_REPL.get(param_name, param_name)
+            py_name = _spelled(param_name)
             resolved = None
             if dyn_class and dyn_class in dynamics_dict and param_name in (dynamics_dict[dyn_class].parameters or {}):
                 resolved = dyn_class
@@ -662,22 +661,11 @@ class PyRatesAdapter(BaseAdapter):
         )
 
     def _resolve_solver(self, solver: str | None, integration) -> str:
-        """Resolve solver from input or integration method."""
-        if solver is None:
-            method = getattr(integration, "method", None)
-            if method in TVBO_TO_PYRATES_SOLVER:
-                solver = TVBO_TO_PYRATES_SOLVER[method]
-            elif method in PYRATES_SOLVERS:
-                solver = method
-            elif method:
-                raise ValueError(
-                    f"Unsupported integration method '{method}' for PyRates. Supported: {list(TVBO_TO_PYRATES_SOLVER.keys())}"
-                )
-            else:
-                solver = "heun"
-        elif solver not in PYRATES_SOLVERS:
-            raise ValueError(f"Invalid solver '{solver}'. Supported: {sorted(PYRATES_SOLVERS)}")
-        return solver
+        """The PyRates solver of a run: *solver*, else the method *integration* declares, or takes by the schema's default."""
+        method = self.canonical_integration_method(solver or self.declared_integration(integration, "method"))
+        if method.lower() not in PYRATES_SOLVERS:
+            raise ValueError(f"PyRates has no solver for '{method}'. Supported: {sorted(PYRATES_SOLVERS)}")
+        return method.lower()
 
     def _get_node_count(self, network) -> int:
         """Get number of nodes in network."""
@@ -832,65 +820,76 @@ class PyRatesAdapter(BaseAdapter):
         return np.nan_to_num(self.experiment.network_delays())
 
     def _recorded_nodes(self) -> list[tuple]:
-        """``(label, row in the network's matrices, column prefix, operator, model)`` of every node of the circuit: the columns of a circuit of one node are named by the variable alone, those of any other by node and variable."""
+        """``(label, column prefix, operator, model)`` of every node of the circuit: the columns of a circuit of one node are named by the variable alone, those of any other by node and variable."""
         dynamics = self.build_dynamics_dict()
         nodes = [
-            (label, row, info["op"], dynamics[name])
+            (label, info["op"], dynamics[name])
             for name, info in self._pyrates_node_map().items()
             if name in dynamics
-            for label, row in zip(info["nodes"], info["rows"], strict=True)
+            for label in info["nodes"]
         ]
-        return [(label, row, "" if len(nodes) == 1 else f"{label}_", operator, model) for label, row, operator, model in nodes]
+        return [(label, "" if len(nodes) == 1 else f"{label}_", operator, model) for label, operator, model in nodes]
 
     def _build_outputs(self) -> dict:
         """The PyRates path of every state variable of every node, by the column it is recorded in. PyRates records states alone; `_compute_outputs` adds the declared outputs that are derived variables."""
         return {
-            f"{prefix}{name}": f"{label}/{operator}/{PYRATES_REPL.get(name, name)}"
-            for label, _, prefix, operator, model in self._recorded_nodes()
+            f"{prefix}{name}": _path(label, operator, name)
+            for label, prefix, operator, model in self._recorded_nodes()
             for name in model.state_variables or {}
         }
 
-    def _compute_outputs(self, result: pd.DataFrame, inputs: dict) -> pd.DataFrame:
-        """*result* with a column for every declared output that is a derived variable, evaluated on the recorded states and, over undelayed connections, on what the other nodes send. *inputs* are the signals the run applied, by PyRates path.
+    def _compute_outputs(
+        self, result: pd.DataFrame, connections: list[tuple], columns: dict[str, str], inputs: dict
+    ) -> pd.DataFrame:
+        """*result* with a column for every declared output that is a derived variable, if there is any, evaluated on the recorded states and on what the nodes receive over *connections*, the undelayed ones of the circuit as run (`_connections`). *columns* names the column a PyRates path is recorded in, and *inputs* are the signals the run applied, by PyRates path.
 
-        An output that reads a value the run does not record, such as a delayed or driven input, is NaN, with a warning.
+        An output that reads a value the run does not record, such as a delayed or driven input or a state the caller left out of the outputs, is NaN, with a warning.
         """
         nodes = self._recorded_nodes()
         if not any(name in (model.derived_variables or {}) for *_, model in nodes for name in model.output or []):
             return result
-        network = getattr(self.experiment, "network", None)
-        weights = dense_matrix(network, "weight") if len(nodes) > 1 else None
-        delayed = weights is not None and self._get_delays(network) is not None
-
-        operators = {operator: network_operator(model, network) for *_, operator, model in nodes}
+        arriving = defaultdict(list)
+        for source, receiver, weight, delay in connections:
+            arriving[receiver].append((source, weight, delay))
+        models = {operator: model for *_, operator, model in nodes}
+        operators = {operator: network_operator(model, self.experiment.network) for operator, model in models.items()}
         known, sent = {}, {}
-        for label, row, prefix, operator, _ in nodes:
+        for label, _, operator, _ in nodes:
             runs, (source, _) = operators[operator]
-            known[label] = _scalar_parameters(runs) | {
-                name: result[f"{prefix}{name}"].values for name in runs.state_variables or {}
-            }
-            known[label].setdefault("t", np.asarray(result.index, dtype=float))
-            sent[row] = None if source is None else _evaluated(source, runs, known[label])[0]
+            recorded = {name: columns.get(_path(label, operator, name)) for name in runs.state_variables or {}}
+            values = _scalar_parameters(runs) | {name: result[column].values for name, column in recorded.items() if column}
+            values.setdefault("t", np.asarray(result.index, dtype=float))
+            known[label] = {name: value for name, value in values.items() if _path(label, operator, name) not in inputs}
+            sent[label] = None if source is None else _evaluated(source, runs, known[label])[0]
 
-        for label, row, prefix, operator, model in nodes:
+        for label, prefix, operator, model in nodes:
             runs, (_, target) = operators[operator]
-            senders = [] if weights is None else [k for k in sent if weights[row, k]]
-            if not delayed and all(sent[k] is not None for k in senders):
-                received = sum((weights[row, k] * sent[k] for k in senders), 0.0)
-                known[label] |= {name: received if _spelled(name) == target else 0.0 for name in runs.coupling_inputs or {}}
-            driven = {path.rsplit("/", 1)[1] for path in inputs if path.startswith(f"{label}/{operator}/")}
-            values = {name: value for name, value in known[label].items() if _spelled(name) not in driven}
+            if all(sent[source] is not None and not delay for source, _, delay in arriving[label]):
+                received = sum((weight * sent[source] for source, weight, _ in arriving[label]), 0.0)
+                known[label] |= {
+                    name: received if _spelled(name) == target else 0.0
+                    for name in runs.coupling_inputs or {}
+                    if _path(label, operator, name) not in inputs
+                }
             for name in model.output or []:
                 if name not in (model.derived_variables or {}):
                     continue
-                value, unread = _evaluated(name, runs, values)
+                value, unread = _evaluated(name, runs, known[label])
                 if unread:
                     warnings.warn(
-                        f"output {name!r} of node {label!r} is NaN: it reads {', '.join(unread)}, which a PyRates run does not record.",
+                        f"output {name!r} of node {label!r} is NaN: it reads {', '.join(unread)}, which this PyRates run does not record.",
                         stacklevel=2,
                     )
                 result[f"{prefix}{name}"] = np.nan if unread else value
         return result
+
+    @staticmethod
+    def _connections(circuit) -> list[tuple]:
+        """``(sending node, receiving node, weight, delay)`` of every edge *circuit* holds."""
+        return [
+            (source.split("/")[0], target.split("/")[0], attributes.get("weight", 1.0), attributes.get("delay") or 0.0)
+            for source, target, _, attributes in circuit.edges
+        ]
 
     def _build_inputs(self) -> dict:
         """Build PyRates inputs dict from experiment stimulation."""
@@ -969,8 +968,8 @@ class PyRatesAdapter(BaseAdapter):
                     return str(name)
         return None
 
-    def _df_to_simulation_result(self, result: pd.DataFrame) -> SimulationResult:
-        """*result* as a SimulationResult, its columns read by the names `_recorded_nodes` gives them."""
+    def _df_to_simulation_result(self, result: pd.DataFrame, columns: dict[str, str]) -> SimulationResult:
+        """*result* as a SimulationResult, each column read as the variable of the node whose PyRates path *columns* records in it, or as the output `_compute_outputs` named."""
         import xarray as xr
 
         from tvbo.data.types import SimulationResult
@@ -978,8 +977,8 @@ class PyRatesAdapter(BaseAdapter):
         time = np.array(result.index)
         nodes = self._recorded_nodes()
         named = {
-            f"{prefix}{name}": (label, name)
-            for label, _, prefix, _, model in nodes
+            columns.get(_path(label, operator, name), f"{prefix}{name}"): (label, name)
+            for label, prefix, operator, model in nodes
             for name in [*(model.state_variables or {}), *(model.output or [])]
         }
 
@@ -1000,7 +999,7 @@ class PyRatesAdapter(BaseAdapter):
         n_nodes = len(node_names)
         n_svs = len(sv_names)
 
-        data = np.zeros((n_time, n_svs, n_nodes), dtype=np.float64)
+        data = np.full((n_time, n_svs, n_nodes), np.nan)
 
         for col_idx, (node_name, sv_name) in enumerate(node_sv_pairs):
             node_idx = node_names.index(node_name)

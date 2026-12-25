@@ -13,6 +13,8 @@ import numpy as np
 
 from tvbo.adapters.base import (
     BaseAdapter,
+    coupling_evaluation_in_effect,
+    declared_node_count,
     dense_matrix,
     edge_needs,
     post_step_resets,
@@ -66,6 +68,16 @@ def solver_source(method, integration) -> tuple[str, str]:
         return f"from tvboptim.experimental.network_dynamics.solvers import {name}", name
     arguments = ", ".join(f"{slot}={value!r}" for slot, value in tolerances(integration).items())
     return "from tvbo.classes.solver_wrappers import adaptive_solver", f"adaptive_solver({name!r}, {arguments})"
+
+
+def solver_type(method, integration):
+    """The solver class `solver_source` names, itself."""
+    from tvboptim.experimental.network_dynamics import solvers
+
+    from tvbo.classes.solver_wrappers import adaptive_solver
+
+    name = solver_class(method)
+    return getattr(solvers, name) if BaseAdapter.is_fixed_step(method) else adaptive_solver(name, **tolerances(integration))
 
 
 class TvboptimAdapter(BaseAdapter):
@@ -685,9 +697,8 @@ def run_heterogeneous_tvboptim(experiment, *, dynamics_lib=None, seed=None, **kw
 
     The window is `BaseAdapter.get_integration_info`'s, as on every other backend: ``transient_time`` is integrated ahead of the measured ``duration`` in the same scan, and the result's ``.data`` is the measured window with the settle kept on ``.transient``.
     """
-    from tvboptim.experimental.network_dynamics import prepare, solvers
+    from tvboptim.experimental.network_dynamics import prepare
 
-    from tvbo.classes.solver_wrappers import adaptive_solver
     from tvbo.data.types import ExperimentResult, SimulationResult
 
     refuse_observations(experiment, "heterogeneous tvboptim")
@@ -715,16 +726,9 @@ def run_heterogeneous_tvboptim(experiment, *, dynamics_lib=None, seed=None, **kw
     )
 
     n_steps = max(1, n_transient + window["n_measured"])
-    _cls = solver_class(method)
-    _solver = (
-        getattr(solvers, _cls)
-        if adapter.is_fixed_step(method)
-        else adaptive_solver(_cls, **tolerances(experiment.integration))
-    )
-    solver = _solver(
-        block_size=min(100, n_steps),
-        recompute_coupling_per_stage=str(adapter.declared_integration(experiment.integration, "coupling_evaluation"))
-        == "per_stage",
+    evaluation = coupling_evaluation_in_effect(experiment.integration, declared_node_count(network))
+    solver = solver_type(method, experiment.integration)(
+        block_size=min(100, n_steps), recompute_coupling_per_stage=evaluation == "per_stage"
     )
     _factors, _axis = _correlated_noise_factors(lib, het, context=experiment)
     if _factors is not None:

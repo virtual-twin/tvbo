@@ -151,17 +151,13 @@ def _membrane_noise_sigma(sv):
 def _refuse_unread_connections(network) -> None:
     """Raise where *network* connects its nodes by what this backend does not read: a coupling function, a connectivity no edge states, or a delay on an edge.
 
-    The default coupling `configure` gives a model with a coupling input is no declaration, so it is passed over where the network states no coupling, and beside edges, which name their synapses.
+    The default coupling, which `configure` gives a model with a coupling input and a saved record then holds, only sums over the connections, so it is passed over and the connections are checked instead.
     """
     from tvbo.behaviour.experiment import is_default_coupling
 
     if declared_node_count(network) < 2:
         return
-    edges = network._placed_edges()
-    given = bool(edges) or "coupling" not in network.model_fields_set
-    couplings = [
-        name for name, coupling in network_couplings(network).items() if not (given and is_default_coupling(coupling))
-    ]
+    couplings = [name for name, coupling in network_couplings(network).items() if not is_default_coupling(coupling)]
     if couplings:
         raise NotImplementedError(
             f"the brian2 backend connects cells by edges that each name a synapse in `dynamics` and evaluates no coupling function, so the coupling {', '.join(couplings)} would be accepted and ignored, its delays with it. "
@@ -173,7 +169,7 @@ def _refuse_unread_connections(network) -> None:
             "the brian2 backend connects cells by edges that each name a synapse in `dynamics`, so the connections this network holds as a weight matrix and states on no edge would be ignored. "
             "Declare them as edges with a synapse, or run the network on a backend that reads the matrix (tvboptim, tvb, jax, python, pyrates)."
         )
-    delayed = [f"{edge.source} to {edge.target}" for edge in edges if _edge_param(edge, "delay", 0.0)]
+    delayed = [f"{edge.source} to {edge.target}" for edge in network._placed_edges() if _edge_param(edge, "delay", 0.0)]
     if delayed:
         raise NotImplementedError(
             f"the brian2 backend delivers every spike within the step it is fired in, so the `delay` on the edge from {', '.join(delayed)} would be ignored. Remove the delay, or run the network on a backend that integrates it."
