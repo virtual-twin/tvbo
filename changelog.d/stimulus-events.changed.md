@@ -1,2 +1,4 @@
 - The capability `ExperimentEvents` is one for events a condition triggers. A stimulus integrated as an input of its own is `Stimuli`, an event at listed times `PresetTimeEvents`, and the `stimulation` of an experiment, which only TVB reads, `Stimulation`. PyRates no longer takes `stimulation`: declare a stimulus event.
 - Two stimuli on one variable are refused by tvboptim, which kept the last. The other backends add them.
+- A stimulus on a variable the model computes by an equation of its own is refused. It had no effect.
+- RateML refuses a model that reads the time, whose generated code evaluated a name it never defines.

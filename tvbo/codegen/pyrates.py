@@ -472,7 +472,7 @@ def network_operator(model, network) -> tuple[Dynamics, tuple[dict[int, str], di
 
 
 def driven_input(name: str) -> str:
-    """The variable an external signal on *name* is fed to where the model writes *name* itself: a coupling input a coupling function writes, or a state variable, whose derivative the signal adds to."""
+    """The variable an external signal on the coupling input *name* is fed to where a coupling function writes *name* itself."""
     return f"{name}_driven"
 
 

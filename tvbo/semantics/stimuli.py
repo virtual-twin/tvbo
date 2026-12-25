@@ -7,17 +7,13 @@ import re
 
 
 def write_out_stimuli(experiment):
-    """*experiment* with every stimulus event that is an equation of time (`stimulus_of_time`) stated by the models it drives, in a new record; the same object where it declares none.
+    """*experiment* with every stimulus event that is an equation of time (`is_equation_of_time`) stated by the models it drives, in a new record; the same object where it declares none.
 
-    The event ``pulse`` becomes the derived variable ``pulse_signal`` of each driven model, over the event's parameters as ``pulse_<parameter>``. Where it does not reach every node alike, it is multiplied by the parameter ``pulse_weight``, which the network's nodes set: the event's weight at the nodes it names, zero elsewhere. The event's name, which `target_variable` replaces, says what it drives: a state variable gains the signal in its derivative, a coupling input gains it on top of what the network sends, and any other name an equation reads, declared as a parameter or not at all, is the signal.
+    The event ``pulse`` becomes the derived variable ``pulse_signal`` of each driven model, over the event's parameters as ``pulse_<parameter>``. Where it does not reach every node alike, it is multiplied by the parameter ``pulse_weight``, which the network's nodes set: the event's weight at the nodes it names, zero elsewhere. A name a driven model already declares gains underscores. The event's name, which `target_variable` replaces, says what it drives: a state variable gains the signal in its derivative, a coupling input gains it on top of what the network sends, and any other name an equation reads, declared as a parameter or not at all, is the signal. Several events of one name add up.
 
     An event that follows a state, plays a recording, or draws a parameter at each step or its regions for each trial stays an event, for a backend that integrates it as one.
-
-    Raises:
-        ValueError: A model declares a name the written-out stimulus needs.
     """
     from tvbo.adapters.base import dynamics_library
-    from tvbo.codegen.code import refuse_declared_names
     from tvbo.semantics.elaborate import shared_copy
     from tvbo.templates.tvboptim.utils import active_stimulus_events
 
@@ -25,16 +21,16 @@ def write_out_stimuli(experiment):
         return experiment
     experiment = shared_copy(experiment)
     models = dynamics_library(experiment)
-    written = {id(event) for event in active_stimulus_events(experiment) if is_equation_of_time(event)}
-    for key, event in [(str(key), event) for key, event in experiment.events.items() if id(event) in written]:
-        driven = [model for model in models.values() if drives(event, model)]
-        weights = _weights(event, experiment.network)
-        for model in driven:
-            stated = {f"{key}_signal", f"{key}_weight", *(f"{key}_{name}" for name in event.parameters)}
-            refuse_declared_names([model], stated, f"the stimulus {key!r} written into its equations")
-            _write_into(model, key, event, weights)
-        if len(set(weights)) > 1:
-            _weigh_nodes(experiment.network, key, weights, {model.name for model in driven}, next(iter(models)))
+    driven: dict[str, list] = {}
+    for event in filter(is_equation_of_time, active_stimulus_events(experiment)):
+        driven.setdefault(str(event.name), []).append(event)
+    for name, events in driven.items():
+        reached = [model for model in models.values() if drives(events[0], model)]
+        signals = [_state_signal(experiment, event, reached, next(iter(models))) for event in events]
+        for model in reached:
+            _drive(model, name, " + ".join(signals))
+    written = {id(event) for events in driven.values() for event in events}
+    for key in [key for key, event in experiment.events.items() if id(event) in written]:
         del experiment.events[key]
     return experiment
 
@@ -46,7 +42,7 @@ def drives(event, model) -> bool:
 
 
 def refuse_unread_stimuli(experiment) -> None:
-    """Raise where a stimulus event of *experiment* names nothing the models have (`drives`), which would run as if it were not declared.
+    """Raise where a stimulus event of *experiment* names nothing the models read (`drives`), which would run as if it were not declared, or a variable a model computes itself.
 
     Raises:
         ValueError: Such an event, by its name and that of each model.
@@ -56,7 +52,14 @@ def refuse_unread_stimuli(experiment) -> None:
 
     models = dynamics_library(experiment).values()
     for event in active_stimulus_events(experiment) if models else ():
-        if "stimul" in str(event.event_type) and not any(drives(event, model) for model in models):
+        if "stimul" not in str(event.event_type):
+            continue
+        for model in models:
+            if event.name in model.derived_variables or event.name in model.derived_parameters:
+                raise ValueError(
+                    f"the stimulus {event.name!r} drives a variable {model.name!r} computes by an equation of its own. Add a name to that equation and drive that one, or drive a state variable."
+                )
+        if not any(drives(event, model) for model in models):
             raise ValueError(
                 f"the stimulus {event.name!r} drives nothing: no equation of {', '.join(repr(model.name) for model in models)} reads {event.name!r}, and it is no state variable. An event drives what it is named after, or its `target_variable`."
             )
@@ -84,59 +87,85 @@ def _weights(event, network) -> list[float]:
     return weights
 
 
-def _write_into(model, key: str, event, weights: list[float]) -> None:
-    """State the stimulus *event* in *model* as `write_out_stimuli` describes it, under names that start with *key*."""
+def _state_signal(experiment, event, models: list, default: str) -> str:
+    """State the signal of *event* in each of *models* as `write_out_stimuli` describes it, and return the expression that reads it."""
+    from tvbo.codegen.code import _declared_names
     from tvbo.datamodel import DerivedVariable, Parameter
     from tvbo.semantics.elaborate import _texts
 
-    name, signal = str(event.name), f"{key}_signal"
-    own = {str(parameter): f"{key}_{parameter}" for parameter in event.parameters}
-    for parameter, renamed in own.items():
-        stated = copy.deepcopy(event.parameters[parameter])
-        stated.name, stated.shape = renamed, None
-        model.parameters[renamed] = stated
+    key = next(str(key) for key, declared in experiment.events.items() if declared is event)
+    taken = {name for model in models for name in _declared_names(model)}
+
+    def named(suffix):
+        name = f"{key}_{suffix}"
+        while name in taken:
+            name += "_"
+        taken.add(name)
+        return name
+
+    signal = named("signal")
+    own = {str(parameter): named(parameter) for parameter in event.parameters}
     equation = copy.deepcopy(event.equation)
     equation.parameters = {}
     for part, slot, text in _texts(equation):
-        setattr(part, slot, re.sub(r"(?<![\w.])[A-Za-z_]\w*", lambda symbol: own.get(symbol[0], symbol[0]), text))
-    drive = signal
-    if set(weights) != {1.0}:
-        weight = f"{key}_weight"
-        model.parameters[weight] = Parameter(name=weight, value=weights[0] if len(set(weights)) == 1 else 0.0)
-        drive = f"{weight} * {signal}"
+        setattr(part, slot, re.sub(r"(?<![\w.])[A-Za-z_]\w*\b(?!\s*\()", lambda symbol: own.get(symbol[0], symbol[0]), text))
+    called = {name: f for name, f in experiment.functions.items() if any(_calls(name, text) for *_, text in _texts(equation))}
+    weights = _weights(event, experiment.network)
+    weight = named("weight") if set(weights) != {1.0} else None
+    for model in models:
+        for parameter, renamed in own.items():
+            stated = copy.deepcopy(event.parameters[parameter])
+            stated.name, stated.shape = renamed, None
+            model.parameters[renamed] = stated
+        if weight:
+            model.parameters[weight] = Parameter(name=weight, value=weights[0] if len(set(weights)) == 1 else 0.0)
+        model.functions.update({name: f for name, f in called.items() if name not in model.functions})
+        stated = DerivedVariable(name=signal, equation=copy.deepcopy(equation), description=event.description)
+        model.derived_variables[signal] = stated
+    if len(set(weights)) > 1:
+        _weigh_nodes(experiment.network, weight, weights, {model.name for model in models}, default)
+    return f"{weight} * {signal}" if weight else signal
+
+
+def _drive(model, name: str, signal: str) -> None:
+    """Add *signal*, an expression, to what *name* is in the equations of *model*, as `write_out_stimuli` describes it."""
+    from tvbo.semantics.elaborate import _texts
+
     if name in model.state_variables:
         for part, slot, text in _texts(model.state_variables[name].equation):
             if slot != "condition":
-                setattr(part, slot, f"{text} + {drive}")
+                setattr(part, slot, f"{text} + {signal}")
     else:
-        added = f"({name} + {drive})" if name in model.coupling_inputs else f"({drive})"
+        added = f"({name} + {signal})" if name in model.coupling_inputs else f"({signal})"
         for part, slot, text in _equations(model):
             setattr(part, slot, re.sub(_read(name), added, text))
-    model.derived_variables[signal] = DerivedVariable(name=signal, equation=equation, description=event.description)
     model.__dict__.pop("_symbolic_system", None)
 
 
-def _weigh_nodes(network, key: str, weights: list[float], driven: set[str], default: str) -> None:
-    """Set ``<key>_weight`` on each node of *network* that runs one of the *driven* models and has a weight."""
+def _weigh_nodes(network, name: str, weights: list[float], driven: set[str], default: str) -> None:
+    """Set the parameter *name* on each node of *network* that runs one of the *driven* models and has a weight."""
     from tvbo.adapters.smallscale.lowering import node_dynamics_name
     from tvbo.datamodel import Node, Parameter
 
-    if not network.nodes:
-        network.nodes = [Node(id=row) for row in range(len(weights))]
-    name = f"{key}_weight"
+    network.nodes += [Node(id=row) for row in range(len(network.nodes), len(weights))]
     for node, weight in zip(network.nodes, weights, strict=True):
         if weight and node_dynamics_name(node, default) in driven:
             node.parameters[name] = Parameter(name=name, value=weight)
 
 
 def _equations(model) -> list[tuple]:
-    """The texts of *model*'s derived variables and state equations, as `tvbo.semantics.elaborate._texts` gives them."""
+    """The texts of *model*'s functions, derived variables and state equations, as `tvbo.semantics.elaborate._texts` gives them."""
     from tvbo.semantics.elaborate import _texts
 
-    stated = [*model.derived_variables.values(), *model.state_variables.values()]
+    stated = [*model.functions.values(), *model.derived_variables.values(), *model.state_variables.values()]
     return [text for variable in stated if variable.equation is not None for text in _texts(variable.equation)]
 
 
 def _read(name: str) -> str:
-    """A pattern that finds *name* as a symbol of an expression."""
+    """A pattern that finds *name* as a symbol of an expression, not as a function it calls."""
     return rf"(?<![\w.]){re.escape(name)}(?![\w(])"
+
+
+def _calls(name: str, text: str) -> bool:
+    """Whether the expression *text* calls the function *name*."""
+    return re.search(rf"(?<![\w.]){re.escape(name)}\s*\(", text) is not None
