@@ -578,10 +578,7 @@ class LazyArrayStore:
 
     def _backs(self, edge: dict) -> bool:
         """Whether the matrix of a template edge is this companion's: one the edge reads through ``used:`` or computes by ``producer:`` is so only where the file holds it, which a kit frozen before the matrix exists does not and the companion of a finished run does."""
-        if self._reader.single or not (edge.get("used") or edge.get("producer")):
-            return True
-        with self._reader:
-            return any(self._reader.holds(path) for path in (f"edges/{edge_name(edge)}", edge_name(edge)))
+        return self._reader.single or not (edge.get("used") or edge.get("producer")) or edge_name(edge) in self
 
     def _path_of(self, key: str) -> str:
         """The stored path of ``key``: ``edges/<key>`` when the companion keys its edges that way, else ``key`` itself; probed once under one handle and kept. ``KeyError`` when the file holds neither."""
