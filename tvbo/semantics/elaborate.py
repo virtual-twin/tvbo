@@ -53,7 +53,7 @@ def _resolve_coupling(experiment) -> None:
     """
     from tvbo.adapters.base import declared_node_count
     from tvbo.datamodel import Coupling
-    from tvbo.semantics.coupling import transmitted_states
+    from tvbo.semantics.coupling import bind, transmitted_states
     from tvbo.templates.base.utils import get_coupling_terms
     from tvbo.utils import network_couplings
 
@@ -72,14 +72,16 @@ def _resolve_coupling(experiment) -> None:
     for key, coupling in network_couplings(network).items():
         if getattr(coupling, "incoming_states", None) or getattr(coupling, "local_states", None):
             continue
+        isolated = declared_node_count(network) < 2
         states = transmitted_states(dynamics, coupling)
-        if not states and (declared_node_count(network) < 2 or not get_coupling_terms(dynamics)[1]):
+        if not states and (isolated or not get_coupling_terms(dynamics)[1]):
             continue
         if not states:
             raise ValueError(
                 f"the coupling {key!r} declares no `incoming_states`, and {dynamics.name!r} flags none of its states {', '.join(dynamics.state_variables)} `coupling_variable`, so which of them the coupling transmits is not stated. Declare `incoming_states` on the coupling or flag the transmitted states `coupling_variable: true`."
             )
-        coupling.incoming_states = states
+        # One state stands for all on an isolated node, where a coupling applied to each sums nothing over any, so no input has to name the one it reads.
+        coupling.incoming_states = states[:1] if isolated and bind(dynamics, coupling).per_state else states
 
 
 def _fill_parameters_only_nodes_state(experiment) -> None:
