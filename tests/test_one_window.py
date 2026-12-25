@@ -23,8 +23,8 @@ BACKENDS = [
     pytest.param("jax", marks=pytest.mark.backend_jax),
     pytest.param("tvboptim", marks=pytest.mark.backend_tvboptim),
     "python",
-    pytest.param("julia", marks=pytest.mark.backend_julia_diffeq),
-    pytest.param("modelingtoolkit", marks=pytest.mark.backend_mtk),
+    pytest.param("julia", marks=[pytest.mark.julia, pytest.mark.backend_julia_diffeq]),
+    pytest.param("modelingtoolkit", marks=[pytest.mark.julia, pytest.mark.backend_mtk]),
 ]
 
 

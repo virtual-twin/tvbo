@@ -5,3 +5,5 @@
 - PyRates integrates stimulus events and equations that read the time, in runs and in sweeps. A stimulus event was ignored, a sweep ran without any input, and an equation reading `t` failed.
 - PyRates evaluates an output that reads the network input from the weights of the connections. It took one source node's value without its weight, or zero. Where such a connection is delayed, the run is refused.
 - PyRates returns a model of several states on a single node as one node, not as one node per state.
+- PyRates hands an input to its variable in the evaluation it belongs to. An input of a variable with a long name arrived one evaluation late in a vectorized network.
+- PyRates sweeps a network after integrating it. A sweep without an input failed on the connections the first run had marked.

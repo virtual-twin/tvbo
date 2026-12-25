@@ -176,7 +176,11 @@ def kernel(state):
     weights = state.network.matrix("weight", format="dense")
 
     dn = jnp.arange(int(n_nodes)) * jnp.ones((int(n_nodes), int(n_nodes))).astype(jnp.int32)
+% if experiment.network.delay_source() == 'edges':
+    idelays = ${utils.array_input(np.rint(np.nan_to_num(experiment.network_delays()) / dt).astype(int))}
+% else:
     idelays = jnp.round(state.network.lengths_matrix${'' if length_factor == 1.0 else f' * {length_factor!r}'} / state.network.conduction_speed.value / state.dt).astype(jnp.int32) if state.network.lengths_matrix is not None and state.network.conduction_speed.value > 0 else jnp.zeros((int(n_nodes), int(n_nodes)), dtype=jnp.int32)
+% endif
     di = -1 * idelays - 1
     delay_indices = (di, dn)
 
