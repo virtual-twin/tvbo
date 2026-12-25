@@ -75,5 +75,5 @@ def test_an_export_that_writes_one_model_for_all_nodes_refuses_values_of_a_node(
 
 def test_the_pyrates_circuit_states_the_values_of_a_node():
     circuit = SimulationExperiment.from_string(NODES % ("0.7", "2.0")).to_yaml(format="pyrates")
-    assert "Relax_second:" in circuit and "Relax_op: {k: 0.7, x: 2.0}" in circuit
-    assert "first: Relax\n" in circuit and "second: Relax_second\n" in circuit
+    assert "Relax_op_1:" in circuit and "Relax_op: {k: 0.7, x: 2.0}" in circuit
+    assert "first: Relax\n" in circuit and "second: Relax_op_1\n" in circuit

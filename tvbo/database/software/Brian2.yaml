@@ -70,4 +70,5 @@ backends:
     - Noise
     - Observations
     - NetworkSimulation
+    - MixedDynamics
     - DelayedCoupling

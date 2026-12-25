@@ -410,6 +410,7 @@ backends:
     - CorrelatedNoise
     - Observations
     - NetworkSimulation
+    - MixedDynamics
     - NodeValues
     - DelayedCoupling
     - DeclaredDelays

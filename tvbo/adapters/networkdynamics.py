@@ -262,16 +262,15 @@ def node_expression(text: str, coupling, model) -> tuple[str, list[str]]:
     rows = binding.x_i_states
     names = [*binding.parameters, "gx", "x_i", *(f"{s}_i" for s in model.state_variables)]
     expr = parse_eq(text, parameters=names)
-    replace = {
-        read: sp.Symbol(f"{rows[int(read.indices[0])]}_i") for read in expr.atoms(sp.Indexed) if str(read.base.label) == "x_i"
-    }
-    expr = expr.xreplace(replace)
+    indexed = {read: sp.Dummy(rows[int(read.indices[0])]) for read in expr.atoms(sp.Indexed) if str(read.base.label) == "x_i"}
+    expr = expr.xreplace(indexed)
     if sp.Symbol("x_i") in expr.free_symbols and len(rows) != 1:
         raise NotImplementedError(
             f"coupling {coupling.name}'s post_expression {text!r} reads `x_i` unindexed, the states {list(rows)}, and a NetworkDynamics.jl vertex applies it to one input at a time. Index the states, as `x_i[k]`."
         )
     if rows:
         expr = expr.xreplace({sp.Symbol("x_i"): sp.Symbol(f"{rows[0]}_i")})
+    expr = expr.xreplace({state: sp.Symbol(f"{state.name}_i") for state in indexed.values()})
     read = [s for s in model.state_variables if sp.Symbol(f"{s}_i") in expr.free_symbols]
     return (str(expr), read) if read else (text, [])
 

@@ -70,6 +70,7 @@ backends:
     - DelayHistoryBuffer
     - ExperimentEvents
     - NetworkSimulation
+    - MixedDynamics
     - NodeValues
     - DelayedCoupling
     - DeclaredDelays

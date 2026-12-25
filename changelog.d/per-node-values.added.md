@@ -1,1 +1,2 @@
 - `NodeValues`, a capability a backend lists where it runs a network whose nodes set parameters or initial states for themselves.
+- `MixedDynamics`, a capability a backend lists where it runs a network whose nodes run different dynamics.

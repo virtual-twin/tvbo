@@ -201,6 +201,8 @@ ${pyrates_model.render_operator(dyn_model, op_name, fortran=fortran, seed=seed, 
 <%
 # Get unique model names to avoid duplicate NodeTemplate definitions
 unique_models = set(nodes.values())
+# A label may hold a dot, which PyRates reads as a path to a template, so the template of a node with values of its own is numbered.
+templates = {label: f"{name}_op_{row}" if label in own_values else name for row, (label, name) in enumerate(nodes.items())}
 %>
 % if is_network:
 % for model_name in sorted(unique_models):
@@ -212,7 +214,7 @@ ${model_name}:
 % endfor
 % for label, values in own_values.items():
 
-${nodes[label]}_${label}:
+${templates[label]}:
   base: NodeTemplate
   operators:
     ${nodes[label]}_op: {${", ".join(f"{name}: {value}" for name, value in values.items())}}
@@ -233,7 +235,7 @@ ${circuit_name}:
   base: CircuitTemplate
   nodes:
 % for node_id, model_name in nodes.items():
-    ${node_id}: ${f'{model_name}_{node_id}' if node_id in own_values else model_name}
+    ${node_id}: ${templates[node_id]}
 % endfor
 % if edge_list:
   edges:

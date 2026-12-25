@@ -3362,10 +3362,11 @@ class NeuroMLAdapter(BaseAdapter):
         groups = group_nodes_by_dynamics(network.nodes, getattr(self.experiment.dynamics, "name", None)) if stating else {}
         for name, nodes in groups.items():
             role, _ = classify_node_role(name, (network.dynamics or {}).get(name), _NEUROML_ROLE_VOCAB)
-            cells = [str(node.label or node.id) for node in nodes if str(node.label or node.id) in stating]
+            labels = [str(node.label or node.id) for node in nodes]
+            cells = [f"{label} sets {', '.join(stating[label])}" for label in labels if label in stating]
             if cells and role not in ("current_input", "event_source"):
                 raise NotImplementedError(
-                    f"the NeuroML backend writes the cells of one dynamics as one component, and node {', '.join(cells)} sets {', '.join(stating[cells[0]])} apart from {name!r}. Give those nodes a dynamics of their own."
+                    f"the NeuroML backend writes the cells of one dynamics as one component, and beside {name!r} node {', node '.join(cells)}. Give those nodes a dynamics of their own."
                 )
         dynamics = getattr(self.experiment, "dynamics", None)
         modes = int(getattr(dynamics, "number_of_modes", None) or 1)
