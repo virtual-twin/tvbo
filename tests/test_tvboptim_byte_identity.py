@@ -843,7 +843,8 @@ def test_bayesian_likelihood_scores_noisy_data_against_a_noiseless_prediction():
     code = exp.render("tvboptim")
 
     pred_sources = re.findall(
-        r"_pred = _obs_data\(compute_all_observations\(\s*model_fn\(_cfg\), _cfg, settle=result_transient\s*\)\.(\w+)", code
+        r"_pred = _obs_data\(\s*compute_all_observations\(\s*model_fn\(_cfg\), _cfg, settle=result_transient\s*\)\.(\w+)",
+        code,
     )
     obs_sources = re.findall(
         r"_v_obs_\w+ = compute_all_observations\(\s*model_fn\(state\), state, settle=result_transient\s*\)\.(\w+)", code
