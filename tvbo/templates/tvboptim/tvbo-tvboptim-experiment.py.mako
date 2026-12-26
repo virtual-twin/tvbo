@@ -2929,7 +2929,7 @@ ${render_analysis_observations(analysis_observations_dict, coupling_keys, t1_def
 % endif
 
 
-<%include file="tvbo-tvboptim-algorithm.py.mako" args="stream_plan=_base_plan, own_settle=has_transient, memory_monitors=_memory_monitors"/>
+<%include file="tvbo-tvboptim-algorithm.py.mako" args="stream_plan=_base_plan, stream_stamps=_stream_stamps, own_settle=has_transient, memory_monitors=_memory_monitors"/>
 
 
 % if has_optimization:
@@ -5030,12 +5030,10 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
         if algo_result is not None and getattr(algo_result, 'state', None) is not None:
             if main_result is None:
                 # With no base result, a shell carries the tuned diagnostics so they persist like any other observation.
-                main_result = SimulationResult(result=None, state_names=${result_var_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS)
+                main_result = SimulationResult(state_names=${result_var_names})
                 results.integration = main_result
-            if getattr(main_result, 'observations', None) is None:
-                main_result.observations = Bunch()
-            for _an_name, _an_val in compute_analysis_observations(algo_result.state, network, settle=result_transient).items():
-                main_result.observations[_an_name] = _an_val
+            _tuned_diagnostics = compute_analysis_observations(algo_result.state, network, settle=result_transient)
+            main_result.observations.update(SimulationResult(observations=_tuned_diagnostics, nodes=region_labels, observation_dims=_OBSERVATION_DIMS).observations)
 % endif
     % endif
 
