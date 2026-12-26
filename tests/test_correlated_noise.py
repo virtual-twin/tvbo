@@ -190,16 +190,15 @@ def test_solver_passes_a_noiseless_step_through():
 
 
 def test_solver_delegates_scan_settings_to_the_wrapped_solver():
-    """Wrapping must not silently drop a block size or a gradient horizon."""
+    """Wrapping drops no setting of the solver, whichever ones the installed tvboptim has."""
     solvers = pytest.importorskip("tvboptim.experimental.network_dynamics.solvers")
 
     base = solvers.Euler(block_size=17)
     solver = CorrelatedNoiseSolver(base, covariance_factor(np.eye(3)), axis="node")
 
     assert solver.block_size == 17
-    assert solver.grad_horizon == base.grad_horizon
-    assert solver.stage_time_centroid == base.stage_time_centroid
-    assert solver.recompute_coupling_per_stage == base.recompute_coupling_per_stage
+    for name in (*vars(base), "grad_horizon", "stage_time_centroid"):
+        assert getattr(solver, name) == getattr(base, name), name
 
 
 def test_per_group_factors_only_touch_their_own_group():
