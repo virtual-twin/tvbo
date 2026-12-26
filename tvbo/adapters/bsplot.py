@@ -3699,9 +3699,11 @@ def load_layer(layer: dict):
 def cut_to(arr, coords):
     """*arr* at the plotted array's own place on every axis the two share, so a quantity read beside the plotted one is the one recorded with it — public API, imported by the emitted plot script.
 
-    A scalar coord (its node, its trial, the frame an animation shows) picks its entry, and a 1-D coord picks the entries it holds (the trail of an animation, the same nodes in another order) unless its values are *arr*'s own on that axis, which are already aligned. The ``time`` axis takes the nearest sample within half of *arr*'s widest sampling step, so a frame lands on the sample recorded at it; every other axis takes the exact entry, so a sibling recorded on a subset of nodes, trials or sweep values raises ``KeyError`` rather than pairing with a neighbour.
+    A scalar coord (its node, its trial, the frame an animation shows) picks its entry, and a 1-D coord picks the entries it holds (the trail of an animation, the same nodes in another order) unless its values are *arr*'s own on that axis, which are already aligned. The ``time`` axis takes the nearest sample within half of *arr*'s widest sampling step, so a frame lands on the sample recorded at it; every other axis takes the exact entry, so a sibling recorded on a subset of nodes, trials or sweep values raises ``KeyError`` rather than pairing with a neighbour. Where the two were gathered from cells of different lengths and one cell is taken, the padding of *arr* is taken off as it was from the plotted array (:func:`~tvbo.data.dataref.trim_to_cell`).
     """
     import numpy as np
+
+    from tvbo.data.dataref import trim_to_cell
 
     for k, v in coords.items():
         if k not in arr.dims or v.dims not in ((), (k,)) or (v.dims and np.array_equal(v.values, arr[k].values)):
@@ -3709,7 +3711,7 @@ def cut_to(arr, coords):
         steps = np.abs(np.diff(arr[k].values)) if k == "time" else []
         near = {"method": "nearest", "tolerance": steps.max() / 2} if len(steps) else {}
         arr = arr.sel({k: v.values}, **near)
-    return arr
+    return trim_to_cell(arr, cells=arr.dims)
 
 
 def _with_sibling(da, ds, channel, name):

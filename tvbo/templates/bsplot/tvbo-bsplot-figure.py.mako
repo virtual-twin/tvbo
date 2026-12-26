@@ -684,13 +684,20 @@ def _channel(ds, da, name, axis=0):
         pass
     else:
         return np.asarray(_cut_to(sibling, coords).values).squeeze()
+    refused = None
     for sibling in ds.data_vars.values():   # a component of a sibling's coord: the x of a phase plane whose y was selected out of the same array
         dim = _component_dim(sibling, name)
         if dim is None:
             continue
-        component = _cut_to(sibling.sel({dim: name}), coords)
+        try:
+            component = _cut_to(sibling.sel({dim: name}), coords)
+        except ValueError as padding:   # the plotted cell never wrote this sibling; another may hold the component
+            refused = refused or padding
+            continue
         if component.shape == da.shape:   # a sibling of another shape (a sweep's results beside the run) was not recorded with this line
             return np.asarray(component.values).squeeze()
+    if refused is not None:
+        raise refused
     if str(name) not in [str(d) for d in getattr(da, "dims", ())]:
         raise KeyError(f"encoding {name!r} names neither a coordinate, a dimension, a component of a coordinate, nor a variable of this container. Falling back to a positional index here would draw a plausible line against the wrong abscissa: available variables are {sorted(getattr(ds, 'data_vars', {}))}, dims {list(getattr(da, 'dims', ()))}.")
     return _coord(da, name, axis)
