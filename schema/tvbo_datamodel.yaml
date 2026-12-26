@@ -2480,6 +2480,11 @@ classes:
                 multivalued: true
                 range: CouplingInput
                 inlined: true
+            requires_coupling:
+                slot_uri: tvbo:requiresCoupling
+                range: Coupling
+                inlined: true
+                description: "The coupling function this model's equations are defined against, as the studies its `references` name publish it, with parameter values in this model's units. A network that declares no coupling gets it, where a model that requires none gets `Linear`. A network that couples the model through another function runs with it and is reported by a `DeviatingCouplingWarning`, since another coupling makes another model."
             state_variables:
                 multivalued: true
                 range: StateVariable
