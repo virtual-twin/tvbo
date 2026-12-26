@@ -55,20 +55,6 @@ def dfun(current_state, t, cX, _p):
     weight_noise = _p.weight_noise
     S_i = _p.S_i
 
-    # Coupling
-    c_glob = cX[0]
-    local_coupling = 0
-
-    # State variables
-    E = current_state[0]
-    I = current_state[1]
-    C_ee = current_state[2]
-    C_ei = current_state[3]
-    C_ii = current_state[4]
-    W_e = current_state[5]
-    W_i = current_state[6]
-    ou_drift = current_state[7]
-
     # Functions
     def muV(fe, fi, fe_ext, fi_ext, W, E_leak):
         return (
@@ -384,6 +370,20 @@ def dfun(current_state, t, cX, _p):
             )
             / T_V(fe, fi, fe_ext, fi_ext, W, E_L_i)
         )
+
+    # Coupling
+    c_glob = cX[0]
+    local_coupling = 0
+
+    # State variables
+    E = current_state[0]
+    I = current_state[1]
+    C_ee = current_state[2]
+    C_ei = current_state[3]
+    C_ii = current_state[4]
+    W_e = current_state[5]
+    W_i = current_state[6]
+    ou_drift = current_state[7]
 
     # Derived variables
     E_input_excitatory = np.where(

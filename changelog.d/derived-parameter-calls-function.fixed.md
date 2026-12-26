@@ -1,2 +1,3 @@
-- A derived parameter may call a function of its model on the tvboptim, JAX, TVB and NumPy backends and in the time integration that starts a continuation. The generated code computed the parameter where the function was not yet defined, and the JAX backend did not unpack the parameters the function reads.
+- A derived parameter may call a function of its model on the tvboptim, JAX, TVB and NumPy backends and in the time integration that starts a continuation. The generated code defines the model's functions ahead of the derived parameters, where it computed the parameter before the function was defined, and the JAX backend unpacks the parameters such a function reads.
 - A derived parameter is computed after every derived quantity that a function it calls reads.
+- A model function whose argument has a default value runs on the JAX and NumPy backends, which write function definitions through the shared function template.

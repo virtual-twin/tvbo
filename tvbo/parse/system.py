@@ -464,7 +464,7 @@ class SymbolicSystem:
 
         The graph spans derived parameters and derived variables together, since either can read the other, and it is built over *names* rather than parsed objects so that a reference is recognised in either notation: the analysis view spells a reference to ``x`` as ``x(t)``, whose free symbols are ``{t}`` alone.
 
-        A function is applied, never read as a value, so it is not ordered itself; it relays what its body reads to every quantity that calls it, because a backend that inlines the body — or calls it before the quantity is bound — reads those names at the call. Only a derived quantity is relayed, through however many functions call one another, which leaves the order of a model whose functions read parameters alone untouched, and a formal argument is left out, since one shadowing a model name stands for no dependency.
+        A function is applied, never read as a value, so it is not ordered itself; it relays what its body reads to every quantity that calls it, because the body reads those names at the call, whether a backend defines the function or inlines it. Only a derived quantity is relayed, through however many functions call one another, which leaves the order of a model whose functions read parameters alone untouched, and a formal argument is left out, since one shadowing a model name stands for no dependency.
 
         Passing several forms ranks against the union of their edges. A constraint present in any view is a real constraint, so taking every view can only add edges, never drop one — and a name absent from the graph is simply unconstrained.
         """
@@ -482,12 +482,8 @@ class SymbolicSystem:
                 name: _referenced_names(equation.rhs) - {str(argument) for argument in equation.lhs.args}
                 for name, equation in form["functions"].items()
             }
+            calls = nx.DiGraph((name, read) for name, reads in bodies.items() for read in reads)
+            calls.add_nodes_from(bodies)
             for name in bodies:
-                pending, followed = [name], set()
-                while pending:
-                    function = pending.pop()
-                    if function not in followed:
-                        followed.add(function)
-                        pending.extend(bodies[function] & bodies.keys())
-                        graph.add_edges_from((source, name) for source in bodies[function] & ordered)
+                graph.add_edges_from((source, name) for source in nx.descendants(calls, name) & ordered)
         return [name for generation in nx.dag.topological_generations(graph) for name in sorted(generation)]

@@ -12,6 +12,11 @@ def dfun(current_state, t, cX, _p):
     e0 = _p.e0
     r = _p.r
     p = _p.p
+
+    # Functions
+    def Sigm(v):
+        return 2 * e0 / (1 + jnp.exp(r * (v0 - v)))
+
     C1 = C
     C2 = 0.8 * C
     C3 = 0.25 * C
@@ -27,10 +32,6 @@ def dfun(current_state, t, cX, _p):
     y4 = current_state[3]
     y2 = current_state[4]
     y5 = current_state[5]
-
-    # Functions
-    def Sigm(v):
-        return 2 * e0 / (1 + jnp.exp(r * (v0 - v)))
 
     # Derived variables
     v_pyr = y1 - y2

@@ -204,16 +204,33 @@ def model_reads(model, within=None):
 
     All four groups come in one pass, which the caller needs: a parameter can reach the derivatives through a derived parameter (``C1 = C``), a derived variable, or a function body — ``Sigm`` reads ``e0``, ``r`` and ``v0`` and nothing else does — and a conditional equation holds its branches in ``conditionals`` with an empty ``rhs``, so a scan of the stored right-hand sides sees nothing at all.
 
-    *within* narrows the scan to the named quantities' own equations, with the model functions they call inlined — what a backend asks when it emits one collection on its own, as the derived-parameter unpack does.
+    *within* narrows the scan to the named quantities' own equations and the model functions they call — what a backend asks when it emits one collection on its own, as the derived-parameter unpack does.
     """
-    expressions = {name: equation.rhs for name, equation in (model.get_equations() or {}).items()}
+    equations = model.get_equations() or {}
     if within is not None:
-        from tvbo.codegen.code import inline_functions
-        from tvbo.parse.expression import function_bodies
+        scanned = {*within, *(function.name for function in called_functions(model, within))}
+        equations = {name: equation for name, equation in equations.items() if name in scanned}
+    return {str(symbol) for equation in equations.values() for symbol in equation.rhs.free_symbols}
 
-        bodies = function_bodies(model)
-        expressions = {name: inline_functions(rhs, bodies) for name, rhs in expressions.items() if name in within}
-    return {str(symbol) for rhs in expressions.values() for symbol in rhs.free_symbols}
+
+def called_functions(model, within):
+    """The model functions the named quantities call, directly or through another function, in declared order.
+
+    A backend that computes one collection in a scope of its own, as TVB and JAX compute the derived parameters, defines these functions there ahead of the collection. A function the symbolic form holds no equation for, one without arguments or with code of its own, is called but followed no further.
+    """
+    from sympy.core.function import AppliedUndef
+
+    equations = model.get_equations() or {}
+    functions = model.functions or {}
+    pending, called = [name for name in within if name in equations], set()
+    while pending:
+        for call in equations[pending.pop()].rhs.atoms(AppliedUndef):
+            name = call.func.__name__
+            if name in functions and name not in called:
+                called.add(name)
+                if name in equations:
+                    pending.append(name)
+    return [function for name, function in functions.items() if name in called]
 
 
 def referenced_parameters(model, names=None, within=None):
